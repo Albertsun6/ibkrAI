@@ -32,14 +32,17 @@ def _run_node(script: str) -> dict:
 def test_ui_catalog_metadata_and_no_overlap_with_ui_navigate():
     from ibkr_engine import ai_ui_catalog, mcp_readonly
 
-    assert len(ai_ui_catalog.UI_CONTROL_CATALOG) == 16
-    assert len(ai_ui_catalog.ALL_ACTION_IDS) == 16
-    assert len(set(ai_ui_catalog.ALL_ACTION_IDS)) == 16
+    assert len(ai_ui_catalog.UI_CONTROL_CATALOG) == 20
+    assert len(ai_ui_catalog.ALL_ACTION_IDS) == 20
+    assert len(set(ai_ui_catalog.ALL_ACTION_IDS)) == 20
+
+    full_schema = ai_ui_catalog.build_ui_control_tool_schema(scoped=False)
+    schema_param_keys = set(full_schema["inputSchema"]["properties"]["params"]["properties"].keys())
 
     allowed_side_effects = {None, "local_pref", "export", "tts_network"}
     for spec in ai_ui_catalog.UI_CONTROL_CATALOG:
         assert spec["action_id"]
-        assert spec["scope"] in ai_ui_catalog.PHASE1_SCOPES
+        assert spec["scope"] in ai_ui_catalog.ALL_SCOPES
         assert spec["safety_level"] == "pure_ui"
         assert spec["ui_side_effect"] in allowed_side_effects
         assert isinstance(spec["doc_title"], str) and spec["doc_title"].strip()
@@ -48,10 +51,16 @@ def test_ui_catalog_metadata_and_no_overlap_with_ui_navigate():
         # 单语义零重叠：ui_control 不得包含纯路由跳转动作
         assert not spec["action_id"].endswith(".navigate")
         assert spec["action_id"] != "ui_navigate"
+        # 每个声明的参数键必须存在于 build_ui_control_tool_schema 中（additionalProperties=False 防漏）
+        assert set(spec["params_schema"].keys()) <= schema_param_keys, f"{spec['action_id']} 存在未暴露参数键"
 
     assert "ui_navigate" in mcp_readonly.PURE_UI_TOOL_NAMES
     assert "ui_control" in mcp_readonly.PURE_UI_TOOL_NAMES
     assert "ui_control" in mcp_readonly.ACTION_TOOL_NAMES
+
+    # 二期存量未分类控件基线必须已清零为 0
+    base_json = json.loads((ROOT / "scripts" / "ai_ui_unclassified_baseline.json").read_text(encoding="utf-8"))
+    assert base_json.get("unclassified_ids") == []
 
 
 def test_ui_control_validator_rejects_invalid_and_forged_fields():
@@ -222,16 +231,75 @@ def test_router_and_scoped_schema_preserve_limits():
     assert len(picked) <= ai_router.MAX_LOCAL_TOOLS_PER_TURN
     assert "ui_control" in picked
 
-    # 裁剪后本地 Schema 枚举 <= 16 且严格精简
+    # 裁剪后本地 Schema 枚举 <= 12 且严格精简
+    for pg, pr in (
+        ("positions", "按涨幅排序"),
+        ("orders", "看历史归档委托"),
+        ("returns", "按入场归桶下钻"),
+        ("bookkeeping", "打开记一笔弹窗"),
+        ("status", "展开更新日志"),
+    ):
+        scoped_pg = ai_ui_catalog.build_ui_control_tool_schema(page=pg, prompt=pr, scoped=True)
+        ev_pg = scoped_pg["inputSchema"]["properties"]["action_id"]["enum"]
+        assert 4 <= len(ev_pg) <= 12, f"页面 {pg} 裁剪枚举数量越界: {len(ev_pg)}"
     scoped_pos = ai_ui_catalog.build_ui_control_tool_schema(page="positions", prompt="按涨幅排序", scoped=True)
     enum_vals = scoped_pos["inputSchema"]["properties"]["action_id"]["enum"]
-    assert 4 <= len(enum_vals) <= 12
     assert "list.set_sort" in enum_vals
     assert "global.set_theme" in enum_vals
 
-    # 全量（Live / Cloud）枚举同样 <= 16
+    # 全量（Live / Cloud）枚举为 20 项
     full_schema = ai_ui_catalog.build_ui_control_tool_schema(scoped=False)
-    assert len(full_schema["inputSchema"]["properties"]["action_id"]["enum"]) <= 16
+    assert len(full_schema["inputSchema"]["properties"]["action_id"]["enum"]) == 20
+
+
+def test_phase2_long_tail_validators_and_tier0_commands():
+    from ibkr_engine import ai_ui_catalog
+
+    dummy_engine = SimpleNamespace(cfg=SimpleNamespace(company_names_path=None), broker=None)
+
+    # 1) orders.set_view
+    r1, e1 = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "orders.set_view", {"order_mode": "archive", "order_source": "ai"}, context={"page": "positions"}
+    )
+    assert r1["ok"] is True and e1["ui_control"]["navigate_first"] == "#orders"
+
+    # F6：order_source 仅适用于 archive，与 active/fills 组合必须拒绝
+    r1_bad, e1_bad = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "orders.set_view", {"order_mode": "active", "order_source": "ai"}, context={"page": "orders"}
+    )
+    assert r1_bad["ok"] is False and r1_bad.get("code") == "invalid_param" and e1_bad is None
+
+    # 2) returns.inspect_deep（drill_symbol 不得误触发 #stock/ 跳页）
+    r2, e2 = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "returns.inspect_deep", {"drill_symbol": "nvda", "time_basis": "exit"}, context={"page": "positions"}
+    )
+    assert r2["ok"] is True
+    assert e2["ui_control"]["navigate_first"] == "#returns"
+    assert e2["ui_control"]["params"]["drill_symbol"] == "NVDA"
+
+    # 3) bookkeeping.prefill_entry
+    r3, e3 = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine,
+        "bookkeeping.prefill_entry",
+        {"open_modal": True, "entry_type": "operating_expense", "currency": "usd", "amount": 88.5, "note": "服务器费"},
+        context={"page": "positions"},
+    )
+    assert r3["ok"] is True and e3["ui_control"]["navigate_first"] == "#bookkeeping"
+
+    # 4) status.control_card
+    r4, e4 = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine,
+        "status.control_card",
+        {"box_id": "version-info-box", "changelog": "open", "audit_tab": "routes", "prompts_tab": "ibkr"},
+        context={"page": "positions"},
+    )
+    assert r4["ok"] is True and e4["ui_control"]["navigate_first"] == "#status"
+
+    # 5) 二期 Tier-0 0ms 口令
+    assert ai_ui_catalog.match_tier0_ui_control("持仓按盈亏排序")[0] == "list.set_sort"
+    assert ai_ui_catalog.match_tier0_ui_control("查看挂单历史归档委托")[0] == "orders.set_view"
+    assert ai_ui_catalog.match_tier0_ui_control("展开更新日志")[0] == "status.control_card"
+    assert ai_ui_catalog.match_tier0_ui_control("打开记一笔弹窗")[0] == "bookkeeping.prefill_entry"
 
 
 def test_ast_and_static_security_boundaries_for_pure_ui():
@@ -339,9 +407,10 @@ const sandbox = {
   addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
   removeEventListener() {},
   matchMedia() { return { matches: false, addEventListener() {} }; },
-  fetch(url) {
+  fetch(url, opts) {
     if (String(url).includes("order-ticket") || String(url).includes("/actions/confirm")) orderSpy.fetchOrder++;
-    return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, items: [], symbols: [] }) });
+    if (opts && opts.method && String(opts.method).toUpperCase() !== "GET") orderSpy.fetchMutate = (orderSpy.fetchMutate || 0) + 1;
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, items: [], symbols: [], people: [] }) });
   },
   DeskCore: { esc: (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])), toast() {} },
   OrderHub: {
@@ -368,8 +437,12 @@ loadJs("ai-ui-registry.js");
 loadJs("theme.js");
 loadJs("desk-chart-config.js");
 loadJs("desk-options.js");
+loadJs("desk-books-orders.js");
+loadJs("desk-books.js");
 loadJs("ledger.js");
 loadJs("bookkeeping.js");
+loadJs("status-audit.js");
+loadJs("prompts-admin.js");
 loadJs("news-alerts.js");
 loadJs("news.js");
 loadJs("ai-order-bridge.js");
@@ -428,6 +501,66 @@ reg.applyPureUiEvent(
 sandbox.location.hash = "#stock/AAPL";
 if (listeners.hashchange) listeners.hashchange.forEach((fn) => fn());
 
+// 4e) 二期显式 ready 状态机（含 F3 并发监听不跳过 & F4 离页重入不命中旧代际缓存）
+let explicitRanBeforeReady = false;
+let explicitSettledCount = 0;
+sandbox.location.hash = "#positions";
+reg.applyPureUiEvent(
+  { ui_control: { action_id: "status.control_card", params: { changelog: "open" }, navigate_first: "#status", action_instance_id: "uic_ready1", seq: 1 } },
+  (r) => { if (r && r.ok) explicitSettledCount += 1; }
+);
+reg.applyPureUiEvent(
+  { ui_control: { action_id: "status.control_card", params: { audit_tab: "routes", prompts_tab: "ibkr" }, navigate_first: "#status", action_instance_id: "uic_ready2", seq: 2 } },
+  (r) => { if (r && r.ok) explicitSettledCount += 1; }
+);
+if (listeners.hashchange) listeners.hashchange.forEach((fn) => fn());
+explicitRanBeforeReady = explicitSettledCount > 0;
+reg.notifyReady("status");
+
+// F4：离页再重入 #status，本轮未发射 notifyReady 前不得命中旧 gen 缓存
+let reentrySettledBeforeReady = false;
+let reentrySettledAfterReady = false;
+sandbox.location.hash = "#positions";
+if (listeners.hashchange) listeners.hashchange.forEach((fn) => fn());
+sandbox.location.hash = "#status";
+if (listeners.hashchange) listeners.hashchange.forEach((fn) => fn());
+reg.applyPureUiEvent(
+  { ui_control: { action_id: "status.control_card", params: { changelog: "close" }, navigate_first: "#status", action_instance_id: "uic_reentry1", seq: 1 } },
+  (r) => { if (r && r.ok) reentrySettledAfterReady = true; }
+);
+reentrySettledBeforeReady = reentrySettledAfterReady;
+reg.notifyReady("status");
+
+// 4f) 二期持仓独立排序、挂单筛选（含 F6）、报告深层（含 F7）、记账预填与清空（含 F5 零 POST 写盘）验证
+sandbox.location.hash = "#positions";
+const posSortRes = reg.applyPureUiEvent({
+  ui_control: { action_id: "list.set_sort", params: { page: "positions", column: "unrealized_pnl", direction: "asc" }, action_instance_id: "uic_p2_pos", seq: 1 }
+});
+const posSortState = sandbox.DeskBooks.getSortState("positions");
+const ordViewRes = reg.applyPureUiEvent({
+  ui_control: { action_id: "orders.set_view", params: { order_mode: "active", order_status: "submitted" }, action_instance_id: "uic_p2_ord", seq: 1 }
+});
+const ordBadSourceRes = reg.applyPureUiEvent({
+  ui_control: { action_id: "orders.set_view", params: { order_mode: "active", order_source: "ai" }, action_instance_id: "uic_p2_ord_bad", seq: 1 }
+});
+const ordAutoArchRes = reg.applyPureUiEvent({
+  ui_control: { action_id: "orders.set_view", params: { order_source: "ai" }, action_instance_id: "uic_p2_ord_arch", seq: 1 }
+});
+const bkPrefillRes = reg.applyPureUiEvent({
+  ui_control: { action_id: "bookkeeping.prefill_entry", params: { open_modal: true, entry_type: "operating_expense", currency: "usd", amount: 66.5, note: "测试预填" }, action_instance_id: "uic_p2_bk", seq: 1 }
+});
+const bkModalOpen = !!(sandbox.BookkeepingPage._state && sandbox.BookkeepingPage._state.addModalOpen);
+const bkPrefillNote = (sandbox.BookkeepingPage._state && sandbox.BookkeepingPage._state.form && sandbox.BookkeepingPage._state.form.note) || "";
+const bkClearRes = reg.applyPureUiEvent({
+  ui_control: { action_id: "bookkeeping.prefill_entry", params: { clear: true }, action_instance_id: "uic_p2_bk_clr", seq: 1 }
+});
+const bkAfterClearOpen = !!(sandbox.BookkeepingPage._state && sandbox.BookkeepingPage._state.addModalOpen);
+const bkAfterClearNote = (sandbox.BookkeepingPage._state && sandbox.BookkeepingPage._state.form && sandbox.BookkeepingPage._state.form.note) || "";
+const bkAfterClearAmt = (sandbox.BookkeepingPage._state && sandbox.BookkeepingPage._state.form && sandbox.BookkeepingPage._state.form.raw_amount) || "";
+const retDeepRes = reg.applyPureUiEvent({
+  ui_control: { action_id: "returns.inspect_deep", params: { column: "symbol" }, action_instance_id: "uic_p2_ret", seq: 1 }
+});
+
 // 5) 动态渲染确认卡与 OrderModal 源码不含 data-ai-action
 const modalSrc = fs.readFileSync(path.join(staticDir, "order-modal.js"), "utf8");
 const chatSrc = fs.readFileSync(path.join(staticDir, "ai-chat.js"), "utf8");
@@ -446,6 +579,23 @@ console.log(JSON.stringify({
   ocViewSideAttr,
   ocLegacySideAttr,
   settledCode,
+  explicitRanBeforeReady,
+  explicitSettledCount,
+  reentrySettledBeforeReady,
+  reentrySettledAfterReady,
+  posSortRes,
+  posSortState,
+  ordViewRes,
+  ordBadSourceRes,
+  ordAutoArchRes,
+  bkPrefillRes,
+  bkModalOpen,
+  bkPrefillNote,
+  bkClearRes,
+  bkAfterClearOpen,
+  bkAfterClearNote,
+  bkAfterClearAmt,
+  retDeepRes,
   orderSpy,
   paletteAfterDup: sandbox.SiteTheme.readPalette(),
   modalHasDataAiAction,
@@ -463,6 +613,21 @@ console.log(JSON.stringify({
     assert out["guardRes"]["ok"] is False and out["guardRes"]["code"] == "blocked_by_active_trade"
     assert out["ocViewSideAttr"] == "call" and out["ocLegacySideAttr"] is None
     assert out["settledCode"] == "aborted_by_user_navigation"
-    assert out["orderSpy"] == {"openPreview": 0, "openTicket": 0, "openAction": 0, "fetchOrder": 0}
+    assert out["explicitRanBeforeReady"] is False
+    assert out["explicitSettledCount"] == 2
+    assert out["reentrySettledBeforeReady"] is False
+    assert out["reentrySettledAfterReady"] is True
+    assert out["posSortRes"]["ok"] is True and out["posSortState"]["key"] == "pnl" and out["posSortState"]["dir"] == 1
+    assert out["ordViewRes"]["ok"] is True and out["ordViewRes"]["statuses"] == ["Submitted"]
+    assert out["ordBadSourceRes"]["ok"] is False and out["ordBadSourceRes"]["code"] == "invalid_param"
+    assert out["ordAutoArchRes"]["ok"] is True and out["ordAutoArchRes"]["mode"] == "archive" and out["ordAutoArchRes"]["archiveSource"] == "ai"
+    assert out["bkPrefillRes"]["ok"] is True and out["bkModalOpen"] is True and out["bkPrefillNote"] == "测试预填"
+    assert out["bkClearRes"]["ok"] is True and out["bkAfterClearOpen"] is False and out["bkAfterClearNote"] == "" and out["bkAfterClearAmt"] == ""
+    assert out["retDeepRes"]["ok"] is True and out["retDeepRes"]["column"] == "symbol" and out["retDeepRes"]["direction"] == "desc"
+    assert out["orderSpy"].get("openPreview") == 0
+    assert out["orderSpy"].get("openTicket") == 0
+    assert out["orderSpy"].get("openAction") == 0
+    assert out["orderSpy"].get("fetchOrder") == 0
+    assert out["orderSpy"].get("fetchMutate", 0) == 0
     assert out["modalHasDataAiAction"] is False
     assert out["confirmHasDataAiAction"] is False

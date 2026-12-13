@@ -515,6 +515,7 @@
     ctx.paintBottom(sym);
     ctx.loadMetrics(sc);
     ctx.syncPresence().then(function () { ctx.pullQuotes(sc); });
+    if (window.DeskAIUIRegistry && DeskAIUIRegistry.notifyReady) DeskAIUIRegistry.notifyReady("stock", { symbol: sym });
   }
 
   function switchStockTab(nextTab, ctx) {

@@ -472,6 +472,14 @@
     });
     var cmdClr = $("cmd-clr");
     if (cmdClr) cmdClr.addEventListener("click", function () { ctx.setRecent([]); ctx.saveJSON("desk.recent", []); renderCmd(ctx); });
+    _lastCmdCtx = ctx;
+  }
+
+  var _lastCmdCtx = null;
+  function clearRecent() {
+    if (_lastCmdCtx) { _lastCmdCtx.setRecent([]); _lastCmdCtx.saveJSON("desk.recent", []); renderCmd(_lastCmdCtx); return true; }
+    try { localStorage.setItem("desk.recent", "[]"); } catch (_e) {}
+    return true;
   }
 
   window.DeskCmd = {
@@ -487,6 +495,7 @@
     remember: remember,
     chooseCmd: chooseCmd,
     onKey: onKey,
-    bindSearchBox: bindSearchBox
+    bindSearchBox: bindSearchBox,
+    clearRecent: clearRecent
   };
 })();

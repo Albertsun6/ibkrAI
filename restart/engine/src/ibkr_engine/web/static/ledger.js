@@ -102,6 +102,7 @@
       if (!res || res.ok === false) {
         loadError = (res && res.error) || "加载分账报告失败";
         paint();
+        if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("returns");
         return;
       }
       subData = res;
@@ -112,11 +113,13 @@
         batchOwnerId = res.default_owner || (act[0] && act[0].id) || "partner";
       }
       paint();
+      if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("returns");
     }).catch(function () {
       if (seq !== reqSeq) return;
       loading = false;
       loadError = "网络异常，无法加载分账报告";
       paint();
+      if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("returns");
     });
   }
 
@@ -1010,7 +1013,59 @@
     return loadSubbook();
   }
 
-  root.LedgerPage = { refresh: loadSubbook, boot: boot, openWithFilter: openWithFilter, setViewFilter: setViewFilter };
+  function inspectDeep(p) {
+    var o = p || {};
+    if (o.clear) {
+      datePreset = "month"; startDate = ""; endDate = ""; sessionFilter = "all";
+      timeFrom = ""; timeTo = ""; symbolFilter = ""; traderFilter = "all"; highlightSym = "";
+      detailView = null; modalFill = null;
+      selectedByTab = { pnl: {}, positions: {}, fills: {} };
+      loadSubbook();
+      return { ok: true, cleared: true };
+    }
+    if (o.back) {
+      detailView = null;
+      modalFill = null;
+      paint();
+      return { ok: true, back: true };
+    }
+    if (o.drill_symbol) {
+      var exactSym = String(o.drill_symbol).trim().toUpperCase();
+      symbolFilter = exactSym ? ("=" + exactSym) : "";
+      activeTab = "pnl";
+      detailView = null;
+      loadSubbook();
+      return { ok: true, drill_symbol: exactSym };
+    }
+    if (o.time_basis === "entry" || o.time_basis === "exit") {
+      activeTab = "best_time";
+      if (root.LedgerTimeView && typeof root.LedgerTimeView.setBasis === "function") {
+        root.LedgerTimeView.setBasis(o.time_basis, paint);
+      } else {
+        paint();
+      }
+      return { ok: true, time_basis: o.time_basis };
+    }
+    if (o.column) {
+      var dir = o.direction || "desc";
+      var dirVal = dir === "asc" ? 1 : (dir === "desc" ? -1 : 0);
+      sortByTab[activeTab] = { key: dirVal ? String(o.column) : "", dir: dirVal, mode: "val" };
+      paint();
+      return { ok: true, tab: activeTab, column: dirVal ? String(o.column) : "", direction: dir };
+    }
+    if (o.open_modal && LS() && typeof LS().openColsModal === "function") {
+      var pid = TAB_TO_PID[activeTab];
+      if (pid) {
+        var anchor = typeof document !== "undefined" && document.querySelector ? document.querySelector("[data-lg-cols-btn]") : null;
+        LS().openColsModal(pid, anchor, paint);
+        return { ok: true, open_modal: true, pageId: pid };
+      }
+    }
+    paint();
+    return { ok: true };
+  }
+
+  root.LedgerPage = { refresh: loadSubbook, boot: boot, openWithFilter: openWithFilter, setViewFilter: setViewFilter, inspectDeep: inspectDeep };
   root.LedgerBoard = { load: loadSubbook, refresh: loadSubbook };
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

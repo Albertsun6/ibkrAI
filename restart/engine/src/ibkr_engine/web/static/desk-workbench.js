@@ -818,6 +818,35 @@
       scheduleResize: scheduleResize,
       paintSelection: paintSelection,
       toggleMode: toggleMode,
+      setMode: function (wantGrid) { if (Boolean(wantGrid) !== gridOn) toggleMode(); },
+      setLayout: function (nOrCycle) {
+        var seq = [1, 2, 4, 6, 9];
+        var next = (nOrCycle === "cycle" || nOrCycle === "cycle_layout") ? seq[(seq.indexOf(gridLay) + 1) % seq.length] : Number(nOrCycle);
+        if (seq.indexOf(next) < 0) return;
+        gridLay = next;
+        var layBtn = $(dom.gridLayId);
+        if (layBtn) layBtn.textContent = String(gridLay);
+        saveJson(stKeys.gridLay, gridLay);
+        lastGridFp = "";
+        render();
+        hooks.syncLines();
+      },
+      stepPage: function (delta) {
+        gridPage = Math.max(0, gridPage + (Number(delta) || 0));
+        lastGridFp = "";
+        render();
+        hooks.syncLines();
+      },
+      setSource: function (src) {
+        var s = String(src || "").trim();
+        if (!s) return;
+        gridSrc = s;
+        gridPage = 0;
+        saveJson(stKeys.gridSrc, gridSrc);
+        lastGridFp = "";
+        render();
+        hooks.syncLines();
+      },
       bindEvents: bindEvents
     };
   }

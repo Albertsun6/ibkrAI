@@ -388,17 +388,20 @@
       if (!res || res.ok === false) {
         state.error = (res && res.error) || "加载记账数据失败";
         paint();
+        if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("bookkeeping");
         return;
       }
       state.data = res;
       if (!state.start && res.start_date) state.start = res.start_date;
       if (!state.end && res.end_date) state.end = res.end_date;
       paint();
+      if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("bookkeeping");
     }).catch(function () {
       if (seq !== state.reqSeq) return;
       state.loading = false;
       state.error = "网络异常，加载记账数据失败";
       paint();
+      if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("bookkeeping");
     });
   }
 
@@ -636,11 +639,74 @@
     return load();
   }
 
+  function freshEntryForm() {
+    var d = state.data || {};
+    var act = activePeople();
+    return {
+      entry_date: (d && d.cutoff_date) || new Date().toISOString().slice(0, 10),
+      type_choice: "operating_expense",
+      person_id: (d && d.default_owner) || (act[0] && act[0].id) || "",
+      symbol: "",
+      currency: "USD",
+      fx_rate: "1",
+      raw_amount: "",
+      note: "",
+      idempotency_key: genIdemKey()
+    };
+  }
+
+  function prefillEntry(p) {
+    var o = p || {};
+    state.tab = "journal";
+    if (o.clear) {
+      state.form = freshEntryForm();
+      var hasDraftField =
+        o.entry_type !== undefined ||
+        o.entry_date !== undefined ||
+        o.person !== undefined ||
+        o.symbol !== undefined ||
+        o.currency !== undefined ||
+        o.amount !== undefined ||
+        o.fx_rate !== undefined ||
+        o.note !== undefined;
+      if (o.open_modal !== true && !hasDraftField) {
+        state.addModalOpen = false;
+        paint();
+        return { ok: true, modal_open: false, cleared: true, form: Object.assign({}, state.form) };
+      }
+    }
+    if (o.open_modal === false) {
+      state.addModalOpen = false;
+      paint();
+      return { ok: true, modal_open: false };
+    }
+    if (!state.form.idempotency_key) state.form.idempotency_key = genIdemKey();
+    state.addModalOpen = true;
+    if (o.entry_type && ["operating_expense", "broker_cost", "payout"].indexOf(o.entry_type) >= 0) {
+      state.form.type_choice = o.entry_type;
+    }
+    if (o.entry_date) state.form.entry_date = String(o.entry_date);
+    if (o.person) {
+      var wantP = String(o.person).trim();
+      var act = activePeople();
+      var matched = act.find(function (x) { return x.id === wantP || x.name === wantP; });
+      state.form.person_id = matched ? matched.id : wantP;
+    }
+    if (o.symbol !== undefined) state.form.symbol = String(o.symbol || "").toUpperCase();
+    if (o.currency) state.form.currency = String(o.currency).toUpperCase();
+    if (o.amount !== undefined) state.form.raw_amount = String(o.amount);
+    if (o.fx_rate !== undefined) state.form.fx_rate = String(o.fx_rate);
+    if (o.note !== undefined) state.form.note = String(o.note || "");
+    paint();
+    return { ok: true, modal_open: true, form: Object.assign({}, state.form) };
+  }
+
   root.BookkeepingPage = {
     open: function () { return load(); },
     refresh: load,
     render: paint,
     setViewFilter: setViewFilter,
+    prefillEntry: prefillEntry,
     _state: state
   };
 })(typeof window !== "undefined" ? window : globalThis);

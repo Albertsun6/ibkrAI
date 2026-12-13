@@ -593,12 +593,51 @@
     });
   }
 
+  function setAuditTab(tab) {
+    var next = tab === "routes" ? "routes" : "tools";
+    _activeTab = next;
+    _syncTabButtons();
+    if (_lastData) _renderRows(_lastData.summary || {}, _lastData.items || []);
+    else refresh(true);
+    return { ok: true, audit_tab: _activeTab };
+  }
+
+  function setChangelogOpen(mode) {
+    _bindVersionControls();
+    var want = mode === "open" ? true : (mode === "close" ? false : !_verOpen);
+    _verOpen = want;
+    var listEl = $("version-changelog-list");
+    if (listEl) listEl.hidden = !_verOpen;
+    var btn = $("version-toggle-btn");
+    if (btn) {
+      btn.setAttribute("aria-expanded", _verOpen ? "true" : "false");
+      btn.textContent = _verOpen ? "收起更新日志" : "展开更新日志";
+    }
+    if (_verOpen && !_verLastData) refreshVersion(true);
+    return { ok: true, changelog_open: _verOpen };
+  }
+
+  function controlCard(p) {
+    var o = p || {};
+    if (o.audit_tab === "tools" || o.audit_tab === "routes") setAuditTab(o.audit_tab);
+    if (o.changelog === "open" || o.changelog === "close" || o.changelog === "toggle") setChangelogOpen(o.changelog);
+    if (o.refresh_only) {
+      refresh(true);
+      refreshVersion(true);
+      refreshPresets();
+      if (global.OwnerSettings && typeof global.OwnerSettings.load === "function") global.OwnerSettings.load();
+      if (global.PromptsAdmin && typeof global.PromptsAdmin.reload === "function") global.PromptsAdmin.reload();
+    }
+    return { ok: true, audit_tab: _activeTab, changelog_open: _verOpen };
+  }
+
   function onPage(pageId) {
     ensureSystemTabs();
     if (pageId === "status") {
       refresh(true);
       refreshVersion(false);
       refreshPresets();
+      if (global.DeskAIUIRegistry && global.DeskAIUIRegistry.notifyReady) global.DeskAIUIRegistry.notifyReady("status");
     }
   }
 
@@ -616,6 +655,9 @@
     renderVersion: renderVersion,
     refreshPresets: refreshPresets,
     renderPresets: renderPresets,
+    setAuditTab: setAuditTab,
+    setChangelogOpen: setChangelogOpen,
+    controlCard: controlCard,
     onPage: onPage,
   };
 

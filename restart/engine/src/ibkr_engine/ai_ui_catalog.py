@@ -17,6 +17,8 @@ from typing import Any
 from ibkr_engine.stock_detail import normalize_symbol
 
 PHASE1_SCOPES: frozenset[str] = frozenset({"global", "list", "stock_chart", "options", "ledger_news"})
+PHASE2_SCOPES: frozenset[str] = frozenset({"orders_view", "returns_deep", "bookkeeping_modal", "status_cards"})
+ALL_SCOPES: frozenset[str] = PHASE1_SCOPES | PHASE2_SCOPES
 
 PALETTE_CHOICES: tuple[str, ...] = ("dark", "warm", "slate", "sage", "classic")
 LAYOUT_TARGETS: tuple[str, ...] = ("sidebar", "inspector", "search", "notices", "ai_panel")
@@ -32,11 +34,30 @@ LAYOUT_MODES: tuple[str, ...] = (
     "close_prompts",
     "tts_on",
     "tts_off",
+    "collapse_sheet",
+    "open_history",
+    "close_history",
+    "toggle_history",
+    "clear_recent",
 )
-FOCUS_BOX_CHOICES: tuple[str, ...] = ("owner-settings-box", "prompts-admin-box", "presets-box", "version-box")
+FOCUS_BOX_CHOICES: tuple[str, ...] = (
+    "api-health-box",
+    "ai-audit-box",
+    "order-presets-box",
+    "owner-settings-box",
+    "prompts-admin-box",
+    "version-info-box",
+    "presets-box",
+    "version-box",
+)
 LIST_PAGES: tuple[str, ...] = ("positions", "picks", "follow", "screener")
+EXPORT_LIST_PAGES: tuple[str, ...] = ("positions", "orders", "picks", "follow", "screener")
 SORT_DIR_CHOICES: tuple[str, ...] = ("desc", "asc", "none")
 VIEW_MODE_CHOICES: tuple[str, ...] = ("table", "grid")
+GRID_LAYOUT_CHOICES: tuple[int, ...] = (1, 2, 4, 6, 9)
+GRID_STEP_CHOICES: tuple[str, ...] = ("prev", "next", "cycle_layout")
+LIST_SEGMENT_CHOICES: tuple[str, ...] = ("all", "stock", "option")
+LIST_GROUP_BY_CHOICES: tuple[str, ...] = ("flat", "underlying")
 
 # 与 desk-stock-view.js:5 STOCK_PANE_TABS = ["图表", "期权链", "今日", "财务", "估值", "档案", "简况"] 严格 1:1 映射
 STOCK_TAB_CHOICES: tuple[str, ...] = ("chart", "options", "today", "financials", "valuation", "profile", "summary")
@@ -97,6 +118,27 @@ BOOKKEEPING_TAB_CHOICES: tuple[str, ...] = ("gl", "journal")
 BOOKKEEPING_PRESET_CHOICES: tuple[str, ...] = ("today", "month", "quarter", "year", "all", "custom")
 NEWS_BUCKET_CHOICES: tuple[str, ...] = ("all", "important", "macro", "position", "watch")
 
+# 二期 4 大长尾域闭合枚举
+ORDER_MODE_CHOICES: tuple[str, ...] = ("active", "archive", "fills")
+ORDER_STATUS_CHOICES: tuple[str, ...] = (
+    "all",
+    "submitted",
+    "presubmitted",
+    "pendingsubmit",
+    "pendingcancel",
+    "inactive",
+    "partial",
+    "filled",
+    "cancelled",
+)
+ORDER_SOURCE_CHOICES: tuple[str, ...] = ("all", "ai", "panel", "external_tws")
+RETURNS_TIME_BASIS_CHOICES: tuple[str, ...] = ("entry", "exit")
+BK_ENTRY_TYPE_CHOICES: tuple[str, ...] = ("operating_expense", "broker_cost", "payout")
+BK_CURRENCY_CHOICES: tuple[str, ...] = ("usd", "hkd", "cny")
+STATUS_AUDIT_TAB_CHOICES: tuple[str, ...] = ("tools", "routes")
+STATUS_PROMPTS_TAB_CHOICES: tuple[str, ...] = ("prompts", "ibkr")
+STATUS_CHANGELOG_CHOICES: tuple[str, ...] = ("open", "close", "toggle")
+
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _EXPIRY_RE = re.compile(r"^(?:20\d{6}|nearest|next)$")
 _COL_TOKEN_RE = re.compile(r"^[a-zA-Z0-9_.-]{1,40}$")
@@ -155,7 +197,7 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
         "safety_level": "pure_ui",
         "ui_side_effect": None,
         "doc_title": "定位状态页指定设置卡片",
-        "highlight_target": "#status-page-sections",
+        "highlight_target": "#page-status",
         "narration_tpl": "进入状态页后可快速定位到归属管理、提示词与翻译、下单预设或版本卡片。",
         "params_schema": {
             "box_id": {"type": "enum", "choices": FOCUS_BOX_CHOICES, "required": True},
@@ -203,13 +245,16 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
         "ui_side_effect": "local_pref",
         "doc_title": "切换列表视图与多图网格视图",
         "highlight_target": "[data-ai-action='list.set_view_mode']",
-        "narration_tpl": "在选股或关注页可一键切换明细列表与多图宫格看盘模式，并同步调整网格周期。",
+        "narration_tpl": "在持仓、选股或关注页可一键切换明细列表与多图宫格看盘模式，并同步调整网格布局、翻页与周期。",
         "params_schema": {
-            "view_mode": {"type": "enum", "choices": VIEW_MODE_CHOICES, "required": True},
+            "view_mode": {"type": "enum", "choices": VIEW_MODE_CHOICES},
             "period": {"type": "enum", "choices": CHART_PERIOD_CHOICES},
+            "grid_layout": {"type": "int_choices", "choices": GRID_LAYOUT_CHOICES},
+            "grid_step": {"type": "enum", "choices": GRID_STEP_CHOICES},
+            "grid_source": {"type": "col_token"},
             "page": {"type": "enum", "choices": LIST_PAGES},
         },
-        "require_any": (),
+        "require_any": ("view_mode", "period", "grid_layout", "grid_step", "grid_source"),
     },
     {
         "action_id": "list.set_filter",
@@ -217,26 +262,30 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
         "target_pages": LIST_PAGES,
         "safety_level": "pure_ui",
         "ui_side_effect": "local_pref",
-        "doc_title": "筛选选股分组、高波条件或清空筛选",
-        "highlight_target": "#desk-filter",
-        "narration_tpl": "通过顶部筛选条可按分组或关键词过滤列表，随时一键清空恢复全量视图。",
+        "doc_title": "筛选持仓或选股分组、分段与关键词或清空筛选",
+        "highlight_target": "#desk-filter, #books-q",
+        "narration_tpl": "通过顶部筛选条可按正股/期权分段、平铺/按标的分组或关键词过滤列表，随时一键清空恢复全量视图。",
         "params_schema": {
             "query": {"type": "token", "max_len": 32},
             "clear": {"type": "bool"},
+            "segment": {"type": "enum", "choices": LIST_SEGMENT_CHOICES},
+            "group_by": {"type": "enum", "choices": LIST_GROUP_BY_CHOICES},
             "page": {"type": "enum", "choices": LIST_PAGES},
         },
-        "require_any": ("query", "clear"),
+        "require_any": ("query", "clear", "segment", "group_by"),
     },
     {
         "action_id": "list.export_csv",
         "scope": "list",
-        "target_pages": ("picks", "follow", "screener"),
+        "target_pages": EXPORT_LIST_PAGES,
         "safety_level": "pure_ui",
         "ui_side_effect": "export",
-        "doc_title": "导出当前选股列表 CSV",
+        "doc_title": "导出当前持仓、挂单或选股列表 CSV",
         "highlight_target": "[data-ai-action='list.export_csv']",
-        "narration_tpl": "点击导出按钮即可将当前筛选后的选股列表保存为本地 CSV 文件。",
-        "params_schema": {},
+        "narration_tpl": "点击导出按钮即可将当前筛选后的持仓、挂单或选股列表保存为本地 CSV 文件。",
+        "params_schema": {
+            "page": {"type": "enum", "choices": EXPORT_LIST_PAGES},
+        },
         "require_any": (),
     },
     # ---------------- 域 3：stock_chart（个股 7 页签与 K 线图表，2 项） ----------------
@@ -273,9 +322,22 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
             "rth_only": {"type": "bool"},
             "show_bands": {"type": "bool"},
             "show_holdings": {"type": "bool"},
+            "simple_mode": {"type": "bool"},
+            "reset_zoom": {"type": "bool"},
             "symbol": {"type": "symbol"},
         },
-        "require_any": ("period", "overlay", "sub", "style", "log_scale", "rth_only", "show_bands", "show_holdings"),
+        "require_any": (
+            "period",
+            "overlay",
+            "sub",
+            "style",
+            "log_scale",
+            "rth_only",
+            "show_bands",
+            "show_holdings",
+            "simple_mode",
+            "reset_zoom",
+        ),
     },
     # ---------------- 域 4：options（期权链检视，1 项） ----------------
     {
@@ -373,6 +435,113 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
         },
         "require_any": ("popup_enabled", "voice_enabled", "read_index", "speak"),
     },
+    # ---------------- 二期长尾域 6：orders_view（挂单视图筛选与排序，1 项） ----------------
+    {
+        "action_id": "orders.set_view",
+        "scope": "orders_view",
+        "target_pages": ("orders",),
+        "safety_level": "pure_ui",
+        "ui_side_effect": "local_pref",
+        "doc_title": "切换挂单活动/归档/成交视图并按状态、来源或关键词筛选",
+        "highlight_target": "#books-tabs",
+        "narration_tpl": "在挂单工作台可切换活动委托、历史归档与成交明细，并按委托状态、来源渠道、关键词或列排序过滤。",
+        "params_schema": {
+            "order_mode": {"type": "enum", "choices": ORDER_MODE_CHOICES},
+            "order_status": {"type": "enum", "choices": ORDER_STATUS_CHOICES},
+            "order_source": {"type": "enum", "choices": ORDER_SOURCE_CHOICES},
+            "query": {"type": "token", "max_len": 32},
+            "column": {"type": "col_token"},
+            "direction": {"type": "enum", "choices": SORT_DIR_CHOICES},
+            "clear": {"type": "bool"},
+        },
+        "require_any": ("order_mode", "order_status", "order_source", "query", "column", "clear"),
+    },
+    # ---------------- 二期长尾域 7：returns_deep（报告深层下钻与时段归桶，1 项） ----------------
+    {
+        "action_id": "returns.inspect_deep",
+        "scope": "returns_deep",
+        "target_pages": ("returns",),
+        "safety_level": "pure_ui",
+        "ui_side_effect": None,
+        "doc_title": "报告深层下钻、时段归桶基准、子表排序与穿透返回",
+        "highlight_target": "#ledger-root",
+        "narration_tpl": "在报告页可按个股精确下钻已实现明细、切换最佳时间入场出场归桶基准、调整子表列排序或返回主表。",
+        "params_schema": {
+            "drill_symbol": {"type": "symbol"},
+            "time_basis": {"type": "enum", "choices": RETURNS_TIME_BASIS_CHOICES},
+            "column": {"type": "col_token"},
+            "direction": {"type": "enum", "choices": SORT_DIR_CHOICES},
+            "open_modal": {"type": "bool"},
+            "back": {"type": "bool"},
+            "clear": {"type": "bool"},
+        },
+        "require_any": ("drill_symbol", "time_basis", "column", "open_modal", "back", "clear"),
+    },
+    # ---------------- 二期长尾域 8：bookkeeping_modal（记账录入弹窗纯视图预填，1 项） ----------------
+    {
+        "action_id": "bookkeeping.prefill_entry",
+        "scope": "bookkeeping_modal",
+        "target_pages": ("bookkeeping",),
+        "safety_level": "pure_ui",
+        "ui_side_effect": None,
+        "doc_title": "打开记账明细录入弹窗并预填草稿字段（纯视图不提交）",
+        "highlight_target": "#bookkeeping-root",
+        "narration_tpl": "在明细账可唤起记一笔弹窗并预填类别、归属人、币种、金额与备注，由人工核对后再点击确认记账。",
+        "params_schema": {
+            "entry_type": {"type": "enum", "choices": BK_ENTRY_TYPE_CHOICES},
+            "entry_date": {"type": "date"},
+            "person": {"type": "token", "max_len": 32},
+            "symbol": {"type": "symbol"},
+            "currency": {"type": "enum", "choices": BK_CURRENCY_CHOICES},
+            "amount": {"type": "positive_num"},
+            "fx_rate": {"type": "positive_num"},
+            "note": {"type": "token", "max_len": 40},
+            "open_modal": {"type": "bool"},
+            "clear": {"type": "bool"},
+        },
+        "require_any": (
+            "entry_type",
+            "entry_date",
+            "person",
+            "symbol",
+            "currency",
+            "amount",
+            "note",
+            "open_modal",
+            "clear",
+        ),
+    },
+    # ---------------- 二期长尾域 9：status_cards（状态设置页卡片只读操控，1 项） ----------------
+    {
+        "action_id": "status.control_card",
+        "scope": "status_cards",
+        "target_pages": ("status",),
+        "safety_level": "pure_ui",
+        "ui_side_effect": None,
+        "doc_title": "操控状态设置页卡片子页签、提示词筛选、更新日志展开与只读刷新",
+        "highlight_target": "#page-status",
+        "narration_tpl": "在状态设置页可切换 AI 审计子页签、过滤全局提示词与拒单翻译、展开系统版本更新日志并刷新只读诊断卡片。",
+        "params_schema": {
+            "box_id": {"type": "enum", "choices": FOCUS_BOX_CHOICES},
+            "audit_tab": {"type": "enum", "choices": STATUS_AUDIT_TAB_CHOICES},
+            "prompts_tab": {"type": "enum", "choices": STATUS_PROMPTS_TAB_CHOICES},
+            "prompts_domain": {"type": "col_token"},
+            "only_modified": {"type": "bool"},
+            "query": {"type": "token", "max_len": 32},
+            "changelog": {"type": "enum", "choices": STATUS_CHANGELOG_CHOICES},
+            "refresh_only": {"type": "bool"},
+        },
+        "require_any": (
+            "box_id",
+            "audit_tab",
+            "prompts_tab",
+            "prompts_domain",
+            "only_modified",
+            "query",
+            "changelog",
+            "refresh_only",
+        ),
+    },
 )
 
 CATALOG_BY_ID: dict[str, dict[str, Any]] = {item["action_id"]: item for item in UI_CONTROL_CATALOG}
@@ -454,53 +623,59 @@ def format_extended_context_bits(raw_context: dict[str, Any] | None) -> list[str
 
 _SCOPE_PROMPT_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("options", re.compile(r"期权链|只看\s*(?:call|put|看涨|看跌|认购|认沽)|平值居中|到期日", re.I)),
-    ("stock_chart", re.compile(r"图表|页签|简况|财务|估值|档案|今日|主图|副图|均线|布林|蜡烛|折线|面积图|对数|周期|分时|日\s*k|周\s*k|月\s*k|分钟|小时|\b(?:ma|ema|boll|macd|kdj|rsi|vol)\b", re.I)),
-    ("list", re.compile(r"排序|升序|降序|列预设|列管理|多图|宫格|网格|列表视图|导出\s*csv|清空筛选|筛选列表", re.I)),
+    ("stock_chart", re.compile(r"图表|页签|简况|财务|估值|档案|今日|主图|副图|均线|布林|蜡烛|折线|面积图|对数|周期|分时|日\s*k|周\s*k|月\s*k|分钟|小时|简洁模式|回到最新|\b(?:ma|ema|boll|macd|kdj|rsi|vol)\b", re.I)),
+    ("orders_view", re.compile(r"挂单|活动委托|历史归档|委托状态|已报|预提交|已撤单|来源筛选", re.I)),
+    ("returns_deep", re.compile(r"下钻|按入场|按出场|入场基准|出场基准|穿透返回|报告列设置|重置报告", re.I)),
+    ("bookkeeping_modal", re.compile(r"记一笔|录入弹窗|预填记账|运营费用|借券成本|已分配分润", re.I)),
+    ("status_cards", re.compile(r"更新日志|审计视图|工具调用|auto\s*路由|提示词筛选|拒单翻译|状态卡片", re.I)),
+    ("list", re.compile(r"排序|升序|降序|列预设|列管理|多图|宫格|网格|列表视图|导出\s*csv|清空筛选|筛选列表|正股|期权|按标的|平铺", re.I)),
     ("ledger_news", re.compile(r"报告|盈亏|成交明细|最佳时间|总账|明细账|记账|新闻|快讯|突发|播报|朗读|弹窗提醒", re.I)),
 )
 
-_PAGE_TO_SCOPE: dict[str, str] = {
-    "positions": "list",
-    "picks": "list",
-    "follow": "list",
-    "screener": "list",
-    "stock": "stock_chart",
-    "returns": "ledger_news",
-    "bookkeeping": "ledger_news",
-    "news": "ledger_news",
+_PAGE_TO_SCOPE: dict[str, tuple[str, ...]] = {
+    "positions": ("list",),
+    "picks": ("list",),
+    "follow": ("list",),
+    "screener": ("list",),
+    "orders": ("orders_view",),
+    "stock": ("stock_chart", "options"),
+    "returns": ("ledger_news", "returns_deep"),
+    "bookkeeping": ("ledger_news", "bookkeeping_modal"),
+    "news": ("ledger_news",),
+    "status": ("status_cards",),
 }
 
 
 def select_scoped_action_ids(*, page: str = "", prompt: str = "") -> tuple[str, ...]:
-    """按当前页与中文提示词动态裁剪本地小模型可见的 ui_control 动作枚举（6–10 项，防幻觉）。"""
+    """按当前页与中文提示词动态裁剪本地小模型可见的 ui_control 动作枚举（4–12 项，防幻觉）。"""
     scopes: list[str] = ["global"]
     p = str(page or "").strip().lower().lstrip("#").split("/")[0].split("?")[0]
-    if p in _PAGE_TO_SCOPE and _PAGE_TO_SCOPE[p] not in scopes:
-        scopes.append(_PAGE_TO_SCOPE[p])
-    if p == "stock" and "options" not in scopes:
-        scopes.append("options")
+    for sc in _PAGE_TO_SCOPE.get(p, ()):
+        if sc not in scopes:
+            scopes.append(sc)
 
     clean = str(prompt or "").strip()
     if clean:
         for sc, pat in _SCOPE_PROMPT_CUES:
             if pat.search(clean) and sc not in scopes:
                 scopes.append(sc)
-                if len(scopes) >= 3:
+                if len(scopes) >= 4:
                     break
 
     chosen = [it["action_id"] for it in UI_CONTROL_CATALOG if it["scope"] in scopes]
-    return tuple(chosen[:16])
+    return tuple(chosen[:12])
 
 
 def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bool = False) -> dict[str, Any]:
-    """构建 ui_control 工具的 JSON Schema（全量 16 项，本地按页裁剪 6–10 项）。"""
+    """构建 ui_control 工具的 JSON Schema（全量 20 项，本地按页裁剪 4–12 项）。"""
     action_ids = select_scoped_action_ids(page=page, prompt=prompt) if scoped else ALL_ACTION_IDS
     return {
         "name": "ui_control",
         "description": (
             "受控操控合天前端非下单界面视图（主题配色、侧边栏/检视坞/搜索/提醒/AI面板、列表排序/列预设/多图网格/筛选/导出、"
-            "个股7页签与K线周期/主副图指标、期权链到期日与Call/Put筛选、报告/记账/新闻筛选与播报）。"
-            "严禁用于下单、改单或撤单（交易一律走 prepare_order_preview / prepare_order_action_preview）。"
+            "个股7页签与K线周期/主副图指标、期权链到期日与Call/Put筛选、挂单视图与归档筛选、报告深层下钻与归桶、"
+            "记账弹窗预填、新闻筛选与播报、状态设置卡片只读操控）。"
+            "严禁用于下单、改单、撤单或业务写盘（交易与写盘一律走确认弹窗或 confirm_card 工具）。"
         ),
         "inputSchema": {
             "type": "object",
@@ -518,15 +693,21 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
                         "target": {"type": "string", "enum": list(LAYOUT_TARGETS)},
                         "mode": {"type": "string", "enum": list(LAYOUT_MODES)},
                         "box_id": {"type": "string", "enum": list(FOCUS_BOX_CHOICES)},
-                        "page": {"type": "string", "enum": list(LIST_PAGES)},
+                        "page": {"type": "string", "enum": list(EXPORT_LIST_PAGES)},
                         "column": {"type": "string"},
                         "direction": {"type": "string", "enum": list(SORT_DIR_CHOICES)},
                         "preset": {"type": "string"},
                         "open_modal": {"type": "boolean"},
                         "view_mode": {"type": "string", "enum": list(VIEW_MODE_CHOICES)},
+                        "grid_layout": {"type": "integer", "enum": list(GRID_LAYOUT_CHOICES)},
+                        "grid_step": {"type": "string", "enum": list(GRID_STEP_CHOICES)},
+                        "grid_source": {"type": "string"},
+                        "segment": {"type": "string", "enum": list(LIST_SEGMENT_CHOICES)},
+                        "group_by": {"type": "string", "enum": list(LIST_GROUP_BY_CHOICES)},
                         "query": {"type": "string"},
                         "clear": {"type": "boolean"},
                         "symbol": {"type": "string"},
+                        "drill_symbol": {"type": "string"},
                         "tab": {"type": "string"},
                         "period": {"type": "string", "enum": list(CHART_PERIOD_CHOICES)},
                         "overlay": {"type": "string", "enum": list(CHART_OVERLAY_CHOICES)},
@@ -536,6 +717,8 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
                         "rth_only": {"type": "boolean"},
                         "show_bands": {"type": "boolean"},
                         "show_holdings": {"type": "boolean"},
+                        "simple_mode": {"type": "boolean"},
+                        "reset_zoom": {"type": "boolean"},
                         "expiry": {"type": "string"},
                         "side": {"type": "string", "enum": list(OPTION_SIDE_CHOICES)},
                         "center_atm": {"type": "boolean"},
@@ -546,13 +729,30 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
                         "session": {"type": "string", "enum": list(RETURNS_SESSION_CHOICES)},
                         "trader": {"type": "string"},
                         "chart_mode": {"type": "string", "enum": list(RETURNS_CHART_MODE_CHOICES)},
+                        "time_basis": {"type": "string", "enum": list(RETURNS_TIME_BASIS_CHOICES)},
+                        "back": {"type": "boolean"},
                         "person": {"type": "string"},
                         "kind": {"type": "string"},
+                        "entry_type": {"type": "string", "enum": list(BK_ENTRY_TYPE_CHOICES)},
+                        "entry_date": {"type": "string"},
+                        "currency": {"type": "string", "enum": list(BK_CURRENCY_CHOICES)},
+                        "amount": {"type": "number"},
+                        "fx_rate": {"type": "number"},
+                        "note": {"type": "string"},
                         "bucket": {"type": "string", "enum": list(NEWS_BUCKET_CHOICES)},
                         "popup_enabled": {"type": "boolean"},
                         "voice_enabled": {"type": "boolean"},
                         "read_index": {"type": "integer"},
                         "speak": {"type": "boolean"},
+                        "order_mode": {"type": "string", "enum": list(ORDER_MODE_CHOICES)},
+                        "order_status": {"type": "string", "enum": list(ORDER_STATUS_CHOICES)},
+                        "order_source": {"type": "string", "enum": list(ORDER_SOURCE_CHOICES)},
+                        "audit_tab": {"type": "string", "enum": list(STATUS_AUDIT_TAB_CHOICES)},
+                        "prompts_tab": {"type": "string", "enum": list(STATUS_PROMPTS_TAB_CHOICES)},
+                        "prompts_domain": {"type": "string"},
+                        "only_modified": {"type": "boolean"},
+                        "changelog": {"type": "string", "enum": list(STATUS_CHANGELOG_CHOICES)},
+                        "refresh_only": {"type": "boolean"},
                     },
                     "additionalProperties": False,
                 },
@@ -587,6 +787,12 @@ def _validate_param_value(key: str, val: Any, rule: dict[str, Any]) -> tuple[Any
             return None, f"参数 {key} 必须为整数"
         if val < rule.get("min", -10**9) or val > rule.get("max", 10**9):
             return None, f"参数 {key} 超出允许范围"
+        return val, None
+    if ptype == "int_choices":
+        if isinstance(val, bool) or not isinstance(val, int):
+            return None, f"参数 {key} 必须为整数"
+        if val not in rule["choices"]:
+            return None, f"参数 {key} 值无效：{val}"
         return val, None
     if ptype == "positive_num":
         if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0 or val > 10**6:
@@ -679,6 +885,13 @@ def validate_and_authorize_ui_control(
             "error": f"动作 {aid} 至少需要提供以下参数之一：{', '.join(req_any)}",
         }, None
 
+    if aid == "orders.set_view" and "order_source" in clean_params and clean_params.get("order_mode") in {"active", "fills"}:
+        return {
+            "ok": False,
+            "code": "invalid_param",
+            "error": "来源筛选 order_source 仅适用于历史归档视图（archive）",
+        }, None
+
     # 仅允许服务端调用共享路由/标的校验链生成 navigate_first
     from ibkr_engine import ai_actions
 
@@ -699,6 +912,11 @@ def validate_and_authorize_ui_control(
         if not sym_norm or not _SYM_RE.match(sym_norm):
             return {"ok": False, "code": "invalid_symbol", "error": f"非法股票代码：{clean_params['symbol']}"}, None
         clean_params["symbol"] = sym_norm
+    if "drill_symbol" in clean_params:
+        dsym = normalize_symbol(str(clean_params["drill_symbol"])) or ""
+        if not dsym or not _SYM_RE.match(dsym):
+            return {"ok": False, "code": "invalid_symbol", "error": f"非法下钻代码：{clean_params['drill_symbol']}"}, None
+        clean_params["drill_symbol"] = dsym
 
     if navigate_first is None and target_pages != ("all",):
         explicit_page = str(clean_params.get("page") or "").strip().lower()
@@ -754,6 +972,16 @@ _T0_OPT_PUT_RE = re.compile(r"^(?:请|帮我)?期权链?(?:只看|筛选)(?:看�
 _T0_OPT_ALL_RE = re.compile(r"^(?:请|帮我)?期权链?(?:看全部|显示全部|恢复双边)$")
 _T0_NEWS_VOICE_ON_RE = re.compile(r"^(?:请|帮我)?(?:开启|打开)(?:突发)?新闻(?:自动)?(?:语音)?播报$")
 _T0_NEWS_VOICE_OFF_RE = re.compile(r"^(?:请|帮我)?(?:关闭|停止)(?:突发)?新闻(?:自动)?(?:语音)?播报$")
+_T0_POS_SORT_RULES: tuple[tuple[re.Pattern[str], dict[str, Any], str], ...] = (
+    (re.compile(r"^(?:请|帮我)?持仓按(?:未实现)?盈亏(?:降序)?排序$"), {"page": "positions", "column": "pnl", "direction": "desc"}, "持仓按盈亏降序排序"),
+    (re.compile(r"^(?:请|帮我)?持仓按市值(?:降序)?排序$"), {"page": "positions", "column": "mv", "direction": "desc"}, "持仓按市值降序排序"),
+    (re.compile(r"^(?:请|帮我)?持仓按涨跌幅?(?:降序)?排序$"), {"page": "positions", "column": "pct", "direction": "desc"}, "持仓按涨幅降序排序"),
+)
+_T0_ORD_ARCHIVE_RE = re.compile(r"^(?:请|帮我)?(?:查看|切到|切换)(?:挂单)?历史归档(?:委托)?$")
+_T0_ORD_ACTIVE_RE = re.compile(r"^(?:请|帮我)?(?:只看|切到|切换)活动(?:挂单|委托)$")
+_T0_CHANGELOG_OPEN_RE = re.compile(r"^(?:请|帮我)?展开(?:系统)?更新日志$")
+_T0_CHANGELOG_CLOSE_RE = re.compile(r"^(?:请|帮我)?收起(?:系统)?更新日志$")
+_T0_BK_OPEN_ADD_RE = re.compile(r"^(?:请|帮我)?(?:打开)?记一笔(?:费用|弹窗)?$")
 _T0_CHART_IND_RULES: tuple[tuple[re.Pattern[str], dict[str, Any], str], ...] = (
     (re.compile(r"^(?:请|帮我)?(?:打开|切到|切换|显示)(?:主图)?(?:布林带?|boll)$", re.I), {"overlay": "boll"}, "主图叠加布林带"),
     (re.compile(r"^(?:请|帮我)?(?:打开|切到|切换|显示)(?:主图)?(?:均线|ma)$", re.I), {"overlay": "ma"}, "主图叠加 MA 均线"),
@@ -801,4 +1029,17 @@ def match_tier0_ui_control(
     for pat, params, label in _T0_CHART_IND_RULES:
         if pat.match(s):
             return ("chart.set_config", dict(params), label)
+    for pat, params, label in _T0_POS_SORT_RULES:
+        if pat.match(s):
+            return ("list.set_sort", dict(params), label)
+    if _T0_ORD_ARCHIVE_RE.match(s):
+        return ("orders.set_view", {"order_mode": "archive"}, "切换挂单历史归档视图")
+    if _T0_ORD_ACTIVE_RE.match(s):
+        return ("orders.set_view", {"order_mode": "active"}, "切换活动挂单视图")
+    if _T0_CHANGELOG_OPEN_RE.match(s):
+        return ("status.control_card", {"box_id": "version-info-box", "changelog": "open"}, "展开系统更新日志")
+    if _T0_CHANGELOG_CLOSE_RE.match(s):
+        return ("status.control_card", {"box_id": "version-info-box", "changelog": "close"}, "收起系统更新日志")
+    if _T0_BK_OPEN_ADD_RE.match(s):
+        return ("bookkeeping.prefill_entry", {"open_modal": True}, "打开记一笔弹窗")
     return None

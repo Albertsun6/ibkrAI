@@ -13,6 +13,8 @@
   var MAX_SEEN = 256;
   var navGuard = null;
   var viewGen = 0;
+  var readySeq = 0;
+  var readyStateByScope = Object.create(null);
   var readyListeners = [];
   var liveDialogHandler = null;
   var aiPanelHandler = null;
@@ -56,7 +58,22 @@
   if (root.addEventListener) {
     root.addEventListener("hashchange", function () {
       bumpViewGen();
-      notifyReady(currentHashPage());
+      // 严禁在此处盲目抢跑 notifyReady；先分离快照再执行回调，避免遍历期间 splice 跳过相邻监听器
+      if (!readyListeners.length) return;
+      var curHash = currentFullHash().toLowerCase();
+      var toAbort = [];
+      var keep = [];
+      for (var i = 0; i < readyListeners.length; i++) {
+        var item = readyListeners[i];
+        if (item.wantHash && curHash !== item.wantHash) toAbort.push(item);
+        else keep.push(item);
+      }
+      readyListeners = keep;
+      for (var j = 0; j < toAbort.length; j++) {
+        try {
+          toAbort[j].abort("aborted_by_user_navigation", "检测到用户已切换至其他页面，已中止原操作");
+        } catch (_e) {}
+      }
     });
   }
 
@@ -100,21 +117,42 @@
     aiPanelHandler = typeof fn === "function" ? fn : null;
   }
 
-  function notifyReady(scope) {
+  function notifyReady(scope, detail) {
     var sc = String(scope || "").toLowerCase();
+    if (!sc) return;
+    readySeq += 1;
+    readyStateByScope[sc] = {
+      scope: sc,
+      gen: viewGen,
+      hash: currentFullHash().toLowerCase(),
+      seq: readySeq,
+      detail: detail || null,
+    };
     if (!readyListeners.length) return;
+    var toTrigger = [];
     var keep = [];
     for (var i = 0; i < readyListeners.length; i++) {
       var item = readyListeners[i];
-      if (!item.scope || item.scope === sc) {
-        try {
-          item.fn(sc);
-        } catch (_e) {}
-      } else {
-        keep.push(item);
-      }
+      if (!item.scope || item.scope === sc) toTrigger.push(item);
+      else keep.push(item);
     }
     readyListeners = keep;
+    for (var j = 0; j < toTrigger.length; j++) {
+      try {
+        toTrigger[j].fn(sc, detail || null);
+      } catch (_e) {}
+    }
+  }
+
+  function getReadyState(scope) {
+    if (scope) {
+      var st = readyStateByScope[String(scope).toLowerCase()];
+      return st ? Object.assign({}, st) : null;
+    }
+    var copy = {};
+    var keys = Object.keys(readyStateByScope);
+    for (var i = 0; i < keys.length; i++) copy[keys[i]] = Object.assign({}, readyStateByScope[keys[i]]);
+    return copy;
   }
 
   function checkNavGuard(targetHash, meta) {
@@ -140,17 +178,19 @@
     }
     var nextHash = h.slice(1);
     var cur = String((root.location && root.location.hash) || "").replace(/^#/, "");
-    if (cur !== nextHash && root.location) {
+    var alreadyAtTarget = cur.toLowerCase() === nextHash.toLowerCase();
+    if (!alreadyAtTarget && root.location) {
       root.location.hash = nextHash;
     } else if (root.PanelPages && typeof root.PanelPages.show === "function") {
       root.PanelPages.show(nextHash.split(/[?&/]/)[0]);
     }
-    return { ok: true, targetHash: h };
+    return { ok: true, targetHash: h, alreadyAtTarget: alreadyAtTarget };
   }
 
-  function waitForTargetReady(targetFullHash, expectedGen, onReady, onAbort) {
+  function waitForTargetReady(targetFullHash, expectedGen, onReady, onAbort, opts) {
     var wantHash = String(targetFullHash || "").toLowerCase();
     var targetPage = wantHash.replace(/^#/, "").split(/[?&/]/)[0];
+    var alreadyAtTarget = !!(opts && opts.alreadyAtTarget);
     var done = false;
     var timer = null;
 
@@ -158,16 +198,23 @@
       return currentFullHash().toLowerCase() === wantHash;
     }
 
+    function removeListener(entry) {
+      var idx = readyListeners.indexOf(entry);
+      if (idx >= 0) readyListeners.splice(idx, 1);
+    }
+
     function finish(ok, code, errMsg) {
       if (done) return;
       done = true;
       if (timer) clearTimeout(timer);
+      removeListener(listenerEntry);
       if (ok) onReady();
       else onAbort({ ok: false, code: code, error: errMsg || "页面尚未就绪，已取消后续操作" });
     }
 
-    readyListeners.push({
+    var listenerEntry = {
       scope: targetPage,
+      wantHash: wantHash,
       fn: function () {
         if (!sameTarget()) {
           finish(false, "aborted_by_user_navigation", "检测到用户已切换至其他页面，已中止原操作");
@@ -175,19 +222,35 @@
         }
         finish(true, "ready", "");
       },
-    });
+      abort: function (code, msg) {
+        finish(false, code || "aborted_by_user_navigation", msg || "检测到用户已切换至其他页面，已中止原操作");
+      },
+    };
+
+    // 仅当原本已在目标哈希、且该域已在当前代际 viewGen 发射过显式 ready 时，才允许微任务放行（执行前二次核对目标与代际）
+    var existing = readyStateByScope[targetPage];
+    if (alreadyAtTarget && sameTarget() && existing && existing.hash === wantHash && existing.gen === expectedGen) {
+      if (typeof setTimeout === "function") {
+        timer = setTimeout(function () {
+          if (sameTarget() && viewGen === expectedGen) finish(true, "ready", "");
+          else finish(false, "aborted_by_user_navigation", "检测到用户已切换至其他页面，已中止原操作");
+        }, 0);
+      } else {
+        finish(true, "ready", "");
+      }
+      return;
+    }
+
+    readyListeners.push(listenerEntry);
     if (typeof setTimeout === "function") {
-      var quickDelay = sameTarget() ? 40 : 2500;
       timer = setTimeout(function () {
-        if (sameTarget() && viewGen <= expectedGen + 1) {
-          finish(true, "ready", "");
-        } else if (!sameTarget()) {
+        if (!sameTarget()) {
           finish(false, "aborted_by_user_navigation", "检测到用户已切换至其他页面，已中止原操作");
         } else {
           toast("页面尚未就绪，请稍后重试", "warn");
           finish(false, "page_not_ready", "页面尚未就绪，请稍后重试");
         }
-      }, quickDelay);
+      }, 2500);
     } else {
       finish(sameTarget(), sameTarget() ? "ready" : "page_not_ready", "");
     }
@@ -252,7 +315,8 @@
           },
           function (abortRes) {
             settle(abortRes);
-          }
+          },
+          { alreadyAtTarget: !!navRes.alreadyAtTarget }
         );
         return { ok: true, deferred: true, action_id: uc.action_id, navigate_first: uc.navigate_first };
       }
@@ -300,6 +364,7 @@
     setLiveDialogHandler: setLiveDialogHandler,
     setAiPanelHandler: setAiPanelHandler,
     notifyReady: notifyReady,
+    getReadyState: getReadyState,
     getViewGen: function () { return viewGen; },
   };
   root.DeskAIUIRegistry = api;
