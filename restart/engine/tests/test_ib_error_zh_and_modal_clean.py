@@ -543,3 +543,95 @@ process.stdout.write(JSON.stringify(out));
         "earlyRth": "盘中",
         "earlyClosed": "停盘",
     }
+
+
+def test_closed_ui_copy_graying_and_picks_switch_no_false_flash(tmp_path):
+    """验证停盘右栏文案/灰显规则、跨页热缓存保留与数据源切换/停盘不触发假闪烁。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("没有 node")
+    desk_table_js = (STATIC / "desk-table.js").read_text(encoding="utf-8")
+    desk_lb_js = (STATIC / "desk-longbridge.js").read_text(encoding="utf-8")
+    desk_nav_js = (STATIC / "desk-nav.js").read_text(encoding="utf-8")
+    desk_js = (STATIC / "desk.js").read_text(encoding="utf-8")
+    desk_ui_css = (STATIC / "desk-ui.css").read_text(encoding="utf-8")
+
+    # 1) 静态源码守卫：跨页切换保留热缓存；metrics 空响应去重以 null 区分首次加载；停盘灰显覆盖买卖比条与持仓当日盈亏
+    assert 'ctx.clearDeskCaches(sym, "nav")' in desk_nav_js
+    assert "var metricsSig = null;" in desk_js
+    assert "metricsSig !== null && sig === metricsSig" in desk_js
+    assert 'html[data-market-closed="1"] .desk-app .bs .b' in desk_ui_css
+    assert 'html[data-market-closed="1"] .desk-app .bs::after' in desk_ui_css
+    assert 'html[data-market-closed="1"] #books-tbl tbody td[data-k="day"]' in desk_ui_css
+
+    # 2) Node VM 行为验证
+    js = f"""
+const vm = require("vm");
+const ctx = {{
+  window: {{}},
+  document: {{
+    documentElement: {{ getAttribute: (k) => k === "data-market-closed" ? "1" : "" }},
+    addEventListener: () => {{}},
+  }},
+  Date, Math, Number, String, Object, Array, JSON, isNaN, isFinite,
+}};
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext({json.dumps(desk_table_js)}, ctx);
+vm.runInContext({json.dumps(desk_lb_js)}, ctx);
+
+const mirror = {{}};
+// 首包 bar_close 收盘占位
+const r1 = ctx.DeskTable.ingestQuotes({{
+  quote_ts: 1000,
+  session: {{ closed: false, trade_date: "2026-12-14" }},
+  rows: [{{ symbol: "NVDA", last: 127.53, pct: 1.56, price_source: "bar_close", label: "收盘" }}],
+}}, mirror);
+// 二包切换到夜盘/实盘 session 快照 -> 数据源升级不触发假闪烁
+const r2 = ctx.DeskTable.ingestQuotes({{
+  quote_ts: 2000,
+  session: {{ closed: false, trade_date: "2026-12-14" }},
+  rows: [{{ symbol: "NVDA", last: 128.29, pct: 0.60, price_source: "session", label: "夜盘" }}],
+}}, mirror);
+// 三包同源实盘真实跳价 -> 正常触发闪烁
+const r3 = ctx.DeskTable.ingestQuotes({{
+  quote_ts: 3000,
+  session: {{ closed: false, trade_date: "2026-12-14" }},
+  rows: [{{ symbol: "NVDA", last: 128.50, pct: 0.76, price_source: "session", label: "夜盘" }}],
+}}, mirror);
+// 四包停盘态价格变化 -> 停盘不触发闪烁
+const r4 = ctx.DeskTable.ingestQuotes({{
+  quote_ts: 4000,
+  session: {{ closed: true, trade_date: "2026-12-14" }},
+  rows: [{{ symbol: "NVDA", last: 127.53, pct: 1.56, price_source: "session", label: "收盘" }}],
+}}, mirror);
+
+const sessHtml = ctx.DeskLongbridge.sessionHtml(
+  {{ label: "盘后", stale: false }},
+  {{ closed: true, label: "休市·周末", et: "04:36" }}
+);
+const tapeHtml = ctx.DeskLongbridge.marketHtml({{
+  symbol: "NVDA",
+  quote: {{ last: 127.53, bid: 127.52, ask: 127.54 }},
+  session: {{ closed: true, label: "休市·周末" }},
+  book: {{ symbol: "NVDA", available: false, pending: true, reason: "", ticks: [] }},
+}});
+
+process.stdout.write(JSON.stringify({{
+  f1: r1.flashes.length,
+  f2: r2.flashes.length,
+  f3: r3.flashes.length,
+  f4: r4.flashes.length,
+  sessHtml,
+  tapeHtml,
+}}));
+"""
+    script = tmp_path / "closed_ui_flash_test.js"
+    script.write_text(js, encoding="utf-8")
+    proc = subprocess.run([node, str(script)], capture_output=True, text=True, timeout=15, check=False)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    got = json.loads(proc.stdout)
+    assert got["f1"] == 0 and got["f2"] == 0 and got["f3"] == 1 and got["f4"] == 0
+    assert "休市·周末" in got["sessHtml"] and "盘后" not in got["sessHtml"]
+    assert "已休市，暂无实时逐笔" in got["tapeHtml"] and "等待新成交" not in got["tapeHtml"]
+

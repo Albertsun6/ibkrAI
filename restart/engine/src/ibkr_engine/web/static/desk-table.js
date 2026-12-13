@@ -34,8 +34,7 @@
     "pre post night rth pre_chg pre_pct post_chg post_pct night_chg night_pct " +
     "pre_label post_label night_label rth_label bid ask bid_size ask_size stale delayed"
   );
-  var CHG_KEYS = "last pct chg vol amt open high low prev label pre post night stale delayed iv last_ts price_source price_date frozen".split(" ");
-  var BBO_KEYS = "bid ask bid_size ask_size".split(" ");
+  var CHG_KEYS = "last pct chg vol amt open high low prev label pre post night stale delayed iv last_ts price_source price_date frozen".split(" "), BBO_KEYS = "bid ask bid_size ask_size".split(" "), STATIC_SRC = keySet("bar_close ib_close stale_cache stale_quote none");
 
   function qTs(r) { return [Number((r && r.quote_ts) || 0), Number((r && r.last_ts) || 0)]; }
   function isOlderQuote(cand, cur) {
@@ -126,7 +125,8 @@
       if (rowChanged) anyChanged = true;
       if (rowBboChanged) bboChanged = true;
       if (rowChanged || rowBboChanged) changedSymbols[sym] = true;
-      if (prev && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
+      var canFlash = !(!Array.isArray(bodyOrRows) && bodyOrRows && bodyOrRows.session && bodyOrRows.session.closed) && prev && !prev.stale && !row.stale && !prev.prior_close && !row.prior_close && !STATIC_SRC[prev.price_source || ""] && !STATIC_SRC[row.price_source || ""];
+      if (canFlash && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
       var merged = mergeRow(prev, row, rowCand);
       if (rowTs > 0) merged.quote_ts = rowTs;
       merged.symbol = sym;

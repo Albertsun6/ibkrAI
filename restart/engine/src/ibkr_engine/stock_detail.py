@@ -225,7 +225,7 @@ def _quote_block(
     has_price = any(q.get(k) for k in ("last", "bid", "ask", "close"))
     if has_price:
         if md == 2:
-            status, status_zh = "frozen", "实时（休市，显示收盘时最后报价）"
+            status, status_zh = "frozen", "已休市"
         elif md in (3, 4):
             status, status_zh = "delayed", "延时"
         else:
@@ -319,8 +319,11 @@ def _merge_unified_quote(
         return None
     u_last, u_label, u_src, u_day = _num(uq.get("last")), str(uq.get("label") or ""), str(uq.get("price_source") or ""), str(uq.get("price_date") or "")[:10]
     u_ts, q_ts = int(uq.get("last_ts") or 0), int(quote.get("last_ts") or 0)
+    has_clock = getattr(engine, "clock", None) is not None
+    sess_now = session_status(_engine_now_et(engine)) if has_clock else {}
+    is_mkt_closed = bool(sess_now.get("closed")) if has_clock else False
     if u_src == "none" and q_ts > 0:
-        done_rth = str(session_status(_engine_now_et(engine)).get("completed_rth_date") or "")
+        done_rth = str(sess_now.get("completed_rth_date") or "")
         if done_rth and equity_trade_date(datetime.fromtimestamp(q_ts, tz=timezone.utc)).isoformat() < done_rth:
             quote.update({"last": None, "last_ts": None, "change": None, "change_pct": None, "stale": True, "price_source": "none", "status": "none", "status_zh": "无"})
             return uq
@@ -332,16 +335,10 @@ def _merge_unified_quote(
     bar_beats_stale_rth = False
     if u_src in {"bar_close", "ib_close"} and u_last is not None and u_last > 0 and len(u_day) == 10:
         close_dt = None if q_ts <= 0 else rth_close_dt(u_day)
-        bar_beats_stale_rth = (q_ts <= 0) or (close_dt is not None and datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET) < close_dt)
+        bar_beats_stale_rth = is_mkt_closed or (q_ts <= 0) or (close_dt is not None and datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET) < close_dt)
     can_override = (
-        u_last is not None
-        and u_last > 0
-        and (
-            (live_session and (u_ts >= q_ts or q_ts <= 0))
-            or bar_beats_stale_rth
-            or quote.get("last") is None
-            or bool(quote.get("price_note"))
-        )
+        u_last is not None and u_last > 0
+        and ((live_session and (u_ts >= q_ts or q_ts <= 0)) or bar_beats_stale_rth or (is_mkt_closed and u_src in {"session", "verified_last"} and not bool(uq.get("stale"))) or quote.get("last") is None or bool(quote.get("price_note")))
     )
     u_prior = bool(uq.get("prior_close"))
     prior_override = u_prior or (u_src in {"stale_cache", "stale_quote"} and (q_ts <= 0 or bool(quote.get("price_note"))))
@@ -355,13 +352,13 @@ def _merge_unified_quote(
             quote["price_source"] = u_src
         if u_day:
             quote["price_date"] = u_day
-        if live_session or bar_beats_stale_rth or prior_override:
+        if live_session or bar_beats_stale_rth or prior_override or is_mkt_closed:
             is_u_stale = bool(uq.get("stale", False))
             quote["price_note"], quote["stale"] = "", is_u_stale
-            quote["status"], quote["status_zh"] = ("offline", "离线缓存") if is_u_stale else (("close", u_label or "收盘") if u_prior else (("delayed", "延时") if uq.get("delayed") else (("frozen", "实时（休市，显示收盘时最后报价）") if uq.get("frozen") else ("live", "实时"))))
+            quote["status"], quote["status_zh"] = ("offline", "离线缓存") if is_u_stale else (("close", u_label or "收盘") if u_prior else (("delayed", "延时") if uq.get("delayed") else (("frozen", "已休市") if (uq.get("frozen") or is_mkt_closed) else ("live", "实时"))))
         quote["prior_close"] = u_prior
     u_prev = _num(uq.get("prev"))
-    if u_prev is not None and u_prev > 0 and (live_session or bar_beats_stale_rth or (can_override and prior_override) or not _num(quote.get("prev_close"))):
+    if u_prev is not None and u_prev > 0 and (live_session or bar_beats_stale_rth or (can_override and (prior_override or is_mkt_closed)) or not _num(quote.get("prev_close"))):
         quote["prev_close"] = u_prev
     cur_last, cur_prev = _num(quote.get("last")), _num(quote.get("prev_close"))
     if can_override and uq.get("chg") is None and (u_prior or u_src in {"stale_cache", "stale_quote", "none"}):
@@ -395,6 +392,17 @@ def _merge_unified_quote(
             quote["display_label"] = q_lbl
         quote.setdefault("price_source", "session")
         quote.setdefault("price_date", datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET).date().isoformat())
+
+    s_kind = str(sess_now.get("kind") or "")
+    ext_cand = (("overnight", "夜盘", _num(uq.get("night"))) if (s_kind == "overnight" and _num(uq.get("night"))) else (("post", "盘后", _num(uq.get("post"))) if _num(uq.get("post")) else (("overnight", "夜盘", _num(uq.get("night"))) if _num(uq.get("night")) else (("pre", "盘前", _num(uq.get("pre"))) if (_num(uq.get("pre")) and not is_mkt_closed and s_kind == "pre") else None))))
+    if ext_cand and ext_cand[2] and ext_cand[2] > 0:
+        c_sess, c_zh, c_px = ext_cand
+        rank, cur_ext_sess, cur_ext_date = {"": 0, "overnight": 1, "pre": 2, "post": 3}, str(quote.get("ext_session") or ""), str(quote.get("ext_date") or "")[:10]
+        newer_day, same_day = bool(u_day and (not cur_ext_date or u_day > cur_ext_date)), (not u_day) or (not cur_ext_date) or (u_day == cur_ext_date)
+        if quote.get("ext_last") is None or newer_day or (same_day and (rank.get(c_sess, 0) > rank.get(cur_ext_sess, 0) or (c_sess == cur_ext_sess and abs(float(quote.get("ext_last") or 0.0) - float(c_px)) > 1e-6))):
+            q_dt = datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET) if q_ts > 0 else None
+            next_t = q_dt.strftime("%H:%M") if (q_dt and session_status(q_dt).get("kind") == c_sess) else (str(quote.get("ext_time") or "") if (c_sess == cur_ext_sess and not newer_day) else "")
+            quote.update({"ext_last": float(c_px), "ext_session": c_sess, "ext_session_zh": c_zh, "ext_time": next_t, **({"ext_date": u_day} if u_day else {})})
     return uq
 
 
