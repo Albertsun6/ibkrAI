@@ -321,6 +321,18 @@ def _is_pure_import_try(body: list[ast.stmt]) -> bool:
     return bool(body) and all(isinstance(s, (ast.Import, ast.ImportFrom, ast.Pass)) for s in body)
 
 
+def _handler_has_raise(stmts: list[ast.stmt]) -> bool:
+    for stmt in stmts:
+        if isinstance(stmt, ast.Raise):
+            return True
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        for child in ast.iter_child_nodes(stmt):
+            if isinstance(child, ast.stmt) and _handler_has_raise([child]):
+                return True
+    return False
+
+
 def _is_stub_body(body: list[ast.stmt]) -> str | None:
     """Return 'not_implemented' or 'empty_pass' if function body is a pure stub."""
     stmts = list(body)
@@ -492,10 +504,18 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
             elif isinstance(node, ast.Try):
                 is_opt_try = (
                     in_optional_import_try
-                    or any(_is_import_error_handler(h) for h in node.handlers)
+                    or any(
+                        _is_import_error_handler(h) and not _handler_has_raise(h.body)
+                        for h in node.handlers
+                    )
                     or (
                         _is_pure_import_try(node.body)
-                        and any(_is_broad_exception_type(h.type) for h in node.handlers)
+                        and bool(node.handlers)
+                        and all(
+                            (_is_import_error_handler(h) or _is_broad_exception_type(h.type))
+                            and not _handler_has_raise(h.body)
+                            for h in node.handlers
+                        )
                     )
                 )
                 visit_block(node.body, is_opt_try, in_abstract_cls, in_func_body)

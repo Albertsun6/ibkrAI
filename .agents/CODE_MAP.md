@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`179` 个业务模块（共 `89404` 行） · 前端静态 JS：`71` 个文件（共 `49563` 行）
+- 后端 Python：`179` 个业务模块（共 `89428` 行） · 前端静态 JS：`71` 个文件（共 `49563` 行）
 - HTTP/WS 路由：`167` 条 · SQLite 表：`30` 张 · 自动化测试：`160` 个文件 · 架构 ADR：`25` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -95,7 +95,7 @@
 - `restart/engine/src/ibkr_engine/stock_picks.py` (382L) — 读取选股 JSON，整理成面板能直接画的结构。
 - `restart/engine/src/ibkr_engine/store_executions.py` (368L) — EngineStore 成交回报观察、更正单去重与佣金回填 Mixin（从 state_machine.py 拆离）。
 - `restart/engine/src/ibkr_engine/store_flex_vouchers.py` (427L) — EngineStore Flex 借券费、股息分红与利息凭证合并持久化 Mixin。
-- `restart/engine/src/ibkr_engine/store_ledger_reports.py` (440L) — EngineStore 账本缓存版本、每日净值/出入金、每日报告、操作报告与手动批次配对 Mixin。
+- `restart/engine/src/ibkr_engine/store_ledger_reports.py` (461L) — EngineStore 账本缓存版本、每日净值/出入金、每日报告、操作报告与手动批次配对 Mixin。
 - `restart/engine/src/ibkr_engine/store_notices_events.py` (382L) — EngineStore 告警通知、成交通知、事件投递、Nonce 与面板审计持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_owner_ledger.py` (713L) — EngineStore 多人分账配置、v11 账本迁移、归属指派、规则历史与分润结算 Mixin。
 - `restart/engine/src/ibkr_engine/table_config.py` (198L) — 新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。
@@ -170,12 +170,12 @@
 - `restart/engine/src/ibkr_engine/web/pages/lists.py` (1653L) — 统一列表：列配置只在这里定义。
 - `restart/engine/src/ibkr_engine/web/pages/watchlist_view.py` (77L) — 关注页表格。服务端首屏和测试都读这段 HTML。实时刷新在 watchlist.js。
 - `restart/engine/src/ibkr_engine/web/push.py` (374L) — 面板只读推送：SSE 集线器。
-- `restart/engine/src/ibkr_engine/web/routes_ai.py` (784L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
+- `restart/engine/src/ibkr_engine/web/routes_ai.py` (792L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (194L) — 外部炒股小助 /assistant/v1/* 受控命令路由模块（带 HMAC 防重放鉴权与速率限制）。
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (405L) — 统一总账/明细账、多归属管理、交易流水与时段分析路由模块（ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (500L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (384L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
-- `restart/engine/src/ibkr_engine/web/routes_ledger.py` (425L) — 交易账本、日报、区间盈亏报告、命名操作报告与跨日 FIFO 批次改配路由模块（纯只读与本地复盘标注）。
+- `restart/engine/src/ibkr_engine/web/routes_ledger.py` (418L) — 交易账本、日报、区间盈亏报告、命名操作报告与跨日 FIFO 批次改配路由模块（纯只读与本地复盘标注）。
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (114L) — 日内高低点期权定量选优与受控预览子路由。
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (1007L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (207L) — 全局提示词与 IBKR 拒单自定义翻译受控配置路由。
@@ -185,8 +185,8 @@
 - `restart/engine/src/ibkr_engine/web/ws_panel.py` (955L) — 面板只读 WebSocket 推送集线器（ADR-0012）。
 
 ### AI 副驾、MCP 与语音
-- `restart/engine/src/ibkr_engine/ai_actions.py` (1031L) — 合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
-- `restart/engine/src/ibkr_engine/ai_local_tools.py` (831L) — 本机全栈受控 AI 工具与冻结确认卡执行器（ADR-0022）。
+- `restart/engine/src/ibkr_engine/ai_actions.py` (1035L) — 合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
+- `restart/engine/src/ibkr_engine/ai_local_tools.py` (829L) — 本机全栈受控 AI 工具与冻结确认卡执行器（ADR-0022）。
 - `restart/engine/src/ibkr_engine/ai_prompt_catalog.py` (454L) — AI 副驾「指令库」单一真源注册表（能力 ID 1:1 绑定 mcp_readonly.TOOLS 与 ai_tier0.TIER0_KIND…
 - `restart/engine/src/ibkr_engine/ai_router.py` (389L) — AI 副驾确定性本地优先智能路由器（ADR-0022：按业务域动态裁剪 4–9 个受控工具防小模型幻觉，深度投研与多模态锁定云端）。
 - `restart/engine/src/ibkr_engine/ai_store.py` (611L) — AI 副驾会话记忆与受控动作无敏审计持久化模块（复用 SerializedConnection 短事务）。

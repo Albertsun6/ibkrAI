@@ -646,15 +646,19 @@ class AIActionBroker:
                 self.push_event(run_id, {"type": "ui_action", "refresh": ["reports"]})
                 return {"ok": True, "removed_manual_rows": removed, "pairing": updated}
             allocs = list(a.get("allocations") or [])
-            pv = preview_fill_manual_pairing(raw_executions=raw_execs, manual_pairings=engine.store.list_manual_pairings(), close_exec_id=cid, allocations=allocs)
-            if op == "preview" or not pv.get("ok"):
-                return pv
+            if op == "preview":
+                return preview_fill_manual_pairing(raw_executions=raw_execs, manual_pairings=engine.store.list_manual_pairings(), close_exec_id=cid, allocations=allocs)
             if op == "save":
                 if force_confirm:
+                    pv = preview_fill_manual_pairing(raw_executions=raw_execs, manual_pairings=engine.store.list_manual_pairings(), close_exec_id=cid, allocations=allocs)
+                    if not pv.get("ok"):
+                        return pv
                     return self._emit_confirm_card(run_id, action="lot_pairing_save", params={"close_exec_id": cid, "allocations": pv["allocations"]}, title=f"确认保存 {cid} 手动买卖配对？", detail=f"分配 {len(pv['allocations'])} 笔开仓（绝不改变券商已实现盈亏）。", msg="已在聊天框弹出手动配对确认卡片，请点击「确认执行」。")
-                engine.store.replace_manual_pairings_for_close(account_key=pv["account_key"], contract_key=pv["contract_key"], close_exec_id=cid, allocations=pv["allocations"])
+                saved = engine.store.save_validated_manual_pairings(close_exec_id=cid, allocations=allocs)
+                if not saved.get("ok"):
+                    return saved
                 self.push_event(run_id, {"type": "ui_action", "refresh": ["reports"]})
-                return {"ok": True, "saved": True, "preview": pv}
+                return {"ok": True, "saved": True, "preview": saved["preview"]}
             return {"ok": False, "error": f"未知 manage_lot_pairing 操作：{op}"}
 
         if tool == "option_range_strategy":

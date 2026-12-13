@@ -679,23 +679,31 @@ def register_ai_routes(
             return JSONResponse({"ok": False, "error": "无效请求体"}, status_code=400)
         tool = str(body.get("tool") or "").strip()
         args = body.get("args") if isinstance(body.get("args"), dict) else {}
-        meta = ai_broker.get_run_meta(run_id) if callable(getattr(ai_broker, "get_run_meta", None)) else {}
         if tool in CORE_DIRECT_READONLY_TOOLS:
-            res = await asyncio.to_thread(
-                exec_ai_tool,
-                engine,
-                news,
-                None,
-                run_id,
-                tool,
-                args,
-                session_id=str(meta.get("session_id") or ""),
-                provider=str(meta.get("provider") or "codex"),
-                allowed_tools=CORE_DIRECT_READONLY_TOOLS,
-            )
-            return JSONResponse(res, status_code=200 if res.get("ok", True) else 400)
+            def _run_readonly() -> tuple[int, Any]:
+                if not ai_broker.verify_run(run_id, run_token):
+                    return 403, {"ok": False, "error": "AI 运行凭证无效、已过期或已撤销"}
+                meta = ai_broker.get_run_meta(run_id) if callable(getattr(ai_broker, "get_run_meta", None)) else {}
+                out = exec_ai_tool(
+                    engine,
+                    news,
+                    None,
+                    run_id,
+                    tool,
+                    args,
+                    session_id=str(meta.get("session_id") or ""),
+                    provider=str(meta.get("provider") or "codex"),
+                    allowed_tools=CORE_DIRECT_READONLY_TOOLS,
+                )
+                return (200 if out.get("ok", True) else 400), out
 
-        def _dispatch_and_audit() -> Any:
+            status_code, res = await asyncio.to_thread(_run_readonly)
+            return JSONResponse(res, status_code=status_code)
+
+        def _dispatch_and_audit() -> tuple[int, Any]:
+            if not ai_broker.verify_run(run_id, run_token):
+                return 403, {"ok": False, "error": "AI 运行凭证无效、已过期或已撤销"}
+            meta = ai_broker.get_run_meta(run_id) if callable(getattr(ai_broker, "get_run_meta", None)) else {}
             dispatched = ai_broker.dispatch(engine, run_id, tool, args)
             record_tool_audit(
                 engine,
@@ -707,10 +715,10 @@ def register_ai_routes(
                 args=args,
                 result=dispatched,
             )
-            return dispatched
+            return (200 if dispatched.get("ok", True) else 400), dispatched
 
-        res = await asyncio.to_thread(_dispatch_and_audit)
-        return JSONResponse(res, status_code=200 if res.get("ok", True) else 400)
+        status_code, res = await asyncio.to_thread(_dispatch_and_audit)
+        return JSONResponse(res, status_code=status_code)
 
     @app.post("/api/ai/confirm-proposal")
     async def api_ai_confirm_proposal(request: Request):

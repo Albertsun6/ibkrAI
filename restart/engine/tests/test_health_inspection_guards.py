@@ -86,29 +86,41 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
         "X-CSRF-Token": csrf,
     }
 
+    called = {"flex": 0, "stt": 0, "range": 0, "ai_ro": 0, "ai_disp": 0}
+
     def _slow_sync_flex(*_args, **_kwargs):
+        called["flex"] += 1
         time.sleep(0.25)
         return {"ok": True, "skipped": True}
 
     def _slow_transcribe(_audio_bytes, *, content_type="audio/webm"):
+        called["stt"] += 1
         time.sleep(0.25)
         return {"ok": True, "text": "买100股NVDA", "content_type": content_type}
 
     def _slow_range_pricer(*_args, **_kwargs):
+        called["range"] += 1
         time.sleep(0.25)
         return {"ok": True, "candidates": []}
 
     def _slow_ai_tool(*_args, **_kwargs):
+        called["ai_ro"] += 1
         time.sleep(0.25)
-        return {"ok": True, "data": {}}
+        return {"ok": True, "branch": "readonly"}
+
+    def _slow_ai_dispatch(*_args, **_kwargs):
+        called["ai_disp"] += 1
+        time.sleep(0.25)
+        return {"ok": True, "branch": "dispatch"}
 
     monkeypatch.setattr(engine, "sync_flex_now", _slow_sync_flex)
     monkeypatch.setattr("ibkr_engine.voice_order.transcribe.transcribe_audio", _slow_transcribe)
     monkeypatch.setattr(engine, "analyze_intraday_option_range", _slow_range_pricer)
     monkeypatch.setattr("ibkr_engine.web.routes_ai.exec_ai_tool", _slow_ai_tool)
+    monkeypatch.setattr(app.state.ai_broker, "dispatch", _slow_ai_dispatch)
     run_id, run_token = app.state.ai_broker.start_run(session_id="test-nonblock", provider="codex")
 
-    async def _measure_max_loop_stall(coro_fn) -> float:
+    async def _measure_max_loop_stall(coro_fn) -> tuple[float, httpx.Response]:
         max_gap = 0.0
         done = False
 
@@ -124,54 +136,207 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
         hb = asyncio.create_task(_heartbeat())
         await asyncio.sleep(0.01)
         try:
-            await coro_fn()
+            resp = await coro_fn()
         finally:
             done = True
             await hb
-        return max_gap
+        return max_gap, resp
 
     async def _run_checks():
         transport = httpx.ASGITransport(app=app)
+        ai_headers = {
+            "Content-Type": "application/json",
+            "X-AI-Run-Id": run_id,
+            "X-AI-Run-Token": run_token,
+        }
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
-            gap_flex = await _measure_max_loop_stall(
+            r_flex = await _measure_max_loop_stall(
                 lambda: ac.post(
                     "/api/ledger/sync-flex",
                     json={},
                     headers={**headers, "Content-Type": "application/json"},
                 )
             )
-            gap_stt = await _measure_max_loop_stall(
+            r_stt = await _measure_max_loop_stall(
                 lambda: ac.post(
                     "/api/voice-order/transcribe",
                     content=b"fake-audio",
                     headers={**headers, "Content-Type": "audio/webm"},
                 )
             )
-            gap_range = await _measure_max_loop_stall(
+            r_range = await _measure_max_loop_stall(
                 lambda: ac.post(
                     "/api/options/range-pricer",
                     json={"symbol": "NVDA", "low": 100.0, "high": 120.0},
                     headers={**headers, "Content-Type": "application/json"},
                 )
             )
-            gap_ai_act = await _measure_max_loop_stall(
+            r_ai_ro = await _measure_max_loop_stall(
                 lambda: ac.post(
                     "/api/ai/act",
-                    json={"tool": "account_snapshot", "args": {}},
-                    headers={
-                        "Content-Type": "application/json",
-                        "X-AI-Run-Id": run_id,
-                        "X-AI-Run-Token": run_token,
-                    },
+                    json={"tool": "risk_and_alarms", "args": {}},
+                    headers=ai_headers,
                 )
             )
-        return gap_flex, gap_stt, gap_range, gap_ai_act
+            r_ai_disp = await _measure_max_loop_stall(
+                lambda: ac.post(
+                    "/api/ai/act",
+                    json={"tool": "option_range_strategy", "args": {"symbol": "NVDA"}},
+                    headers=ai_headers,
+                )
+            )
+        return r_flex, r_stt, r_range, r_ai_ro, r_ai_disp
 
-    gap_flex, gap_stt, gap_range, gap_ai_act = asyncio.run(_run_checks())
+    (
+        (gap_flex, resp_flex),
+        (gap_stt, resp_stt),
+        (gap_range, resp_range),
+        (gap_ai_ro, resp_ai_ro),
+        (gap_ai_disp, resp_ai_disp),
+    ) = asyncio.run(_run_checks())
+    for label, resp in (
+        ("sync-flex", resp_flex),
+        ("transcribe", resp_stt),
+        ("range-pricer", resp_range),
+        ("ai-readonly", resp_ai_ro),
+        ("ai-dispatch", resp_ai_disp),
+    ):
+        assert resp.status_code == 200, f"{label} 返回非 200: {resp.status_code} {resp.text}"
+        assert resp.json().get("ok") is True, f"{label} 响应 ok!=True: {resp.text}"
+    assert resp_ai_ro.json().get("branch") == "readonly"
+    assert resp_ai_disp.json().get("branch") == "dispatch"
+    assert called == {"flex": 1, "stt": 1, "range": 1, "ai_ro": 1, "ai_disp": 1}
     assert gap_flex < 0.12, f"/api/ledger/sync-flex 阻塞主事件循环 {gap_flex:.3f}s"
     assert gap_stt < 0.12, f"/api/voice-order/transcribe 阻塞主事件循环 {gap_stt:.3f}s"
     assert gap_range < 0.12, f"/api/options/range-pricer 阻塞主事件循环 {gap_range:.3f}s"
-    assert gap_ai_act < 0.12, f"/api/ai/act 阻塞主事件循环 {gap_ai_act:.3f}s"
+    assert gap_ai_ro < 0.12, f"/api/ai/act(readonly) 阻塞主事件循环 {gap_ai_ro:.3f}s"
+    assert gap_ai_disp < 0.12, f"/api/ai/act(dispatch) 阻塞主事件循环 {gap_ai_disp:.3f}s"
+
+
+def test_concurrent_manual_lot_pairing_prevents_over_allocation(engine):
+    """两个并发平仓配对竞争同一笔开仓余量时，必须原子串行校验，最多一方保存成功且绝不超配。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timezone
+    import threading
+    from ibkr_engine.models import ObservedExecution
+
+    engine.start()
+    app = create_app(engine)
+    for eid, oid, side, qty, px, day in (
+        ("CONC_O1", 101, "BOT", 50.0, 200.0, 20),
+        ("CONC_O2", 102, "BOT", 50.0, 210.0, 21),
+        ("CONC_C1", 103, "SLD", 50.0, 220.0, 22),
+        ("CONC_C2", 104, "SLD", 50.0, 225.0, 23),
+    ):
+        engine.store.observe_execution(
+            ObservedExecution(
+                exec_id=eid,
+                ib_order_id=oid,
+                perm_id=oid,
+                symbol="AAPL",
+                side=side,
+                qty=qty,
+                price=px,
+                time=datetime(2026, 11, day, 10, 0, tzinfo=timezone.utc),
+                account="U1***99",
+                realized_pnl=0.0,
+                currency="USD",
+            )
+        )
+
+    run_id, run_token = app.state.ai_broker.start_run(session_id="s-conc", provider="codex")
+    ai_headers = {
+        "Content-Type": "application/json",
+        "X-AI-Run-Id": run_id,
+        "X-AI-Run-Token": run_token,
+    }
+    barrier = threading.Barrier(2)
+
+    def _submit(close_id: str) -> tuple[int, dict]:
+        client = TestClient(app)
+        barrier.wait(timeout=3.0)
+        resp = client.post(
+            "/api/ai/act",
+            json={
+                "tool": "manage_lot_pairing",
+                "args": {
+                    "op": "save",
+                    "close_exec_id": close_id,
+                    "allocations": [{"open_exec_id": "CONC_O1", "qty": 50.0}],
+                },
+            },
+            headers=ai_headers,
+        )
+        return resp.status_code, resp.json()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(_submit, "CONC_C1")
+        f2 = pool.submit(_submit, "CONC_C2")
+        r1 = f1.result(timeout=10.0)
+        r2 = f2.result(timeout=10.0)
+
+    ok_count = sum(1 for code, data in (r1, r2) if code == 200 and data.get("ok") is True)
+    fail_count = sum(1 for code, data in (r1, r2) if code == 400 and data.get("ok") is False)
+    assert ok_count == 1 and fail_count == 1, f"并发竞争同一开仓余量结果异常: r1={r1}, r2={r2}"
+    o1_total = sum(
+        float(row["qty"])
+        for row in engine.store.list_manual_pairings()
+        if row["open_exec_id"] == "CONC_O1"
+    )
+    assert o1_total == 50.0, f"发生并发超额分配: open_exec_id=CONC_O1 累计分配 {o1_total}"
+
+
+def test_api_ai_act_rejects_run_revoked_while_queued_in_worker(engine, monkeypatch):
+    """通过外层 verify_run 后若在工作线程排队期间被 finish_run 撤销，工作线程必须重验并拒绝对话动作。"""
+    import threading
+
+    engine.start()
+    app = create_app(engine)
+    broker = app.state.ai_broker
+    run_id, run_token = broker.start_run(session_id="s-revoke", provider="codex")
+
+    orig_verify = broker.verify_run
+    worker_entered = threading.Event()
+    revoked_done = threading.Event()
+    verify_calls = {"n": 0}
+    dispatch_calls = {"n": 0}
+
+    def _wrapped_verify(rid: str, tok: str) -> bool:
+        verify_calls["n"] += 1
+        if verify_calls["n"] == 2:
+            worker_entered.set()
+            revoked_done.wait(timeout=3.0)
+        return orig_verify(rid, tok)
+
+    def _spy_dispatch(*_args, **_kwargs):
+        dispatch_calls["n"] += 1
+        return {"ok": True}
+
+    monkeypatch.setattr(broker, "verify_run", _wrapped_verify)
+    monkeypatch.setattr(broker, "dispatch", _spy_dispatch)
+
+    def _revoker() -> None:
+        assert worker_entered.wait(timeout=3.0)
+        broker.finish_run(run_id)
+        revoked_done.set()
+
+    t = threading.Thread(target=_revoker, daemon=True)
+    t.start()
+    client = TestClient(app)
+    resp = client.post(
+        "/api/ai/act",
+        json={"tool": "engine_control", "args": {"op": "pause"}},
+        headers={
+            "Content-Type": "application/json",
+            "X-AI-Run-Id": run_id,
+            "X-AI-Run-Token": run_token,
+        },
+    )
+    t.join(timeout=3.0)
+    assert resp.status_code == 403, f"排队撤销后未返回 403: {resp.status_code} {resp.text}"
+    assert verify_calls["n"] == 2
+    assert dispatch_calls["n"] == 0
+    assert bool(engine.snapshot().get("paused")) is False
 
 
 def test_repo_pulse_ast_false_positive_guards(tmp_path):
@@ -236,13 +401,25 @@ def test_repo_pulse_ast_false_positive_guards(tmp_path):
         f"函数内延迟导入被误判为顶层循环依赖: {lazy_arch['circular_dependencies']}"
     )
 
-    # 5) 纯 import try...except Exception 归入可选依赖（如 cursor_sdk 降级）
+    # 5) 纯 import try...except Exception 归入可选依赖（如 cursor_sdk 降级），但重新 raise 的强制依赖不剪枝
     opt_info = rp.analyze_python_ast(
         "src/pkg/opt.py",
         "def f():\n    try:\n        from cursor_sdk import Client\n    except Exception:\n        return None\n",
     )
     assert "cursor_sdk" in opt_info["optional_top_imports"]
     assert "cursor_sdk" not in opt_info["regular_top_imports"]
+
+    hard_info = rp.analyze_python_ast(
+        "src/pkg/hard.py",
+        (
+            "def f1():\n    try:\n        import hard_dep\n"
+            "    except Exception as exc:\n        raise RuntimeError('missing') from exc\n\n"
+            "def f2():\n    try:\n        import hard_dep2\n"
+            "    except Exception:\n        raise\n"
+        ),
+    )
+    assert {"hard_dep", "hard_dep2"} <= hard_info["regular_top_imports"]
+    assert not ({"hard_dep", "hard_dep2"} & hard_info["optional_top_imports"])
 
     # 6) 子工程嵌套 vendor/ 目录识别（如 restart/engine/vendor/ibapi-10.50.02）
     (tmp_path / "restart" / "engine" / "vendor" / "ibapi-10.50.02" / "ibapi").mkdir(parents=True)

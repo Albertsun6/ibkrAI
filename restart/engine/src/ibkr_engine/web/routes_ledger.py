@@ -361,25 +361,18 @@ def register_ledger_routes(
         sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
         if sec is not None:
             return sec
-        from ibkr_engine.pnl_reports import get_fill_pairing_detail, preview_fill_manual_pairing
+        from ibkr_engine.pnl_reports import get_fill_pairing_detail
 
         body = await read_json_dict(request)
         allocs = body.get("allocations") or []
-        raw_execs, manual, _ck = _execs_and_cache_key()
-        res = preview_fill_manual_pairing(
-            raw_executions=list(raw_execs),
-            manual_pairings=manual,
+        saved = await asyncio.to_thread(
+            engine.store.save_validated_manual_pairings,
             close_exec_id=exec_id,
             allocations=allocs,
         )
-        if not res.get("ok"):
-            return JSONResponse(res, status_code=400)
-        engine.store.replace_manual_pairings_for_close(
-            account_key=res["account_key"],
-            contract_key=res["contract_key"],
-            close_exec_id=exec_id,
-            allocations=res["allocations"],
-        )
+        if not saved.get("ok"):
+            return JSONResponse(saved, status_code=400)
+        res = saved["preview"]
         raw_execs2, manual2, cache_key2 = _execs_and_cache_key()
         updated = get_fill_pairing_detail(
             raw_executions=raw_execs2,
