@@ -1333,3 +1333,33 @@ def test_api_stock_market_closed_uses_latest_bar_close_not_stale_close_tick(engi
     assert st_o3.quote["last"] == 100.0
     df5.on_tick_price(918, 4, 101.0)
     assert st_o3.quote["last"] == 101.0 and int(st_o3.quote["last_ts"]) == ts_1800 + 1
+
+
+def test_live_intraday_bar_num_compat_with_bool_input():
+    """PR-4a 零行为变更回归：stock_detail_live._num 与 stock_detail._num 对 bool/数值语义完全一致。"""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from ibkr_engine.stock_detail import _num as sd_num, live_intraday_bar
+    from ibkr_engine.stock_detail_live import _num as live_num
+
+    assert live_num(True) == sd_num(True) == 1.0
+    assert live_num(False) == sd_num(False) == 0.0
+    now_et = datetime(2026, 12, 11, 10, 5, tzinfo=ZoneInfo("America/New_York"))
+    series = [
+        {
+            "date": "2026-12-11",
+            "time": "10:05",
+            "open": 1.2,
+            "high": 1.5,
+            "low": 1.1,
+            "close": 1.2,
+            "ref": 1.0,
+            "session_date": "2026-12-11",
+        }
+    ]
+    bar = live_intraday_bar(series, True, now_et, use_rth=1)
+    assert bar is not None
+    assert bar["close"] == 1.0
+    assert bar["low"] == 1.0
+    assert bar["append"] is False

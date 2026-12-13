@@ -310,7 +310,7 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
 
 def tool_order_budget_estimate(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
     """纯本地只读估算下单金额、佣金、保守保证金占用与可买/可平股数（零接触 submit.py，不调用 IB What-If）。"""
-    from ibkr_engine.engine_order_ticket import order_ticket_status, ticket_position
+    from ibkr_engine.engine_ticket_queries import order_ticket_status, ticket_position
 
     st = order_ticket_status(engine)
     avail = float(st.get("available_funds") or 0.0)

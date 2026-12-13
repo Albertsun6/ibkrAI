@@ -80,7 +80,7 @@ def _resolve_stk_price_mode(
     side_eff = str(raw_ticket.get("side") or "").strip().upper()
     if not side_eff and intent_val == "close":
         try:
-            from ibkr_engine.engine_order_ticket import ticket_position
+            from ibkr_engine.engine_ticket_queries import ticket_position
 
             pos = ticket_position(rt, symbol, sec_type="STK")
         except Exception:
@@ -121,7 +121,7 @@ def _resolve_opt_bbo_price_mode(
     raw_ticket: dict[str, Any],
     intent_val: str,
 ) -> str:
-    from ibkr_engine.engine_order_ticket import _fetch_opt_single_quote, ticket_position
+    from ibkr_engine.engine_ticket_queries import _fetch_opt_single_quote, ticket_position
 
     opt_q = _fetch_opt_single_quote(rt, symbol, exp, strike, right, con_id=want_con)
     opt_md = int(opt_q.get("md_type") or 0)

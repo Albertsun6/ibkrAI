@@ -35,6 +35,19 @@ from ibkr_engine.local_stt import local_stt_config
 from ibkr_engine.order_action_preview import mask_preview_id
 from ibkr_engine.voice_order.normalize import normalize_spoken_text
 from ibkr_engine.voice_order.parser import _COMMON_ZH, _SKIP_TICKERS, parse_range_voice_query, parse_voice_order
+from ibkr_engine.voice_order.safety import (  # noqa: F401
+    _ALT_RE,
+    _COMPOUND_CONN_RE,
+    _HAS_MKT_WORD_RE,
+    _HAS_PROTECT_LIMIT_RE,
+    _HAS_REALTIME_NOW_PX_RE,
+    _NAKED_MKT_RE,
+    _NEG_RE,
+    _PRIMARY_ACT_RE,
+    _QUESTION_RE,
+    _apply_explicit_bbo_flag,
+    validate_utterance_safety,
+)
 from ibkr_engine.voice_slot_probing import (
     PROBE_MAX_TURNS,
     ProbeDraft,
@@ -52,24 +65,6 @@ DEFAULT_LOCAL_INTENT_URL = "http://127.0.0.1:18082"
 _INTENT_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 _INTENT_PROBE_TTL = 3.0
 
-_NEG_RE = re.compile(
-    r"(?:不要|别买|别卖|别下|先别|先不|不买|不卖|不想(?:买|卖|下)|放弃|停止下单|算了|取消下单|暂停下单)"
-)
-_QUESTION_RE = re.compile(
-    r"(?:[?？]|(?:吗|呢|行不行|可不可以|能不能|要不要|好不好|几股|几张|多少|怎么样|如何|为什么|哪个|哪只|哪些|什么|是不是|对不对|行吗|对吗)(?:[。!！\s,，]|$))"
-)
-_ALT_RE = re.compile(r"(?:或者|还是|要么|二选一|看情况)")
-_COMPOUND_CONN_RE = re.compile(r"(?:然后(?:再|去|帮我)?|顺便|另外|顺带|同时再|并且(?:再)?|还要(?:买|卖|撤|改))")
-_NAKED_MKT_RE = re.compile(
-    r"(?:收盘市价|收盘限价|(?<![A-Za-z])(?:MOC|LOC|MKT)(?![A-Za-z])|(?<![A-Za-z])TRAIL(?![A-Za-z]|\s*LIMIT))",
-    re.IGNORECASE,
-)
-_HAS_MKT_WORD_RE = re.compile(r"(?:^|[^限])市价")
-_HAS_PROTECT_LIMIT_RE = re.compile(
-    r"(?:限价|(?<![A-Za-z])(?:LMT|STP\s*LMT|TRAIL\s*LIMIT|LIT)(?![A-Za-z])|止损限价|触及限价)",
-    re.IGNORECASE,
-)
-_HAS_REALTIME_NOW_PX_RE = re.compile(r"(?<![A-Za-z])现价(?![0-9.])")
 _DEICTIC_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|该股|此股|手头这只)")
 _CLOSE_ALL_RE = re.compile(r"(?:全平|全部|清仓|所有)")
 _CANCEL_ID_RE = re.compile(r"(?:撤单|撤销|撤掉|取消)(?:第|号|委托|挂单|订单|\s)*([0-9]{1,9})")
@@ -79,7 +74,6 @@ _AMEND_ID_RE = re.compile(
 _ORDER_ACTION_CUE_RE = re.compile(
     r"(?:撤单|撤销|撤掉|取消|全撤|改价|改单|修改|改成|改为|调到|调成|调高|调低|上调|下调)"
 )
-_PRIMARY_ACT_RE = re.compile(r"(?:买入|卖出|做多|做空|平仓|清仓|全平|撤单|撤销|撤掉|取消(?:挂单|委托|订单)?|改价|改单|修改(?:挂单|委托|订单)?)")
 _TRADE_OR_ORDER_CUE_RE = re.compile(
     r"(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|出掉|下单|发单|报单|"
     r"撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|修改(?:挂单|委托|订单|第)?|"
@@ -260,34 +254,6 @@ def local_intent_status(*, probe_timeout: float = 0.25, force: bool = False) -> 
     }
     _INTENT_PROBE_CACHE.update({"ts": now, "data": out})
     return dict(out)
-
-
-def validate_utterance_safety(utterance: str) -> str:
-    """前置语义安全门禁：仅放行明确单意图陈述指令，返回空串代表通过，否则返回中文拒绝原因。"""
-    raw = (utterance or "").strip()
-    if len(raw) < 2:
-        return "语音指令过短，请重说具体指令"
-    if len(raw) > 400:
-        return "单条语音固定指令超过 400 字上限，请拆分或改用文字对话"
-    if _NEG_RE.search(raw):
-        return "检测到否定或放弃表述（如「不要/别/算了」），已安全拦截且不生成任何订单"
-    if _QUESTION_RE.search(raw):
-        return "检测到疑问或试探句式，语音下单仅接受明确陈述指令"
-    if _ALT_RE.search(raw):
-        return "检测到并列选择或犹豫表述（如「或者/还是」），请确定唯一标的和方向后再下达指令"
-    if _COMPOUND_CONN_RE.search(raw):
-        return "不支持串联多动作指令，请逐条下达单一清晰指令"
-
-    # 多独立交易动词防并列（保留「买入 ... 止盈卖出 ...」同单括号条款）
-    cleaned = re.sub(r"止盈\s*(?:买入|卖出)?[^,，。;；]*|止损\s*(?:买入|卖出)?[^,，。;；]*", "", raw)
-    acts = _PRIMARY_ACT_RE.findall(cleaned)
-    if len(acts) > 1:
-        return "一条语音仅允许包含一个明确下单或撤单动作，检测到多个动作已安全拦截"
-
-    norm = normalize_spoken_text(raw)
-    if _NAKED_MKT_RE.search(norm) or (_HAS_MKT_WORD_RE.search(norm) and not _HAS_PROTECT_LIMIT_RE.search(norm)):
-        return "语音下单禁止无保护市价单（MKT/MOC/LOC），请明确报出限价金额或保护限价"
-    return ""
 
 
 def _numbers_in_text(norm: str) -> list[float]:
@@ -485,17 +451,6 @@ async def _call_local_intent_llm(
         return {"ok": True, "data": parsed}
     except Exception:
         return {"ok": False, "error": "无法解析本地模型结构化意图输出"}
-
-
-def _apply_explicit_bbo_flag(utterance: str, args: dict[str, Any]) -> bool:
-    """识别无数字的「现价」并标记要求实时 L1 BBO，返回是否开启实时 BBO 检查。"""
-    norm = normalize_spoken_text(utterance)
-    has_raw_now = bool(_HAS_REALTIME_NOW_PX_RE.search(norm))
-    if args.get("limit_price") in (None, "", 0) and (has_raw_now or args.get("price_mode")):
-        if not args.get("price_mode") and has_raw_now:
-            args["price_mode"] = "natural"
-        return True
-    return False
 
 
 def _handle_action_preview(engine: Any, raw_act: dict[str, Any], *, ai_run_id: str, utterance: str) -> dict[str, Any]:
