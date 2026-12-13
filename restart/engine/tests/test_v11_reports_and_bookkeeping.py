@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -41,8 +42,9 @@ def test_db_transaction_savepoint_prevents_partial_commit(engine) -> None:
     assert engine.store.get_meta("tx_inner", "") == ""
 
 
-def test_flex_dividends_action_id_summary_nav_only_and_v2_hydration(engine) -> None:
+def test_flex_dividends_action_id_summary_nav_only_and_v2_hydration(engine, monkeypatch) -> None:
     """同 actionID 股息+预扣税不互吞、跳过 SUMMARY、NAV-only 不误删分红、无 fx_rate 标待核、多账户拒收、v2 回填 last.xml。"""
+    monkeypatch.setattr(engine, "cfg", replace(engine.cfg, account_mode="live"))
     multi_xml = """
     <FlexQueryResponse>
       <FlexStatements>

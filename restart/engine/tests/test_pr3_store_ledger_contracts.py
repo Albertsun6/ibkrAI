@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -394,7 +395,8 @@ def test_pr3_round1_f2_f3_f4_f5_f7_f8_regressions(engine, monkeypatch) -> None:
         with pytest.raises(ValueError, match="非法的合作起始日"):
             engine.store.save_trader_config({"coop_start_date": bad_date})
 
-    # F8: 组合请求失败时整批回滚（flex.query_id 与 assign 均不得落盘）
+    # F8: 组合请求失败时整批回滚（flex.query_id 与 assign 均不得落盘；切至 live 验证事务原子性）
+    monkeypatch.setattr(engine, "cfg", replace(engine.cfg, account_mode="live"))
     csrf = panel_csrf_token(engine)
     update_person(engine.store, "partner", active=False, successor_id="me")
     prev_fqid = engine.store.get_meta("flex.query_id", "")

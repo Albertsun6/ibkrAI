@@ -7,6 +7,7 @@
 
 ## 1. 立即可做（无需等开盘 / 无需拍板）
 
+- [x] **补齐 `paper` 模式代码级 Flex 硬隔离（闭环 `7.1.1` 缺口）**：`config.py` 在 `paper` 模式下跳过 Keychain `flex-token` 注入与解析并强制置空 `flex_token`/`flex_query_id`；`engine_flex.py` 全面拦截自动/手动 Flex 同步、本地 `flex/last.xml` 回填与持久化 `flex.*` Query ID 读取；`routes_ledger.py` / `routes_traders.py` / AI 同步动作透出模拟盘拦截提示并禁止保存非空 Query ID，新增 `test_paper_flex_isolation.py` 全链路回归并同步更新脚本与活文档
 - [x] **全链路版本管理体系落地（`v1.0.0`）**：确立仓库根目录 `VERSION` 单一真相源并同步 `pyproject.toml` / `__init__.py` / `CHANGELOG.md`，新增零依赖发版脚本 `scripts/release.py`（`check` / `current` / `bump` / `tag`）、运行时 `version_info.py`（透出 `/healthz`、`GET /api/version` 与快照）、底部状态栏版本徽标及 `#status` 可折叠更新日志卡片，并将版本校验与发版打标接入 `session-wrapup` 流水线
 - [x] **实测 AI Tier-0 快车道与 Gemini 4 悬浮胶囊 / 受控只读工具**：2026-12-07 实盘 `8787` 只读面板 E2E 验收通过（`#ai-q` 发送 `NVDA 报价` 经 `Tier-0` 秒回实时买一/卖一、`#status` 审计卡片实时落盘 `local_quote_snapshot`，0 console error / 0 HTTP >= 400；MacBook 外放回声/自打断留待实机语音通话抽检；离线本地备选按需启动 `restart/engine/scripts/local_llm.sh`）
 - [x] **批量关闭已落地 GitHub Issues**：2026-12-06 经峰哥确认关闭已落地历史 Issue（当前仓库 GitHub Open Issues 已清零，以下保留内部实测与决策追踪）

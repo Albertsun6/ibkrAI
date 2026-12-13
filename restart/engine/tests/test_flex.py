@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -200,7 +201,8 @@ def test_fetch_invalid_xml():
     assert exc.value.kind == "error"
 
 
-def test_engine_merges_flex_history_and_panel_status(engine, fake, clock):
+def test_engine_merges_flex_history_and_panel_status(engine, fake, clock, monkeypatch):
+    monkeypatch.setattr(engine, "cfg", replace(engine.cfg, account_mode="live"))
     transport = httpx.MockTransport(
         lambda req: httpx.Response(200, text=SEND_OK if "SendRequest" in str(req.url) else _statement())
     )
@@ -241,7 +243,8 @@ def test_engine_merges_flex_history_and_panel_status(engine, fake, clock):
     assert "本次不拉取" not in page.text
 
 
-def test_flex_token_error_does_not_crash_engine(engine, fake):
+def test_flex_token_error_does_not_crash_engine(engine, fake, monkeypatch):
+    monkeypatch.setattr(engine, "cfg", replace(engine.cfg, account_mode="live"))
     engine._flex_client = FlexClient(
         token="test-flex-token",
         query_id="9990001",

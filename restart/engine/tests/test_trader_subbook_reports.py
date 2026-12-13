@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
@@ -122,7 +123,7 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
     assert round(r0["cards"]["partner"]["margin_interest_usd"], 2) == 0.0
 
 
-def test_positions_standalone_ibkr_to_me_and_reconcile_states(engine):
+def test_positions_standalone_ibkr_to_me_and_reconcile_states(engine, monkeypatch):
     from datetime import date
     from ibkr_engine.models import Position
 
@@ -215,6 +216,7 @@ def test_positions_standalone_ibkr_to_me_and_reconcile_states(engine):
     assert pos_csv.text.startswith("\ufeff股票,名称,方向,数量,成本价,现价,市值,浮盈,浮盈%,开仓日,来源,归属")
     assert "IBKR" in pos_csv.text and "CRWV" in pos_csv.text
 
+    monkeypatch.setattr(engine, "cfg", replace(engine.cfg, account_mode="live"))
     cfg_put = client.put(
         "/api/reports/traders/config",
         json={"flex_query_id": "1729877", "trade_confirm_query_id": "2888999"},

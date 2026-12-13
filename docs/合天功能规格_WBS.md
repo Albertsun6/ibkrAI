@@ -29,7 +29,7 @@
 | **模块 5** | **调仓**（平仓 / OCA / 展期 / 批次回配） | `Value Stream` | **已定稿上线（L1–L4 五层规格 + 7 态保护覆盖率、在途扣减平仓、期权两步安全展期与跨日 FIFO/原子改配已闭环）** |
 | **模块 6** | **报告**（双人分账 / TWR / 日报） | `Value Stream` | **已定稿上线（L1–L4 五层规格 + `ADR-0024` 三并二 5 页签、整户 FIFO 多归属恒等分账与统一总账/明细账已闭环）** |
 | **AI 横切** | **AI 副驾与语音**（Gemini 4 多模态 / 悬浮胶囊） | `Business Role & Service` | **一期底座 + 二期 + `ADR-0022`–`ADR-0025` 已闭环（27 项受控工具、本机「旺财旺财」离线唤醒、`ui_control` 20 项声明式界面总线与 `--e2e` 巡检；`ADR-0025` 三期暂缓）** |
-| **支撑 7–8** | **基础配置 & 数据系统支撑** | `Support Node` | **已定稿上线（L1–L4 五层规格 + 双环境 `--data-dir` 隔离、网关防死锁四层加固、只读 WS 总线、双层限流与排空自动升级回滚已闭环；`paper` 模式代码级禁 Flex 记为缺口待补）** |
+| **支撑 7–8** | **基础配置 & 数据系统支撑** | `Support Node` | **已定稿上线（L1–L4 五层规格 + 双环境 `--data-dir` 与 `paper` 模式代码级禁 Flex 硬隔离、网关防死锁四层加固、只读 WS 总线、双层限流与排空自动升级回滚已闭环）** |
 
 ---
 
@@ -348,12 +348,12 @@
 > **行业标杆依据**：对标 **12-Factor App Config & Secrets Separation**（配置与机密物理分离、环境变量最高优先）、**Fail-Closed 安全默认设计** 与 **OWASP 同源 CSRF / HMAC 防重放零信任门禁**。
 
 ### L1 · 业务目标（定稿）
-> 用确定性配置门禁锁死 **「机密绝不入库、少配错配一律安全回落模拟盘与零报单、通过独立 `--data-dir` 与双 `live` 门禁强制隔离实盘 `8787` 与模拟盘 `8788` 状态库及端口（配合全新空目录与启动约定规避外联串盘）、提示词与拒单翻译免重启热生效」**。
+> 用确定性配置门禁锁死 **「机密绝不入库、少配错配一律安全回落模拟盘与零报单、通过独立 `--data-dir` + 双 `live` 门禁 + `paper` 模式代码级硬禁 Flex 强制隔离实盘 `8787` 与模拟盘 `8788` 状态库/端口与外联对账、提示词与拒单翻译免重启热生效」**。
 
 ### L2 · 核心原则与 MECE 边界（定稿）
 - **四大 MECE 原则（Fail-Closed 默认安全 × 双环境隔离与部署边界 × 零明文多层鉴权 × 按目录原子热覆写）**：
   1. **Fail-Closed 默认模拟与报单开关硬解耦（Fail-Closed Paper & Env-Only Switch）**：仅当 `engine.yaml` 与环境变量同时显式声明 `live` 时才连实盘 `4001`，缺一即回落 `paper`（`4002`）；加载器强制忽略 YAML `trading.enabled`（唯一软件开关仅认环境变量 `IBKR_ENGINE_TRADING_ENABLED`），且拒绝 `client_id / master_client_id = 0`。
-  2. **双环境数据目录强制隔离与外联部署约定（Dual-Environment Isolation）**：`8787` 实盘（`restart/engine/data/` + `4001` + `clientId=71`）与 `8788` 模拟盘（`~/.ibkr-engine-paper` + `4002` + `clientId=72`）在代码层通过 `--data-dir` 与双 `live` 校验强制隔离数据库和端口；**外联 Flex/Keychain 隔离目前尚未在 `paper` 模式做代码层硬屏蔽**（`secrets.py:92-101` 的 `resolve_secret` 视空字符串为未设置，仍会回落读取 macOS Keychain 的 `flex-token`；`config.py:432-435` 与 `engine_flex.py:25-36` 将空查询号回落读取 `engine.yaml` 与 `engine.db` 持久化 `flex.query_id`/`flex.trade_confirm_query_id`，且若存在 `flex/last.xml` 启动时还会回填）。因此 `8788` 部署约定必须：① 保持 `engine.yaml` 中 `flex.query_id` 为空；② 传入 `IBKR_ENGINE_LOAD_DOTENV=0`、`IBKR_ENGINE_FLEX_QUERY_ID=""`、`IBKR_ENGINE_FLEX_TRADE_CONFIRM_QUERY_ID=""` 覆盖继承环境变量，并用 `disabled` 覆盖 GrokBot URL；③ **使用全新或从未写入 `flex.query_id` 及 `flex/last.xml` 的独立 `--data-dir`**，令 `FlexClient.configured()` 因 `query_id` 为空返回 `False`。
+  2. **双环境数据目录与外联代码级强制隔离（Dual-Environment Isolation）**：`8787` 实盘（`restart/engine/data/` + `4001` + `clientId=71`）与 `8788` 模拟盘（`~/.ibkr-engine-paper` + `4002` + `clientId=72`）在代码层通过 `--data-dir` 与双 `live` 校验强制隔离数据库和端口，并在 **`paper` 模式代码级硬禁用 Flex 与跳过 Keychain `flex-token` 解析**（`config.py` 在 `paper` 模式下不向 `os.environ` 水合 `flex-token` 且跳过 `resolve_secret(..., "flex-token")` 强制置空 `flex_token`/`flex_query_id`；`engine_flex.py` 全面拦截自动/手动同步、本地 `flex/last.xml` 回填及 `engine.db` 持久化 `flex.*` Query ID 读取；`web/routes_traders.py` 拒绝 `paper` 模式下写入非空 Flex Query ID）。`8788` 启动脚本（`scripts/run-paper.sh`）同时辅以 `IBKR_ENGINE_LOAD_DOTENV=0`、清空继承环境变量与禁用 GrokBot URL 做双保险。
   3. **零明文机密与多层鉴权守卫（Zero-Repo Secrets & Layered Auth）**：全部 Token / API Key 仅读环境变量或 macOS Keychain（`ibkr-engine.*`），全链路自动脱敏真实账户号（如 `U2***08`）；面板支持 `Tailscale` 身份头鉴权（禁开 Funnel）或本机 `token`；写路由统一经 `guard_panel_write` 执行同源 + `Content-Type`/条件式 CSRF 校验（其中表单路径允许表单令牌，高敏及 PR `#99` 收紧的写路由显式启用 `strict_csrf=True` 无条件强制校验 `X-CSRF-Token` 请求头）；外部 `/assistant/v1/*` 强制 Bearer + HMAC 300s 防重放与 `60/min` 限流。
   4. **运行时配置按 `data_dir` 原子热覆写（Atomic Runtime Overrides）**：选股阈值（`screening_config.json`）、列配置与提示词/拒单翻译（`prompts_override.json`）均存于各自 `data_dir`，基于原子替换与 `mtime_ns` 缓存实现零重启热生效，升级不丢失且不污染 Git。
 - **MECE 职责边界**：
@@ -369,7 +369,7 @@
 
 | WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
 |---|---|---|---|---|
-| **7.1.1** | 配置与隔离 | Fail-Closed 双环境配置校验与非零 `clientId` 守门 | 合并 `engine.yaml` 与环境变量，强制校验双 `live` 一致性、`client_id/master_client_id != 0`、忽略 YAML `trading.enabled` 并通过 `--data-dir` 隔离实盘 `8787` 与模拟盘 `8788` 状态库 | **已上线 · `缺口·待补`（代码级隔离缺口 1 项）**：`config.py` + `constants.py` + `ib/readonly.py`；`paper` 模式尚未在代码层硬禁用 Flex 与跳过 Keychain `flex-token` 解析（空串仍回落 Keychain 与 `engine.db` 持久化 `flex.query_id`，见 §11） |
+| **7.1.1** | 配置与隔离 | Fail-Closed 双环境配置校验与非零 `clientId` 守门 | 合并 `engine.yaml` 与环境变量，强制校验双 `live` 一致性、`client_id/master_client_id != 0`、忽略 YAML `trading.enabled`、在 `paper` 模式代码级硬禁 Flex/跳过 Keychain `flex-token` 并通过 `--data-dir` 隔离实盘 `8787` 与模拟盘 `8788` 状态库 | **已上线**（`config.py` + `constants.py` + `ib/readonly.py` + `engine_flex.py` + `web/routes_traders.py`；已实现 `paper` 模式跳过 Keychain `flex-token` 解析并硬禁用 Flex 自动/手动拉取、本地 `last.xml` 回填与非空 Query ID 写入） |
 | **7.1.2** | 配置与隔离 | macOS Keychain / `.env` 机密加载与全链路账号脱敏 | 通过 `secrets.py` 统一加载 Gemini/Flex/Finnhub/Assistant/GrokBot 密钥（严禁入 Git），快照、告警（如 `2148`）与未译收件箱全程脱敏券商账户号 | **已上线**（`secrets.py` + `prompts_store.py` + `ib/ibapi_errors_alarms.py`） |
 | **7.2.1** | 鉴权与防伪 | Tailscale 身份门禁、Funnel 告警与分级 CSRF 校验 | 提供纯 ASGI 鉴权中间件、登录限速、Tailscale Funnel 风险探测告警，以及 `guard_panel_write` 分级写保护（默认 `strict_csrf=False` 执行同源 + JSON/表单条件式 CSRF 校验；高敏及 PR `#99` 收紧的写路由显式启用 `strict_csrf=True` 强制验 `X-CSRF-Token` 头） | **已上线 · 存在校验分层差异**：`web/app.py` + `web/auth.py` + `web/http_helpers.py` + `web/tailscale.py` + `order_preview.py`（普通票据/表单写路由尚未全量收敛至 `strict_csrf=True`，见 §11） |
 | **7.2.2** | 鉴权与防伪 | 外部助手 `/assistant/v1/*` Bearer + HMAC 防重放网关 | 对外部受控命令接口强制校验 Bearer Token、HMAC-SHA256 签名、`300s` 防重放 Nonce 与 `60/min` 速率限制 | **已上线**（`web/routes_assistant.py` + `web/auth.py` + `store_notices_events.py`） |
@@ -427,7 +427,7 @@
 
 2026-12-13 对照 `v1.28.0` 现网代码库（**179 个 Python 业务模块、71 个前端静态 JS、167 条 HTTP/WS 路由、30 张 SQLite 表、`ADR-0001`–`ADR-0025`**）完成全系统 8 大模块 + AI 横切层逐条交叉核验，结论如下：
 
-1. **全量规格与代码覆盖闭环**：8 大模块 + AI 横切层共 **35 项 L3 核心能力、72 项 L4 WBS 功能点** 均已在现网代码与测试中有唯一明确落点，未发现未登记的孤儿核心业务模块；经源码逐行核验识别出 **1 项代码级隔离缺口（`缺口·待补`）与 1 项安全校验分层差异**（见下表）。
+1. **全量规格与代码覆盖闭环**：8 大模块 + AI 横切层共 **35 项 L3 核心能力、72 项 L4 WBS 功能点** 均已在现网代码与测试中有唯一明确落点，未发现未登记的孤儿核心业务模块；原识别的 **1 项 `paper` 模式代码级 Flex 隔离缺口已修复闭环**，当前仅余 **1 项非阻塞安全校验分层差异**（见下表）。
 2. **本次对账已同步校准的活文档漂移**：
    - **选股看板列数**：由旧口径 `34 列` / `43 列` 校准为 **`52 列`**（`desk-picks-data.js` 48 基础列含状态自适应技术分析 5 列 + `desk-workbench.js` 4 跨页持仓共享列）；
    - **持仓看板预设**：由旧口径 `3 套预设` 校准为 **`25 基础持仓列（融合跨页共享行情/技术列）+ 4 套预设`**（补齐「技术分析」预设）；
@@ -437,7 +437,7 @@
 | 类别 | 关联 WBS / 编号 | 事项说明 | 当前状态与触发条件 |
 |---|---|---|---|
 | **待开盘实测** | `3.3.1` / `3.4.1` | 独立 `8788` 模拟盘（`~/.ibkr-engine-paper`）接 `4002` Paper Gateway 端到端复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡 | 美股周中开盘时段且开启 `4002` Paper Gateway 后执行（严禁在 `8787` 实盘试单） |
-| **`缺口·待补`（代码级隔离缺口）** | `7.1.1` | `paper` 模式尚未在代码层硬禁用 Flex 与跳过 Keychain `flex-token` 解析（`secrets.py` 视空串为未设置仍回落读取 Keychain，`engine_flex.py` 仍会读取库内既有 `flex.query_id`），当前依赖部署时使用全新空 `--data-dir` 与清空继承查询号环境变量规避 | 待后续独立 PR 在 `config.py`/`engine_flex.py` 增加 `paper` 模式默认硬禁 Flex 门禁 |
+| **已闭环（代码级硬隔离）** | `7.1.1` | `paper` 模式代码级硬禁用 Flex 与跳过 Keychain `flex-token` 解析（覆盖 `config.py`、`engine_flex.py`、`web/routes_ledger.py`、`web/routes_traders.py` 与 AI 同步入口，并阻断本地 `flex/last.xml` 回填及非空 Query ID 保存） | 已修复闭环（含 `test_paper_flex_isolation.py` 全链路回归） |
 | **安全校验分层差异** | `7.2.1` | 普通票据/表单写路由仍走默认 `guard_panel_write(strict_csrf=False)`（同源 + JSON/表单条件式 CSRF 校验），高敏与 PR `#99` 收紧的写路由启用 `strict_csrf=True` 强制验 `X-CSRF-Token` 头，尚未全站统一 | 非阻塞；按需在后续安全迭代统一收敛剩余写路由 |
 | **待实机顺带抽检** | `A.2.2` | MacBook 外放场景下 Gemini Live 全双工语音回声抑制与自打断抽检 | 下次实机开启语音通话时顺带核验 |
 | **已上线·待填参激活** | `3.2.3`（`#18`） | `config/order_rules.yaml` 已预置 `ANT`/`CRWV`/`SNDK` 真实 `con_id` 禁用模板（`enabled: false`） | 留待操盘人按需填入触发价与 `owner_confirmed_at` 后激活 |

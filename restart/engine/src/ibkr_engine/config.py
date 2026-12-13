@@ -47,7 +47,7 @@ from ibkr_engine.constants import (
     PORT_TWS_LIVE,
     PORT_TWS_PAPER,
 )
-from ibkr_engine.secrets import hydrate_keychain_into_environ, resolve_secret
+from ibkr_engine.secrets import KEYCHAIN_MAP, hydrate_keychain_into_environ, resolve_secret
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
@@ -263,9 +263,9 @@ def load_config(
 ) -> EngineConfig:
     root = ENGINE_ROOT
     path = Path(config_path) if config_path else root / "config" / "engine.yaml"
-    if _should_load_dotenv(load_dotenv):
+    should_dotenv = _should_load_dotenv(load_dotenv)
+    if should_dotenv:
         _load_dotenv(dotenv_path if dotenv_path is not None else root / ".env")
-        hydrate_keychain_into_environ()
 
     raw: dict[str, Any] = {}
     if path.is_file():
@@ -277,6 +277,14 @@ def load_config(
     yaml_mode = str(_nested(raw, "account", "mode", default="paper") or "paper")
     env_mode = os.environ.get("IBKR_ENGINE_ACCOUNT_MODE")
     mode = resolve_account_mode(yaml_mode, env_mode)
+    if should_dotenv:
+        if mode == "live":
+            hydrate_keychain_into_environ()
+        else:
+            # paper 模式硬跳过 flex-token，防止将实盘钥匙串凭据注入模拟盘环境。
+            hydrate_keychain_into_environ(
+                [(entry, env) for entry, env in KEYCHAIN_MAP.items() if entry != "flex-token"]
+            )
 
     terminal = (
         os.environ.get("IBKR_ENGINE_IB_TERMINAL")
@@ -429,10 +437,20 @@ def load_config(
         ),
         greeks_max_subs=_as_int(_nested(raw, "ib", "greeks_max_subs"), DEFAULT_GREEKS_MAX_SUBS),
         daily_report_after_et=str(_nested(raw, "engine", "daily_report_after_et", default="16:00") or "16:00"),
-        flex_query_id=str(
-            os.environ.get("IBKR_ENGINE_FLEX_QUERY_ID") or _nested(raw, "flex", "query_id", default="") or ""
-        ).strip(),
-        flex_token=resolve_secret("IBKR_ENGINE_FLEX_TOKEN", "flex-token"),
+        flex_query_id=(
+            str(
+                os.environ.get("IBKR_ENGINE_FLEX_QUERY_ID")
+                or _nested(raw, "flex", "query_id", default="")
+                or ""
+            ).strip()
+            if mode == "live"
+            else ""
+        ),
+        flex_token=(
+            resolve_secret("IBKR_ENGINE_FLEX_TOKEN", "flex-token")
+            if mode == "live"
+            else ""
+        ),
         flex_fetch_after_et=str(
             os.environ.get("IBKR_ENGINE_FLEX_FETCH_AFTER_ET")
             or _nested(raw, "flex", "fetch_after_et", default=DEFAULT_FLEX_FETCH_AFTER_ET)
