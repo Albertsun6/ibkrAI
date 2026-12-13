@@ -244,13 +244,14 @@
         <div class="title-row">
           <h1>合天（Hetian）业务架构图</h1>
           <span class="badge">ArchiMate 3.2 · 8 模块 + AI 横切入口</span>
+          <span class="badge">基线 v1.28.0 · ADR-0001–0025</span>
         </div>
         <p class="subtitle">
           业务主链「选股 → 机会 → 交易 → 调仓 → 报告」（支持跳过机会直接交易）· 横切伴随面「跟踪」与「AI 副驾」· 支撑域「基础配置 / 数据与系统支撑」
         </p>
       </div>
       <div class="toolbar" role="toolbar" aria-label="架构视角切换与主题控制">
-        <a href="hetian-manual.html" class="hdr-link">← 返回操作手册</a>
+        <a href="hetian-manual.html" class="hdr-link">← 返回网页全规程</a>
         <button type="button" data-vp="all" class="btn view-btn active">全景视图（4 层）</button>
         <button type="button" data-vp="business" class="btn view-btn">纯业务架构</button>
         <button type="button" data-vp="ai-safety" class="btn view-btn">AI 与安全纵深</button>
@@ -294,7 +295,7 @@
           <!-- Band 3: Application Layer (Core Engine & AI Services) -->
           <g id="band-application">
             <rect x="16" y="562" width="1288" height="202" rx="12" class="band-rect" data-layer="application" />
-            <text x="32" y="588" font-size="13" font-weight="700" class="band-label" data-layer="application">APPLICATION LAYER · 应用层（合天引擎组件与 17 项受控 MCP 工具）</text>
+            <text x="32" y="588" font-size="13" font-weight="700" class="band-label" data-layer="application">APPLICATION LAYER · 应用层（合天引擎组件、统一受控 AI 工具核与声明式界面总线）</text>
             <text x="1288" y="588" text-anchor="end" font-size="12" class="band-sub">Application Component · Application Service</text>
           </g>
 
@@ -420,8 +421,8 @@
           <!-- Role: AI Copilot Agent -->
           <g id="role-ai" class="archi-node" data-id="role-ai" data-layer="business" data-vp="all business ai-safety">
             <rect x="36" y="308" width="744" height="48" rx="6" class="node-ai" stroke-width="1.8" />
-            <text x="52" y="330" font-size="13" font-weight="700" class="txt-main">Business Role · AI 副驾代理（意图压缩入口：文字 / 全双工实时语音 · 物理无发单权）</text>
-            <text x="52" y="347" font-size="12" class="txt-sub">Auto 智能路由（本地 Qwen 只读导航 + 云端 Gemini / Codex 策略分析）· 17 项受控 MCP 工具</text>
+            <text x="52" y="330" font-size="13" font-weight="700" class="txt-main">Business Role · AI 副驾代理（底部悬浮多模态胶囊：文字 / 贴图 / 离线唤醒 / 全双工语音 · 物理无发单权）</text>
+            <text x="52" y="347" font-size="12" class="txt-sub">Tier-0 确定性快车道 + Gemini 4 / Codex / 本地模型按域裁剪 · 受控工具核与 ui_control 声明式界面总线</text>
           </g>
 
           <!-- Role: Human Trader -->
@@ -442,7 +443,7 @@
           <g id="bs-guard" class="archi-node" data-id="bs-guard" data-layer="business" data-vp="all business ai-safety">
             <rect x="720" y="370" width="568" height="42" rx="21" class="node-safety" stroke-width="1.8" />
             <text x="742" y="390" font-size="13" font-weight="700" class="txt-main">Business Service · 三重报单安全门禁（Hard Guardrails）</text>
-            <text x="742" y="405" font-size="12" class="txt-sub">1. 环境交易开关 · 2. 单次确认令牌 + CSRF 锁 · 3. IB Gateway 非只读 · 实时行情校验</text>
+            <text x="742" y="405" font-size="12" class="txt-sub">1. 环境变量交易开关 · 2. 分路径摘要锁/一次性令牌 + 分级 CSRF · 3. IB Gateway 非只读 + 实时价校验</text>
           </g>
 
           <!-- 6 Business Processes -->
@@ -465,7 +466,7 @@
           <g id="bp-trade" class="archi-node" data-id="bp-trade" data-layer="business" data-vp="all business ai-safety">
             <rect x="474" y="428" width="224" height="100" rx="10" class="node-business" stroke-width="1.6" />
             <text x="488" y="454" font-size="13" font-weight="700" class="txt-main">受控下单与改撤执行</text>
-            <text x="488" y="476" font-size="12" class="txt-sub">• 正股 / 期权 10+ 单型</text>
+            <text x="488" y="476" font-size="12" class="txt-sub">• 正股 / 单腿期权分级护栏</text>
             <text x="488" y="495" font-size="12" class="txt-sub">• whatIf 保证金先试算</text>
             <text x="488" y="514" font-size="12" class="txt-sub">• 括号单 / 条件单 / 改撤</text>
           </g>
@@ -499,13 +500,13 @@
             <rect x="36" y="606" width="194" height="74" rx="8" class="node-app" stroke-width="1.6" />
             <text x="50" y="630" font-size="13" font-weight="700" class="txt-main">选股与自选引擎</text>
             <text x="50" y="650" font-size="12" class="txt-sub">picks_market.py · DeskTable</text>
-            <text x="50" y="668" font-size="12" class="txt-sub">入口：#desk / #positions</text>
+            <text x="50" y="668" font-size="12" class="txt-sub">入口：#picks / #screener</text>
           </g>
 
           <g id="app-opp" class="archi-node" data-id="app-opp" data-layer="application" data-vp="all">
             <rect x="246" y="606" width="212" height="74" rx="8" class="node-app" stroke-width="1.6" />
             <text x="260" y="630" font-size="13" font-weight="700" class="txt-main">长桥详情与区间选权</text>
-            <text x="260" y="650" font-size="12" class="txt-sub">desk-chart.js · range_pricer.py</text>
+            <text x="260" y="650" font-size="12" class="txt-sub">desk-chart.js · option_range_pricer.py</text>
             <text x="260" y="668" font-size="12" class="txt-sub">入口：#stock/代码 · T 型链</text>
           </g>
 
@@ -525,35 +526,35 @@
 
           <g id="app-report" class="archi-node" data-id="app-report" data-layer="application" data-vp="all">
             <rect x="954" y="606" width="334" height="74" rx="8" class="node-app" stroke-width="1.6" />
-            <text x="968" y="630" font-size="13" font-weight="700" class="txt-main">三栏账本、调仓配对与归因引擎</text>
-            <text x="968" y="650" font-size="12" class="txt-sub">ledger.py · trader_reports.py · pnl_reports.py</text>
-            <text x="968" y="668" font-size="12" class="txt-sub">入口：#returns · #fills · #reports（日报）</text>
+            <text x="968" y="630" font-size="13" font-weight="700" class="txt-main">5 页签收益账本、调仓配对与总账引擎</text>
+            <text x="968" y="650" font-size="12" class="txt-sub">ledger.py · trader_reports.py · bookkeeping.py</text>
+            <text x="968" y="668" font-size="12" class="txt-sub">入口：#returns · #bookkeeping · #reports</text>
           </g>
 
           <!-- Cross-cutting Application Component: AI Copilot & Auto Router -->
           <g id="app-ai" class="archi-node" data-id="app-ai" data-layer="application" data-vp="all ai-safety">
             <rect x="36" y="694" width="1252" height="58" rx="8" class="node-ai" stroke-width="1.8" />
-            <text x="54" y="718" font-size="13" font-weight="700" class="txt-main">AI 多引擎副驾与智能路由组件（ai_router.py · routes_ai.py · gemini_live.py · codex_ai.py · local_llm.py · mcp_readonly.py）</text>
-            <text x="54" y="738" font-size="12" class="txt-sub">Auto 规则分流（本地 Qwen 只读/切页 6 工具白名单 · 云端 Gemini 3 Flash / 3.8 Live / Codex CLI 处理交易预览与复杂归因 · 云端线程锁定 + CSRF 守卫）</text>
+            <text x="54" y="718" font-size="13" font-weight="700" class="txt-main">AI 多模态副驾与受控工具总线（ai_tier0.py · ai_tools_core.py · ai_ui_catalog.py · routes_ai.py · gemini_live.py · local_llm.py）</text>
+            <text x="54" y="738" font-size="12" class="txt-sub">Tier-0 确定性快车道 + Gemini 4 / Live AudioWorklet + 本机 18081「旺财旺财」离线唤醒 + ui_control 纯视图总线（与交易预览双轨物理隔离）</text>
           </g>
 
           <!-- ==================== LAYER 4: SUPPORT & TECHNOLOGY LAYER ==================== -->
           <g id="tech-config" class="archi-node" data-id="tech-config" data-layer="technology" data-vp="all ai-safety">
             <rect x="36" y="824" width="606" height="122" rx="10" class="node-tech" stroke-width="1.8" />
             <text x="54" y="852" font-size="14" font-weight="700" class="txt-main">支撑域 1 · 基础配置（Base Configuration）</text>
-            <text x="54" y="876" font-size="12" class="txt-sub">• 非敏感参数：engine.yaml（安全垫阈值 5%/2.5%/1.25% · 速率预算 40/s · 120/m）</text>
-            <text x="54" y="896" font-size="12" class="txt-sub">• 双环境硬隔离：8787 实盘（4001 只读看盘/历史）vs 8788 模拟（4002 独立库试单）</text>
+            <text x="54" y="876" font-size="12" class="txt-sub">• 非敏感参数：engine.yaml（安全垫阈值 5%/2.5%/1.25% · 速率预算 40/s · 360/m 仅计新开）</text>
+            <text x="54" y="896" font-size="12" class="txt-sub">• 双环境硬隔离：8787 实盘（4001 只读）vs 8788 模拟（4002 独立库 + 代码级硬禁 Flex）</text>
             <text x="54" y="916" font-size="12" class="txt-sub">• 密钥与开关：macOS Keychain + .env · IBKR_ENGINE_TRADING_ENABLED · client_id=71</text>
-            <text x="54" y="936" font-size="12" class="txt-sub">• 面板鉴权与列表：Tailscale / Token 鉴权 · watchlist_panel.json · order_rules.yaml</text>
+            <text x="54" y="936" font-size="12" class="txt-sub">• 鉴权与个性化：Tailscale / 分级 CSRF / HMAC · 5 套护眼主题 · 提示词热覆写</text>
           </g>
 
           <g id="tech-data" class="archi-node" data-id="tech-data" data-layer="technology" data-vp="all ai-safety">
             <rect x="662" y="824" width="626" height="122" rx="10" class="node-tech" stroke-width="1.8" />
             <text x="680" y="852" font-size="14" font-weight="700" class="txt-main">支撑域 2 · 数据与系统支撑（Data &amp; System Support）</text>
-            <text x="680" y="876" font-size="12" class="txt-sub">• 券商总线：IB Gateway（4001/4002）+ SafeBroker 只读包装 + 双行情池/防刷限流器</text>
-            <text x="680" y="896" font-size="12" class="txt-sub">• 持久化底座：SQLite WAL（engine.db：drafts · submit_log · order_change_log · executions）</text>
-            <text x="680" y="916" font-size="12" class="txt-sub">• 外部数据源：IBKR Flex Web Service（仅实盘历史净值/借券费/利息）· 新闻/SEC 档案库</text>
-            <text x="680" y="936" font-size="12" class="txt-sub">• 系统守护：launchd（com.fengge.ibkr-engine）· SSE 实时流 · #status / #pacing 自检</text>
+            <text x="680" y="876" font-size="12" class="txt-sub">• 券商总线：IB Gateway（4001/4002）+ SafeBroker 白名单 + L7 假死熔断与视口租约限流</text>
+            <text x="680" y="896" font-size="12" class="txt-sub">• 推送与存储：只读 WS 主通道（/api/ws/panel + SSE 兜底）· SQLite WAL（engine.db）</text>
+            <text x="680" y="916" font-size="12" class="txt-sub">• 外部数据源：Activity Flex（实盘专属，paper 代码级硬禁）· 新闻降级阶梯 · SEC 档案库</text>
+            <text x="680" y="936" font-size="12" class="txt-sub">• 系统守护：launchd（8787 主引擎 + 18081 离线唤醒）· 排空快进升级与崩溃自动回滚</text>
           </g>
         </svg>
       </div>
@@ -583,7 +584,7 @@
           </div>
           <div class="sub-box">
             <div class="sub-box-title">界面入口与代码映射</div>
-            <div id="insRefs" class="sub-box-body mono">#positions · #desk · #stock/代码 · #orders · #returns · #drafts · #news · #status</div>
+            <div id="insRefs" class="sub-box-body mono">#positions · #picks · #stock/代码 · #orders · #returns · #bookkeeping · #news · #status</div>
           </div>
         </div>
       </section>
@@ -615,72 +616,72 @@
           badge: "业务域 · 模块 1",
           title: "1. 选股（Value Stream Stage）",
           stereo: "<<ValueStream>>",
-          desc: "从全市场候选池、板块主题与关注列表中筛出当日重点关注标的；既可传给「机会」深度研判，也可跳过机会直接发起「交易」。",
-          caps: "• 关注胶囊同步（顶栏最多 10 只 / 关注面板最多 30 只）\n• 选股 34 列指标与多维筛选器（#screener）\n• 1/2/4/6/9 宫格多图联动与周期批切换",
-          refs: "界面：#desk / #picks / #follow / #watch / #screener\n代码：picks_market.py · desk-picks-data.js"
+          desc: "围绕大盘高波主线从全市场百亿底池、主题池与自选池中筛选高弹性、窄价差标的；既可传给「机会」深度研判，也可跳过机会直接发起「交易」。",
+          caps: "• 全市场百亿高波双轨扫描（L0 底池 × L1 人工触发 4 路只读雷达）与无偏常驻主池\n• DeskTable 高密度多维看板、预设视图与人工筛选器（#screener）\n• 1/2/4/6/9 宫格多图联动、关注胶囊同步与迷你详情衔接（明细见 hetian-manual.html）",
+          refs: "界面：#picks / #desk / #follow / #watch / #screener\n代码：picks_market.py · picks_volatility.py · universe_scanner.py"
         },
         "vs-opp": {
           badge: "业务域 · 模块 2",
           title: "2. 机会（Value Stream Stage）",
           stereo: "<<ValueStream>>",
           desc: "围绕单个标的做深度多空验证与衍生品定价，把模糊想法量化为可执行的入场价、目标价与期权合约方案。",
-          caps: "• 长桥风格分时/K 线缩放、逐笔成交（<1s BBO）与成交统计\n• IV/HV 日内 σ 波动带、估值对比与 SEC 二层档案\n• T 型期权链（≤16 档实时扫链）与 Range Pricer 日内高低点选优",
-          refs: "界面：#stock/代码（图表 / 期权链 / 今日 / 财务 / 估值 / 档案 / 简况）\n代码：option_range_pricer.py · desk-options.js · desk-range-pricer.js"
+          caps: "• 长桥风格四时段 K 线缩放、逐笔成交（<1s BBO）与成交资金流统计\n• 今日 ±σ 波动带（支持一键带入高低选权）、自动估值对比与 SEC 结构化深度档案\n• 宽屏 T 型期权链（受控视口配额）与 Range Pricer v2 日内高低点选优（明细见 hetian-manual.html）",
+          refs: "界面：#stock/代码（图表 / 期权链 / 今日 / 财务 / 估值 / 档案 / 简况）\n代码：option_range_pricer.py · stock_dossier.py · desk-options.js"
         },
         "vs-trade": {
           badge: "业务域 · 模块 3（可独立直入）",
           title: "3. 交易（Value Stream Stage）",
           stereo: "<<ValueStream>>",
-          desc: "独立且完整的交易执行层。既能承接「机会」输出的条件单/期权方案，也能不经「选股/机会」直接在任意页面右侧票据独立下单或改撤单。",
-          caps: "• 统一右侧票据：正股 11 种 / 期权 5 种安全单型（禁期权 MKT）\n• 下单前强制 preview_id 摘要锁 + whatIf 保证金试算\n• 活动委托改价、单笔撤单与本人二次确认「一键全撤」",
-          refs: "界面：右侧下单抽屉 / #place / #orders / #drafts / #ai-drafts\n代码：order-ticket.js · order_preview.py · trading/submit.py"
+          desc: "去草稿化的独立交易执行层。既能承接「机会」输出的条件单/期权方案，也能不经「选股/机会」直接在任意页面经 Shift+T 唤起统一右侧票据独立下单或改撤单。",
+          caps: "• 全站单实例右侧票据：正股与单腿期权分级护栏（禁期权无保护市价）、原生算法与云端条件单\n• 下单前强制单源预检摘要锁（prv_*/apv_*）+ 交易前/中/后三态 whatIf 保证金试算\n• 活动委托改价/原地改量、人工面板单笔令牌受控绑定改撤（clientId=0）与全账户全撤（明细见 hetian-manual.html）",
+          refs: "界面：Shift+T 右侧滑出票据抽屉 · #orders\n代码：order-hub.js · order-ticket.js · order_preview.py · trading/submit.py"
         },
         "cap-track": {
           badge: "业务域 · 模块 4（横切控面）",
           title: "4. 跟踪（Cross-Cutting Capability）",
           stereo: "<<Capability>>",
-          desc: "横切伴随「机会 → 交易 → 调仓 → 报告」全周期的动态监控与风控面：盯持仓敞口、防保证金失控、跟挂单流转、捕突发风险。",
-          caps: "• 账户净清算、安全垫三色预警（黄 5% / 橙 2.5% / 红 1.25%）\n• 持仓 24 数据列 + Greeks、期权到期提醒、持仓新闻标红\n• 挂单 7 状态多选过滤、4 源变更追溯时间线与手工单隔离保护",
-          refs: "界面：#positions · #orders（追溯/归档）· #risk · #news · #status\n代码：engine_snapshot.py · desk-books-orders.js · order_history_store.py"
+          desc: "横切伴随「机会 → 交易 → 调仓 → 报告」全周期的纯只读监控与风控面：盯持仓敞口、防保证金失控、跟挂单流转、捕突发风险。",
+          caps: "• 账户净清算、保证金安全垫三色预警（黄 5% / 橙 2.5% / 红 1.25%）与分级消息中心\n• 持仓 DeskTable 多预设看板、模型帧 Greeks（tick 13/83 优先）与临期提醒\n• 订单三页签 7 态筛选、4 源变更追溯时间线与实时新闻降级雷达/神经女声播报（明细见 hetian-manual.html）",
+          refs: "界面：#positions · #orders · #risk · #news · #status\n代码：engine_snapshot.py · desk-books-orders.js · order_history_store.py · news/monitor.py"
         },
         "vs-rebal": {
           badge: "业务域 · 模块 5",
           title: "5. 调仓（Value Stream Stage）",
           stereo: "<<ValueStream>>",
-          desc: "聚焦成交后的头寸经营、持仓保护与资产再平衡，超越单笔发单动作。",
-          caps: "• 持仓一键平仓（自动扣减在途挂单可平数）或挂止盈止损 OCA\n• 期权两腿展期（第 1 腿实际成交后才解锁第 2 腿，防双倍仓）\n• 跨日平仓批次由 FIFO 切换为手动原子重配或一键恢复",
-          refs: "界面：#positions（平仓/OCA/展期）· #returns（批次回配）\n代码：order-ticket.js · order-ticket-opt.js · routes_traders.py"
+          desc: "聚焦成交后的头寸经营、持仓保护与资产再平衡，确保平仓与展期风险可预期、批次核算守恒可逆。",
+          caps: "• 持仓 7 态保护覆盖率诊断（含超额挂单排雷）、在途扣减一键平仓与单/双腿 OCA 保护\n• 单腿期权两步成交门控展期（旧腿真实成交 > 0 才解锁新腿，物理防双倍裸仓）\n• 跨日开平仓批次全局 FIFO 自动配对、原子手动回配与一键恢复（明细见 hetian-manual.html）",
+          refs: "界面：#positions（保护/平仓/OCA/展期）· #returns（批次回配）\n代码：position_protection.py · order-ticket-opt.js · lot_pairing.py"
         },
         "vs-report": {
           badge: "业务域 · 模块 6",
           title: "6. 报告（Value Stream Stage）",
           stereo: "<<ValueStream>>",
-          desc: "沉淀所有交易结果与资金明细，回答「赚亏从哪来、谁操作的、成本扣了多少」。",
-          caps: "• 双人分账（合作/我）不改总账：净值 TWR 曲线、每日盈亏日历与三层展开\n• 标的归因、跨日自定义操作报告、成交流水（#returns?tab=fills）\n• 收盘 Markdown 日报（#reports）、做空借券费、融资利息与 CSV 导出",
-          refs: "界面：#returns · #returns?tab=fills · #reports\n代码：ledger.py · trader_reports.py · pnl_reports.py"
+          desc: "以券商清算数据为唯一真值底账，收敛为 5 页签收益账本与独立财务总账/明细账，回答「赚亏从哪来、归属谁、成本扣了多少」。",
+          caps: "• 整户 FIFO 先行 + 多归属分账总账恒等（不改整户真实盈亏），覆盖 TWR 净值、盈亏日历与美东时段归因\n• 报告/历史/记账三并二收敛（#returns 5 页签 + #bookkeeping 总账/明细账，全量接入 DeskTable）\n• 实盘 Activity Flex 追平、本地收盘 Markdown 日报与防公式注入 CSV 导出（明细见 hetian-manual.html）",
+          refs: "界面：#returns（已实现/未实现/个股/成交明细/时段）· #bookkeeping · #reports\n代码：ledger.py · trader_reports.py · pnl_reports.py · bookkeeping.py"
         },
         "role-ai": {
           badge: "AI 横切层",
           title: "AI 副驾代理（Business Role）",
           stereo: "<<BusinessRole>>",
-          desc: "面向操盘人的「意图压缩入口」，支持文字与免按键 / 全双工实时语音，但物理上绝不直接拥有发单权限。",
-          caps: "• 通过 17 个受控 MCP 工具（9 只读 + 8 受控操控）读取看板与操作界面\n• 交易意图仅调用 prepare_order_preview 弹出确认窗，绝不返回 confirm_token\n• 每轮运行绑定短期 run_id + run_token，结束即吊销",
-          refs: "界面：Cmd/Ctrl+J / 左栏「AI」右侧停靠副驾\n代码：mcp_readonly.py · ai_actions.py"
+          desc: "面向操盘人的底部悬浮多模态「意图压缩入口」，支持文字、贴图、本机「旺财旺财」离线唤醒与全双工语音，物理上绝不直接拥有发单权限。",
+          caps: "• 统一单源受控工具核（只读查数 + 纯视图 ui_control 声明式界面总线 + 受保护预览），每轮绑定短期 run_id 令牌\n• 交易与改撤意图仅生成服务端摘要锁预览弹窗（AI 严格物理拒绝 TWS 手工单），绝不触碰 submit.py\n• 高破坏操作强制触发一次性人工确认卡（明细见 hetian-manual.html）",
+          refs: "界面：Cmd/Ctrl+J / 底部悬浮命令胶囊\n代码：ai_tools_core.py · ai_ui_catalog.py · mcp_readonly.py · ai-ui-registry.js"
         },
         "role-trader": {
           badge: "唯一确认主体",
           title: "交易决策者 / 操盘人（Business Role）",
           stereo: "<<BusinessRole>>",
           desc: "系统内唯一拥有资金动用权、网关解锁权与最终确认权的人类主体。",
-          caps: "• 亲自核对 preview 弹窗并点击确认提交（AI 弹窗强制 1 秒冷却）\n• 控制 IB Gateway Read-Only API 开关与周日 2FA\n• 管理草稿否决、改价、一键全撤与手工单（TWS/App 自行处理）",
-          refs: "鉴权：同源 + X-CSRF-Token + 一次性 confirm_token"
+          caps: "• 亲自核对统一 OrderModal 预览窗并点击确认提交（AI 发起弹窗强制 1 秒冷静倒计时）\n• 控制 IB Gateway Read-Only API 开关、环境变量交易锁与周末 2FA\n• 管理活动委托改撤、一键全撤、手工单单笔受控绑定及策略模板激活",
+          refs: "鉴权：同源 + 分级 CSRF + 分路径摘要锁 / 一次性确认令牌"
         },
         "bs-ai": {
           badge: "AI 业务服务",
           title: "AI 意图直达与受控预览服务",
           stereo: "<<BusinessService>>",
-          desc: "把跨多页的查询、选权计算、配对与下单填单压缩为一句指令，并在关键资金动作上强制停在确认窗。",
-          caps: "• Auto 智能路由：≤60 字简单只读/导航走本地 6 工具白名单，交易/分析锁云端\n• 生成服务端摘要锁 preview_id（180s TTL）+ 1 秒防误触确认弹窗\n• 高风险删除（整份操作报告/清空自选）触发一次性二次确认卡",
+          desc: "把跨多页查询、纯视图界面操控、期权选优与合规填单压缩为一句指令，并在关键资金动作上强制停在确认窗。",
+          caps: "• Tier-0 确定性零模型快车道 + Gemini 4 / Codex / 本地模型按域工具裁剪\n• 生成服务端摘要锁 preview_id（新单 180s / 改撤 60s TTL）+ 1 秒防误触确认弹窗\n• 纯视图界面注册总线（ai-ui-registry.js）与交易预览桥接（ai-order-bridge.js）物理双轨隔离",
           refs: "接口：/api/ai/stream · /api/ai/live-ws · /api/order-ticket/preview"
         },
         "bs-guard": {
@@ -688,120 +689,120 @@
           title: "三重报单安全门禁",
           stereo: "<<BusinessService>>",
           desc: "合天的确定性资金防线，任何模型、AI 工具或旁路接口都无法绕过。",
-          caps: "• 锁 1：环境变量 IBKR_ENGINE_TRADING_ENABLED（yaml 不读）\n• 锁 2：人工 confirm_token + preview_id 摘要锁 + X-CSRF-Token 校验\n• 锁 3：IB Gateway 非只读 + 冻结/延时行情禁确认 + 1% 偏离拦截",
+          caps: "• 锁 1：环境变量 IBKR_ENGINE_TRADING_ENABLED（加载器忽略 engine.yaml 配置）\n• 锁 2：分路径服务端摘要锁 / 一次性确认令牌 + 同源与分级 CSRF 校验\n• 锁 3：IB Gateway 非只读 + 实盘冻结/延时行情硬阻断 + 偏离保护",
           refs: "唯一入口：trading/submit.py（placeOrder / .transmit=True / reqGlobalCancel）"
         },
         "bp-pick": {
           badge: "业务流程",
           title: "选股池与多图筛选",
           stereo: "<<BusinessProcess>>",
-          desc: "支撑「选股」价值流：维护关注标的、指标排序筛选及多宫格联动看盘。",
-          caps: "• DeskTable 列配置双写\n• 顶栏关注胶囊（10 只）与关注面板（30 只）联动",
-          refs: "#desk / #picks · desk-picks-data.js"
+          desc: "支撑「选股」价值流：维护大盘高波主池与自选、多维指标排序筛选及多宫格联动看盘。",
+          caps: "• DeskTable 列配置双写持久化与预设切换\n• 顶栏关注胶囊与关注页双向同步，#screener 支持主池与全市场百亿底池切换",
+          refs: "#picks / #screener · desk-picks-data.js"
         },
         "bp-opp": {
           badge: "业务流程",
           title: "机会研判与期权选优",
           stereo: "<<BusinessProcess>>",
-          desc: "支撑「机会」价值流：K 线/逐笔研判、高低点反解 IV 与 Call/Put 净 ROI 排序。",
-          caps: "• 最多 16 档实时链订阅\n• 5 分钟方案缓存与点差扣佣计算",
+          desc: "支撑「机会」价值流：四时段 K 线/逐笔研判、今日 ±σ 波动带联动与 Range Pricer v2 高低点选优。",
+          caps: "• 两阶段期权链视口差分订阅，离页自动释放零泄漏\n• 今日 ±1σ 一键预填至高低点选权，绝不自动发单",
           refs: "#stock/代码 · desk-range-pricer.js"
         },
         "bp-trade": {
           badge: "业务流程",
           title: "受控下单与改撤执行",
           stereo: "<<BusinessProcess>>",
-          desc: "支撑「交易」价值流：校验票据参数、试算 whatIf、发送 placeOrder 与改撤单。",
-          caps: "• 阻断手工单在网页误改误撤\n• 表单/JSON 统一 CSRF 防护",
-          refs: "#orders · #place · order-ticket.js"
+          desc: "支撑「交易」价值流：单源参数校验、三态 whatIf 试算、摘要锁提交与活动委托改撤。",
+          caps: "• AI 物理禁碰手工单；人工面板支持 clientId=0 单笔令牌受控绑定改撤\n• 全路径同源与分级 CSRF 防护",
+          refs: "Shift+T 统一票据 · #orders · order-ticket.js"
         },
         "bp-track": {
           badge: "业务流程",
           title: "动态监控与追溯",
           stereo: "<<BusinessProcess>>",
-          desc: "支撑「跟踪」横切面：秒级快照风控评估、4 源委托差分追溯与新闻高亮。",
-          caps: "• order_change_log 全周期差分\n• 跨 IP / 冻结行情 / 速率预算告警",
-          refs: "#orders · #risk · #news"
+          desc: "支撑「跟踪」横切面：实时快照风控评估、4 源委托差分追溯与实时新闻情绪预警。",
+          caps: "• order_change_log 全周期差分与外部 TWS/App 干预识别\n• 保证金缓冲、农场恢复自动消警与分级消息中心",
+          refs: "#positions · #orders · #risk · #news"
         },
         "bp-rebal": {
           badge: "业务流程",
           title: "头寸与批次回配",
           stereo: "<<BusinessProcess>>",
-          desc: "支撑「调仓」价值流：持仓保护单、两腿展期控制与平仓归属批次改配。",
-          caps: "• 可平数量扣减在途挂单防超卖\n• 原子手动重配与恢复 FIFO",
+          desc: "支撑「调仓」价值流：持仓保护诊断、可平量扣减、期权两步展期与开平仓批次原子改配。",
+          caps: "• 同合约反向活动单自动扣减，超额挂单标红排雷\n• 跨日 FIFO 核算与手动特定批次原子重配",
           refs: "#positions · #returns"
         },
         "bp-report": {
           badge: "业务流程",
           title: "账本归因与报告",
           stereo: "<<BusinessProcess>>",
-          desc: "支撑「报告」价值流：汇总实时与 Flex 历史成交，输出净值、归因与结算报告。",
-          caps: "• 实盘 Flex 自动追平历史净值与借券费\n• 每日美东收盘后产出日报",
-          refs: "#returns · #reports"
+          desc: "支撑「报告」价值流：合流实时与 Flex 历史成交，输出多归属分账、净值归因与统一总账。",
+          caps: "• 实盘 Flex 自动追平历史净值、借券费与利息（paper 代码级硬禁）\n• 每日美东收盘后生成本地 Markdown 日报",
+          refs: "#returns · #bookkeeping · #reports"
         },
         "app-pick": {
           badge: "应用组件",
           title: "选股与自选引擎",
           stereo: "<<ApplicationComponent>>",
-          desc: "负责股票池加载、自选增删排序与双行情池切换。",
-          caps: "• 切换页面自动释放旧行情线\n• 避免超出 IB 并发上限",
-          refs: "picks_market.py · watchlist_panel.py"
+          desc: "负责大盘高波主池、全市场双轨扫描、自选增删排序与行情租约管理。",
+          caps: "• 切页自动释放旧行情线，配合 95 线原子账本防超限\n• 支持自定义阈值双端持久化与离线降级",
+          refs: "picks_market.py · picks_volatility.py · universe_scanner.py"
         },
         "app-opp": {
           badge: "应用组件",
           title: "长桥详情与区间选权",
           stereo: "<<ApplicationComponent>>",
-          desc: "提供个股长桥交互图表、逐笔买卖方向推断（<1s BBO）与 BS 区间选权。",
-          caps: "• 逐笔 10190 退避与 15s 冷却\n• 区间选权防偏离锁定预览",
-          refs: "desk-chart.js · engine_options_range.py"
+          desc: "提供个股四时段交互图表、逐笔买卖方向推断（<1s BBO）、SEC 档案与 BS 区间选权。",
+          caps: "• 逐笔 10190 退避与 15s 冷却\n• Range Pricer v2 支持双向正股触发期权括号联单受保护预览",
+          refs: "desk-chart.js · option_range_pricer.py · engine_options_range.py"
         },
         "app-trade": {
           badge: "应用组件",
           title: "统一票据与唯一报单口",
           stereo: "<<ApplicationComponent>>",
           desc: "系统唯一允许调用 placeOrder 与 reqGlobalCancel 的核心组件。",
-          caps: "• SafeBroker 物理拦截越权调用\n• OrderPreviewStore 一次性摘要锁",
-          refs: "trading/submit.py · ib/safe_client.py"
+          caps: "• SafeBroker 与白名单物理拦截越权调用\n• OrderPreviewStore / OrderActionPreviewStore 一次性摘要锁防 TOCTOU",
+          refs: "trading/submit.py · order_preview.py · order_action_preview.py"
         },
         "app-track": {
           badge: "应用组件",
           title: "快照风控与追溯服务",
           stereo: "<<ApplicationComponent>>",
-          desc: "引擎 tick 主循环组装实时快照、执行风控检查并记录 IB 委托回调差分。",
-          caps: "• 30–60 秒定时全量对账兜底\n• 4 源时间线合并展示",
-          refs: "runtime.py · engine_snapshot.py · order_history_store.py"
+          desc: "引擎主循环组装实时快照、执行风控检查、聚合实时新闻并记录 IB 委托回调差分。",
+          caps: "• 流主推 + 定时全量对账兜底与 4 源时间线合并展示\n• 新闻付费/免费降级阶梯与全文分块神经女声播报",
+          refs: "runtime.py · engine_snapshot.py · order_history_store.py · news/monitor.py"
         },
         "app-report": {
           badge: "应用组件",
-          title: "三栏账本、调仓配对与归因引擎",
+          title: "5 页签收益账本、调仓配对与总账引擎",
           stereo: "<<ApplicationComponent>>",
-          desc: "承接成交流水去重、FIFO/手动配对、操盘人结算与日报生成。",
-          caps: "• 跨源去重（实时 + Flex 回填）\n• 保留券商原口径盈亏与佣金",
-          refs: "ledger.py · trader_reports.py · engine_flex.py"
+          desc: "承接成交流水去重、跨日 FIFO/手动配对、多归属恒等分账、统一财务总账与日报生成。",
+          caps: "• 跨源去重（实时 + 实盘 Flex 回填）与整户总账恒等守门\n• 美东时段盈亏分析与独立多人记账明细账同源联动",
+          refs: "ledger.py · trader_reports.py · pnl_reports.py · bookkeeping.py"
         },
         "app-ai": {
           badge: "AI 应用组件",
-          title: "AI 多引擎副驾与智能路由",
+          title: "AI 多模态副驾与受控工具总线",
           stereo: "<<ApplicationComponent>>",
-          desc: "统一桥接 Auto 规则路由器、Gemini 3 Flash / 3.8 Live、Codex CLI 与本地 llama.cpp。",
-          caps: "• Auto 下本地只放行 6 项只读/导航工具\n• 云端线程锁定防短回复降级丢失上下文",
-          refs: "ai_router.py · routes_ai.py · local_llm.py · gemini_live.py"
+          desc: "统一桥接 Tier-0 快车道、Gemini 4 / Live AudioWorklet、Codex CLI、本地 llama.cpp 与本机 18081 离线唤醒守护。",
+          caps: "• 纯视图声明式界面总线 ui_control 与交易预览双轨物理隔离，受 CI 双向覆盖门禁守护\n• 本地模型按域动态裁剪工具集防幻觉，离线或失败平滑回退云端",
+          refs: "ai_tier0.py · ai_tools_core.py · ai_ui_catalog.py · gemini_live.py · local_llm.py"
         },
         "tech-config": {
           badge: "支撑域 · 模块 7",
           title: "基础配置（Base Configuration）",
           stereo: "<<Node>>",
-          desc: "独立于日常交易主流的系统参数与环境边界基建。",
-          caps: "• config/engine.yaml：端口、安全垫阈值、节奏上限\n• 双环境铁律：8787 实盘（4001/只读）vs 8788 模拟（4002/独立库）\n• 密钥与开关：Keychain / .env、client_id=71 防混手工单",
-          refs: "config.py · secrets.py · config/engine.yaml"
+          desc: "独立于日常交易主流的 Fail-Closed 配置校验、双环境隔离与鉴权基建。",
+          caps: "• config/engine.yaml：双 live 门禁、安全垫阈值与 40/s · 360/m 速率预算\n• 双环境铁律：8787 实盘（4001/只读）vs 8788 模拟（4002/独立库 + 代码级硬禁 Flex）\n• 密钥与个性化：Keychain/.env 零明文、分级 CSRF、5 套护眼色板与热覆写词库",
+          refs: "config.py · secrets.py · prompts_store.py · config/engine.yaml"
         },
         "tech-data": {
           badge: "支撑域 · 模块 8",
           title: "数据与系统支撑（Data & System Support）",
           stereo: "<<Node>>",
-          desc: "为全业务流提供底层券商连接、持久化存储、外部历史同步与进程高可用保障。",
-          caps: "• IB Gateway + 40/s · 120/m 速率预算保险丝\n• SQLite WAL（drafts / submit_log / order_change_log / observed_executions）\n• Flex Web Service · 新闻源 · launchd 崩溃自动拉起",
-          refs: "ibapi_session.py · db.py · flex.py · #status · #pacing"
+          desc: "为全业务流提供防死锁券商连接、只读推送、WAL 持久化、自动升级与多守护高可用保障。",
+          caps: "• IB Gateway + L7 假死熔断 + 40/s · 360/m 双层令牌桶与 95 线原子账本\n• 只读 WS 主通道（/api/ws/panel + SSE 兜底）与 SQLite WAL（engine.db）\n• 实盘 Activity Flex · 交易排空快进升级/崩溃回滚 · launchd 多守护（8787 + 18081）",
+          refs: "ibapi_session.py · ws_panel.py · db.py · auto_updater.py · #status · #pacing"
         }
       };
 
