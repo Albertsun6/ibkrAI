@@ -1165,7 +1165,7 @@
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             if (quiet) setPetCollapsed(false, true);
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
             return;
           }
           if (res && res.ok) {
@@ -1193,7 +1193,7 @@
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             if (quiet) setPetCollapsed(false, true);
             var cfCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: cfCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: cfCb });
             return;
           }
           if (!res || res.probe_cleared || res.status === "probe_cancelled" || res.status === "rejected") pendingVoiceProbeId = "";
@@ -1211,7 +1211,7 @@
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
             if (quiet) setPetCollapsed(false, true);
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
             return;
           }
           if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
@@ -1343,7 +1343,25 @@
     if (imagesPayload.length) reqBody.images = imagesPayload;
 
     setBusy(true);
-    abortCtrl = window.AbortController ? new AbortController() : null;
+    var myCtrl = window.AbortController ? new AbortController() : null;
+    abortCtrl = myCtrl;
+    var onExtAbort = null;
+    function detachExtAbort() {
+      if (onExtAbort && opts.signal && typeof opts.signal.removeEventListener === "function") {
+        try { opts.signal.removeEventListener("abort", onExtAbort); } catch (_eRm) {}
+      }
+      onExtAbort = null;
+    }
+    if (opts.signal && myCtrl) {
+      if (opts.signal.aborted) {
+        myCtrl.abort();
+      } else if (typeof opts.signal.addEventListener === "function") {
+        onExtAbort = function () {
+          try { myCtrl.abort(); } catch (_eSig) {}
+        };
+        opts.signal.addEventListener("abort", onExtAbort, { once: true });
+      }
+    }
 
     function startStream(retried) {
       return fetch("/api/ai/stream", {
@@ -1351,7 +1369,7 @@
         credentials: "same-origin",
         headers: csrfHeaders(),
         body: JSON.stringify(reqBody),
-        signal: abortCtrl ? abortCtrl.signal : undefined,
+        signal: myCtrl ? myCtrl.signal : undefined,
       }).then(function (res) {
         if (mySeq !== streamReqSeq) return null;
         if (res && res.status === 403 && !retried) {
@@ -1366,7 +1384,7 @@
 
     startStream(false)
       .then(function (res) {
-        if (!res || mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
+        if (!res || mySeq !== streamReqSeq) { detachExtAbort(); if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
         if (!res || !res.ok || !res.body) {
           if (res && typeof res.json === "function") {
             return res.json().catch(function () { return null; }).then(function (errBody) {
@@ -1381,6 +1399,7 @@
         var buf = "";
 
         function finishTurn() {
+          detachExtAbort();
           if (mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
           if (streamBuf) flushStreamPaint();
           if (statusEl) statusEl.hidden = true;
@@ -1502,6 +1521,7 @@
         return pump();
       })
       .catch(function (err) {
+        detachExtAbort();
         if (mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
         if (statusEl) statusEl.hidden = true;
         if (err && err.name === "AbortError") {
@@ -1510,7 +1530,7 @@
           renderBubHtml('<span class="lg-down">' + esc((err && err.message) || "AI 连接异常") + "</span>");
         }
         setBusy(false);
-        if (opts.onTurnDone) opts.onTurnDone({ ok: false });
+        if (opts.onTurnDone) opts.onTurnDone({ ok: false, cancelled: !!(err && err.name === "AbortError") });
       });
   }
 

@@ -790,6 +790,8 @@ sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-ui-registry.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-order-bridge.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-ui.js"), "utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake.js"), "utf8"), sandbox);
 
 const reg = sandbox.DeskAIUIRegistry;

@@ -593,13 +593,14 @@ async def run_wake_ws_proxy(
                 pending_browser_config = False
                 ready_published = False
                 awaiting_sync_ready = False
+                inflight_sync_configs = 0
 
                 async def _up_send(payload: bytes | str) -> None:
                     async with up_send_lock:
                         await up_ws.send(payload)
 
                 async def _browser_to_upstream() -> None:
-                    nonlocal target_kw, target_sens, target_epoch, pending_browser_config
+                    nonlocal awaiting_sync_ready, inflight_sync_configs, target_kw, target_sens, target_epoch, pending_browser_config
                     while not closing.is_set():
                         try:
                             pkt = await websocket.receive()
@@ -661,10 +662,12 @@ async def run_wake_ws_proxy(
                                 target_epoch = None
                             if not ready_published:
                                 pending_browser_config = True
+                                awaiting_sync_ready = True
+                                inflight_sync_configs += 1
                             await _up_send(json.dumps(cfg_ev, ensure_ascii=False))
 
                 async def _upstream_to_browser() -> None:
-                    nonlocal awaiting_sync_ready, ready_published, pending_browser_config
+                    nonlocal awaiting_sync_ready, inflight_sync_configs, ready_published, pending_browser_config
                     async for raw in up_ws:
                         txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
                         try:
@@ -685,6 +688,7 @@ async def run_wake_ws_proxy(
                             if needs_sync:
                                 awaiting_sync_ready = True
                                 if not pending_browser_config:
+                                    inflight_sync_configs += 1
                                     sync_ev: dict[str, Any] = {
                                         "type": "config",
                                         "keyword": target_kw,
@@ -703,7 +707,12 @@ async def run_wake_ws_proxy(
                             sens_match = not ok_sens or ok_sens == target_sens
                             epoch_match = target_epoch is None or ok_epoch is None or ok_epoch == target_epoch
                             if not (kw_match and sens_match and epoch_match):
+                                inflight_sync_configs = max(0, inflight_sync_configs - 1)
+                                if inflight_sync_configs == 0:
+                                    pending_browser_config = False
+                                    awaiting_sync_ready = False
                                 continue
+                            inflight_sync_configs = 0
                             pending_browser_config = False
                             awaiting_sync_ready = False
                             ready_published = True
@@ -719,8 +728,10 @@ async def run_wake_ws_proxy(
                             await _ws_send_json(out_ready)
                             continue
                         elif etype == "error" and awaiting_sync_ready:
-                            pending_browser_config = False
-                            awaiting_sync_ready = False
+                            inflight_sync_configs = max(0, inflight_sync_configs - 1)
+                            if inflight_sync_configs == 0:
+                                pending_browser_config = False
+                                awaiting_sync_ready = False
                         await _ws_send_json(ev)
 
                 t_in = asyncio.create_task(_browser_to_upstream())
