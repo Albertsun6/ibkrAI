@@ -744,6 +744,17 @@ def _simulate_intervals_from_store(store: Any) -> dict[str, Any]:
     )
 
 
+def build_dividend_owner_context(store: Any) -> dict[str, Any]:
+    """一次性预计算批量 Flex 股息归属判定所需的全表 FIFO 区间与配置上下文，消除循环内 N+1 重算。"""
+    return {
+        "assignments": store.list_ledger_owner_assignments(),
+        "cfg": store.get_trader_config(),
+        "default_history": store.get_owner_default_history(),
+        "default_owner": store.get_default_trade_person(),
+        "sim": _simulate_intervals_from_store(store),
+    }
+
+
 def resolve_single_dividend_owner(
     store: Any,
     *,
@@ -751,17 +762,19 @@ def resolve_single_dividend_owner(
     symbol: str,
     ex_date: str = "",
     pay_date: str = "",
+    precomputed: dict[str, Any] | None = None,
 ) -> str:
     """判定 Flex 股息是否唯一归属单一成员；多归属按持仓拆分的股息返回空串以避免误吞并手工分红。"""
-    assignments = store.list_ledger_owner_assignments()
-    cfg = store.get_trader_config()
-    default_history = store.get_owner_default_history()
-    default_owner = store.get_default_trade_person()
+    ctx = precomputed if precomputed is not None else build_dividend_owner_context(store)
+    assignments = ctx["assignments"]
+    cfg = ctx["cfg"]
+    default_history = ctx["default_history"]
+    default_owner = ctx["default_owner"]
     sym = str(symbol or "").strip().upper()
     ex_d = str(ex_date or "").strip()[:10]
     pay_d = str(pay_date or "").strip()[:10]
 
-    sim = _simulate_intervals_from_store(store)
+    sim = ctx["sim"]
     if ex_d and sym:
         owners = _long_owners_on_ex_date(sim.get("long_intervals_by_sym") or {}, sym, ex_d)
         active = [tid for tid, qty in owners.items() if qty > EPS]

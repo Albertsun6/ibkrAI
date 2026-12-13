@@ -544,3 +544,68 @@ def summarize_ai_tool_audit(
         "recent_tools": recent_tools,
         "recent_routes": recent_routes,
     }
+
+
+class EngineAIStoreMixin:
+    """EngineStore AI 会话与工具审计持久化转发 Mixin。"""
+
+    def upsert_ai_session(self, session_id: str, provider: str, title: str = "", summary: str = "") -> None:
+        upsert_ai_session(self.conn, self.clock, session_id, provider, title=title, summary=summary)
+
+    def append_ai_message(
+        self,
+        session_id: str,
+        role: str,
+        content: str,
+        *,
+        provider: str = "",
+        attachments_meta: list[dict[str, Any]] | None = None,
+        tools: list[Any] | None = None,
+        title_hint: str = "",
+    ) -> None:
+        append_ai_message(
+            self.conn,
+            self.clock,
+            session_id,
+            role,
+            content,
+            provider=provider,
+            attachments_meta=attachments_meta,
+            tools=tools,
+            title_hint=title_hint,
+        )
+
+    def list_ai_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
+        return list_ai_sessions(self.conn, limit=limit)
+
+    def get_ai_session_messages(self, session_id: str, limit: int = 40) -> list[dict[str, Any]]:
+        return get_ai_session_messages(self.conn, session_id, limit=limit)
+
+    def record_ai_tool_audit(
+        self,
+        *,
+        run_id: str,
+        session_id: str = "",
+        provider: str = "",
+        tool_name: str,
+        ok: bool,
+        args_summary: Any = "",
+        result_summary: Any = "",
+    ) -> None:
+        record_ai_tool_audit(
+            self.conn,
+            self.clock,
+            run_id=run_id,
+            session_id=session_id,
+            provider=provider,
+            tool_name=tool_name,
+            ok=ok,
+            args_summary=args_summary,
+            result_summary=result_summary,
+        )
+
+    def list_ai_tool_audit(self, limit: int = 50) -> list[dict[str, Any]]:
+        return list_ai_tool_audit(self.conn, limit=limit)
+
+    def summarize_ai_tool_audit(self, *, limit: int = 50, window_limit: int = 500) -> dict[str, Any]:
+        return summarize_ai_tool_audit(self.conn, limit=limit, window_limit=window_limit)
