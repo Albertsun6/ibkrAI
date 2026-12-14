@@ -5,12 +5,15 @@ set -euo pipefail
 BASE_DIR="${IBKR_LOCAL_AI_HOME:-$HOME/.local/share/ibkr-local-ai}"
 RUN_DIR="$BASE_DIR/run"
 LOG_DIR="$BASE_DIR/logs"
-KEY_FILE="$BASE_DIR/local_ai.key"
+KEY_FILE="${IBKR_LOCAL_AI_KEY_FILE:-$BASE_DIR/local_ai.key}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MAIN_SCRIPTS_DIR="${IBKR_MAIN_SCRIPTS_DIR:-$HOME/code/ibkrAI/restart/engine/scripts}"
+MAIN_SCRIPTS_DIR="${IBKR_MAIN_SCRIPTS_DIR:-$SCRIPT_DIR}"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
 STT_LABEL="com.fengge.ibkr-local-stt"
 INTENT_LABEL="com.fengge.ibkr-local-intent"
+
+# shellcheck source=_local_ai_key.sh
+source "$SCRIPT_DIR/_local_ai_key.sh"
 
 mkdir -p "$RUN_DIR" "$LOG_DIR"
 
@@ -56,11 +59,11 @@ stop_one() {
 check_http() {
   local name="$1"
   local url="$2"
-  local hdr=()
-  if [[ -f "$KEY_FILE" ]]; then
-    hdr=(-H "Authorization: Bearer $(cat "$KEY_FILE")")
+  if ! ensure_local_ai_key 1 >/dev/null 2>&1; then
+    echo "$name: FAIL (missing/invalid local_ai.key)"
+    return 0
   fi
-  if curl -fsS --max-time 1 "${hdr[@]}" "$url" >/dev/null 2>&1; then
+  if curl -fsS --max-time 1 -H "Authorization: Bearer ${RESOLVED_LOCAL_AI_KEY}" "$url" >/dev/null 2>&1; then
     echo "$name: OK ($url)"
   else
     echo "$name: DOWN ($url)"
@@ -99,6 +102,10 @@ write_launchd_plist() {
 		<string>1</string>
 		<key>LANG</key>
 		<string>en_US.UTF-8</string>
+		<key>IBKR_LOCAL_AI_HOME</key>
+		<string>${BASE_DIR}</string>
+		<key>IBKR_LOCAL_AI_KEY_FILE</key>
+		<string>${KEY_FILE}</string>
 	</dict>
 	<key>StandardOutPath</key>
 	<string>${LOG_DIR}/${log_prefix}.out.log</string>
@@ -161,6 +168,7 @@ case "$cmd" in
     install_kws
     ;;
   start)
+    ensure_local_ai_key 0
     start_one "local-stt" "$SCRIPT_DIR/local_stt.sh"
     start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
     ;;
@@ -169,12 +177,14 @@ case "$cmd" in
     stop_one "local-intent"
     ;;
   restart)
+    ensure_local_ai_key 0
     stop_one "local-stt"
     stop_one "local-intent"
     start_one "local-stt" "$SCRIPT_DIR/local_stt.sh"
     start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
     ;;
   install-launchd)
+    ensure_local_ai_key 0
     stop_one "local-stt" >/dev/null 2>&1 || true
     stop_one "local-intent" >/dev/null 2>&1 || true
     write_launchd_plist "$STT_LABEL" "$MAIN_SCRIPTS_DIR/local_stt.sh" "local-stt"

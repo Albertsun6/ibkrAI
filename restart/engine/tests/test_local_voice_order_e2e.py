@@ -74,8 +74,9 @@ def test_local_stt_loopback_validation_hotwords_and_fail_closed(engine, fake, mo
     bad = asyncio.run(local_stt.transcribe_local_audio(_fake_wav(), content_type="audio/wav", engine=engine))
     assert bad["ok"] is False and "回环" in bad["error"]
 
-    # 4) 回环 18081 成功转写与失败不回退云端
+    # 4) 回环 18081 成功转写与失败不回退云端（CI 无本机 key 文件时显式注入测试密钥）
     monkeypatch.setenv("IBKR_ENGINE_LOCAL_STT_URL", "http://127.0.0.1:18081")
+    monkeypatch.setenv("IBKR_ENGINE_LOCAL_AI_KEY", "test-ci-local-ai-key")
 
     class _MockAsyncClient:
         def __init__(self, *args, **kwargs):
@@ -259,6 +260,7 @@ def test_local_intent_safety_gates_traceability_realtime_bbo_and_tiers(engine, f
     engine.dismiss_order_action_preview(cancel_res["preview_id"], actor="test")
 
     # 5) Tier-1 mocked 18082 Qwen3.5-4B：正常提取、防数字幻觉、unsupported_complex 升云开关
+    monkeypatch.setenv("IBKR_ENGINE_LOCAL_AI_KEY", "test-ci-local-ai-key")
     llm_queue: list[dict] = []
 
     class _MockLlmClient:

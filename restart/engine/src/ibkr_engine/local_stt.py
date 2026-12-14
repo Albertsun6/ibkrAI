@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import hmac
+import logging
 import os
 import re
 import time
@@ -17,6 +19,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 MAX_LOCAL_AUDIO_BYTES = 2 * 1024 * 1024
 MIN_LOCAL_AUDIO_BYTES = 100
@@ -28,16 +32,53 @@ _STT_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 _STT_PROBE_TTL = 3.0
 
 
+def _resolve_local_ai_key_path() -> Path:
+    explicit = (os.environ.get("IBKR_LOCAL_AI_KEY_FILE") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    home = (os.environ.get("IBKR_LOCAL_AI_HOME") or "").strip()
+    if home:
+        return Path(home).expanduser() / "local_ai.key"
+    return DEFAULT_KEY_FILE
+
+
+def _read_safe_key_file(path: Path) -> str:
+    try:
+        if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+            return ""
+        st = path.lstat()
+        if hasattr(os, "getuid") and st.st_uid != os.getuid():
+            return ""
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            return line
+    except Exception:
+        return ""
+    return ""
+
+
+def resolve_local_ai_key() -> str:
+    """统一解析本机 18081/18082 语音侧车共享密钥（防软链/异属主/冲突分裂）。"""
+    env_key = (os.environ.get("IBKR_ENGINE_LOCAL_AI_KEY") or os.environ.get("IBKR_LOCAL_AI_KEY") or "").strip()
+    explicit_file = (os.environ.get("IBKR_LOCAL_AI_KEY_FILE") or "").strip()
+    key_path = _resolve_local_ai_key_path()
+    file_key = _read_safe_key_file(key_path)
+    if env_key:
+        if explicit_file and (key_path.is_symlink() or key_path.parent.is_symlink()):
+            return ""
+        if explicit_file and file_key and not hmac.compare_digest(env_key, file_key):
+            log.warning("IBKR_ENGINE_LOCAL_AI_KEY 与 IBKR_LOCAL_AI_KEY_FILE 不一致，Fail-Closed 拒绝使用")
+            return ""
+        return env_key
+    return file_key
+
+
 def local_stt_config() -> dict[str, str]:
     base_url = (os.environ.get("IBKR_ENGINE_LOCAL_STT_URL") or DEFAULT_LOCAL_STT_URL).strip().rstrip("/")
     model = (os.environ.get("IBKR_ENGINE_LOCAL_STT_MODEL") or "Qwen3-ASR-1.7B-4bit").strip()
-    api_key = (os.environ.get("IBKR_ENGINE_LOCAL_AI_KEY") or "").strip()
-    if not api_key:
-        try:
-            if DEFAULT_KEY_FILE.is_file():
-                api_key = DEFAULT_KEY_FILE.read_text(encoding="utf-8").strip()
-        except Exception:
-            pass
+    api_key = resolve_local_ai_key()
     return {"base_url": base_url, "model": model, "api_key": api_key}
 
 
@@ -150,6 +191,17 @@ def local_stt_status(*, probe_timeout: float = 0.25, force: bool = False) -> dic
         _STT_PROBE_CACHE.update({"ts": now, "data": out})
         return dict(out)
 
+    if not cfg["api_key"]:
+        out = {
+            "ok": False,
+            "ready": False,
+            "url": base,
+            "model": cfg["model"],
+            "error": "本机语音密钥未配置或校验失败（Fail-Closed）",
+        }
+        _STT_PROBE_CACHE.update({"ts": now, "data": out})
+        return dict(out)
+
     ready = False
     model_name = cfg["model"]
     rss_mb = 0.0
@@ -196,6 +248,8 @@ async def transcribe_local_audio(
     base = cfg["base_url"]
     if not _is_loopback_url(base):
         return {"ok": False, "text": "", "error": f"安全拦截：本地转写仅允许回环地址，当前为 {base}"}
+    if not cfg["api_key"]:
+        return {"ok": False, "text": "", "error": "安全拦截：本机语音密钥未配置或校验失败（18081），请先运行 local_ai_stack.sh start"}
 
     hotwords = build_ticker_hotwords(engine) if engine is not None else []
     context_str = f"Vocabulary: {', '.join(hotwords)}." if hotwords else ""

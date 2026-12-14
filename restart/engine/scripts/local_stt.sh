@@ -7,6 +7,12 @@ VENV_PY="${IBKR_LOCAL_STT_PY:-$BASE_DIR/stt-venv/bin/python}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SERVER_PY="$SCRIPT_DIR/local_stt_server.py"
 
+# shellcheck source=_local_ai_key.sh
+source "$SCRIPT_DIR/_local_ai_key.sh"
+ensure_local_ai_key 0
+
+export IBKR_LOCAL_AI_HOME="$BASE_DIR"
+export IBKR_LOCAL_AI_KEY_FILE="$KEY_FILE"
 export IBKR_LOCAL_STT_HOST="127.0.0.1"
 export IBKR_LOCAL_STT_PORT="${IBKR_LOCAL_STT_PORT:-18081}"
 export IBKR_LOCAL_STT_MODEL="${IBKR_LOCAL_STT_MODEL:-$BASE_DIR/models/qwen3-asr-1.7b-4bit}"

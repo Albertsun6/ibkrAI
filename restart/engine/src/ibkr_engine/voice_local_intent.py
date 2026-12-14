@@ -230,6 +230,17 @@ def local_intent_status(*, probe_timeout: float = 0.25, force: bool = False) -> 
         _INTENT_PROBE_CACHE.update({"ts": now, "data": out})
         return dict(out)
 
+    if not cfg["api_key"]:
+        out = {
+            "ok": False,
+            "ready": False,
+            "url": base,
+            "model": cfg["model"],
+            "error": "本机语音密钥未配置或校验失败（18082 Fail-Closed）",
+        }
+        _INTENT_PROBE_CACHE.update({"ts": now, "data": out})
+        return dict(out)
+
     ready = False
     models: list[str] = []
     headers = {"Authorization": f"Bearer {cfg['api_key']}"} if cfg["api_key"] else {}
@@ -391,9 +402,9 @@ async def _call_local_intent_llm(
     base = cfg["base_url"]
     if not _is_loopback_url(base):
         return {"ok": False, "error": f"安全拦截：本地意图模型仅允许回环地址，当前为 {base}"}
-    headers = {"Content-Type": "application/json"}
-    if cfg["api_key"]:
-        headers["Authorization"] = f"Bearer {cfg['api_key']}"
+    if not cfg["api_key"]:
+        return {"ok": False, "offline": True, "error": "安全拦截：本机语音密钥未配置或校验失败（18082），请先运行 local_ai_stack.sh start"}
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {cfg['api_key']}"}
     eff_model = cfg["model"]
     if not (os.environ.get("IBKR_ENGINE_LOCAL_INTENT_MODEL") or "").strip():
         cached_probe = _INTENT_PROBE_CACHE.get("data")
