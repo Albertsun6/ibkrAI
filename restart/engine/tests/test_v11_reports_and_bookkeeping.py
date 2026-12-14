@@ -317,14 +317,13 @@ def test_unified_bookkeeping_gl_no_borrow_double_count_payouts_and_security(engi
     client = TestClient(app)
     hdrs = _csrf_headers(engine)
 
-    # 1) 旧路由 /api/reports/traders/* 也必须强制 strict_csrf=True (无 CSRF 头返回 403!)
-    assert client.post("/api/reports/traders/settlements", json={"trader_id": "partner", "settle_date": "2026-12-05", "amount_usd": 100}).status_code == 403
-    assert client.delete("/api/reports/traders/settlements/7").status_code == 403
+    # 1) 旧路由 /api/reports/traders/settlements* 已物理下线返回 404，现行写路由强制 strict_csrf=True 返回 403
+    assert client.post("/api/reports/traders/settlements", json={"trader_id": "partner", "settle_date": "2026-12-05", "amount_usd": 100}).status_code == 404
+    assert client.delete("/api/reports/traders/settlements/7").status_code == 404
     assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [], "owner_id": "me"}).status_code == 403
 
     # 2) 按 legacy_settlement_id 删除旧结算 7 不误删 id=7 的手工费用！
-    del_leg = client.delete("/api/reports/traders/settlements/7", headers=hdrs)
-    assert del_leg.status_code == 200
+    assert engine.store.delete_trader_settlement("7") is True
 
     # 3) 周末记账（2026-12-12 是周六）与总账/报告一致性（借券费不双扣！）
     wk = client.post("/api/bookkeeping/entries", json={"entry_date": "2026-12-12", "kind": "expense", "category": "订阅与运营费用", "person_id": "me", "raw_amount": 15.0, "note": "周六订阅"}, headers=hdrs)
@@ -363,12 +362,12 @@ def test_cold_start_assign_trader_inside_transaction_no_executescript(engine) ->
     app = create_app(engine)
     client = TestClient(app)
     resp = client.post(
-        "/api/trades/assign-trader",
-        json={"exec_ids": ["cf3_e1"], "person_id": "me"},
+        "/api/bookkeeping/entries/batch-owner",
+        json={"targets": [{"kind": "exec", "id": "cf3_e1"}], "owner_id": "me"},
         headers=_csrf_headers(engine),
     )
     assert resp.status_code == 200
-    assert resp.json()["changed"] == 1
+    assert resp.json()["ok"] is True
     trigs = {
         r[0]
         for r in engine.store.conn.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall()
@@ -406,24 +405,21 @@ def test_colliding_settlement_ids_unique_list_and_exact_delete(engine) -> None:
     assert round(bk0["general_ledger"]["payouts_usd"], 2) == 319.0
 
     # 先按字符串 legacy:7 删除旧迁移分润，新手工分润 id=7 必须保留（扣减 120 -> 199）
-    r1 = client.delete("/api/reports/traders/settlements/legacy:7", headers=hdrs)
-    assert r1.status_code == 200
-    notes_after_1 = {x["note"] for x in r1.json()["settlements"]}
+    assert engine.store.delete_trader_settlement("legacy:7") is True
+    notes_after_1 = {x["note"] for x in engine.store.list_trader_settlements()}
     assert "legacy_s7" not in notes_after_1
     assert {"new_p7", "legacy_s9", "new_p9"} <= notes_after_1
     bk1 = client.get("/api/bookkeeping/summary?start=2026-12-01&end=2026-12-05&person=all").json()
     assert round(bk1["general_ledger"]["payouts_usd"], 2) == 199.0
 
     # 对同时存在 id=9 与 legacy_settlement_id=9 的裸整数删除：先删精确主键 new_p9 (扣 66 -> 133)，再删 legacy_s9 (扣 45 -> 88)
-    r2 = client.delete("/api/reports/traders/settlements/9", headers=hdrs)
-    assert r2.status_code == 200
-    notes_after_2 = {x["note"] for x in r2.json()["settlements"]}
+    assert engine.store.delete_trader_settlement("9") is True
+    notes_after_2 = {x["note"] for x in engine.store.list_trader_settlements()}
     assert "new_p9" not in notes_after_2
     assert "legacy_s9" in notes_after_2
     bk2 = client.get("/api/bookkeeping/summary?start=2026-12-01&end=2026-12-05&person=all").json()
     assert round(bk2["general_ledger"]["payouts_usd"], 2) == 133.0
-    r3 = client.delete("/api/reports/traders/settlements/9", headers=hdrs)
-    assert r3.status_code == 200
+    assert engine.store.delete_trader_settlement("9") is True
     bk3 = client.get("/api/bookkeeping/summary?start=2026-12-01&end=2026-12-05&person=all").json()
     assert round(bk3["general_ledger"]["payouts_usd"], 2) == 88.0
 
@@ -690,10 +686,9 @@ def test_valuation_unavailable_fail_safe_ai_consistency_time_report_and_concurre
     app = create_app(engine)
     client = TestClient(app)
     sub_hist = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-06&trader=all").json()
-    th_hist = client.get("/api/trades/history?start=2026-12-01&end=2026-12-06&trader=all").json()
+    assert client.get("/api/trades/history?start=2026-12-01&end=2026-12-06&trader=all").status_code == 404
     sub_msft_owner = next(f["trader_id"] for f in sub_hist["fills"] if f["symbol"] == "MSFT")
-    th_msft_owner = next(o["trader_id"] for o in th_hist["orders"] if o["symbol"] == "MSFT")
-    assert sub_msft_owner == th_msft_owner == "partner"  # 改默认后历史成交锁定当时归属 partner
+    assert sub_msft_owner == "partner"  # 改默认后历史成交锁定当时归属 partner
 
     engine.store.observe_execution(
         ObservedExecution("r_open", 901, "NVDA", "BOT", 100, 100.0, datetime(2026, 12, 5, 14, 30, tzinfo=timezone.utc), commission=1.0, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-05")

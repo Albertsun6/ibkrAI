@@ -676,7 +676,7 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
         credential: dict,
         *,
         expected_targets: list[int] | None = None,
-        fail_closed_book: bool = False,
+        fail_closed_book: bool = True,
         audit_meta: dict | None = None,
         already_locked: bool = False,
     ) -> dict:
@@ -750,7 +750,7 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
             self._announce_submit(outcome, draft_id)
         return res
 
-    def confirm_amend(self, draft_id: str, credential: dict, limit_price: float, *, stop_price: float | None = None, amend_qty: int | None = None, expected_order_id: int | None = None, expected_leg_role: str | None = None, expected_live_order: object | None = None, fail_closed_book: bool = False, audit_meta: dict | None = None, already_locked: bool = False) -> dict:
+    def confirm_amend(self, draft_id: str, credential: dict, limit_price: float, *, stop_price: float | None = None, amend_qty: int | None = None, expected_order_id: int | None = None, expected_leg_role: str | None = None, expected_live_order: object | None = None, fail_closed_book: bool = True, audit_meta: dict | None = None, already_locked: bool = False) -> dict:
         from ibkr_engine.trading.order_checks import release_draft_action, try_acquire_draft_action
         from ibkr_engine.trading.submit import amend_confirmed_order
 
@@ -1140,11 +1140,13 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
         """直连下单未成交且无需风险二次确认时，自动作废，不在待确认表留幽灵草稿。"""
         if outcome.get("ok"):
             return
+        if str(outcome.get("status") or "") in {"reconcile_required", "partial_rejected"}:
+            return
         message = str(outcome.get("message") or "")
         if outcome.get("need_ack") or outcome.get("need_over_limit_ack") or "超过硬限制" in message:
             return
         draft = self.store.get_draft(draft_id)
-        if draft is None:
+        if draft is None or (draft.extra or {}).get("reconcile_required"):
             return
         src = str((draft.extra or {}).get("source") or "").strip().lower()
         if src not in {"panel", "ticket", "voice_ticket", "ai_preview"}:
@@ -1691,6 +1693,9 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
                 )
             except IllegalTransition:
                 log.exception("观察成交状态转移失败 exec=%s", ex.exec_id)
+        from ibkr_engine.trading.reconcile import reconcile_pending_drafts
+
+        reconcile_pending_drafts(self.store, self.broker, engine_client_id=self.cfg.ib_client_id)
 
 
 def _outcome_dict(outcome) -> dict:

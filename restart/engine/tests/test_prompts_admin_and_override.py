@@ -89,10 +89,11 @@ def test_prompts_admin_csrf_validation_hot_override_and_isolation(tmp_path, cloc
     assert body2["override_count"] == 0
     assert body2["frontend_overrides"] == {}
 
-    # 5) 独立下单页 /api/order-ticket/status 透传 frontend_overrides
-    st1 = c1.get("/api/order-ticket/status").json()
+    # 5) 退役路由 /api/order-ticket/status 返回 404，引擎内部状态仍透传 frontend_overrides
+    assert c1.get("/api/order-ticket/status").status_code == 404
+    st1 = eng1.order_ticket_status()
     assert st1["prompt_overrides"] == {"modal.readonly_banner": "只读守护状态：测试自定义横幅"}
-    st2 = c2.get("/api/order-ticket/status").json()
+    st2 = eng2.order_ticket_status()
     assert st2["prompt_overrides"] == {}
 
     # 6) 在线试译走 eng1 自定义译文，且保留 margin_insufficient 分类

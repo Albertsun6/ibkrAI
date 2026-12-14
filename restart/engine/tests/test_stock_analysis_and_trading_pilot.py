@@ -288,7 +288,7 @@ def test_all_eight_order_types_commit_and_bottom_order_actions(engine, fake):
     )
 
     # 底栏改价（需要 amend 令牌）
-    amend_tok = client.get(f"/actions/confirm-token/{did}?action=amend&limit_price=181.5").json()["token"]
+    amend_tok = client.post(f"/api/order-ticket/confirm-token/{did}", json={"action": "amend", "limit_price": 181.5}).json()["token"]
     amended = client.post(
         f"/api/order-ticket/order/{did}/amend",
         json={"confirmed": True, "confirm_token": amend_tok, "limit_price": 181.5},
@@ -297,7 +297,7 @@ def test_all_eight_order_types_commit_and_bottom_order_actions(engine, fake):
     assert _live_orders(gateway)[-1].lmtPrice == 181.5
 
     # 底栏撤单（需要 cancel 令牌）
-    cancel_tok = client.get(f"/actions/confirm-token/{did}?action=cancel").json()["token"]
+    cancel_tok = client.post(f"/api/order-ticket/confirm-token/{did}", json={"action": "cancel"}).json()["token"]
     cancelled = client.post(
         f"/api/order-ticket/order/{did}/cancel",
         json={"confirmed": True, "confirm_token": cancel_tok},

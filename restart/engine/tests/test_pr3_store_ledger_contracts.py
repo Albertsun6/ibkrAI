@@ -133,9 +133,14 @@ def test_pr3_t3_assign_ledger_owners_split_guard_and_row_version_increment(engin
     app = create_app(engine)
     client = TestClient(app)
     csrf = panel_csrf_token(engine)
-    resp = client.post(
+    assert client.post(
         "/api/reports/traders/assign",
         json={"targets": [{"kind": "div", "id": "tx_ibm_shared"}], "trader_id": "me"},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+    ).status_code == 404
+    resp = client.post(
+        "/api/bookkeeping/entries/batch-owner",
+        json={"targets": [{"kind": "div", "id": "tx_ibm_shared"}], "owner_id": "me"},
         headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     )
     assert resp.status_code == 400
@@ -409,11 +414,10 @@ def test_pr3_round1_f2_f3_f4_f5_f7_f8_regressions(engine, monkeypatch) -> None:
     assert engine.store.get_meta("flex.query_id", "") == prev_fqid
 
     r_asg = client.post(
-        "/api/reports/traders/assign",
+        "/api/bookkeeping/entries/batch-owner",
         json={
             "targets": [{"kind": "exec", "id": "f8_rollback_exec"}],
-            "trader_id": "me",
-            "symbol_default": {"symbol": "META", "trader_id": "partner"},
+            "owner_id": "partner",
         },
         headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
     )

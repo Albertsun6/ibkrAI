@@ -86,15 +86,54 @@ _KWS_ACTIVE_CONNS: int = 0
 _KWS_CONN_LOCK = threading.Lock()
 
 
-def _read_api_key() -> str:
-    env_k = (os.environ.get("IBKR_LOCAL_AI_KEY") or "").strip()
-    if env_k:
-        return env_k
+def _resolve_key_file() -> Path:
+    explicit = (os.environ.get("IBKR_LOCAL_AI_KEY_FILE") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    home = (os.environ.get("IBKR_LOCAL_AI_HOME") or "").strip()
+    if home:
+        return Path(home).expanduser() / "local_ai.key"
+    return DEFAULT_KEY_PATH
+
+
+def _read_first_key_line(path: Path) -> str:
     try:
-        if DEFAULT_KEY_PATH.is_file():
-            return DEFAULT_KEY_PATH.read_text(encoding="utf-8").strip()
+        if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+            return ""
+        st = path.lstat()
+        if hasattr(os, "getuid") and st.st_uid != os.getuid():
+            return ""
+        if (st.st_mode & 0o077) != 0:
+            return ""
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if len(line) < 12 or any(ch.isspace() for ch in line):
+                return ""
+            return line
     except Exception:
-        pass
+        return ""
+    return ""
+
+
+def _read_api_key() -> str:
+    env_k = (os.environ.get("IBKR_ENGINE_LOCAL_AI_KEY") or os.environ.get("IBKR_LOCAL_AI_KEY") or "").strip()
+    key_path = _resolve_key_file()
+    if key_path.is_symlink() or key_path.parent.is_symlink():
+        log.error("密钥路径或其父目录为符号链接，Fail-Closed 拒绝鉴权：%s", key_path)
+        return ""
+    if os.path.lexists(key_path):
+        file_k = _read_first_key_line(key_path)
+        if not file_k:
+            log.error("密钥文件不可信（权限/属主/内容无效），Fail-Closed 拒绝鉴权：%s", key_path)
+            return ""
+        if env_k and not hmac.compare_digest(env_k, file_k):
+            log.error("环境变量密钥与密钥文件不一致，Fail-Closed 拒绝鉴权：%s", key_path)
+            return ""
+        return file_k
+    if env_k and len(env_k) >= 12 and not any(ch.isspace() for ch in env_k):
+        return env_k
     return ""
 
 
@@ -494,17 +533,6 @@ def _suffix_for_upload(filename: str | None, content_type: str | None) -> str:
     return ".webm"
 
 
-def _check_auth(request: Request) -> JSONResponse | None:
-    expected = _read_api_key()
-    if not expected:
-        return None
-    auth = str(request.headers.get("authorization") or "").strip()
-    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-    if not token or not hmac.compare_digest(token, expected):
-        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
-    return None
-
-
 def _is_loopback_host(host_header: str, peer_host: str) -> bool:
     peer = (peer_host or "").strip().lower().split("%")[0]
     if peer not in {"127.0.0.1", "::1", "localhost", "testclient"}:
@@ -520,11 +548,11 @@ def _is_loopback_host(host_header: str, peer_host: str) -> bool:
     return hn in allowed
 
 
-def _check_auth_strict(conn: Any, *, require_no_origin: bool = False) -> tuple[bool, int, str]:
-    """Fail-closed 鉴权：未配置 local_ai.key、非回环 Host 或带浏览器 Origin 时一律拒接。"""
+def _check_auth_strict(conn: Any, *, require_no_origin: bool = True) -> tuple[bool, int, str]:
+    """全端点 Fail-Closed 鉴权：未配置有效 local_ai.key、非回环 Host、带浏览器 Origin 或 Bearer 不匹配一律拒接。"""
     expected = _read_api_key()
     if not expected:
-        return False, 403, "未配置 local_ai.key，拒绝启动本机唤醒服务"
+        return False, 403, "未配置有效 local_ai.key，拒绝访问本机语音侧车"
     headers = getattr(conn, "headers", None) or {}
     client = getattr(conn, "client", None)
     peer = str(getattr(client, "host", "") or "")
@@ -532,7 +560,7 @@ def _check_auth_strict(conn: Any, *, require_no_origin: bool = False) -> tuple[b
     if not _is_loopback_host(host_hdr, peer):
         return False, 403, "仅允许本机回环连接"
     if require_no_origin and str(headers.get("origin") or "").strip():
-        return False, 403, "仅允许引擎内部代理连接唤醒引擎"
+        return False, 403, "仅允许引擎内部代理连接本机语音侧车"
     auth = str(headers.get("authorization") or "").strip()
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
     if not token or not hmac.compare_digest(token, expected):
@@ -540,7 +568,16 @@ def _check_auth_strict(conn: Any, *, require_no_origin: bool = False) -> tuple[b
     return True, 200, ""
 
 
-app = FastAPI(title="ibkrAI Local STT", docs_url=None, redoc_url=None)
+app = FastAPI(title="ibkrAI Local STT", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def _fail_closed_http_auth_middleware(request: Request, call_next: Any) -> Any:
+    """在 FastAPI 解析 multipart/UploadFile 之前短路拦截所有未授权或跨源 HTTP 请求。"""
+    ok_auth, code, err = _check_auth_strict(request, require_no_origin=True)
+    if not ok_auth:
+        return JSONResponse({"ok": False, "ready": False, "error": err}, status_code=code)
+    return await call_next(request)
 
 
 @app.on_event("startup")
@@ -557,9 +594,9 @@ def _warmup_on_boot() -> None:
 
 @app.get("/health")
 def health(request: Request) -> JSONResponse:
-    denied = _check_auth(request)
-    if denied is not None:
-        return denied
+    ok_auth, code, err = _check_auth_strict(request, require_no_origin=True)
+    if not ok_auth:
+        return JSONResponse({"ok": False, "error": err}, status_code=code)
     ok = _MODEL is not None
     return JSONResponse(
         {
@@ -575,9 +612,9 @@ def health(request: Request) -> JSONResponse:
 
 @app.get("/v1/models")
 def list_models(request: Request) -> JSONResponse:
-    denied = _check_auth(request)
-    if denied is not None:
-        return denied
+    ok_auth, code, err = _check_auth_strict(request, require_no_origin=True)
+    if not ok_auth:
+        return JSONResponse({"ok": False, "error": err}, status_code=code)
     name = _MODEL_NAME or "Qwen3-ASR-1.7B-4bit"
     return JSONResponse({"object": "list", "data": [{"id": name, "object": "model"}]})
 
@@ -592,9 +629,9 @@ async def transcribe_endpoint(
     context: str = Form(""),
 ) -> JSONResponse:
     del model
-    denied = _check_auth(request)
-    if denied is not None:
-        return denied
+    ok_auth, code, err = _check_auth_strict(request, require_no_origin=True)
+    if not ok_auth:
+        return JSONResponse({"ok": False, "error": err}, status_code=code)
 
     raw = await file.read(MAX_AUDIO_BYTES + 1)
     if not raw:
@@ -894,5 +931,7 @@ if __name__ == "__main__":
     host = (os.environ.get("IBKR_LOCAL_STT_HOST") or "127.0.0.1").strip()
     if host not in {"127.0.0.1", "localhost", "::1"}:
         raise SystemExit("local_stt_server 仅允许监听本机回环地址")
+    if not _read_api_key():
+        raise SystemExit("安全拦截：未配置有效 local_ai.key，拒绝启动 local_stt_server（Fail-Closed）")
     port = int(os.environ.get("IBKR_LOCAL_STT_PORT") or "18081")
     uvicorn.run(app, host=host, port=port, log_level="warning")

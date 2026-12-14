@@ -63,13 +63,6 @@ def register_ledger_routes(
             return raw_execs, manual, cache_key
         return [dict(r) for r in engine.store.list_observed_executions()], manual, None
 
-    @app.get("/api/ledger")
-    def api_ledger() -> dict[str, Any]:
-        """只读每日交易账本：按订单合并拆单成交、按日/按标的归因与回撤统计。"""
-        from ibkr_engine.ledger import build_ledger
-
-        return build_ledger(engine.snapshot())
-
     @app.post("/api/ledger/sync-fills")
     def api_ledger_sync_fills(request: Request):
         """触发 IB Gateway 全量回放会话成交（不截断时间）并返回最新账本。纯只读。"""
@@ -142,75 +135,6 @@ def register_ledger_routes(
         if not markdown:
             return JSONResponse({"ok": False, "error": "没有这份日报"}, status_code=404)
         return {"ok": True, "day_et": day_et, "markdown": markdown}
-
-    @app.get("/api/reports/pnl.csv")
-    def api_reports_pnl_csv(start: str = "", end: str = "", symbol: str = ""):
-        """导出指定区间（可选代码过滤）的盈亏与买卖配对明细 CSV（UTF-8 BOM）。纯只读。"""
-        from ibkr_engine.pnl_reports import export_pnl_csv
-
-        navs, flows = _nav_and_flow_dates()
-        raw_execs, manual, cache_key = _execs_and_cache_key()
-        flex_meta = effective_flex_report_meta(engine)
-        csv_text = export_pnl_csv(
-            raw_executions=raw_execs,
-            nav_rows=navs,
-            flow_rows=flows,
-            report_map=engine.store.exec_report_map(),
-            manual_pairings=manual,
-            start_str=start or None,
-            end_str=end or None,
-            symbol_filter=symbol or None,
-            name_lookup=_company_name_map(),
-            coverage_from=flex_meta["coverage_from"],
-            coverage_to=flex_meta["coverage_to"],
-            cache_key=cache_key,
-        )
-        safe_start = "".join(ch for ch in str(start or "") if ch.isalnum() or ch in ("_", "-")) or "recent"
-        safe_end = "".join(ch for ch in str(end or "") if ch.isalnum() or ch in ("_", "-")) or "latest"
-        fname = f"hetian-pnl-{safe_start}-{safe_end}.csv"
-        return csv_attachment_response(csv_text, fname)
-
-    @app.get("/api/reports/pnl")
-    def api_reports_pnl(start: str = "", end: str = "", symbol: str = ""):
-        """盈亏报告（UTC 归集、原币分加、链式 TWR、标的归因、日期→订单→成交三级展开）。纯只读。"""
-        from ibkr_engine.pnl_reports import build_pnl_report
-
-        navs, flows = _nav_and_flow_dates()
-        raw_execs, manual, cache_key = _execs_and_cache_key()
-        acct_rpnl = None
-        if hasattr(engine, "broker") and engine.broker.is_connected():
-            try:
-                acct_rpnl = engine.broker.pnl().realized_pnl
-            except Exception:
-                acct_rpnl = None
-        elif callable(getattr(engine, "snapshot", None)):
-            snap = engine.snapshot()
-            acct_rpnl = ((snap.get("pnl") or {}).get("realized")) if isinstance(snap, dict) else None
-        flex_meta = effective_flex_report_meta(engine, nav_count_fallback=len(navs))
-        res = build_pnl_report(
-            raw_executions=raw_execs,
-            nav_rows=navs,
-            flow_rows=flows,
-            report_map=engine.store.exec_report_map(),
-            manual_pairings=manual,
-            start_str=start or None,
-            end_str=end or None,
-            symbol_filter=symbol or None,
-            name_lookup=_company_name_map(),
-            coverage_from=flex_meta["coverage_from"],
-            coverage_to=flex_meta["coverage_to"],
-            broker_daily_realized_usd=acct_rpnl,
-            cache_key=cache_key,
-        )
-        res["trade_confirm_configured"] = bool(flex_meta["trade_confirm_query_id"])
-        res["flex_meta"] = {
-            "coverage_from": flex_meta["coverage_from"],
-            "coverage_to": flex_meta["coverage_to"],
-            "last_ok_at": flex_meta["last_ok_at"],
-            "nav_count": flex_meta["nav_count"],
-            "disabled_in_paper": flex_meta["disabled_in_paper"],
-        }
-        return res
 
     @app.get("/api/reports/ops")
     def api_reports_ops() -> dict[str, Any]:
@@ -409,10 +333,3 @@ def register_ledger_routes(
         company_name_map=_company_name_map,
         execs_and_cache_key=_execs_and_cache_key,
     )
-
-    @app.get("/api/reports/{day_et}")
-    def api_report_one(day_et: str):
-        markdown = engine.store.get_daily_report(day_et)
-        if not markdown:
-            return JSONResponse({"ok": False, "error": "没有这份日报"}, status_code=404)
-        return {"ok": True, "day_et": day_et, "markdown": markdown}

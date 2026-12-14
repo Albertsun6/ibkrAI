@@ -238,6 +238,8 @@ class IbapiBroker(
         self._last_completed_reconcile = 0.0
         self._exec_watermark: datetime | None = None
         self._orders_snapshot: set[str] | None = None
+        self._orders_snapshot_seq: int = 0
+        self._completed_orders_snapshot_seq: int = 0
         self._farm_down_since: dict[int, float] = {}
         self._mkt_farms_down: set[str] = set()
         self._secdef_farm_down_since: float | None = None
@@ -716,6 +718,8 @@ class IbapiBroker(
         self._reconcile_exec_pending = False
         with self._lock:
             self._session_connected_once = True
+            self._orders_snapshot = set()
+            self._completed_orders_snapshot = {}
             self._secdef_farm_down_since = None
             self._farm_down_since.clear()
             self._mkt_farms_down.clear()
@@ -966,6 +970,27 @@ class IbapiBroker(
     def open_orders(self) -> list[ObservedOrder]:
         with self._lock:
             return list(self._orders.values())
+
+    def open_orders_strict(self) -> tuple[list[ObservedOrder] | None, str]:
+        """单锁原子读取活动挂单快照：未连接或快照同步中一律 fail-closed。"""
+        with self._lock:
+            if not (self._connected and self._session is not None):
+                return None, "未连接 IB Gateway，拒绝操作（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
+            if self._orders_snapshot is not None:
+                return None, "活动挂单快照正在同步中，请稍后再试（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
+            return list(self._orders.values()), ""
+
+    def orders_snapshot_seq(self) -> int:
+        with self._lock:
+            return int(self._orders_snapshot_seq)
+
+    def completed_orders_strict(self) -> tuple[list[ObservedOrder] | None, str]:
+        with self._lock:
+            if not (self._connected and self._session is not None):
+                return None, "未连接 IB Gateway，无法读取已完成委托"
+            if self._completed_orders_snapshot is not None:
+                return None, "已完成委托快照正在同步中"
+            return list(self._completed_orders.values()), ""
 
     def completed_orders(self) -> list[ObservedOrder]:
         with self._lock:

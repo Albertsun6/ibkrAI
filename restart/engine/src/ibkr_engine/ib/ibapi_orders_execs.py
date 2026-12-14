@@ -440,6 +440,7 @@ class IbapiOrdersExecsMixin:
                 return
             self._completed_orders = dict(self._completed_orders_snapshot)
             self._completed_orders_snapshot = None
+            self._completed_orders_snapshot_seq = int(getattr(self, "_completed_orders_snapshot_seq", 0)) + 1
 
     def _on_open_order_end(self) -> None:
         vanished: list[ObservedOrder] = []
@@ -450,6 +451,7 @@ class IbapiOrdersExecsMixin:
             vanished = [rec for key, rec in self._orders.items() if key not in keep]
             self._orders = {key: rec for key, rec in self._orders.items() if key in keep}
             self._orders_snapshot = None
+            self._orders_snapshot_seq = int(getattr(self, "_orders_snapshot_seq", 0)) + 1
             obs = self._order_observer
         if callable(obs) and vanished:
             try:

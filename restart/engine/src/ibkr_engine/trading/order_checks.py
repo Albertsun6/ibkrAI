@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import math
 import threading
+from datetime import datetime
 from typing import Any
 
 from ibkr_engine.constants import DraftState
@@ -83,16 +84,22 @@ def book_orders_strict(book: Any) -> tuple[list | None, str]:
     """Fail-closed 读取活动挂单：未连接、快照同步中或异常一律拒绝。"""
     if book is None:
         return None, "缺少活动挂单数据源，拒绝操作"
+    open_strict = getattr(book, "open_orders_strict", None)
+    if callable(open_strict):
+        try:
+            return open_strict()
+        except Exception:
+            return None, "读取实时活动挂单失败，拒绝操作"
     is_conn = getattr(book, "is_connected", None)
     if callable(is_conn):
         try:
             if not is_conn():
-                return None, "未连接 IB Gateway，拒绝操作"
+                return None, "未连接 IB Gateway，拒绝操作（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
         except Exception:
             return None, "无法确认 IB Gateway 连接状态，拒绝操作"
     inner = _unwrap_broker_inner(book)
     if inner is not None and getattr(inner, "_orders_snapshot", None) is not None:
-        return None, "活动挂单快照正在同步中，请稍后再试"
+        return None, "活动挂单快照正在同步中，请稍后再试（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
     try:
         return list(book.open_orders()), ""
     except Exception:
@@ -141,6 +148,7 @@ def parent_already_filled(
     parent_id: int,
     *,
     orders: list | None = None,
+    fail_closed: bool = False,
 ) -> bool:
     if draft.state == DraftState.FILLED:
         return True
@@ -151,10 +159,16 @@ def parent_already_filled(
     if not parent_id:
         return False
     if orders is None and book is not None:
-        try:
-            orders = list(book.open_orders())
-        except Exception:
-            orders = []
+        if fail_closed:
+            rows, err = book_orders_strict(book)
+            if rows is None or err:
+                raise RuntimeError(err or "读取实时活动挂单失败，无法确认主单成交状态")
+            orders = rows
+        else:
+            try:
+                orders = list(book.open_orders())
+            except Exception:
+                orders = []
     for order in orders or []:
         if int(getattr(order, "ib_order_id", 0) or 0) != int(parent_id):
             continue
@@ -192,7 +206,7 @@ def bracket_cancel_plan(
             return [int(draft.ib_order_id)], False, int(draft.ib_order_id), ""
         return [], False, 0, ""
 
-    filled = parent_already_filled(draft, record, book, parent_id, orders=live_orders)
+    filled = parent_already_filled(draft, record, book, parent_id, orders=live_orders, fail_closed=fail_closed)
     targets: list[int] = []
     if not filled and parent_id:
         targets.append(parent_id)
@@ -685,3 +699,153 @@ def patch_broker_open_order_after_amend(
         except Exception:
             pass
     return patched
+
+
+def build_policy_spec(draft: Any) -> dict[str, Any]:
+    extra = draft.extra or {}
+    return {
+        "symbol": draft.symbol,
+        "sec_type": extra.get("sec_type") or "STK",
+        "exchange": extra.get("exchange") or "SMART",
+        "currency": extra.get("currency") or "USD",
+        "multiplier": extra.get("multiplier") or 1,
+        "penny_pilot": bool(extra.get("penny_pilot")),
+        "protective_stop": bool(extra.get("stop_price")),
+        "overnight": (extra.get("tif") or "") == "OVT",
+        "outside_rth": bool(extra.get("outside_rth")),
+        "order_type": draft.order_type,
+        "tif": extra.get("tif") or "DAY",
+        "stop_price": extra.get("stop_price"),
+    }
+
+
+def no_live_quote_note(quote: Any, cfg: Any, now: datetime) -> str:
+    if quote is not None and quote_is_fresh(quote, now, float(cfg.quote_max_age_sec)):
+        md = int(getattr(quote, "market_data_type", 1) or 0)
+        if not bool(getattr(quote, "delayed", False)) and md in {0, 1}:
+            return ""
+    return _pmsg("guard.no_live_quote")
+
+
+def credential_error(credential: dict[str, Any]) -> str:
+    channel = str(credential.get("channel") or "")
+    if channel not in {"panel", "voice"}:
+        return "确认渠道只能是 panel 或 voice"
+    if not str(credential.get("confirmed_at") or "").strip():
+        return "缺少确认时间"
+    if channel == "voice" and not str(credential.get("utterance") or "").strip():
+        return "口头确认需要峰哥原话摘要"
+    if not str(credential.get("actor") or "").strip():
+        return "缺少确认人"
+    return ""
+
+
+def submit_log_params(draft: Any, credential: dict[str, Any]) -> dict[str, Any]:
+    extra = draft.extra or {}
+    src = str(extra.get("source") or "")
+    out = {
+        "draft_id": draft.id,
+        "symbol": draft.symbol,
+        "side": draft.side,
+        "qty": draft.qty,
+        "order_type": draft.order_type,
+        "limit_price": draft.limit_price,
+        "tif": extra.get("tif") or "DAY",
+        "channel": credential.get("channel"),
+        "confirmed_at": credential.get("confirmed_at"),
+        "utterance": credential.get("utterance") or "",
+        "source": src,
+        "ai_initiated": bool(extra.get("ai_initiated") or src == "ai_preview"),
+    }
+    for k, lim in (("preview_ref", 0), ("ai_run_id", 0), ("ai_note", 160)):
+        if extra.get(k):
+            v = str(extra.get(k) or "")
+            out[k] = v[:lim].strip() if lim else v
+    return out
+
+
+def manual_order_reject(
+    broker: Any,
+    engine_client_id: int,
+    draft_id: str,
+    credential: dict[str, Any],
+    *,
+    orders: list | None = None,
+) -> str | None:
+    """点名的是手动单，或者草稿号只挂在手动单上时，拒绝改单和撤单（快照不可信时 fail-closed）。"""
+    from ibkr_engine.models import is_manual_order
+
+    if orders is None:
+        orders, err = book_orders_strict(broker)
+        if orders is None:
+            return err or "读取实时活动挂单失败，拒绝操作"
+    ident = str(
+        credential.get("perm_id")
+        or credential.get("order_id")
+        or credential.get("ib_order_id")
+        or draft_id
+        or ""
+    ).strip()
+    engine_id = int(engine_client_id)
+    manuals = [order for order in orders if is_manual_order(order, engine_id)]
+    engines = [order for order in orders if not is_manual_order(order, engine_id)]
+    manual_zh = "这是手动单，不能在面板或助手里撤单、改价。请到 IBKR 网页、App 或 TWS 里处理。"
+    for order in manuals:
+        ids: set[str] = set()
+        if int(getattr(order, "perm_id", 0) or 0) > 0:
+            ids.add(str(int(order.perm_id)))
+        if int(getattr(order, "ib_order_id", 0) or 0) > 0:
+            ids.add(str(int(order.ib_order_id)))
+        if ident and ident in ids:
+            return manual_zh
+        ref = str(getattr(order, "order_ref", "") or "")
+        if ident and ref and ident == ref:
+            if not any(str(getattr(item, "order_ref", "") or "") == ref for item in engines):
+                return manual_zh
+    return None
+
+
+def verify_bound_manual_order_terms(
+    contract: Any,
+    ib_ord: Any,
+    *,
+    perm_id: int,
+    target_con_id: int,
+    qty: int | None,
+    expected_terms: dict[str, Any] | None = None,
+) -> str:
+    """clientId=0 绑定原单发包前核验身份与基准条款，防错改他单或覆盖外部修改。"""
+    got_perm = int(getattr(ib_ord, "permId", 0) or 0)
+    if got_perm != int(perm_id):
+        return f"绑定原单 permId（{got_perm}）与目标（{perm_id}）不一致，拒绝改单"
+    want_con = int(target_con_id or 0)
+    got_con = int(getattr(contract, "conId", 0) or 0)
+    if want_con <= 0 or got_con != want_con:
+        return f"绑定原单 conId（{got_con}）与目标（{want_con}）不一致或无效，拒绝改单"
+    if qty is not None and (int(getattr(ib_ord, "parentId", 0) or 0) != 0 or str(getattr(ib_ord, "ocaGroup", "") or "").strip()):
+        return AMEND_LINKED_QTY_BLOCK_ZH
+    if not expected_terms:
+        return ""
+    exp_side = _norm_side_str(expected_terms.get("side"))
+    got_side = _norm_side_str(getattr(ib_ord, "action", ""))
+    if exp_side and got_side and exp_side != got_side:
+        return "绑定原单买卖方向与令牌不一致，拒绝改单"
+    exp_otype = str(expected_terms.get("order_type") or "").strip().upper()
+    got_otype = str(getattr(ib_ord, "orderType", "") or "").strip().upper()
+    if exp_otype and got_otype and exp_otype != got_otype:
+        return "绑定原单类型与令牌不一致，拒绝改单"
+    exp_qty = float(expected_terms.get("orig_qty") or 0)
+    got_qty = float(getattr(ib_ord, "totalQuantity", 0) or 0)
+    if exp_qty > 0 and got_qty > 0 and abs(got_qty - exp_qty) > 1e-6:
+        return "绑定原单数量已在外部变动，请刷新后重试"
+    exp_lmt = expected_terms.get("orig_limit_price")
+    if exp_lmt is not None:
+        got_lmt = float(getattr(ib_ord, "lmtPrice", 0) or 0)
+        if abs(got_lmt - float(exp_lmt)) > 1e-4:
+            return "绑定原单限价已在外部变动，请刷新后重试"
+    exp_stp = expected_terms.get("orig_stop_price")
+    if exp_stp is not None:
+        got_stp = float(getattr(ib_ord, "auxPrice", 0) or 0)
+        if abs(got_stp - float(exp_stp)) > 1e-4:
+            return "绑定原单触发价已在外部变动，请刷新后重试"
+    return ""

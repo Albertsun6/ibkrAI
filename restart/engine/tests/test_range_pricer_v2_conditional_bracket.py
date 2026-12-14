@@ -436,7 +436,10 @@ def test_p0_conditional_bracket_submit_amend_and_parity_guards(engine, fake, mon
             example=False,
             tif="DAY",
             sec_type="OPT",
-            extra={**bad_extra, "skip_whatif": True},
+            extra={
+                **{k: v for k, v in bad_extra.items() if k not in {"bracket_ids", "child_order_ids", "bracket", "oca_group"}},
+                "skip_whatif": True,
+            },
         )
     )[0]
     out_atomic = _submit_bracket(

@@ -589,7 +589,11 @@ def test_local_stt_server_kws_fail_closed_and_real_33m_model(tmp_path: Path, mon
     # 2) fail-closed 鉴权：key 为空时拒绝一切唤醒端点（绝不沿用 fail-open）
     key_file = tmp_path / "empty.key"
     key_file.write_text("", encoding="utf-8")
+    key_file.chmod(0o600)
     monkeypatch.delenv("IBKR_LOCAL_AI_KEY", raising=False)
+    monkeypatch.delenv("IBKR_ENGINE_LOCAL_AI_KEY", raising=False)
+    monkeypatch.delenv("IBKR_LOCAL_AI_KEY_FILE", raising=False)
+    monkeypatch.delenv("IBKR_LOCAL_AI_HOME", raising=False)
     monkeypatch.setattr(mod, "DEFAULT_KEY_PATH", key_file)
 
     c_nokey = TestClient(mod.app)

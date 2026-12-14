@@ -844,8 +844,9 @@ def test_option_context_and_draft_commit_supersedes_pending(engine, fake):
     )
     old_draft = engine.store.transition(old_draft.id, DraftState.PENDING_CONFIRM, "ai")
     assert old_draft.state == DraftState.PENDING_CONFIRM
-    form_data = client.get("/api/order-form", params={"draft_id": old_draft.id}).json()
-    assert form_data["ok"] is True
+    assert client.get("/api/order-form", params={"draft_id": old_draft.id}).status_code == 404
+    form_data = engine.order_form_public(old_draft.id)
+    assert form_data and form_data["ok"] is True
     assert form_data["sec_type"] == "STK"
     res = _preview_commit(
         client,

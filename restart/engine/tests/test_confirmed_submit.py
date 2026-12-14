@@ -25,6 +25,8 @@ class MockGateway:
         self.what_if_result = None
         self._next_id = 91000
         self.skip_what_if = False
+        self._fake = None
+        self._client_id = 71
         setattr(self, "place" + "Order", self._place)
         setattr(self, "cancel" + "Order", self._cancel)
 
@@ -38,6 +40,28 @@ class MockGateway:
         self.calls.append(order)
         if order.whatIf and not self.skip_what_if:
             self.what_if_result = {"margin": self.margin, "warnings": list(self.warnings), "reject": ""}
+        elif not order.whatIf and self._fake is not None:
+            from ibkr_engine.models import ObservedOrder
+
+            self._fake.inject_open_order(
+                ObservedOrder(
+                    ib_order_id=int(order_id),
+                    perm_id=int(order_id) + 500000,
+                    client_id=int(self._client_id),
+                    order_ref=str(getattr(order, "orderRef", "") or ""),
+                    symbol=str(getattr(contract, "symbol", "") or ""),
+                    con_id=int(getattr(contract, "conId", 0) or 0),
+                    side=str(getattr(order, "action", "BUY") or "BUY"),
+                    qty=float(getattr(order, "totalQuantity", 0) or 0),
+                    filled=0.0,
+                    remaining=float(getattr(order, "totalQuantity", 0) or 0),
+                    limit_price=float(getattr(order, "lmtPrice", 0) or 0),
+                    order_type=str(getattr(order, "orderType", "LMT") or "LMT"),
+                    tif=str(getattr(order, "tif", "DAY") or "DAY"),
+                    outside_rth=bool(getattr(order, "outsideRth", False)),
+                    status="Submitted",
+                )
+            )
 
     def _cancel(self, order_id, manual=""):
         self.calls.append(("cancel", order_id, manual))
@@ -82,6 +106,10 @@ def _engine(cfg, store, clock, gateway, fake, *, enabled=True):
     from pathlib import Path
 
     live = replace(cfg, trading_enabled=enabled)
+    gateway._fake = fake
+    gateway._client_id = int(live.ib_client_id)
+    if not fake.is_connected():
+        fake.connect()
     root = Path(__file__).resolve().parents[1]
     eng = Engine(
         live,
@@ -354,7 +382,7 @@ def test_panel_token_is_single_use(cfg, store, clock, fake):
     assert missing.status_code == 303
     assert store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
     assert gateway.calls == []
-    issued = client.get(f"/actions/confirm-token/{draft.id}")
+    issued = client.post(f"/api/order-ticket/confirm-token/{draft.id}", json={"action": "submit"})
     assert issued.status_code == 200
     token = issued.json()["token"]
     first = client.post(
@@ -535,30 +563,29 @@ def test_panel_cancel_and_amend_need_second_confirm(cfg, store, clock, fake):
     books_src = (Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static" / "desk-books.js").read_text(encoding="utf-8")
     assert 'data-action="cancel"' in books_src and "撤单" in books_src and 'data-action="amend"' in books_src and "改价" in books_src
     assert any(o.get("id") == draft.id and o.get("symbol") == draft.symbol and o.get("state") == "SUBMITTED" for o in (snap.get("drafts_open") or []))
-    bare = client.post(f"/actions/confirm-cancel/{draft.id}", data={}, follow_redirects=False)
-    assert bare.status_code == 303
+    bare = client.post(f"/api/order-ticket/order/{draft.id}/cancel", json={"confirmed": True})
+    assert bare.status_code in {200, 400} and bare.json()["ok"] is False
     assert store.get_draft(draft.id).state == DraftState.SUBMITTED
-    token = client.get(f"/actions/confirm-token/{draft.id}?action=cancel").json()["token"]
+    token = client.post(f"/api/order-ticket/confirm-token/{draft.id}", json={"action": "cancel"}).json()["token"]
     cancelled = client.post(
-        f"/actions/confirm-cancel/{draft.id}",
-        data={"confirm_token": token},
-        follow_redirects=False,
+        f"/api/order-ticket/order/{draft.id}/cancel",
+        json={"confirmed": True, "confirm_token": token},
     )
-    assert cancelled.status_code == 303
+    assert cancelled.status_code == 200 and cancelled.json()["ok"] is True
     assert store.get_draft(draft.id).state == DraftState.CANCELLED
     again = _pending(store, clock, idempotency_key="amend-me")
     _arm_quote(fake, clock)
     assert eng.confirm_and_submit(again.id, _voice(again, clock))["status"] == "submitted"
     new_price = 101.0
-    amend_token = client.get(
-        f"/actions/confirm-token/{again.id}?action=amend&limit_price={new_price}"
+    amend_token = client.post(
+        f"/api/order-ticket/confirm-token/{again.id}",
+        json={"action": "amend", "limit_price": new_price},
     ).json()["token"]
     amended = client.post(
-        f"/actions/confirm-amend/{again.id}",
-        data={"confirm_token": amend_token, "limit_price": str(new_price)},
-        follow_redirects=False,
+        f"/api/order-ticket/order/{again.id}/amend",
+        json={"confirmed": True, "confirm_token": amend_token, "limit_price": new_price},
     )
-    assert amended.status_code == 303
+    assert amended.status_code == 200 and amended.json()["ok"] is True
     assert store.get_draft(again.id).state == DraftState.SUBMITTED
     assert any(not isinstance(c, tuple) and c.lmtPrice == new_price and not c.whatIf for c in gateway.calls)
 
@@ -610,7 +637,11 @@ def test_action_forms_enforce_and_accept_csrf_token_with_browser_origin(cfg, sto
     # 1. /actions/confirm/{id} 缺表单 csrf_token 时 403；错/冲突/跨协议/跨站均 403；合法 csrf_token 时 303 提交
     d_submit = _pending(store, clock, idempotency_key="csrf-submit")
     _arm_quote(fake, clock)
-    tok_sub = client.get(f"/actions/confirm-token/{d_submit.id}?action=submit").json()["token"]
+    tok_sub = client.post(
+        f"/api/order-ticket/confirm-token/{d_submit.id}",
+        json={"action": "submit"},
+        headers={"X-CSRF-Token": csrf},
+    ).json()["token"]
     assert client.post(
         f"/actions/confirm/{d_submit.id}",
         data={"confirm_token": tok_sub},
@@ -644,39 +675,43 @@ def test_action_forms_enforce_and_accept_csrf_token_with_browser_origin(cfg, sto
     assert ok_sub.status_code == 303
     assert store.get_draft(d_submit.id).state == DraftState.SUBMITTED
 
-    # 2. /actions/confirm-amend/{id} 与 /actions/confirm-cancel/{id} 在同源浏览器请求下必须通过表单 csrf_token
-    tok_amend = client.get(
-        f"/actions/confirm-token/{d_submit.id}?action=amend&limit_price=101.0"
+    # 2. 现行 JSON 改撤路由 /api/order-ticket/order/{id}/amend|cancel 在同源请求下必须通过 X-CSRF-Token（旧 /actions/confirm-amend|cancel 已 404）
+    assert client.post(f"/actions/confirm-amend/{d_submit.id}", data={"csrf_token": csrf}, headers=same_origin).status_code == 404
+    assert client.post(f"/actions/confirm-cancel/{d_submit.id}", data={"csrf_token": csrf}, headers=same_origin).status_code == 404
+    tok_amend = client.post(
+        f"/api/order-ticket/confirm-token/{d_submit.id}",
+        json={"action": "amend", "limit_price": 101.0},
+        headers={"X-CSRF-Token": csrf},
     ).json()["token"]
     assert client.post(
-        f"/actions/confirm-amend/{d_submit.id}",
-        data={"confirm_token": tok_amend, "limit_price": "101.0"},
+        f"/api/order-ticket/order/{d_submit.id}/amend",
+        json={"confirmed": True, "confirm_token": tok_amend, "limit_price": 101.0},
         headers=same_origin,
-        follow_redirects=False,
     ).status_code == 403
     ok_amend = client.post(
-        f"/actions/confirm-amend/{d_submit.id}",
-        data={"confirm_token": tok_amend, "limit_price": "101.0", "csrf_token": csrf},
-        headers=same_origin,
-        follow_redirects=False,
+        f"/api/order-ticket/order/{d_submit.id}/amend",
+        json={"confirmed": True, "confirm_token": tok_amend, "limit_price": 101.0},
+        headers={**same_origin, "X-CSRF-Token": csrf},
     )
-    assert ok_amend.status_code == 303
+    assert ok_amend.status_code == 200 and ok_amend.json()["ok"] is True
     assert store.get_draft(d_submit.id).state == DraftState.SUBMITTED
 
-    tok_cancel = client.get(f"/actions/confirm-token/{d_submit.id}?action=cancel").json()["token"]
+    tok_cancel = client.post(
+        f"/api/order-ticket/confirm-token/{d_submit.id}",
+        json={"action": "cancel"},
+        headers={"X-CSRF-Token": csrf},
+    ).json()["token"]
     assert client.post(
-        f"/actions/confirm-cancel/{d_submit.id}",
-        data={"confirm_token": tok_cancel},
+        f"/api/order-ticket/order/{d_submit.id}/cancel",
+        json={"confirmed": True, "confirm_token": tok_cancel},
         headers=same_origin,
-        follow_redirects=False,
     ).status_code == 403
     ok_cancel = client.post(
-        f"/actions/confirm-cancel/{d_submit.id}",
-        data={"confirm_token": tok_cancel, "csrf_token": csrf},
-        headers=same_origin,
-        follow_redirects=False,
+        f"/api/order-ticket/order/{d_submit.id}/cancel",
+        json={"confirmed": True, "confirm_token": tok_cancel},
+        headers={**same_origin, "X-CSRF-Token": csrf},
     )
-    assert ok_cancel.status_code == 303
+    assert ok_cancel.status_code == 200 and ok_cancel.json()["ok"] is True
     assert store.get_draft(d_submit.id).state == DraftState.CANCELLED
 
     # 3. JSON 写接口仍然只认 X-CSRF-Token 请求头，不放宽给 form_token

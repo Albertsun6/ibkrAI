@@ -237,6 +237,80 @@
     }
   }
 
+  function positionPopover(pop, anchor, preferUp) {
+    if (!pop || !anchor || !anchor.getBoundingClientRect) return;
+    var r = anchor.getBoundingClientRect();
+    var vw = typeof window !== "undefined" ? (window.innerWidth || 1280) : 1280;
+    var vh = typeof window !== "undefined" ? (window.innerHeight || 800) : 800;
+    var pw = pop.offsetWidth || 160;
+    var ph = pop.offsetHeight || 140;
+    var left = Math.max(8, Math.min(vw - pw - 8, r.left));
+    var canUp = r.top - ph - 4 >= 8;
+    var canDown = r.bottom + 4 + ph <= vh - 8;
+    var top = (preferUp && canUp) || (!canDown && canUp) ? (r.top - ph - 4) : (r.bottom + 4);
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+  function createMenuPopover(anchor, tag, items, current, onPick, preferUp, closePopups) {
+    var pop = document.createElement("div");
+    pop.className = "c-pop";
+    pop._tag = tag;
+    pop.innerHTML = items.map(function (pair) {
+      return '<button type="button" class="c-pop-item' + (pair[0] === current ? " on" : "") + '" data-pop-val="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
+    }).join("");
+    pop.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-pop-val]") : null;
+      if (!btn) return;
+      var val = btn.getAttribute("data-pop-val");
+      closePopups();
+      onPick(val);
+    });
+    document.body.appendChild(pop);
+    positionPopover(pop, anchor, !!preferUp);
+    return pop;
+  }
+
+  function createCustomDatePopover(anchor, el, closePopups, onReset, onApply) {
+    var full = (el && el._fullBars) || [];
+    var win = (el && el._win) || { start: 0, end: full.length };
+    var defStart = full[win.start] ? String(full[win.start].date || "") : "";
+    var defEnd = full[Math.max(0, win.end - 1)] ? String(full[Math.max(0, win.end - 1)].date || "") : "";
+    var pop = document.createElement("div");
+    pop.className = "c-pop c-pop-dates";
+    pop._tag = "custom-dates";
+    pop.innerHTML =
+      '<div class="c-date-row"><span>开始</span><input type="date" id="c-date-s" value="' + esc(defStart) + '"></div>' +
+      '<div class="c-date-row"><span>结束</span><input type="date" id="c-date-e" value="' + esc(defEnd) + '"></div>' +
+      '<div class="c-date-acts"><button type="button" class="ct-btn" data-cd="clear">重置</button><button type="button" class="ct-btn on" data-cd="apply">应用</button></div>';
+    pop.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-cd]") : null;
+      if (!btn) return;
+      var act = btn.getAttribute("data-cd");
+      if (act === "clear") { closePopups(); onReset(); return; }
+      var sIn = pop.querySelector("#c-date-s"), eIn = pop.querySelector("#c-date-e");
+      var sVal = sIn ? String(sIn.value || "").trim() : "";
+      var eVal = eIn ? String(eIn.value || "").trim() : "";
+      if (!sVal && !eVal) return;
+      if (sVal && eVal && sVal > eVal) { var tmp = sVal; sVal = eVal; eVal = tmp; }
+      closePopups();
+      onApply(sVal, eVal);
+    });
+    document.body.appendChild(pop);
+    positionPopover(pop, anchor, true);
+    return pop;
+  }
+
+  function decoratePeriodsBar(periodsEl, activePeriod) {
+    if (!periodsEl) return;
+    var extraMatch = EXTRA_PERIODS.filter(function (p) { return p[0] === activePeriod; })[0];
+    var moreBtn = '<button type="button" class="pd' + (extraMatch ? " on" : "") + '" data-more-min="1">' + esc(extraMatch ? (extraMatch[1] + " ▾") : "更多 ▾") + "</button>";
+    var resetBtn = '<button type="button" class="pd pz" data-zoom="reset" title="重置缩放 (双击图表)" hidden>重置</button>';
+    var html = periodsEl.innerHTML;
+    var zoomIdx = html.indexOf('<span class="pbar-zoom">');
+    periodsEl.innerHTML = (zoomIdx >= 0 ? html.slice(0, zoomIdx) : html) + moreBtn + resetBtn;
+  }
+
   window.DeskChartConfig = {
     PREFS_KEY: PREFS_KEY,
     DAILY_VIEWS: DAILY_VIEWS,
@@ -262,6 +336,10 @@
     renderDrawMenuHtml: renderDrawMenuHtml,
     renderRangebarHtml: renderRangebarHtml,
     syncCtoolsBar: syncCtoolsBar,
+    positionPopover: positionPopover,
+    createMenuPopover: createMenuPopover,
+    createCustomDatePopover: createCustomDatePopover,
+    decoratePeriodsBar: decoratePeriodsBar,
     subscribe: function (fn) {
       if (typeof fn !== "function") return function () {};
       listeners.push(fn);
