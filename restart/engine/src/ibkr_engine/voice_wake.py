@@ -36,7 +36,7 @@ DEFAULT_WAKE_MODE = "smart"
 DEFAULT_WAKE_SENSITIVITY = "mid"
 DEFAULT_FOLLOWUP_SEC = 8
 DEFAULT_LIVE_IDLE_TIMEOUT_SEC = 90
-WAKE_CONFIG_VERSION = 2
+WAKE_CONFIG_VERSION = 3
 
 WAKE_MODES = frozenset({"smart", "live"})
 WAKE_SENSITIVITIES = frozenset({"low", "mid", "high"})
@@ -80,7 +80,8 @@ def default_wake_config() -> dict[str, Any]:
         "reply_enabled": True,
         "followup_enabled": False,
         "followup_sec": DEFAULT_FOLLOWUP_SEC,
-        "allow_cloud_escalate": False,
+        "allow_cloud_escalate": True,
+        "cloud_direct_audio": True,
         "auto_start": True,
         "live_idle_timeout_sec": DEFAULT_LIVE_IDLE_TIMEOUT_SEC,
     }
@@ -110,22 +111,24 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
         cfg["pinyin"] = ""
     mode = str(raw.get("mode") or "").strip().lower()
     if mode in WAKE_MODES:
-        # 历史 v1 默认/遗留 mode=live 在升级至 v2 时自动归一为单事 smart，封堵唤醒词直接上云音频通道
-        cfg["mode"] = "smart" if (raw_ver < WAKE_CONFIG_VERSION and mode == "live") else mode
+        # 历史 v1 默认/遗留 mode=live 升级时归一为单事 smart
+        cfg["mode"] = "smart" if (raw_ver < 2 and mode == "live") else mode
     sens = str(raw.get("sensitivity") or "").strip().lower()
     if sens in WAKE_SENSITIVITIES:
         cfg["sensitivity"] = sens
     if "reply_enabled" in raw:
         cfg["reply_enabled"] = bool(raw.get("reply_enabled"))
-    if "followup_enabled" in raw and raw_ver >= WAKE_CONFIG_VERSION:
+    if "followup_enabled" in raw and raw_ver >= 2:
         cfg["followup_enabled"] = bool(raw.get("followup_enabled"))
     try:
         fsec = int(raw.get("followup_sec", DEFAULT_FOLLOWUP_SEC))
         cfg["followup_sec"] = max(3, min(15, fsec))
     except (TypeError, ValueError):
         pass
-    if "allow_cloud_escalate" in raw:
+    if "allow_cloud_escalate" in raw and raw_ver >= WAKE_CONFIG_VERSION:
         cfg["allow_cloud_escalate"] = bool(raw.get("allow_cloud_escalate"))
+    if "cloud_direct_audio" in raw and raw_ver >= WAKE_CONFIG_VERSION:
+        cfg["cloud_direct_audio"] = bool(raw.get("cloud_direct_audio"))
     if "auto_start" in raw:
         cfg["auto_start"] = bool(raw.get("auto_start"))
     if "live_idle_timeout_sec" in raw:
@@ -322,6 +325,7 @@ def save_wake_config(data_dir: Any, updates: dict[str, Any]) -> dict[str, Any]:
     if followup_sec < 3 or followup_sec > 15:
         raise ValueError("追问超时时间仅支持 3–15 秒")
     allow_cloud = bool(updates.get("allow_cloud_escalate", cur["allow_cloud_escalate"]))
+    cloud_direct = bool(updates.get("cloud_direct_audio", cur.get("cloud_direct_audio", True)))
     auto_start = bool(updates.get("auto_start", cur.get("auto_start", True)))
     try:
         live_idle_sec = int(updates.get("live_idle_timeout_sec", cur.get("live_idle_timeout_sec", DEFAULT_LIVE_IDLE_TIMEOUT_SEC)))
@@ -342,6 +346,7 @@ def save_wake_config(data_dir: Any, updates: dict[str, Any]) -> dict[str, Any]:
         "followup_enabled": followup_enabled,
         "followup_sec": followup_sec,
         "allow_cloud_escalate": allow_cloud,
+        "cloud_direct_audio": cloud_direct,
         "auto_start": auto_start,
         "live_idle_timeout_sec": live_idle_sec,
     }

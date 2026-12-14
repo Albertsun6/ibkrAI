@@ -131,34 +131,37 @@ def test_voice_wake_ast_physical_isolation_from_trading():
 def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine, monkeypatch):
     from ibkr_engine import voice_wake
 
-    # 默认配置落盘与读取（v2 默认关闭事后自动追问）
+    # 默认配置落盘与读取（v3 默认云端原声直通 + 关闭事后自动追问）
     cfg0 = voice_wake.load_wake_config(engine.cfg.data_dir)
-    assert cfg0["config_version"] == 2
+    assert cfg0["config_version"] == 3
     assert cfg0["keyword"] == "旺财旺财"
     assert cfg0["mode"] == "smart"
     assert cfg0["live_idle_timeout_sec"] == 90
     assert cfg0["sensitivity"] == "mid"
     assert cfg0["followup_enabled"] is False
-    assert cfg0["allow_cloud_escalate"] is False
+    assert cfg0["allow_cloud_escalate"] is True
+    assert cfg0["cloud_direct_audio"] is True
     assert cfg0["auto_start"] is True
 
-    # v1 旧配置迁移：自动关闭遗留 live 与 followup_enabled，同时保留显式 allow_cloud_escalate 原值
+    # v1/v2 旧配置迁移：升级至 v3 自动开启云端原声直通与升云，同时将 v1 遗留 live/followup 归一为单事 smart
     v1_path = Path(engine.cfg.data_dir) / "wake_config.json"
     v1_path.write_text(
         json.dumps({"keyword": "旺财旺财", "mode": "live", "followup_enabled": True, "allow_cloud_escalate": False}),
         encoding="utf-8",
     )
-    mig_false = voice_wake.load_wake_config(engine.cfg.data_dir)
-    assert mig_false["config_version"] == 2
-    assert mig_false["mode"] == "smart"
-    assert mig_false["followup_enabled"] is False
-    assert mig_false["allow_cloud_escalate"] is False
+    mig_v1 = voice_wake.load_wake_config(engine.cfg.data_dir)
+    assert mig_v1["config_version"] == 3
+    assert mig_v1["mode"] == "smart"
+    assert mig_v1["followup_enabled"] is False
+    assert mig_v1["allow_cloud_escalate"] is True
+    assert mig_v1["cloud_direct_audio"] is True
+    # v3 显式关闭 cloud_direct_audio / allow_cloud_escalate 时保留原值
     v1_path.write_text(
-        json.dumps({"keyword": "旺财旺财", "mode": "smart", "followup_enabled": True, "allow_cloud_escalate": True}),
+        json.dumps({"config_version": 3, "keyword": "旺财旺财", "mode": "smart", "followup_enabled": False, "allow_cloud_escalate": False, "cloud_direct_audio": False}),
         encoding="utf-8",
     )
-    mig_true = voice_wake.load_wake_config(engine.cfg.data_dir)
-    assert mig_true["allow_cloud_escalate"] is True and mig_true["followup_enabled"] is False
+    v3_explicit = voice_wake.load_wake_config(engine.cfg.data_dir)
+    assert v3_explicit["allow_cloud_escalate"] is False and v3_explicit["cloud_direct_audio"] is False
     v1_path.unlink(missing_ok=True)
 
     # 格式校验拦截非汉字、越界、注入字符
@@ -3823,5 +3826,621 @@ win.DeskAI.isLiveOn = () => liveOn;
     proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "ADR0027_VM_OK" in proc.stdout
+
+
+def test_adr0029_cloud_native_direct_audio_lexicon_and_kws_only(engine, monkeypatch, tmp_path):
+    """ADR-0029 全栈验证：316股股票词典 + AudioStreamEnvelope/Gemini直通 + SpaceX解析修复 + 18081 KWS-only + 前端1跳原声直通。"""
+    import base64
+    import importlib.util
+    import os
+    from contextlib import contextmanager
+    from fastapi.testclient import TestClient
+    from ibkr_engine import gemini_live, gemini_stream, voice_lexicon
+    from ibkr_engine.company_names import load_company_names
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.voice_order.parser import _find_symbol, parse_voice_order
+    from ibkr_engine.web.app import create_app
+
+    # 1) 股票中英词典与 parser.py SpaceX / Space X / 斯佩斯X / CoreWeave / Palantir 解析修复
+    tbl = load_company_names(Path(engine.cfg.company_names_path))
+    for utt, want in (
+        ("打开 SpaceX", "SPCX"),
+        ("打开 Space X", "SPCX"),
+        ("买入100股 SpaceX", "SPCX"),
+        ("买入100股 Space X", "SPCX"),
+        ("看看 space x 现价", "SPCX"),
+        ("看看斯佩斯X", "SPCX"),
+        ("看看 CoreWeave", "CRWV"),
+        ("看看 Palantir", "PLTR"),
+        ("买十股山地", "SNDK"),
+    ):
+        assert _find_symbol(utt, tbl, "") == want, (utt, _find_symbol(utt, tbl, ""))
+    parsed_spx = parse_voice_order("限价180买入10股 Space X", names=tbl)
+    assert parsed_spx["ok"] is True and parsed_spx["payload"]["symbol"] == "SPCX", parsed_spx
+
+    lex_prompt = voice_lexicon.build_stock_voice_lexicon_prompt(engine, context={"page": "stock", "symbol": "SPCX"})
+    assert "SPCX(" in lex_prompt and "SpaceX" in lex_prompt and "SNDK(" in lex_prompt and "闪迪" in lex_prompt
+    assert "〖听写：" in lex_prompt and "〖追问补槽〗" in lex_prompt
+
+    # 2) AudioStreamEnvelope 五类控制协议 + 分片跨边界剥离
+    env_ok = voice_lexicon.AudioStreamEnvelope("旺财旺财")
+    evs1 = env_ok.feed("〖听写：旺财旺财，看看 SpaceX ") + env_ok.feed("现价〗\nSPCX 现价 185 美元。") + env_ok.finalize(has_tools=True, has_write_or_modal=False)
+    assert {"type": "heard", "text": "看看 SpaceX 现价"} in evs1
+    assert "".join(e["text"] for e in evs1 if e["type"] == "delta") == "SPCX 现价 185 美元。"
+
+    env_live = voice_lexicon.AudioStreamEnvelope("旺财旺财")
+    evs_live = env_live.feed("〖听写：打开即时聊天〗") + env_live.finalize(has_tools=False, has_write_or_modal=False)
+    assert {"type": "ui_action", "live_dialog": "start"} in evs_live
+
+    env_neg = voice_lexicon.AudioStreamEnvelope("旺财旺财")
+    evs_neg = env_neg.feed("〖听写：不要打开即时聊天〗\n好的。") + env_neg.finalize(has_tools=False, has_write_or_modal=False)
+    assert not any(e.get("live_dialog") == "start" for e in evs_neg)
+
+    env_stop = voice_lexicon.AudioStreamEnvelope("旺财旺财")
+    evs_stop = env_stop.feed("〖听写：退下〗") + env_stop.finalize(has_tools=False, has_write_or_modal=False)
+    assert {"type": "voice_ctrl", "action": "stop"} in evs_stop
+
+    env_empty = voice_lexicon.AudioStreamEnvelope("旺财旺财")
+    evs_empty = env_empty.feed("〖听写：旺财旺财〗") + env_empty.finalize(has_tools=False, has_write_or_modal=False)
+    assert {"type": "voice_ctrl", "action": "empty"} in evs_empty
+
+    env_clar = voice_lexicon.AudioStreamEnvelope("旺财旺财")
+    evs_clar = env_clar.feed("〖听写：买入英伟达〗\n请问买多少股？〖追问") + env_clar.feed("补槽〗") + env_clar.finalize(has_tools=False, has_write_or_modal=False)
+    assert {"type": "voice_ctrl", "action": "need_clarify"} in evs_clar
+    assert "〖追问补槽〗" not in "".join(e.get("text", "") for e in evs_clar if e["type"] == "delta")
+
+    # 3) stream_gemini_ask 纯音频直通：自动注入股票词典、产出 heard + delta 并把校准原话落库 SQLite
+    seen_req_bodies: list[dict] = []
+
+    class _FakeResp:
+        status_code = 200
+        def iter_lines(self):
+            yield 'data: {"candidates":[{"content":{"parts":[{"text":"〖听写：看看 SpaceX 现价〗\\nSPCX 现价 185 美元。"}]}}]}'
+        def read(self):
+            return b""
+
+    class _FakeHttpxClient:
+        def __init__(self, **_kw):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        @contextmanager
+        def stream(self, _method, _url, **kw):
+            seen_req_bodies.append(kw.get("json") or {})
+            yield _FakeResp()
+
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "test-gem-key-adr29")
+    monkeypatch.setattr(gemini_live.httpx, "Client", _FakeHttpxClient)
+    wav_raw = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 160
+    sse_lines = list(
+        gemini_stream.stream_gemini_ask(
+            "",
+            model_id="gemini-4-hydrogen",
+            context={"page": "positions", "symbol": ""},
+            audio={"mime_type": "audio/wav", "data": base64.b64encode(wav_raw).decode("ascii"), "bytes": len(wav_raw)},
+            engine=engine,
+        )
+    )
+    events = [json.loads(ln[5:].strip()) for ln in sse_lines if ln.startswith("data:")]
+    assert any(e.get("type") == "heard" and e.get("text") == "看看 SpaceX 现价" for e in events), events
+    assert any(e.get("type") == "delta" and "185" in e.get("text", "") for e in events), events
+    assert seen_req_bodies and "SpaceX" in seen_req_bodies[0]["contents"][-1]["parts"][0]["text"]
+    sid_ev = next(e["session_id"] for e in events if e.get("type") == "thread")
+    msgs = engine.store.get_ai_session_messages(sid_ev, limit=10)
+    assert any(m.get("role") == "user" and m.get("content") == "看看 SpaceX 现价" for m in msgs), msgs
+
+    # 4) /api/voice-order/local-transcribe 在配置 Gemini Key 时自动走云端词典转写，免依赖 18081 1.7B
+    async def _fake_gem_tr(_raw, **_kw):
+        return {"ok": True, "text": "限价180买入10股 SpaceX", "model": "gemini-4-hydrogen", "cloud": True}
+
+    monkeypatch.setattr(voice_lexicon, "transcribe_audio_via_gemini", _fake_gem_tr)
+    client = TestClient(create_app(engine))
+    tok = panel_csrf_token(engine)
+    r_tr = client.post(
+        "/api/voice-order/local-transcribe",
+        headers={"X-CSRF-Token": tok, "Origin": "http://testserver"},
+        files={"file": ("t.wav", wav_raw, "audio/wav")},
+    )
+    assert r_tr.status_code == 200 and r_tr.json().get("cloud") is True and "SpaceX" in r_tr.json().get("text", "")
+
+    # 5) 18081 KWS-only 模式：跳过 1.7B MLX 模型加载，/health 返回 kws_only=True，/v1/audio/transcriptions 返回 503
+    stt_path = Path(__file__).resolve().parents[1] / "scripts" / "local_stt_server.py"
+    spec_s = importlib.util.spec_from_file_location("local_stt_server_adr0029_kws", str(stt_path))
+    assert spec_s and spec_s.loader
+    smod = importlib.util.module_from_spec(spec_s)
+    spec_s.loader.exec_module(smod)
+    kf = tmp_path / "local_ai.key"
+    kf.write_text("valid-adr29-key-123456\n", encoding="utf-8")
+    os.chmod(kf, 0o600)
+    monkeypatch.setenv("IBKR_LOCAL_AI_KEY_FILE", str(kf))
+    monkeypatch.setenv("IBKR_LOCAL_STT_KWS_ONLY", "1")
+    asr_loaded: list[int] = []
+    monkeypatch.setattr(smod, "_ensure_model", lambda: asr_loaded.append(1))
+    monkeypatch.setattr(smod, "_ensure_kws", lambda: (object(), {"w"}))
+    smod._KWS_SPOTTER = object()
+    smod._warmup_on_boot()
+    assert asr_loaded == [], "KWS-only 模式严禁加载 1.7B MLX 转写模型"
+    sc = TestClient(smod.app)
+    hdr_s = {"Authorization": "Bearer valid-adr29-key-123456"}
+    rh = sc.get("/health", headers=hdr_s)
+    assert rh.status_code == 200 and rh.json().get("kws_only") is True
+    rt = sc.post("/v1/audio/transcriptions", headers=hdr_s, files={"file": ("a.wav", wav_raw, "audio/wav")})
+    assert rt.status_code == 503 and rt.json().get("kws_only") is True
+
+    # 6) 前端 Node VM：cloud_direct_audio=true 1 跳直传 /api/ai/stream，0 次 18081/18082 调用，heard/clarify/live/confirm_card 与 VoicePTT 全绿
+    node = shutil.which("node")
+    assert node
+    js = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+const staticDir = process.argv[1];
+
+function makeEl(id, tag) {
+  const attrs = {}, cls = new Set(), listeners = {};
+  const el = {
+    id: id || "", tagName: (tag || "DIV").toUpperCase(), hidden: false, disabled: false, checked: false, value: "",
+    textContent: "", innerHTML: "", style: {}, children: [], scrollTop: 0, scrollHeight: 0,
+    classList: { add(...cs) { cs.forEach(c => cls.add(c)); }, remove(...cs) { cs.forEach(c => cls.delete(c)); }, toggle(c, f) { if (f === undefined) { if (cls.has(c)) cls.delete(c); else cls.add(c); } else if (f) cls.add(c); else cls.delete(c); }, contains(c) { return cls.has(c); } },
+    setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }, removeAttribute(k) { delete attrs[k]; },
+    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); }, removeEventListener() {},
+    dispatch(ev, payload) { (listeners[ev] || []).forEach(fn => fn(payload || { target: el, stopPropagation() {}, preventDefault() {} })); },
+    appendChild(ch) { el.children.push(ch); return ch; }, removeChild(ch) { el.children = el.children.filter(x => x !== ch); return ch; },
+    contains(o) { return o === el || el.children.includes(o); }, closest() { return null; },
+    querySelector(sel) {
+      if (sel === ".ai-status") return el._st || (el._st = makeEl("", "DIV"));
+      if (sel === ".ai-tools") return el._tl || (el._tl = makeEl("", "DIV"));
+      if (sel === ".ai-bub") return el._bb || (el._bb = makeEl("", "DIV"));
+      if (sel === "[data-ai-speak]") return el._sp || (el._sp = makeEl("", "BUTTON"));
+      if (sel === ".ai-cards") return el._cd || (el._cd = makeEl("", "DIV"));
+      return null;
+    },
+    querySelectorAll() { return []; }, remove() { el.children = []; el._removed = true; }, focus() {},
+    getBoundingClientRect() { return { left: 0, top: 0, right: 56, bottom: 56, width: 56, height: 56 }; },
+  };
+  return el;
+}
+
+const byId = {};
+[
+  "ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-q", "ai-send", "ai-live-bar", "ai-composer-shell",
+  "ai-model-main", "ai-model-sub", "ai-model-menu", "ai-wake-pill", "ai-wake-toggle", "ai-wake-menu-btn",
+  "ai-wake-label", "ai-wake-pop", "ai-wake-word", "ai-wake-pinyin", "ai-wake-reply", "ai-wake-followup",
+  "ai-wake-autostart", "ai-wake-save", "ai-wake-err", "ai-wake-copy-cmd", "ai-wake-bar", "ai-wake-bar-text",
+  "ai-wake-bar-cd", "ai-wake-bar-act", "ai-wake-wave", "ai-wake-wave-cancel", "ai-wake-wave-send",
+  "ai-wake-pet", "ai-wake-pet-orb", "ai-wake-pet-bub", "ai-wake-pet-heard", "ai-wake-pet-txt", "ai-wake-pet-cd",
+  "ai-wake-pet-acts", "ai-wake-pet-stop-tts", "ai-wake-pet-expand", "ai-wake-pet-off", "ai-wake-pet-live",
+  "ai-wake-pet-min", "ai-wake-followup-exit", "otMask",
+].forEach(id => { byId[id] = makeEl(id, "DIV"); });
+byId["ai-mask"].hidden = true;
+byId["ai-wake-pet"].hidden = true;
+byId["ai-live-bar"].setAttribute("data-worklet-url", "/static/ai-live-worklet.js?v=1");
+
+const sockets = [], worklets = [], streamReqs = [];
+let localTranscribeCalls = 0, localDispatchCalls = 0, liveStarted = 0, liveOn = false, ttsPlaying = false;
+let nextStreamChunks = [];
+
+const win = {
+  location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:", hash: "#positions" },
+  isSecureContext: true, innerWidth: 1440, innerHeight: 900,
+  localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } },
+  WebSocket: class { constructor(u) { this.url = u; this.readyState = 1; this.sent = []; sockets.push(this); } send(d) { this.sent.push(d); } close() { this.readyState = 3; } },
+  AudioContext: class {
+    constructor() { this.state = "running"; this.sampleRate = 16000; this.currentTime = 0; this.destination = {}; this.audioWorklet = { addModule: () => Promise.resolve() }; }
+    resume() { return Promise.resolve(); } close() { return Promise.resolve(); }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
+    createOscillator() { return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
+  },
+  AudioWorkletNode: class { constructor() { this.port = { postMessage() {}, onmessage: null }; worklets.push(this); } connect() {} disconnect() {} },
+  AbortController: global.AbortController, TextDecoder: global.TextDecoder, Buffer: global.Buffer,
+  Float32Array, Int16Array, Uint8Array, ArrayBuffer, DataView, Blob: global.Blob, console,
+  FormData: class { constructor() { this.fields = []; } append(k, v) { this.fields.push([k, v]); } },
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  navigator: { permissions: { query: () => Promise.resolve({ state: "granted" }) }, mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() {}, onended: null }], getAudioTracks: () => [{ stop() {}, onended: null }] }) } },
+  DeskCore: { esc: s => String(s == null ? "" : s), csrfToken: () => "tok", pushEsc() {}, popEsc() {}, toast() {} },
+  DeskAITts: { isPlaying: () => ttsPlaying, isAutoEnabled: () => true, unlockAudio() {}, stop() { ttsPlaying = false; }, speak(_t, o) { ttsPlaying = true; setTimeout(() => { ttsPlaying = false; if (o && o.onDone) o.onDone(); }, 25); } },
+  DeskAIHistory: { refreshStatusMenu() {}, refreshHistoryMenu() {}, loadSessionMessages() {} },
+  fetch: (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { config_version: 3, keyword: "旺财旺财", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: false, followup_sec: 8, allow_cloud_escalate: true, cloud_direct_audio: true, auto_start: true }, kws_status: { ok: true, ready: true } }) });
+    }
+    if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_adr29" }) });
+    if (u.includes("/api/voice-order/local-transcribe")) { localTranscribeCalls += 1; return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ ok: false }) }); }
+    if (u.includes("/api/voice-order/local-dispatch")) { localDispatchCalls += 1; return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false }) }); }
+    if (u.includes("/api/ai/stream")) {
+      streamReqs.push(JSON.parse(init.body || "{}"));
+      let i = 0; const chunks = nextStreamChunks.slice();
+      return Promise.resolve({ ok: true, status: 200, body: { getReader: () => ({ read: () => i < chunks.length ? Promise.resolve({ done: false, value: Buffer.from(chunks[i++]) }) : Promise.resolve({ done: true }) }) } });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  },
+  addEventListener() {}, removeEventListener() {},
+  document: { readyState: "complete", hidden: false, body: byId["ai-drawer"], getElementById: id => byId[id] || null, querySelector: () => null, querySelectorAll: () => [], createElement: tag => makeEl("", tag), addEventListener() {}, removeEventListener() {} },
+};
+win.window = win; win.globalThis = win;
+vm.createContext(win);
+["ai-chat.js", "ai-wake-audio.js", "ai-wake-endpoint.js", "ai-wake-ui.js", "ai-wake.js"].forEach(f => {
+  vm.runInContext(fs.readFileSync(path.join(staticDir, f), "utf8"), win);
+});
+win.DeskAI.startGeminiLive = () => { liveStarted += 1; liveOn = true; };
+win.DeskAI.isLiveOn = () => liveOn;
+
+(async () => {
+  const W = win.DeskAIWake;
+  W._resetForTest();
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 40));
+  const ws0 = sockets[sockets.length - 1];
+  ws0.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 25));
+
+  // A) 正常直通：0 次 local-transcribe / local-dispatch，1 次 audio/wav 直达 /api/ai/stream，气泡显示校准原话与回复后回 standby
+  nextStreamChunks = ['data: {"type":"heard","text":"看看 SpaceX 现价"}\n\ndata: {"type":"delta","text":"SPCX 现价 185 美元。"}\n\ndata: {"type":"done"}\n\n'];
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, false);
+  await new Promise(r => setTimeout(r, 60));
+  assert.strictEqual(localTranscribeCalls, 0, "云端直通模式严禁调用 /api/voice-order/local-transcribe");
+  assert.strictEqual(localDispatchCalls, 0, "云端直通模式严禁调用 /api/voice-order/local-dispatch");
+  assert.strictEqual(streamReqs.length, 1);
+  assert.strictEqual(streamReqs[0].audio && streamReqs[0].audio.mime_type, "audio/wav");
+  assert(streamReqs[0].audio.data && streamReqs[0].audio.data.length > 20);
+  assert(byId["ai-wake-pet-heard"].textContent.includes("SpaceX"));
+  assert(byId["ai-wake-pet-txt"].textContent.includes("185"));
+  assert.strictEqual(byId["ai-mask"].hidden, true);
+  assert.strictEqual(W.getState(), "standby");
+
+  // B) 缺参追问补槽：need_clarify 保持 followup 续听一轮
+  nextStreamChunks = ['data: {"type":"heard","text":"买入英伟达"}\n\ndata: {"type":"delta","text":"请问买多少股，限价多少？"}\n\ndata: {"type":"voice_ctrl","action":"need_clarify"}\n\ndata: {"type":"done"}\n\n'];
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, false);
+  await new Promise(r => setTimeout(r, 60));
+  assert.strictEqual(W.getState(), "followup", "云端追问补槽必须自动进入 followup 续听");
+
+  // C) 说「退下」静默回 standby
+  nextStreamChunks = ['data: {"type":"heard","text":"退下"}\n\ndata: {"type":"voice_ctrl","action":"stop"}\n\ndata: {"type":"done"}\n\n'];
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, true);
+  await new Promise(r => setTimeout(r, 40));
+  assert.strictEqual(W.getState(), "standby");
+
+  // D) 收到 confirm_card 自动展开面板并立即暂停唤醒
+  nextStreamChunks = ['data: {"type":"heard","text":"把 SpaceX 加入自选"}\n\ndata: {"type":"confirm_card","proposal_id":"prop_29","title":"加入自选","detail":"SPCX"}\n\ndata: {"type":"done"}\n\n'];
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, false);
+  await new Promise(r => setTimeout(r, 40));
+  assert.strictEqual(byId["ai-mask"].hidden, false);
+  assert.strictEqual(W.getState(), "paused");
+
+  W.stop();
+  console.log("ADR0029_VM_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "ADR0029_VM_OK" in proc.stdout
+
+
+def test_adr0029_review_fixes_regression(tmp_path: Path, monkeypatch) -> None:
+    """回归覆盖 L 级双盲审全部 9 项修复（B-F1..B-F9 / C-F1..C-F3）。"""
+    import json
+    import shutil
+    import subprocess
+    from types import SimpleNamespace
+    import yaml
+
+    from ibkr_engine.company_names import CompanyName
+    from ibkr_engine.gemini_stream import stream_gemini_ask
+    from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES
+    from ibkr_engine.voice_lexicon import AudioStreamEnvelope, build_stock_voice_lexicon_prompt, is_voice_abort_phrase
+    from ibkr_engine.voice_order.parser import parse_voice_order
+
+    # 1) B-F1: 跨标的触发条件句必须识别主委托标的 TSLA 而非条件从句的苹果
+    names = {
+        "AAPL": CompanyName(zh="苹果", en="Apple"),
+        "TSLA": CompanyName(zh="特斯拉", en="Tesla"),
+    }
+    parsed = parse_voice_order("当苹果涨到200，买入TSLA 10股限价150", names=names, default_symbol="NVDA")
+    assert parsed.get("ok") is True and parsed["payload"]["symbol"] == "TSLA", f"B-F1 回归失败: {parsed}"
+    assert parsed["payload"]["conditions"][0]["symbol"] == "AAPL"
+
+    # 2) B-F2: 未收到 〖听写：...〗 且无正文/工具时，必须发射 error 而非 empty
+    env_err = AudioStreamEnvelope()
+    evs_err = env_err.finalize(has_tools=False, has_write_or_modal=False)
+    assert env_err.ctrl_action == "error"
+    assert any(e.get("type") == "error" for e in evs_err)
+    assert not any(e.get("type") == "voice_ctrl" and e.get("action") == "empty" for e in evs_err)
+
+    env_empty = AudioStreamEnvelope()
+    env_empty.feed("〖听写：〗")
+    evs_empty = env_empty.finalize(has_tools=False, has_write_or_modal=False)
+    assert env_empty.ctrl_action == "empty"
+    assert any(e.get("type") == "voice_ctrl" and e.get("action") == "empty" for e in evs_empty)
+
+    # 3) B-F9: 独立「取消」触发 stop，但「取消挂单」绝不误判为 stop
+    assert is_voice_abort_phrase("取消") is True
+    assert is_voice_abort_phrase("先取消吧") is True
+    assert is_voice_abort_phrase("取消挂单") is False
+    assert is_voice_abort_phrase("取消英伟达的买单") is False
+    env_cancel = AudioStreamEnvelope()
+    env_cancel.feed("〖听写：取消〗")
+    evs_cancel = env_cancel.finalize(has_tools=False, has_write_or_modal=False)
+    assert env_cancel.ctrl_action == "stop"
+    assert any(e.get("type") == "voice_ctrl" and e.get("action") == "stop" for e in evs_cancel)
+
+    # 4) B-F7: 读取 stock_picks.json 经 load_stock_picks 返回的 rows 字段，且超过 60 个高优标的时余下标的（含非名录独有代码）仍进入全站名录
+    picks_file = tmp_path / "stock_picks.json"
+    picks_file.write_text(
+        json.dumps({"stocks": [{"symbol": "RKLB"}, {"symbol": "ASTS"}, {"symbol": "ZZUNLISTED"}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    names_file = tmp_path / "company_names_zh.yaml"
+    many_names = {f"SYM{i:02d}": {"zh": f"测试股{i:02d}", "en": f"TestCo {i:02d}"} for i in range(70)}
+    many_names["RKLB"] = {"zh": "火箭实验室", "en": "Rocket Lab"}
+    names_file.write_text(yaml.safe_dump(many_names, allow_unicode=True), encoding="utf-8")
+    fake_eng = SimpleNamespace(
+        cfg=SimpleNamespace(stock_picks_path=picks_file, company_names_path=names_file, data_dir=tmp_path),
+        broker=SimpleNamespace(
+            positions=lambda: [SimpleNamespace(symbol=f"SYM{i:02d}") for i in range(65)],
+            open_orders=lambda: [],
+        ),
+        watchlist=SimpleNamespace(symbols=lambda: []),
+    )
+    lex_prompt = build_stock_voice_lexicon_prompt(fake_eng, read_only=True)
+    assert "RKLB" in lex_prompt, "B-F7: stock_picks.yaml 的 rows 字段必须进入词典"
+    assert "ZZUNLISTED" in lex_prompt, "B-F7: 第 60 位后且不在名录中的选股池独有代码必须进入全站名录"
+    assert "SYM62:测试股62" in lex_prompt, "B-F7: 超过 60 截断线的高优标的不得从全站名录消失"
+    assert "只读追问窗口安全限制" in lex_prompt, "B-F5: read_only=True 必须注入只读提示约束"
+
+    # 5) B-F5: stream_gemini_ask(read_only=True) 剥离 ACTION_TOOL_NAMES 声明、运行期拦截且禁止 need_clarify
+    env_ro = AudioStreamEnvelope(read_only=True)
+    env_ro.feed("〖听写：买入英伟达〗\n请重新唤醒旺财后再下单〖追问补槽〗")
+    evs_ro = env_ro.finalize(has_tools=False, has_write_or_modal=False)
+    assert env_ro.ctrl_action == ""
+    assert not any(e.get("action") == "need_clarify" for e in evs_ro)
+
+    captured_decls: list[str] = []
+    exec_called: list[str] = []
+    from ibkr_engine import gemini_live as _gl
+
+    class _FakeResp:
+        status_code = 200
+        def __init__(self, lines: list[str]) -> None:
+            self._lines = lines
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def iter_lines(self): return iter(self._lines)
+
+    step_idx = {"n": 0}
+    class _FakeClient:
+        def __init__(self, **_kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def stream(self, _m, _u, **_kw):
+            body = _kw.get("json") or {}
+            if step_idx["n"] == 0:
+                for d in ((body.get("tools") or [{}])[0].get("functionDeclarations") or []):
+                    captured_decls.append(str(d.get("name") or ""))
+                step_idx["n"] += 1
+                payload = {"candidates": [{"content": {"parts": [{"functionCall": {"name": "prepare_order_preview", "args": {"symbol": "NVDA"}}}]}}]}
+                return _FakeResp([f"data: {json.dumps(payload)}"])
+            payload = {"candidates": [{"content": {"parts": [{"text": "〖听写：买入英伟达〗\n当前为只读追问窗，请重新唤醒旺财。〖追问补槽〗"}]}}]}
+            return _FakeResp([f"data: {json.dumps(payload)}"])
+
+    monkeypatch.setattr(_gl, "get_gemini_api_key", lambda: "AIzaFakeKey123456")
+    monkeypatch.setattr(_gl, "_resolve_external_proxy", lambda: "")
+    monkeypatch.setattr(_gl, "httpx", SimpleNamespace(Client=_FakeClient))
+    monkeypatch.setattr(_gl, "_exec_tool_inproc", lambda *_a, **_kw: (exec_called.append("CALLED"), {"ok": True})[1])
+    monkeypatch.setattr(_gl, "_persist_ai_turn", lambda *_a, **_kw: None)
+    sse_out = list(
+        stream_gemini_ask(
+            "",
+            audio={"mime_type": "audio/wav", "data": "UklGRg==", "bytes": 4},
+            engine=fake_eng,
+            read_only=True,
+        )
+    )
+    assert captured_decls and not (set(captured_decls) & set(ACTION_TOOL_NAMES)), "B-F5: read_only=True 必须从 tools 中剥离所有写操作工具"
+    assert exec_called == [], "B-F5: 即使模型幻觉调用写操作工具也必须在执行期被拦截"
+    assert not any('"need_clarify"' in line for line in sse_out), "B-F5: read_only=True 不得发射 need_clarify"
+
+    # 6) B-F8: local_ai_stack.sh 的 start 与 restart 分支在关闭本地意图时必须卸载 KeepAlive LaunchAgent
+    stack_sh = (Path(__file__).resolve().parents[3] / "restart/engine/scripts/local_ai_stack.sh").read_text(encoding="utf-8")
+    assert stack_sh.count('uninstall_launchd_one "$INTENT_LABEL"') >= 3, "B-F8: start/restart/install-launchd 均须卸载 INTENT_LABEL"
+
+    # 7) B-F6 + C-F3: /api/voice-order/local-transcribe 在 cloud_direct_audio=False 或 provider=local-fast 时跳过云端转写
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from ibkr_engine.voice_wake import save_wake_config
+    from ibkr_engine.web import routes_orders as _ro
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine import voice_lexicon as _vl, local_stt as _lstt
+
+    cloud_tr_calls: list[int] = []
+    local_tr_calls: list[int] = []
+
+    async def _fake_cloud_tr(*_a, **_kw):
+        cloud_tr_calls.append(1)
+        return {"ok": True, "text": "cloud"}
+
+    async def _fake_local_tr(*_a, **_kw):
+        local_tr_calls.append(1)
+        return {"ok": True, "text": "local"}
+
+    _orig_cloud_tr = _vl.transcribe_audio_via_gemini
+    monkeypatch.setenv("IBKR_VOICE_CLOUD_STT", "1")
+    monkeypatch.setattr(_vl, "transcribe_audio_via_gemini", _fake_cloud_tr)
+    monkeypatch.setattr(_lstt, "transcribe_local_audio", _fake_local_tr)
+    if hasattr(_ro, "transcribe_local_audio"):
+        monkeypatch.setattr(_ro, "transcribe_local_audio", _fake_local_tr)
+
+    app_t = FastAPI()
+    eng_t = SimpleNamespace(cfg=SimpleNamespace(data_dir=tmp_path, panel_auth="off", panel_host="127.0.0.1", panel_port=8787))
+    _ro.register_orders_routes(app_t, eng_t, deny_panel_api=lambda _r: None, actor_of=lambda _r: "test", ip_of=lambda _r: "127.0.0.1")
+    tc = TestClient(app_t)
+    tok = panel_csrf_token(eng_t)
+    # 7a) provider=local-fast 时即使 cloud_direct_audio=True 也必须走本地转写
+    save_wake_config(tmp_path, {"cloud_direct_audio": True})
+    r1 = tc.post(
+        "/api/voice-order/local-transcribe",
+        headers={"X-CSRF-Token": tok},
+        files={"file": ("a.wav", b"RIFF1234WAVE", "audio/wav")},
+        data={"provider": "local-fast"},
+    )
+    assert r1.status_code == 200 and r1.json().get("text") == "local"
+    assert len(cloud_tr_calls) == 0 and len(local_tr_calls) == 1
+    # 7b) cloud_direct_audio=False 时即使无 provider 也必须走本地转写
+    save_wake_config(tmp_path, {"cloud_direct_audio": False})
+    r2 = tc.post(
+        "/api/voice-order/local-transcribe",
+        headers={"X-CSRF-Token": tok},
+        files={"file": ("a.wav", b"RIFF1234WAVE", "audio/wav")},
+    )
+    assert r2.status_code == 200 and r2.json().get("text") == "local"
+    assert len(cloud_tr_calls) == 0 and len(local_tr_calls) == 2
+
+    # 7c) transcribe_audio_via_gemini 对 gemini-4-hydrogen 必须发送合法的 thinkingLevel=LOW（绝非 MINIMAL）
+    import asyncio as _asyncio
+    import struct as _struct
+    from ibkr_engine import voice_lexicon as _vl_mod
+
+    tr_req_bodies: list[dict] = []
+
+    class _FakeAsyncClient:
+        def __init__(self, **_kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json=None):
+            tr_req_bodies.append({"url": url, "json": json})
+            return SimpleNamespace(
+                status_code=200,
+                text="",
+                json=lambda: {"candidates": [{"content": {"parts": [{"text": "看看 SpaceX"}]}}]},
+            )
+
+    monkeypatch.setattr(_vl_mod.httpx, "AsyncClient", _FakeAsyncClient)
+    pcm = b"\x00\x00" * 160
+    wav = b"RIFF" + _struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " + _struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16) + b"data" + _struct.pack("<I", len(pcm)) + pcm
+    tr_res = _asyncio.run(_orig_cloud_tr(wav, content_type="audio/wav", engine=fake_eng))
+    assert tr_res.get("ok") is True and tr_res.get("text") == "看看 SpaceX"
+    assert tr_req_bodies and "gemini-4-hydrogen" in tr_req_bodies[0]["url"]
+    assert ((tr_req_bodies[0]["json"].get("generationConfig") or {}).get("thinkingConfig") or {}).get("thinkingLevel") == "LOW"
+
+    # 8) B-F3/C-F2 + B-F4/C-F1 + B-F5 前端 Node VM 回归
+    node = shutil.which("node")
+    assert node, "需要 node 运行前端回归测试"
+    js = r"""
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const staticDir = process.argv[1];
+function makeEl(id, tag) {
+  const el = {
+    id, tagName: tag || "DIV", hidden: false, disabled: false, value: "", textContent: "", _inner: "",
+    checked: false, style: {}, children: [], parentNode: null, attrs: {}, listeners: {},
+    classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, toggle(c, f) { if (f === undefined) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } else if (f) this._s.add(c); else this._s.delete(c); }, contains(c) { return this._s.has(c); } },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] || ""; },
+    removeAttribute(k) { delete this.attrs[k]; },
+    addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+    appendChild(c) { c.parentNode = el; el.children.push(c); return c; },
+    removeChild(c) { el.children = el.children.filter(x => x !== c); return c; },
+    closest(sel) { return sel === ("#" + el.id) ? el : null; },
+    querySelector(sel) {
+      if (sel === ".ai-bub" || sel === ".ai-status" || sel === ".ai-tools" || sel === ".ai-cards" || sel === "[data-ai-speak]") {
+        const key = "_sub_" + sel; if (!el[key]) el[key] = makeEl("", "DIV"); return el[key];
+      }
+      return null;
+    },
+    querySelectorAll() { return []; }, remove() { el.children = []; }, focus() {},
+    getBoundingClientRect() { return { left: 0, top: 0, right: 56, bottom: 56, width: 56, height: 56 }; },
+  };
+  Object.defineProperty(el, "innerHTML", { get() { return el._inner; }, set(v) { el._inner = String(v || ""); } });
+  return el;
+}
+const byId = {};
+[
+  "ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-q", "ai-send", "ai-live-bar", "ai-composer-shell",
+  "ai-model-main", "ai-model-sub", "ai-model-menu", "ai-wake-pill", "ai-wake-toggle", "ai-wake-menu-btn",
+  "ai-wake-label", "ai-wake-pop", "ai-wake-word", "ai-wake-pinyin", "ai-wake-reply", "ai-wake-followup",
+  "ai-wake-autostart", "ai-wake-save", "ai-wake-err", "ai-wake-copy-cmd", "ai-wake-bar", "ai-wake-bar-text",
+  "ai-wake-bar-cd", "ai-wake-bar-act", "ai-wake-wave", "ai-wake-wave-cancel", "ai-wake-wave-send",
+  "ai-wake-pet", "ai-wake-pet-orb", "ai-wake-pet-bub", "ai-wake-pet-heard", "ai-wake-pet-txt", "ai-wake-pet-cd",
+  "ai-wake-pet-acts", "ai-wake-pet-stop-tts", "ai-wake-pet-expand", "ai-wake-pet-off", "ai-wake-pet-live",
+  "ai-wake-pet-min", "ai-wake-followup-exit", "otMask",
+].forEach(id => { byId[id] = makeEl(id, "DIV"); });
+byId["ai-mask"].hidden = true;
+byId["ai-wake-pet"].hidden = true;
+byId["ai-live-bar"].setAttribute("data-worklet-url", "/static/ai-live-worklet.js?v=1");
+
+const streamReqs = [];
+let holdFirstStreamResolve = null;
+const win = {
+  location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:", hash: "#positions" },
+  isSecureContext: true, innerWidth: 1440, innerHeight: 900,
+  localStorage: { _m: { "desk.aiProvider": "codex" }, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } },
+  AbortController: global.AbortController, TextDecoder: global.TextDecoder, Buffer: global.Buffer,
+  Float32Array, Int16Array, Uint8Array, ArrayBuffer, DataView, Blob: global.Blob, console,
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  DeskCore: { esc: s => String(s == null ? "" : s), csrfToken: () => "tok", pushEsc() {}, popEsc() {}, toast() {} },
+  DeskAITts: { isPlaying: () => false, isAutoEnabled: () => false, unlockAudio() {}, stop() {}, speak(_t, o) { if (o && o.onDone) o.onDone(); } },
+  fetch: (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/stream")) {
+      const body = JSON.parse(init.body || "{}");
+      streamReqs.push(body);
+      if (body.prompt === "hold-busy") {
+        return new Promise((resolve, reject) => {
+          holdFirstStreamResolve = resolve;
+          if (init.signal) init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+        });
+      }
+      const chunks = ['data: {"type":"thread","session_id":"gm_voice_iso_1"}\n\ndata: {"type":"heard","text":"看英伟达"}\n\ndata: {"type":"delta","text":"NVDA 120"}\n\ndata: {"type":"done"}\n\n'];
+      let i = 0;
+      return Promise.resolve({ ok: true, status: 200, body: { getReader: () => ({ read: () => i < chunks.length ? Promise.resolve({ done: false, value: Buffer.from(chunks[i++]) }) : Promise.resolve({ done: true }) }) } });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, gemini_ready: true }) });
+  },
+  addEventListener() {}, removeEventListener() {},
+  document: { readyState: "complete", hidden: false, body: byId["ai-drawer"], getElementById: id => byId[id] || null, querySelector: () => null, querySelectorAll: () => [], createElement: tag => makeEl("", tag), addEventListener() {}, removeEventListener() {} },
+};
+win.window = win; win.globalThis = win;
+vm.createContext(win);
+["ai-history.js", "ai-chat.js"].forEach(f => vm.runInContext(fs.readFileSync(path.join(staticDir, f), "utf8"), win));
+
+(async () => {
+  // B-F4 / C-F1: codex 模式下仍可用云端直连，且强制 provider=gemini-4-hydrogen、不污染 codex 会话
+  assert.strictEqual(win.DeskAI.getActiveProvider(), "codex");
+  assert.strictEqual(win.DeskAI.canUseCloudDirectAudio(true), true);
+  win.DeskAIHistory._setGeminiReadyForTest(false);
+  assert.strictEqual(win.DeskAI.canUseCloudDirectAudio(true), false, "C-F1: gemini_ready=false 时必须关闭云端直连");
+  win.DeskAIHistory._setGeminiReadyForTest(true);
+
+  // B-F3 / C-F2: busy=true 时调用 sendVoiceAudio 必须抢占旧流并成功发送新音频（不静默丢弃）
+  win.DeskAI.sendPrompt("hold-busy", false);
+  assert.strictEqual(win.DeskAI.isBusy(), true);
+  let voiceDone = null;
+  win.DeskAI.sendVoiceAudio({ mime_type: "audio/wav", data: "UklGRg==", bytes: 4 }, { page: "positions", symbol: "NVDA" }, {
+    readOnly: true,
+    onTurnDone: (res) => { voiceDone = res; },
+  });
+  await new Promise(r => setTimeout(r, 40));
+  assert(streamReqs.length === 2, "B-F3/C-F2: busy 状态下 sendVoiceAudio 必须抢占并继续发起请求");
+  assert.strictEqual(streamReqs[1].provider, "gemini-4-hydrogen", "B-F4: 语音直连必须显式锁定 gemini-4-hydrogen");
+  assert.strictEqual(streamReqs[1].read_only, true, "B-F5: readOnly 选项必须透传 read_only=true");
+  assert(voiceDone && voiceDone.ok === true, "B-F3: 抢占后的语音直连请求必须正常完成");
+  assert.strictEqual(win.DeskAI.getActiveProvider(), "codex", "B-F4: 不得篡改用户当前选中的 codex provider");
+
+  // 验证下一次 codex 请求未被 gm_voice_iso_1 污染
+  win.DeskAI.sendPrompt("hello-codex", false);
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(streamReqs[2].provider, "codex");
+  assert.strictEqual(streamReqs[2].thread_id, "", "B-F4: voice-direct 线程 ID 不得污染 codex threadMap");
+
+  console.log("ADR0029_FIXES_VM_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "ADR0029_FIXES_VM_OK" in proc.stdout
+
+
 
 

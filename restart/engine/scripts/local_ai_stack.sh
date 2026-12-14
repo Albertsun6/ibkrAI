@@ -106,6 +106,8 @@ write_launchd_plist() {
 		<string>${BASE_DIR}</string>
 		<key>IBKR_LOCAL_AI_KEY_FILE</key>
 		<string>${KEY_FILE}</string>
+		<key>IBKR_LOCAL_STT_KWS_ONLY</key>
+		<string>${IBKR_LOCAL_STT_KWS_ONLY:-1}</string>
 	</dict>
 	<key>StandardOutPath</key>
 	<string>${LOG_DIR}/${log_prefix}.out.log</string>
@@ -170,7 +172,12 @@ case "$cmd" in
   start)
     ensure_local_ai_key 0
     start_one "local-stt" "$SCRIPT_DIR/local_stt.sh"
-    start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
+    if [[ "${IBKR_ENABLE_LOCAL_INTENT:-0}" == "1" ]]; then
+      start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
+    else
+      uninstall_launchd_one "$INTENT_LABEL" >/dev/null 2>&1 || true
+      stop_one "local-intent" >/dev/null 2>&1 || true
+    fi
     ;;
   stop)
     stop_one "local-stt"
@@ -181,14 +188,23 @@ case "$cmd" in
     stop_one "local-stt"
     stop_one "local-intent"
     start_one "local-stt" "$SCRIPT_DIR/local_stt.sh"
-    start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
+    if [[ "${IBKR_ENABLE_LOCAL_INTENT:-0}" == "1" ]]; then
+      start_one "local-intent" "$SCRIPT_DIR/local_intent_llm.sh"
+    else
+      uninstall_launchd_one "$INTENT_LABEL" >/dev/null 2>&1 || true
+      stop_one "local-intent" >/dev/null 2>&1 || true
+    fi
     ;;
   install-launchd)
     ensure_local_ai_key 0
     stop_one "local-stt" >/dev/null 2>&1 || true
     stop_one "local-intent" >/dev/null 2>&1 || true
     write_launchd_plist "$STT_LABEL" "$MAIN_SCRIPTS_DIR/local_stt.sh" "local-stt"
-    write_launchd_plist "$INTENT_LABEL" "$MAIN_SCRIPTS_DIR/local_intent_llm.sh" "local-intent"
+    if [[ "${IBKR_ENABLE_LOCAL_INTENT:-0}" == "1" ]]; then
+      write_launchd_plist "$INTENT_LABEL" "$MAIN_SCRIPTS_DIR/local_intent_llm.sh" "local-intent"
+    else
+      uninstall_launchd_one "$INTENT_LABEL"
+    fi
     ;;
   uninstall-launchd)
     uninstall_launchd_one "$STT_LABEL"

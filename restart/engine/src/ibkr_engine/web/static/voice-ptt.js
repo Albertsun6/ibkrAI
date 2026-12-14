@@ -291,9 +291,32 @@
       reportNotice("语音录音超过 2MB 上限（最长 15 秒），请精简重说。");
       return;
     }
+    var curProv = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
+    var canDirect = (root.DeskAI && typeof root.DeskAI.canUseCloudDirectAudio === "function")
+      ? root.DeskAI.canUseCloudDirectAudio(true)
+      : (curProv !== "local-fast" && curProv !== "local-llm" && curProv.indexOf("local:") !== 0);
+    if (mode === "send" && root.DeskAI && typeof root.DeskAI.sendVoiceAudio === "function" && canDirect) {
+      var toB64 = (root.DeskAIWakeAudio && typeof root.DeskAIWakeAudio.blobToBase64 === "function")
+        ? root.DeskAIWakeAudio.blobToBase64(blob)
+        : (typeof blob.arrayBuffer === "function"
+          ? blob.arrayBuffer().then(function (ab) {
+              var u8 = new Uint8Array(ab);
+              if (typeof Buffer === "function") return Buffer.from(u8).toString("base64");
+              var ch = [];
+              for (var i = 0; i < u8.length; i += 0x8000) ch.push(String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)));
+              return typeof btoa === "function" ? btoa(ch.join("")) : "";
+            })
+          : Promise.resolve(""));
+      toB64.then(function (b64) {
+        if (!b64) { reportNotice("音频编码失败，请重试"); return; }
+        root.DeskAI.sendVoiceAudio({ mime_type: mime || "audio/webm", data: b64, bytes: blob.size }, ctxSnap);
+      }).catch(function () { reportNotice("语音发送失败，请重试"); });
+      return;
+    }
     var fd = new FormData();
     var ext = mime.indexOf("mp4") >= 0 ? "m4a" : mime.indexOf("ogg") >= 0 ? "ogg" : mime.indexOf("wav") >= 0 ? "wav" : "webm";
     fd.append("file", blob, "ptt." + ext);
+    if (curProv) fd.append("provider", curProv);
     var hdrs = {};
     var tok = csrfToken();
     if (tok) hdrs["X-CSRF-Token"] = tok;
@@ -330,7 +353,7 @@
         }
       })
       .catch(function () {
-        reportNotice("无法连接本机语音转写接口（127.0.0.1:18081），音频未上云");
+        reportNotice("语音转写请求失败，请检查网络连接或语音服务后重试");
       });
   }
 
@@ -556,7 +579,7 @@
       .catch(function () {
         if (typeof opts.getEpoch === "function" && opts.getEpoch() !== startEpoch) return;
         if (opts.onStateChange) opts.onStateChange("idle");
-        if (opts.onError) opts.onError("无法连接本机语音服务（127.0.0.1:18081），音频未上云");
+        if (opts.onError) opts.onError("语音识别请求失败，请检查网络或服务后重试");
       });
   }
 

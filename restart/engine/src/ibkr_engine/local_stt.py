@@ -142,6 +142,31 @@ def build_ticker_hotwords(engine: Any, *, limit: int = 40) -> list[str]:
     return seen
 
 
+def build_hotword_context_str(engine: Any, hotwords: list[str]) -> str:
+    """将持仓/自选代码与中英文公司简称拼为语音识别热词提示，仅用于兜底离线模式。"""
+    if not hotwords:
+        return ""
+    names_tbl: dict[str, Any] = {}
+    try:
+        from ibkr_engine.company_names import _shorten_en, cached_company_names
+
+        cpath = getattr(getattr(engine, "cfg", None), "company_names_path", None)
+        names_tbl = cached_company_names(cpath) if cpath else {}
+    except Exception:
+        _shorten_en = lambda s: s  # noqa: E731
+    items: list[str] = []
+    for sym in hotwords[:40]:
+        entry = names_tbl.get(sym)
+        if entry is not None:
+            zh = str(getattr(entry, "zh", "") or "").strip()
+            en = _shorten_en(str(getattr(entry, "en", "") or "").strip())
+            tags = [t for t in (zh, en) if t and t.upper() != sym]
+            items.append(f"{sym} ({'/'.join(tags)})" if tags else sym)
+        else:
+            items.append(sym)
+    return f"Vocabulary: {', '.join(items)}."
+
+
 def validate_audio_bytes(raw: bytes, content_type: str) -> tuple[str, str]:
     """校验音频体积与文件头魔数，返回 (norm_mime, ext) 或抛 ValueError。"""
     if not raw or len(raw) < MIN_LOCAL_AUDIO_BYTES:
@@ -262,7 +287,7 @@ async def transcribe_local_audio(
         return {"ok": False, "text": "", "error": "安全拦截：本机语音密钥未配置或校验失败（18081），请先运行 local_ai_stack.sh start"}
 
     hotwords = build_ticker_hotwords(engine) if engine is not None else []
-    context_str = f"Vocabulary: {', '.join(hotwords)}." if hotwords else ""
+    context_str = build_hotword_context_str(engine, hotwords) if hotwords else ""
     headers = _auth_headers(cfg["api_key"])
 
     is_whisper_cpp = base.endswith("/inference")

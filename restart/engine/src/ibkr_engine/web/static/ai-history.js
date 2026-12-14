@@ -2,6 +2,8 @@
 (function (root) {
   "use strict";
 
+  var lastGeminiReady = null;
+
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
   }
@@ -19,6 +21,7 @@
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (st) {
         if (!st) return;
+        lastGeminiReady = !!(st.gemini_ready || st.gemini_live_ready);
         if (st.csrf_token && ctx && ctx.syncCsrfMeta) ctx.syncCsrfMeta(st.csrf_token);
         if (st.prompt_catalog && root.DeskAIPrompts && root.DeskAIPrompts.setCatalog) {
           root.DeskAIPrompts.setCatalog(st.prompt_catalog);
@@ -121,5 +124,7 @@
     refreshStatusMenu: refreshStatusMenu,
     refreshHistoryMenu: refreshHistoryMenu,
     loadSessionMessages: loadSessionMessages,
+    isGeminiReady: function () { return lastGeminiReady; },
+    _setGeminiReadyForTest: function (v) { lastGeminiReady = (v == null ? null : !!v); },
   };
 })(window);

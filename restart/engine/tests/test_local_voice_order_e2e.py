@@ -414,6 +414,7 @@ def test_local_voice_routes_csrf_strict_boolean_and_1s_dwell(engine, fake, monke
     async def _fake_stt(*args, **kwargs):
         return {"ok": True, "text": "买入 10 股 AAPL 限价 190", "latency_ms": 80}
 
+    monkeypatch.setenv("IBKR_VOICE_CLOUD_STT", "0")
     monkeypatch.setattr(local_stt, "transcribe_local_audio", _fake_stt)
     tr = client.post(
         "/api/voice-order/local-transcribe",

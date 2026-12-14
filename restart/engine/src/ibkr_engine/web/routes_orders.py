@@ -690,6 +690,7 @@ def register_orders_routes(
         audio_bytes = b""
         mime = "audio/webm"
         language = ""
+        req_prov = str(request.query_params.get("provider") or "").strip().lower()
         is_partial = str(request.query_params.get("partial") or "").strip().lower() in {"1", "true", "yes"}
         if "multipart/form-data" in ctype:
             form = await request.form()
@@ -701,6 +702,8 @@ def register_orders_routes(
                 audio_bytes = raw
                 mime = str(getattr(up, "content_type", "") or "audio/webm")
             language = str(form.get("language") or "").strip()
+            if not req_prov:
+                req_prov = str(form.get("provider") or "").strip().lower()
             if not is_partial:
                 is_partial = str(form.get("partial") or "").strip().lower() in {"1", "true", "yes"}
         else:
@@ -711,6 +714,20 @@ def register_orders_routes(
             mime = str(request.headers.get("content-type") or "audio/webm")
         if is_partial and await request.is_disconnected():
             return JSONResponse({"ok": False, "busy": True, "partial": True, "text": ""}, status_code=200)
+        import os
+        from ibkr_engine.voice_wake import load_wake_config
+
+        use_cloud_stt = (os.environ.get("IBKR_VOICE_CLOUD_STT") or "1").strip().lower() not in {"0", "false", "no", "off"}
+        wake_cfg = load_wake_config(getattr(getattr(engine, "cfg", None), "data_dir", None)) or {}
+        is_local_prov = req_prov in {"local-fast", "local-llm"} or req_prov.startswith("local:")
+        if not is_partial and use_cloud_stt and wake_cfg.get("cloud_direct_audio", True) is not False and not is_local_prov:
+            from ibkr_engine.gemini_live import gemini_live_configured
+
+            if gemini_live_configured():
+                from ibkr_engine.voice_lexicon import transcribe_audio_via_gemini
+
+                res = await transcribe_audio_via_gemini(audio_bytes, content_type=mime, engine=engine)
+                return JSONResponse(res, status_code=200 if res.get("ok") else 400)
         res = await transcribe_local_audio(
             audio_bytes, content_type=mime, engine=engine, language=language, partial=is_partial
         )

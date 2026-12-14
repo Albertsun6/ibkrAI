@@ -101,6 +101,7 @@ def stream_gemini_ask(
     engine: Any = None,
     news_service: Any = None,
     action_broker: Any = None,
+    read_only: bool = False,
 ):
     """使用 Google AI Studio Gemini 4 执行真流式多模态对话 + 进程内 21 项系统操控。"""
     from ibkr_engine import gemini_live as _gl
@@ -131,7 +132,17 @@ def stream_gemini_ask(
 
     turn_messages = _load_gemini_history(tid, primary_mid, engine)
     ctx_line = format_context_banner(context)
-    prompt_body = clean_prompt or "请理解附带的语音或图片信息，并直接调用工具查数或执行。"
+    is_voice_audio_turn = bool(isinstance(audio, dict) and audio.get("data") and not clean_prompt)
+    voice_env: Any = None
+    if is_voice_audio_turn:
+        from ibkr_engine.voice_lexicon import AudioStreamEnvelope, build_stock_voice_lexicon_prompt
+        from ibkr_engine.voice_wake import DEFAULT_WAKE_KEYWORD, load_wake_config
+
+        wake_kw = str((load_wake_config(getattr(getattr(engine, "cfg", None), "data_dir", None)) or {}).get("keyword") or DEFAULT_WAKE_KEYWORD)
+        prompt_body = build_stock_voice_lexicon_prompt(engine, context=context, wake_keyword=wake_kw, read_only=read_only)
+        voice_env = AudioStreamEnvelope(wake_keyword=wake_kw, read_only=read_only)
+    else:
+        prompt_body = clean_prompt or "请理解附带的语音或图片信息，并直接调用工具查数或执行。"
     user_parts: list[dict[str, Any]] = [{"text": f"{ctx_line}{prompt_body}"}]
     attachments_meta: list[dict[str, Any]] = []
     if isinstance(audio, dict) and audio.get("data") and audio.get("mime_type"):
@@ -150,6 +161,8 @@ def stream_gemini_ask(
     sys_guide = build_system_prompt("text")
     run_id, _ = _gl._start_broker_run(action_broker, session_id=tid, provider=primary_mid)
     decls = _gl.build_gemini_function_declarations(for_live=False)
+    if read_only:
+        decls = [d for d in decls if str(d.get("name") or "") not in ACTION_TOOL_NAMES]
     proxy_url = _gl._resolve_external_proxy()
     client_kwargs: dict[str, Any] = {"timeout": 60.0, "headers": {"x-goog-api-key": api_key}}
     if proxy_url:
@@ -164,6 +177,7 @@ def stream_gemini_ask(
     initial_user_msg = copy.deepcopy(turn_messages[-1])
     completed_ok = False
     healed_400_once = False
+    saw_write_or_modal = False
 
     try:
         with _gl.httpx.Client(**client_kwargs) as client:
@@ -262,8 +276,14 @@ def stream_gemini_ask(
                                             txt = str(p["text"])
                                             emitted_any_output = True
                                             emitted_text_output = True
-                                            assistant_full_chunks.append(txt)
-                                            yield _sse_json({"type": "delta", "text": txt})
+                                            if voice_env is not None:
+                                                for ev_out in voice_env.feed(txt):
+                                                    if ev_out.get("type") == "delta" and ev_out.get("text"):
+                                                        assistant_full_chunks.append(str(ev_out["text"]))
+                                                    yield _sse_json(ev_out)
+                                            else:
+                                                assistant_full_chunks.append(txt)
+                                                yield _sse_json({"type": "delta", "text": txt})
                                         if "functionCall" in p and isinstance(p["functionCall"], dict):
                                             fcalls.append(p["functionCall"])
                                         if set(p.keys()) == {"text"} and step_parts and set(step_parts[-1].keys()) == {"text"}:
@@ -304,12 +324,19 @@ def stream_gemini_ask(
                     verb = "正在切换" if fname in PURE_UI_TOOL_NAMES else ("正在执行" if fname in ACTION_TOOL_NAMES else "正在读取")
                     emitted_any_output = True
                     yield _sse_json({"type": "status", "text": f"{verb}：{zh}..."})
-                    res_obj = _gl._exec_tool_inproc(engine, news_service, action_broker, run_id, fname, fargs)
+                    if read_only and fname in ACTION_TOOL_NAMES:
+                        res_obj = {"ok": False, "error": "当前为免唤醒只读追问窗口，禁止发起下单或改撤操作，请先重新唤醒旺财"}
+                    else:
+                        res_obj = _gl._exec_tool_inproc(engine, news_service, action_broker, run_id, fname, fargs)
+                    if fname in ACTION_TOOL_NAMES and not read_only:
+                        saw_write_or_modal = True
                     tools_used.append({"tool": fname, "label": zh})
                     executed_tool_summaries.append(f"- {fname}: {json.dumps(res_obj, ensure_ascii=False)[:600]}")
                     yield _sse_json({"type": "tool_done", "tool": fname, "label": zh})
                     if action_broker is not None and run_id:
                         for ui_ev in action_broker.drain_events(run_id):
+                            if ui_ev.get("type") == "confirm_card" or any(ui_ev.get(k) for k in ("open_order_modal", "open_order_action_preview", "open_order_ticket")):
+                                saw_write_or_modal = True
                             yield _sse_json(ui_ev)
                     resp_body: dict[str, Any] = {"functionResponse": {"name": fname, "response": {"result": res_obj}}}
                     if "id" in fc and fc["id"] is not None:
@@ -328,6 +355,11 @@ def stream_gemini_ask(
                     },
                 )
                 completed_ok = True
+            if completed_ok and voice_env is not None:
+                for fin_ev in voice_env.finalize(has_tools=bool(tools_used), has_write_or_modal=saw_write_or_modal):
+                    if fin_ev.get("type") == "delta" and fin_ev.get("text"):
+                        assistant_full_chunks.append(str(fin_ev["text"]))
+                    yield _sse_json(fin_ev)
     except Exception as exc:
         safe_err = _gl._redact_live_err(exc, api_key)
         log.warning("Gemini 流式调用异常（%s）：%s", type(exc).__name__, safe_err[:200])
@@ -335,12 +367,13 @@ def stream_gemini_ask(
     finally:
         if action_broker is not None and run_id:
             action_broker.finish_run(run_id)
-        if completed_ok or assistant_full_chunks or tools_used:
+        skip_persist = bool(voice_env is not None and voice_env.ctrl_action in {"empty", "stop", "error"} and not tools_used)
+        if not skip_persist and (completed_ok or assistant_full_chunks or tools_used):
             _gl._persist_ai_turn(
                 engine,
                 session_id=tid,
                 provider=active_mid,
-                user_text=clean_prompt,
+                user_text=clean_prompt or (voice_env.heard_text if voice_env is not None else ""),
                 assistant_text="".join(assistant_full_chunks).strip(),
                 attachments_meta=attachments_meta,
                 tools=tools_used,
