@@ -1083,8 +1083,7 @@ def test_static_js_forbids_wrong_csrf_meta_selector():
     assert not offenders, f"存在错误 CSRF meta 选择器 meta[name=\"csrf-token\"]: {offenders}"
 
 
-def test_top_level_imports_have_zero_circular_dependencies():
-    """锁死 ibkr_engine 包模块顶层 import 零循环依赖（排除 TYPE_CHECKING 与函数内延迟导入）。"""
+def _collect_top_level_imports(tree) -> list[tuple[int, str, list[str]]]:
     import ast
 
     def _is_type_checking(test: ast.expr) -> bool:
@@ -1093,6 +1092,118 @@ def test_top_level_imports_have_zero_circular_dependencies():
         if isinstance(test, ast.Attribute):
             return test.attr == "TYPE_CHECKING"
         return False
+
+    _try_types = (ast.Try, *((ast.TryStar,) if hasattr(ast, "TryStar") else ()))
+    _match_types = (ast.Match,) if hasattr(ast, "Match") else ()
+    imports: list[tuple[int, str, list[str]]] = []
+
+    def _collect_top(stmts: list[ast.stmt], out: list[tuple[int, str, list[str]]]) -> None:
+        for node in stmts:
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    out.append((0, a.name, []))
+            elif isinstance(node, ast.ImportFrom):
+                out.append((node.level, node.module or "", [a.name for a in node.names if a.name != "*"]))
+            elif isinstance(node, ast.ClassDef):
+                _collect_top(node.body, out)
+            elif isinstance(node, _try_types):
+                _collect_top(node.body, out)
+                for h in node.handlers:
+                    _collect_top(h.body, out)
+                _collect_top(node.orelse, out)
+                _collect_top(node.finalbody, out)
+            elif _match_types and isinstance(node, _match_types):
+                for case in node.cases:
+                    _collect_top(case.body, out)
+            elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
+                if isinstance(node, ast.If) and _is_type_checking(node.test):
+                    if node.orelse:
+                        _collect_top(node.orelse, out)
+                    continue
+                _collect_top(node.body, out)
+                orelse = getattr(node, "orelse", None)
+                if orelse:
+                    _collect_top(orelse, out)
+
+    _collect_top(tree.body, imports)
+    return imports
+
+
+def test_top_level_import_collector_covers_match_and_trystar():
+    import ast
+
+    # 1) Python 3.9+ 基础 try/except/else/finally 与 TYPE_CHECKING/延迟导入过滤
+    base_src = """\
+from typing import TYPE_CHECKING
+
+try:
+    import pkg_try_body
+except ImportError:
+    import pkg_try_handler
+else:
+    import pkg_try_else
+finally:
+    import pkg_try_finally
+    if TYPE_CHECKING:
+        import pkg_tc_in_try
+    def _lazy_in_try():
+        import pkg_lazy_in_try
+"""
+    base_got = {(lvl, mod, tuple(names)) for lvl, mod, names in _collect_top_level_imports(ast.parse(base_src))}
+    assert (0, "pkg_try_body", ()) in base_got
+    assert (0, "pkg_try_handler", ()) in base_got
+    assert (0, "pkg_try_else", ()) in base_got
+    assert (0, "pkg_try_finally", ()) in base_got
+    assert (0, "pkg_tc_in_try", ()) not in base_got
+    assert (0, "pkg_lazy_in_try", ()) not in base_got
+
+    # 2) Python 3.10+ match/case
+    if hasattr(ast, "Match"):
+        match_src = """\
+from typing import TYPE_CHECKING
+
+match MODE:
+    case "a":
+        import pkg_match_a
+    case "b":
+        from . import pkg_match_b
+    case _:
+        if TYPE_CHECKING:
+            import pkg_tc_in_match
+        def _lazy_in_match():
+            import pkg_lazy_in_match
+"""
+        match_got = {(lvl, mod, tuple(names)) for lvl, mod, names in _collect_top_level_imports(ast.parse(match_src))}
+        assert (0, "pkg_match_a", ()) in match_got
+        assert (1, "", ("pkg_match_b",)) in match_got
+        assert (0, "pkg_tc_in_match", ()) not in match_got
+        assert (0, "pkg_lazy_in_match", ()) not in match_got
+
+    # 3) Python 3.11+ try...except*
+    if hasattr(ast, "TryStar"):
+        trystar_src = """\
+try:
+    import pkg_trystar_body
+except* ValueError:
+    from pkg_trystar_handler import item
+else:
+    import pkg_trystar_else
+finally:
+    import pkg_trystar_finally
+    def _lazy_in_trystar():
+        import pkg_lazy_in_trystar
+"""
+        star_got = {(lvl, mod, tuple(names)) for lvl, mod, names in _collect_top_level_imports(ast.parse(trystar_src))}
+        assert (0, "pkg_trystar_body", ()) in star_got
+        assert (0, "pkg_trystar_handler", ("item",)) in star_got
+        assert (0, "pkg_trystar_else", ()) in star_got
+        assert (0, "pkg_trystar_finally", ()) in star_got
+        assert (0, "pkg_lazy_in_trystar", ()) not in star_got
+
+
+def test_top_level_imports_have_zero_circular_dependencies():
+    """锁死 ibkr_engine 包模块顶层 import 零循环依赖（排除 TYPE_CHECKING 与函数内延迟导入）。"""
+    import ast
 
     mod_files: dict[str, Path] = {}
     for py_path in sorted(SRC.rglob("*.py")):
@@ -1106,35 +1217,9 @@ def test_top_level_imports_have_zero_circular_dependencies():
     known = set(mod_files.keys())
     adj: dict[str, set[str]] = {m: set() for m in known}
 
-    def _collect_top(stmts: list[ast.stmt], out: list[tuple[int, str, list[str]]]) -> None:
-        for node in stmts:
-            if isinstance(node, ast.Import):
-                for a in node.names:
-                    out.append((0, a.name, []))
-            elif isinstance(node, ast.ImportFrom):
-                out.append((node.level, node.module or "", [a.name for a in node.names if a.name != "*"]))
-            elif isinstance(node, ast.ClassDef):
-                _collect_top(node.body, out)
-            elif isinstance(node, ast.Try):
-                _collect_top(node.body, out)
-                for h in node.handlers:
-                    _collect_top(h.body, out)
-                _collect_top(node.orelse, out)
-                _collect_top(node.finalbody, out)
-            elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
-                if isinstance(node, ast.If) and _is_type_checking(node.test):
-                    if node.orelse:
-                        _collect_top(node.orelse, out)
-                    continue
-                _collect_top(node.body, out)
-                orelse = getattr(node, "orelse", None)
-                if orelse:
-                    _collect_top(orelse, out)
-
     for src_mod, py_path in mod_files.items():
         tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
-        imports: list[tuple[int, str, list[str]]] = []
-        _collect_top(tree.body, imports)
+        imports = _collect_top_level_imports(tree)
         is_init = py_path.name == "__init__.py"
         pkg_parts = src_mod.split(".") if is_init else src_mod.split(".")[:-1]
         for level, mod, names in imports:

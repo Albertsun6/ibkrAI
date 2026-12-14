@@ -251,10 +251,28 @@ def safe_read_text(path: Path) -> str | None:
         return None
 
 
+_TRY_STMT_TYPES: tuple[type[ast.stmt], ...] = (
+    ast.Try,
+    *((ast.TryStar,) if hasattr(ast, "TryStar") else ()),
+)
+_MATCH_STMT_TYPES: tuple[type[ast.stmt], ...] = (
+    (ast.Match,) if hasattr(ast, "Match") else ()
+)
+
+
 def _max_control_depth(body: list[ast.stmt], current: int = 0) -> int:
     """Compute max control-flow nesting depth inside a function without crossing inner def/class."""
     best = current
-    ctrl_types = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.AsyncWith)
+    ctrl_types = (
+        ast.If,
+        ast.For,
+        ast.AsyncFor,
+        ast.While,
+        ast.With,
+        ast.AsyncWith,
+        *_TRY_STMT_TYPES,
+        *_MATCH_STMT_TYPES,
+    )
     for stmt in body:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
@@ -276,9 +294,12 @@ def _max_control_depth(body: list[ast.stmt], current: int = 0) -> int:
                         else nxt
                     )
                     best = max(best, _max_control_depth(sub, sub_depth))
-            if isinstance(stmt, ast.Try):
+            if isinstance(stmt, _TRY_STMT_TYPES):
                 for h in stmt.handlers:
                     best = max(best, _max_control_depth(h.body, nxt))
+            if _MATCH_STMT_TYPES and isinstance(stmt, _MATCH_STMT_TYPES):
+                for case in stmt.cases:
+                    best = max(best, _max_control_depth(case.body, nxt))
     return best
 
 
@@ -328,8 +349,13 @@ def _handler_has_raise(stmts: list[ast.stmt]) -> bool:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
         for child in ast.iter_child_nodes(stmt):
-            if isinstance(child, ast.stmt) and _handler_has_raise([child]):
-                return True
+            if isinstance(child, ast.stmt):
+                if _handler_has_raise([child]):
+                    return True
+            else:
+                sub_body = getattr(child, "body", None)
+                if isinstance(sub_body, list) and _handler_has_raise(sub_body):
+                    return True
     return False
 
 
@@ -501,7 +527,7 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
                         )
 
                 visit_block(node.body, in_optional_import_try, False, True)
-            elif isinstance(node, ast.Try):
+            elif isinstance(node, _TRY_STMT_TYPES):
                 is_opt_try = (
                     in_optional_import_try
                     or any(
@@ -527,6 +553,9 @@ def analyze_python_ast(rel: str, text: str) -> dict[str, Any]:
                     visit_block(h.body, in_optional_import_try, in_abstract_cls, in_func_body)
                 visit_block(node.orelse, in_optional_import_try, in_abstract_cls, in_func_body)
                 visit_block(node.finalbody, in_optional_import_try, in_abstract_cls, in_func_body)
+            elif _MATCH_STMT_TYPES and isinstance(node, _MATCH_STMT_TYPES):
+                for case in node.cases:
+                    visit_block(case.body, in_optional_import_try, in_abstract_cls, in_func_body)
             elif isinstance(node, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
                 if isinstance(node, ast.If) and _is_type_checking_guard(node.test):
                     orelse = getattr(node, "orelse", None)

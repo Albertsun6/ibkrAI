@@ -131,18 +131,18 @@
   }
 
   function applyTheme(theme) {
-    var palette = theme === "light" ? savedLightPalette() : "dark";
-    theme = paint(theme, palette);
-    storageSet(THEME_KEY, theme);
-    return theme;
+    var nextTheme = theme === "light" || theme === "dark" ? theme : "dark";
+    var palette = nextTheme === "light" ? savedLightPalette() : "dark";
+    storageSet(THEME_KEY, nextTheme);
+    return paint(nextTheme, palette);
   }
 
   function applyPalette(paletteId) {
     var id = Object.prototype.hasOwnProperty.call(PALETTES, paletteId) ? paletteId : "dark";
     var meta = PALETTES[id];
     if (meta.theme === "light") storageSet(PALETTE_KEY, id);
-    paint(meta.theme, id);
     storageSet(THEME_KEY, meta.theme);
+    paint(meta.theme, id);
     return id;
   }
 

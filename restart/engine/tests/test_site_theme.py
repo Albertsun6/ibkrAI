@@ -112,8 +112,19 @@ if (btn.attrs["aria-pressed"] !== "true") throw new Error("pressed");
 store["ibkr-theme"] = "dark";
 if (api.readTheme() !== "dark") throw new Error("new key wins");
 store["ibkr-theme"] = "light";
+let syncToggleChecks = 0;
+global.document.addEventListener("ibkr-theme-change", function (ev) {
+  syncToggleChecks += 1;
+  if (api.readTheme() !== ev.detail.theme) {
+    throw new Error("sync toggle readTheme mismatch: " + api.readTheme() + " vs " + ev.detail.theme);
+  }
+  if (store["ibkr-theme"] !== ev.detail.theme) {
+    throw new Error("sync toggle store mismatch: " + store["ibkr-theme"] + " vs " + ev.detail.theme);
+  }
+});
 if (!listeners.click || !listeners.click.length) throw new Error("no click");
 listeners.click[0]({ target: icon });
+if (syncToggleChecks < 1) throw new Error("sync toggle event not fired");
 if (attrs["data-theme"] !== "dark") throw new Error("toggle " + attrs["data-theme"]);
 if (store["ibkr-theme"] !== "dark") throw new Error("toggle save");
 if (btn.attrs["aria-label"] !== "切换到日间模式") throw new Error("label after");
