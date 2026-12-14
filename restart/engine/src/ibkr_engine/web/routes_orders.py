@@ -39,6 +39,11 @@ def register_orders_routes(
     def _sec_strict_csrf(request: Request, *, require_json: bool = True) -> JSONResponse | None:
         return guard_panel_write(request, engine, strict_csrf=True, require_json=require_json)
 
+    def _wake_ws(request: Request) -> None:
+        ws_hub = getattr(getattr(request, "app", None).state, "ws_hub", None) if getattr(request, "app", None) is not None else None
+        if ws_hub is not None and hasattr(ws_hub, "notify_dirty_threadsafe"):
+            ws_hub.notify_dirty_threadsafe()
+
     @app.get("/api/order-ticket/context")
     async def api_order_ticket_context(
         request: Request,
@@ -199,6 +204,8 @@ def register_orders_routes(
             actor=actor_of(request),
             confirmed=True,
         )
+        if isinstance(out, dict) and out.get("ok"):
+            _wake_ws(request)
         status = int(out.pop("status_code", 200) or 200)
         return JSONResponse(out, status_code=status) if status != 200 else out
 
@@ -253,6 +260,8 @@ def register_orders_routes(
             preview_id=pid,
             ai_initiated=_ticket_confirmed(payload.get("ai_initiated")),
         )
+        if isinstance(out, dict) and (out.get("ok") or out.get("placed")):
+            _wake_ws(request)
         status = int(out.pop("status_code", 200) or 200)
         return JSONResponse(out, status_code=status) if status != 200 else out
 
@@ -328,6 +337,8 @@ def register_orders_routes(
             token=str(payload.get("confirm_token") or "").strip(),
             actor=actor_of(request),
         )
+        if isinstance(out, dict) and out.get("ok"):
+            _wake_ws(request)
         status = int(out.pop("status_code", 200) or 200)
         return JSONResponse(out, status_code=status) if status != 200 else out
 
@@ -385,6 +396,8 @@ def register_orders_routes(
             qty=payload.get("qty"),
             actor=actor_of(request),
         )
+        if isinstance(out, dict) and out.get("ok"):
+            _wake_ws(request)
         status = int(out.pop("status_code", 200) or 200)
         return JSONResponse(out, status_code=status) if status != 200 else out
 
@@ -475,6 +488,8 @@ def register_orders_routes(
                     outcome["confirm_token"] = new_tok
             else:
                 engine._retire_failed_panel_audit(draft_id, outcome)
+        else:
+            _wake_ws(request)
         return outcome
 
     @app.post("/api/order-ticket/draft/{draft_id}/veto")
@@ -488,6 +503,7 @@ def register_orders_routes(
         actor = actor_of(request)
         try:
             engine.veto(draft_id, actor, ip_of(request))
+            _wake_ws(request)
             return {"ok": True, "message": "已撤销草稿"}
         except Exception as exc:
             engine.store.audit(actor, "veto_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
@@ -518,7 +534,10 @@ def register_orders_routes(
             "utterance": "",
             "confirm_token": token,
         }
-        return await asyncio.to_thread(engine.confirm_cancel, draft_id, credential)
+        out = await asyncio.to_thread(engine.confirm_cancel, draft_id, credential)
+        if isinstance(out, dict) and out.get("ok"):
+            _wake_ws(request)
+        return out
 
     @app.post("/api/order-ticket/order/{draft_id}/amend")
     async def api_order_ticket_order_amend(draft_id: str, request: Request):
@@ -567,7 +586,10 @@ def register_orders_routes(
             "utterance": "",
             "confirm_token": token,
         }
-        return await asyncio.to_thread(engine.confirm_amend, draft_id, credential, price, stop_price=stop_price, amend_qty=amend_qty)
+        out = await asyncio.to_thread(engine.confirm_amend, draft_id, credential, price, stop_price=stop_price, amend_qty=amend_qty)
+        if isinstance(out, dict) and out.get("ok"):
+            _wake_ws(request)
+        return out
 
     @app.post("/api/orders/refresh")
     def api_refresh_orders(request: Request):
@@ -579,6 +601,8 @@ def register_orders_routes(
         if sec is not None:
             return sec
         result = engine.refresh_open_orders()
+        if isinstance(result, dict) and result.get("ok"):
+            _wake_ws(request)
         status = int(result.pop("status", 200 if result.get("ok") else 400))
         return JSONResponse(result, status_code=status)
 
@@ -635,7 +659,10 @@ def register_orders_routes(
         except Exception:
             payload = {}
         token = str((payload or {}).get("token") or "") if isinstance(payload, dict) else ""
-        return await asyncio.to_thread(engine.confirm_global_cancel, token, actor=actor_of(request), channel="panel")
+        out = await asyncio.to_thread(engine.confirm_global_cancel, token, actor=actor_of(request), channel="panel")
+        if isinstance(out, dict) and out.get("ok"):
+            _wake_ws(request)
+        return out
 
     @app.post("/api/voice-order/parse")
     async def api_voice_order_parse(request: Request):

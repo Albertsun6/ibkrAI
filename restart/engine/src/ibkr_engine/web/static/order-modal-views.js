@@ -251,6 +251,26 @@
           return;
         }
         env.close();
+        if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
+          root.OrderHub.notifyOrderMutation({
+            op: "cancel",
+            symbol: options.symbol,
+            permId: options.permId,
+            draftId: options.draftId,
+            orderId: options.orderId,
+            clientId: options.clientId,
+            snapshotSeq: out.snapshot_seq,
+          });
+        } else if (root.DeskInspector && root.DeskInspector.applyOptimisticCancel) {
+          root.DeskInspector.applyOptimisticCancel({
+            symbol: options.symbol,
+            permId: options.permId,
+            draftId: options.draftId,
+            orderId: options.orderId,
+            clientId: options.clientId,
+            snapshotSeq: out.snapshot_seq,
+          });
+        }
         env.toast(out.message || "已提交撤单", "info");
         env.afterDone(options, out);
       }).catch(function (err) {
@@ -397,18 +417,23 @@
           return;
         }
         env.close();
-        if (root.DeskInspector && root.DeskInspector.applyOptimisticAmend) {
-          root.DeskInspector.applyOptimisticAmend({
-            symbol: options.symbol,
-            permId: options.permId,
-            draftId: options.draftId,
-            orderId: options.orderId,
-            limitPrice: out.limit_price != null ? out.limit_price : newLmt,
-            stopPrice: out.stop_price != null ? out.stop_price : newStop,
-            qty: out.qty != null ? out.qty : newQty,
-          });
+        var amendPatch = {
+          op: "amend",
+          symbol: options.symbol,
+          permId: options.permId,
+          draftId: options.draftId,
+          orderId: options.orderId,
+          clientId: options.clientId,
+          limitPrice: out.limit_price != null ? out.limit_price : newLmt,
+          stopPrice: out.stop_price != null ? out.stop_price : newStop,
+          qty: out.qty != null ? out.qty : newQty,
+          snapshotSeq: out.snapshot_seq,
+        };
+        if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
+          root.OrderHub.notifyOrderMutation(amendPatch);
+        } else if (root.DeskInspector && root.DeskInspector.applyOptimisticAmend) {
+          root.DeskInspector.applyOptimisticAmend(amendPatch);
         }
-        if (root.OrderHub && root.OrderHub.refreshSnapshot) root.OrderHub.refreshSnapshot();
         env.toast(out.message || "已提交修改委托", "info");
         env.afterDone(options, out);
       }).catch(function (err) {
@@ -477,6 +502,13 @@
         if (myEpoch !== env.getEpoch()) return;
         m._busy = false;
         env.close();
+        if (out && out.ok) {
+          if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
+            root.OrderHub.notifyOrderMutation({ op: "global_cancel", snapshotSeq: out.snapshot_seq });
+          } else if (root.DeskInspector && root.DeskInspector.applyOptimisticGlobalCancel) {
+            root.DeskInspector.applyOptimisticGlobalCancel({ snapshotSeq: out.snapshot_seq });
+          }
+        }
         env.toast((out && out.message) || "已执行一键全撤", out && out.ok ? "info" : "error");
         env.afterDone(options, out);
       }).catch(function () {
@@ -565,6 +597,9 @@
         if (!out || myEpoch !== env.getEpoch()) return;
         m._busy = false;
         env.close();
+        if (out && out.ok && root.OrderHub && root.OrderHub.notifyOrderMutation) {
+          root.OrderHub.notifyOrderMutation({ op: "submit", symbol: options.symbol, draftId: options.draftId, snapshotSeq: out.snapshot_seq });
+        }
         env.toast(out.message || (out.ok ? "已提交" : "提交失败"), out.ok ? "info" : "error");
         env.afterDone(options, out);
       }).catch(function (err) {

@@ -449,6 +449,15 @@
           return;
         }
         close({ dismissPreview: false });
+        if (out && (out.ok || out.placed) && root.OrderHub && root.OrderHub.notifyOrderMutation) {
+          root.OrderHub.notifyOrderMutation({
+            op: "submit",
+            symbol: (frozenBody && frozenBody.symbol) || (sheet && sheet.symbol) || "",
+            draftId: out.draft_id || "",
+            orderId: out.order_id || "",
+            snapshotSeq: out.snapshot_seq,
+          });
+        }
         var msg = (out && (out.toast || out.message)) || "";
         if (msg) toast(msg, out && out.ok ? "info" : "error");
         afterDone(options, Object.assign({}, out || {}, { frozenBody: frozenBody }));
@@ -690,6 +699,24 @@
         }
         if (out.ok) {
           close({ dismissPreview: false });
+          var apAfter = (sheet && sheet.after) || {};
+          var apEv = {
+            op: isCancel ? "cancel" : "amend",
+            symbol: (sheet && sheet.symbol) || "",
+            draftId: out.draft_id || (sheet && sheet.draft_id) || "",
+            orderId: out.ib_order_id || (sheet && sheet.target_order_id) || "",
+            affectedOrderIds: out.affected_order_ids || (sheet && sheet.affected_order_ids) || [],
+            limitPrice: apAfter.limit_price != null ? apAfter.limit_price : null,
+            stopPrice: apAfter.stop_price != null ? apAfter.stop_price : null,
+            qty: apAfter.qty != null ? apAfter.qty : null,
+            snapshotSeq: out.snapshot_seq,
+          };
+          if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
+            root.OrderHub.notifyOrderMutation(apEv);
+          } else if (root.DeskInspector) {
+            if (isCancel && root.DeskInspector.applyOptimisticCancel) root.DeskInspector.applyOptimisticCancel(apEv);
+            else if (!isCancel && root.DeskInspector.applyOptimisticAmend) root.DeskInspector.applyOptimisticAmend(apEv);
+          }
           toast(out.message || "已提交指令", "info");
           afterDone(options, out);
           return;

@@ -1163,7 +1163,7 @@
     var sym = stockSymbol();
     if (sym) {
       paintStockHead(sym);
-      if (bTab === "持仓") paintHoldings(sym);
+      paintBottom(sym);
       if (window.DeskChart && DeskChart.syncHoldingsFromSnapshot) DeskChart.syncHoldingsFromSnapshot(snap, sym);
     } else if (selected && !effectiveListSideHidden() && isListHash(hashPage())) {
       var lRow = rowForSymbol(selected), headL = $("desk-detail-head");

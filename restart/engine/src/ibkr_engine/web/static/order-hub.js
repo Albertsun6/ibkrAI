@@ -34,6 +34,36 @@
     return Promise.resolve();
   }
 
+  function notifyOrderMutation(ev) {
+    if (!ev || typeof ev !== "object") return false;
+    var op = String(ev.op || "");
+    if (root.DeskInspector) {
+      if (op === "amend" && root.DeskInspector.applyOptimisticAmend) {
+        root.DeskInspector.applyOptimisticAmend(ev);
+      } else if (op === "cancel" && root.DeskInspector.applyOptimisticCancel) {
+        root.DeskInspector.applyOptimisticCancel(ev);
+      } else if (op === "global_cancel" && root.DeskInspector.applyOptimisticGlobalCancel) {
+        root.DeskInspector.applyOptimisticGlobalCancel(ev);
+      }
+    }
+    if (root.DeskBooks && root.DeskBooks.applyOptimisticOrderMutation) {
+      root.DeskBooks.applyOptimisticOrderMutation(ev);
+    }
+    if (root.IbkrOrderTicket && root.IbkrOrderTicket.notifyOrderMutation) {
+      root.IbkrOrderTicket.notifyOrderMutation(ev);
+    }
+    if (root.DeskOrdersHelper && root.DeskOrdersHelper.refreshHistoryIfOpen) {
+      root.DeskOrdersHelper.refreshHistoryIfOpen(ev);
+    }
+    if (root.DeskChart && root.DeskChart.applyOptimisticOrderMutation) {
+      root.DeskChart.applyOptimisticOrderMutation(ev);
+    }
+    if (ev.symbol && root.DeskPanel && root.DeskPanel.onTicketCommitted) {
+      root.DeskPanel.onTicketCommitted(cleanSym(ev.symbol));
+    }
+    return true;
+  }
+
   function destroyTicketIn(containerEl) {
     if (!containerEl || !root.IbkrOrderTicket) return;
     var nodes = [];
@@ -284,11 +314,13 @@
     }
     var pid = Number(row.permId || row.perm_id || 0);
     var oid = Number(row.orderId || row.ib_order_id || 0);
+    var did = String(row.draftId || row.draft_id || "");
     var isMan = !!row.manual;
     for (var i = 0; i < list.length; i++) {
       var item = list[i];
       if (!item) continue;
-      if (pid > 0 && Number(item.perm_id || 0) === pid) return item;
+      if (did && String(item.draft_id || "") === did && (!oid || Number(item.ib_order_id || 0) === oid)) return item;
+      if (pid > 0 && Number(item.perm_id || 0) > 0 && Number(item.perm_id || 0) === pid) return item;
       if (!isMan && oid > 0 && !item.manual && Number(item.ib_order_id || 0) === oid) return item;
     }
     return null;
@@ -488,6 +520,7 @@
     confirmRuleDraft: confirmRuleDraft,
     vetoDraft: vetoDraft,
     refreshSnapshot: refreshSnapshot,
+    notifyOrderMutation: notifyOrderMutation,
     onPageSwitch: onPageSwitch,
     destroyOtherTickets: destroyOtherTickets,
     groupOpenOrders: groupOpenOrders,

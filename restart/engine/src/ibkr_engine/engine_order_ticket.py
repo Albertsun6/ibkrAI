@@ -1116,6 +1116,10 @@ def order_ticket_commit(
             "message": msg,
             "toast": "已提交" if placed else msg,
         }
+        if placed:
+            from ibkr_engine.engine_snapshot import next_snapshot_seq
+
+            res["snapshot_seq"] = next_snapshot_seq()
         if is_reconcile:
             res["reconcile_required"] = True
             res["status_code"] = 409
@@ -1235,7 +1239,12 @@ def confirm_global_cancel(rt: Any, token: str, *, actor: str = "panel", channel:
             "utterance": "",
         },
     )
-    return {"ok": outcome.ok, "status": outcome.status, "message": outcome.message}
+    out = {"ok": outcome.ok, "status": outcome.status, "message": outcome.message}
+    if outcome.ok:
+        from ibkr_engine.engine_snapshot import next_snapshot_seq
+
+        out["snapshot_seq"] = next_snapshot_seq()
+    return out
 
 
 def parse_voice_order_ticket(rt: Any, text: str, *, default_symbol: str = "") -> dict:

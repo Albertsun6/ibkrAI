@@ -1526,7 +1526,10 @@
       return;
     }
     if (el._fullBars && el._fullBars.length) el._chartMeta.bars = el._fullBars.slice();
-    if (!StockDetail.applyLiveBar(el._chartMeta, msg.live_bar)) return;
+    if (!StockDetail.applyLiveBar(el._chartMeta, msg.live_bar)) {
+      if (holdingsChanged && el._fullBars && el._fullBars.length) redrawZoomedChart(el);
+      return;
+    }
     drawChart(el, el._chartMeta.bars || el._bars || [], el._chartMeta, el._fixedBox || chartBox(el, el._box));
   }
 
@@ -1593,6 +1596,77 @@
     } else {
       el._dirtyRefs = true;
     }
+  }
+
+  function applyOptimisticOrderMutation(ev) {
+    if (!ev || typeof ev !== "object") return false;
+    var sym = normSym(ev.symbol || "");
+    var op = String(ev.op || "");
+    var el = $("big-chart");
+    var targets = [];
+    if (sym) targets.push(sym);
+    else if (op === "global_cancel") targets = Object.keys(cachedSnapOrders);
+    else if (el && el._symbol) targets.push(el._symbol);
+    var anyChanged = false;
+    targets.forEach(function (s) {
+      var list = Array.isArray(cachedSnapOrders[s]) ? cachedSnapOrders[s].slice() : (el && el._symbol === s && Array.isArray(el._stockOrders) ? el._stockOrders.slice() : []);
+      if (!list.length) return;
+      var match = function (o) {
+        if (!o) return false;
+        var pDraft = String(ev.draftId || ev.draft_id || "");
+        var pOid = Number(ev.orderId || ev.order_id || ev.ib_order_id || 0);
+        if (pDraft && String(o.draftId || "") === pDraft) {
+          if (!pOid || Number(o.ibOrderId || 0) === pOid) return true;
+        }
+        var pPerm = Number(ev.permId || ev.perm_id || 0);
+        if (pPerm > 0 && Number(o.permId || 0) > 0 && Number(o.permId || 0) === pPerm) return true;
+        if (!pDraft && pOid !== 0 && Number(o.ibOrderId || 0) === pOid) return true;
+        return false;
+      };
+      var changed = false;
+      if (op === "amend") {
+        list = list.map(function (o) {
+          if (!match(o)) return o;
+          var nxt = Object.assign({}, o);
+          if (ev.limitPrice != null && isFinite(Number(ev.limitPrice)) && Number(ev.limitPrice) > 0) {
+            nxt.limitPrice = Number(ev.limitPrice);
+            if (nxt.priceField === "limit" || nxt.orderType !== "STP") nxt.price = Number(ev.limitPrice);
+          }
+          if (ev.stopPrice != null && isFinite(Number(ev.stopPrice)) && Number(ev.stopPrice) > 0) {
+            nxt.stopPrice = Number(ev.stopPrice);
+            if (nxt.priceField === "stop" || !nxt.limitPrice) nxt.price = Number(ev.stopPrice);
+          }
+          if (ev.qty != null && isFinite(Number(ev.qty)) && Number(ev.qty) > 0) {
+            var filled = Math.max(0, Number(o.filled || 0));
+            nxt.qty = Number(ev.qty);
+            nxt.remaining = Math.max(0, Number(ev.qty) - filled);
+          }
+          var prefix = String(nxt.orderType || "").indexOf("STP") >= 0 ? "止损 " : (nxt.side === "SELL" ? "卖单 " : "买单 ");
+          nxt.label = prefix + (isFinite(Number(nxt.price)) ? Number(nxt.price).toFixed(2) : "--");
+          changed = true;
+          return nxt;
+        });
+      } else if (op === "cancel") {
+        var nextL = list.filter(function (o) { return !match(o); });
+        if (nextL.length !== list.length) { list = nextL; changed = true; }
+      } else if (op === "global_cancel") {
+        list = [];
+        changed = true;
+      }
+      if (!changed) return;
+      anyChanged = true;
+      cachedSnapOrders[s] = list;
+      if (el && el._symbol === s) {
+        el._stockOrders = list;
+        if (el._fullBars && el._fullBars.length && (!window._sTab || window._sTab === "图表")) {
+          el._dirtyRefs = false;
+          redrawZoomedChart(el);
+        } else {
+          el._dirtyRefs = true;
+        }
+      }
+    });
+    return anyChanged;
   }
 
   function closePopups() {
@@ -2064,7 +2138,7 @@
     scaleChartY: scaleChartY, drawChart: drawChart, loadChart: loadChart, redrawGridChart: redrawGridChart,
     syncChartSize: syncChartSize, clearCrosshair: clearCrosshair, paintPushedChart: paintPushedChart,
     ingestLiveQuote: ingestLiveQuote, mountStockChartChrome: mountStockChartChrome, mountGridChartChrome: mountGridChartChrome, toggleMoreMin: toggleMoreMin,
-    closePopups: closePopups, syncHoldingsFromSnapshot: syncHoldingsFromSnapshot, extractStockRefLines: extractStockRefLines, redrawAllGridCharts: redrawAllGridCharts,
+    closePopups: closePopups, syncHoldingsFromSnapshot: syncHoldingsFromSnapshot, applyOptimisticOrderMutation: applyOptimisticOrderMutation, extractStockRefLines: extractStockRefLines, redrawAllGridCharts: redrawAllGridCharts,
     getSymbolAlerts: getSymbolAlerts, addSymbolAlert: addSymbolAlert, removeSymbolAlert: removeSymbolAlert, checkPriceAlerts: checkPriceAlerts,
     getPrefs: function () { return CFG.get(); },
     setPrefs: function (next) {

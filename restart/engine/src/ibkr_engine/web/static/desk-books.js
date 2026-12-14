@@ -52,8 +52,7 @@
   var posDetailOpen = false;
   var posDetailSym = "";
   var rowClickTimer = null;
-  var wsSnapSeq = 0;
-  var archiveReqSeq = 0;
+  var wsSnapSeq = 0, lastAppliedSnapSeq = 0, archiveReqSeq = 0;
   var lastRowKeys = [];
   var hoverSortDeferred = false;
   var collapsedGroups = {};
@@ -1603,14 +1602,22 @@
     return fetch("/api/snapshot", { credentials: "same-origin" })
       .then(function (res) { return res && res.ok ? res.json() : null; })
       .then(function (snap) {
-        if (wsSnapSeq !== startSeq) return null;
         if (!snap || typeof snap !== "object" || (!Array.isArray(snap.open_orders) && !Array.isArray(snap.positions))) return null;
-        if (window.PanelRender && PanelRender.apply) PanelRender.apply(snap);
-        apply(snap, { fromHttp: true });
-        if (window.DeskPanel && DeskPanel.onSnapshot) DeskPanel.onSnapshot(snap);
+        var incSeq = Number(snap.snapshot_seq || 0);
+        if (incSeq > 0 ? (lastAppliedSnapSeq > 0 && incSeq < lastAppliedSnapSeq) : (wsSnapSeq !== startSeq)) return null;
+        if (window.__PANEL_LIVE && typeof window.__PANEL_LIVE.ingestSnapshot === "function") window.__PANEL_LIVE.ingestSnapshot(snap);
+        else { if (window.PanelRender && PanelRender.apply) PanelRender.apply(snap); apply(snap, { fromHttp: true }); if (window.DeskPanel && DeskPanel.onSnapshot) DeskPanel.onSnapshot(snap); }
         return snap;
-      })
-      .catch(function () { return null; });
+      }).catch(function () { return null; });
+  }
+  function applyOptimisticOrderMutation(ev) {
+    if (!ev || typeof ev !== "object") return false;
+    if (openId === "orders" && ordMode === "archive") fetchArchiveRows();
+    var res = (lastSnap && Array.isArray(lastSnap.open_orders) && ordHelper() && ordHelper().applyOptimisticMutationToOrders) ? ordHelper().applyOptimisticMutationToOrders(lastSnap.open_orders, ev) : null;
+    if (!res || !res.changed) return false;
+    lastSnap = Object.assign({}, lastSnap, { open_orders: res.list });
+    if (openId === "orders" && ordMode === "active") { renderTabs(); renderBody(); }
+    return true;
   }
 
   function triggerGlobalCancel() {
@@ -1718,6 +1725,8 @@
 
   function apply(snap, opts) {
     if (!snap || typeof snap !== "object") return;
+    var incSeq = Number(snap.snapshot_seq || 0);
+    if (incSeq > 0) { if (lastAppliedSnapSeq > 0 && incSeq < lastAppliedSnapSeq) return; if (incSeq > lastAppliedSnapSeq) lastAppliedSnapSeq = incSeq; }
     if (!opts || !opts.fromHttp) wsSnapSeq += 1;
     lastSnap = snap;
     if (typeof window !== "undefined" && window.DeskInspector && DeskInspector.onSnapshot) DeskInspector.onSnapshot(snap);
@@ -2070,6 +2079,7 @@
     apply: apply,
     onQuotes: applyQuotes,
     refreshSnapshot: refreshSnapshot,
+    applyOptimisticOrderMutation: applyOptimisticOrderMutation,
     openDrawer: openTicketPreset,
     positions: positions,
     holdingsHtml: holdingsHtml,

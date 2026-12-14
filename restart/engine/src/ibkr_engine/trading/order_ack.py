@@ -522,6 +522,12 @@ def finalize_cancel_ack(
         base_msg = str(result.get("message") or "已撤单").strip()
         if "IBKR" not in base_msg:
             result["message"] = f"{base_msg}（IBKR 已确认）"
+        req_open = getattr(broker, "request_open_orders", None)
+        if callable(req_open):
+            try:
+                req_open(force=True)
+            except Exception:
+                pass
         return result
 
     req_open = getattr(broker, "request_open_orders", None)

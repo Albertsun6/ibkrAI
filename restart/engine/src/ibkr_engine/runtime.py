@@ -758,6 +758,9 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
             )
         else:
             self._announce_submit(outcome, draft_id)
+        if res.get("ok"):
+            from ibkr_engine.engine_snapshot import next_snapshot_seq
+            res["snapshot_seq"] = next_snapshot_seq()
         return res
 
     def confirm_amend(self, draft_id: str, credential: dict, limit_price: float, *, stop_price: float | None = None, amend_qty: int | None = None, expected_order_id: int | None = None, expected_leg_role: str | None = None, expected_live_order: object | None = None, fail_closed_book: bool = True, audit_meta: dict | None = None, already_locked: bool = False) -> dict:
@@ -852,6 +855,8 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
                 res["qty"] = eff_patch_qty
             res["limit_price"] = outcome_meta.get("limit_price")
             res["stop_price"] = outcome_meta.get("stop_price")
+            from ibkr_engine.engine_snapshot import next_snapshot_seq
+            res["snapshot_seq"] = next_snapshot_seq()
         return res
 
     def mark_owner_placed(self, draft_id: str, actor: str, ip: str = "") -> None:

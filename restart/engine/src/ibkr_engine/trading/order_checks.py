@@ -734,6 +734,13 @@ def patch_broker_open_order_after_amend(
                 obs("delta", prev_v, next_v, False)
             except Exception:
                 pass
+    if patched:
+        notify_dirty = getattr(inner, "_notify_market_dirty", None)
+        if callable(notify_dirty):
+            try:
+                notify_dirty(force=True)
+            except Exception:
+                pass
 
     req_open = getattr(broker, "request_open_orders", None)
     if callable(req_open):

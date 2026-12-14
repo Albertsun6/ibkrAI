@@ -45,6 +45,17 @@ from ibkr_engine.version_info import get_build_info
 
 log = logging.getLogger("ibkr_engine")
 
+_SNAP_SEQ_LOCK = threading.Lock()
+_SNAP_SEQ = 0
+
+
+def next_snapshot_seq() -> int:
+    """进程内单调递增快照/写操作因果序号（用于前端拦截乱序旧 WS 快照与退役乐观更新）。"""
+    global _SNAP_SEQ
+    with _SNAP_SEQ_LOCK:
+        _SNAP_SEQ += 1
+        return _SNAP_SEQ
+
 
 class EngineSnapshotMixin:
     def _nav_series(self) -> list[tuple[date, float]]:
@@ -376,6 +387,7 @@ class EngineSnapshotMixin:
         )
 
     def snapshot(self) -> dict:
+        snap_seq = next_snapshot_seq()
         self._sync_panel_alarms()
         st = self.status()
         positions = self.broker.positions() if self.broker.is_connected() else []
@@ -440,6 +452,7 @@ class EngineSnapshotMixin:
 
         open_order_rows = self._open_order_rows(orders, amend_counts=amend_counts)
         return {
+            "snapshot_seq": snap_seq,
             "status": {
                 "paused": st.paused,
                 "connected": st.connected,

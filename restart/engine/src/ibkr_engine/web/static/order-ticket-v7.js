@@ -183,7 +183,7 @@
   }
 
   function _statusZhShort(st) {
-    return { Submitted: "已报", PreSubmitted: "预提交", PendingSubmit: "待提交", ApiPending: "待提交", PendingCancel: "待撤", Partial: "部分成交", Inactive: "未生效" }[String(st || "")] || String(st || "已报");
+    return { Submitted: "已报", PreSubmitted: "预提交", PendingSubmit: "待提交", ApiPending: "待提交", PendingCancel: "待撤", Partial: "部分成交", Inactive: "未生效", Cancelled: "已撤", Canceled: "已撤", ApiCancelled: "已撤", Filled: "已成" }[String(st || "")] || String(st || "已报");
   }
 
   var _foldedGroups = {};
@@ -428,6 +428,41 @@
       : null;
   }
 
+  function applyOrderMutationToList(list, ev) {
+    if (!Array.isArray(list) || !list.length || !ev) return { list: list || [], changed: false };
+    var op = String(ev.op || "");
+    if (op === "global_cancel") return { list: [], changed: true };
+    var pDraft = String(ev.draftId || ev.draft_id || "");
+    var pOid = Number(ev.orderId || ev.order_id || ev.ib_order_id || 0);
+    var pPerm = Number(ev.permId || ev.perm_id || 0);
+    var matchEv = function (o) {
+      if (!o) return false;
+      if (pDraft && String(o.draft_id || "") === pDraft && (!pOid || Number(o.ib_order_id || 0) === pOid)) return true;
+      if (pPerm > 0 && Number(o.perm_id || 0) > 0 && Number(o.perm_id || 0) === pPerm) return true;
+      return !pDraft && pOid !== 0 && Number(o.ib_order_id || 0) === pOid;
+    };
+    if (op === "cancel") {
+      var nextC = list.filter(function (o) { return !matchEv(o); });
+      return { list: nextC, changed: nextC.length !== list.length };
+    }
+    if (op !== "amend") return { list: list, changed: false };
+    var changed = false;
+    var nextA = list.map(function (o) {
+      if (!matchEv(o)) return o;
+      changed = true;
+      var nxt = Object.assign({}, o);
+      if (ev.limitPrice != null && isFinite(Number(ev.limitPrice)) && Number(ev.limitPrice) > 0) nxt.limit_price = Number(ev.limitPrice);
+      if (ev.stopPrice != null && isFinite(Number(ev.stopPrice)) && Number(ev.stopPrice) > 0) nxt.stop_price = Number(ev.stopPrice);
+      if (ev.qty != null && isFinite(Number(ev.qty)) && Number(ev.qty) > 0) {
+        var filled = Math.max(0, Number(o.filled || 0));
+        nxt.qty = Number(ev.qty);
+        nxt.remaining = Math.max(0, Number(ev.qty) - filled);
+      }
+      return nxt;
+    });
+    return { list: nextA, changed: changed };
+  }
+
   root.IbkrTicketV7 = {
     rthAllowedFor: rthAllowedFor,
     adaptiveAllowedFor: adaptiveAllowedFor,
@@ -450,6 +485,7 @@
     buildAmendModalHtml: buildAmendModalHtml,
     condHtml: condHtml,
     dispatchOpenOrderAction: dispatchOpenOrderAction,
+    applyOrderMutationToList: applyOrderMutationToList,
     runMaxQtyRequest: runMaxQtyRequest,
   };
 })(typeof window !== "undefined" ? window : globalThis);

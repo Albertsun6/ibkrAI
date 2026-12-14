@@ -291,6 +291,8 @@ def confirm_manual_order_amend(
             parts.append(f"触发 {q_stp:.2f}")
         if q_lmt is not None:
             parts.append(f"限价 {q_lmt:.2f}")
+        from ibkr_engine.engine_snapshot import next_snapshot_seq
+
         return {
             "ok": True,
             "status": "amended",
@@ -301,6 +303,7 @@ def confirm_manual_order_amend(
             "remaining": max(0.0, final_qty - live_filled),
             "limit_price": q_lmt,
             "stop_price": q_stp,
+            "snapshot_seq": next_snapshot_seq(),
             "message": f"已绑定并修改 TWS 手动单 #{pid}（{' / '.join(parts)}）",
         }
 
@@ -449,4 +452,11 @@ def confirm_manual_order_cancel(rt: Any, perm_id: int, *, token: str, actor: str
         res = execute_panel_bind_cancel(rt.store, rt.cfg, rt.order_client or rt.broker, book=rt.broker, draft_id=f"manual:{pid}", actor=actor or "panel", target_con_id=want_con, engine_targets=eng_targets, manual_perm_ids=man_ids)
         if not res.get("ok"):
             return {"ok": False, "message": str(res.get("message") or "撤单失败"), "status_code": 409}
-        return {"ok": True, "status": "cancelled", "message": f"已提交撤单 #{rec['ib_order_id']}" if is_eng else f"已绑定并撤销 TWS 手动单 #{pid}"}
+        from ibkr_engine.engine_snapshot import next_snapshot_seq
+
+        return {
+            "ok": True,
+            "status": "cancelled",
+            "snapshot_seq": next_snapshot_seq(),
+            "message": f"已提交撤单 #{rec['ib_order_id']}" if is_eng else f"已绑定并撤销 TWS 手动单 #{pid}",
+        }

@@ -20,6 +20,7 @@
   const COND_KINDS = [["px", "价格"], ["pct", "涨跌幅"], ["vol", "成交量"], ["time", "时间"], ["margin", "保证金"]];
   const COND_OPS = [["ge", "≥"], ["le", "≤"]];
   let instSeq = 0, cachedPresets = null;
+  const mountedInstances = new Set();
 
   const optHelper = () => (typeof window !== "undefined" ? window.IbkrOptionTicket || null : null);
   const normExpiry = (raw) => String(raw || "").replace(/-/g, "").trim();
@@ -155,6 +156,7 @@
     function destroy() {
       if (destroyed) return;
       destroyed = true; ctxSeq += 1; chainSeq += 1; presetSeq += 1; stopTimers();
+      mountedInstances.delete(api);
       if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("pagehide", onPageHide);
       releasePool();
       if (root._orderTicket === api) delete root._orderTicket;
@@ -224,12 +226,15 @@
           if (snap && Array.isArray(snap.open_orders)) {
             const symOrds = snap.open_orders.filter((o) => {
               if (!o || String(o.symbol || "").toUpperCase() !== state.symbol || String(o.sec_type || "STK").toUpperCase() !== state.secType) return false;
+              const ost = String(o.status || "").trim().toLowerCase();
+              if (ost === "filled" || ost === "cancelled" || ost === "canceled" || ost === "apicancelled") return false;
               if (state.secType === "OPT" && state.optExpiry && state.optStrike > 0) {
                 return String(o.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(o.strike || 0) - state.optStrike) < 1e-4 && String(o.right || "").toUpperCase().slice(0, 1) === state.optRight;
               }
               return true;
             });
-            if (JSON.stringify(symOrds.map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.remaining, x.status])) !== JSON.stringify((state.openOrders || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.remaining, x.status]))) {
+            const ordFp = (arr) => JSON.stringify((arr || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.stop_price, x.qty, x.remaining, x.status, x.amend_count, x.tif, x.outside_rth]));
+            if (ordFp(symOrds) !== ordFp(state.openOrders)) {
               state.openOrders = symOrds;
               if (v7() && v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2);
             }
@@ -393,7 +398,7 @@
         state.position = body.position || null;
         if (Array.isArray(body.open_orders)) {
           state.openOrders = body.open_orders;
-          if (state.secType === "STK" && typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.ingestSymbolOpenOrders) window.DeskInspector.ingestSymbolOpenOrders(state.symbol, body.open_orders);
+          if (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.ingestSymbolOpenOrders) window.DeskInspector.ingestSymbolOpenOrders(state.symbol, body.open_orders, { secType: state.secType, expiry: state.optExpiry, strike: state.optStrike, right: state.optRight });
         }
         state.types = body.types || state.types; state.tifs = body.tifs || state.tifs;
         if (body.trading_enabled !== undefined) state.tradingEnabled = !!body.trading_enabled;
@@ -910,10 +915,22 @@
       }
     });
 
+    function applyMutation(ev) {
+      if (destroyed || !ev) return;
+      const evSym = ev.symbol ? String(ev.symbol).trim().toUpperCase().replace(/ /g, ".") : "";
+      if (evSym && state.symbol && evSym !== String(state.symbol).trim().toUpperCase().replace(/ /g, ".")) return;
+      if (v7() && v7().applyOrderMutationToList && Array.isArray(state.openOrders) && state.openOrders.length) {
+        const res = v7().applyOrderMutationToList(state.openOrders, ev);
+        if (res.changed) { state.openOrders = res.list; if (v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2); }
+      }
+      if (!paused) loadContext({ seedMode: "none" });
+    }
+    const syncPresetsFromCache = (p) => { if (!destroyed && p) { state.presets = JSON.parse(JSON.stringify(p)); if (!presetTouched && state.intent === "open") { applyPresetForSec(state.secType, true); render(); } } };
     const setPaused = (p) => { const next = !!p; if (paused === next) return; paused = next; if (paused) { formEpoch += 1; state.busy = false; invalidatePreview(); syncPollers(); } else { syncPollers(); loadContext({ seedMode: "none" }); } };
     const setLimitPrice = (px) => { const v = r2(px); if (!(v > 0)) return; state.open = true; state.lmt = v; lmtTouched = true; if (state.maxActive && v7()) v7().recalcMaxFromPrice(state, refPrice()); invalidatePreview(); render(); };
-    const api = { owner, selectContract, applyCanonicalPayload, refresh: () => loadContext({ seedMode: "none" }), destroy, setPaused, setLimitPrice, getState: () => Object.assign({}, state), _root: root };
+    const api = { owner, selectContract, applyCanonicalPayload, refresh: () => loadContext({ seedMode: "none" }), destroy, setPaused, setLimitPrice, getState: () => Object.assign({}, state), _root: root, _applyMutation: applyMutation, _syncPresets: syncPresetsFromCache };
     root._orderTicket = api;
+    mountedInstances.add(api);
     loadPresets();
     if (!mountOpts || !mountOpts.deferSeed) loadContext({ seedMode: "default" });
     render();
@@ -923,6 +940,11 @@
   function boot() { if (typeof document !== "undefined" && document.querySelectorAll) document.querySelectorAll("[data-order-ticket]").forEach(mount); }
   if (typeof document !== "undefined") { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot(); }
   if (typeof window !== "undefined") {
-    window.IbkrOrderTicket = { mount, get: (node) => (node && node._orderTicket) || null, destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); }, setPresetsCache: (p) => { cachedPresets = p ? JSON.parse(JSON.stringify(p)) : null; } };
+    window.IbkrOrderTicket = {
+      mount, get: (node) => (node && node._orderTicket) || null,
+      destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); },
+      setPresetsCache: (p) => { cachedPresets = p ? JSON.parse(JSON.stringify(p)) : null; if (cachedPresets) mountedInstances.forEach((inst) => { if (inst && inst._syncPresets) inst._syncPresets(cachedPresets); }); },
+      notifyOrderMutation: (ev) => { mountedInstances.forEach((inst) => { if (inst && inst._applyMutation) inst._applyMutation(ev); }); },
+    };
   }
 })();

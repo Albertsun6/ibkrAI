@@ -82,6 +82,7 @@
     var wsReady = false;
     var wsFailStreak = 0;
     var syncSeq = 0;
+    var lastSnapSeq = 0;
     var fallbackSec = cfg.fallbackSec;
     var optionsListeners = [];
     var viewState = {
@@ -99,6 +100,11 @@
 
     function applySnap(snap) {
       if (snap && typeof snap === "object") {
+        var incomingSeq = Number(snap.snapshot_seq || 0);
+        if (incomingSeq > 0 && lastSnapSeq > 0 && incomingSeq < lastSnapSeq) {
+          return;
+        }
+        if (incomingSeq > lastSnapSeq) lastSnapSeq = incomingSeq;
         var prev = store.get();
         if (snap.fills_omitted && prev && Array.isArray(prev.fills)) {
           snap.fills = prev.fills;
@@ -403,6 +409,12 @@
       },
       subscribeSnapshot: function (fn) {
         return typeof fn === "function" ? store.subscribe(fn) : function () {};
+      },
+      ingestSnapshot: function (snap) {
+        applySnap(snap);
+      },
+      latestSnapshotSeq: function () {
+        return lastSnapSeq;
       },
       subscribeOptions: function (fn) {
         if (typeof fn !== "function") return function () {};
