@@ -77,7 +77,7 @@
         '<div class="ai-wake-field">' +
           '<div class="ai-wake-flabel">' +
             '<label for="ai-wake-word" title="支持 2–8 个常用汉字，保存后热生效">唤醒词</label>' +
-            '<span class="ai-wake-pinyin" id="ai-wake-pinyin"></span>' +
+            '<span class="ai-wake-pinyin" id="ai-wake-pinyin" hidden></span>' +
           "</div>" +
           '<div class="ai-wake-wrow">' +
             '<input id="ai-wake-word" type="text" maxlength="8" autocomplete="off" spellcheck="false" placeholder="旺财旺财" />' +
@@ -85,7 +85,7 @@
           "</div>" +
           '<div class="ai-wake-err" id="ai-wake-err" hidden></div>' +
         "</div>" +
-        '<div class="ai-wake-row">' +
+        '<div class="ai-wake-row" hidden>' +
           '<span title="智能指令：一句连说或停顿后走本地+云端路由；Live 通话：直连 Gemini 4 Live">唤醒后</span>' +
           '<div class="ai-wake-seg" id="ai-wake-mode-seg">' +
             '<button type="button" data-wake-mode="smart">智能指令</button>' +
@@ -100,13 +100,13 @@
             '<button type="button" data-wake-sens="high">灵敏</button>' +
           "</div>" +
         "</div>" +
-        '<label class="ai-wake-chk" title="喊完唤醒词停顿时轻声回复「我在」">' +
+        '<label class="ai-wake-chk" hidden title="喊完唤醒词停顿时轻声回复「我在」">' +
           '<span>应答「我在」</span><input id="ai-wake-reply" type="checkbox" checked />' +
         "</label>" +
-        '<label class="ai-wake-chk" title="指令完成后保留免唤醒连续追问窗（仅只读/导航）">' +
+        '<label class="ai-wake-chk" hidden title="指令完成后保留免唤醒连续追问窗（仅只读/导航）">' +
           '<span>连续追问</span><input id="ai-wake-followup" type="checkbox" checked />' +
         "</label>" +
-        '<label class="ai-wake-chk" title="打开页面时自动开启旺财并在右下角待命">' +
+        '<label class="ai-wake-chk" hidden title="打开页面时自动开启旺财并在右下角待命">' +
           '<span>打开默认待命</span><input id="ai-wake-autostart" type="checkbox" checked />' +
         "</label>" +
         '<div class="ai-wake-foot">' +
@@ -198,6 +198,7 @@
               "</g>" +
             "</svg>" +
           "</button>" +
+          '<button type="button" class="ai-wake-pet-live" id="ai-wake-pet-live" title="一键进入 Live 实时通话" aria-label="一键进入 Live 实时通话">✦</button>' +
           '<button type="button" class="ai-wake-pet-off" id="ai-wake-pet-off" title="关闭旺财语音唤醒" aria-label="关闭旺财语音唤醒">×</button>' +
         "</div>";
       petHost.appendChild(pet);
@@ -251,13 +252,16 @@
     if (!visible) return;
     applyPetPos(pet, ctx.posHolder);
     if (pet.classList) {
-      pet.classList.remove("is-standby", "is-listening", "is-followup", "is-paused", "is-dormant");
-      if (dormant) pet.classList.add("is-dormant");
+      pet.classList.remove("is-standby", "is-listening", "is-followup", "is-paused", "is-dormant", "is-reconnecting");
+      if (ctx.reconnecting) pet.classList.add("is-reconnecting");
+      else if (dormant) pet.classList.add("is-dormant");
       else if (state === "paused") pet.classList.add("is-paused");
       else if (state === "awake" || state === "listening" || state === "transcribing" || state === "dispatching") pet.classList.add("is-listening");
       else if (state === "followup" || state === "live_handoff") pet.classList.add("is-followup");
       else pet.classList.add("is-standby");
     }
+    var petLiveBtn = $("ai-wake-pet-live");
+    if (petLiveBtn) petLiveBtn.hidden = !!ctx.remoteBlocked;
     var orbEl = $("ai-wake-pet-orb");
     if (orbEl && orbEl.setAttribute) {
       orbEl.setAttribute("title", dormant ? "旺财语音助手（点击开启语音待命，按住拖动位置）" : "旺财语音助手（点击展开副驾，按住拖动位置）");
@@ -270,7 +274,8 @@
     var isProbe = false;
     var showCd = false;
     if (!liveTxt) {
-      if (dormant) {
+      if (ctx.reconnecting) { liveTxt = ctx.petBubbleText || "连接闪断 · 重连中…"; }
+      else if (dormant) {
         if (ctx.petBubbleText) { liveTxt = ctx.petBubbleText; isErr = ctx.petBubbleIsErr; isProbe = ctx.petBubbleKind === "probe"; }
       } else if (state === "awake") liveTxt = "我在，请说…";
       else if (state === "listening") liveTxt = ctx.activeProbeId ? "正在听您补充…" : (ctx.listeningFromFollowup ? "请继续说…" : "正在聆听…");
@@ -473,7 +478,7 @@
       }
     }
     var minBtn = $("ai-wake-pet-min");
-    if (minBtn) minBtn.hidden = (state === "off");
+    if (minBtn) minBtn.hidden = true;
     renderPetUi(ctx, barMsg);
   }
 
@@ -572,13 +577,20 @@
     if (petBub) petBub.addEventListener("click", cbs.onPetClick);
     var petOff = $("ai-wake-pet-off");
     if (petOff) petOff.addEventListener("click", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); cbs.onManualStop(); });
+    var petLive = $("ai-wake-pet-live");
+    if (petLive) petLive.addEventListener("click", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); if (cbs.onPetLive) cbs.onPetLive(); });
     if (root.addEventListener) {
       root.addEventListener("resize", function () { if (cbs.isPetMode()) applyPetPos($("ai-wake-pet"), cbs.posHolder); });
       root.addEventListener("pagehide", cbs.onUnload);
       root.addEventListener("beforeunload", cbs.onUnload);
     }
     var mbtn = $("ai-wake-menu-btn");
-    if (mbtn) mbtn.addEventListener("click", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); cbs.onMenuToggle(); });
+    if (mbtn) mbtn.addEventListener("click", function (ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      var mm = $("ai-model-menu");
+      if (mm && !mm.hidden) { mm.hidden = true; if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-model-menu"); }
+      cbs.onMenuToggle();
+    });
     var saveBtn = $("ai-wake-save");
     if (saveBtn) saveBtn.addEventListener("click", function () { var inp = $("ai-wake-word"); cbs.onSaveWord(inp ? inp.value : ""); });
     var popEl = $("ai-wake-pop");

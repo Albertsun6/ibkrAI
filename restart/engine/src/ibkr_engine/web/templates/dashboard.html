@@ -777,7 +777,7 @@
         </section>
         <section class="help-section" id="help-ai">
           <h3>AI 副驾与 Gemini 4 原生多模态</h3>
-          <p class="small">按 Cmd/Ctrl+J 或点击左栏「AI」唤出底栏上方的悬浮命令胶囊（完全不挤压 K 线与右侧下单票据），按需上浮结果卡并支持一键宽阅、表格渲染、标的胶囊直达与 Esc 逐层收起。默认主力引擎为 Gemini 4 Hydrogen（快速真流式），可切换 Gemini 4 Carbon（深度投研）、Codex CLI（ChatGPT 订阅兜底），高级折叠区保留智能路由 Auto 与本地模型。</p>
+          <p class="small">按 Cmd/Ctrl+J 或点击左栏「AI」唤出悬浮副驾（日常默认「智能路由」，简单查价与跳页本地秒回，复杂投研自动升云并上浮结果卡；需深度算期权或财报时可切换「深度投研 · Carbon」）。按需上浮结果卡并支持一键宽阅、表格渲染、标的胶囊直达与 Esc 逐层收起。</p>
           <p class="small">多模态与安全边界：支持直接粘贴 K 线/研报截图（最多 2 张）、按住麦克风按钮或长按 Space 录制本机 18081 语音直通 18082/18080 本地优先执行，以及点击声波星标进入 Gemini 4 Live 全双工实时通话。全路径统一 26 项受控工具（Auto 按业务域动态裁剪 ≤9 个 Schema 防幻觉），物理隔离实盘下单，所有委托统一同步底层票据并弹出服务端摘要锁核对窗，本地其余写操作 100% 强制走一次性确认卡，历史会话与审计日志写入 SQLite。</p>
         </section>
         <section class="help-section" id="help-news">
@@ -899,11 +899,11 @@
                       <svg class="ai-mchev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5L6 4.5l3 3"/></svg>
                     </button>
                     <div class="ai-mmenu" id="ai-model-menu" hidden>
-                      <button type="button" class="ai-mopt on" data-ai-prov="auto" data-ai-exempt="ai-input-guard" title="简单查价与跳页本地秒回，复杂投研自动升云"><b>智能路由</b></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-hydrogen" data-ai-exempt="ai-input-guard" title="高速多模态日常对话与看图"><b>Gemini 4 Hydrogen</b></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-carbon" data-ai-exempt="ai-input-guard" title="深度期权策略与财报投研"><b>Gemini 4 Carbon</b></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="codex" data-ai-exempt="ai-input-guard" title="OpenAI 跨模型备选通道"><b>Codex</b></button>
-                      <button type="button" class="ai-mopt" data-ai-prov="local-fast" data-ai-exempt="ai-input-guard" title="仅使用本机离线语音与指令，不联网升云"><b>纯本地</b></button>
+                      <button type="button" class="ai-mopt on" data-ai-prov="auto" data-ai-exempt="ai-input-guard" title="简单查价与跳页本地秒回，复杂投研自动升云，异常自动兜底"><b>智能路由</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-hydrogen" data-ai-exempt="ai-input-guard" title="高速多模态日常对话与看图" hidden><b>Gemini 4 Hydrogen</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="gemini-4-carbon" data-ai-exempt="ai-input-guard" title="深度期权策略与财报投研"><b>深度投研 · Carbon</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="codex" data-ai-exempt="ai-input-guard" title="OpenAI 跨模型备选通道" hidden><b>Codex</b></button>
+                      <button type="button" class="ai-mopt" data-ai-prov="local-fast" data-ai-exempt="ai-input-guard" title="仅使用本机离线语音与指令，不联网升云" hidden><b>纯本地</b></button>
                       <button type="button" class="ai-mopt" data-ai-prov="local-llm" data-ai-exempt="ai-input-guard" title="本机离线大模型自由对话" hidden><b>本地对话</b></button>
                     </div>
                   </div>

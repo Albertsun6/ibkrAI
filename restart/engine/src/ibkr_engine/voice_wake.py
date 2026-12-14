@@ -32,7 +32,7 @@ log = logging.getLogger("ibkr_voice_wake")
 
 DEFAULT_WAKE_KEYWORD = "旺财旺财"
 DEFAULT_WAKE_PINYIN = "w àng c ái w àng c ái"
-DEFAULT_WAKE_MODE = "live"
+DEFAULT_WAKE_MODE = "smart"
 DEFAULT_WAKE_SENSITIVITY = "mid"
 DEFAULT_FOLLOWUP_SEC = 8
 DEFAULT_LIVE_IDLE_TIMEOUT_SEC = 90

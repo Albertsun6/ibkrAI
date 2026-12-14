@@ -10,7 +10,7 @@
   var PURE_VIEW_FOLLOWUP_ALLOW_RE = /^(?:请|帮我)?(?:(?:查看|看看|看下|打开|切到|切换到?|跳到)(?:我的)?(?:挂单|委托|订单)(?:页|页面|列表)?|(?:查看|切到|切换)(?:挂单)?历史归档(?:委托)?|(?:只看|切到|切换)活动(?:挂单|委托))[。！？!?\s]*$/;
   var STOP_PHRASE_RE = /^(?:退下|没事了|不用了|算了|闭嘴|结束对话|结束唤醒)[吧啊呀嘛呢\s,，。.!！?？~～]*$/;
   var OPEN_LIVE_NEG_RE = /(?:不要|不用|别|勿|没|关|退|停|挂|结束)/;
-  var OPEN_LIVE_PHRASE_RE = /^(?:请|帮我|给我|我要|想)?\s*(?:打开|开启|启动|进入|唤醒|切到|切换(?:到|至|成)?|连上|连接)?\s*(?:gemini\s*)?(?:实时(?:语音)?(?:对话|通话|聊天)|实时语音|语音通话|live\s*(?:对话|通话|模式)?)[吧啊呀嘛呢哈咯\s,，。.!！?？~～]*$/i;
+  var OPEN_LIVE_PHRASE_RE = /^(?:(?:请|帮我|给我|我要|想|陪我|咱俩|我们)?\s*(?:聊聊(?:天)?|语音聊聊)|(?:请|帮我|给我|我要|想)?\s*(?:打开|开启|启动|进入|唤醒|切到|切换(?:到|至|成)?|连上|连接)?\s*(?:gemini\s*)?(?:实时(?:语音)?(?:对话|通话|聊天|模式)?|实时语音|语音通话|全双工(?:语音|对话|通话)?|(?:打开|开启|启动|进入|切到|切换(?:到|至|成)?|连上|连接)\s*live(?:\s*(?:对话|通话|模式))?|live\s*(?:对话|通话|模式)))[吧啊呀嘛呢哈咯\s,，。.!！?？~～]*$/i;
 
   function isTradeUtteranceBlockedInFollowup(text) {
     var s = String(text || "").trim();
@@ -39,6 +39,13 @@
       if (new RegExp("^\\s*[旺汪]" + sep + "[财才]" + sep + "$").test(raw)) return "";
       var mHalfWc = raw.match(new RegExp("^\\s*[旺汪]" + sep + "[财才]" + sepReq));
       if (mHalfWc) return raw.slice(mHalfWc[0].length).trim();
+    }
+    if (w === "小金小金") {
+      var mXj = raw.match(new RegExp("^\\s*[小晓肖]" + sep + "[金今津斤]" + sep + "[小晓肖]" + sep + "[金今津斤]" + sep));
+      if (mXj) return raw.slice(mXj[0].length).trim();
+      if (new RegExp("^\\s*[小晓肖]" + sep + "[金今津斤]" + sep + "$").test(raw)) return "";
+      var mHalfXj = raw.match(new RegExp("^\\s*[小晓肖]" + sep + "[金今津斤]" + sepReq));
+      if (mHalfXj) return raw.slice(mHalfXj[0].length).trim();
     }
     if (w.length === 4 && w.slice(0, 2) === w.slice(2, 4)) {
       var halfPat = escapeRegExp(w.charAt(0)) + sep + escapeRegExp(w.charAt(1));
