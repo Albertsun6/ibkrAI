@@ -690,6 +690,7 @@ def register_orders_routes(
         audio_bytes = b""
         mime = "audio/webm"
         language = ""
+        is_partial = str(request.query_params.get("partial") or "").strip().lower() in {"1", "true", "yes"}
         if "multipart/form-data" in ctype:
             form = await request.form()
             up = form.get("file")
@@ -700,14 +701,20 @@ def register_orders_routes(
                 audio_bytes = raw
                 mime = str(getattr(up, "content_type", "") or "audio/webm")
             language = str(form.get("language") or "").strip()
+            if not is_partial:
+                is_partial = str(form.get("partial") or "").strip().lower() in {"1", "true", "yes"}
         else:
             raw = await request.body()
             if len(raw) > MAX_LOCAL_AUDIO_BYTES:
                 return JSONResponse({"ok": False, "text": "", "error": "录音超过 2MB 上限（最长约 15 秒）"}, status_code=413)
             audio_bytes = raw
             mime = str(request.headers.get("content-type") or "audio/webm")
-        res = await transcribe_local_audio(audio_bytes, content_type=mime, engine=engine, language=language)
-        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+        if is_partial and await request.is_disconnected():
+            return JSONResponse({"ok": False, "busy": True, "partial": True, "text": ""}, status_code=200)
+        res = await transcribe_local_audio(
+            audio_bytes, content_type=mime, engine=engine, language=language, partial=is_partial
+        )
+        return JSONResponse(res, status_code=200 if (res.get("ok") or is_partial) else 400)
 
     @app.post("/api/voice-order/local-dispatch")
     async def api_voice_order_local_dispatch(request: Request):

@@ -72,6 +72,7 @@ MAX_KWS_CONN_SEC = 12 * 3600
 
 _MODEL_LOCK = threading.Lock()
 _INFER_SEM = asyncio.Semaphore(1)
+_FULL_WAITING = 0
 _MODEL: Any = None
 _MODEL_NAME: str = ""
 _LOAD_ERR: str = ""
@@ -627,27 +628,56 @@ async def transcribe_endpoint(
     language: str = Form(""),
     prompt: str = Form(""),
     context: str = Form(""),
+    partial: str = Form("0"),
 ) -> JSONResponse:
+    global _FULL_WAITING
     del model
     ok_auth, code, err = _check_auth_strict(request, require_no_origin=True)
     if not ok_auth:
         return JSONResponse({"ok": False, "error": err}, status_code=code)
 
+    is_partial = str(partial or "").strip().lower() in {"1", "true", "yes"}
     raw = await file.read(MAX_AUDIO_BYTES + 1)
     if not raw:
         return JSONResponse({"ok": False, "error": "音频为空"}, status_code=400)
     if len(raw) > MAX_AUDIO_BYTES:
         return JSONResponse({"ok": False, "error": "音频超过 2MB 上限"}, status_code=413)
 
+    if is_partial:
+        if await request.is_disconnected() or _INFER_SEM.locked() or _FULL_WAITING > 0:
+            return JSONResponse({"ok": False, "busy": True, "partial": True, "text": ""}, status_code=200)
+
     suffix = _suffix_for_upload(file.filename, file.content_type)
     ctx_text = (context or prompt or "").strip()[:480] or None
     lang_arg = (language or "").strip() or None
 
-    async with _INFER_SEM:
+    if not is_partial:
+        _FULL_WAITING += 1
+        try:
+            await _INFER_SEM.acquire()
+        finally:
+            _FULL_WAITING = max(0, _FULL_WAITING - 1)
+    else:
+        await _INFER_SEM.acquire()
+    try:
         t0 = time.monotonic()
         try:
+            if is_partial and (_FULL_WAITING > 0 or await request.is_disconnected()):
+                return JSONResponse({"ok": False, "busy": True, "partial": True, "text": ""}, status_code=200)
             samples, dur = await asyncio.to_thread(_decode_to_pcm16k, raw, suffix)
+            if is_partial:
+                if _FULL_WAITING > 0 or await request.is_disconnected():
+                    return JSONResponse({"ok": False, "busy": True, "partial": True, "text": ""}, status_code=200)
+                if len(samples) > 40000:
+                    samples = samples[-40000:]
+                    if not isinstance(samples, list):
+                        import numpy as np
+
+                        samples = np.ascontiguousarray(samples, dtype=np.float32)
+                    dur = float(len(samples)) / 16000.0
             mdl = await asyncio.to_thread(_ensure_model)
+            if is_partial and (_FULL_WAITING > 0 or await request.is_disconnected()):
+                return JSONResponse({"ok": False, "busy": True, "partial": True, "text": ""}, status_code=200)
             res = await asyncio.to_thread(
                 mdl.transcribe,
                 samples,
@@ -657,18 +687,21 @@ async def transcribe_endpoint(
             )
             text = str(getattr(res, "text", "") or "").strip()
             ms = int(round((time.monotonic() - t0) * 1000))
-            return JSONResponse(
-                {
-                    "ok": True,
-                    "text": text,
-                    "language": str(getattr(res, "language", "") or ""),
-                    "duration_sec": round(dur, 2),
-                    "latency_ms": ms,
-                    "model": _MODEL_NAME,
-                }
-            )
+            payload: dict[str, Any] = {
+                "ok": True,
+                "text": text,
+                "language": str(getattr(res, "language", "") or ""),
+                "duration_sec": round(dur, 2),
+                "latency_ms": ms,
+                "model": _MODEL_NAME,
+            }
+            if is_partial:
+                payload["partial"] = True
+            return JSONResponse(payload)
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)[:180]}, status_code=500)
+    finally:
+        _INFER_SEM.release()
 
 
 @app.get("/v1/audio/wake-status")

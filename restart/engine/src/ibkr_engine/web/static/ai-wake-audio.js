@@ -6,11 +6,11 @@
 
   var SAMPLE_RATE = 16000;
   var VAD_SPEECH_RMS = 0.022;
-  var TRADE_FOLLOWUP_RE = /(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|下单|发单|报单|撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+(?:\.\d+)?\s*(?:股|张|手)|buy|sell|cancel|amend|mkt|lmt|oca)/i;
+  var TRADE_FOLLOWUP_RE = /(?:买|卖|做多|做空|开仓|建仓|平仓|清仓|全平|加仓|减仓|下单|发单|报单|撤单|撤销|撤掉|全撤|取消(?:挂单|委托|订单|第)?|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+(?:\.\d+)?\s*(?:股|张|手)|\b(?:short|cover|close|long|trade|order|limit|stop|put|call|option)\b|buy|sell|cancel|amend|mkt|lmt|oca)/i;
   var PURE_VIEW_FOLLOWUP_ALLOW_RE = /^(?:请|帮我)?(?:(?:查看|看看|看下|打开|切到|切换到?|跳到)(?:我的)?(?:挂单|委托|订单)(?:页|页面|列表)?|(?:查看|切到|切换)(?:挂单)?历史归档(?:委托)?|(?:只看|切到|切换)活动(?:挂单|委托))[。！？!?\s]*$/;
   var STOP_PHRASE_RE = /^(?:退下|没事了|不用了|算了|闭嘴|结束对话|结束唤醒)[吧啊呀嘛呢\s,，。.!！?？~～]*$/;
   var OPEN_LIVE_NEG_RE = /(?:不要|不用|别|勿|没|关|退|停|挂|结束)/;
-  var OPEN_LIVE_PHRASE_RE = /^(?:(?:请|帮我|给我|我要|想|陪我|咱俩|我们)?\s*(?:聊聊(?:天)?|语音聊聊)|(?:请|帮我|给我|我要|想)?\s*(?:打开|开启|启动|进入|唤醒|切到|切换(?:到|至|成)?|连上|连接)?\s*(?:gemini\s*)?(?:实时(?:语音)?(?:对话|通话|聊天|模式)?|实时语音|语音通话|全双工(?:语音|对话|通话)?|(?:打开|开启|启动|进入|切到|切换(?:到|至|成)?|连上|连接)\s*live(?:\s*(?:对话|通话|模式))?|live\s*(?:对话|通话|模式)))[吧啊呀嘛呢哈咯\s,，。.!！?？~～]*$/i;
+  var OPEN_LIVE_PHRASE_RE = /^(?:(?:请|帮我|给我|我要|想|陪我|咱俩|我们)?\s*(?:聊聊(?:天)?|语音聊聊)|(?:请|帮我|给我|我要|想)?\s*(?:打开|开启|启动|进入|唤醒|切到|切换(?:到|至|成)?|连上|连接)\s*(?:gemini\s*)?(?:(?:即时|实时|连续|持续)(?:语音)?(?:对话|通话|聊天|模式|对话框)|即时聊天|实时语音|语音通话|语音聊天|语音对话|语音对话框|全双工(?:语音|对话|通话)?|live(?:\s*(?:对话|通话|模式))?)|(?:gemini\s*)?(?:即时聊天|实时(?:语音)?(?:对话|通话|聊天)|连续对话|持续对话|live\s*(?:对话|通话|模式)))[吧啊呀嘛呢哈咯\s,，。.!！?？~～]*$/i;
 
   function isTradeUtteranceBlockedInFollowup(text) {
     var s = String(text || "").trim();
@@ -119,7 +119,7 @@
     try {
       if (!ctx) {
         var AC = root.AudioContext || root.webkitAudioContext;
-        if (!AC) return;
+        if (!AC) return false;
         ctx = new AC();
         createdTemp = true;
       }
@@ -147,8 +147,10 @@
         if (lastOsc) lastOsc.onended = closeTempCtx;
         if (typeof setTimeout === "function") closeTimer = setTimeout(closeTempCtx, 420);
       }
+      return !!lastOsc;
     } catch (_e) {
       closeTempCtx();
+      return false;
     }
   }
 
@@ -351,71 +353,15 @@
   }
 
   function createReplyPlayer(opts) {
-    var replyUrl = "";
-    var replyEl = null;
-    function prewarm(retried) {
-      if (replyUrl || !opts.isReplyEnabled() || !root.fetch) return;
-      var curProv = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
-      if (curProv === "local-fast" || curProv === "local-llm") return;
-      fetchJsonWithCsrf("/api/ai/tts", {
-        method: "POST",
-        getCsrf: opts.getCsrf,
-        refreshCsrf: retried ? null : opts.refreshCsrf,
-        body: JSON.stringify({ text: "我在", provider: "auto" }),
-      })
-        .then(function (r) {
-          if (!r || !r.ok) return null;
-          var ct = String((r.headers && r.headers.get && r.headers.get("content-type")) || "").toLowerCase();
-          if (ct.indexOf("audio/") !== 0) return null;
-          return r.blob();
-        })
-        .then(function (blob) {
-          if (blob && root.URL && root.URL.createObjectURL) {
-            if (replyUrl && typeof root.URL.revokeObjectURL === "function") {
-              try { root.URL.revokeObjectURL(replyUrl); } catch (_eRev) {}
-            }
-            replyUrl = root.URL.createObjectURL(blob);
-          }
-        })
-        .catch(function () {});
-    }
+    function prewarm() {}
     function play(onDone) {
-      if (!opts.isReplyEnabled()) {
-        if (onDone) onDone();
-        return;
+      // 废除播报「我在」及其静音屏蔽窗，改为零静音轻耳标音避免抢话吞首字（ADR-0027）
+      var played = false;
+      if (opts.isReplyEnabled()) {
+        played = !!playChime("wake", opts.getAudioCtx());
       }
-      if (!replyUrl) prewarm(false);
-      if (replyUrl && typeof root.Audio === "function") {
-        try {
-          if (replyEl) { try { replyEl.pause(); } catch (_e) {} }
-          var el = new root.Audio(replyUrl);
-          replyEl = el;
-          var finished = false;
-          function done() {
-            if (finished) return;
-            finished = true;
-            opts.setMuteUntil(Date.now() + (opts.echoGuardMs || 180));
-            if (onDone) onDone();
-          }
-          opts.setMuteUntil(Date.now() + 2500);
-          el.onended = done;
-          el.onerror = function () { if (finished) return; playChime("wake", opts.getAudioCtx()); done(); };
-          var p = el.play();
-          if (p && typeof p.catch === "function") {
-            p.catch(function () { if (finished) return; playChime("wake", opts.getAudioCtx()); done(); });
-          }
-          setTimeout(function () {
-            if (!finished) {
-              try { el.pause(); } catch (_ePause) {}
-              done();
-            }
-          }, 1600);
-          return;
-        } catch (_e2) {}
-      }
-      playChime("wake", opts.getAudioCtx());
-      opts.setMuteUntil(Date.now() + (opts.echoGuardMs || 180));
       if (onDone) onDone();
+      return played;
     }
     return { prewarm: prewarm, play: play };
   }
@@ -460,6 +406,9 @@
   function uploadLocalTranscribe(wavBlob, opts) {
     var fd = new FormData();
     fd.append("file", wavBlob, "wake.wav");
+    var isPartial = !!(opts && opts.partial);
+    if (isPartial) fd.append("partial", "1");
+    var endpoint = "/api/voice-order/local-transcribe" + (isPartial ? "?partial=1" : "");
     function attempt(retried) {
       if (opts.isCancelled && opts.isCancelled()) return Promise.resolve(null);
       var ctrl = typeof root.AbortController === "function" ? new root.AbortController() : null;
@@ -467,7 +416,7 @@
       var hdrs = {};
       var tok = opts.getCsrf ? opts.getCsrf() : "";
       if (tok) hdrs["X-CSRF-Token"] = tok;
-      return root.fetch("/api/voice-order/local-transcribe", {
+      return root.fetch(endpoint, {
         method: "POST",
         credentials: "same-origin",
         headers: hdrs,
@@ -560,6 +509,7 @@
     SAMPLE_RATE: SAMPLE_RATE,
     VAD_SPEECH_RMS: VAD_SPEECH_RMS,
     isTradeUtteranceBlockedInFollowup: isTradeUtteranceBlockedInFollowup,
+    hasTradeUtteranceCue: function (text) { return TRADE_FOLLOWUP_RE.test(String(text || "").trim()); },
     escapeRegExp: escapeRegExp,
     stripLeadingWakePhrase: stripLeadingWakePhrase,
     isStopPhrase: isStopPhrase,

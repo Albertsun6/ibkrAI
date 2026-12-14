@@ -611,8 +611,7 @@
       return;
     }
 
-    var logElOnLive = $("ai-log");
-    var hasPendingCard = !!(logElOnLive && logElOnLive.querySelector && logElOnLive.querySelector(".ai-ccard [data-ai-prop-ok]"));
+    var hasPendingCard = hasPendingConfirm();
     if (sheetOpen && !hasPendingCard) showSheet(false);
     syncVoiceButtons();
     renderLiveBar(sess.statusText);
@@ -1028,6 +1027,15 @@
     return { ok: true };
   }
 
+  var pendingConfirmCards = [];
+  function syncWakeAvoid() { if (root.DeskAIWake && root.DeskAIWake.syncAvoidance) root.DeskAIWake.syncAvoidance(); }
+  function hasPendingConfirm() {
+    var log = $("ai-log");
+    if (log && !log.innerHTML && (!log.children || !log.children.length)) pendingConfirmCards = [];
+    pendingConfirmCards = pendingConfirmCards.filter(function (c) { return c && c.isConnected !== false && !c._removed && String(c.innerHTML || "").indexOf("data-ai-prop-ok") >= 0; });
+    return pendingConfirmCards.length > 0 || !!(log && log.querySelector && log.querySelector(".ai-ccard [data-ai-prop-ok]"));
+  }
+
   function appendConfirmCard(cardsEl, ev) {
     if (!cardsEl || !ev || !ev.proposal_id) return;
     showSheet(true);
@@ -1041,6 +1049,8 @@
         '<button type="button" class="lg-wbtn" data-ai-prop-ok="' + esc(ev.proposal_id) + '">确认执行</button>' +
       "</div>";
     cardsEl.appendChild(box);
+    pendingConfirmCards.push(box);
+    syncWakeAvoid();
     scrollBottom();
   }
 
@@ -1062,23 +1072,15 @@
     if (inp) { inp.value = ""; resizeComposerInput(); }
     var log = $("ai-log");
     if (log) log.innerHTML = "";
+    pendingConfirmCards = []; syncWakeAvoid();
     renderEmptyHint();
     if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close();
     renderQuickBar();
   }
 
   /* ---------------- 引擎状态绿点与 SQLite 历史恢复（委托 DeskAIHistory） ---------------- */
-  function refreshStatusMenu() {
-    if (root.DeskAIHistory && root.DeskAIHistory.refreshStatusMenu) {
-      root.DeskAIHistory.refreshStatusMenu({ syncCsrfMeta: syncCsrfMeta });
-    }
-  }
-
-  function refreshHistoryMenu() {
-    if (root.DeskAIHistory && root.DeskAIHistory.refreshHistoryMenu) {
-      root.DeskAIHistory.refreshHistoryMenu();
-    }
-  }
+  function refreshStatusMenu() { if (root.DeskAIHistory && root.DeskAIHistory.refreshStatusMenu) root.DeskAIHistory.refreshStatusMenu({ syncCsrfMeta: syncCsrfMeta }); }
+  function refreshHistoryMenu() { if (root.DeskAIHistory && root.DeskAIHistory.refreshHistoryMenu) root.DeskAIHistory.refreshHistoryMenu(); }
 
   function loadSessionMessages(sid, provHint) {
     if (root.DeskAIHistory && root.DeskAIHistory.loadSessionMessages) {
@@ -1090,6 +1092,7 @@
         renderMarkdown: renderMarkdown,
         actionTools: ACTION_TOOLS,
         onLoaded: function (loadedSid, hint) {
+          pendingConfirmCards = []; syncWakeAvoid();
           threadMap[activeProvider] = loadedSid;
           if (hint && PROVIDER_META[hint]) threadMap[hint] = loadedSid;
           showSheet(true);
@@ -1177,9 +1180,8 @@
           if (res && res.status === "escalate_cloud" && allowEsc && !readOnly) {
             pendingVoiceProbeId = "";
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            if (quiet) { escalatedFromPet = true; setPetCollapsed(false, true); }
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
             return;
           }
           if (res && res.ok) {
@@ -1205,9 +1207,8 @@
           if (isCloudFu && allowEsc && !readOnly && (!res || (!res.safety_block && (res.too_short || res.tier !== "safety")))) {
             pendingVoiceProbeId = "";
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            if (quiet) { escalatedFromPet = true; setPetCollapsed(false, true); }
             var cfCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: cfCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: cfCb });
             return;
           }
           if (!res || res.probe_cleared || res.status === "probe_cancelled" || res.status === "rejected") pendingVoiceProbeId = "";
@@ -1223,9 +1224,8 @@
           var hasTradeCue = /(?:买|卖|做多|做空|平仓|清仓|全平|下单|撤|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|short|cancel|amend|mkt|lmt)/i.test(text);
           if (allowEsc && !readOnly && !o.requireBackendEscalate && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            if (quiet) setPetCollapsed(false, true);
             var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
             return;
           }
           if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
@@ -1247,7 +1247,7 @@
     if (!text && !audioPayload && !imagesPayload.length) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
 
     if (isLiveReadyWs() && text && !audioPayload && !imagesPayload.length) {
-      showSheet(true);
+      if (!opts.quietBubble) showSheet(true);
       if (!opts.skipUserBubble) appendUserBubble(text);
       liveSession.ws.send(JSON.stringify({ type: "text", text: text }));
       if (!opts.skipClearInput) { var qIn = $("ai-q"); if (qIn) { qIn.value = ""; resizeComposerInput(); } }
@@ -1295,7 +1295,7 @@
     streamReqSeq += 1;
     var mySeq = streamReqSeq;
 
-    showSheet(true);
+    if (!opts.quietBubble) showSheet(true);
     if (!opts.skipUserBubble) {
       var userLabel = text || (audioPayload ? "[原生语音指令 · 直传 Gemini 4]" : "[截图提问]");
       if (text && audioPayload) userLabel = text + " [语音]";
@@ -1316,7 +1316,18 @@
     var lastRouteTarget = "";
     var sawToolNames = [];
     var sawUiNavigate = false;
+    var sawConfirmOrWrite = false;
+    var streamErrMsg = "";
     var rafPending = false;
+
+    function revealFromBubble() {
+      sawConfirmOrWrite = true;
+      if (opts.quietBubble) {
+        opts.quietBubble = false;
+        escalatedFromPet = true;
+        setPetCollapsed(false, true);
+      }
+    }
 
     function combinedMarkdown() {
       var parts = msgChunks.slice();
@@ -1332,11 +1343,12 @@
 
     function flushStreamPaint() {
       rafPending = false;
-      if (mySeq !== streamReqSeq) return;
+      if (mySeq !== streamReqSeq || streamErrMsg) return;
       var md = combinedMarkdown();
       if (md || routePillHtml) {
         if (statusEl) statusEl.hidden = true;
         renderBubHtml(md ? renderMarkdown(md) : "");
+        if (md && typeof opts.onStreamDelta === "function") { try { opts.onStreamDelta(md); } catch (_eD) {} }
         scrollBottom();
       }
     }
@@ -1415,15 +1427,19 @@
         function finishTurn() {
           detachExtAbort();
           if (mySeq !== streamReqSeq) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
-          if (streamBuf) flushStreamPaint();
+          if (streamBuf && !streamErrMsg) flushStreamPaint();
           if (statusEl) statusEl.hidden = true;
           setBusy(false);
           var fullMd = combinedMarkdown();
+          if (streamErrMsg) {
+            if (opts.onTurnDone) opts.onTurnDone({ ok: false, error: streamErrMsg, reply: fullMd, panelExpanded: sawConfirmOrWrite });
+            return;
+          }
           if (fullMd && spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", fullMd); }
           var isPureNavStream = sawUiNavigate && (sawToolNames.length === 0 || sawToolNames.every(function (t) { return t === "ui_navigate" || t === "ui_control"; }));
           var hasModal = sawToolNames.indexOf("prepare_order_preview") >= 0 || sawToolNames.indexOf("prepare_order_action_preview") >= 0;
           var isCloudTurn = reqProv !== "local-fast" && reqProv !== "local-llm" && lastRouteTarget !== "local" && lastRouteTarget !== "tier0";
-          var donePayload = { ok: true, hasModal: hasModal, escalatedCloud: isCloudTurn, reply: fullMd };
+          var donePayload = { ok: true, hasModal: hasModal, panelExpanded: sawConfirmOrWrite, escalatedCloud: isCloudTurn, reply: fullMd };
           if (shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true });
           else if (opts.onTurnDone) opts.onTurnDone(donePayload);
         }
@@ -1437,8 +1453,7 @@
               autoPinnedCloud = !!ev.pinned_cloud;
             }
             routePillHtml = formatRoutePill(ev);
-            renderBubHtml(combinedMarkdown() ? renderMarkdown(combinedMarkdown()) : "");
-            scrollBottom();
+            if (!streamErrMsg) { renderBubHtml(combinedMarkdown() ? renderMarkdown(combinedMarkdown()) : ""); scrollBottom(); }
           } else if (ev.type === "thread" && (ev.session_id || ev.thread_id)) {
             var sid = String(ev.session_id || ev.thread_id);
             var evTarget = String(ev.target || lastRouteTarget || "");
@@ -1464,16 +1479,13 @@
               }
             }
           } else if (ev.type === "status") {
-            if (statusEl) {
-              statusEl.hidden = false;
-              statusEl.textContent = ev.text || "正在处理...";
-            }
+            if (statusEl) { statusEl.hidden = false; statusEl.textContent = ev.text || "正在处理..."; }
           } else if (ev.type === "tool_done") {
-            if (streamBuf) {
-              msgChunks.push(streamBuf);
-              streamBuf = "";
+            if (streamBuf) { msgChunks.push(streamBuf); streamBuf = ""; }
+            if (ev.tool) {
+              sawToolNames.push(String(ev.tool));
+              if (ACTION_TOOLS[ev.tool]) revealFromBubble();
             }
-            if (ev.tool) sawToolNames.push(String(ev.tool));
             if (toolsEl && ev.label) {
               var tag = document.createElement("span");
               var isAct = !!ACTION_TOOLS[ev.tool || ""];
@@ -1483,10 +1495,13 @@
             }
           } else if (ev.type === "ui_action") {
             if (ev.navigate || ev.ui_control) sawUiNavigate = true;
+            if (ev.open_order_modal || ev.open_order_action_preview || ev.open_order_ticket || ev.open_ai_instructions_draft) revealFromBubble();
             applyUiAction(ev, cardsEl);
           } else if (ev.type === "confirm_card") {
+            revealFromBubble();
             appendConfirmCard(cardsEl, ev);
           } else if (ev.type === "delta" && ev.text) {
+            if (streamErrMsg) return;
             streamBuf += String(ev.text);
             if (typeof root.requestAnimationFrame === "function") {
               if (!rafPending) {
@@ -1497,16 +1512,15 @@
               flushStreamPaint();
             }
           } else if (ev.type === "message" && ev.text) {
-            if (streamBuf) {
-              msgChunks.push(streamBuf);
-              streamBuf = "";
-            }
+            if (streamErrMsg) return;
+            if (streamBuf) { msgChunks.push(streamBuf); streamBuf = ""; }
             msgChunks.push(String(ev.text));
             flushStreamPaint();
           } else if (ev.type === "error") {
-            renderBubHtml('<span class="lg-down">' + esc(ev.error || "调用出错") + "</span>");
+            streamErrMsg = String(ev.error || "调用出错");
+            renderBubHtml('<span class="lg-down">' + esc(streamErrMsg) + "</span>");
           } else if (ev.type === "done") {
-            if (streamBuf) flushStreamPaint();
+            if (streamBuf && !streamErrMsg) flushStreamPaint();
             if (statusEl) statusEl.hidden = true;
           }
         }
@@ -1544,7 +1558,7 @@
           renderBubHtml('<span class="lg-down">' + esc((err && err.message) || "AI 连接异常") + "</span>");
         }
         setBusy(false);
-        if (opts.onTurnDone) opts.onTurnDone({ ok: false, cancelled: !!(err && err.name === "AbortError") });
+        if (opts.onTurnDone) opts.onTurnDone({ ok: false, cancelled: !!(err && err.name === "AbortError"), error: (err && err.message) || "AI 连接异常" });
       });
   }
 
@@ -1809,22 +1823,19 @@
         })
           .then(function (r) { return r.json().catch(function () { return { ok: false, error: "确认失败" }; }); })
           .then(function (data) {
-            if (!data || !data.ok) {
-              if (card) card.innerHTML = '<div class="lg-down">' + esc((data && data.error) || "操作未能完成") + "</div>";
-              return;
-            }
+            if (!data || !data.ok) { if (card) card.innerHTML = '<div class="lg-down">' + esc((data && data.error) || "操作未能完成") + "</div>"; syncWakeAvoid(); return; }
             if (card) card.innerHTML = '<div class="lg-up">✓ ' + esc(data.message || "已确认执行") + "</div>";
+            syncWakeAvoid();
             if (data.ui_action) applyUiAction(data.ui_action);
           })
-          .catch(function () {
-            if (card) card.innerHTML = '<div class="lg-down">网络异常，确认失败</div>';
-          });
+          .catch(function () { if (card) card.innerHTML = '<div class="lg-down">网络异常，确认失败</div>'; syncWakeAvoid(); });
         return;
       }
       var cancelBtn = ev.target.closest("[data-ai-prop-cancel]");
       if (cancelBtn) {
         var cCard = cancelBtn.closest(".ai-ccard");
         if (cCard) cCard.innerHTML = '<div class="lg-hdim">已取消该操作</div>';
+        syncWakeAvoid();
         return;
       }
     });
@@ -1902,6 +1913,6 @@
     clearVoiceProbe: function () { pendingVoiceProbeId = ""; },
     getPendingVoiceProbeId: function () { return pendingVoiceProbeId; },
     humanizeToolIdentifiers: humanizeToolIdentifiers, setPanelMode: handleAiPanelMode,
-    onOpen: onOpen, showSheet: showSheet, toggleWide: toggleWide,
+    hasPendingConfirm: hasPendingConfirm, onOpen: onOpen, showSheet: showSheet, toggleWide: toggleWide,
   };
 })(window);

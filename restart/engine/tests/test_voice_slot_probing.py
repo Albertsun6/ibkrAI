@@ -449,6 +449,10 @@ const win = {
   fetch(url, init) {
     const u = String(url);
     if (u.includes("wake-config")) {
+      if (init && init.method === "PUT") {
+        const body = JSON.parse(init.body || "{}");
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: Object.assign({ keyword: "旺财旺财", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: true, auto_start: false }, body) }) });
+      }
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "旺财旺财", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: true, auto_start: false }, kws_status: { ready: true } }) });
     }
     if (u.includes("wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_1" }) });
@@ -572,25 +576,19 @@ vm.runInContext(fs.readFileSync(process.env.STATIC_DIR + "/ai-wake.js", "utf8"),
   assert.strictEqual(dispatchLog[dispatchLog.length - 1].probe_id, "vp_txt");
   assert.strictEqual(C.getPendingVoiceProbeId(), "");
 
-  // 7) 云端多轮续聊：本轮 escalatedCloud=true 后，followup 窗允许继续向云端追问（read_only=false, allow_cloud_escalate=true）
+  // 7) 一事一毕闭环：关闭连续追问后（v2 默认），云端回答完结立回 standby（不再自动开启续聊录音），面板保持折叠
+  await W.saveConfig({ followup_enabled: false });
   const origSendVoice = C.sendVoiceCommand;
-  let cloudFollowupOpts = null;
+  let sawQuietCloud = false;
   C.sendVoiceCommand = (txt, c, o) => {
-    if (txt === "英伟达财报怎么看") {
-      o.onTurnDone({ ok: true, hasModal: false, escalatedCloud: true, reply: "业绩超预期，您想看估值吗？" });
-      return;
-    }
-    cloudFollowupOpts = o;
-    o.onTurnDone({ ok: true, hasModal: false, escalatedCloud: true, reply: "当前动态 PE 约 30 倍。" });
+    sawQuietCloud = !!(o && o.quietLocal);
+    o.onTurnDone({ ok: true, hasModal: false, escalatedCloud: true, reply: "业绩超预期，净利润同比增长。" });
   };
   nextAsrText = "英伟达财报怎么看";
   await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
   await new Promise(r => setTimeout(r, 40));
-  assert.strictEqual(W.getState(), "followup", "云端回答完结后应进入 followup 续聊窗");
-  nextAsrText = "那现在估值贵吗";
-  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, true);
-  await new Promise(r => setTimeout(r, 40));
-  assert(cloudFollowupOpts && cloudFollowupOpts.cloudFollowup === true && cloudFollowupOpts.allowCloudEscalate === true && cloudFollowupOpts.readOnly === false, "云端追问窗必须允许继续多轮云端对话");
+  assert.strictEqual(sawQuietCloud, true, "气泡态升级云端必须透传 quietLocal");
+  assert.strictEqual(W.getState(), "standby", "一事一毕默认模式下云端答完必须立回 standby");
   C.sendVoiceCommand = origSendVoice;
 
   W.stop();
