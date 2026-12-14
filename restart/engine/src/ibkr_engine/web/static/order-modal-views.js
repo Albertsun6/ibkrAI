@@ -134,8 +134,8 @@
     var showStop = (o.stopPrice != null && o.stopPrice !== "") || otype === "STP LMT" || otype === "LIT" || otype === "STP" || otype === "MIT";
     var isOpt = String(o.secType || "STK").toUpperCase() === "OPT", isBlocked = o.canAmend === false;
     var filled = Math.max(0, Number(o.filled || 0)), totalQty = Number(o.totalQty || o.qty || 0);
-    var isLinked = o.canAmendQty === false || !!(o.ocaGroup || Number(o.parentId || 0) > 0 || (o.legRole && o.legRole !== "parent") || (Array.isArray(o.childOrderIds) && o.childOrderIds.length));
-    var qtyDis = (isBlocked || isLinked) ? " disabled" : "";
+    var qtyLocked = o.canAmendQty === false;
+    var qtyDis = (isBlocked || qtyLocked) ? " disabled" : "";
     var srcTag = isManual ? ('<span class="ot-ord-src">TWS #' + esc(String(o.permId || "")) + "</span>") : (Number(o.orderId || 0) > 0 ? ('<span class="ot-ord-src">#' + esc(String(o.orderId)) + "</span>") : "");
     var symText = String(o.symbol || "--") + (isOpt ? " " + [o.expiry, o.strike, o.right].filter(Boolean).join(" ") : "");
     var rawAmendTif = o.tif ? String(o.tif).trim().toUpperCase() : "";
@@ -145,8 +145,8 @@
     var origPx = o.limitPrice != null && o.limitPrice !== "" && isFinite(Number(o.limitPrice)) ? Number(o.limitPrice).toFixed(2) : "--";
     var initLmt = o.nextLimitPrice != null && o.nextLimitPrice !== "" ? o.nextLimitPrice : o.limitPrice;
     var initStop = o.nextStopPrice != null && o.nextStopPrice !== "" ? o.nextStopPrice : o.stopPrice;
-    var qtyBadge = isLinked
-      ? '<span class="ot-lock-pill" data-tip="' + esc(o.amendQtyBlockReason || "括号/OCA 关联单仅支持改价，防保护敞口错配") + '">关联单锁定</span>'
+    var qtyBadge = qtyLocked
+      ? '<span class="ot-lock-pill" data-tip="' + esc(o.amendQtyBlockReason || "当前委托不可改数量") + '">不可改量</span>'
       : (filled > 0 ? '<span class="ot-lock-pill" data-tip="新总数量须严格大于已成交数量">已成 ' + esc(String(filled)) + "</span>" : "");
     var qStep = isOpt ? 1 : 10;
     return '<div class="otdlg ' + (isBuy ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +

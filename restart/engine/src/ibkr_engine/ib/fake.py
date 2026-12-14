@@ -188,6 +188,7 @@ class FakeBroker:
 
         prev = next((old for old in self._open_orders if _same(old)), None)
         self._open_orders = [old for old in self._open_orders if not _same(old)]
+        self._orders_snapshot_seq = int(getattr(self, "_orders_snapshot_seq", 0) or 0) + 1
         self._open_orders.append(order)
         if callable(self._order_observer):
             self._order_observer("delta", prev, order, False)

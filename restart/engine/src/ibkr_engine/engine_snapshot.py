@@ -699,6 +699,7 @@ class EngineSnapshotMixin:
         row["oca_group"] = str(getattr(order, "oca_group", "") or "") or (
             str(extra.get("oca_group") or "") if draft is not None else ""
         )
+        row["oca_type"] = int(getattr(order, "oca_type", 0) or (1 if (draft is not None and extra.get("oca_pair")) else 0))
         row["parent_id"] = int(getattr(order, "parent_id", 0) or 0)
         row["leg_role"] = leg_role
         row["notional_usd"] = float((leg_info or {}).get("notional_usd") or (draft.notional_usd if draft else 0) or 0)
@@ -706,8 +707,6 @@ class EngineSnapshotMixin:
         from ibkr_engine.trading.order_checks import check_amend_qty_eligibility
 
         can_qty, qty_block = check_amend_qty_eligibility(draft=draft, live_order=order)
-        if leg_role in {"take_profit", "stop_loss"}:
-            can_qty, qty_block = False, "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配"
         row["can_amend_qty"] = can_qty
         row["amend_qty_block_reason"] = qty_block
         row["draft_state"] = draft.state.value if draft is not None else ""

@@ -383,7 +383,7 @@
       trail_amount: (state.type === "TRAIL" || state.type === "TRAIL LIMIT") && state.trailMode === "amt" ? state.trailVal : null,
       lmt_price_offset: state.type === "TRAIL LIMIT" ? state.lmtOffset : null,
       tif: state.tif, good_till_date: state.tif === "GTD" ? state.gtd : "",
-      outside_rth: state.secType === "STK" && state.algoStrategy !== "Adaptive" && state.rth, child_outside_rth: state.secType === "STK" && !!state.childRth,
+      outside_rth: state.secType === "STK" && state.algoStrategy !== "Adaptive" && state.rth, child_outside_rth: state.secType === "STK" && !isOca && !!(canChild && (state.tp || state.sl)) && !!state.childRth,
       use_price_mgmt_algo: state.algoStrategy === "Adaptive" ? null : !!state.pma,
       algo_strategy: state.algoStrategy || "",
       adaptive_priority: state.algoStrategy === "Adaptive" ? (state.adaptivePriority || "Normal") : "",

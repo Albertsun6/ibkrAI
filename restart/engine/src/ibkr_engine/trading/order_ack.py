@@ -312,6 +312,9 @@ def finalize_amend_ack(
     prev_extra: dict[str, Any] | None = None,
     expected_limit: float | None = None,
     expected_stop: float | None = None,
+    expected_qty: float | None = None,
+    amended_role: str = "parent",
+    prev_leg: dict[str, Any] | None = None,
     prev_qty: float | None = None,
     prev_notional: float | None = None,
     timeout_sec: float = 3.0,
@@ -332,19 +335,49 @@ def finalize_amend_ack(
     hard_reject = str(ack.get("hard_reject") or "").strip()
     cancelled = any(str(err.get("kind") or "") == ERR_KIND_CANCELLED for err in ack.get("errors") or [])
     if hard_reject or cancelled:
-        if prev_extra is not None:
+        if prev_extra is not None or prev_leg is not None:
             try:
-                cur = store.get_draft(draft_id)
-                if cur is not None:
-                    restored = dict(cur.extra or {})
-                    for k in ("amended_limit", "amended_leg", "amended_leg_limit", "amended_leg_stop", "stop_price", "legs"):
-                        if k in prev_extra:
-                            restored[k] = prev_extra[k]
-                        else:
-                            restored.pop(k, None)
-                    store.set_extra(draft_id, restored)
-                if prev_qty is not None and prev_notional is not None and hasattr(store, "set_draft_qty"):
-                    store.set_draft_qty(draft_id, prev_qty, prev_notional)
+                from contextlib import nullcontext
+                from ibkr_engine.db import transaction
+
+                lock = getattr(store, "_token_lock", None) or nullcontext()
+                tx = transaction(store.conn) if hasattr(store, "conn") else nullcontext()
+                with lock:
+                    with tx:
+                        cur = store.get_draft(draft_id)
+                        if cur is not None:
+                            restored = dict(cur.extra or {})
+                            role_norm = str(amended_role or "parent").strip().lower()
+                            if role_norm == "parent":
+                                if prev_extra is not None:
+                                    for k in ("amended_limit", "stop_price"):
+                                        if k in prev_extra:
+                                            restored[k] = prev_extra[k]
+                                        else:
+                                            restored.pop(k, None)
+                                store.set_extra(draft_id, restored)
+                                if prev_qty is not None and prev_notional is not None and hasattr(store, "set_draft_qty"):
+                                    if expected_qty is None or abs(float(cur.qty) - float(expected_qty)) < 1e-6:
+                                        store.set_draft_qty(draft_id, prev_qty, prev_notional)
+                            else:
+                                if prev_extra is not None:
+                                    for k in ("amended_leg", "amended_leg_limit", "amended_leg_stop"):
+                                        if k in prev_extra:
+                                            restored[k] = prev_extra[k]
+                                        else:
+                                            restored.pop(k, None)
+                                want = "stop" if role_norm == "stop_loss" else role_norm
+                                if prev_leg is not None and isinstance(restored.get("legs"), list):
+                                    next_legs = []
+                                    for it in restored["legs"]:
+                                        if isinstance(it, dict) and it.get("role") in {want, role_norm}:
+                                            qty_matches = expected_qty is None or abs(float(it.get("qty") or 0) - float(expected_qty)) < 1e-6
+                                            lmt_matches = expected_limit is None or abs(float(it.get("limit_price") or 0) - float(expected_limit)) < 1e-4
+                                            next_legs.append(dict(prev_leg) if (qty_matches and lmt_matches) else it)
+                                        else:
+                                            next_legs.append(it)
+                                    restored["legs"] = next_legs
+                                store.set_extra(draft_id, restored)
             except Exception:
                 log.exception("恢复改单前 extra 失败 draft=%s", draft_id)
         req_open = getattr(broker, "request_open_orders", None)
@@ -365,6 +398,7 @@ def finalize_amend_ack(
     if bool(ack.get("accepted")):
         obs_lmt = obs.get("limit_price")
         obs_aux = obs.get("aux_price")
+        obs_qty = obs.get("qty")
         if expected_limit is not None and obs_lmt is not None and abs(float(obs_lmt) - float(expected_limit)) > 1e-3:
             warnings = _dedupe_warnings(
                 warnings,
@@ -377,9 +411,44 @@ def finalize_amend_ack(
                 [f"IBKR 回传触发价 {float(obs_aux):g} 与申请值 {float(expected_stop):g} 不一致，请核对"],
             )
             result["warnings"] = warnings
-        result["ack_state"] = "accepted"
+        qty_mismatch = False
+        if expected_qty is not None and obs_qty is not None and abs(float(obs_qty) - float(expected_qty)) > 1e-3:
+            qty_mismatch = True
+            warnings = _dedupe_warnings(
+                warnings,
+                [f"IBKR 回传数量 {float(obs_qty):g} 与申请值 {float(expected_qty):g} 不一致，请核对"],
+            )
+            result["warnings"] = warnings
+            try:
+                from ibkr_engine.trading.reconcile import mark_pending_op_reconcile
+
+                mark_pending_op_reconcile(
+                    store,
+                    draft_id,
+                    op="amend",
+                    order_id=order_id,
+                    error=f"qty_mismatch:observed={float(obs_qty):g},expected={float(expected_qty):g}",
+                    ts=store._now() if hasattr(store, "_now") else "",
+                    broker=broker,
+                    expected_lmt=expected_limit,
+                    expected_stp=expected_stop,
+                    expected_qty=float(obs_qty),
+                    orig_qty=float(expected_qty),
+                    role=str(amended_role or "parent"),
+                )
+            except Exception:
+                log.exception("记录数量不一致待核对状态失败 draft=%s oid=%s", draft_id, order_id)
+            req_open = getattr(broker, "request_open_orders", None)
+            if callable(req_open):
+                try:
+                    req_open(force=True)
+                except Exception:
+                    pass
+        result["qty_mismatch"] = qty_mismatch
+        result["ack_state"] = "mismatch_reconcile" if qty_mismatch else "accepted"
         result["observed_limit_price"] = obs_lmt
         result["observed_aux_price"] = obs_aux
+        result["observed_qty"] = obs_qty
         base_msg = str(result.get("message") or "已改单").strip()
         if "IBKR" not in base_msg:
             result["message"] = f"{base_msg}（IBKR 已确认）"

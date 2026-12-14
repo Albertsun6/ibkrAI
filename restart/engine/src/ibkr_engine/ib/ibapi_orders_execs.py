@@ -134,8 +134,9 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
     order_type = incoming.order_type or prev.order_type
     aux_price = incoming.aux_price if incoming.aux_price is not None else prev.aux_price
     tif = incoming.tif or prev.tif
-    oca_group = incoming.oca_group or prev.oca_group
-    parent_id = int(incoming.parent_id or 0) or int(prev.parent_id or 0)
+    oca_group = prev.oca_group if from_status else str(incoming.oca_group or "")
+    oca_type = int(prev.oca_type or 0) if from_status else int(incoming.oca_type or 0)
+    parent_id = int(prev.parent_id or 0) if from_status else int(incoming.parent_id or 0)
     avg_fill_price = incoming.avg_fill_price if incoming.avg_fill_price is not None else prev.avg_fill_price
     last_fill_price = incoming.last_fill_price if incoming.last_fill_price is not None else prev.last_fill_price
     why_held = incoming.why_held or prev.why_held
@@ -183,6 +184,7 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
         aux_price=aux_price,
         tif=tif,
         oca_group=oca_group,
+        oca_type=oca_type,
         parent_id=parent_id,
         avg_fill_price=avg_fill_price,
         last_fill_price=last_fill_price,
@@ -373,6 +375,7 @@ class IbapiOrdersExecsMixin:
             aux_price=aux_px,
             tif=str(getattr(order, "tif", "") or ""),
             oca_group=str(getattr(order, "ocaGroup", "") or ""),
+            oca_type=int(getattr(order, "ocaType", 0) or 0),
             parent_id=int(getattr(order, "parentId", 0) or 0),
             outside_rth=bool(getattr(order, "outsideRth", False)),
             conditions_summary=summarize_ib_conditions(order),

@@ -666,6 +666,18 @@
       }
       return;
     }
+    var bdBtn = event.target.closest("[data-bottom-dock]");
+    if (bdBtn) {
+      var wantExp = bdBtn.getAttribute("data-bottom-dock") === "expand";
+      if (document.documentElement && document.documentElement.classList) {
+        document.documentElement.classList.toggle("bottom-collapsed", !wantExp);
+      }
+      try { localStorage.setItem("desk.bottomExpanded", wantExp ? "true" : "false"); } catch (_e) {}
+      if (window.DeskChart && typeof window.DeskChart.syncChartSize === "function") {
+        window.DeskChart.syncChartSize($("big-chart"), true);
+      }
+      return;
+    }
     if (event.target.closest("[data-watch]")) { ctx.toggleStockWatch(); return; }
     if (event.target.closest("[data-confirm-for]")) return;
     if (event.target.closest("[data-side]")) { ctx.toggleSide(); return; }

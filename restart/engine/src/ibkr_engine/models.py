@@ -134,6 +134,7 @@ class ObservedOrder:
     aux_price: float | None = None
     tif: str = ""
     oca_group: str = ""
+    oca_type: int = 0
     parent_id: int = 0
     avg_fill_price: float | None = None
     last_fill_price: float | None = None

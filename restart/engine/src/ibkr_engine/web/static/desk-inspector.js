@@ -656,7 +656,61 @@
     var origQty = Number(options.totalQty || options.qty || 0);
     var filledQty = Math.max(0, Number(options.filled || 0));
     var sideUp = String(options.side || "").toUpperCase();
+    var isLinked = !!(options.ocaGroup || Number(options.parentId || 0) > 0 || (options.legRole && options.legRole !== "single") || (Array.isArray(options.childOrderIds) && options.childOrderIds.length));
+    var isLinkedExit = !!(options.legRole === "take_profit" || options.legRole === "stop_loss" || options.legRole === "child" || Number(options.parentId || 0) > 0 || options.ocaGroup);
+    var isLinkedParent = !isLinkedExit && (options.legRole === "parent" || (Array.isArray(options.childOrderIds) && options.childOrderIds.length > 0));
     var l1 = { bid: 0, ask: 0, delayed: false };
+    var posSigned = (options.positionQty != null && isFinite(Number(options.positionQty))) ? Number(options.positionQty) : null;
+
+    function _sameClientAndCon(row) {
+      if (options.clientId != null && row.client_id != null && Number(row.client_id) !== Number(options.clientId)) return false;
+      if (Number(options.conId || 0) > 0 && Number(row.con_id || 0) > 0 && Number(row.con_id) !== Number(options.conId)) return false;
+      return true;
+    }
+
+    function calcLinkedCover() {
+      var parentRem = 0;
+      var pid = Number(options.parentId || 0);
+      var wantParentSide = sideUp === "SELL" ? "BUY" : (sideUp === "BUY" ? "SELL" : "");
+      if (pid > 0 && options.symbol) {
+        var symOrds = ordersForSymbol(options.symbol);
+        var hits = [];
+        for (var i = 0; i < symOrds.length; i++) {
+          var row = symOrds[i];
+          if (!row || Number(row.ib_order_id || 0) !== pid || !_sameClientAndCon(row)) continue;
+          if (wantParentSide && String(row.side || "").toUpperCase() !== wantParentSide) continue;
+          hits.push(row);
+        }
+        if (hits.length > 1) return { ambiguous: true };
+        if (hits.length === 1) {
+          var rRem = Number(hits[0].remaining != null ? hits[0].remaining : hits[0].qty || 0);
+          if (isFinite(rRem) && rRem > 0) parentRem = rRem;
+        }
+      }
+      var posCover = 0;
+      if (posSigned != null) {
+        if (sideUp === "SELL" && posSigned > 0) posCover = posSigned;
+        else if (sideUp === "BUY" && posSigned < 0) posCover = Math.abs(posSigned);
+      }
+      if (posSigned == null && parentRem <= 0) return null;
+      return { cover: posCover + parentRem, ambiguous: false };
+    }
+
+    function calcMaxChildRem() {
+      var myOid = Number(options.orderId || 0);
+      if (!myOid || !options.symbol) return 0;
+      var wantChildSide = sideUp === "BUY" ? "SELL" : (sideUp === "SELL" ? "BUY" : "");
+      var symOrds = ordersForSymbol(options.symbol);
+      var mx = 0;
+      for (var i = 0; i < symOrds.length; i++) {
+        var row = symOrds[i];
+        if (!row || Number(row.parent_id || 0) !== myOid || !_sameClientAndCon(row)) continue;
+        if (wantChildSide && String(row.side || "").toUpperCase() !== wantChildSide) continue;
+        var rRem = Number(row.remaining != null ? row.remaining : row.qty || 0);
+        if (isFinite(rRem) && rRem > mx) mx = rRem;
+      }
+      return mx;
+    }
 
     function paintDiff() {
       var lmtIn = modalEl.querySelector("#omAmendLmt");
@@ -665,14 +719,33 @@
       var nextQty = qtyIn && !qtyIn.disabled ? Math.round(parseFloat(qtyIn.value)) : NaN;
       var parts = [];
       var errMsg = "";
+      var overWarn = "";
       if (qtyIn && !qtyIn.disabled && isFinite(nextQty)) {
         if (nextQty <= 0 || (filledQty > 0 && nextQty <= filledQty)) {
           errMsg = filledQty > 0 ? ("新总数量必须严格大于已成交 " + filledQty) : "新委托数量必须大于 0";
-        } else if (origQty > 0) {
-          var dq = nextQty - origQty;
-          if (dq !== 0) {
-            var qNote = filledQty > 0 ? ("（剩余 " + (nextQty - filledQty) + "）") : "";
-            parts.push("数量 " + origQty + " → " + nextQty + " (" + (dq > 0 ? "+" : "") + dq + ")" + qNote);
+        } else {
+          if (origQty > 0) {
+            var dq = nextQty - origQty;
+            if (dq !== 0) {
+              var qNote = filledQty > 0 ? ("（剩余 " + (nextQty - filledQty) + "）") : "";
+              parts.push("数量 " + origQty + " → " + nextQty + " (" + (dq > 0 ? "+" : "") + dq + ")" + qNote);
+              if (isLinked) parts.push("IBKR 单笔改量，关联他腿保持原数量");
+            }
+          }
+          var nextRem = Math.max(0, nextQty - filledQty);
+          if (isLinkedExit) {
+            var covInfo = calcLinkedCover();
+            if (covInfo && covInfo.ambiguous) {
+              overWarn = "关联主单匹配不唯一，覆盖敞口未知，请核对当前持仓与主单余量，避免超出部分反向开仓";
+            } else if (covInfo && covInfo.cover != null && nextRem > covInfo.cover + 1e-6) {
+              overWarn = "平仓关联单剩余数量 (" + nextRem + ") 超出当前持仓+主单敞口 (" + covInfo.cover + ")，超出部分成交将反向开仓";
+            }
+          } else if (isLinkedParent) {
+            var maxChild = calcMaxChildRem();
+            var posSame = posSigned != null ? ((sideUp === "BUY" && posSigned > 0) ? posSigned : ((sideUp === "SELL" && posSigned < 0) ? Math.abs(posSigned) : 0)) : 0;
+            if (maxChild > 0 && maxChild > posSame + nextRem + 1e-6) {
+              overWarn = "主单缩量后敞口 (" + (posSame + nextRem) + ") 小于关联子单剩余数量 (" + maxChild + ")，主单成交后子单超出部分将反向开仓";
+            }
           }
         }
       }
@@ -694,7 +767,7 @@
           parts.push("盘口 " + fmtPx(l1.bid) + " / " + fmtPx(l1.ask) + (l1.delayed ? "（延时）" : ""));
         }
       }
-      if (!errMsg && !parts.length && !crossWarn) {
+      if (!errMsg && !parts.length && !crossWarn && !overWarn) {
         diffEl.innerHTML = "";
         diffEl.hidden = true;
       } else {
@@ -702,6 +775,7 @@
         diffEl.innerHTML =
           (errMsg ? '<div class="ot-amend-err">' + esc(errMsg) + "</div>" : "") +
           (parts.length ? "<div>" + esc(parts.join(" · ")) + "</div>" : "") +
+          (overWarn ? '<div class="ot-amend-cross">' + esc(overWarn) + "</div>" : "") +
           (crossWarn ? '<div class="ot-amend-cross">' + esc(crossWarn) + "</div>" : "");
       }
       var okBtn = modalEl.querySelector('[data-ma="ok"]');
@@ -728,6 +802,11 @@
         .then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (ctx) {
           if (!ctx) return;
+          if (ctx.position && ctx.position.qty != null && isFinite(Number(ctx.position.qty))) {
+            posSigned = Number(ctx.position.qty);
+          } else if (ctx.position === null) {
+            posSigned = 0;
+          }
           var src = isOpt ? (ctx.opt_quote || {}) : (ctx.quote || ctx);
           l1.bid = Number(src.bid || 0);
           l1.ask = Number(src.ask || 0);

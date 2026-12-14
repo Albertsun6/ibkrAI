@@ -659,12 +659,12 @@
         var kind = ref.kind === "buy" ? "buy" : ref.kind === "sell" ? "sell" : ref.kind === "alert" ? "alert" : "cost";
         var lbl = String(ref.label || money(rp));
         var lw = Math.ceil(lbl.length * 6.8) + 12;
-        var pillX = Math.max(plotL + 2, plotR - lw - 4);
+        var pillX = kind === "cost" ? (plotL + 6) : Math.max(plotL + 2, plotR - lw - 4);
         var pillY = Math.max(topInset + 1, Math.min(PH - botInset - 17, ry - 8));
         parts.push(
           '<line class="sd-ref sd-ref-' + kind + '" data-ref-label="' + esc(lbl) + '" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>' +
           '<rect class="sd-ref-pill sd-ref-pill-' + kind + '" x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="' + lw + '" height="16" rx="4"/>' +
-          '<text class="sd-ref-t" text-anchor="middle" dominant-baseline="middle" x="' + (pillX + lw / 2).toFixed(1) + '" y="' + (pillY + 8).toFixed(1) + '">' + esc(lbl) + "</text>"
+          '<text class="sd-ref-t sd-ref-t-' + kind + '" text-anchor="middle" dominant-baseline="middle" x="' + (pillX + lw / 2).toFixed(1) + '" y="' + (pillY + 8).toFixed(1) + '">' + esc(lbl) + "</text>"
         );
       });
     }

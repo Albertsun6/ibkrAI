@@ -707,6 +707,7 @@
         ? ""
         : '<span class="ix"><span class="k">美东</span><span data-clock-et>' + et + "</span></span>" +
           '<span class="ix"><span class="k">香港</span><span data-clock-hk>' + hk + "</span></span>") +
+      '<button type="button" class="sb-collapse-btn" data-bottom-dock="collapse" data-ai-exempt="pure-visual" data-tip="收起缩略导航条与底部状态栏" aria-label="收起底栏">▾ 收起</button>' +
       '<span class="dot' + (on ? "" : " off") + '"></span>';
   }
 

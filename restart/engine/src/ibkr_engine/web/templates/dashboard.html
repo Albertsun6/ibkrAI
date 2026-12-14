@@ -28,6 +28,7 @@
       document.documentElement.setAttribute("data-page", ok.indexOf(raw) >= 0 ? raw : "positions");
       try {
         if (localStorage.getItem("desk.navCollapsed") === "true") document.documentElement.classList.add("nav-collapsed");
+        if (localStorage.getItem("desk.bottomExpanded") !== "true") document.documentElement.classList.add("bottom-collapsed");
         if (localStorage.getItem("desk.stockSimple") === "true" && (location.hash || "").indexOf("#stock/") === 0) {
           document.documentElement.classList.add("stock-simple");
         }
@@ -844,6 +845,7 @@
   </main>
   </div>
     </div>
+    <button type="button" class="bottom-dock-handle" id="btn-bottom-expand" data-bottom-dock="expand" data-ai-exempt="pure-visual" data-tip="展开缩略导航条与底部状态栏" aria-label="展开底栏">▴ 底栏</button>
     <footer class="statusbar" id="desk-status" data-connected="{{ 1 if status.connected else 0 }}" data-version="{{ status.version or '' }}" data-git-sha="{{ status.git_sha or '' }}" data-version-display="{{ status.version_display or '' }}"></footer>
   </div>
   <div class="tipx" id="tipx"></div>

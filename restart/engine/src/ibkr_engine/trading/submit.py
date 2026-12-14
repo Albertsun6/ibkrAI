@@ -406,7 +406,7 @@ def _maybe_cancel_preview(broker: Any, client: Any, draft_id: str, order_id: int
     _cancel_preview(client, draft_id, order_id)
 
 
-def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int = 0, oca: str = "", transmit: bool = True) -> OutboundOrder:
+def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int = 0, oca: str = "", oca_type: int = 0, transmit: bool = True) -> OutboundOrder:
     extra = draft.extra or {}
     sec_type = str(extra.get("sec_type") or "STK").upper()
     order = OutboundOrder()
@@ -437,7 +437,7 @@ def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int =
         order.transmit = transmit
         order.parentId = int(parent_id or 0)
         order.ocaGroup = oca or ""
-        order.ocaType = 1 if oca else 0
+        order.ocaType = (int(oca_type) if int(oca_type or 0) > 0 else 1) if oca else 0
     if order.orderType not in {"LMT", "STP LMT"}:
         raise OrderSubmitForbidden("order-type")
 
@@ -1401,6 +1401,7 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
         return SubmitOutcome(False, "disabled", _pmsg("submit.trading_disabled_amend"))
     if g := paper_account_guard_error(cfg, broker):
         return SubmitOutcome(False, "rejected", g)
+    token_orig_qty = (draft.extra or {}).get("confirm_token_orig_qty") if channel == "panel" else None
     if channel == "panel":
         from ibkr_engine.trading.confirm_token import consume_confirm_token
 
@@ -1499,15 +1500,12 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
             return SubmitOutcome(False, "rejected", "目标委托已不在活动挂单中（或存在单号冲突），请刷新订单工作台核对")
         live_order_match = matches[0]
 
-    orig_qty = float((leg or {}).get("qty") or draft.qty)
-    live_filled = max(
-        0.0,
-        float(getattr(expected_live_order, "filled", 0) or 0),
-        float(getattr(live_order_match, "filled", 0) or 0),
-        float(getattr(draft, "filled_qty", 0) or 0),
-    )
-    from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, validate_amend_total_qty
-    can_qty, qty_block = check_amend_qty_eligibility(draft=draft, record=record, live_order=live_order_match or expected_live_order, all_open_orders=live_orders)
+    from ibkr_engine.trading.order_ack import is_real_ibapi_broker
+    from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, resolve_amend_leg_target, validate_amend_total_qty
+
+    _, _, _, orig_qty, leg_filled = resolve_amend_leg_target(draft, record, order_id, live_orders=live_orders, engine_cid=engine_cid, role_hint=role)
+    live_filled = max(leg_filled, float(getattr(expected_live_order, "filled", 0) or 0), float(getattr(live_order_match, "filled", 0) or 0))
+    can_qty, qty_block = check_amend_qty_eligibility(draft=draft, record=record, live_order=live_order_match or expected_live_order, all_open_orders=live_orders, require_known_oca_type=is_real_ibapi_broker(market))
     next_qty, qty_err = validate_amend_total_qty(amend_qty, orig_qty=orig_qty, filled_qty=live_filled, can_amend_qty=can_qty, block_reason=qty_block)
     if qty_err:
         return SubmitOutcome(False, "rejected", qty_err)
@@ -1518,9 +1516,10 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
     if target_otype == "LMT" and stop_price not in (None, ""):
         return SubmitOutcome(False, "rejected", "LMT 限价单不支持设置触发价 stop_price")
 
+    parity_orig_qty = float(token_orig_qty) if token_orig_qty not in (None, "") else None
     for check_live in (expected_live_order, live_order_match):
         if check_live is not None:
-            parity_err = verify_amend_outbound_parity(draft, leg, role, check_live)
+            parity_err = verify_amend_outbound_parity(draft, leg, role, check_live, expected_orig_qty=parity_orig_qty)
             if parity_err:
                 return SubmitOutcome(False, "rejected", parity_err)
             if next_qty is not None:
@@ -1619,18 +1618,33 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
                 order.conditionsCancelOrder = False
                 order.conditionsIgnoreRth = False
         order.lmtPrice = policy.limit_price
-        if next_qty is not None:
-            order.totalQuantity = _ib_qty(next_qty)
+        order.totalQuantity = _ib_qty(qty)
         if policy.stop_price is not None and policy.stop_price > 0 and order.orderType in {"STP LMT", "LIT", "STP"}:
             order.auxPrice = float(policy.stop_price)
     else:
         built = dict(leg)
         built["limit_price"] = policy.limit_price
+        built["qty"] = qty
+        built["notional_usd"] = float(policy.notional)
         if policy.stop_price:
             built["stop_price"] = policy.stop_price
-        parent_for_child = int((record.get("parent") or {}).get("order_id") or 0) if record else 0
-        oca = str(draft_extra.get("oca_group") or "")
-        order = _build_leg_order(draft, permit, built, parent_id=parent_for_child, oca=oca, transmit=True)
+        if parent_filled:
+            parent_for_child = int(getattr(live_order_match, "parent_id", 0) or getattr(live_order_match, "parentId", 0) or 0) if live_order_match is not None else 0
+        else:
+            parent_for_child = int((record.get("parent") or {}).get("order_id") or 0) if record else 0
+        live_oca = str(getattr(live_order_match, "oca_group", "") or "").strip() if live_order_match is not None else ""
+        oca = live_oca or str(draft_extra.get("oca_group") or "").strip()
+        oca_type = 0
+        if oca:
+            live_oca_t = int(getattr(live_order_match, "oca_type", 0) or 0) if live_order_match is not None else 0
+            enforce_oca_t = is_real_ibapi_broker(market) or bool(getattr(market, "enforce_known_oca_type", False)) or bool(getattr(getattr(market, "_inner", None), "enforce_known_oca_type", False))
+            if live_oca_t in {1, 2, 3}:
+                oca_type = live_oca_t
+            elif (not enforce_oca_t) and live_oca_t == 0:
+                oca_type = 1
+            else:
+                return SubmitOutcome(False, "rejected", "活动委托 OCA 类型未知，为防联动减量语义丢失已拒绝改单")
+        order = _build_leg_order(draft, permit, built, parent_id=parent_for_child, oca=oca, oca_type=oca_type, transmit=True)
     arm_order_ack(broker, client, int(order_id), "amend")
     try:
         _send_place(client, permit, contract, order)
@@ -1640,11 +1654,12 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
             message = f"改单被拒：{exc}"
             _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": limit_price, "stop_price": stop_price, "leg": role}, order_id=int(order_id), status="rejected", detail=message, audit_meta=audit_meta)
             return SubmitOutcome(False, "rejected", message, order_id=int(order_id))
-        mark_pending_op_reconcile(store, draft.id, op="amend", order_id=int(order_id), error=str(exc), ts=_utcnow(store.clock.now_utc()).isoformat(), broker=market, expected_lmt=policy.limit_price, expected_stp=policy.stop_price, expected_qty=next_qty, orig_lmt=getattr(live_order_match, "limit_price", None), orig_stp=getattr(live_order_match, "aux_price", None), orig_qty=orig_qty)
+        mark_pending_op_reconcile(store, draft.id, op="amend", order_id=int(order_id), error=str(exc), ts=_utcnow(store.clock.now_utc()).isoformat(), broker=market, expected_lmt=policy.limit_price, expected_stp=policy.stop_price, expected_qty=next_qty, orig_lmt=getattr(live_order_match, "limit_price", None), orig_stp=getattr(live_order_match, "aux_price", None), orig_qty=orig_qty, role=role)
         message = f"改单发送状态未决，待与网关对账：{exc}"
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": limit_price, "stop_price": stop_price, "leg": role}, order_id=int(order_id), status="reconcile_required", detail=message, audit_meta=audit_meta)
         return SubmitOutcome(False, "reconcile_required", message, order_id=int(order_id))
     extra = dict((store.get_draft(draft.id) or draft).extra or {})
+    prev_leg = dict(leg) if leg is not None else None
     if role == "parent":
         extra["amended_limit"] = policy.limit_price
         if policy.stop_price is not None and stop_price not in (None, ""):
@@ -1658,8 +1673,11 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
         want = "stop" if role == "stop_loss" else role
         for item in extra.get("legs") or []:
             copied = dict(item)
-            if copied.get("role") == want:
+            if copied.get("role") in {want, role}:
                 copied["limit_price"] = policy.limit_price
+                if next_qty is not None:
+                    copied["qty"] = float(next_qty)
+                    copied["notional_usd"] = float(policy.notional)
                 if policy.stop_price is not None and stop_price not in (None, ""):
                     copied["stop_price"] = float(policy.stop_price)
             updated_legs.append(copied)
@@ -1671,7 +1689,7 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
         store.set_draft_qty(draft.id, float(next_qty), float(policy.notional))
     _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": policy.limit_price, "stop_price": policy.stop_price, "qty": next_qty, "draft_id": draft_id, "leg": role}, order_id=int(order_id), status="Submitted", detail="", audit_meta=audit_meta)
     message = {"take_profit": "已提交改止盈", "stop_loss": "已提交改止损"}.get(role, "已提交改单")
-    return _with_quote_note(SubmitOutcome(True, "amended", message, order_id=int(order_id), meta={"draft_id": draft.id, "limit_price": policy.limit_price, "stop_price": policy.stop_price, "qty": next_qty, "prev_qty": prev_qty, "prev_notional": prev_notional}), quote_note)
+    return _with_quote_note(SubmitOutcome(True, "amended", message, order_id=int(order_id), meta={"draft_id": draft.id, "limit_price": policy.limit_price, "stop_price": policy.stop_price, "qty": next_qty, "prev_qty": prev_qty, "prev_notional": prev_notional, "amended_role": role, "prev_leg": prev_leg}), quote_note)
 
 
 def preview_what_if_only(

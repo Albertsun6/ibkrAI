@@ -89,7 +89,7 @@
       last: 0, bid: 0, ask: 0, chg: null, pct: null, position: null, openOrders: [], types: [], tifs: [],
       open: defaultOpen, side: "buy", intent: "open", qty: 100, maxActive: false, maxBusy: false, maxHint: "", maxCache: null,
       type: "LMT", lmt: 0, stp: 0, trailMode: "pct", trailVal: 2, lmtOffset: 0.05,
-      tif: "GTC", gtd: "", rth: true, childRth: false, pma: true, algoStrategy: "", adaptivePriority: "Normal", adv: false, tpslOpen: false, slLmtEdit: false,
+      tif: "GTC", gtd: "", rth: true, childRth: true, pma: true, algoStrategy: "", adaptivePriority: "Normal", adv: false, tpslOpen: false, slLmtEdit: false,
       tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0, slLmtTouched: false,
       ocaTp: true, ocaSl: true, ocaUndOn: false, ocaTpUndPx: 0, ocaSlUndPx: 0, ocaSlType: "STP LMT",
       conds: [], condCancel: false, condIgnoreRth: false,
