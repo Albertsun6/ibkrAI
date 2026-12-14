@@ -3098,3 +3098,244 @@ const rp = s7.DeskAIWakeAudio.createReplyPlayer({
         ws.send_bytes(b"\x01\x02" * 320)
         ws.send_json({"type": "config", "keyword": "旺财旺财", "sensitivity": "high", "epoch": 3})
     assert len(up.received_bytes) >= 1, "F5: A 失败不得清除 B 的握手等待态，B 成功后必须补发 ready 并转发音频"
+
+
+def test_left_nav_ai_summons_wangcai_pet_standby():
+    """点击左侧菜单「AI」直接唤出右下角旺财悬浮球进入 standby 待命态；点击旺财球再展开输入框；非本机/无 KWS 时回退 toggleAI。"""
+    node = shutil.which("node")
+    assert node, "需要 node 环境运行前端交互回归测试"
+
+    js = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+const staticDir = process.argv[1];
+
+function makeEl(id, tag) {
+  const attrs = {};
+  const classes = new Set();
+  const listeners = {};
+  const el = {
+    id: id || "",
+    tagName: (tag || "DIV").toUpperCase(),
+    hidden: false,
+    disabled: false,
+    checked: false,
+    value: "",
+    textContent: "",
+    innerHTML: "",
+    style: {},
+    children: [],
+    classList: {
+      add(...cs) { cs.forEach(c => classes.add(c)); },
+      remove(...cs) { cs.forEach(c => classes.delete(c)); },
+      toggle(c, f) { if (f === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); } else if (f) classes.add(c); else classes.delete(c); },
+      contains(c) { return classes.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    removeEventListener(ev, fn) { listeners[ev] = (listeners[ev] || []).filter(f => f !== fn); },
+    dispatch(ev, payload) { (listeners[ev] || []).forEach(fn => fn(payload || { target: el, stopPropagation() {}, preventDefault() {} })); },
+    appendChild(ch) { el.children.push(ch); return ch; },
+    insertBefore(ch) { el.children.unshift(ch); return ch; },
+    contains(other) { return other === el || el.children.includes(other); },
+    closest() { return null; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    focus() {},
+    getBoundingClientRect() { return { left: 0, top: 0, right: 56, bottom: 56, width: 56, height: 56 }; },
+  };
+  return el;
+}
+
+function createHarness(hostname) {
+  const byId = {};
+  const ensure = (id, tag) => { if (!byId[id]) byId[id] = makeEl(id, tag); return byId[id]; };
+  [
+    "ai-mask", "ai-q", "ai-live-bar", "ai-composer-shell", "ai-wake-pill", "ai-wake-toggle",
+    "ai-wake-label", "ai-wake-menu-btn", "ai-wake-pop", "ai-wake-word", "ai-wake-pinyin",
+    "ai-wake-reply", "ai-wake-followup", "ai-wake-autostart", "ai-wake-save", "ai-wake-err",
+    "ai-wake-copy-cmd", "ai-wake-bar", "ai-wake-bar-text", "ai-wake-bar-cd", "ai-wake-bar-act",
+    "ai-wake-wave", "ai-wake-wave-cancel", "ai-wake-wave-send", "ai-wake-pet", "ai-wake-pet-orb",
+    "ai-wake-pet-bub", "ai-wake-pet-txt", "ai-wake-pet-cd", "ai-wake-pet-off", "ai-wake-pet-live",
+    "ai-wake-pet-min", "ai-wake-followup-exit", "btn-ai",
+  ].forEach(id => ensure(id, id.includes("btn") || id.includes("toggle") || id.includes("orb") || id.includes("off") ? "BUTTON" : "DIV"));
+  byId["ai-mask"].hidden = true;
+  byId["ai-wake-pet"].hidden = true;
+
+  const navAi = makeEl("nav-ai", "BUTTON");
+  navAi.setAttribute("data-nav", "ai");
+
+  const sockets = [];
+  class FakeWS {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 1;
+      this.sent = [];
+      sockets.push(this);
+    }
+    send(d) { this.sent.push(d); }
+    close() { this.readyState = 3; }
+  }
+  class FakeAudioCtx {
+    constructor() { this.state = "running"; this.sampleRate = 16000; this.destination = {}; this.audioWorklet = { addModule: () => Promise.resolve() }; }
+    resume() { this.state = "running"; return Promise.resolve(); }
+    close() { this.state = "closed"; return Promise.resolve(); }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+    createScriptProcessor() { return { connect() {}, disconnect() {}, onaudioprocess: null }; }
+  }
+
+  let kwsReadyFlag = true;
+  let toggleAiCalls = 0;
+  let docListeners = {};
+  const win = {
+    location: { hostname: hostname || "127.0.0.1", host: (hostname || "127.0.0.1") + ":8787", protocol: "http:", hash: "#positions" },
+    isSecureContext: true,
+    innerWidth: 1440,
+    innerHeight: 900,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    WebSocket: FakeWS,
+    AudioContext: FakeAudioCtx,
+    AudioWorkletNode: class { constructor() { this.port = { postMessage() {}, onmessage: null }; } connect() {} disconnect() {} },
+    AbortController: global.AbortController,
+    Float32Array, Int16Array, Uint8Array, ArrayBuffer, DataView, Blob: global.Blob,
+    setTimeout, clearTimeout, setInterval, clearInterval, console,
+    navigator: {
+      permissions: { query: () => Promise.resolve({ state: "prompt" }) },
+      mediaDevices: {
+        getUserMedia: () => Promise.resolve({
+          getTracks: () => [{ stop() {}, onended: null }],
+          getAudioTracks: () => [{ stop() {}, onended: null }],
+        }),
+      },
+    },
+    DeskCore: { esc: s => String(s || ""), csrfToken: () => "tok", pushEsc() {}, popEsc() {}, toast() {} },
+    DeskAI: {
+      isBusy: () => false,
+      isLiveOn: () => false,
+      onOpen() { if (win.DeskAIWake && win.DeskAIWake.onPanelOpened) win.DeskAIWake.onPanelOpened(); },
+      setPetCollapsed(collapsed) {
+        byId["ai-mask"].hidden = !!collapsed;
+        navAi.classList.toggle("on", !collapsed);
+      },
+    },
+    fetch: (url) => {
+      if (String(url).includes("/api/ai/wake-config")) {
+        return Promise.resolve({
+          ok: true, status: 200,
+          json: () => Promise.resolve({
+            ok: true, loopback_ok: true,
+            config: { keyword: "旺财旺财", mode: "smart", sensitivity: "mid", auto_start: true },
+            kws_status: { ok: true, ready: kwsReadyFlag, model: "kws-3.3M", error: kwsReadyFlag ? "" : "not installed" },
+          }),
+        });
+      }
+      if (String(url).includes("/api/ai/wake-ticket")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "tk_" + sockets.length }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    document: {
+      readyState: "complete",
+      hidden: false,
+      body: makeEl("body", "BODY"),
+      getElementById: id => byId[id] || null,
+      querySelector: sel => (sel === '.sidenav .nv[data-nav="ai"]' ? navAi : null),
+      querySelectorAll: sel => (sel === ".sidenav .nv" ? [navAi] : []),
+      createElement: tag => makeEl("", tag),
+      addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+      removeEventListener() {},
+    },
+  };
+  win.window = win;
+  win.globalThis = win;
+  vm.createContext(win);
+  vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), win);
+  vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-ui.js"), "utf8"), win);
+  vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake.js"), "utf8"), win);
+  vm.runInContext(fs.readFileSync(path.join(staticDir, "desk-nav.js"), "utf8"), win);
+
+  const navCtx = {
+    onTooltipOver() {}, onTooltipDown() {}, hideTip() {}, onDocumentClick() {},
+    onCmdInput() {}, onResize() {}, onVisible() {}, syncChrome() {}, hashPage: () => "positions",
+    isNarrowViewport: () => false, isFloatingAI: () => true, getNarrowDetailMuted: () => false,
+    setNarrowDetailMuted() {}, stockSymbol: () => "", getRows: () => [], fillStockSide() {},
+    syncSide() {}, isListHash: () => true, renderDetail() {}, getStockSideHidden: () => false,
+    effectiveListSideHidden: () => false, getGridOn: () => false, setGridSideOpen() {},
+    toggleAI(force) { toggleAiCalls += 1; win.DeskNav.toggleAI(force, navCtx); },
+  };
+  win.DeskNav.bindChromeEvents(navCtx);
+  return {
+    win, byId, navAi, sockets,
+    setKwsReady(v) { kwsReadyFlag = !!v; },
+    getToggleAiCalls: () => toggleAiCalls,
+  };
+}
+
+(async () => {
+  // 1) 本机 Safari/prompt 权限导致初始停留在休眠 off 态 -> 点击左侧菜单 AI 直接唤出旺财悬浮球并进入 standby（不展开长条输入框）
+  const h = createHarness("127.0.0.1");
+  await new Promise(r => setTimeout(r, 30));
+  const W = h.win.DeskAIWake;
+  assert.strictEqual(W.getState(), "off", "初始 prompt 权限应停在休眠 off 态");
+  assert.strictEqual(h.byId["ai-mask"].hidden, true);
+
+  h.navAi.dispatch("click");
+  assert.strictEqual(h.byId["ai-mask"].hidden, true, "点击左侧 AI 不得展开长条输入框");
+  assert.strictEqual(h.byId["ai-wake-pet"].hidden, false, "点击左侧 AI 必须立即展示右下角旺财悬浮球");
+  assert.strictEqual(W.isPetMode(), true);
+  await new Promise(r => setTimeout(r, 30));
+  h.sockets[h.sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "standby", "点击左侧 AI 后旺财必须进入 standby 待命态");
+  assert.strictEqual(h.byId["ai-wake-pet"].classList.contains("is-standby"), true);
+  assert(h.byId["ai-wake-pet-txt"].textContent.includes("旺财待命中"), "气泡应提示旺财待命中");
+
+  // 2) 点击旺财悬浮球本体 -> 展开长条输入框且保持 standby
+  h.byId["ai-wake-pet-orb"].dispatch("click");
+  assert.strictEqual(h.byId["ai-mask"].hidden, false, "点击旺财悬浮球应展开长条输入框");
+  assert.strictEqual(W.isPetMode(), false);
+  assert.strictEqual(W.getState(), "standby", "展开输入框后旺财仍须保持 standby");
+
+  // 3) 截图回归场景：手动关闭唤醒（state=off）且长条输入框处于展开态 -> 再次点左侧菜单 AI 必须收起长条框并唤回旺财 standby 悬浮球
+  h.byId["ai-wake-pet-off"].dispatch("click");
+  assert.strictEqual(W.getState(), "off");
+  h.byId["ai-mask"].hidden = false;
+  h.navAi.dispatch("click");
+  assert.strictEqual(h.byId["ai-mask"].hidden, true, "已展开输入框时点左侧 AI 必须收起输入框");
+  assert.strictEqual(h.byId["ai-wake-pet"].hidden, false);
+  await new Promise(r => setTimeout(r, 30));
+  h.sockets[h.sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "standby");
+  assert.strictEqual(W.isPetMode(), true);
+
+  // 4) 远端非回环地址（Tailscale）点击左侧 AI 必须回退至 toggleAI 开关输入框
+  const rmt = createHarness("100.64.0.10");
+  await new Promise(r => setTimeout(r, 20));
+  rmt.navAi.dispatch("click");
+  assert.strictEqual(rmt.getToggleAiCalls(), 1, "远端浏览器应回退 toggleAI");
+  assert.strictEqual(rmt.byId["ai-mask"].hidden, false, "远端点击左侧 AI 应正常打开输入框");
+
+  // 5) 本机未安装 KWS 模型（kwsStatus.ok && !kwsStatus.ready）应回退 toggleAI 且不误关已开输入框
+  const noKws = createHarness("127.0.0.1");
+  noKws.setKwsReady(false);
+  await noKws.win.DeskAIWake.init();
+  noKws.navAi.dispatch("click");
+  assert.strictEqual(noKws.getToggleAiCalls(), 1, "未安装 KWS 时应回退 toggleAI");
+  assert.strictEqual(noKws.byId["ai-mask"].hidden, false);
+
+  W.stop();
+  console.log("LEFT_NAV_AI_STANDBY_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "LEFT_NAV_AI_STANDBY_OK" in proc.stdout
+
