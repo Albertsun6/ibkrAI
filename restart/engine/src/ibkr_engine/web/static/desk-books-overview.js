@@ -112,9 +112,10 @@
     var cush = (p.cushion != null && isFinite(Number(p.cushion))) ? (Number(p.cushion) * 100).toFixed(0) + "%" : "--";
     var asof = p.account_asof ? "更新 " + esc(p.account_asof) : "";
 
+    var nextHtml;
     if (ctx.ovCollapsed) {
       box.classList.add("is-collapsed");
-      box.innerHTML =
+      nextHtml =
         '<div class="pos-ov-mini num">' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">净值</span><b>' + nav + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
@@ -127,34 +128,39 @@
           '<span class="pos-ov-mitem"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + "</span><b>" + liq + "</b></span>" +
           '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
-      return;
+    } else {
+      box.classList.remove("is-collapsed");
+      nextHtml =
+        '<div class="pos-ov-head">' +
+          '<span class="pos-ov-ttl">组合概览</span>' +
+          '<span class="pos-ov-hr">' +
+            (asof ? '<span class="pos-ov-asof num">' + asof + "</span>" : "") +
+            '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>收起 ▴</button>' +
+          "</span>" +
+        "</div>" +
+        '<div class="pos-ov-grid num">' +
+          '<div class="pos-ov-hero">' +
+            '<div class="pos-ov-k">净值</div>' +
+            '<div class="pos-ov-nav">' + nav + "</div>" +
+            '<div class="pos-ov-day">当日盈亏 <b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></div>" +
+          "</div>" +
+          '<div class="pos-ov-metrics">' +
+            '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
+            '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
+            '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
+            '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
+            '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
+            '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
+          "</div>" +
+        "</div>" +
+        renderAllocBar(allPos, p.net_liquidation, cleanSym);
     }
-
-    box.classList.remove("is-collapsed");
-    box.innerHTML =
-      '<div class="pos-ov-head">' +
-        '<span class="pos-ov-ttl">组合概览</span>' +
-        '<span class="pos-ov-hr">' +
-          (asof ? '<span class="pos-ov-asof num">' + asof + "</span>" : "") +
-          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>收起 ▴</button>' +
-        "</span>" +
-      "</div>" +
-      '<div class="pos-ov-grid num">' +
-        '<div class="pos-ov-hero">' +
-          '<div class="pos-ov-k">净值</div>' +
-          '<div class="pos-ov-nav">' + nav + "</div>" +
-          '<div class="pos-ov-day">当日盈亏 <b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></div>" +
-        "</div>" +
-        '<div class="pos-ov-metrics">' +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
-          '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
-        "</div>" +
-      "</div>" +
-      renderAllocBar(allPos, p.net_liquidation, cleanSym);
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.patchHtmlIfChanged) {
+      if (window.DeskCore.bindTableInteraction) window.DeskCore.bindTableInteraction(box);
+      window.DeskCore.patchHtmlIfChanged(box, nextHtml, { deferWhilePressed: true });
+    } else if (box.innerHTML !== nextHtml) {
+      box.innerHTML = nextHtml;
+    }
   }
 
   window.DeskBooksOverview = {

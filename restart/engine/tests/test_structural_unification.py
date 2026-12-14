@@ -281,7 +281,7 @@ def test_architecture_invariants_across_repo():
         WEB / "static" / "desk-screener-data.js": 250,
         WEB / "static" / "desk-table.js": 1155,
         WEB / "static" / "desk-table-modal.js": 460,
-        WEB / "static" / "panel-render.js": 1300,
+        WEB / "static" / "panel-render.js": 1130,
         WEB / "static" / "ledger.js": 1115,
         WEB / "static" / "order-modal.js": 760,
         WEB / "static" / "order-modal-views.js": 635,

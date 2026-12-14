@@ -1334,6 +1334,192 @@ def test_sitewide_audit_races_and_stability():
 """, "OK_SITEWIDE_AUDIT")
 
 
+def test_panel_render_and_books_toolbar_hotspots():
+    panel_render_src = (STATIC / "panel-render.js").read_text(encoding="utf-8")
+    for dead_fn in (
+        "function draftPill",
+        "function confirmButton",
+        "function stockPositionRow",
+        "function sortCell",
+        "function pnlClass",
+    ):
+        assert dead_fn not in panel_render_src, f"panel-render.js still contains dead function: {dead_fn}"
+
+    _run_node(r"""
+  // 1) Desk 隐藏壳层（desk-body 无 desk-legacy）：静默不写 .shell 内 #pills/#row-actions，不覆写 #list-rows-positions，且版本未变时不重调 renderStatus
+  {
+    const env = createDomEnv();
+    env.bodyEl.classList.add("desk-body");
+    const initJson = '[{"symbol":"INIT"}]';
+    const holder = env.addEl(env.bodyEl, "SCRIPT", "list-rows-positions");
+    holder.textContent = initJson;
+    const pills = env.addEl(env.bodyEl, "DIV", "pills");
+    const rowActions = env.addEl(env.bodyEl, "DIV", "row-actions");
+    const cardAcct = env.addEl(env.bodyEl, "P", "card-account");
+    const deskStatus = env.addEl(env.bodyEl, "DIV", "desk-status");
+    let renderStatusCalls = 0;
+    env.win.DeskPanel = { renderStatus() { renderStatusCalls += 1; } };
+    loadScripts(env, ["desk-core.js", "panel-render.js"]);
+
+    const snap1 = {
+      status: { account_mode: "live", connected: true, paused: false, version: "1.29.0", git_sha: "abc1234", version_display: "v1.29.0 · abc1234", account_masked: "U1***88" },
+      positions: [{ symbol: "NVDA", sec_type: "STK", qty: 10 }]
+    };
+    env.win.PanelRender.apply(snap1);
+    assert.strictEqual(holder.textContent, initJson, "hidden Desk shell must not JSON.stringify snap.positions into #list-rows-positions");
+    assert.strictEqual(pills._innerWriteCount || 0, 0, "hidden Desk shell must not rewrite #pills");
+    assert.strictEqual(rowActions._innerWriteCount || 0, 0, "hidden Desk shell must not rewrite #row-actions");
+    assert.strictEqual(cardAcct.textContent, "账户 U1***88", "#card-account must stay updated in Desk mode");
+    assert.strictEqual(deskStatus.getAttribute("data-version"), "1.29.0", "#desk-status data-version must update");
+    assert.strictEqual(renderStatusCalls, 1, "first version sync should call DeskPanel.renderStatus once");
+
+    // 再次喂入版本与账户未变的新快照，renderStatus 不应重复触发
+    env.win.PanelRender.apply(Object.assign({}, snap1, { positions: [{ symbol: "NVDA", sec_type: "STK", qty: 20 }] }));
+    assert.strictEqual(renderStatusCalls, 1, "identical version/account snapshot must not re-invoke DeskPanel.renderStatus");
+    assert.strictEqual(holder.textContent, initJson, "second snapshot must not overwrite #list-rows-positions");
+
+    // 切入 .desk-legacy 后 flushDeferred 立即补绘 #pills 与 #row-actions
+    env.bodyEl.classList.add("desk-legacy");
+    env.win.PanelRender.flushDeferred();
+    assert(pills.innerHTML.includes("已连接"), "flushDeferred must render #pills");
+    assert(rowActions.innerHTML.includes("暂停运行"), "flushDeferred must render #row-actions");
+
+    // 2) .desk-legacy 下同快照零写入 + #row-actions 按下期间防吞点击
+    const pillsWrites = pills._innerWriteCount || 0;
+    const actWrites = rowActions._innerWriteCount || 0;
+    env.win.PanelRender.apply(snap1);
+    assert.strictEqual(pills._innerWriteCount || 0, pillsWrites, "identical snapshot must not rewrite #pills");
+    assert.strictEqual(rowActions._innerWriteCount || 0, actWrites, "identical snapshot must not rewrite #row-actions");
+
+    const pauseBtn = rowActions.querySelector("button");
+    assert(pauseBtn, "#row-actions button missing");
+    env.dispatchEvent(pauseBtn, { type: "pointerdown", button: 0 });
+    env.win.PanelRender.apply(Object.assign({}, snap1, { status: Object.assign({}, snap1.status, { paused: true }) }));
+    assert.strictEqual(pauseBtn.isConnected, true, "#row-actions button destroyed while pointerdown");
+    env.dispatchEvent(env.win, { type: "pointerup" });
+    env.advanceTime(10);
+    assert(rowActions.innerHTML.includes("恢复运行"), "deferred #row-actions HTML must flush after pointerup");
+  }
+
+  // 3) #pos-overview / #books-tabs / #orders-mode-bar 差量去重、指针保护与订单状态计数实时刷新
+  {
+    const env = createDomEnv();
+    const pos = [
+      { symbol: "NVDA", sec_type: "STK", qty: 100, avg_cost: 120, market_price: 135, market_value: 13500, unrealized_pnl: 1500, unrealized_pnl_pct: 0.125, daily_pnl: 200, weight_pct: 0.5, display_name: "英伟达" }
+    ];
+    mountDeskDom(env, null, pos);
+    const topSlot = env.doc.getElementById("books-top-slot") || env.addEl(env.doc.getElementById("vBooks"), "DIV", "books-top-slot");
+    if (!topSlot.querySelector(".tools")) {
+      const tools = env.addEl(topSlot, "DIV");
+      tools.className = "tools";
+    }
+    loadScripts(env, [
+      "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
+      "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
+      "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books-overview.js",
+      "desk-books-orders.js", "desk-books.js", "desk.js"
+    ]);
+
+    // #positions 页：同快照不重写 #pos-overview 与 #books-tabs；按下折叠按钮期间插帧不销毁节点
+    env.win.location.hash = "#positions";
+    env.win.DeskPanel.sync();
+    const posSnap = { positions: pos, pnl: { net_liquidation: 150000, daily: 1000, daily_pct: 0.01, unrealized: 1500, realized: 0, excess_liquidity: 20000, init_margin: 5000, maint_margin: 4000, cushion: 0.5 }, greeks: { ok: true, delta: 12.5, gamma: 0.1, theta: -2.3, vega: 4.1 } };
+    env.win.DeskBooks.apply(posSnap);
+    const ovBox = env.doc.getElementById("pos-overview");
+    const tabsBox = env.doc.getElementById("books-tabs");
+    const ovWrites1 = ovBox._innerWriteCount || 0;
+    const tabsWrites1 = tabsBox._innerWriteCount || 0;
+    env.win.DeskBooks.apply(posSnap);
+    assert.strictEqual(ovBox._innerWriteCount || 0, ovWrites1, "identical snapshot must not rewrite #pos-overview");
+    assert.strictEqual(tabsBox._innerWriteCount || 0, tabsWrites1, "identical snapshot must not rewrite #books-tabs");
+
+    const toggleBtn = ovBox.querySelector("[data-pos-ov-toggle]");
+    assert(toggleBtn, "#pos-overview toggle button missing");
+    env.dispatchEvent(toggleBtn, { type: "pointerdown", button: 0 });
+    env.win.DeskBooks.apply(Object.assign({}, posSnap, { pnl: Object.assign({}, posSnap.pnl, { net_liquidation: 152000 }) }));
+    assert.strictEqual(toggleBtn.isConnected, true, "#pos-overview toggle button destroyed mid-press");
+    env.dispatchEvent(env.win, { type: "pointerup" });
+    env.dispatchEvent(toggleBtn, { type: "click" });
+    env.advanceTime(10);
+    assert.strictEqual(ovBox.classList.contains("is-collapsed"), true, "toggle click must collapse #pos-overview");
+    assert(ovBox.innerHTML.includes("152,000"), "updated net_liquidation must be reflected in #pos-overview");
+
+    // #orders 页：总单数不变但状态从 PreSubmitted -> Submitted 时必须刷新 #books-tabs 计数；#orders-mode-bar 按下保护
+    env.win.location.hash = "#orders";
+    env.win.DeskPanel.sync();
+    const ordSnap1 = {
+      open_orders: [
+        { ib_order_id: 1, perm_id: 1001, symbol: "NVDA", side: "BUY", qty: 10, filled: 0, limit_price: 130, status: "PreSubmitted" },
+        { ib_order_id: 2, perm_id: 1002, symbol: "AAPL", side: "SELL", qty: 5, filled: 0, limit_price: 220, status: "Submitted" }
+      ],
+      fills: [{ exec_id: "e1", symbol: "NVDA", side: "BUY", qty: 1, price: 130 }]
+    };
+    env.win.DeskBooks.apply(ordSnap1);
+    assert(tabsBox.innerHTML.includes("预提交") && tabsBox.innerHTML.includes("已报"), "initial order status pills missing");
+    const modeBar = env.doc.getElementById("orders-mode-bar");
+    assert(modeBar, "#orders-mode-bar missing");
+    const ordTabsWrites = tabsBox._innerWriteCount || 0;
+    const modeBarWrites = modeBar._innerWriteCount || 0;
+    env.win.DeskBooks.apply(ordSnap1);
+    assert.strictEqual(tabsBox._innerWriteCount || 0, ordTabsWrites, "identical orders snapshot must not rewrite #books-tabs");
+    assert.strictEqual(modeBar._innerWriteCount || 0, modeBarWrites, "identical orders snapshot must not rewrite #orders-mode-bar");
+
+    // 同一总数(2笔)下 PreSubmitted -> Submitted 必须刷新药丸，不再漏刷
+    const ordSnap2 = {
+      open_orders: [
+        { ib_order_id: 1, perm_id: 1001, symbol: "NVDA", side: "BUY", qty: 10, filled: 0, limit_price: 130, status: "Submitted" },
+        { ib_order_id: 2, perm_id: 1002, symbol: "AAPL", side: "SELL", qty: 5, filled: 0, limit_price: 220, status: "Submitted" }
+      ],
+      fills: ordSnap1.fills
+    };
+    env.win.DeskBooks.apply(ordSnap2);
+    assert(!tabsBox.innerHTML.includes('data-ord-st="PreSubmitted"'), "status transition PreSubmitted->Submitted must refresh #books-tabs even when total count is unchanged");
+
+    // #orders-mode-bar 按下期间：场景 A 相同快照零写入；场景 B 变化后恢复原值零写入；场景 C 长按 2500ms(>1200ms) 节点不被销毁且松手后冲刷
+    const statusPill = tabsBox.querySelector("button");
+    assert(statusPill, "#books-tabs button missing");
+    const tabsWritesBeforePress = tabsBox._innerWriteCount || 0;
+    env.dispatchEvent(statusPill, { type: "pointerdown", button: 0 });
+    env.win.DeskBooks.apply(ordSnap2);
+    env.advanceTime(1500);
+    assert.strictEqual(statusPill.isConnected, true, "#books-tabs button destroyed during press on identical snapshot");
+    env.dispatchEvent(env.win, { type: "pointerup" });
+    env.advanceTime(20);
+    assert.strictEqual(tabsBox._innerWriteCount || 0, tabsWritesBeforePress, "identical snapshot during press must not rewrite #books-tabs on release");
+    assert.strictEqual(statusPill.isConnected, true, "#books-tabs button destroyed on release after identical snapshot");
+
+    const fillsTabBtn = modeBar.querySelector('[data-ord-mode="fills"]');
+    assert(fillsTabBtn, "#orders-mode-bar fills button missing");
+    const modeBarWritesBeforeRevert = modeBar._innerWriteCount || 0;
+    const ordSnap2Fills = Object.assign({}, ordSnap2, {
+      fills: [
+        { exec_id: "e1", symbol: "NVDA", side: "BUY", qty: 1, price: 130 },
+        { exec_id: "e2", symbol: "AAPL", side: "SELL", qty: 2, price: 220 }
+      ]
+    });
+    // 场景 B：按压期间内容变化（1 -> 2）后又恢复原值（2 -> 1），松手后零写入
+    env.dispatchEvent(fillsTabBtn, { type: "pointerdown", button: 0 });
+    env.win.DeskBooks.apply(ordSnap2Fills);
+    env.win.DeskBooks.apply(ordSnap2);
+    env.dispatchEvent(env.win, { type: "pointerup" });
+    env.advanceTime(20);
+    assert.strictEqual(modeBar._innerWriteCount || 0, modeBarWritesBeforeRevert, "A->B->A revert during press must not rewrite #orders-mode-bar on release");
+    assert.strictEqual(fillsTabBtn.isConnected, true, "#orders-mode-bar button destroyed after A->B->A revert");
+
+    // 场景 C：长按超过 1200ms（2500ms）期间内容变化（1 -> 2），松手前节点仍存活，松手后冲刷生效
+    env.dispatchEvent(fillsTabBtn, { type: "pointerdown", button: 0 });
+    env.win.DeskBooks.apply(ordSnap2Fills);
+    env.advanceTime(2500);
+    assert.strictEqual(fillsTabBtn.isConnected, true, "#orders-mode-bar tab button destroyed during 2500ms long press");
+    env.dispatchEvent(env.win, { type: "pointerup" });
+    env.advanceTime(20);
+    assert(modeBar.innerHTML.includes("2"), "deferred #orders-mode-bar update must flush after pointerup");
+  }
+
+  console.log("OK_PANEL_RENDER_HOTSPOTS");
+""", "OK_PANEL_RENDER_HOTSPOTS")
+
+
 def test_stability_rule_doc_and_exports_exist():
     rule_path = ROOT.parents[1] / ".agents" / "rules" / "frontend-interaction-stability.md"
     assert rule_path.exists(), f"missing rule file: {rule_path}"

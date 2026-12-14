@@ -418,23 +418,34 @@
       var htmlOpts = el._dcPendingHtmlOpts || {};
       el._dcPendingHtml = null;
       el._dcPendingHtmlOpts = null;
-      patchHtmlIfChanged(el, nextHtml, Object.assign({}, htmlOpts, { deferWhilePressed: false, force: true }));
+      patchHtmlIfChanged(el, nextHtml, Object.assign({}, htmlOpts, { deferWhilePressed: false, force: false }));
     }
+  }
+
+  function _hasFocusedFormControl(el) {
+    if (!el || typeof document === "undefined") return false;
+    var active = document.activeElement;
+    if (!active || !el.contains || !el.contains(active)) return false;
+    return /^(SELECT|INPUT|TEXTAREA)$/.test(String(active.tagName || "").toUpperCase());
   }
 
   function patchHtmlIfChanged(el, html, opts) {
     if (!el) return false;
     opts = opts || {};
     var next = String(html == null ? "" : html);
+    if (!opts.force && (el._dcLastHtml === next || (el._dcLastHtml == null && el.innerHTML === next))) {
+      el._dcLastHtml = next;
+      el._dcPendingHtml = null;
+      el._dcPendingHtmlOpts = null;
+      return false;
+    }
     if (opts.deferWhilePressed && el._dcPointerDown && !opts.force) {
       el._dcPendingHtml = next;
       el._dcPendingHtmlOpts = opts;
       return false;
     }
-    if (!opts.force && (el._dcLastHtml === next || (el._dcLastHtml == null && el.innerHTML === next))) {
-      el._dcLastHtml = next;
-      return false;
-    }
+    el._dcPendingHtml = null;
+    el._dcPendingHtmlOpts = null;
     el._dcLastHtml = next;
     el.innerHTML = next;
     return true;
@@ -451,6 +462,20 @@
         clearTimeout(el._dcSafetyTimer);
         el._dcSafetyTimer = 0;
       }
+    }
+
+    function armSafety() {
+      clearSafety();
+      el._dcSafetyTimer = setTimeout(function () {
+        el._dcSafetyTimer = 0;
+        if (_hasFocusedFormControl(el)) {
+          armSafety();
+          return;
+        }
+        el._dcPointerDown = false;
+        el._dcPressedTd = null;
+        _flushDeferred(el);
+      }, 8000);
     }
 
     function scheduleRelease() {
@@ -476,18 +501,15 @@
       el._dcPointerDown = true;
       var t = event && event.target;
       el._dcPressedTd = t && t.closest ? t.closest("td, th") : null;
-      clearSafety();
-      el._dcSafetyTimer = setTimeout(function () {
-        el._dcSafetyTimer = 0;
-        el._dcPointerDown = false;
-        el._dcPressedTd = null;
-        _flushDeferred(el);
-      }, 1200);
+      armSafety();
     }
 
     el.addEventListener("pointerdown", onPress);
     el.addEventListener("mousedown", onPress);
     el.addEventListener("pointercancel", scheduleRelease);
+    el.addEventListener("focusout", function () {
+      if (!el._dcPointerDown) _flushDeferred(el);
+    });
     el.addEventListener("mouseenter", function () { el._dcHovering = true; });
     el.addEventListener("mouseleave", function () {
       el._dcHovering = false;
@@ -496,6 +518,9 @@
     });
 
     if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("pointermove", function (ev) {
+        if (el._dcPointerDown && ev && typeof ev.buttons === "number" && ev.buttons === 0) scheduleRelease();
+      });
       window.addEventListener("pointerup", scheduleRelease);
       window.addEventListener("mouseup", scheduleRelease);
       window.addEventListener("pointercancel", scheduleRelease);

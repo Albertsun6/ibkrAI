@@ -8,6 +8,7 @@
   var STALE_HINT = "超过 5 分钟或未收到每秒盈亏";
   var CLOSED_HINT = "休市，数值停在收盘，灰色显示";
   var sessionClosed = false;
+  var lastPositions = null;
 
   function storageGet(key) {
     try {
@@ -610,6 +611,7 @@
     if (root.PanelRender && root.PanelRender.lastSnap && root.PanelRender.lastSnap.positions) {
       return root.PanelRender.lastSnap.positions;
     }
+    if (lastPositions) return lastPositions;
     return embeddedRows();
   }
 
@@ -1734,11 +1736,10 @@
 
   function applyPositions(snap) {
     if (snap && snap.status) gatewayDown = snap.status.connected === false;
+    if (snap && Array.isArray(snap.positions)) lastPositions = snap.positions;
     var rows = positionSource(snap);
     notePriceChanges(rows);
     if (root.document) {
-      var holder = root.document.getElementById("list-rows-positions");
-      if (holder && snap && snap.positions) holder.textContent = JSON.stringify(snap.positions);
       sessionClosed = !!(snap && snap.session && snap.session.closed);
       paintSession(snap);
       var stamp = root.document.getElementById("positions-stamp");
@@ -2638,6 +2639,9 @@
   root.ListTable = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 
+  if (root.PageLifecycle && root.PageLifecycle.onLogout) {
+    root.PageLifecycle.onLogout(function () { lastPositions = null; });
+  }
   if (root.document && root.document.readyState !== "loading") boot();
   else if (root.document) root.document.addEventListener("DOMContentLoaded", boot);
 })(typeof window !== "undefined" ? window : globalThis);

@@ -355,7 +355,15 @@ def test_expired_draft_cannot_be_confirmed(engine, clock):
 
 
 def test_js_card_renders_the_same_phrases():
+    import re
+
     static_dir = ROOT / "src" / "ibkr_engine" / "web" / "static"
+    tpl_html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    btn_m = re.search(r'<button\b[^>]*\bid="(orders-global-cancel)"[^>]*>', tpl_html)
+    assert btn_m is not None, "dashboard.html missing #orders-global-cancel button"
+    assert 'data-ai-exempt="order-boundary"' in btn_m.group(0), "#orders-global-cancel must carry data-ai-exempt=order-boundary"
+    btn_id = btn_m.group(1)
+
     assert not (static_dir / "draft-card.js").exists()
     assert not (static_dir / "order-page.js").exists()
     node = shutil.which("node")
@@ -378,14 +386,15 @@ context.window = context;
 context.globalThis = context;
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), context);
-const fakeBtn = { id: "orders-global-cancel", disabled: false, closest(sel) { return sel === "#orders-global-cancel" ? fakeBtn : null; } };
+const tplBtnId = process.argv[2];
+const fakeBtn = { id: tplBtnId, disabled: false, closest(sel) { return sel === "#" + tplBtnId ? fakeBtn : null; } };
 (listeners.click || []).forEach((fn) => fn({ target: fakeBtn }));
 if (globalCancelCalls !== 1) process.exit(2);
 fakeBtn.disabled = true;
 (listeners.click || []).forEach((fn) => fn({ target: fakeBtn }));
 if (globalCancelCalls !== 1) process.exit(3);
 """
-    done = subprocess.run([node, "-e", script, str(static_dir / "order-hub.js")], capture_output=True, text=True)
+    done = subprocess.run([node, "-e", script, str(static_dir / "order-hub.js"), btn_id], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
 
