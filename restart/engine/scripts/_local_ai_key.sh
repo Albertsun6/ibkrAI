@@ -3,12 +3,12 @@
 
 _local_ai_stat_uid() {
   local p="$1"
-  stat -f '%u' "$p" 2>/dev/null || stat -c '%u' "$p" 2>/dev/null || echo ""
+  stat -c '%u' "$p" 2>/dev/null || stat -f '%u' "$p" 2>/dev/null || echo ""
 }
 
 _local_ai_stat_mode() {
   local p="$1"
-  stat -f '%Lp' "$p" 2>/dev/null || stat -c '%a' "$p" 2>/dev/null || echo ""
+  stat -c '%a' "$p" 2>/dev/null || stat -f '%Lp' "$p" 2>/dev/null || echo ""
 }
 
 _local_ai_first_key_line() {
