@@ -178,7 +178,11 @@ def context_symbol_open_orders(
     if not filtered:
         return []
     if hasattr(rt, "_open_order_rows"):
-        return list(rt._open_order_rows(filtered) or [])
+        from ibkr_engine.order_history_store import amend_counts_by_order
+
+        store = getattr(rt, "store", None)
+        ac = amend_counts_by_order(getattr(store, "conn", None)) if store is not None else None
+        return list(rt._open_order_rows(filtered, amend_counts=ac) or [])
     return collect_contract_open_orders(rt, symbol=sym, sec_type=want_sec, con_id=con_id)
 
 

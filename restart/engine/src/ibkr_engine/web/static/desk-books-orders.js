@@ -330,6 +330,7 @@
 
   var historyReqSeq = 0;
   var historyOpen = false;
+  var activeHistoryCtx = null;
 
   function openOrderHistoryDrawer(row, handlers) {
     if (!row) return;
@@ -354,9 +355,11 @@
       symbol: String(row.symbol || "").toUpperCase()
     };
 
-    function fetchTimeline() {
+    function fetchTimeline(silent) {
       var reqId = ++historyReqSeq;
-      hslot.innerHTML = '<div class="ord-h-head"><div class="ord-h-ttl"><strong>' + esc(meta.symbol || "委托") + ' 变更追溯</strong></div><button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button></div><div class="ord-h-empty">加载历史记录中...</div>';
+      if (!silent) {
+        hslot.innerHTML = '<div class="ord-h-head"><div class="ord-h-ttl"><strong>' + esc(meta.symbol || "委托") + ' 变更追溯</strong></div><button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button></div><div class="ord-h-empty">加载历史记录中...</div>';
+      }
       var q = "/api/orders/history?perm_id=" + encodeURIComponent(meta.perm_id)
         + "&ib_order_id=" + encodeURIComponent(meta.ib_order_id)
         + "&draft_id=" + encodeURIComponent(meta.draft_id)
@@ -369,9 +372,11 @@
         })
         .catch(function () {
           if (reqId !== historyReqSeq || !historyOpen || hslot.hidden) return;
-          renderTimelineBody(hslot, meta, { timeline: [] });
+          if (!silent) renderTimelineBody(hslot, meta, { timeline: [] });
         });
     }
+
+    activeHistoryCtx = { meta: meta, reloadSilent: function () { fetchTimeline(true); } };
 
     hslot.onclick = function (event) {
       if (event.target && event.target.closest && event.target.closest("[data-ord-h-close]")) {
@@ -394,8 +399,20 @@
     fetchTimeline();
   }
 
+  function refreshHistoryIfOpen(ev) {
+    if (!historyOpen || !activeHistoryCtx) return false;
+    var hslot = typeof document !== "undefined" && document.getElementById ? document.getElementById("books-history-slot") : null;
+    if (!hslot || hslot.hidden) return false;
+    var evSym = ev && ev.symbol ? String(ev.symbol).trim().toUpperCase().replace(/ /g, ".") : "";
+    var curSym = activeHistoryCtx.meta && activeHistoryCtx.meta.symbol ? String(activeHistoryCtx.meta.symbol).trim().toUpperCase().replace(/ /g, ".") : "";
+    if (evSym && curSym && evSym !== curSym) return false;
+    activeHistoryCtx.reloadSilent();
+    return true;
+  }
+
   function closeHistoryDrawer() {
     historyOpen = false;
+    activeHistoryCtx = null;
     historyReqSeq += 1;
     var hslot = document.getElementById("books-history-slot");
     var side = document.getElementById("books-side");
@@ -657,6 +674,67 @@
     }
   }
 
+  function applyOptimisticMutationToOrders(rows, ev) {
+    if (!Array.isArray(rows) || !ev || typeof ev !== "object") return { list: rows || [], changed: false };
+    var op = String(ev.op || "");
+    if (op === "global_cancel") return { list: [], changed: rows.length > 0 };
+    var pDraft = String(ev.draftId || ev.draft_id || "");
+    var pOid = Number(ev.orderId || ev.order_id || ev.ib_order_id || 0);
+    var pPerm = Number(ev.permId || ev.perm_id || 0);
+    var hasCid = ev.clientId != null && ev.clientId !== "";
+    var matchEv = function (o) {
+      if (!o) return false;
+      if (pPerm > 0 && Number(o.perm_id || 0) > 0 && Number(o.perm_id || 0) === pPerm) return true;
+      if (pDraft && String(o.draft_id || "") === pDraft && (!pOid || Number(o.ib_order_id || 0) === pOid)) return true;
+      if (!pDraft && pOid !== 0 && Number(o.ib_order_id || 0) === pOid) {
+        if (hasCid && o.client_id != null) return Number(o.client_id) === Number(ev.clientId);
+        return Boolean(o.manual) === Boolean(ev.manual);
+      }
+      return false;
+    };
+    var matchAffected = function (o, aff) {
+      if (!o) return false;
+      var oid = Number(o.ib_order_id || 0);
+      var sameOwner = pDraft ? (String(o.draft_id || "") === pDraft && !o.manual) : (hasCid && o.client_id != null ? Number(o.client_id) === Number(ev.clientId) : !o.manual);
+      if (oid > 0 && aff[oid] && sameOwner) return true;
+      return !!(pOid > 0 && Number(o.parent_id || 0) === pOid && sameOwner);
+    };
+    if (op === "amend") {
+      var changed = false;
+      var nextA = rows.map(function (o) {
+        if (!matchEv(o)) return o;
+        var next = Object.assign({}, o), delta = false;
+        if (ev.limitPrice != null && isFinite(Number(ev.limitPrice)) && Number(ev.limitPrice) > 0) { if (Math.abs(Number(o.limit_price || 0) - Number(ev.limitPrice)) > 1e-6) delta = true; next.limit_price = Number(ev.limitPrice); }
+        if (ev.stopPrice != null && isFinite(Number(ev.stopPrice)) && Number(ev.stopPrice) > 0) { if (Math.abs(Number(o.stop_price || 0) - Number(ev.stopPrice)) > 1e-6) delta = true; next.stop_price = Number(ev.stopPrice); }
+        if (ev.qty != null && isFinite(Number(ev.qty)) && Number(ev.qty) > 0) { if (Math.abs(Number(o.qty || 0) - Number(ev.qty)) > 1e-6) delta = true; var f = Math.max(0, Number(o.filled || 0)); next.qty = Number(ev.qty); next.remaining = Math.max(0, Number(ev.qty) - f); }
+        if (delta && ev.bumpAmendCount !== false) next.amend_count = Number(o.amend_count || 0) + 1;
+        changed = true;
+        return next;
+      });
+      return { list: nextA, changed: changed };
+    }
+    if (op === "cancel_pending") {
+      var affP = {}, changedP = false;
+      (Array.isArray(ev.affectedOrderIds) ? ev.affectedOrderIds : []).forEach(function (id) { var n = Number(id || 0); if (n > 0) affP[n] = true; });
+      var nextP = rows.map(function (o) {
+        if (!o || (!matchEv(o) && !matchAffected(o, affP))) return o;
+        changedP = true;
+        return Object.assign({}, o, { status: "PendingCancel" });
+      });
+      return { list: nextP, changed: changedP };
+    }
+    if (op === "cancel") {
+      var aff = {};
+      (Array.isArray(ev.affectedOrderIds) ? ev.affectedOrderIds : []).forEach(function (id) { var n = Number(id || 0); if (n > 0) aff[n] = true; });
+      var nextC = rows.filter(function (o) {
+        if (!o || matchEv(o) || matchAffected(o, aff)) return false;
+        return true;
+      });
+      return { list: nextC, changed: nextC.length !== rows.length };
+    }
+    return { list: rows, changed: false };
+  }
+
   window.DeskOrdersHelper = {
     loadStatusFilter: loadStatusFilter,
     saveStatusFilter: saveStatusFilter,
@@ -670,6 +748,8 @@
     fmtTimeShort: fmtTimeShort,
     openOrderHistoryDrawer: openOrderHistoryDrawer,
     closeHistoryDrawer: closeHistoryDrawer,
+    refreshHistoryIfOpen: refreshHistoryIfOpen,
+    applyOptimisticMutationToOrders: applyOptimisticMutationToOrders,
     toggleModeSort: toggleModeSort,
     setModeSort: function (mode, key, dir) { var st = modeSort[mode]; if (st && key !== "act") { st.key = dir ? String(key || "") : ""; st.dir = dir ? Number(dir) : 0; } },
     getModeSort: function (mode) { return modeSort[mode] ? Object.assign({}, modeSort[mode]) : { key: "", dir: 0 }; },

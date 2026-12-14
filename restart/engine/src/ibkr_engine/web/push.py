@@ -113,6 +113,25 @@ def stock_push_fingerprint(body: dict[str, Any]) -> str:
     tech = body.get("technical") if isinstance(body.get("technical"), dict) else None
     t_daily = tech.get("daily") if (tech and isinstance(tech.get("daily"), dict)) else None
     t_act = tech.get("active_timeframe") if (tech and isinstance(tech.get("active_timeframe"), dict)) else None
+    holdings = body.get("holdings") if isinstance(body.get("holdings"), dict) else None
+    h_orders = [
+        (
+            o.get("ib_order_id"),
+            o.get("perm_id"),
+            o.get("status"),
+            o.get("qty"),
+            o.get("remaining"),
+            o.get("limit_price"),
+            o.get("stop_price"),
+        )
+        for o in ((holdings or {}).get("orders") or [])
+        if isinstance(o, dict)
+    ]
+    h_pos = [
+        (p.get("con_id"), p.get("qty"), p.get("avg_cost"))
+        for p in ((holdings or {}).get("positions") or [])
+        if isinstance(p, dict)
+    ]
     semantic = {
         "symbol": body.get("symbol"),
         "chart_view": body.get("chart_view"),
@@ -132,6 +151,7 @@ def stock_push_fingerprint(body: dict[str, Any]) -> str:
         "live_low": live.get("low") if isinstance(live, dict) else None,
         "live_time": live.get("time") if isinstance(live, dict) else None,
         "live_date": live.get("date") if isinstance(live, dict) else None,
+        "holdings_fp": (h_pos, h_orders) if holdings is not None else None,
         "tech_fp": {
             "d": (t_daily.get("score"), t_daily.get("rsi14"), t_daily.get("boll_pb"), t_daily.get("as_of")) if t_daily else None,
             "a": (

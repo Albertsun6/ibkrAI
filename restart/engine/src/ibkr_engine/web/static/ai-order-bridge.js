@@ -79,7 +79,7 @@
         .then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (d) {
           if (d && Array.isArray(d.symbols) && root.DeskPanel && root.DeskPanel.syncFollow) {
-            root.DeskPanel.syncFollow(d.symbols);
+            root.DeskPanel.syncFollow(d.symbols, d.rows);
           }
         })
         .catch(function () {});
@@ -106,6 +106,11 @@
         .then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (snap) {
           if (!snap) return;
+          if (root.__PANEL_LIVE && typeof root.__PANEL_LIVE.ingestSnapshot === "function") {
+            root.__PANEL_LIVE.ingestSnapshot(snap);
+            return;
+          }
+          if (root.DeskBooks && root.DeskBooks.apply) root.DeskBooks.apply(snap, { fromHttp: true });
           if (root.DeskPanel && root.DeskPanel.onSnapshot) root.DeskPanel.onSnapshot(snap);
           if (root.PanelRender && root.PanelRender.apply) root.PanelRender.apply(snap);
         })

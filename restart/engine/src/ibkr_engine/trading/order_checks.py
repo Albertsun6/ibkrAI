@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import copy
+import logging
 import math
 import threading
+
+log = logging.getLogger("ibkr_engine")
 from datetime import datetime
 from typing import Any
 
@@ -734,6 +737,13 @@ def patch_broker_open_order_after_amend(
                 obs("delta", prev_v, next_v, False)
             except Exception:
                 pass
+    if patched:
+        notify_dirty = getattr(inner, "_notify_market_dirty", None)
+        if callable(notify_dirty):
+            try:
+                notify_dirty(force=True)
+            except Exception:
+                log.exception("改单乐观更新后唤醒 WS 推送失败 oid=%s perm_id=%s", order_id, perm_id)
 
     req_open = getattr(broker, "request_open_orders", None)
     if callable(req_open):

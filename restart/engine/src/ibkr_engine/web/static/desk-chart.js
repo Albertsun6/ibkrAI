@@ -1502,7 +1502,10 @@
     if (msg.use_rth != null && el._rth != null && Number(msg.use_rth) !== Number(el._rth)) return;
     var holdingsChanged = false;
     if (msg.holdings && el._symbol) {
-      holdingsChanged = applyHoldingsPayload(el._symbol, msg.holdings, el, !!msg.holdings.fills_complete);
+      var hEp = String(msg.holdings.snapshot_epoch || ""), hSeq = Number(msg.holdings.snapshot_seq || 0);
+      if (_acceptHoldingsVersion(el._symbol, hSeq, hEp, false)) {
+        holdingsChanged = applyHoldingsPayload(el._symbol, msg.holdings, el, !!msg.holdings.fills_complete);
+      }
     }
     var chart = msg.chart;
     if (chart && (!chart.view || chart.view === view)) {
@@ -1526,7 +1529,10 @@
       return;
     }
     if (el._fullBars && el._fullBars.length) el._chartMeta.bars = el._fullBars.slice();
-    if (!StockDetail.applyLiveBar(el._chartMeta, msg.live_bar)) return;
+    if (!StockDetail.applyLiveBar(el._chartMeta, msg.live_bar)) {
+      if (holdingsChanged && el._fullBars && el._fullBars.length) redrawZoomedChart(el);
+      return;
+    }
     drawChart(el, el._chartMeta.bars || el._bars || [], el._chartMeta, el._fixedBox || chartBox(el, el._box));
   }
 
@@ -1581,9 +1587,40 @@
     return true;
   }
 
+  var lastHoldingsEpoch = "";
+  var lastHoldingsSeqBySym = {};
+  var minMutationSeqBySym = {};
+
+  function _acceptHoldingsVersion(sym, seq, epoch, isMutation) {
+    var s = normSym(sym || "");
+    var ep = String(epoch || "");
+    if (ep && lastHoldingsEpoch && ep !== lastHoldingsEpoch) {
+      lastHoldingsEpoch = ep;
+      lastHoldingsSeqBySym = {};
+      minMutationSeqBySym = {};
+    } else if (ep && !lastHoldingsEpoch) {
+      lastHoldingsEpoch = ep;
+    }
+    var n = Number(seq || 0);
+    if (isMutation) {
+      if (s && n > Number(minMutationSeqBySym[s] || 0)) minMutationSeqBySym[s] = n;
+      if (s && n > Number(lastHoldingsSeqBySym[s] || 0)) lastHoldingsSeqBySym[s] = n;
+      return true;
+    }
+    if (n > 0 && s) {
+      var minMut = Number(minMutationSeqBySym[s] || 0);
+      if (minMut > 0 && n <= minMut) return false;
+      var prevSeq = Number(lastHoldingsSeqBySym[s] || 0);
+      if (prevSeq > 0 && n < prevSeq) return false;
+      if (n > prevSeq) lastHoldingsSeqBySym[s] = n;
+    }
+    return true;
+  }
+
   function syncHoldingsFromSnapshot(snap, symbol) {
     if (!snap || !symbol) return;
     var sym = normSym(symbol);
+    if (!_acceptHoldingsVersion(sym, snap.snapshot_seq, snap.snapshot_epoch, false)) return;
     var el = $("big-chart");
     var changed = applyHoldingsPayload(sym, snap, el, Array.isArray(snap.fills));
     if (!el || el._symbol !== sym || !changed) return;
@@ -1593,6 +1630,96 @@
     } else {
       el._dirtyRefs = true;
     }
+  }
+
+  function applyOptimisticOrderMutation(ev) {
+    if (!ev || typeof ev !== "object") return false;
+    var sym = normSym(ev.symbol || "");
+    var op = String(ev.op || "");
+    var el = $("big-chart");
+    var targets = [];
+    if (sym) targets.push(sym);
+    else if (op === "global_cancel") targets = Object.keys(cachedSnapOrders);
+    else if (el && el._symbol) targets.push(el._symbol);
+    targets.forEach(function (s) { _acceptHoldingsVersion(s, ev.snapshotSeq || ev.snapshot_seq, ev.snapshotEpoch || ev.snapshot_epoch, true); });
+    var anyChanged = false;
+    targets.forEach(function (s) {
+      var list = Array.isArray(cachedSnapOrders[s]) ? cachedSnapOrders[s].slice() : (el && el._symbol === s && Array.isArray(el._stockOrders) ? el._stockOrders.slice() : []);
+      if (!list.length) return;
+      var pDraft = String(ev.draftId || ev.draft_id || "");
+      var pOid = Number(ev.orderId || ev.order_id || ev.ib_order_id || 0);
+      var pPerm = Number(ev.permId || ev.perm_id || 0);
+      var hasCid = ev.clientId != null && ev.clientId !== "";
+      var match = function (o) {
+        if (!o) return false;
+        if (pPerm > 0 && Number(o.permId || 0) > 0 && Number(o.permId || 0) === pPerm) return true;
+        if (pDraft && String(o.draftId || "") === pDraft && (!pOid || Number(o.ibOrderId || 0) === pOid)) return true;
+        if (!pDraft && pOid !== 0 && Number(o.ibOrderId || 0) === pOid) {
+          var oCid = o.raw && o.raw.client_id;
+          if (hasCid && oCid != null) return Number(oCid) === Number(ev.clientId);
+          return Boolean(o.isManual) === Boolean(ev.manual);
+        }
+        return false;
+      };
+      var aff = {};
+      (Array.isArray(ev.affectedOrderIds) ? ev.affectedOrderIds : []).forEach(function (id) { var n = Number(id || 0); if (n > 0) aff[n] = true; });
+      var matchAffected = function (o) {
+        if (!o) return false;
+        var oCid = o.raw && o.raw.client_id;
+        var sameOwner = pDraft ? (String(o.draftId || "") === pDraft && !o.isManual) : (hasCid && oCid != null ? Number(oCid) === Number(ev.clientId) : !o.isManual);
+        var oid = Number(o.ibOrderId || 0);
+        return !!((oid > 0 && aff[oid] && sameOwner) || (pOid > 0 && Number(o.parentId || 0) === pOid && sameOwner));
+      };
+      var changed = false;
+      if (op === "amend") {
+        list = list.map(function (o) {
+          if (!match(o)) return o;
+          var nxt = Object.assign({}, o);
+          if (ev.limitPrice != null && isFinite(Number(ev.limitPrice)) && Number(ev.limitPrice) > 0) {
+            nxt.limitPrice = Number(ev.limitPrice);
+            if (nxt.priceField === "limit" || nxt.orderType !== "STP") nxt.price = Number(ev.limitPrice);
+          }
+          if (ev.stopPrice != null && isFinite(Number(ev.stopPrice)) && Number(ev.stopPrice) > 0) {
+            nxt.stopPrice = Number(ev.stopPrice);
+            if (nxt.priceField === "stop" || !nxt.limitPrice) nxt.price = Number(ev.stopPrice);
+          }
+          if (ev.qty != null && isFinite(Number(ev.qty)) && Number(ev.qty) > 0) {
+            var filled = Math.max(0, Number(o.filled || 0));
+            nxt.qty = Number(ev.qty);
+            nxt.remaining = Math.max(0, Number(ev.qty) - filled);
+          }
+          var prefix = String(nxt.orderType || "").indexOf("STP") >= 0 ? "止损 " : (nxt.side === "SELL" ? "卖单 " : "买单 ");
+          nxt.label = prefix + (isFinite(Number(nxt.price)) ? Number(nxt.price).toFixed(2) : "--");
+          changed = true;
+          return nxt;
+        });
+      } else if (op === "cancel_pending") {
+        list = list.map(function (o) {
+          if (!match(o) && !matchAffected(o)) return o;
+          changed = true;
+          return Object.assign({}, o, { raw: Object.assign({}, o.raw || {}, { status: "PendingCancel" }) });
+        });
+      } else if (op === "cancel") {
+        var nextL = list.filter(function (o) { return !match(o) && !matchAffected(o); });
+        if (nextL.length !== list.length) { list = nextL; changed = true; }
+      } else if (op === "global_cancel") {
+        list = [];
+        changed = true;
+      }
+      if (!changed) return;
+      anyChanged = true;
+      cachedSnapOrders[s] = list;
+      if (el && el._symbol === s) {
+        el._stockOrders = list;
+        if (el._fullBars && el._fullBars.length && (!window._sTab || window._sTab === "图表")) {
+          el._dirtyRefs = false;
+          redrawZoomedChart(el);
+        } else {
+          el._dirtyRefs = true;
+        }
+      }
+    });
+    return anyChanged;
   }
 
   function closePopups() {
@@ -2064,7 +2191,7 @@
     scaleChartY: scaleChartY, drawChart: drawChart, loadChart: loadChart, redrawGridChart: redrawGridChart,
     syncChartSize: syncChartSize, clearCrosshair: clearCrosshair, paintPushedChart: paintPushedChart,
     ingestLiveQuote: ingestLiveQuote, mountStockChartChrome: mountStockChartChrome, mountGridChartChrome: mountGridChartChrome, toggleMoreMin: toggleMoreMin,
-    closePopups: closePopups, syncHoldingsFromSnapshot: syncHoldingsFromSnapshot, extractStockRefLines: extractStockRefLines, redrawAllGridCharts: redrawAllGridCharts,
+    closePopups: closePopups, syncHoldingsFromSnapshot: syncHoldingsFromSnapshot, applyOptimisticOrderMutation: applyOptimisticOrderMutation, extractStockRefLines: extractStockRefLines, redrawAllGridCharts: redrawAllGridCharts,
     getSymbolAlerts: getSymbolAlerts, addSymbolAlert: addSymbolAlert, removeSymbolAlert: removeSymbolAlert, checkPriceAlerts: checkPriceAlerts,
     getPrefs: function () { return CFG.get(); },
     setPrefs: function (next) {

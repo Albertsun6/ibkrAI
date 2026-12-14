@@ -461,6 +461,8 @@ class IbapiOrdersExecsMixin:
                 obs("vanished", vanished, None, False)
             except Exception:
                 log.exception("order observer openOrderEnd 失败")
+        if vanished:
+            self._notify_market_dirty(force=True)
 
     def _on_order_status(
         self,

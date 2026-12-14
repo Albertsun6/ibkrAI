@@ -298,9 +298,15 @@ def build_stock_push(
     push_tl = build_intraday_levels(quote=quote, daily_bars=push_daily, ipo_price=None, ref_trade_date=equity_trade_date(now_et)) if push_daily else None
     ta_chart_bars = chart_block.get("bars") if (live is None or view == "day" or push_rth_ts is not None) else raw_bars_before_live
     push_tech = build_stock_technical_bundle(symbol=sym, daily_bars=push_daily, bars_at=resolve_bars_at(state), now_et=now_et, live_price=_num(quote.get("last")), price_is_rth_live=push_rth_ts is not None, quote_ts=push_rth_ts, rvol=push_rvol, chart_view=view, chart_bars=ta_chart_bars, today_levels=push_tl) if (push_daily or chart_block.get("bars")) else None
+    holdings_block = _sd._holdings_block(snap, sym, include_all_fills=False)
+    if isinstance(holdings_block, dict):
+        if snap.get("snapshot_seq") is not None:
+            holdings_block["snapshot_seq"] = snap.get("snapshot_seq")
+        if snap.get("snapshot_epoch") is not None:
+            holdings_block["snapshot_epoch"] = snap.get("snapshot_epoch")
     return {
         "symbol": sym, "chart_view": view, "use_rth": rth, "quote": quote,
-        "holdings": _sd._holdings_block(snap, sym, include_all_fills=False),
+        "holdings": holdings_block,
         "bars_rev": chart_block.get("fetched_at") or "", "chart_status": chart_block.get("status") or "",
         "live_bar": live, "chart": chart_block, "technical": push_tech,
     }

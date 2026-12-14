@@ -20,6 +20,7 @@
   const COND_KINDS = [["px", "价格"], ["pct", "涨跌幅"], ["vol", "成交量"], ["time", "时间"], ["margin", "保证金"]];
   const COND_OPS = [["ge", "≥"], ["le", "≤"]];
   let instSeq = 0, cachedPresets = null;
+  const mountedInstances = new Set();
 
   const optHelper = () => (typeof window !== "undefined" ? window.IbkrOptionTicket || null : null);
   const normExpiry = (raw) => String(raw || "").replace(/-/g, "").trim();
@@ -112,7 +113,7 @@
     };
 
     const v7 = () => (typeof window !== "undefined" && window.IbkrTicketV7) || null;
-    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, formEpoch = 0, ctxDebounceTimer = null, rollUnsub = null, quoteUnsub = null, poolUsed = false, destroyed = false, paused = false, lmtTouched = false, presetTouched = false;
+    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, formEpoch = 0, lastOrdSeq = 0, lastOrdEpoch = "", ctxDebounceTimer = null, rollUnsub = null, quoteUnsub = null, poolUsed = false, destroyed = false, paused = false, lmtTouched = false, presetTouched = false;
 
     const invalidatePreview = () => { state.previewId = ""; state.aiInitiated = false; };
     const optMid = () => (state.optBid > 0 && state.optAsk > 0 && state.optAsk >= state.optBid ? r2((state.optBid + state.optAsk) / 2) : 0);
@@ -155,6 +156,7 @@
     function destroy() {
       if (destroyed) return;
       destroyed = true; ctxSeq += 1; chainSeq += 1; presetSeq += 1; stopTimers();
+      mountedInstances.delete(api);
       if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("pagehide", onPageHide);
       releasePool();
       if (root._orderTicket === api) delete root._orderTicket;
@@ -222,17 +224,17 @@
         quoteUnsub = bus.subscribeSnapshot((snap) => {
           if (destroyed || !state.open || !state.symbol) return;
           if (snap && Array.isArray(snap.open_orders)) {
+            const sEp = String(snap.snapshot_epoch || ""), sSeq = Number(snap.snapshot_seq || 0);
+            if (sEp && lastOrdEpoch && sEp !== lastOrdEpoch) { lastOrdEpoch = sEp; lastOrdSeq = 0; } else if (sEp && !lastOrdEpoch) lastOrdEpoch = sEp;
+            if (sSeq > lastOrdSeq) lastOrdSeq = sSeq;
             const symOrds = snap.open_orders.filter((o) => {
               if (!o || String(o.symbol || "").toUpperCase() !== state.symbol || String(o.sec_type || "STK").toUpperCase() !== state.secType) return false;
-              if (state.secType === "OPT" && state.optExpiry && state.optStrike > 0) {
-                return String(o.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(o.strike || 0) - state.optStrike) < 1e-4 && String(o.right || "").toUpperCase().slice(0, 1) === state.optRight;
-              }
-              return true;
+              const ost = String(o.status || "").trim().toLowerCase();
+              if (ost === "filled" || ost === "cancelled" || ost === "canceled" || ost === "apicancelled") return false;
+              return state.secType !== "OPT" || !state.optExpiry || !(state.optStrike > 0) || (String(o.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(o.strike || 0) - state.optStrike) < 1e-4 && String(o.right || "").toUpperCase().slice(0, 1) === state.optRight);
             });
-            if (JSON.stringify(symOrds.map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.remaining, x.status])) !== JSON.stringify((state.openOrders || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.remaining, x.status]))) {
-              state.openOrders = symOrds;
-              if (v7() && v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2);
-            }
+            const ordFp = (arr) => JSON.stringify((arr || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.stop_price, x.qty, x.remaining, x.status, x.amend_count, x.tif, x.outside_rth]));
+            if (ordFp(symOrds) !== ordFp(state.openOrders)) { state.openOrders = symOrds; if (v7() && v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2); }
           }
           const qRow = (snap && Array.isArray(snap.quotes) && snap.quotes.find((item) => String((item && item.symbol) || "").toUpperCase() === state.symbol))
             || (typeof window !== "undefined" && window.DeskTable && window.DeskTable.getQuote ? window.DeskTable.getQuote(state.symbol) : null);
@@ -392,8 +394,13 @@
         state.pct = body.pct != null && !isNaN(Number(body.pct)) ? Number(body.pct) : null;
         state.position = body.position || null;
         if (Array.isArray(body.open_orders)) {
-          state.openOrders = body.open_orders;
-          if (state.secType === "STK" && typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.ingestSymbolOpenOrders) window.DeskInspector.ingestSymbolOpenOrders(state.symbol, body.open_orders);
+          const bEp = String(body.snapshot_epoch || ""), bSeq = Number(body.snapshot_seq || 0), epChg = !!(bEp && lastOrdEpoch && bEp !== lastOrdEpoch);
+          if (epChg) { lastOrdEpoch = bEp; lastOrdSeq = 0; } else if (bEp && !lastOrdEpoch) lastOrdEpoch = bEp;
+          if (epChg || !(bSeq > 0 && lastOrdSeq > 0 && bSeq < lastOrdSeq)) {
+            if (bSeq > lastOrdSeq) lastOrdSeq = bSeq;
+            state.openOrders = body.open_orders;
+            if (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.ingestSymbolOpenOrders) window.DeskInspector.ingestSymbolOpenOrders(state.symbol, body.open_orders, { secType: state.secType, expiry: state.optExpiry, strike: state.optStrike, right: state.optRight, snapshotSeq: bSeq, snapshotEpoch: bEp });
+          }
         }
         state.types = body.types || state.types; state.tifs = body.tifs || state.tifs;
         if (body.trading_enabled !== undefined) state.tradingEnabled = !!body.trading_enabled;
@@ -910,10 +917,25 @@
       }
     });
 
+    function applyMutation(ev) {
+      if (destroyed || !ev) return;
+      const evEp = String(ev.snapshotEpoch || ev.snapshot_epoch || ""), evSeq = Number(ev.snapshotSeq || ev.snapshot_seq || 0);
+      if (evEp && lastOrdEpoch && evEp !== lastOrdEpoch) { lastOrdEpoch = evEp; lastOrdSeq = 0; } else if (evEp && !lastOrdEpoch) lastOrdEpoch = evEp;
+      if (evSeq > lastOrdSeq) lastOrdSeq = evSeq;
+      const evSym = ev.symbol ? String(ev.symbol).trim().toUpperCase().replace(/ /g, ".") : "";
+      if (evSym && state.symbol && evSym !== String(state.symbol).trim().toUpperCase().replace(/ /g, ".")) return;
+      if (v7() && v7().applyOrderMutationToList && Array.isArray(state.openOrders) && state.openOrders.length) {
+        const res = v7().applyOrderMutationToList(state.openOrders, ev);
+        if (res.changed) { state.openOrders = res.list; if (v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2); }
+      }
+      if (!paused) loadContext({ seedMode: "none" });
+    }
+    const syncPresetsFromCache = (p) => { if (!destroyed && p) { state.presets = JSON.parse(JSON.stringify(p)); if (!presetTouched && state.intent === "open") { applyPresetForSec(state.secType, true); render(); } } };
     const setPaused = (p) => { const next = !!p; if (paused === next) return; paused = next; if (paused) { formEpoch += 1; state.busy = false; invalidatePreview(); syncPollers(); } else { syncPollers(); loadContext({ seedMode: "none" }); } };
     const setLimitPrice = (px) => { const v = r2(px); if (!(v > 0)) return; state.open = true; state.lmt = v; lmtTouched = true; if (state.maxActive && v7()) v7().recalcMaxFromPrice(state, refPrice()); invalidatePreview(); render(); };
-    const api = { owner, selectContract, applyCanonicalPayload, refresh: () => loadContext({ seedMode: "none" }), destroy, setPaused, setLimitPrice, getState: () => Object.assign({}, state), _root: root };
+    const api = { owner, selectContract, applyCanonicalPayload, refresh: () => loadContext({ seedMode: "none" }), destroy, setPaused, setLimitPrice, getState: () => Object.assign({}, state), _root: root, _applyMutation: applyMutation, _syncPresets: syncPresetsFromCache };
     root._orderTicket = api;
+    mountedInstances.add(api);
     loadPresets();
     if (!mountOpts || !mountOpts.deferSeed) loadContext({ seedMode: "default" });
     render();
@@ -923,6 +945,11 @@
   function boot() { if (typeof document !== "undefined" && document.querySelectorAll) document.querySelectorAll("[data-order-ticket]").forEach(mount); }
   if (typeof document !== "undefined") { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot(); }
   if (typeof window !== "undefined") {
-    window.IbkrOrderTicket = { mount, get: (node) => (node && node._orderTicket) || null, destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); }, setPresetsCache: (p) => { cachedPresets = p ? JSON.parse(JSON.stringify(p)) : null; } };
+    window.IbkrOrderTicket = {
+      mount, get: (node) => (node && node._orderTicket) || null,
+      destroy: (node) => { if (node && node._orderTicket && node._orderTicket.destroy) node._orderTicket.destroy(); },
+      setPresetsCache: (p) => { cachedPresets = p ? JSON.parse(JSON.stringify(p)) : null; if (cachedPresets) mountedInstances.forEach((inst) => { if (inst && inst._syncPresets) inst._syncPresets(cachedPresets); }); },
+      notifyOrderMutation: (ev) => { mountedInstances.forEach((inst) => { if (inst && inst._applyMutation) inst._applyMutation(ev); }); },
+    };
   }
 })();
