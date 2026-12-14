@@ -434,6 +434,122 @@ def test_repo_pulse_ast_false_positive_guards(tmp_path):
     assert rp._adr_is_settled("---\nstatus: Proposed\n---\n\n正文\n") is False
 
 
+def test_repo_pulse_ast_match_and_trystar_support():
+    import ast
+
+    rp = _load_repo_pulse_module()
+
+    # 1) Python 3.9+ 通用：普通 try/except 嵌套内层 ExceptHandler 重抛时不得误归为可选依赖
+    base_src = """\
+try:
+    import hard_nested_try
+except Exception:
+    try:
+        fallback()
+    except RuntimeError:
+        raise
+"""
+    base_info = rp.analyze_python_ast("src/pkg/base_try.py", base_src)
+    assert base_info["syntax_error"] is None
+    assert "hard_nested_try" in base_info["regular_top_imports"]
+    assert "hard_nested_try" not in base_info["optional_top_imports"]
+
+    # 2) Python 3.10+：match/case 顶层导入、嵌套函数与平级多 case 深度不虚增
+    if hasattr(ast, "Match"):
+        match_src = """\
+from typing import TYPE_CHECKING
+
+match MODE:
+    case "a":
+        import mod_in_match
+    case "b":
+        from pkg import sub_in_match
+    case "c":
+        if TYPE_CHECKING:
+            from pkg import only_tc
+    case _:
+        def lazy_fn():
+            import lazy_only
+            return lazy_only
+
+def flat_match(x: int) -> int:
+    match x:
+        case 1:
+            return 1
+        case 2:
+            return 2
+        case 3:
+            return 3
+        case 4:
+            return 4
+        case 5:
+            return 5
+        case 6:
+            return 6
+        case 7:
+            return 7
+        case _:
+            return 0
+"""
+        match_info = rp.analyze_python_ast("src/pkg/modern_match.py", match_src)
+        assert match_info["syntax_error"] is None
+        top_mods = {(lvl, mod, tuple(names)) for lvl, mod, names in match_info["top_full_imports"]}
+        assert (0, "mod_in_match", ()) in top_mods
+        assert (0, "pkg", ("sub_in_match",)) in top_mods
+        assert (0, "pkg", ("only_tc",)) not in top_mods
+        assert (0, "lazy_only", ()) not in top_mods
+        assert any(mod == "lazy_only" for _, mod, _ in match_info["full_imports"])
+        assert "mod_in_match" in match_info["regular_top_imports"]
+        assert "pkg" in match_info["regular_top_imports"]
+        assert "only_tc" not in match_info["regular_top_imports"]
+        assert {f["function"] for f in match_info["funcs"]} == {"lazy_fn", "flat_match"}
+        assert match_info["total_funcs"] == 2
+        assert match_info["deep_nested_funcs"] == []
+
+    # 3) Python 3.11+：try...except* 可选/强制导入、宽泛静默吞错与 match+TryStar 5 层深嵌套
+    if hasattr(ast, "TryStar"):
+        trystar_src = """\
+try:
+    import opt_star
+except* ImportError:
+    pass
+
+try:
+    import hard_star
+except* Exception as eg:
+    match eg.message:
+        case _:
+            raise
+
+def silent_trystar():
+    try:
+        work()
+    except* Exception:
+        pass
+
+def deep_modern(x: int, items: list[int]) -> int:
+    match x:
+        case 1:
+            try:
+                if items:
+                    for it in items:
+                        while it > 0:
+                            it -= 1
+            except* ValueError:
+                pass
+    return 0
+"""
+        star_info = rp.analyze_python_ast("src/pkg/modern_trystar.py", trystar_src)
+        assert star_info["syntax_error"] is None
+        assert "opt_star" in star_info["optional_top_imports"]
+        assert "opt_star" not in star_info["regular_top_imports"]
+        assert "hard_star" in star_info["regular_top_imports"]
+        assert "hard_star" not in star_info["optional_top_imports"]
+        assert len(star_info["broad_silent_except_lines"]) == 1
+        deep_by_name = {d["function"]: d["depth"] for d in star_info["deep_nested_funcs"]}
+        assert deep_by_name.get("deep_modern") == 5
+
+
 def test_ai_navigation_and_tier0_support_new_adr0019_routes(engine):
     from ibkr_engine.ai_actions import validate_ui_route
     from ibkr_engine.ai_tier0 import _NON_TICKER_WORDS, match_tier0_command

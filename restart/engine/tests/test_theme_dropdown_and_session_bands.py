@@ -103,10 +103,34 @@ global.document = {
     return { "theme-toggle": btn, "theme-menu": menu, "theme-cur-label": curLbl, "theme-picker": picker }[id] || null;
   },
   addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-  dispatchEvent(ev) { events.push(ev); },
+  dispatchEvent(ev) {
+    events.push(ev);
+    (listeners[ev.type] || []).forEach((fn) => fn(ev));
+  },
 };
 
 const api = require(process.argv[1]);
+let syncChecks = 0;
+global.document.addEventListener("ibkr-theme-change", (ev) => {
+  syncChecks += 1;
+  const d = ev && ev.detail;
+  if (!d) throw new Error("missing detail in sync event");
+  if (api.readTheme() !== d.theme) {
+    throw new Error("sync event readTheme mismatch: got " + api.readTheme() + " want " + d.theme);
+  }
+  if (api.readPalette() !== d.palette) {
+    throw new Error("sync event readPalette mismatch: got " + api.readPalette() + " want " + d.palette);
+  }
+  if (store["ibkr-theme"] !== d.theme) {
+    throw new Error("sync event store ibkr-theme mismatch: got " + store["ibkr-theme"] + " want " + d.theme);
+  }
+  if (attrs["data-theme"] !== d.theme) {
+    throw new Error("sync event data-theme mismatch: got " + attrs["data-theme"] + " want " + d.theme);
+  }
+  if (attrs["data-palette"] !== d.palette) {
+    throw new Error("sync event data-palette mismatch: got " + attrs["data-palette"] + " want " + d.palette);
+  }
+});
 if (attrs["data-theme"] !== "dark" || attrs["data-palette"] !== "dark") {
   throw new Error("initial dark mismatch: " + JSON.stringify(attrs));
 }
@@ -147,6 +171,11 @@ if (menu.hidden !== true) throw new Error("escape close failed");
 // 最后一个事件包含 palette
 const lastDetail = events[events.length - 1] && events[events.length - 1].detail;
 if (!lastDetail || lastDetail.palette !== "dark") throw new Error("missing palette event detail");
+// 直接调用 applyTheme 也必须在同步事件中暴露最新主题与配色
+if (api.applyTheme("light") !== "light") throw new Error("applyTheme light failed");
+if (api.applyTheme("dark") !== "dark") throw new Error("applyTheme dark failed");
+if (api.applyTheme("invalid-val") !== "dark") throw new Error("applyTheme invalid normalize failed");
+if (syncChecks < 8) throw new Error("expected >= 8 syncChecks, got " + syncChecks);
 console.log("DROPDOWN_OK");
 """
     proc = subprocess.run([node, "-e", script, str(STATIC / "theme.js")], capture_output=True, text=True)
