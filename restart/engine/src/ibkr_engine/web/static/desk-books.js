@@ -285,15 +285,25 @@
     return out;
   }
 
+  function snapPositions() {
+    if (lastSnap && Array.isArray(lastSnap.positions)) return lastSnap.positions;
+    if (window.PanelRender && PanelRender.lastSnap && Array.isArray(PanelRender.lastSnap.positions)) return PanelRender.lastSnap.positions;
+    return null;
+  }
+
+  function patchBarHtml(el, html) {
+    if (!el) return;
+    if (window.DeskCore && DeskCore.patchHtmlIfChanged) {
+      if (DeskCore.bindTableInteraction) DeskCore.bindTableInteraction(el);
+      DeskCore.patchHtmlIfChanged(el, html, { deferWhilePressed: true });
+    } else if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
   function source() {
     if (openId === "orders" && ordMode === "archive") return ordArchiveRows;
     if (openId === "orders" && ordMode === "fills") return fillsSource();
-    if (lastSnap) {
-      if (openId === "positions") return lastSnap.positions || [];
-      if (openId === "orders") return lastSnap.open_orders || [];
-    }
-    if (openId === "positions") return readJson("list-rows-positions");
-    if (openId === "orders") return readJson("books-orders");
+    if (openId === "positions") return snapPositions() || readJson("list-rows-positions");
+    if (openId === "orders") return (lastSnap && Array.isArray(lastSnap.open_orders)) ? lastSnap.open_orders : readJson("books-orders");
     return [];
   }
 
@@ -515,7 +525,8 @@
   }
 
   function positions() {
-    if (lastSnap && Array.isArray(lastSnap.positions)) return lastSnap.positions;
+    var livePos = snapPositions();
+    if (livePos) return livePos;
     var el = $("list-rows-positions");
     if (!el) return null;
     return readJson("list-rows-positions");
@@ -1233,14 +1244,14 @@
       var ordRows = (lastSnap && lastSnap.open_orders) || readJson("books-orders");
       if (ordHelper()) {
         var splitTop = ordHelper().syncOrdersTopRow ? ordHelper().syncOrdersTopRow(true, ordRows, ordMode, fillsSource().length) : false;
-        host.innerHTML = ordHelper().ordersTabsHtml(ordRows, ordStatuses, ordMode, ordArchiveStatus, fillsSource().length, ordArchiveSource, { splitTopRow: splitTop });
+        patchBarHtml(host, ordHelper().ordersTabsHtml(ordRows, ordStatuses, ordMode, ordArchiveStatus, fillsSource().length, ordArchiveSource, { splitTopRow: splitTop }));
       } else {
-        host.innerHTML = '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1">一键全撤</button>';
+        patchBarHtml(host, '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1">一键全撤</button>');
       }
       return;
     }
     if (ordHelper() && ordHelper().syncOrdersTopRow) ordHelper().syncOrdersTopRow(false);
-    if (openId !== "positions") { host.innerHTML = ""; return; }
+    if (openId !== "positions") { patchBarHtml(host, ""); return; }
     var seg = segment();
     var st = posTableState();
     var grpMode = st.group_by === "underlying" ? "underlying" : "flat";
@@ -1259,7 +1270,7 @@
         return '<span class="pill">' + label + " " + esc(text) + "</span>";
       }).join("");
     }
-    host.innerHTML = html;
+    patchBarHtml(host, html);
   }
 
   var POS_ACT_WIDTH = 88;
@@ -1523,7 +1534,7 @@
       openId: openId,
       ovCollapsed: ovCollapsed,
       pnl: readPnl(),
-      rawPos: (lastSnap && Array.isArray(lastSnap.positions)) ? lastSnap.positions : readJson("list-rows-positions"),
+      rawPos: snapPositions() || readJson("list-rows-positions"),
       hideLocked: posTableState().hide_locked !== false,
       isLockedStock: isLockedStock,
       cleanSymbol: cleanSymbol,
@@ -1689,7 +1700,6 @@
     var topSlot = $("books-top-slot");
     if (topSlot) topSlot.hidden = true;
     ordMode = "active";
-    lastTabsFp = "";
     lastOverviewFp = "";
     postedKey = null;
     if (rowClickTimer) { clearTimeout(rowClickTimer); rowClickTimer = null; }
@@ -1704,7 +1714,6 @@
     keepLines = false;
   }
 
-  var lastTabsFp = "";
   var lastOverviewFp = "";
 
   function apply(snap, opts) {
@@ -1721,11 +1730,7 @@
       lastOverviewFp = ovFp;
       renderOverview();
     }
-    var tabsFp = openId + "|" + ordMode + "|" + segment() + "|" + (posState.group_by || "flat") + "|" + filtered(source()).length + "|" + fillsSource().length;
-    if (tabsFp !== lastTabsFp) {
-      lastTabsFp = tabsFp;
-      renderTabs();
-    }
+    renderTabs();
     if (!(openId === "orders" && ordMode === "archive")) {
       renderBody();
     }

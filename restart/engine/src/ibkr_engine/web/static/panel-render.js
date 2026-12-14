@@ -26,14 +26,25 @@
     return (x * 100).toFixed(digits == null ? 2 : digits);
   }
 
-  function setHtml(id, html) {
+  function setHtml(id, html, deferWhilePressed) {
     var el = $(id);
-    if (el) el.innerHTML = html;
+    if (!el) return;
+    var next = String(html == null ? "" : html);
+    if (global.DeskCore && global.DeskCore.patchHtmlIfChanged) {
+      if (deferWhilePressed && global.DeskCore.bindTableInteraction) {
+        global.DeskCore.bindTableInteraction(el);
+      }
+      global.DeskCore.patchHtmlIfChanged(el, next, deferWhilePressed ? { deferWhilePressed: true } : undefined);
+      return;
+    }
+    if (el.innerHTML !== next) el.innerHTML = next;
   }
 
   function setText(id, text) {
     var el = $(id);
-    if (el) el.textContent = text;
+    if (!el) return;
+    var next = String(text == null ? "" : text);
+    if (el.textContent !== next) el.textContent = next;
   }
 
   function pill(text, cls) {
@@ -96,8 +107,8 @@
     );
   }
 
-  function renderHeader(snap) {
-    var st = snap.status || {};
+  function syncDeskChromeFromSnap(snap) {
+    var st = (snap && snap.status) || {};
     var modeCls = st.account_mode_banner || (st.account_mode === "live" ? "live" : "paper");
     if (modeCls === "live-trading") modeCls = "live";
     var isLive = st.account_mode === "live" || modeCls === "live";
@@ -106,7 +117,9 @@
       var body = global.document.body;
       var page = "";
       if (body) {
-        body.setAttribute("data-default-title", modeTitle);
+        if (body.getAttribute("data-default-title") !== modeTitle) {
+          body.setAttribute("data-default-title", modeTitle);
+        }
         page = body.getAttribute("data-page") || "";
       }
       if (!page && global.document.documentElement) {
@@ -114,6 +127,7 @@
       }
       // 选股、持仓、订单、新闻及个股/关注页保留各自页面标题，不被快照模式名覆盖。
       if (
+        page !== "desk" &&
         page !== "picks" &&
         page !== "watch" &&
         page !== "stock" &&
@@ -123,12 +137,35 @@
         page !== "news"
       ) {
         if (isLive || !st.account_mode_zh) {
-          global.document.title = "合天";
-        } else {
+          if (global.document.title !== "合天") global.document.title = "合天";
+        } else if (global.document.title !== "合天 · " + st.account_mode_zh) {
           global.document.title = "合天 · " + st.account_mode_zh;
         }
       }
     }
+    var acctMasked = st.account_masked || "";
+    setText("card-account", "账户 " + (acctMasked || "（未返回）"));
+    var verDisp = st.version_display || (st.version ? "v" + st.version : "");
+    var statusBar = $("desk-status");
+    if (statusBar && verDisp) {
+      var statusSig = (st.version || "") + "|" + (st.git_sha || "") + "|" + verDisp + "|" + acctMasked;
+      if (statusBar._prStatusSig !== statusSig) {
+        statusBar._prStatusSig = statusSig;
+        statusBar.setAttribute("data-version", st.version || "");
+        statusBar.setAttribute("data-git-sha", st.git_sha || "");
+        statusBar.setAttribute("data-version-display", verDisp);
+        if (global.DeskPanel && global.DeskPanel.renderStatus) global.DeskPanel.renderStatus();
+      }
+    }
+    return { st: st, modeCls: modeCls, isLive: isLive, verDisp: verDisp };
+  }
+
+  function renderHeader(snap) {
+    var meta = syncDeskChromeFromSnap(snap);
+    var st = meta.st;
+    var modeCls = meta.modeCls;
+    var isLive = meta.isLive;
+    var verDisp = meta.verDisp;
     var stats = st.request_stats || {};
     var modeText = isLive ? "" : st.account_mode_zh || "";
     if (modeText.indexOf("可下单") >= 0) modeText = "";
@@ -155,29 +192,14 @@
       return true;
     });
     if (st.ib_alarm_hot || hot) html += pill("IB 告警", "hot");
-    var verDisp = st.version_display || (st.version ? "v" + st.version : "");
     if (verDisp) html += '<span class="pill mono" id="status-version-pill">' + esc(verDisp) + "</span>";
     setHtml("pills", html);
-    var statusBar = $("desk-status");
-    if (statusBar && verDisp) {
-      statusBar.setAttribute("data-version", st.version || "");
-      statusBar.setAttribute("data-git-sha", st.git_sha || "");
-      statusBar.setAttribute("data-version-display", verDisp);
-      if (global.DeskPanel && global.DeskPanel.renderStatus) global.DeskPanel.renderStatus();
-    }
 
-    var csrfTok = (global && global.DeskCore && global.DeskCore.csrfToken) ? global.DeskCore.csrfToken() : "";
-    var csrfHidden = '<input type="hidden" name="csrf_token" value="' + esc(csrfTok) + '">';
-    var actions = $("row-actions");
-    if (actions) {
-      if (st.paused) {
-        actions.innerHTML =
-          '<form method="post" action="/actions/resume">' + csrfHidden + '<button class="btn" type="submit">恢复运行</button></form>';
-      } else {
-        actions.innerHTML =
-          '<form method="post" action="/actions/pause">' + csrfHidden + '<button class="btn danger" type="submit">暂停运行</button></form>';
-      }
-    }
+    var csrfHidden = '<input type="hidden" name="csrf_token" value="' + esc(_csrfToken()) + '">';
+    var actHtml = st.paused
+      ? '<form method="post" action="/actions/resume">' + csrfHidden + '<button class="btn" type="submit">恢复运行</button></form>'
+      : '<form method="post" action="/actions/pause">' + csrfHidden + '<button class="btn danger" type="submit">暂停运行</button></form>';
+    setHtml("row-actions", actHtml, true);
     renderGrokbot(snap);
     renderApiHealth(snap);
   }
@@ -380,8 +402,9 @@
   var CARD_STORE = "ibkr-overview-cards";
   var cardPrefMemory = null;
   var overviewCardsBound = false;
+  var lastAppliedCardPrefsRaw = null;
 
-  function loadCardPrefs() {
+  function peekCardPrefsRaw() {
     var raw = cardPrefMemory;
     try {
       if (global.localStorage) {
@@ -391,6 +414,11 @@
     } catch (err) {
       /* 隐私模式读不了时用内存 */
     }
+    return raw || "";
+  }
+
+  function loadCardPrefs() {
+    var raw = peekCardPrefsRaw();
     if (!raw) return null;
     try {
       var data = JSON.parse(raw);
@@ -404,6 +432,7 @@
   function saveCardPrefs(prefs) {
     var raw = JSON.stringify({ hidden: prefs.hidden || [], shown: prefs.shown || [] });
     cardPrefMemory = raw;
+    lastAppliedCardPrefsRaw = raw;
     try {
       if (global.localStorage) global.localStorage.setItem(CARD_STORE, raw);
     } catch (err) {
@@ -413,6 +442,7 @@
 
   function clearCardPrefs() {
     cardPrefMemory = null;
+    lastAppliedCardPrefsRaw = null;
     try {
       if (global.localStorage) global.localStorage.removeItem(CARD_STORE);
     } catch (err) {
@@ -436,6 +466,8 @@
   }
 
   function applyOverviewCardVisibility() {
+    var raw = peekCardPrefsRaw();
+    lastAppliedCardPrefsRaw = raw;
     var prefs = loadCardPrefs();
     eachOverviewCard(function (el) {
       el.hidden = !cardIsOn(el, prefs);
@@ -500,11 +532,15 @@
       setText("acct-card-" + card.id, card.primary == null || card.primary === "" ? "—" : String(card.primary));
       var detail = $("acct-card-" + card.id + "-detail");
       if (!detail) continue;
-      detail.textContent = card.detail || "";
-      detail.hidden = !card.detail;
+      var nextDetail = card.detail || "";
+      if (detail.textContent !== nextDetail) detail.textContent = nextDetail;
+      detail.hidden = !nextDetail;
     }
+    var wasBound = overviewCardsBound;
     bindOverviewCards();
-    applyOverviewCardVisibility();
+    if (!wasBound || lastAppliedCardPrefsRaw !== peekCardPrefsRaw()) {
+      applyOverviewCardVisibility();
+    }
   }
 
   function renderPacing(snap) {
@@ -547,66 +583,6 @@
           );
         })
         .join("")
-    );
-  }
-
-  function pnlClass(value) {
-    var n = Number(value);
-    if (!isFinite(n) || n === 0) return "";
-    return n > 0 ? "pnl-up" : "pnl-down";
-  }
-
-  function sortCell(key, type, raw, html, cls) {
-    var empty = raw === null || raw === undefined || raw === "";
-    return (
-      '<td class="' +
-      (cls || "") +
-      '" data-k="' +
-      key +
-      '" data-type="' +
-      type +
-      '" data-v="' +
-      esc(empty ? "" : raw) +
-      '">' +
-      html +
-      "</td>"
-    );
-  }
-
-  function stockPositionRow(p) {
-    var code = shownContract(p) || p.symbol || "";
-    var name = p.name_zh || p.long_name || "";
-    var upct = pct100(p.unrealized_pnl_pct, 1);
-    var delayed = p.price_label
-      ? ' <span class="pill ' + esc(p.price_label_class || "src") + '">' + esc(p.price_label) + "</span>"
-      : p.delayed
-        ? ' <span class="pill warn">延时</span>'
-        : "";
-    var w = pct100(p.weight_pct);
-    return (
-      "<tr>" +
-      sortCell("symbol", "text", p.symbol, esc(code), "") +
-      sortCell("name_zh", "zh", name, esc(name || "—"), "") +
-      sortCell("sec_type", "text", p.sec_type, esc(p.sec_type), "mono") +
-      sortCell("qty", "num", p.qty, esc(p.qty), "num mono") +
-      sortCell("market_price", "num", p.market_price, money(p.market_price) + delayed, "num mono") +
-      sortCell("market_value", "num", p.market_value, money(p.market_value), "num mono") +
-      sortCell(
-        "unrealized_pnl",
-        "num",
-        p.unrealized_pnl,
-        money(p.unrealized_pnl),
-        "num mono pnl-amt " + pnlClass(p.unrealized_pnl)
-      ) +
-      sortCell(
-        "unrealized_pnl_pct",
-        "num",
-        p.unrealized_pnl_pct == null ? "" : p.unrealized_pnl_pct,
-        upct == null ? "—" : upct + "%",
-        "num mono pnl-pct " + pnlClass(p.unrealized_pnl_pct)
-      ) +
-      sortCell("weight_pct", "num", p.weight_pct == null ? "" : p.weight_pct, w == null ? "—" : w + "%", "num mono") +
-      "</tr>"
     );
   }
 
@@ -708,50 +684,6 @@
           );
         })
         .join("")
-    );
-  }
-
-  function draftPill(state) {
-    if (state === "PENDING_CONFIRM") return "warn";
-    if (state === "VETOED") return "hot";
-    if (state === "FILLED") return "on";
-    return "";
-  }
-
-  function confirmButton(d, action, label, danger) {
-    var children = (d.child_order_ids || []).join("、");
-    return (
-      '<button type="button" class="btn' +
-      (danger ? " danger" : "") +
-      '" data-confirm-for="' +
-      esc(d.id) +
-      '" data-action="' +
-      action +
-      '" data-symbol="' +
-      esc(d.symbol) +
-      '" data-side="' +
-      esc(d.side) +
-      '" data-qty="' +
-      esc(d.qty) +
-      '" data-type="' +
-      esc(d.order_type) +
-      '" data-price="' +
-      esc(d.limit_price) +
-      '" data-tif="' +
-      esc(d.tif || "DAY") +
-      '" data-notional="' +
-      esc(d.notional_usd) +
-      '" data-order-id="' +
-      esc(d.ib_order_id || "") +
-      '" data-children="' +
-      esc(children) +
-      '" data-margin="' +
-      esc(d.whatif_margin || "拿不到") +
-      '" data-preview="' +
-      esc(d.preview_zh || "") +
-      '">' +
-      label +
-      "</button>"
     );
   }
 
@@ -1073,13 +1005,7 @@
     global.PanelRender.lastSnap = snap;
     if (isHiddenLegacyShell()) {
       deferredSnap = snap;
-      renderHeader(snap);
-      var st = snap.status || {};
-      setText("card-account", "账户 " + (st.account_masked || "（未返回）"));
-      if (global.document && snap.positions) {
-        var holder = $("list-rows-positions");
-        if (holder) holder.textContent = JSON.stringify(snap.positions);
-      }
+      syncDeskChromeFromSnap(snap);
       return;
     }
     deferredSnap = null;

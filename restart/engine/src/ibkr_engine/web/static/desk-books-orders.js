@@ -146,7 +146,13 @@
       else topSlot.appendChild(bar);
     }
     bar.hidden = false;
-    bar.innerHTML = ordersModeBarHtml(rows, curMode, fillsCount);
+    var nextBarHtml = ordersModeBarHtml(rows, curMode, fillsCount);
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.patchHtmlIfChanged) {
+      if (window.DeskCore.bindTableInteraction) window.DeskCore.bindTableInteraction(bar);
+      window.DeskCore.patchHtmlIfChanged(bar, nextBarHtml, { deferWhilePressed: true });
+    } else if (bar.innerHTML !== nextBarHtml) {
+      bar.innerHTML = nextBarHtml;
+    }
     var tools = topSlot.querySelector(".tools");
     if (tools) {
       if (!cancelBtn) {
