@@ -681,11 +681,23 @@
     var pDraft = String(ev.draftId || ev.draft_id || "");
     var pOid = Number(ev.orderId || ev.order_id || ev.ib_order_id || 0);
     var pPerm = Number(ev.permId || ev.perm_id || 0);
+    var hasCid = ev.clientId != null && ev.clientId !== "";
     var matchEv = function (o) {
       if (!o) return false;
-      if (pDraft && String(o.draft_id || "") === pDraft && (!pOid || Number(o.ib_order_id || 0) === pOid)) return true;
       if (pPerm > 0 && Number(o.perm_id || 0) > 0 && Number(o.perm_id || 0) === pPerm) return true;
-      return !pDraft && pOid !== 0 && Number(o.ib_order_id || 0) === pOid && (ev.clientId == null || o.client_id == null || Number(o.client_id) === Number(ev.clientId));
+      if (pDraft && String(o.draft_id || "") === pDraft && (!pOid || Number(o.ib_order_id || 0) === pOid)) return true;
+      if (!pDraft && pOid !== 0 && Number(o.ib_order_id || 0) === pOid) {
+        if (hasCid && o.client_id != null) return Number(o.client_id) === Number(ev.clientId);
+        return Boolean(o.manual) === Boolean(ev.manual);
+      }
+      return false;
+    };
+    var matchAffected = function (o, aff) {
+      if (!o) return false;
+      var oid = Number(o.ib_order_id || 0);
+      var sameOwner = pDraft ? (String(o.draft_id || "") === pDraft && !o.manual) : (hasCid && o.client_id != null ? Number(o.client_id) === Number(ev.clientId) : !o.manual);
+      if (oid > 0 && aff[oid] && sameOwner) return true;
+      return !!(pOid > 0 && Number(o.parent_id || 0) === pOid && sameOwner);
     };
     if (op === "amend") {
       var changed = false;
@@ -701,14 +713,22 @@
       });
       return { list: nextA, changed: changed };
     }
+    if (op === "cancel_pending") {
+      var affP = {}, changedP = false;
+      (Array.isArray(ev.affectedOrderIds) ? ev.affectedOrderIds : []).forEach(function (id) { var n = Number(id || 0); if (n > 0) affP[n] = true; });
+      var nextP = rows.map(function (o) {
+        if (!o || (!matchEv(o) && !matchAffected(o, affP))) return o;
+        changedP = true;
+        return Object.assign({}, o, { status: "PendingCancel" });
+      });
+      return { list: nextP, changed: changedP };
+    }
     if (op === "cancel") {
       var aff = {};
       (Array.isArray(ev.affectedOrderIds) ? ev.affectedOrderIds : []).forEach(function (id) { var n = Number(id || 0); if (n > 0) aff[n] = true; });
       var nextC = rows.filter(function (o) {
-        if (!o || matchEv(o)) return false;
-        var oid = Number(o.ib_order_id || 0);
-        if (oid > 0 && aff[oid]) return false;
-        return !(pOid > 0 && Number(o.parent_id || 0) === pOid && (!pDraft || String(o.draft_id || "") === pDraft));
+        if (!o || matchEv(o) || matchAffected(o, aff)) return false;
+        return true;
       });
       return { list: nextC, changed: nextC.length !== rows.length };
     }

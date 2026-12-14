@@ -548,14 +548,18 @@ def order_ticket_context(
             if len(pending_drafts) >= 12:
                 break
 
+    from ibkr_engine.engine_snapshot import next_snapshot_seq, snapshot_epoch
     from ibkr_engine.trading.flatten_max import context_symbol_open_orders
 
+    ctx_snap_seq = next_snapshot_seq()
     sym_open_orders = context_symbol_open_orders(
         rt, symbol=sym, sec_type=want_sec, expiry=want_exp, strike=want_strike, right=want_right, con_id=want_con
     )
 
     status.update(
         {
+            "snapshot_seq": ctx_snap_seq,
+            "snapshot_epoch": snapshot_epoch(),
             "symbol": sym,
             "name": name,
             "last": last or None,
@@ -1117,9 +1121,10 @@ def order_ticket_commit(
             "toast": "已提交" if placed else msg,
         }
         if placed:
-            from ibkr_engine.engine_snapshot import next_snapshot_seq
+            from ibkr_engine.engine_snapshot import next_snapshot_seq, snapshot_epoch
 
             res["snapshot_seq"] = next_snapshot_seq()
+            res["snapshot_epoch"] = snapshot_epoch()
         if is_reconcile:
             res["reconcile_required"] = True
             res["status_code"] = 409
@@ -1241,9 +1246,10 @@ def confirm_global_cancel(rt: Any, token: str, *, actor: str = "panel", channel:
     )
     out = {"ok": outcome.ok, "status": outcome.status, "message": outcome.message}
     if outcome.ok:
-        from ibkr_engine.engine_snapshot import next_snapshot_seq
+        from ibkr_engine.engine_snapshot import next_snapshot_seq, snapshot_epoch
 
         out["snapshot_seq"] = next_snapshot_seq()
+        out["snapshot_epoch"] = snapshot_epoch()
     return out
 
 

@@ -527,7 +527,7 @@ def finalize_cancel_ack(
             try:
                 req_open(force=True)
             except Exception:
-                pass
+                log.exception("撤单确认后刷新活动挂单失败 draft=%s oid=%s", draft_id, wait_id)
         return result
 
     req_open = getattr(broker, "request_open_orders", None)

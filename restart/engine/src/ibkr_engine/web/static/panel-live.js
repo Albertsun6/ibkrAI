@@ -83,6 +83,8 @@
     var wsFailStreak = 0;
     var syncSeq = 0;
     var lastSnapSeq = 0;
+    var minValidSnapSeq = 0;
+    var lastSnapEpoch = "";
     var fallbackSec = cfg.fallbackSec;
     var optionsListeners = [];
     var viewState = {
@@ -98,13 +100,35 @@
       cfg.onStatus({ state: state, message: message, live: state === "live", ws: wsReady });
     }
 
+    function noteMutationSeq(seq, epoch) {
+      var n = Number(seq || 0);
+      var ep = String(epoch || "");
+      if (ep && lastSnapEpoch && ep !== lastSnapEpoch) {
+        lastSnapEpoch = ep;
+        lastSnapSeq = 0;
+        minValidSnapSeq = 0;
+      } else if (ep && !lastSnapEpoch) {
+        lastSnapEpoch = ep;
+      }
+      if (n > minValidSnapSeq) minValidSnapSeq = n;
+    }
+
     function applySnap(snap) {
       if (snap && typeof snap === "object") {
-        var incomingSeq = Number(snap.snapshot_seq || 0);
-        if (incomingSeq > 0 && lastSnapSeq > 0 && incomingSeq < lastSnapSeq) {
-          return;
+        var incomingEpoch = String(snap.snapshot_epoch || "");
+        if (incomingEpoch && lastSnapEpoch && incomingEpoch !== lastSnapEpoch) {
+          lastSnapEpoch = incomingEpoch;
+          lastSnapSeq = 0;
+          minValidSnapSeq = 0;
+        } else if (incomingEpoch && !lastSnapEpoch) {
+          lastSnapEpoch = incomingEpoch;
         }
-        if (incomingSeq > lastSnapSeq) lastSnapSeq = incomingSeq;
+        var incomingSeq = Number(snap.snapshot_seq || 0);
+        if (incomingSeq > 0) {
+          if (minValidSnapSeq > 0 && incomingSeq <= minValidSnapSeq) return;
+          if (lastSnapSeq > 0 && incomingSeq < lastSnapSeq) return;
+          if (incomingSeq > lastSnapSeq) lastSnapSeq = incomingSeq;
+        }
         var prev = store.get();
         if (snap.fills_omitted && prev && Array.isArray(prev.fills)) {
           snap.fills = prev.fills;
@@ -413,6 +437,7 @@
       ingestSnapshot: function (snap) {
         applySnap(snap);
       },
+      noteMutationSeq: noteMutationSeq,
       latestSnapshotSeq: function () {
         return lastSnapSeq;
       },

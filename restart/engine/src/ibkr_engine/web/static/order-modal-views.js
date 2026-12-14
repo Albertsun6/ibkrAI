@@ -251,25 +251,23 @@
           return;
         }
         env.close();
+        var cancelConfirmed = out.ack_state !== "pending_ack" && out.status !== "cancel_sent";
+        var cancelPatch = {
+          op: cancelConfirmed ? "cancel" : "cancel_pending",
+          symbol: options.symbol,
+          permId: options.permId,
+          draftId: options.draftId,
+          orderId: options.orderId,
+          clientId: options.clientId,
+          manual: isManual,
+          snapshotSeq: out.snapshot_seq,
+          snapshotEpoch: out.snapshot_epoch,
+        };
         if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
-          root.OrderHub.notifyOrderMutation({
-            op: "cancel",
-            symbol: options.symbol,
-            permId: options.permId,
-            draftId: options.draftId,
-            orderId: options.orderId,
-            clientId: options.clientId,
-            snapshotSeq: out.snapshot_seq,
-          });
-        } else if (root.DeskInspector && root.DeskInspector.applyOptimisticCancel) {
-          root.DeskInspector.applyOptimisticCancel({
-            symbol: options.symbol,
-            permId: options.permId,
-            draftId: options.draftId,
-            orderId: options.orderId,
-            clientId: options.clientId,
-            snapshotSeq: out.snapshot_seq,
-          });
+          root.OrderHub.notifyOrderMutation(cancelPatch);
+        } else if (root.DeskInspector) {
+          if (cancelConfirmed && root.DeskInspector.applyOptimisticCancel) root.DeskInspector.applyOptimisticCancel(cancelPatch);
+          else if (!cancelConfirmed && root.DeskInspector.applyOptimisticCancelPending) root.DeskInspector.applyOptimisticCancelPending(cancelPatch);
         }
         env.toast(out.message || "已提交撤单", "info");
         env.afterDone(options, out);
@@ -424,10 +422,12 @@
           draftId: options.draftId,
           orderId: options.orderId,
           clientId: options.clientId,
+          manual: isManual,
           limitPrice: out.limit_price != null ? out.limit_price : newLmt,
           stopPrice: out.stop_price != null ? out.stop_price : newStop,
           qty: out.qty != null ? out.qty : newQty,
           snapshotSeq: out.snapshot_seq,
+          snapshotEpoch: out.snapshot_epoch,
         };
         if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
           root.OrderHub.notifyOrderMutation(amendPatch);
@@ -504,9 +504,9 @@
         env.close();
         if (out && out.ok) {
           if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
-            root.OrderHub.notifyOrderMutation({ op: "global_cancel", snapshotSeq: out.snapshot_seq });
+            root.OrderHub.notifyOrderMutation({ op: "global_cancel", snapshotSeq: out.snapshot_seq, snapshotEpoch: out.snapshot_epoch });
           } else if (root.DeskInspector && root.DeskInspector.applyOptimisticGlobalCancel) {
-            root.DeskInspector.applyOptimisticGlobalCancel({ snapshotSeq: out.snapshot_seq });
+            root.DeskInspector.applyOptimisticGlobalCancel({ snapshotSeq: out.snapshot_seq, snapshotEpoch: out.snapshot_epoch });
           }
         }
         env.toast((out && out.message) || "已执行一键全撤", out && out.ok ? "info" : "error");
@@ -598,7 +598,7 @@
         m._busy = false;
         env.close();
         if (out && out.ok && root.OrderHub && root.OrderHub.notifyOrderMutation) {
-          root.OrderHub.notifyOrderMutation({ op: "submit", symbol: options.symbol, draftId: options.draftId, snapshotSeq: out.snapshot_seq });
+          root.OrderHub.notifyOrderMutation({ op: "submit", symbol: options.symbol, draftId: options.draftId, snapshotSeq: out.snapshot_seq, snapshotEpoch: out.snapshot_epoch });
         }
         env.toast(out.message || (out.ok ? "已提交" : "提交失败"), out.ok ? "info" : "error");
         env.afterDone(options, out);

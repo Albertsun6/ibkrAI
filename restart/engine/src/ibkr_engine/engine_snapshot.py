@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import secrets
 import threading
 from datetime import date, datetime
 
@@ -47,6 +48,12 @@ log = logging.getLogger("ibkr_engine")
 
 _SNAP_SEQ_LOCK = threading.Lock()
 _SNAP_SEQ = 0
+_SNAP_EPOCH = secrets.token_hex(6)
+
+
+def snapshot_epoch() -> str:
+    """进程级单调序号代际标识（服务重启后变化，防长连浏览器沿用旧代际高序号丢弃新快照）。"""
+    return _SNAP_EPOCH
 
 
 def next_snapshot_seq() -> int:
@@ -453,6 +460,7 @@ class EngineSnapshotMixin:
         open_order_rows = self._open_order_rows(orders, amend_counts=amend_counts)
         return {
             "snapshot_seq": snap_seq,
+            "snapshot_epoch": _SNAP_EPOCH,
             "status": {
                 "paused": st.paused,
                 "connected": st.connected,

@@ -37,11 +37,18 @@
   function notifyOrderMutation(ev) {
     if (!ev || typeof ev !== "object") return false;
     var op = String(ev.op || "");
+    var mSeq = Number(ev.snapshotSeq || ev.snapshot_seq || 0);
+    var mEp = String(ev.snapshotEpoch || ev.snapshot_epoch || "");
+    if (mSeq > 0 && root.__PANEL_LIVE && typeof root.__PANEL_LIVE.noteMutationSeq === "function") {
+      root.__PANEL_LIVE.noteMutationSeq(mSeq, mEp);
+    }
     if (root.DeskInspector) {
       if (op === "amend" && root.DeskInspector.applyOptimisticAmend) {
         root.DeskInspector.applyOptimisticAmend(ev);
       } else if (op === "cancel" && root.DeskInspector.applyOptimisticCancel) {
         root.DeskInspector.applyOptimisticCancel(ev);
+      } else if (op === "cancel_pending" && root.DeskInspector.applyOptimisticCancelPending) {
+        root.DeskInspector.applyOptimisticCancelPending(ev);
       } else if (op === "global_cancel" && root.DeskInspector.applyOptimisticGlobalCancel) {
         root.DeskInspector.applyOptimisticGlobalCancel(ev);
       }
@@ -58,7 +65,9 @@
     if (root.DeskChart && root.DeskChart.applyOptimisticOrderMutation) {
       root.DeskChart.applyOptimisticOrderMutation(ev);
     }
-    if (ev.symbol && root.DeskPanel && root.DeskPanel.onTicketCommitted) {
+    if (root.DeskPanel && root.DeskPanel.applyOptimisticOrderMutation) {
+      root.DeskPanel.applyOptimisticOrderMutation(ev);
+    } else if (ev.symbol && root.DeskPanel && root.DeskPanel.onTicketCommitted) {
       root.DeskPanel.onTicketCommitted(cleanSym(ev.symbol));
     }
     return true;

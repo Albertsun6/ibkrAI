@@ -113,7 +113,7 @@
     };
 
     const v7 = () => (typeof window !== "undefined" && window.IbkrTicketV7) || null;
-    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, formEpoch = 0, ctxDebounceTimer = null, rollUnsub = null, quoteUnsub = null, poolUsed = false, destroyed = false, paused = false, lmtTouched = false, presetTouched = false;
+    let ctxSeq = 0, chainSeq = 0, presetSeq = 0, formEpoch = 0, lastOrdSeq = 0, lastOrdEpoch = "", ctxDebounceTimer = null, rollUnsub = null, quoteUnsub = null, poolUsed = false, destroyed = false, paused = false, lmtTouched = false, presetTouched = false;
 
     const invalidatePreview = () => { state.previewId = ""; state.aiInitiated = false; };
     const optMid = () => (state.optBid > 0 && state.optAsk > 0 && state.optAsk >= state.optBid ? r2((state.optBid + state.optAsk) / 2) : 0);
@@ -224,20 +224,17 @@
         quoteUnsub = bus.subscribeSnapshot((snap) => {
           if (destroyed || !state.open || !state.symbol) return;
           if (snap && Array.isArray(snap.open_orders)) {
+            const sEp = String(snap.snapshot_epoch || ""), sSeq = Number(snap.snapshot_seq || 0);
+            if (sEp && lastOrdEpoch && sEp !== lastOrdEpoch) { lastOrdEpoch = sEp; lastOrdSeq = 0; } else if (sEp && !lastOrdEpoch) lastOrdEpoch = sEp;
+            if (sSeq > lastOrdSeq) lastOrdSeq = sSeq;
             const symOrds = snap.open_orders.filter((o) => {
               if (!o || String(o.symbol || "").toUpperCase() !== state.symbol || String(o.sec_type || "STK").toUpperCase() !== state.secType) return false;
               const ost = String(o.status || "").trim().toLowerCase();
               if (ost === "filled" || ost === "cancelled" || ost === "canceled" || ost === "apicancelled") return false;
-              if (state.secType === "OPT" && state.optExpiry && state.optStrike > 0) {
-                return String(o.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(o.strike || 0) - state.optStrike) < 1e-4 && String(o.right || "").toUpperCase().slice(0, 1) === state.optRight;
-              }
-              return true;
+              return state.secType !== "OPT" || !state.optExpiry || !(state.optStrike > 0) || (String(o.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(o.strike || 0) - state.optStrike) < 1e-4 && String(o.right || "").toUpperCase().slice(0, 1) === state.optRight);
             });
             const ordFp = (arr) => JSON.stringify((arr || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.stop_price, x.qty, x.remaining, x.status, x.amend_count, x.tif, x.outside_rth]));
-            if (ordFp(symOrds) !== ordFp(state.openOrders)) {
-              state.openOrders = symOrds;
-              if (v7() && v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2);
-            }
+            if (ordFp(symOrds) !== ordFp(state.openOrders)) { state.openOrders = symOrds; if (v7() && v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2); }
           }
           const qRow = (snap && Array.isArray(snap.quotes) && snap.quotes.find((item) => String((item && item.symbol) || "").toUpperCase() === state.symbol))
             || (typeof window !== "undefined" && window.DeskTable && window.DeskTable.getQuote ? window.DeskTable.getQuote(state.symbol) : null);
@@ -397,8 +394,13 @@
         state.pct = body.pct != null && !isNaN(Number(body.pct)) ? Number(body.pct) : null;
         state.position = body.position || null;
         if (Array.isArray(body.open_orders)) {
-          state.openOrders = body.open_orders;
-          if (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.ingestSymbolOpenOrders) window.DeskInspector.ingestSymbolOpenOrders(state.symbol, body.open_orders, { secType: state.secType, expiry: state.optExpiry, strike: state.optStrike, right: state.optRight });
+          const bEp = String(body.snapshot_epoch || ""), bSeq = Number(body.snapshot_seq || 0), epChg = !!(bEp && lastOrdEpoch && bEp !== lastOrdEpoch);
+          if (epChg) { lastOrdEpoch = bEp; lastOrdSeq = 0; } else if (bEp && !lastOrdEpoch) lastOrdEpoch = bEp;
+          if (epChg || !(bSeq > 0 && lastOrdSeq > 0 && bSeq < lastOrdSeq)) {
+            if (bSeq > lastOrdSeq) lastOrdSeq = bSeq;
+            state.openOrders = body.open_orders;
+            if (typeof window !== "undefined" && window.DeskInspector && window.DeskInspector.ingestSymbolOpenOrders) window.DeskInspector.ingestSymbolOpenOrders(state.symbol, body.open_orders, { secType: state.secType, expiry: state.optExpiry, strike: state.optStrike, right: state.optRight, snapshotSeq: bSeq, snapshotEpoch: bEp });
+          }
         }
         state.types = body.types || state.types; state.tifs = body.tifs || state.tifs;
         if (body.trading_enabled !== undefined) state.tradingEnabled = !!body.trading_enabled;
@@ -917,6 +919,9 @@
 
     function applyMutation(ev) {
       if (destroyed || !ev) return;
+      const evEp = String(ev.snapshotEpoch || ev.snapshot_epoch || ""), evSeq = Number(ev.snapshotSeq || ev.snapshot_seq || 0);
+      if (evEp && lastOrdEpoch && evEp !== lastOrdEpoch) { lastOrdEpoch = evEp; lastOrdSeq = 0; } else if (evEp && !lastOrdEpoch) lastOrdEpoch = evEp;
+      if (evSeq > lastOrdSeq) lastOrdSeq = evSeq;
       const evSym = ev.symbol ? String(ev.symbol).trim().toUpperCase().replace(/ /g, ".") : "";
       if (evSym && state.symbol && evSym !== String(state.symbol).trim().toUpperCase().replace(/ /g, ".")) return;
       if (v7() && v7().applyOrderMutationToList && Array.isArray(state.openOrders) && state.openOrders.length) {

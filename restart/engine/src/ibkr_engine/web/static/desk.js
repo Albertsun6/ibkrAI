@@ -1070,6 +1070,14 @@
     if (!cur || (sym && sym !== cur)) return;
     paintBottom(cur);
   }
+  function applyOptimisticOrderMutation(ev) {
+    if (!ev || typeof ev !== "object") return false;
+    var res = (latestSnap && Array.isArray(latestSnap.open_orders) && window.DeskOrdersHelper && DeskOrdersHelper.applyOptimisticMutationToOrders) ? DeskOrdersHelper.applyOptimisticMutationToOrders(latestSnap.open_orders, ev) : null;
+    if (res && res.changed) latestSnap = Object.assign({}, latestSnap, { open_orders: res.list });
+    var cur = stockSymbol();
+    if (cur && (!ev.symbol || String(ev.symbol).trim().toUpperCase().replace(/ /g, ".") === cur)) paintBottom(cur);
+    return !!(res && res.changed);
+  }
 
   function paintBottom(sym) { if (window.DeskAnalysis) DeskAnalysis.paintBottom(sym, analysisCtx()); }
   function paintStockCore(q) { if (window.DeskStockView) DeskStockView.paintStockCore(q, deskBridge()); }
@@ -1333,7 +1341,7 @@
     sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
     rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
     onQuotes: applyQuotesPayload, onSnapshot: function (snap) { latestSnap = snap || latestSnap; return onSnapshot(snap); }, latestSnapshot: function () { return latestSnap; }, syncFollow: applyFollowList, renderStatus: renderStatus,
-    onTicketCommitted: onTicketCommitted, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
+    onTicketCommitted: onTicketCommitted, applyOptimisticOrderMutation: applyOptimisticOrderMutation, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
     updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI, showSideForDock: showSideForDock,
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
     toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml,

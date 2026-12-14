@@ -451,11 +451,9 @@
         close({ dismissPreview: false });
         if (out && (out.ok || out.placed) && root.OrderHub && root.OrderHub.notifyOrderMutation) {
           root.OrderHub.notifyOrderMutation({
-            op: "submit",
-            symbol: (frozenBody && frozenBody.symbol) || (sheet && sheet.symbol) || "",
-            draftId: out.draft_id || "",
-            orderId: out.order_id || "",
-            snapshotSeq: out.snapshot_seq,
+            op: "submit", symbol: (frozenBody && frozenBody.symbol) || (sheet && sheet.symbol) || "",
+            draftId: out.draft_id || "", orderId: out.order_id || "",
+            snapshotSeq: out.snapshot_seq, snapshotEpoch: out.snapshot_epoch,
           });
         }
         var msg = (out && (out.toast || out.message)) || "";
@@ -700,22 +698,22 @@
         if (out.ok) {
           close({ dismissPreview: false });
           var apAfter = (sheet && sheet.after) || {};
+          var apOp = isCancel ? (out.ack_state !== "pending_ack" && out.status !== "cancel_sent" ? "cancel" : "cancel_pending") : "amend";
           var apEv = {
-            op: isCancel ? "cancel" : "amend",
-            symbol: (sheet && sheet.symbol) || "",
+            op: apOp, symbol: (sheet && sheet.symbol) || "", manual: false,
             draftId: out.draft_id || (sheet && sheet.draft_id) || "",
             orderId: out.ib_order_id || (sheet && sheet.target_order_id) || "",
             affectedOrderIds: out.affected_order_ids || (sheet && sheet.affected_order_ids) || [],
             limitPrice: apAfter.limit_price != null ? apAfter.limit_price : null,
             stopPrice: apAfter.stop_price != null ? apAfter.stop_price : null,
             qty: apAfter.qty != null ? apAfter.qty : null,
-            snapshotSeq: out.snapshot_seq,
+            snapshotSeq: out.snapshot_seq, snapshotEpoch: out.snapshot_epoch,
           };
-          if (root.OrderHub && root.OrderHub.notifyOrderMutation) {
-            root.OrderHub.notifyOrderMutation(apEv);
-          } else if (root.DeskInspector) {
-            if (isCancel && root.DeskInspector.applyOptimisticCancel) root.DeskInspector.applyOptimisticCancel(apEv);
-            else if (!isCancel && root.DeskInspector.applyOptimisticAmend) root.DeskInspector.applyOptimisticAmend(apEv);
+          if (root.OrderHub && root.OrderHub.notifyOrderMutation) root.OrderHub.notifyOrderMutation(apEv);
+          else if (root.DeskInspector) {
+            if (apOp === "cancel" && root.DeskInspector.applyOptimisticCancel) root.DeskInspector.applyOptimisticCancel(apEv);
+            else if (apOp === "cancel_pending" && root.DeskInspector.applyOptimisticCancelPending) root.DeskInspector.applyOptimisticCancelPending(apEv);
+            else if (apOp === "amend" && root.DeskInspector.applyOptimisticAmend) root.DeskInspector.applyOptimisticAmend(apEv);
           }
           toast(out.message || "已提交指令", "info");
           afterDone(options, out);

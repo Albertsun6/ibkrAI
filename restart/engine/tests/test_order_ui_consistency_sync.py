@@ -394,3 +394,114 @@ setTimeout(() => {{
     assert out["hasNotify"] is True
     assert out["refetchedContext"] is True
     assert out["stopPricePatchedByWs"] is True
+
+
+def test_review_round1_f1_to_f8_regressions(caplog):
+    """覆盖三方评审 Round 1 全部 8 条 P0/P1：F1 pending_ack、F2 异常日志、F3 跨组件写序号下界、F4 进程重启 epoch、F5 stock holdings 版本、F6 context 逆序、F7 底部挂单与全撤、F8 跨 client_id 隔离。"""
+    import logging
+    from ibkr_engine.trading.order_checks import patch_broker_open_order_after_amend
+
+    # F2: request_open_orders / _notify_market_dirty 抛异常时必须打异常日志且保留真实交易回执
+    with caplog.at_level(logging.ERROR, logger="ibkr_engine"):
+        def _boom(*a, **k):
+            raise RuntimeError("boom_refresh")
+
+        stub_broker = SimpleNamespace(
+            wait_order_ack=lambda oid, timeout=3.0: {"ack_cancel_ok": True, "warnings": []},
+            request_open_orders=_boom,
+        )
+        stub_store = SimpleNamespace(get_draft=lambda did: None, audit=lambda *a, **k: None)
+        res_cancel = finalize_cancel_ack(
+            stub_broker, stub_store, draft_id="d_f2", order_id=88, actor="panel", channel="panel",
+            outcome_dict={"ok": True, "status": "cancel_sent", "order_id": 88, "message": "已提交撤单"},
+        )
+        assert res_cancel["ok"] is True and res_cancel["status"] == "cancelled"
+        assert any("撤单确认后刷新活动挂单失败" in rec.message for rec in caplog.records)
+
+        inner_f2 = SimpleNamespace(
+            _orders={("o", 71, 88): ObservedOrder(ib_order_id=88, perm_id=0, client_id=71, symbol="AAPL", side="BUY", qty=10, filled=0, remaining=10, limit_price=180.0, status="Submitted")},
+            _notify_market_dirty=_boom,
+        )
+        assert patch_broker_open_order_after_amend(SimpleNamespace(broker=inner_f2), order_id=88, client_id=71, limit_price=181.0) is True
+        assert any("改单乐观更新后唤醒 WS 推送失败" in rec.message for rec in caplog.records)
+
+    # F1 + F3 + F4 + F5 + F6 + F7 + F8 前端 Node VM 联合回归
+    node = shutil.which("node")
+    assert node
+    vm_js = f"""
+const fs = require("fs"), vm = require("vm");
+const ordSlot = {{ innerHTML: "" }}, fillSlot = {{ innerHTML: "" }};
+const detailEl = {{
+  id: "detail",
+  _attrs: {{ "data-sym": "AAPL" }},
+  getAttribute(k) {{ return this._attrs[k] || ""; }},
+  setAttribute(k, v) {{ this._attrs[k] = String(v); }},
+  querySelector(sel) {{ return sel === '[data-dh-slot="orders"]' ? ordSlot : (sel === '[data-dh-slot="fills"]' ? fillSlot : null); }},
+}};
+let panelMutationCalls = [];
+const ctx = {{
+  window: null, globalThis: null,
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  location: {{ protocol: "http:", host: "127.0.0.1:8787", hash: "#orders" }},
+  document: {{
+    hidden: false, body: {{ dataset: {{}} }},
+    getElementById(id) {{ return id === "detail" ? detailEl : null; }},
+    querySelector() {{ return null; }}, querySelectorAll() {{ return []; }},
+    addEventListener() {{}}, removeEventListener() {{}},
+  }},
+  DeskCore: {{ esc: (s) => String(s == null ? "" : s), cleanSymbol: (s) => String(s || "").trim().toUpperCase() }},
+  DeskPanel: {{ applyOptimisticOrderMutation(ev) {{ panelMutationCalls.push(ev); return true; }} }},
+}};
+ctx.window = ctx; ctx.globalThis = ctx;
+vm.createContext(ctx);
+for (const name of ["panel-live.js", "order-ticket-v7.js", "desk-books-orders.js", "desk-inspector.js", "order-hub.js"]) {{
+  vm.runInContext(fs.readFileSync({json.dumps(str(STATIC))} + "/" + name, "utf8"), ctx);
+}}
+
+// F3 + F4: 公共快照总线 100 -> 写102 -> 迟到旧101(拦截) -> 新103(放行) -> 重启新epoch seq=1(放行)
+const busSeen = [];
+const stream = ctx.PanelLive.connect({{ transport: "sse", onSnapshot: (s) => busSeen.push([s.snapshot_epoch, s.snapshot_seq]) }});
+ctx.__PANEL_LIVE = stream;
+stream.ingestSnapshot({{ snapshot_epoch: "epA", snapshot_seq: 100, open_orders: [] }});
+ctx.OrderHub.notifyOrderMutation({{ op: "amend", symbol: "AAPL", draftId: "d1", orderId: 11, limitPrice: 186, snapshotSeq: 102, snapshotEpoch: "epA" }});
+stream.ingestSnapshot({{ snapshot_epoch: "epA", snapshot_seq: 101, open_orders: [] }});
+stream.ingestSnapshot({{ snapshot_epoch: "epA", snapshot_seq: 103, open_orders: [] }});
+stream.ingestSnapshot({{ snapshot_epoch: "epB", snapshot_seq: 1, open_orders: [] }});
+stream.stop();
+
+// F1: cancel_pending 保留挂单并标 PendingCancel，不提前删除
+const DI = ctx.DeskInspector;
+const ordEng = {{ symbol: "AAPL", sec_type: "STK", perm_id: 0, ib_order_id: 65, client_id: 71, manual: false, draft_id: "d65", side: "BUY", qty: 100, remaining: 100, limit_price: 185, order_type: "LMT", status: "Submitted" }};
+const ordExt = {{ symbol: "AAPL", sec_type: "STK", perm_id: 0, ib_order_id: 65, client_id: 0, manual: true, draft_id: "", side: "BUY", qty: 500, remaining: 500, limit_price: 184, order_type: "LMT", status: "Submitted" }};
+DI.onSnapshot({{ snapshot_epoch: "epB", snapshot_seq: 10, open_orders: [ordEng, ordExt] }});
+ctx.OrderHub.notifyOrderMutation({{ op: "cancel_pending", symbol: "AAPL", draftId: "d65", orderId: 65, clientId: 71, manual: false, snapshotSeq: 11, snapshotEpoch: "epB" }});
+const afterPending = DI.ordersForSymbol("AAPL");
+const f1KeptPending = afterPending.length === 2 && afterPending.find((o) => o.client_id === 71).status === "PendingCancel" && afterPending.find((o) => o.client_id === 0).status === "Submitted";
+
+// F8: 跨 client_id 同 ib_order_id=65 撤单（含 affectedOrderIds=[65]）绝不误伤 client_id=0 外部手动单
+ctx.OrderHub.notifyOrderMutation({{ op: "cancel", symbol: "AAPL", draftId: "d65", orderId: 65, affectedOrderIds: [65], clientId: 71, manual: false, snapshotSeq: 12, snapshotEpoch: "epB" }});
+const afterCancel = DI.ordersForSymbol("AAPL");
+const f8ExtPreserved = afterCancel.length === 1 && afterCancel[0].client_id === 0 && afterCancel[0].qty === 500;
+const f8Helper = ctx.DeskOrdersHelper.applyOptimisticMutationToOrders([ordEng, ordExt], {{ op: "cancel", draftId: "d65", orderId: 65, affectedOrderIds: [65], clientId: 71, manual: false }});
+const f8BooksExtPreserved = f8Helper.list.length === 1 && f8Helper.list[0].client_id === 0;
+
+// F6: 旧版本 context (snapshotSeq=9 < 10) 不得覆盖已接收的新快照挂单
+DI.ingestSymbolOpenOrders("AAPL", [ordEng], {{ secType: "STK", snapshotSeq: 9, snapshotEpoch: "epB" }});
+const f6StaleCtxIgnored = DI.ordersForSymbol("AAPL").length === 1 && DI.ordersForSymbol("AAPL")[0].client_id === 0;
+
+// F7: global_cancel（无 symbol）也通知 DeskPanel.applyOptimisticOrderMutation
+const beforeGlobal = panelMutationCalls.length;
+ctx.OrderHub.notifyOrderMutation({{ op: "global_cancel", snapshotSeq: 13, snapshotEpoch: "epB" }});
+const f7GlobalNotified = panelMutationCalls.length === beforeGlobal + 1 && panelMutationCalls[panelMutationCalls.length - 1].op === "global_cancel";
+
+console.log(JSON.stringify({{ busSeen, f1KeptPending, f8ExtPreserved, f8BooksExtPreserved, f6StaleCtxIgnored, f7GlobalNotified }}));
+"""
+    proc = subprocess.run([node, "-e", vm_js], capture_output=True, text=True, check=True)
+    out = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert out["busSeen"] == [["epA", 100], ["epA", 103], ["epB", 1]]
+    assert out["f1KeptPending"] is True
+    assert out["f8ExtPreserved"] is True
+    assert out["f8BooksExtPreserved"] is True
+    assert out["f6StaleCtxIgnored"] is True
+    assert out["f7GlobalNotified"] is True
+

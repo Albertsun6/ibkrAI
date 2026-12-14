@@ -13,6 +13,8 @@
   var liveExecutions = null;
   var fillsExpandedBySym = {};
   var liveSnapSeq = 0;
+  var lastSnapSeq = 0;
+  var lastSnapEpoch = "";
   var orderSeq = 0;
   var ctxOrdersBySym = {};
   var pendingOptimisticOps = [];
@@ -239,6 +241,18 @@
     });
   }
 
+  function _syncEpoch(incomingEpoch) {
+    var ep = String(incomingEpoch || "");
+    if (ep && lastSnapEpoch && ep !== lastSnapEpoch) {
+      lastSnapEpoch = ep;
+      lastSnapSeq = 0;
+      pendingOptimisticOps = [];
+      return true;
+    }
+    if (ep && !lastSnapEpoch) lastSnapEpoch = ep;
+    return false;
+  }
+
   function _pruneOptimisticOps(incomingSnapSeq) {
     var now = Date.now();
     if (!(incomingSnapSeq > 0)) {
@@ -259,6 +273,7 @@
       var op = pendingOptimisticOps[i];
       if (!op) continue;
       if (op.kind === "amend") _patchOrderArr(arr, op.patch);
+      else if (op.kind === "cancel_pending") _markCancelPendingArr(arr, op.patch);
       else if (op.kind === "cancel") arr = _filterOutCancelled(arr, op.patch);
       else if (op.kind === "global_cancel") arr = [];
     }
@@ -268,7 +283,10 @@
   function onSnapshot(snap) {
     if (!snap) return;
     var changed = false;
+    var epSwitched = _syncEpoch(snap.snapshot_epoch);
     var incSeq = Number(snap.snapshot_seq || 0);
+    if (!epSwitched && incSeq > 0 && lastSnapSeq > 0 && incSeq < lastSnapSeq) return;
+    if (incSeq > lastSnapSeq) lastSnapSeq = incSeq;
     if (Array.isArray(snap.open_orders)) {
       _pruneOptimisticOps(incSeq);
       liveOpenOrders = _overlayOptimisticOpsOn(snap.open_orders.slice());
@@ -286,6 +304,10 @@
   function ingestSymbolOpenOrders(sym, list, opts) {
     var clean = cleanSym(sym);
     if (!clean || !Array.isArray(list)) return;
+    var optEp = opts && (opts.snapshotEpoch || opts.snapshot_epoch);
+    var epSwitched = _syncEpoch(optEp);
+    var optSeq = Number((opts && (opts.snapshotSeq || opts.snapshot_seq)) || 0);
+    if (!epSwitched && optSeq > 0 && lastSnapSeq > 0 && optSeq < lastSnapSeq) return;
     var merged = list.slice();
     var secFilter = opts && opts.secType ? String(opts.secType).trim().toUpperCase() : "";
     if (secFilter === "STK") {
@@ -320,17 +342,32 @@
 
   function _matchAmendRow(o, patch) {
     if (!o || !patch) return false;
+    var pPerm = Number(patch.permId || patch.perm_id || 0);
+    if (pPerm > 0 && Number(o.perm_id || 0) > 0 && Number(o.perm_id || 0) === pPerm) return true;
     var pDraft = String(patch.draftId || patch.draft_id || "");
     var pOid = Number(patch.orderId || patch.order_id || patch.ib_order_id || 0);
     if (pDraft && String(o.draft_id || "") === pDraft) {
       if (!pOid || Number(o.ib_order_id || 0) === pOid) return true;
     }
-    var pPerm = Number(patch.permId || patch.perm_id || 0);
-    if (pPerm > 0 && Number(o.perm_id || 0) > 0 && Number(o.perm_id || 0) === pPerm) return true;
     if (!pDraft && pOid !== 0 && Number(o.ib_order_id || 0) === pOid) {
-      if (patch.clientId == null || o.client_id == null || Number(o.client_id) === Number(patch.clientId)) return true;
+      var hasCid = patch.clientId != null && patch.clientId !== "";
+      if (hasCid && o.client_id != null) return Number(o.client_id) === Number(patch.clientId);
+      return Boolean(o.manual) === Boolean(patch.manual);
     }
     return false;
+  }
+
+  function _matchesAffected(o, patch, affectedSet) {
+    if (!o || !patch) return false;
+    var pDraft = String(patch.draftId || patch.draft_id || "");
+    var pOid = Number(patch.orderId || patch.order_id || patch.ib_order_id || 0);
+    var hasCid = patch.clientId != null && patch.clientId !== "";
+    var sameOwner = pDraft
+      ? (String(o.draft_id || "") === pDraft && !o.manual)
+      : (hasCid && o.client_id != null ? Number(o.client_id) === Number(patch.clientId) : !o.manual);
+    var oid = Number(o.ib_order_id || 0);
+    if (oid > 0 && affectedSet[oid] && sameOwner) return true;
+    return !!(pOid > 0 && Number(o.parent_id || 0) === pOid && sameOwner);
   }
 
   function _filterOutCancelled(arr, patch) {
@@ -340,16 +377,28 @@
       var n = Number(id || 0);
       if (n > 0) affectedSet[n] = true;
     });
-    var pOid = Number(patch.orderId || patch.order_id || patch.ib_order_id || 0);
-    var pDraft = String(patch.draftId || patch.draft_id || "");
     return arr.filter(function (o) {
       if (!o) return false;
-      if (_matchAmendRow(o, patch)) return false;
-      var oid = Number(o.ib_order_id || 0);
-      if (oid > 0 && affectedSet[oid]) return false;
-      if (pOid > 0 && Number(o.parent_id || 0) === pOid && (!pDraft || String(o.draft_id || "") === pDraft)) return false;
+      if (_matchAmendRow(o, patch) || _matchesAffected(o, patch, affectedSet)) return false;
       return true;
     });
+  }
+
+  function _markCancelPendingArr(arr, patch) {
+    if (!Array.isArray(arr) || !patch) return false;
+    var affectedSet = {};
+    (Array.isArray(patch.affectedOrderIds) ? patch.affectedOrderIds : []).forEach(function (id) {
+      var n = Number(id || 0);
+      if (n > 0) affectedSet[n] = true;
+    });
+    var hit = false;
+    for (var i = 0; i < arr.length; i++) {
+      var o = arr[i];
+      if (!o || (!_matchAmendRow(o, patch) && !_matchesAffected(o, patch, affectedSet))) continue;
+      arr[i] = Object.assign({}, o, { status: "PendingCancel" });
+      hit = true;
+    }
+    return hit;
   }
 
   function _patchOrderArr(arr, patch) {
@@ -384,6 +433,7 @@
   }
 
   function _recordOptimisticOp(kind, patch) {
+    _syncEpoch(patch && (patch.snapshotEpoch || patch.snapshot_epoch));
     var minSeq = Number((patch && (patch.snapshotSeq || patch.snapshot_seq)) || 0);
     if (!(minSeq > 0)) return;
     pendingOptimisticOps = pendingOptimisticOps.filter(function (op) {
@@ -436,6 +486,26 @@
       var nextCtx = _filterOutCancelled(ctxOrdersBySym[sym].list, patch);
       if (nextCtx.length !== ctxOrdersBySym[sym].list.length) {
         ctxOrdersBySym[sym].list = nextCtx;
+        ctxOrdersBySym[sym].seq = ++orderSeq;
+        hit = true;
+      }
+    }
+    if (hit) patchAllPinnedOrders();
+    return hit;
+  }
+
+  function applyOptimisticCancelPending(patch) {
+    if (!patch) return false;
+    _recordOptimisticOp("cancel_pending", patch);
+    var hit = false;
+    if (liveOpenOrders === null) {
+      var initList = readInitialOpenOrders();
+      if (Array.isArray(initList) && initList.length) liveOpenOrders = initList.slice();
+    }
+    if (Array.isArray(liveOpenOrders) && _markCancelPendingArr(liveOpenOrders, patch)) hit = true;
+    var sym = cleanSym(patch.symbol || "");
+    if (sym && ctxOrdersBySym[sym] && Array.isArray(ctxOrdersBySym[sym].list)) {
+      if (_markCancelPendingArr(ctxOrdersBySym[sym].list, patch)) {
         ctxOrdersBySym[sym].seq = ++orderSeq;
         hit = true;
       }
@@ -1198,6 +1268,7 @@
     ingestSymbolOpenOrders: ingestSymbolOpenOrders,
     applyOptimisticAmend: applyOptimisticAmend,
     applyOptimisticCancel: applyOptimisticCancel,
+    applyOptimisticCancelPending: applyOptimisticCancelPending,
     applyOptimisticGlobalCancel: applyOptimisticGlobalCancel,
     patchBbo: patchBbo,
     canDockCurrentView: canDockCurrentView,

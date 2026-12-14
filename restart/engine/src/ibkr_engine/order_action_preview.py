@@ -1633,9 +1633,10 @@ def commit_order_action_preview(
                 op=op,
                 order_snapshots=order_snaps,
             )
-            from ibkr_engine.engine_snapshot import next_snapshot_seq
+            from ibkr_engine.engine_snapshot import next_snapshot_seq, snapshot_epoch
 
             result_payload["snapshot_seq"] = next_snapshot_seq()
+            result_payload["snapshot_epoch"] = snapshot_epoch()
         store.finalize_commit(preview_id, final_status=final_state, payload=result_payload)
         rt.store.audit(
             cred_check["actor"],
