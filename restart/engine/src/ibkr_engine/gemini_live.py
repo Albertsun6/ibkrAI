@@ -132,17 +132,57 @@ def gemini_live_configured() -> bool:
     return bool(get_gemini_api_key())
 
 
-def _clean_json_schema_for_gemini(schema: Any) -> Any:
-    """递归移除 Gemini v1beta FunctionDeclaration Schema 不支持的 `additionalProperties` 等字段。"""
+def _clean_json_schema_for_gemini(schema: Any, *, _is_props_map: bool = False) -> Any:
+    """递归清洗 JSON Schema，使其严格符合 Gemini v1beta FunctionDeclaration Schema 规范。"""
     if isinstance(schema, dict):
+        if _is_props_map:
+            return {
+                k: _clean_json_schema_for_gemini(v, _is_props_map=False)
+                for k, v in schema.items()
+            }
         cleaned: dict[str, Any] = {}
         for k, v in schema.items():
             if k in {"additionalProperties", "$schema", "default"}:
                 continue
-            cleaned[k] = _clean_json_schema_for_gemini(v)
+            if k == "properties" and isinstance(v, dict):
+                cleaned[k] = _clean_json_schema_for_gemini(v, _is_props_map=True)
+            else:
+                cleaned[k] = _clean_json_schema_for_gemini(v, _is_props_map=False)
+
+        raw_type_val = cleaned.get("type")
+        if isinstance(raw_type_val, list):
+            non_null = [str(t).strip() for t in raw_type_val if str(t).strip().lower() != "null"]
+            if any(str(t).strip().lower() == "null" for t in raw_type_val):
+                cleaned["nullable"] = True
+            if non_null:
+                cleaned["type"] = non_null[0]
+            else:
+                cleaned.pop("type", None)
+
+        if "enum" in cleaned and isinstance(cleaned["enum"], list):
+            enum_vals = cleaned["enum"]
+            raw_type = str(cleaned.get("type") or "").strip().lower()
+            if raw_type in ("", "string"):
+                if not raw_type:
+                    cleaned["type"] = "string"
+                str_vals = [str(x) for x in enum_vals if x is not None]
+                if str_vals:
+                    cleaned["enum"] = str_vals
+                else:
+                    cleaned.pop("enum", None)
+            else:
+                cleaned.pop("enum", None)
+                vals_preview = ", ".join(str(x) for x in enum_vals if x is not None)
+                if vals_preview:
+                    hint = f"可选值: {vals_preview}"
+                    desc = str(cleaned.get("description") or "").strip()
+                    if not desc:
+                        cleaned["description"] = hint
+                    elif vals_preview not in desc:
+                        cleaned["description"] = f"{desc}（{hint}）"
         return cleaned
     if isinstance(schema, list):
-        return [_clean_json_schema_for_gemini(x) for x in schema]
+        return [_clean_json_schema_for_gemini(x, _is_props_map=False) for x in schema]
     return schema
 
 

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import secrets
@@ -783,17 +784,29 @@ def _validate_param_value(key: str, val: Any, rule: dict[str, Any]) -> tuple[Any
             return val, None
         return None, f"参数 {key} 必须为布尔值"
     if ptype == "int":
-        if isinstance(val, bool) or not isinstance(val, int):
+        if isinstance(val, bool):
             return None, f"参数 {key} 必须为整数"
-        if val < rule.get("min", -10**9) or val > rule.get("max", 10**9):
+        if isinstance(val, int):
+            ival = val
+        elif isinstance(val, float) and math.isfinite(val) and val.is_integer():
+            ival = int(val)
+        else:
+            return None, f"参数 {key} 必须为整数"
+        if ival < rule.get("min", -10**9) or ival > rule.get("max", 10**9):
             return None, f"参数 {key} 超出允许范围"
-        return val, None
+        return ival, None
     if ptype == "int_choices":
-        if isinstance(val, bool) or not isinstance(val, int):
+        if isinstance(val, bool):
             return None, f"参数 {key} 必须为整数"
-        if val not in rule["choices"]:
+        if isinstance(val, int):
+            ival = val
+        elif isinstance(val, float) and math.isfinite(val) and val.is_integer():
+            ival = int(val)
+        else:
+            return None, f"参数 {key} 必须为整数"
+        if ival not in rule["choices"]:
             return None, f"参数 {key} 值无效：{val}"
-        return val, None
+        return ival, None
     if ptype == "positive_num":
         if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0 or val > 10**6:
             return None, f"参数 {key} 必须为有效正数"
