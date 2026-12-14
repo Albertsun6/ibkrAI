@@ -61,9 +61,9 @@ tags:
    - 目录 `0700`、密钥文件 `0600`、校验 UID 归属且严禁符号链接；并发引导使用临时文件 + POSIX `ln` 原子链接；环境变量与落盘文件并存且不一致时直接退出（Fail-Closed）。
    - `local_ai_stack.sh` 仅向 launchd plist 注入非敏感路径变量 `IBKR_LOCAL_AI_HOME` / `IBKR_LOCAL_AI_KEY_FILE`。
 2. **`18081`（`local_stt_server.py`）**：关闭 `openapi_url=None`，注册 `@app.middleware("http")` 在 FastAPI 解析 multipart `UploadFile` 之前对全端点执行 `hmac.compare_digest` 鉴权并拒绝带 `Origin` 头的浏览器跨源请求；启动缺少有效密钥直接 `sys.exit(1)`。
-3. **`18082`（`local_intent_llm.sh` + `llama-server`）**：
+3. **`18082`（`local_intent_llm.sh` + `local_llm_auth_proxy.py` + `llama-server`）**：
    - 启动前硬探测 `llama-server --help` 必须支持 `--api-key-file`、`--no-webui`、`--no-slots`、`--cors-origins`、`--no-cors-credentials`，缺失即拒绝启动。
-   - **本机 `llama-server` 实测矩阵**（`/opt/homebrew/bin/llama-server` `version: 1.1.0, build 12774, commit 171527522`）：未鉴权探测 `/models`、`/v1/models`、`/api/tags`、`/slots`、`/props`、`/metrics`、`/v1/chat/completions` 全部返回 `401 Unauthorized`，`/` 返回 `415`（且 `--no-webui` 已关闭 Web UI）；仅上游内置最小存活探针 `/health` 与 `/v1/health` 返回 `200 {"status":"ok"}`（零敏感信息）。
+   - 对外 `127.0.0.1:18082` 入口前置轻量 Fail-Closed 鉴权代理 `local_llm_auth_proxy.py`，将 `llama-server` 隔离在内部临时回环端口并启用 `--api-key-file`、`--no-webui`、`--no-slots`、`--cors-origins ""`、`--no-cors-credentials` 双重纵深防御；外部 `18082` 入口对**含 `/health` 与 `/v1/health` 在内的 100% 端点**统一执行 `hmac.compare_digest` Bearer 鉴权（缺/错密钥返回 `401`）并拒绝任意带 `Origin` 头的浏览器跨源请求（返回 `403`）。
 4. **独立依赖声明**：新增 `restart/engine/requirements-local-stt.txt` 显式声明 11 个直接依赖，消除 `restart/engine` 7 个幽灵依赖告警。
 
 ### 4.2 报单 / 改撤 / `clientId=0` 端到端 Fail-Closed 与自动对账

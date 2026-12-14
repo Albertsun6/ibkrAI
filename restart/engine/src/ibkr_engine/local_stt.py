@@ -49,10 +49,14 @@ def _read_safe_key_file(path: Path) -> str:
         st = path.lstat()
         if hasattr(os, "getuid") and st.st_uid != os.getuid():
             return ""
+        if (st.st_mode & 0o077) != 0:
+            return ""
         for raw in path.read_text(encoding="utf-8").splitlines():
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
+            if len(line) < 12 or any(ch.isspace() for ch in line):
+                return ""
             return line
     except Exception:
         return ""
@@ -60,19 +64,24 @@ def _read_safe_key_file(path: Path) -> str:
 
 
 def resolve_local_ai_key() -> str:
-    """统一解析本机 18081/18082 语音侧车共享密钥（防软链/异属主/冲突分裂）。"""
+    """统一解析本机 18081/18082 语音侧车共享密钥（全路径防软链/异属主/宽权限/冲突分裂）。"""
     env_key = (os.environ.get("IBKR_ENGINE_LOCAL_AI_KEY") or os.environ.get("IBKR_LOCAL_AI_KEY") or "").strip()
-    explicit_file = (os.environ.get("IBKR_LOCAL_AI_KEY_FILE") or "").strip()
     key_path = _resolve_local_ai_key_path()
-    file_key = _read_safe_key_file(key_path)
-    if env_key:
-        if explicit_file and (key_path.is_symlink() or key_path.parent.is_symlink()):
+    if key_path.is_symlink() or key_path.parent.is_symlink():
+        log.warning("本机语音密钥路径或其父目录为符号链接，Fail-Closed 拒绝使用：%s", key_path)
+        return ""
+    if os.path.lexists(key_path):
+        file_key = _read_safe_key_file(key_path)
+        if not file_key:
+            log.warning("本机语音密钥文件不可信（权限/属主/内容无效），Fail-Closed 拒绝使用：%s", key_path)
             return ""
-        if explicit_file and file_key and not hmac.compare_digest(env_key, file_key):
-            log.warning("IBKR_ENGINE_LOCAL_AI_KEY 与 IBKR_LOCAL_AI_KEY_FILE 不一致，Fail-Closed 拒绝使用")
+        if env_key and not hmac.compare_digest(env_key, file_key):
+            log.warning("IBKR_ENGINE_LOCAL_AI_KEY 与密钥文件不一致，Fail-Closed 拒绝使用：%s", key_path)
             return ""
+        return file_key
+    if env_key and len(env_key) >= 12 and not any(ch.isspace() for ch in env_key):
         return env_key
-    return file_key
+    return ""
 
 
 def local_stt_config() -> dict[str, str]:

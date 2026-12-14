@@ -89,6 +89,10 @@ def issue_manual_amend_token(
     pid = int(perm_id or 0)
     if pid <= 0:
         return "", "缺少有效的挂单 permId"
+    from ibkr_engine.trading.reconcile import has_pending_manual_op
+
+    if has_pending_manual_op(rt.store, pid):
+        return "", "该 TWS 手动单存在未决改单回执待与网关对账，暂禁止重复改单"
     orders, book_err = book_orders_strict(rt.broker)
     if orders is None:
         return "", book_err or "读取实时活动挂单失败，无法签发改单令牌"
@@ -101,6 +105,9 @@ def issue_manual_amend_token(
     cid = int(getattr(target, "client_id", 0) or 0)
     if cid != 0:
         return "", f"该挂单归属 clientId={cid}，仅支持 TWS 手动单（clientId=0）受控绑定改单"
+    con_id = int(getattr(target, "con_id", 0) or 0)
+    if con_id <= 0:
+        return "", "该 TWS 手动单缺少有效合约 conId，拒绝签发绑定改单令牌"
     otype = str(getattr(target, "order_type", "LMT") or "LMT").strip().upper()
     side = str(getattr(target, "side", "") or "").strip().upper()
     sec_type = str(getattr(target, "sec_type", "STK") or "STK").strip().upper()
@@ -190,6 +197,10 @@ def confirm_manual_order_amend(
         return {"ok": False, "message": "改单参数与确认令牌不一致，请重新确认", "status_code": 400}
     lk = _contract_lock(str(getattr(rt.cfg, "account_mode", "paper")), int(rec["con_id"]), str(rec["symbol"]))
     with lk:
+        from ibkr_engine.trading.reconcile import has_pending_manual_op
+
+        if has_pending_manual_op(rt.store, pid):
+            return {"ok": False, "reconcile_required": True, "message": "该 TWS 手动单存在未决改单回执待与网关对账，暂禁止重复改单", "status_code": 409}
         live_orders, book_err = book_orders_strict(rt.broker)
         if live_orders is None:
             return {"ok": False, "message": book_err or "读取实时活动挂单失败，拒绝改单", "status_code": 503}
@@ -201,9 +212,10 @@ def confirm_manual_order_amend(
             return {"ok": False, "message": "目标 TWS 手动单已不在活动挂单中，请刷新后重试", "status_code": 409}
         if int(getattr(live_tgt, "client_id", 0) or 0) != 0:
             return {"ok": False, "message": "目标挂单已非 TWS 手动单（clientId=0），拒绝改单", "status_code": 409}
+        want_con = int(rec.get("con_id") or 0)
         live_con = int(getattr(live_tgt, "con_id", 0) or 0)
-        if int(rec["con_id"] or 0) > 0 and live_con != int(rec["con_id"]):
-            return {"ok": False, "message": "目标 TWS 手动单合约 conId 已变动，请刷新后重试", "status_code": 409}
+        if want_con <= 0 or live_con != want_con:
+            return {"ok": False, "message": "目标 TWS 手动单合约 conId 缺失或已变动，请刷新后重试", "status_code": 409}
         if str(getattr(live_tgt, "side", "") or "").strip().upper() != str(rec["side"]):
             return {"ok": False, "message": "目标 TWS 手动单买卖方向已变动，请刷新后重试", "status_code": 409}
         if str(getattr(live_tgt, "order_type", "") or "").strip().upper() != str(rec["order_type"]):
@@ -329,3 +341,108 @@ def apply_fake_manual_amend(
         log_list = []
         setattr(sess["inner"], "bound_manual_amends", log_list)
     log_list.append({"perm_id": int(perm_id), "bound_order_id": int(sess["bound_oid"]), "limit_price": limit_price, "stop_price": stop_price, "qty": qty})
+
+
+_MANUAL_CANCEL_TOKENS: dict[str, dict[str, Any]] = {}
+_MANUAL_CANCEL_LOCK = threading.Lock()
+_MANUAL_CANCEL_TTL_SEC = 60.0
+
+
+def issue_manual_cancel_token(rt: Any, perm_id: int, *, actor: str = "panel") -> tuple[str, str]:
+    """为单笔 TWS 手动单（clientId=0）或无草稿本引擎挂单签发一次性面板撤单确认令牌（60s TTL）。"""
+    from ibkr_engine.trading.order_checks import DONE_ORDER_STATUS
+    from ibkr_engine.trading.reconcile import has_pending_manual_op
+
+    pid = int(perm_id or 0)
+    if pid <= 0:
+        return "", "无效的挂单标识"
+    if has_pending_manual_op(rt.store, pid):
+        return "", "该 TWS 手动单存在未决改单回执待与网关对账，暂禁止单笔撤单（紧急情况可用一键全撤）"
+    orders, book_err = book_orders_strict(rt.broker)
+    if orders is None:
+        return "", book_err or "读取实时活动挂单失败，拒绝签发撤单令牌"
+    engine_cid = int(getattr(rt.cfg, "ib_client_id", 0) or 0)
+    perm_matches = [o for o in orders if int(getattr(o, "perm_id", 0) or 0) == pid]
+    if len(perm_matches) > 1:
+        return "", f"匹配到多笔重复 permId={pid} 挂单，拒绝签发撤单令牌"
+    target = perm_matches[0] if perm_matches else None
+    if target is None:
+        oid_matches = [o for o in orders if int(getattr(o, "client_id", 0) or 0) == engine_cid and int(getattr(o, "ib_order_id", 0) or 0) == pid]
+        if len(oid_matches) > 1:
+            return "", f"匹配到多笔重复 orderId={pid} 挂单，拒绝签发撤单令牌"
+        target = oid_matches[0] if oid_matches else None
+    if target is None:
+        return "", "未在活动挂单中找到该委托"
+    st = str(getattr(target, "status", "") or "").strip().lower()
+    if st in DONE_ORDER_STATUS:
+        return "", f"该委托已处于 {st} 状态，无需撤单"
+    cid = int(getattr(target, "client_id", 0) or 0)
+    oid = int(getattr(target, "ib_order_id", 0) or 0)
+    con_id = int(getattr(target, "con_id", 0) or 0)
+    if cid == 0:
+        owner_kind = "manual_client0"
+        if con_id <= 0:
+            return "", "该 TWS 手动单缺少有效合约 conId，拒绝签发绑定撤单令牌"
+    elif cid == engine_cid and oid > 0:
+        owner_kind = "engine"
+    else:
+        return "", f"该挂单归属 clientId={cid}，非 TWS 手动单（clientId=0）或本引擎挂单"
+    now_m = time.monotonic()
+    tok = secrets.token_urlsafe(24)
+    with _MANUAL_CANCEL_LOCK:
+        for k in [k for k, v in _MANUAL_CANCEL_TOKENS.items() if now_m > float(v["exp"])]:
+            _MANUAL_CANCEL_TOKENS.pop(k, None)
+        _MANUAL_CANCEL_TOKENS[tok] = {
+            "perm_id": pid, "ib_order_id": oid, "client_id": cid,
+            "order_ref": str(getattr(target, "order_ref", "") or ""),
+            "owner_kind": owner_kind, "con_id": con_id,
+            "symbol": clean_symbol(getattr(target, "symbol", "") or ""),
+            "actor": actor or "panel", "exp": now_m + _MANUAL_CANCEL_TTL_SEC,
+        }
+    return tok, ""
+
+
+def confirm_manual_order_cancel(rt: Any, perm_id: int, *, token: str, actor: str = "panel") -> dict[str, Any]:
+    """消费一次性令牌并经严格快照复核后执行单笔 TWS 手动单或无草稿本引擎挂单精准撤单。"""
+    from ibkr_engine.trading.order_checks import DONE_ORDER_STATUS
+    from ibkr_engine.trading.reconcile import has_pending_manual_op
+    from ibkr_engine.trading.submit import execute_panel_bind_cancel
+
+    pid = int(perm_id or 0)
+    tok = str(token or "").strip()
+    if pid <= 0 or not tok:
+        return {"ok": False, "message": "缺少有效的挂单标识或一次性确认令牌", "status_code": 400}
+    now_m = time.monotonic()
+    with _MANUAL_CANCEL_LOCK:
+        rec = _MANUAL_CANCEL_TOKENS.pop(tok, None)
+    if rec is None or now_m > float(rec["exp"]) or int(rec["perm_id"]) != pid:
+        return {"ok": False, "message": "撤单令牌无效或已过期，请重新打开确认窗", "status_code": 400}
+    is_eng = rec.get("owner_kind") == "engine"
+    want_con = int(rec.get("con_id") or 0)
+    if not is_eng and want_con <= 0:
+        return {"ok": False, "message": "缺少有效合约 conId，拒绝绑定撤单", "status_code": 409}
+    lk = _contract_lock(str(getattr(rt.cfg, "account_mode", "paper")), want_con, str(rec["symbol"]))
+    with lk:
+        if has_pending_manual_op(rt.store, pid):
+            return {"ok": False, "reconcile_required": True, "message": "该 TWS 手动单存在未决改单回执待与网关对账，暂禁止单笔撤单", "status_code": 409}
+        live_orders, book_err = book_orders_strict(rt.broker)
+        if live_orders is None:
+            return {"ok": False, "message": book_err or "读取实时活动挂单失败，拒绝撤单", "status_code": 503}
+        engine_cid = int(getattr(rt.cfg, "ib_client_id", 0) or 0)
+        if is_eng:
+            live_matches = [o for o in live_orders if int(getattr(o, "client_id", 0) or 0) == engine_cid and int(getattr(o, "ib_order_id", 0) or 0) == int(rec["ib_order_id"])]
+        else:
+            live_matches = [o for o in live_orders if int(getattr(o, "client_id", 0) or 0) == 0 and int(getattr(o, "perm_id", 0) or 0) == pid and int(getattr(o, "con_id", 0) or 0) == want_con]
+        if len(live_matches) != 1:
+            return {"ok": False, "message": "目标委托已不在活动挂单中或存在标识冲突，请刷新后重试", "status_code": 409}
+        live_tgt = live_matches[0]
+        if str(getattr(live_tgt, "status", "") or "").strip().lower() in DONE_ORDER_STATUS:
+            return {"ok": False, "message": "目标委托已结束，无需撤单", "status_code": 409}
+        if is_eng and want_con > 0 and int(getattr(live_tgt, "con_id", 0) or 0) != want_con:
+            return {"ok": False, "message": "目标委托合约 conId 已变动，请刷新后重试", "status_code": 409}
+        eng_targets = [(int(rec["ib_order_id"]), str(rec.get("order_ref") or f"manual:{pid}"))] if is_eng else []
+        man_ids = [] if is_eng else [pid]
+        res = execute_panel_bind_cancel(rt.store, rt.cfg, rt.order_client or rt.broker, book=rt.broker, draft_id=f"manual:{pid}", actor=actor or "panel", target_con_id=want_con, engine_targets=eng_targets, manual_perm_ids=man_ids)
+        if not res.get("ok"):
+            return {"ok": False, "message": str(res.get("message") or "撤单失败"), "status_code": 409}
+        return {"ok": True, "status": "cancelled", "message": f"已提交撤单 #{rec['ib_order_id']}" if is_eng else f"已绑定并撤销 TWS 手动单 #{pid}"}

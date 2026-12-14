@@ -155,6 +155,9 @@ def bind_and_cancel_manual_orders_client0(
     want_perms = {int(p) for p in (target_perm_ids or set()) if int(p) > 0}
     if not want_perms:
         return {"ok": True, "cancelled_perm_ids": [], "message": ""}
+    want_con = int(target_con_id or 0)
+    if want_con <= 0:
+        return {"ok": False, "code": "invalid_con_id", "message": "缺少有效的目标合约 conId，拒绝 clientId=0 绑定代撤"}
 
     from ibkr_engine.trading.order_ack import _unwrap_broker, is_real_ibapi_broker
 
@@ -186,7 +189,7 @@ def bind_and_cancel_manual_orders_client0(
             cid = int(getattr(item, "client_id", 0) or 0)
             pid = int(getattr(item, "perm_id", 0) or 0)
             ocid = int(getattr(item, "con_id", 0) or 0)
-            con_ok = target_con_id <= 0 or ocid <= 0 or ocid == int(target_con_id)
+            con_ok = ocid > 0 and ocid == want_con
             if cid == 0 and pid in want_perms and con_ok:
                 bound_oid = int(getattr(item, "ib_order_id", 0) or 0)
                 if bound_oid <= 0:
@@ -231,7 +234,7 @@ def bind_and_cancel_manual_orders_client0(
         def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802
             pid = int(getattr(order, "permId", 0) or 0)
             ocid = int(getattr(contract, "conId", 0) or 0)
-            if pid in want_perms and (target_con_id <= 0 or ocid <= 0 or ocid == int(target_con_id)):
+            if pid in want_perms and ocid > 0 and ocid == want_con:
                 with lock:
                     matched[int(orderId)] = pid
 
@@ -340,6 +343,10 @@ def open_bound_manual_order_client0(
     if want_perm <= 0:
         yield {"ok": False, "code": "invalid_perm_id", "message": "缺少有效的手动单 permId"}
         return
+    want_con = int(target_con_id or 0)
+    if want_con <= 0:
+        yield {"ok": False, "code": "invalid_con_id", "message": "缺少有效的目标合约 conId，拒绝 clientId=0 绑定改单"}
+        return
 
     from ibkr_engine.trading.order_ack import _unwrap_broker, is_real_ibapi_broker
 
@@ -358,7 +365,7 @@ def open_bound_manual_order_client0(
             cid = int(getattr(item, "client_id", 0) or 0)
             pid = int(getattr(item, "perm_id", 0) or 0)
             ocid = int(getattr(item, "con_id", 0) or 0)
-            con_ok = int(target_con_id) <= 0 or ocid == int(target_con_id)
+            con_ok = ocid > 0 and ocid == want_con
             if cid == 0 and pid == want_perm and con_ok:
                 matches.append((idx, item))
         if len(matches) > 1:
@@ -424,7 +431,7 @@ def open_bound_manual_order_client0(
             ocid = int(getattr(contract, "conId", 0) or 0)
             with lock:
                 if not state["amended"]:
-                    con_ok = int(target_con_id) <= 0 or ocid == int(target_con_id)
+                    con_ok = ocid > 0 and ocid == want_con
                     if pid == want_perm and con_ok:
                         state["bind_hits"] = int(state["bind_hits"]) + 1
                         if state["bind_hits"] > 1:

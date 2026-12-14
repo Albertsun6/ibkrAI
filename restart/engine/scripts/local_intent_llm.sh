@@ -45,7 +45,7 @@ AUTH_ARGS=(
   --api-key-file "$KEY_FILE"
   --no-webui
   --no-slots
-  --cors-origins "http://127.0.0.1:8787"
+  --cors-origins ""
   --no-cors-credentials
 )
 
@@ -56,10 +56,26 @@ elif printf '%s\n' "$HELP_TEXT" | grep -q -- '--reasoning'; then
   EXTRA_ARGS+=(--reasoning off)
 fi
 
-exec "$LLAMA_BIN" \
-  -m "$MODEL_PATH" \
+PY_BIN="${IBKR_LOCAL_AI_PYTHON:-}"
+if [[ -z "$PY_BIN" ]]; then
+  for cand in "$BASE_DIR/stt-venv/bin/python" "$SCRIPT_DIR/../.venv/bin/python" "$(command -v python3 2>/dev/null || true)"; do
+    if [[ -n "$cand" && -x "$cand" ]]; then
+      PY_BIN="$cand"
+      break
+    fi
+  done
+fi
+if [[ -z "$PY_BIN" || ! -x "$PY_BIN" ]]; then
+  echo "安全拦截：未找到可用 Python 解释器以运行 18082 Fail-Closed 鉴权代理。" >&2
+  exit 1
+fi
+
+exec "$PY_BIN" "$SCRIPT_DIR/local_llm_auth_proxy.py" \
   --host "$HOST" \
   --port "$PORT" \
+  -- \
+  "$LLAMA_BIN" \
+  -m "$MODEL_PATH" \
   --ctx-size "$CTX_SIZE" \
   -np 1 \
   -ngl 99 \

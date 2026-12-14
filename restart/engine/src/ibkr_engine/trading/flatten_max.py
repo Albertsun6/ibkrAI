@@ -393,61 +393,7 @@ def orchestrate_flatten_pre_submit(
         return prepared, None
 
 
-def issue_manual_cancel_token(rt: Any, perm_id: int, *, actor: str = "panel") -> tuple[str, str]:
-    """为单笔 TWS 手动单（clientId=0）或无草稿本引擎挂单签发一次性面板撤单确认令牌（60s TTL）。"""
-    pid = int(perm_id or 0)
-    if pid <= 0:
-        return "", "无效的挂单标识"
-    try:
-        orders = list(rt.broker.open_orders() or [])
-    except Exception:
-        orders = []
-    engine_cid = int(getattr(rt.cfg, "ib_client_id", 0) or 0)
-    target = next((o for o in orders if int(getattr(o, "perm_id", 0) or 0) == pid), None)
-    if target is None:
-        target = next((o for o in orders if int(getattr(o, "client_id", 0) or 0) == engine_cid and int(getattr(o, "ib_order_id", 0) or 0) == pid), None)
-    if target is None:
-        return "", "未在活动挂单中找到该委托"
-    cid = int(getattr(target, "client_id", 0) or 0)
-    oid = int(getattr(target, "ib_order_id", 0) or 0)
-    if cid == 0:
-        owner_kind = "manual_client0"
-    elif cid == engine_cid and oid > 0:
-        owner_kind = "engine"
-    else:
-        return "", f"该挂单归属 clientId={cid}，非 TWS 手动单（clientId=0）或本引擎挂单"
-    now_m = time.monotonic()
-    tok = secrets.token_urlsafe(24)
-    with _MANUAL_TOKENS_LOCK:
-        dead = [k for k, v in _MANUAL_TOKENS.items() if now_m > float(v["exp"])]
-        for k in dead:
-            _MANUAL_TOKENS.pop(k, None)
-        _MANUAL_TOKENS[tok] = {"perm_id": pid, "ib_order_id": oid, "order_ref": str(getattr(target, "order_ref", "") or ""), "owner_kind": owner_kind, "con_id": int(getattr(target, "con_id", 0) or 0), "symbol": clean_symbol(getattr(target, "symbol", "") or ""), "actor": actor or "panel", "exp": now_m + _MANUAL_TOKEN_TTL_SEC}
-    return tok, ""
-
-
-def confirm_manual_order_cancel(rt: Any, perm_id: int, *, token: str, actor: str = "panel") -> dict[str, Any]:
-    """消费一次性令牌并执行单笔 TWS 手动单或无草稿本引擎挂单精准撤单。"""
-    from ibkr_engine.trading.submit import execute_panel_bind_cancel
-
-    pid = int(perm_id or 0)
-    tok = str(token or "").strip()
-    if pid <= 0 or not tok:
-        return {"ok": False, "message": "缺少有效的挂单标识或一次性确认令牌", "status_code": 400}
-    now_m = time.monotonic()
-    with _MANUAL_TOKENS_LOCK:
-        rec = _MANUAL_TOKENS.pop(tok, None)
-    if rec is None or now_m > float(rec["exp"]) or int(rec["perm_id"]) != pid:
-        return {"ok": False, "message": "撤单令牌无效或已过期，请重新打开确认窗", "status_code": 400}
-    is_eng = rec.get("owner_kind") == "engine"
-    eng_targets = [(int(rec["ib_order_id"]), str(rec.get("order_ref") or f"manual:{pid}"))] if is_eng else []
-    man_ids = [] if is_eng else [pid]
-    lk = _contract_lock(str(getattr(rt.cfg, "account_mode", "paper")), int(rec["con_id"]), str(rec["symbol"]))
-    with lk:
-        res = execute_panel_bind_cancel(rt.store, rt.cfg, rt.order_client or rt.broker, book=rt.broker, draft_id=f"manual:{pid}", actor=actor or "panel", target_con_id=int(rec["con_id"]), engine_targets=eng_targets, manual_perm_ids=man_ids)
-        if not res.get("ok"):
-            return {"ok": False, "message": str(res.get("message") or "撤单失败"), "status_code": 409}
-        return {"ok": True, "status": "cancelled", "message": f"已提交撤单 #{rec['ib_order_id']}" if is_eng else f"已绑定并撤销 TWS 手动单 #{pid}"}
+from ibkr_engine.trading.manual_amend import confirm_manual_order_cancel, issue_manual_cancel_token  # noqa: F401,E402
 
 
 def _to_float(val: Any) -> float | None:

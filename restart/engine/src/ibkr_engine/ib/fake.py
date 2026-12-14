@@ -74,6 +74,7 @@ class FakeBroker:
         self._last_foreign_order_at = ""
         self.connect_calls = 0
         self.disconnect_calls = 0
+        self._orders_snapshot_seq = 0
         self.watchlist_md_calls: list[dict] = []
         self._watch_active = False
         self._watch_symbols: list[str] = []
@@ -98,6 +99,13 @@ class FakeBroker:
 
     def fail_next_connect(self) -> None:
         self._fail_connect = True
+
+    def orders_snapshot_seq(self) -> int:
+        return int(self._orders_snapshot_seq)
+
+    def bump_orders_snapshot_seq(self) -> int:
+        self._orders_snapshot_seq += 1
+        return int(self._orders_snapshot_seq)
 
     def set_quotes(self, quotes: list[Quote]) -> None:
         self._quotes = list(quotes)

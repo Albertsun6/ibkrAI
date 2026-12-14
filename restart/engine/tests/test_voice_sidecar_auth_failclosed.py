@@ -164,3 +164,107 @@ def test_shell_key_atomic_bootstrap_conflict_symlink_and_18082_flags(tmp_path):
         timeout=10,
     )
     assert r_bad.returncode != 0 and "--no-webui" in r_bad.stderr
+
+    # 6) B-F11：预置空密钥文件时双进程并发自举必须收敛到同一把密钥（无竞争分裂）
+    empty_home = tmp_path / "empty_race_home"
+    empty_home.mkdir(mode=0o700)
+    empty_key = empty_home / "local_ai.key"
+    empty_key.write_text("# comment only\n\n", encoding="utf-8")
+    os.chmod(empty_key, 0o600)
+    race_env = {**env, "IBKR_LOCAL_AI_HOME": str(empty_home)}
+    p_e1 = subprocess.Popen(["bash", "-c", cmd], env=race_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    p_e2 = subprocess.Popen(["bash", "-c", cmd], env=race_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    eo1, ee1 = p_e1.communicate(timeout=10)
+    eo2, ee2 = p_e2.communicate(timeout=10)
+    assert p_e1.returncode == 0 and p_e2.returncode == 0, (ee1, ee2)
+    assert len(eo1) >= 32 and eo1 == eo2
+    assert empty_key.read_text(encoding="utf-8").strip() == eo1
+
+    # 7) B-F13：local_intent_llm.sh 使用 --cors-origins "" 且经由 local_llm_auth_proxy.py 保护
+    intent_txt = intent_sh.read_text(encoding="utf-8")
+    assert '--cors-origins ""' in intent_txt
+    assert "local_llm_auth_proxy.py" in intent_txt
+
+
+def test_default_home_key_conflict_and_18082_proxy_all_endpoints_fail_closed(tmp_path, monkeypatch):
+    """B-F12 + B-F13：全路径冲突/权限/软链校验 + 18082 代理对 /health、/v1/health、/v1/models、/v1/chat/completions 全端点 401/403/200。"""
+    import http.server
+    import threading
+
+    import httpx
+
+    from ibkr_engine import local_stt
+
+    stt_mod = _load_local_stt_server_module()
+    proxy_path = Path(__file__).resolve().parents[1] / "scripts" / "local_llm_auth_proxy.py"
+    spec = importlib.util.spec_from_file_location("local_llm_auth_proxy_test", proxy_path)
+    assert spec and spec.loader
+    proxy_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(proxy_mod)
+
+    home = tmp_path / "ai_home"
+    home.mkdir(mode=0o700)
+    kf = home / "local_ai.key"
+    kf.write_text("file-trusted-key-20261214\n", encoding="utf-8")
+    os.chmod(kf, 0o600)
+
+    # B-F12：未设 IBKR_LOCAL_AI_KEY_FILE 仅设 IBKR_LOCAL_AI_HOME 时，环境变量与文件冲突也必须 Fail-Closed
+    monkeypatch.delenv("IBKR_LOCAL_AI_KEY_FILE", raising=False)
+    monkeypatch.setenv("IBKR_LOCAL_AI_HOME", str(home))
+    monkeypatch.setenv("IBKR_ENGINE_LOCAL_AI_KEY", "different-env-key-99999999")
+    assert stt_mod._read_api_key() == ""
+    assert local_stt.resolve_local_ai_key() == ""
+    assert proxy_mod.read_api_key() == ""
+
+    # 文件权限过宽（0644）时即使设了环境变量也必须 Fail-Closed
+    os.chmod(kf, 0o644)
+    monkeypatch.setenv("IBKR_ENGINE_LOCAL_AI_KEY", "file-trusted-key-20261214")
+    assert stt_mod._read_api_key() == ""
+    assert local_stt.resolve_local_ai_key() == ""
+
+    # 恢复 0600 且一致 -> 解析成功
+    os.chmod(kf, 0o600)
+    assert stt_mod._read_api_key() == "file-trusted-key-20261214"
+    assert local_stt.resolve_local_ai_key() == "file-trusted-key-20261214"
+    assert proxy_mod.read_api_key() == "file-trusted-key-20261214"
+
+    # B-F13：启动模拟上游 + 18082 鉴权代理，实测全端点 HTTP 行为
+    class _DummyUpstream(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            return
+
+        def _ok(self):
+            body = b'{"status":"ok","data":[{"id":"qwen"}]}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = _ok
+        do_POST = _ok
+
+    up_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _DummyUpstream)
+    up_port = up_srv.server_address[1]
+    up_th = threading.Thread(target=up_srv.serve_forever, daemon=True)
+    up_th.start()
+
+    px_srv = proxy_mod.make_proxy_server("127.0.0.1", 0, upstream_host="127.0.0.1", upstream_port=up_port)
+    px_port = px_srv.server_address[1]
+    px_th = threading.Thread(target=px_srv.serve_forever, daemon=True)
+    px_th.start()
+    try:
+        base = f"http://127.0.0.1:{px_port}"
+        auth_h = {"Authorization": "Bearer file-trusted-key-20261214"}
+        with httpx.Client(trust_env=False, timeout=5.0) as client:
+            for ep in ("/health", "/v1/health", "/v1/models", "/slots"):
+                assert client.get(f"{base}{ep}").status_code == 401
+                assert client.get(f"{base}{ep}", headers={"Origin": "https://evil.example", **auth_h}).status_code == 403
+                assert client.get(f"{base}{ep}", headers=auth_h).status_code == 200
+            assert client.post(f"{base}/v1/chat/completions", json={"messages": []}).status_code == 401
+            assert client.post(f"{base}/v1/chat/completions", json={"messages": []}, headers=auth_h).status_code == 200
+    finally:
+        px_srv.shutdown()
+        px_srv.server_close()
+        up_srv.shutdown()
+        up_srv.server_close()

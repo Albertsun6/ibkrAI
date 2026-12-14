@@ -28,10 +28,14 @@ from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_wa
 from ibkr_engine.trading.order_ack import arm_order_ack, disarm_order_ack, paper_account_guard_error, paper_non_live_quote_allowed
 from ibkr_engine.trading.order_checks import (
     DONE_ORDER_STATUS, NON_AMENDABLE_TYPES, book_orders_strict, bracket_cancel_plan,
-    build_policy_spec as _policy_spec, clear_unsent_bracket_record, credential_error as _credential_error,
-    deviation_reason, mark_pending_op_reconcile, mark_submit_reconcile_required,
+    build_policy_spec as _policy_spec, credential_error as _credential_error,
+    deviation_reason, manual_order_reject as _manual_order_reject,
     no_live_quote_note as _no_live_quote_note, parent_already_filled, quantize_order_price, still_working,
     submit_log_params as _params, verify_amend_outbound_parity, verify_bound_manual_order_terms,
+)
+from ibkr_engine.trading.reconcile import (
+    clear_unsent_bracket_record, mark_pending_op_reconcile,
+    mark_submit_reconcile_required, record_pending_manual_op,
 )
 
 try:
@@ -52,44 +56,6 @@ _CONFIRM_LOCK = threading.Lock()
 
 OWNED_STATES = frozenset({DraftState.SUBMITTED, DraftState.PARTIAL_FILL})
 MANUAL_ORDER_ZH = "这是手动单，不能在面板或助手里撤单、改价。请到 IBKR 网页、App 或 TWS 里处理。"
-
-
-def _manual_order_reject(
-    broker: Any,
-    engine_client_id: int,
-    draft_id: str,
-    credential: dict[str, Any],
-    *,
-    orders: list | None = None,
-) -> str | None:
-    """点名的是手动单，或者草稿号只挂在手动单上时，拒绝改单和撤单（快照不可信时 fail-closed）。"""
-    if orders is None:
-        orders, err = book_orders_strict(broker)
-        if orders is None:
-            return err or "读取实时活动挂单失败，拒绝操作"
-    ident = str(
-        credential.get("perm_id")
-        or credential.get("order_id")
-        or credential.get("ib_order_id")
-        or draft_id
-        or ""
-    ).strip()
-    engine_id = int(engine_client_id)
-    manuals = [order for order in orders if is_manual_order(order, engine_id)]
-    engines = [order for order in orders if not is_manual_order(order, engine_id)]
-    for order in manuals:
-        ids: set[str] = set()
-        if int(getattr(order, "perm_id", 0) or 0) > 0:
-            ids.add(str(int(order.perm_id)))
-        if int(getattr(order, "ib_order_id", 0) or 0) > 0:
-            ids.add(str(int(order.ib_order_id)))
-        if ident and ident in ids:
-            return MANUAL_ORDER_ZH
-        ref = str(getattr(order, "order_ref", "") or "")
-        if ident and ref and ident == ref:
-            if not any(str(getattr(item, "order_ref", "") or "") == ref for item in engines):
-                return MANUAL_ORDER_ZH
-    return None
 
 
 @dataclass
@@ -625,12 +591,12 @@ def _submit_bracket(
                 return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=margin or "拿不到")
             if idx == 0:
                 disarm_order_ack(broker, client, parent_id)
-                mark_submit_reconcile_required(store, draft.id, order_id=parent_id, actor=actor, channel=channel, credential=credential, error=str(exc), note=f"reconcile bracket {channel}")
+                mark_submit_reconcile_required(store, draft.id, order_id=parent_id, actor=actor, channel=channel, credential=credential, error=str(exc), broker=broker, reason="transport_error", note=f"reconcile bracket {channel}")
                 message = f"括号单发送状态未决（主单 {parent_id}），已锁定防重发待与网关对账：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=submit_params, order_id=order_id, status="reconcile_required", detail=message)
                 return SubmitOutcome(False, "reconcile_required", message, order_id=parent_id, margin=margin or "拿不到")
             # 第 1 腿以上异常：前序腿已送出，绝不释放提交锁回待确认，防止整组重放
-            mark_submit_reconcile_required(store, draft.id, order_id=parent_id, actor=actor, channel=channel, credential=credential, error=str(exc), note=f"partial bracket {channel}", extra_fields={"bracket_partial_sent": True, "bracket_failed_leg": str(leg.get("role") or "")})
+            mark_submit_reconcile_required(store, draft.id, order_id=parent_id, actor=actor, channel=channel, credential=credential, error=str(exc), broker=broker, reason="partial_sent", note=f"partial bracket {channel}", extra_fields={"bracket_partial_sent": True, "bracket_failed_leg": str(leg.get("role") or "")})
             message = f"组合单前序腿已送出（主单 {parent_id}），第 {idx + 1} 腿被拒：{exc}。已锁定防重发，请到「订单」页核对"
             _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=submit_params, order_id=order_id, status="partial_rejected", detail=message)
             return SubmitOutcome(False, "partial_rejected", message, order_id=parent_id, margin=margin or "拿不到")
@@ -750,12 +716,12 @@ def _submit_oca_pair(
                 return SubmitOutcome(False, "rejected", message, order_id=order_id)
             if idx == 0:
                 disarm_order_ack(broker, client, take_id)
-                mark_submit_reconcile_required(store, draft.id, order_id=take_id, actor=actor, channel=channel, credential=credential, error=str(exc), note=f"reconcile oca {channel}")
+                mark_submit_reconcile_required(store, draft.id, order_id=take_id, actor=actor, channel=channel, credential=credential, error=str(exc), broker=broker, reason="transport_error", note=f"reconcile oca {channel}")
                 message = f"OCA 发送状态未决（{take_id}），已锁定防重发待与网关对账：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=oca_params, order_id=order_id, status="reconcile_required", detail=message)
                 return SubmitOutcome(False, "reconcile_required", message, order_id=take_id)
             # 第1腿已送出，绝不释放提交锁回待确认，防止重放双倍裸仓
-            mark_submit_reconcile_required(store, draft.id, order_id=take_id, actor=actor, channel=channel, credential=credential, error=str(exc), note=f"partial oca {channel}", extra_fields={"oca_partial_sent": True, "oca_failed_leg": str(leg.get("role") or "")})
+            mark_submit_reconcile_required(store, draft.id, order_id=take_id, actor=actor, channel=channel, credential=credential, error=str(exc), broker=broker, reason="partial_sent", note=f"partial oca {channel}", extra_fields={"oca_partial_sent": True, "oca_failed_leg": str(leg.get("role") or "")})
             message = f"OCA 第1腿（{take_id}）已送出，第2腿被拒：{exc}。草稿已锁定，请到委托表核对并撤单重下"
             _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=oca_params, order_id=order_id, status="partial_rejected", detail=message)
             return SubmitOutcome(False, "partial_rejected", message, order_id=take_id)
@@ -1026,6 +992,10 @@ def submit_confirmed_draft(
             _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=token_err)
             return SubmitOutcome(False, "rejected", token_err)
         draft = store.get_draft(draft_id) or draft
+    if (draft.extra or {}).get("reconcile_required"):
+        return SubmitOutcome(False, "reconcile_required", "该草稿前序报单结果未决，正在与网关对账，禁止重复确认", order_id=int(draft.ib_order_id or 0) or None)
+    if (draft.extra or {}).get("frozen_by_reconcile_draft"):
+        return SubmitOutcome(False, "reconcile_required", "该源草稿关联的前序提交结果未决，待与网关对账完成后再试")
     if draft.ib_order_id and draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
         return SubmitOutcome(True, "already", "这张草稿已经提交过，不会重复下单", order_id=int(draft.ib_order_id))
     if draft.state == DraftState.SUBMITTING:
@@ -1198,7 +1168,7 @@ def submit_confirmed_draft(
             message = f"报单被拒：{exc}"
             _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="rejected", detail=message)
             return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=preview["margin"])
-        mark_submit_reconcile_required(store, draft.id, order_id=order_id, actor=actor, channel=channel, credential=credential, error=str(exc))
+        mark_submit_reconcile_required(store, draft.id, order_id=order_id, actor=actor, channel=channel, credential=credential, error=str(exc), broker=broker, reason="transport_error")
         message = f"报单发送状态未决（#{order_id}），已锁定防重发待与网关对账：{exc}"
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="place", params=_params(draft, credential), order_id=order_id, status="reconcile_required", detail=message)
         return SubmitOutcome(False, "reconcile_required", message, order_id=order_id, margin=preview["margin"])
@@ -1322,6 +1292,9 @@ def cancel_confirmed_order(
         exp_norm = sorted({int(x) for x in expected_targets if int(x) > 0})
         if sorted(targets) != exp_norm:
             return SubmitOutcome(False, "rejected", "待撤单订单号集合自预览后已变化，请重新预览确认")
+    pending_ops = (draft.extra or {}).get("pending_ops_reconcile") or {}
+    if any(f"cancel:{int(oid)}" in pending_ops for oid in targets):
+        return SubmitOutcome(False, "reconcile_required", "目标委托存在未决撤单请求待与网关对账，请勿重复发送")
     sent: list[int] = []
     errors: list[str] = []
     transport_reconcile = False
@@ -1335,7 +1308,7 @@ def cancel_confirmed_order(
             is_guard = isinstance(exc, OrderSubmitForbidden)
             if not is_guard:
                 transport_reconcile = True
-                mark_pending_op_reconcile(store, draft.id, op="cancel", order_id=int(order_id), error=str(exc), ts=_utcnow(store.clock.now_utc()).isoformat())
+                mark_pending_op_reconcile(store, draft.id, op="cancel", order_id=int(order_id), error=str(exc), ts=_utcnow(store.clock.now_utc()).isoformat(), broker=market)
             message = f"撤单被拒：{exc}" if is_guard else f"撤单发送状态未决，待与网关对账：{exc}"
             errors.append(f"{order_id}：{message}")
             _log_submit(
@@ -1473,7 +1446,7 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
     if live_px:
         return SubmitOutcome(False, "rejected", live_px)
     draft_extra = draft.extra or {}
-    if draft_extra.get("reconcile_required") or draft_extra.get("pending_op_reconcile"):
+    if draft_extra.get("reconcile_required") or draft_extra.get("pending_op_reconcile") or draft_extra.get("pending_ops_reconcile"):
         return SubmitOutcome(False, "rejected", "该委托存在未决状态待与网关对账，暂禁止改单")
     source = str(draft_extra.get("source") or "")
     sec_type = str(draft_extra.get("sec_type") or "STK").upper()
@@ -1667,7 +1640,7 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
             message = f"改单被拒：{exc}"
             _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": limit_price, "stop_price": stop_price, "leg": role}, order_id=int(order_id), status="rejected", detail=message, audit_meta=audit_meta)
             return SubmitOutcome(False, "rejected", message, order_id=int(order_id))
-        mark_pending_op_reconcile(store, draft.id, op="amend", order_id=int(order_id), error=str(exc), ts=_utcnow(store.clock.now_utc()).isoformat())
+        mark_pending_op_reconcile(store, draft.id, op="amend", order_id=int(order_id), error=str(exc), ts=_utcnow(store.clock.now_utc()).isoformat(), broker=market, expected_lmt=policy.limit_price, expected_stp=policy.stop_price, expected_qty=next_qty, orig_lmt=getattr(live_order_match, "limit_price", None), orig_stp=getattr(live_order_match, "aux_price", None), orig_qty=orig_qty)
         message = f"改单发送状态未决，待与网关对账：{exc}"
         _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="amend", params={"limit_price": limit_price, "stop_price": stop_price, "leg": role}, order_id=int(order_id), status="reconcile_required", detail=message, audit_meta=audit_meta)
         return SubmitOutcome(False, "reconcile_required", message, order_id=int(order_id))
@@ -1908,12 +1881,14 @@ def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any 
                     ack = sess["await_ack"](timeout_sec)
                 except Exception as exc:
                     msg = f"TWS 手动单改单发送状态未决，请刷新挂单核对：{exc}"
+                    record_pending_manual_op(store, broker=chk_book, perm_id=int(perm_id), con_id=int(target_con_id or 0), bound_oid=bound_oid, expected_lmt=limit_price, expected_stp=stop_price, expected_qty=qty, orig_lmt=(expected_terms or {}).get("orig_limit_price"), orig_stp=(expected_terms or {}).get("orig_stop_price"), orig_qty=(expected_terms or {}).get("orig_qty"), ts=_utcnow(store.clock.now_utc()).isoformat())
                     _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_amend", params={"perm_id": int(perm_id), "order_type": order_type, "limit_price": limit_price, "stop_price": stop_price, "qty": qty}, order_id=bound_oid, status="reconcile_required", detail=msg)
                     return {"ok": False, "reconcile_required": True, "message": msg}
                 if not ack.get("ok"):
                     is_uncertain = str(ack.get("code") or "") in {"amend_ack_timeout", "amend_echo_unconfirmed"}
                     msg = str(ack.get("message") or "TWS 手动单改单未获确认")
                     if is_uncertain:
+                        record_pending_manual_op(store, broker=chk_book, perm_id=int(perm_id), con_id=int(target_con_id or 0), bound_oid=bound_oid, expected_lmt=limit_price, expected_stp=stop_price, expected_qty=qty, orig_lmt=(expected_terms or {}).get("orig_limit_price"), orig_stp=(expected_terms or {}).get("orig_stop_price"), orig_qty=(expected_terms or {}).get("orig_qty"), ts=_utcnow(store.clock.now_utc()).isoformat())
                         _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_amend", params={"perm_id": int(perm_id), "order_type": order_type, "limit_price": limit_price, "stop_price": stop_price, "qty": qty}, order_id=bound_oid, status="reconcile_required", detail=msg)
                     return {"ok": False, "reconcile_required": is_uncertain, "message": msg}
     finally:

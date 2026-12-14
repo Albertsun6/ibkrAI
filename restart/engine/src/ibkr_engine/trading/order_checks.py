@@ -764,165 +764,45 @@ def submit_log_params(draft: Any, credential: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _unfreeze_source_drafts(store: Any, all_drafts: list[Any], child_draft_id: str) -> None:
-    """解除因前序未知发送结果被冻结的源草稿。"""
-    for item in all_drafts:
-        ex = dict(getattr(item, "extra", None) or {})
-        if str(ex.get("frozen_by_reconcile_draft") or "") != str(child_draft_id):
-            continue
-        ex.pop("frozen_by_reconcile_draft", None)
-        store.set_extra(item.id, ex)
-
-
-def reconcile_pending_drafts(store: Any, broker: Any, *, engine_client_id: int) -> int:
-    """用权威活动挂单快照自动收敛传输异常导致的 reconcile_required / pending_op_reconcile 草稿。"""
-    all_drafts = list(store.list_drafts() or [])
-    candidates = [
-        d for d in all_drafts
-        if bool((d.extra or {}).get("reconcile_required") or (d.extra or {}).get("pending_op_reconcile"))
-    ]
-    if not candidates:
-        return 0
-    live_orders, err = book_orders_strict(broker)
-    if live_orders is None or err:
-        return 0
-
-    cid = int(engine_client_id)
-    live_eids = {
-        int(getattr(o, "ib_order_id", 0) or 0)
-        for o in live_orders
-        if int(getattr(o, "client_id", 0) or 0) == cid and int(getattr(o, "ib_order_id", 0) or 0) > 0
-    }
-    completed_eids: set[int] = set()
-    if callable(getattr(broker, "completed_orders", None)):
-        try:
-            for o in broker.completed_orders() or []:
-                if int(getattr(o, "client_id", 0) or 0) == cid and int(getattr(o, "ib_order_id", 0) or 0) > 0:
-                    completed_eids.add(int(o.ib_order_id))
-        except Exception:
-            pass
-    exec_eids: set[int] = set()
-    if callable(getattr(broker, "executions", None)):
-        try:
-            for ex in broker.executions() or []:
-                oid = int(getattr(ex, "ib_order_id", 0) or getattr(ex, "order_id", 0) or 0)
-                if oid > 0:
-                    exec_eids.add(oid)
-        except Exception:
-            pass
-
-    settled = 0
-    for draft in candidates:
-        extra = dict(draft.extra or {})
-        if extra.get("pending_op_reconcile"):
-            extra.pop("pending_op_reconcile", None)
-            store.set_extra(draft.id, extra)
-            if hasattr(store, "audit"):
-                store.audit("system", "reconciled_pending_op", detail=f"{draft.id}:{draft.ib_order_id or 0}")
-            settled += 1
-        if not extra.get("reconcile_required"):
-            continue
-        if extra.get("bracket_partial_sent") or extra.get("oca_partial_sent"):
-            continue
-        if not extra.get("submit_transport_error"):
-            continue
-        tracked = _draft_ids_from_extra(draft)
-        seen_on_broker = bool(tracked & (live_eids | completed_eids | exec_eids)) or draft.state == DraftState.FILLED
-        extra.pop("reconcile_required", None)
-        extra.pop("submit_transport_error", None)
-        if seen_on_broker:
-            store.set_extra(draft.id, extra)
-            _unfreeze_source_drafts(store, all_drafts, draft.id)
-            if hasattr(store, "audit"):
-                store.audit("system", "reconciled_live", detail=f"{draft.id}:{draft.ib_order_id or 0}")
-            settled += 1
-        else:
-            extra["reconciled_absent"] = True
-            store.set_extra(draft.id, extra)
-            if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL}:
-                try:
-                    store.transition(draft.id, DraftState.CANCELLED, "reconciled_absent")
-                except Exception:
-                    pass
-            _unfreeze_source_drafts(store, all_drafts, draft.id)
-            if hasattr(store, "audit"):
-                store.audit("system", "reconciled_absent", detail=f"{draft.id}:{draft.ib_order_id or 0}")
-            settled += 1
-    return settled
-
-
-def clear_unsent_bracket_record(store: Any, draft_id: str) -> None:
-    """0 字节发包失败（如 OrderSubmitForbidden）时清理预写的 bracket_ids/order_legs。"""
-    draft = store.get_draft(draft_id)
-    if draft is None:
-        return
-    extra = dict(draft.extra or {})
-    changed = False
-    for k in ("bracket_ids", "oca_group", "oca_pair"):
-        if k in extra:
-            extra.pop(k, None)
-            changed = True
-    if changed:
-        store.set_extra(draft_id, extra)
-    conn = getattr(store, "conn", None)
-    if conn is not None:
-        try:
-            conn.execute("DELETE FROM order_legs WHERE draft_id = ?", (draft_id,))
-            conn.commit()
-        except Exception:
-            pass
-
-
-def mark_submit_reconcile_required(
-    store: Any,
+def manual_order_reject(
+    broker: Any,
+    engine_client_id: int,
     draft_id: str,
-    *,
-    order_id: int,
-    actor: str,
-    channel: str,
     credential: dict[str, Any],
-    error: str,
-    note: str = "",
-    extra_fields: dict[str, Any] | None = None,
-) -> None:
-    """传输异常导致报单结果未决时，锁定为 SUBMITTED + reconcile_required 禁止清除单号重放。"""
-    try:
-        store.transition(draft_id, DraftState.SUBMITTED, note or f"reconcile {channel}", ib_order_id=int(order_id))
-    except Exception:
-        pass
-    fresh = store.get_draft(draft_id)
-    extra = dict((fresh.extra if fresh else {}) or {})
-    extra["submitted_by"] = actor
-    extra["submitted_channel"] = channel
-    extra["submitted_at"] = str(credential.get("confirmed_at") or "")
-    extra["reconcile_required"] = True
-    extra["submit_transport_error"] = str(error)
-    if extra_fields:
-        extra.update(extra_fields)
-    store.set_extra(draft_id, extra)
-
-
-def mark_pending_op_reconcile(
-    store: Any,
-    draft_id: str,
     *,
-    op: str,
-    order_id: int,
-    error: str,
-    ts: str,
-) -> None:
-    """改单/撤单发送出现非守卫传输异常时记录未决操作，待对账收敛。"""
-    fresh = store.get_draft(draft_id)
-    if fresh is None:
-        return
-    extra = dict(fresh.extra or {})
-    extra["pending_op_reconcile"] = {
-        "op": str(op),
-        "order_id": int(order_id),
-        "error": str(error),
-        "ts": str(ts),
-    }
-    store.set_extra(draft_id, extra)
+    orders: list | None = None,
+) -> str | None:
+    """点名的是手动单，或者草稿号只挂在手动单上时，拒绝改单和撤单（快照不可信时 fail-closed）。"""
+    from ibkr_engine.models import is_manual_order
+
+    if orders is None:
+        orders, err = book_orders_strict(broker)
+        if orders is None:
+            return err or "读取实时活动挂单失败，拒绝操作"
+    ident = str(
+        credential.get("perm_id")
+        or credential.get("order_id")
+        or credential.get("ib_order_id")
+        or draft_id
+        or ""
+    ).strip()
+    engine_id = int(engine_client_id)
+    manuals = [order for order in orders if is_manual_order(order, engine_id)]
+    engines = [order for order in orders if not is_manual_order(order, engine_id)]
+    manual_zh = "这是手动单，不能在面板或助手里撤单、改价。请到 IBKR 网页、App 或 TWS 里处理。"
+    for order in manuals:
+        ids: set[str] = set()
+        if int(getattr(order, "perm_id", 0) or 0) > 0:
+            ids.add(str(int(order.perm_id)))
+        if int(getattr(order, "ib_order_id", 0) or 0) > 0:
+            ids.add(str(int(order.ib_order_id)))
+        if ident and ident in ids:
+            return manual_zh
+        ref = str(getattr(order, "order_ref", "") or "")
+        if ident and ref and ident == ref:
+            if not any(str(getattr(item, "order_ref", "") or "") == ref for item in engines):
+                return manual_zh
+    return None
 
 
 def verify_bound_manual_order_terms(
@@ -938,9 +818,10 @@ def verify_bound_manual_order_terms(
     got_perm = int(getattr(ib_ord, "permId", 0) or 0)
     if got_perm != int(perm_id):
         return f"绑定原单 permId（{got_perm}）与目标（{perm_id}）不一致，拒绝改单"
+    want_con = int(target_con_id or 0)
     got_con = int(getattr(contract, "conId", 0) or 0)
-    if int(target_con_id or 0) > 0 and got_con != int(target_con_id):
-        return f"绑定原单 conId（{got_con}）与目标（{target_con_id}）不一致，拒绝改单"
+    if want_con <= 0 or got_con != want_con:
+        return f"绑定原单 conId（{got_con}）与目标（{want_con}）不一致或无效，拒绝改单"
     if qty is not None and (int(getattr(ib_ord, "parentId", 0) or 0) != 0 or str(getattr(ib_ord, "ocaGroup", "") or "").strip()):
         return AMEND_LINKED_QTY_BLOCK_ZH
     if not expected_terms:

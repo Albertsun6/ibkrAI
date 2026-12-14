@@ -172,9 +172,18 @@ class EngineStore(
         return [_row_to_draft(r) for r in rows]
 
     def claim_for_submit(self, draft_id: str) -> bool:
-        """只有仍是待确认时，才能改成正在提交。两条同时来，只有一条成功。"""
+        """只有仍是待确认且未被未决对账冻结时，才能改成正在提交。两条同时来，只有一条成功。"""
         now = self._now()
         with transaction(self.conn):
+            row = self.conn.execute(
+                "SELECT state, extra_json FROM drafts WHERE id = ?",
+                (draft_id,),
+            ).fetchone()
+            if row is None or str(row["state"]) != DraftState.PENDING_CONFIRM.value:
+                return False
+            extra = loads(row["extra_json"]) if row["extra_json"] else {}
+            if isinstance(extra, dict) and (extra.get("reconcile_required") or extra.get("frozen_by_reconcile_draft")):
+                return False
             cur = self.conn.execute(
                 "UPDATE drafts SET state = ?, updated_at = ? WHERE id = ? AND state = ?",
                 (DraftState.SUBMITTING.value, now, draft_id, DraftState.PENDING_CONFIRM.value),
@@ -249,6 +258,9 @@ class EngineStore(
                 oid = int(row["ib_order_id"])
                 upd_extra = dict(extra or {})
                 upd_extra["reconcile_required"] = True
+                upd_extra.setdefault("reconcile_reason", "startup_recovery")
+                upd_extra.setdefault("reconcile_since", self._now())
+                upd_extra.setdefault("reconcile_base_seq", 0)
                 self.set_extra(str(row["id"]), upd_extra)
                 self.transition(
                     str(row["id"]),
@@ -276,6 +288,9 @@ class EngineStore(
             if reg_ids:
                 upd_extra = dict(extra or {})
                 upd_extra["reconcile_required"] = True
+                upd_extra.setdefault("reconcile_reason", "startup_recovery")
+                upd_extra.setdefault("reconcile_since", self._now())
+                upd_extra.setdefault("reconcile_base_seq", 0)
                 self.set_extra(str(row["id"]), upd_extra)
                 self.transition(
                     str(row["id"]),

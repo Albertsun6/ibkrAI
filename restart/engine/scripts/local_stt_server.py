@@ -103,10 +103,14 @@ def _read_first_key_line(path: Path) -> str:
         st = path.lstat()
         if hasattr(os, "getuid") and st.st_uid != os.getuid():
             return ""
+        if (st.st_mode & 0o077) != 0:
+            return ""
         for raw in path.read_text(encoding="utf-8").splitlines():
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
+            if len(line) < 12 or any(ch.isspace() for ch in line):
+                return ""
             return line
     except Exception:
         return ""
@@ -115,17 +119,22 @@ def _read_first_key_line(path: Path) -> str:
 
 def _read_api_key() -> str:
     env_k = (os.environ.get("IBKR_ENGINE_LOCAL_AI_KEY") or os.environ.get("IBKR_LOCAL_AI_KEY") or "").strip()
-    explicit_file = (os.environ.get("IBKR_LOCAL_AI_KEY_FILE") or "").strip()
     key_path = _resolve_key_file()
-    file_k = _read_first_key_line(key_path)
-    if env_k:
-        if explicit_file and file_k and not hmac.compare_digest(env_k, file_k):
-            log.error("环境变量密钥与 IBKR_LOCAL_AI_KEY_FILE 不一致，Fail-Closed 拒绝鉴权")
+    if key_path.is_symlink() or key_path.parent.is_symlink():
+        log.error("密钥路径或其父目录为符号链接，Fail-Closed 拒绝鉴权：%s", key_path)
+        return ""
+    if os.path.lexists(key_path):
+        file_k = _read_first_key_line(key_path)
+        if not file_k:
+            log.error("密钥文件不可信（权限/属主/内容无效），Fail-Closed 拒绝鉴权：%s", key_path)
             return ""
-        if explicit_file and (key_path.is_symlink() or key_path.parent.is_symlink()):
+        if env_k and not hmac.compare_digest(env_k, file_k):
+            log.error("环境变量密钥与密钥文件不一致，Fail-Closed 拒绝鉴权：%s", key_path)
             return ""
+        return file_k
+    if env_k and len(env_k) >= 12 and not any(ch.isspace() for ch in env_k):
         return env_k
-    return file_k
+    return ""
 
 
 def _find_ffmpeg() -> str:

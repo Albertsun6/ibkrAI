@@ -1693,7 +1693,7 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
                 )
             except IllegalTransition:
                 log.exception("观察成交状态转移失败 exec=%s", ex.exec_id)
-        from ibkr_engine.trading.order_checks import reconcile_pending_drafts
+        from ibkr_engine.trading.reconcile import reconcile_pending_drafts
 
         reconcile_pending_drafts(self.store, self.broker, engine_client_id=self.cfg.ib_client_id)
 

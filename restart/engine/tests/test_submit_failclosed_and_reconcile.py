@@ -12,14 +12,21 @@ from ibkr_engine.constants import DraftState
 from ibkr_engine.ib import safe_client
 from ibkr_engine.ib.ibapi_session import IbapiBroker
 from ibkr_engine.ib.safe_client import OrderSubmitForbidden, SafeBroker
-from ibkr_engine.models import ObservedOrder, OrderIntent, Position, Quote
+from ibkr_engine.models import ObservedExecution, ObservedOrder, OrderIntent, Position, Quote
 from ibkr_engine.notify import WebhookNotifier
 from ibkr_engine.runtime import Engine
 from ibkr_engine.signal.order_rules import OrderRulesStrategy
 from ibkr_engine.trading import manual_amend, submit
+from ibkr_engine.trading.bracket import make_record, save_record
 from ibkr_engine.trading.confirm_token import issue_confirm_token
-from ibkr_engine.trading.flatten_max import orchestrate_flatten_pre_submit
-from ibkr_engine.trading.order_checks import book_orders_strict, reconcile_pending_drafts
+from ibkr_engine.trading.flatten_max import confirm_manual_order_cancel, issue_manual_cancel_token, orchestrate_flatten_pre_submit
+from ibkr_engine.trading.order_checks import book_orders_strict
+from ibkr_engine.trading.reconcile import (
+    clear_unsent_bracket_record,
+    has_pending_manual_op,
+    reconcile_pending_drafts,
+    record_pending_manual_op,
+)
 
 
 class _TransportFailGateway:
@@ -328,7 +335,31 @@ def test_construct_before_write_ahead_and_three_state_reconcile_lifecycle(cfg, s
     )
     assert cm2["ok"] is False and cm2["placed"] is False and cm2.get("reconcile_required") is True and cm2.get("duplicate_prevented") is True, cm2
 
-    # 4) 自动对账：在挂单里存在 -> reconciled_live；不在挂单/成交里 -> reconciled_absent + CANCELLED + 解冻源草稿
+    # 4) B-F1/C-F1：发送异常后立刻 _observe（快照代次未推进且未过宽限期）绝不得错判 absent
+    settled_early = reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id)
+    assert settled_early == 0
+    assert store.get_draft(cm1["draft_id"]).state == DraftState.SUBMITTED
+    assert (store.get_draft(cm1["draft_id"]).extra or {}).get("reconcile_required") is True
+
+    # B-F5：其他 client_id 同单号成交绝不得误认作本引擎报单成功
+    cm1_draft_pre = store.get_draft(cm1["draft_id"])
+    fake.inject_execution(
+        ObservedExecution(
+            exec_id="foreign-ex-1",
+            ib_order_id=int(cm1_draft_pre.ib_order_id),
+            symbol="NVDA",
+            con_id=4815747,
+            side="BUY",
+            qty=5,
+            price=100.0,
+            client_id=999,
+            client_known=True,
+        )
+    )
+    assert reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id) == 0
+    assert (store.get_draft(cm1["draft_id"]).extra or {}).get("reconcile_required") is True
+
+    # 自动对账：在挂单里存在 -> reconciled_live；推进新快照代次 + 超过宽限期且不在挂单/成交里 -> reconciled_absent + CANCELLED
     fake.inject_open_order(
         ObservedOrder(
             ib_order_id=net_oid,
@@ -347,12 +378,14 @@ def test_construct_before_write_ahead_and_three_state_reconcile_lifecycle(cfg, s
             status="Submitted",
         )
     )
+    fake.bump_orders_snapshot_seq()
+    clock.advance(35)
     settled = reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id)
-    assert settled >= 1
+    assert settled >= 2
     assert not (store.get_draft(d_net.id).extra or {}).get("reconcile_required")
     assert store.get_draft(d_net.id).state == DraftState.SUBMITTED
 
-    # cm1 生成的草稿不在 fake 挂单中 -> 已被自动收敛为 reconciled_absent + CANCELLED
+    # cm1 生成的草稿在发单后新快照完成 + 过宽限期后仍不在挂单/本引擎成交中 -> 自动收敛为 reconciled_absent + CANCELLED
     cm1_draft = store.get_draft(cm1["draft_id"])
     assert cm1_draft.state == DraftState.CANCELLED
     assert (cm1_draft.extra or {}).get("reconciled_absent") is True
@@ -425,3 +458,142 @@ def test_manual_client0_amend_fail_closed_conid_duplicate_and_echo(cfg, store, c
     )
     res4 = manual_amend.confirm_manual_order_amend(eng, 555004, token=tok4, limit_price=191.0)
     assert res4["ok"] is False and res4["reconcile_required"] is True and not patched_called
+
+
+def test_dual_review_hardening_regressions(cfg, store, clock, fake, monkeypatch):
+    """覆盖 B-F1/C-F1 重连窗口、B-F2 源草稿 VETOED、B-F3 直连冻结、B-F4/C-F2 改单回显、B-F6 括号清列、B-F7/B-F8 手动撤单与正 conId、B-F9 原子回滚、B-F10 空异常/重启恢复、B-F14 手动单未决锁。"""
+    # 1) C-F1：_mark_connected 重连窗口内（openOrderEnd 前）open_orders_strict 必须 fail-closed
+    ib = IbapiBroker(cfg)
+    ib._session = SimpleNamespace(
+        reqMarketDataType=lambda *a, **kw: None,
+        reqPositions=lambda *a, **kw: None,
+        reqPnL=lambda *a, **kw: None,
+        reqAccountSummary=lambda *a, **kw: None,
+        reqAccountUpdates=lambda *a, **kw: None,
+        reqAllOpenOrders=lambda *a, **kw: None,
+        reqCompletedOrders=lambda *a, **kw: None,
+        reqExecutions=lambda *a, **kw: None,
+        reqNewsProviders=lambda *a, **kw: None,
+    )
+    ib._send = lambda *a, **kw: False
+    ib._mark_connected(now=1.0)
+    rows_conn, err_conn = ib.open_orders_strict()
+    assert rows_conn is None and "同步中" in err_conn
+    ib._on_open_order_end()
+    assert ib.orders_snapshot_seq() == 1
+    rows_done, err_done = ib.open_orders_strict()
+    assert rows_done == [] and err_done == ""
+
+    # 2) B-F2 + B-F3：源草稿被未决子草稿冻结后，直连 submit_confirmed_draft / claim_for_submit 均拦截；对账确认已受理后源草稿转 VETOED 不可换 nonce 重发
+    fake.connect()
+    fake.set_readonly(confirmed=False)
+    fake.set_quotes([Quote(symbol="NVDA", con_id=4815747, bid=99.9, ask=100.1, last=100.0, ts=clock.now_utc(), delayed=False)])
+    gw_net = _TransportFailGateway(place_exc=TimeoutError())  # B-F10：空消息异常
+    eng = _make_engine(cfg, store, clock, fake, gw_net)
+    src = _make_pending(store, clock, key="src-freeze-1")
+    t_raw = {"symbol": "NVDA", "side": "BUY", "qty": 5, "order_type": "LMT", "limit_price": 100.0, "draft_id": src.id}
+    pv = eng.order_ticket_preview(t_raw)
+    assert pv["ok"] is True
+    cm = eng.order_ticket_commit(t_raw, actor="panel", confirmed=True, preview_id=pv["preview_id"], client_nonce="n-src-1")
+    assert cm["ok"] is False and cm.get("reconcile_required") is True
+    child_id = cm["draft_id"]
+    child_oid = int(store.get_draft(child_id).ib_order_id)
+    assert (store.get_draft(src.id).extra or {}).get("frozen_by_reconcile_draft") == child_id
+    # B-F3：直连确认源草稿与未决子草稿均被拦截
+    assert store.claim_for_submit(src.id) is False
+    sub_src = eng.confirm_and_submit(src.id, _panel_cred(store, store.get_draft(src.id), clock, action="submit"))
+    assert sub_src["ok"] is False and sub_src["status"] == "reconcile_required"
+    sub_child = eng.confirm_and_submit(child_id, _panel_cred(store, store.get_draft(child_id), clock, action="submit"))
+    assert sub_child["ok"] is False and sub_child["status"] == "reconcile_required"
+
+    # 对账发现子草稿已在券商端挂出 -> 源草稿必须转为 VETOED，不能再提交
+    fake.inject_open_order(
+        ObservedOrder(
+            ib_order_id=child_oid, perm_id=91101, client_id=int(eng.cfg.ib_client_id), order_ref=child_id,
+            symbol="NVDA", con_id=4815747, side="BUY", qty=5, filled=0, remaining=5,
+            limit_price=100.0, order_type="LMT", tif="DAY", status="Submitted",
+        )
+    )
+    assert reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id) >= 1
+    assert store.get_draft(src.id).state == DraftState.VETOED
+
+    # 3) B-F4 / C-F2：改单传输异常后，原价回显不得清除 pending_ops_reconcile；新价回显到达后立即收敛
+    am_out = eng.confirm_amend(child_id, _panel_cred(store, store.get_draft(child_id), clock, action="amend", limit_price=101.0), 101.0)
+    assert am_out["ok"] is False and am_out["status"] == "reconcile_required"
+    assert reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id) == 0
+    assert (store.get_draft(child_id).extra or {}).get("pending_ops_reconcile")
+    # 注入新价 101.0 回显 -> 收敛清除
+    fake.inject_open_order(
+        ObservedOrder(
+            ib_order_id=child_oid, perm_id=91101, client_id=int(eng.cfg.ib_client_id), order_ref=child_id,
+            symbol="NVDA", con_id=4815747, side="BUY", qty=5, filled=0, remaining=5,
+            limit_price=101.0, order_type="LMT", tif="DAY", status="Submitted",
+        )
+    )
+    assert reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id) >= 1
+    assert not (store.get_draft(child_id).extra or {}).get("pending_ops_reconcile")
+
+    # 4) B-F6：clear_unsent_bracket_record 清空 drafts 括号列与反向索引
+    b_draft = _make_pending(store, clock, key="brk-clear-1")
+    save_record(store, b_draft.id, make_record(71001, 71002, 71003))
+    assert len(store.drafts_by_order_id(71002)) == 1
+    clear_unsent_bracket_record(store, b_draft.id)
+    assert store.drafts_by_order_id(71002) == []
+    assert store.drafts_by_order_id(71003) == []
+    assert "bracket_ids" not in (store.get_draft(b_draft.id).extra or {})
+
+    # 5) B-F7 + B-F8 + B-F14：单笔手动撤单/改单严格校验正 conId、断连拦截与未决手动改单锁
+    fake._open_orders = [
+        ObservedOrder(ib_order_id=0, perm_id=666001, client_id=0, symbol="AAPL", con_id=0, side="SELL", qty=5, filled=0, remaining=5, limit_price=195.0, order_type="LMT", status="Submitted")
+    ]
+    t_zero, e_zero = manual_amend.issue_manual_amend_token(eng, 666001, limit_price=194.0)
+    assert not t_zero and "conId" in e_zero
+    tc_zero, ec_zero = issue_manual_cancel_token(eng, 666001)
+    assert not tc_zero and "conId" in ec_zero
+
+    fake._open_orders = [
+        ObservedOrder(ib_order_id=0, perm_id=666002, client_id=0, symbol="AAPL", con_id=265598, side="SELL", qty=5, filled=0, remaining=5, limit_price=195.0, order_type="LMT", status="Submitted")
+    ]
+    tc_ok, ec_ok = issue_manual_cancel_token(eng, 666002)
+    assert tc_ok and not ec_ok
+    fake.disconnect()
+    c_disc = confirm_manual_order_cancel(eng, 666002, token=tc_ok)
+    assert c_disc["ok"] is False and c_disc["status_code"] == 503
+    fake.connect()
+
+    # B-F14：未决手动单改单锁阻止重复签发，迟到匹配回显自动结案
+    record_pending_manual_op(store, broker=eng.broker, perm_id=666002, con_id=265598, bound_oid=80001, expected_lmt=193.0, expected_stp=None, expected_qty=None, orig_lmt=195.0, orig_stp=None, orig_qty=5.0)
+    assert has_pending_manual_op(store, 666002) is True
+    t_blk, e_blk = manual_amend.issue_manual_amend_token(eng, 666002, limit_price=192.0)
+    assert not t_blk and "未决" in e_blk
+    fake._open_orders = [
+        ObservedOrder(ib_order_id=0, perm_id=666002, client_id=0, symbol="AAPL", con_id=265598, side="SELL", qty=5, filled=0, remaining=5, limit_price=193.0, order_type="LMT", status="Submitted")
+    ]
+    assert reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id) >= 1
+    assert has_pending_manual_op(store, 666002) is False
+
+    # 6) B-F10：recover_stuck_submits 恢复的草稿在快照推进+过宽限期后可正常对账收敛
+    d_rec = _make_pending(store, clock, key="stuck-rec-1")
+    assert store.claim_for_submit(d_rec.id) is True
+    assert store.record_pending_order_id(d_rec.id, 98111) is True
+    assert store.recover_stuck_submits() == 1
+    assert (store.get_draft(d_rec.id).extra or {}).get("reconcile_reason") == "startup_recovery"
+    fake.bump_orders_snapshot_seq()
+    clock.advance(35)
+    assert reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id) >= 1
+    assert store.get_draft(d_rec.id).state == DraftState.CANCELLED
+
+    # 7) B-F9：单事务写库异常时整体回滚，不丢 reconcile_required 冻结标记
+    d_rb = _make_pending(store, clock, key="rb-atomic-1")
+    store.transition(d_rb.id, DraftState.SUBMITTED, "test", ib_order_id=98222)
+    ex_rb = dict(store.get_draft(d_rb.id).extra or {})
+    ex_rb.update({"reconcile_required": True, "reconcile_reason": "transport_error", "reconcile_since": store._now(), "reconcile_base_seq": fake.orders_snapshot_seq()})
+    store.set_extra(d_rb.id, ex_rb)
+    fake.bump_orders_snapshot_seq()
+    clock.advance(35)
+    from ibkr_engine.trading import reconcile as rec_mod
+
+    monkeypatch.setattr(rec_mod, "_atomic_settle_draft", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("db write fail")))
+    with pytest.raises(RuntimeError, match="db write fail"):
+        reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id)
+    assert (store.get_draft(d_rb.id).extra or {}).get("reconcile_required") is True

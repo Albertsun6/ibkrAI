@@ -156,7 +156,39 @@ ensure_local_ai_key() {
     printf '%s\n' "$cand_key" >"$tmp_file"
     chmod 600 "$tmp_file"
     if [[ "$empty_existing" == "1" ]]; then
-      mv -f "$tmp_file" "$KEY_FILE"
+      local lock_dir="$key_dir/.local_ai.key.lock"
+      local got_lock=0
+      local attempt=0
+      while [[ $attempt -lt 60 ]]; do
+        if mkdir "$lock_dir" 2>/dev/null; then
+          printf '%s\n' "$$" >"$lock_dir/pid" 2>/dev/null || true
+          got_lock=1
+          break
+        fi
+        local lock_pid=""
+        lock_pid="$(cat "$lock_dir/pid" 2>/dev/null || true)"
+        if [[ -n "$lock_pid" && "$lock_pid" =~ ^[0-9]+$ ]] && ! kill -0 "$lock_pid" 2>/dev/null; then
+          rm -f "$lock_dir/pid" 2>/dev/null || true
+          rmdir "$lock_dir" 2>/dev/null || true
+          continue
+        fi
+        sleep 0.05
+        attempt=$((attempt + 1))
+      done
+      if [[ "$got_lock" != "1" ]]; then
+        rm -f "$tmp_file"
+        echo "安全拦截：等待空密钥文件初始化锁超时：$KEY_FILE" >&2
+        return 1
+      fi
+      local recheck_line=""
+      recheck_line="$(_local_ai_first_key_line "$KEY_FILE")"
+      if [[ -z "$recheck_line" ]]; then
+        mv -f "$tmp_file" "$KEY_FILE"
+      else
+        rm -f "$tmp_file"
+      fi
+      rm -f "$lock_dir/pid" 2>/dev/null || true
+      rmdir "$lock_dir" 2>/dev/null || true
     else
       if ln "$tmp_file" "$KEY_FILE" 2>/dev/null; then
         rm -f "$tmp_file"
