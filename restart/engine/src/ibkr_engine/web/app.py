@@ -14,12 +14,10 @@ from starlette.requests import Request as StarletteRequest
 
 from ibkr_engine import stock_picks
 from ibkr_engine.constants import PANEL_AUTH_TAILSCALE
-from ibkr_engine.draft_card import render_open_card, render_pending_card
 from ibkr_engine.glossary import t as glossary_t
 from ibkr_engine.list_layout import layout_path, load_layouts
 from ibkr_engine.list_metrics import build_metrics, quote_lasts
 from ibkr_engine.news.service import NewsService
-from ibkr_engine.order_page import render_compact_table
 from ibkr_engine.picks_manual import load_members, manual_path, search_catalog
 from ibkr_engine.runtime import Engine
 from ibkr_engine.stock_detail import normalize_symbol
@@ -59,9 +57,6 @@ def _asset_ver() -> str:
         return "1"
 
 
-TEMPLATES.env.globals["render_pending_card"] = render_pending_card
-TEMPLATES.env.globals["render_open_card"] = render_open_card
-TEMPLATES.env.globals["render_compact_table"] = render_compact_table
 TEMPLATES.env.globals["asset_v"] = _asset_ver
 TEMPLATES.env.globals["g"] = glossary_t
 
@@ -389,7 +384,6 @@ def create_app(engine: Engine) -> FastAPI:
     register_orders_routes(
         app,
         engine,
-        templates=TEMPLATES,
         deny_panel_api=deny_panel_api,
         actor_of=actor_of,
         ip_of=ip_of,

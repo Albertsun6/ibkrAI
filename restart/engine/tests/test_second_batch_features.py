@@ -228,7 +228,8 @@ def test_drawer_options_expiry_widechain_range_voice_and_cleanup():
     assert "gApi.selectContract" not in (STATIC / "desk-books.js").read_text(encoding="utf-8")
     assert "findVisibleInlineTicket" not in (STATIC / "order-hub.js").read_text(encoding="utf-8")
     assert "#books-place" not in (STATIC / "desk.css").read_text(encoding="utf-8")
-    assert "desk-range-pricer.js" in (WEB / "templates" / "order_ticket.html").read_text(encoding="utf-8")
+    assert not (WEB / "templates" / "order_ticket.html").exists()
+    assert "desk-range-pricer.js" in (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
 
     # 2. DeskDetail.buildTradeDrawerSpec 精准路由纯期权持仓与正股持仓
     spec_script = r"""

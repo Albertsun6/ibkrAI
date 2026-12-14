@@ -16,7 +16,6 @@ from ibkr_engine.draft_card import (
     card_legs,
     hard_limit_reasons,
     max_loss_view,
-    render_pending_card,
 )
 from ibkr_engine.models import AccountPnL, Draft
 from ibkr_engine.trading.confirm_id import resolve_confirm_draft, short_draft_id
@@ -84,12 +83,12 @@ def test_naked_buy_card_names_missing_legs_and_uncapped_loss():
     assert "无止盈止损" in view["max_loss_zh"]
     assert NO_STOP_LOSS_ZH in view["max_loss_zh"]
     assert "不封顶" in view["max_loss_zh"]
-    html = str(render_pending_card(_public(draft)))
-    assert html.count("<article") == 1
-    assert 'data-leg="take_profit"' in html and ">无<" in html
-    assert 'data-leg="stop"' in html
-    assert "无止盈止损" in html
-    assert NO_STOP_LOSS_ZH in html
+    pub = _public(draft)
+    legs_by_role = {leg["role"]: leg for leg in pub["card_legs"]}
+    assert legs_by_role["take_profit"]["absent"] is True
+    assert legs_by_role["stop"]["absent"] is True
+    assert "无止盈止损" in pub["max_loss_zh"]
+    assert NO_STOP_LOSS_ZH in pub["max_loss_zh"]
 
 
 def test_card_shows_each_leg_order_id():
@@ -108,10 +107,10 @@ def test_card_shows_each_leg_order_id():
     assert legs["parent"]["order_id"] == 201
     assert legs["take_profit"]["order_id"] == 202
     assert legs["stop"]["order_id"] == 203
-    html = str(render_pending_card(_public(draft)))
-    assert "订单号 201" in html
-    assert "订单号 202" in html
-    assert "订单号 203" in html
+    pub_legs = {leg["role"]: leg for leg in _public(draft)["card_legs"]}
+    assert pub_legs["parent"]["order_id"] == 201
+    assert pub_legs["take_profit"]["order_id"] == 202
+    assert pub_legs["stop"]["order_id"] == 203
 
 
 def test_missing_stop_says_loss_is_uncapped():
@@ -131,19 +130,14 @@ def test_missing_stop_says_loss_is_uncapped():
 
 
 def test_one_card_shows_three_legs_qty_and_amount():
-    html = str(render_pending_card(_public()))
-    assert html.count("<article") == 1
-    assert 'data-leg="parent"' in html
-    assert 'data-leg="take_profit"' in html
-    assert 'data-leg="stop"' in html
-    assert html.count("10 股") >= 3
-    assert "1,800.00" in html
-    assert "2,000.00" in html
-    assert "1,680.00" in html
-    assert "主单" in html and "止盈" in html and "止损" in html
-    assert "AI填写" in html
-    assert "峰哥改过" not in html
-    assert "field-user" not in html
+    pub = _public()
+    legs = {leg["role"]: leg for leg in pub["card_legs"]}
+    assert list(legs.keys()) == ["parent", "take_profit", "stop"]
+    assert legs["parent"]["label"] == "主单" and legs["parent"]["qty_zh"] == "10 股" and legs["parent"]["amount_zh"] == "1,800.00"
+    assert legs["take_profit"]["label"] == "止盈" and legs["take_profit"]["qty_zh"] == "10 股" and legs["take_profit"]["amount_zh"] == "2,000.00"
+    assert legs["stop"]["label"] == "止损" and legs["stop"]["qty_zh"] == "10 股" and legs["stop"]["amount_zh"] == "1,680.00"
+    all_fields = [f for leg in pub["card_legs"] for f in leg["fields"]]
+    assert all(f["origin_zh"] == "AI填写" and f["origin"] == "ai" for f in all_fields)
 
 
 def test_user_edited_field_is_marked_and_highlighted():
@@ -153,10 +147,11 @@ def test_user_edited_field_is_marked_and_highlighted():
     assert by_key["limit_price"]["origin_zh"] == "峰哥改过"
     assert by_key["qty"]["origin_zh"] == "AI填写"
     assert by_key["notional_usd"]["origin"] == "user"
-    html = str(render_pending_card(_public(draft)))
-    assert "峰哥改过" in html
-    assert "field-user" in html
-    assert "AI填写" in html
+    pub_parent = next(leg for leg in _public(draft)["card_legs"] if leg["role"] == "parent")
+    pub_by_key = {field["key"]: field for field in pub_parent["fields"]}
+    assert pub_by_key["limit_price"]["origin_zh"] == "峰哥改过"
+    assert pub_by_key["limit_price"]["origin"] == "user"
+    assert pub_by_key["qty"]["origin_zh"] == "AI填写"
 
 
 def test_hard_limit_reasons_use_remaining_config_not_cancelled_notional_cap():
@@ -228,12 +223,23 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
     assert 'type="checkbox"' not in modal_js
     assert "没有不再询问" not in modal_js and "reqGlobalCancel" not in modal_js
 
-    edited = client.post(
+    assert client.post(
         f"/actions/draft-fields/{draft.id}",
         data={"parent.limit_price": "181", "parent.qty": "10"},
         follow_redirects=False,
+    ).status_code == 404
+    assert client.post(
+        f"/actions/confirm/{draft.id}",
+        data={"confirm_token": "x"},
+        follow_redirects=False,
+    ).status_code == 404
+    edit_msg = engine.revise_draft_fields(
+        draft.id,
+        {"parent.limit_price": "181", "parent.qty": "10"},
+        "fengge",
+        "127.0.0.1",
     )
-    assert edited.status_code == 303
+    assert "峰哥改过" in edit_msg
     fresh = engine.store.get_draft(draft.id)
     assert fresh.limit_price == 181
     assert (fresh.extra or {})["field_origin"]["parent.limit_price"] == "user"
@@ -244,33 +250,39 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
     token = client.post(f"/api/order-ticket/confirm-token/{draft.id}", json={"action": "submit"}).json()["token"]
     assert token
     blocked = client.post(
-        f"/actions/confirm/{draft.id}",
-        data={"confirm_token": token, "ack_warnings": "0", "ack_over_limit": "0"},
-        follow_redirects=False,
+        f"/api/order-ticket/draft/{draft.id}/confirm",
+        json={"confirmed": True, "confirm_token": token, "ack_warnings": False, "ack_over_limit": False},
     )
-    assert blocked.status_code == 303
-    notice = client.get("/api/snapshot").json()["confirm_notice"]
-    assert "超过硬限制" in notice
-    assert "没有不再询问" in notice
+    assert blocked.status_code == 200
+    blocked_body = blocked.json()
+    assert blocked_body["ok"] is False
+    assert "超过硬限制" in blocked_body["message"]
+    assert "没有不再询问" in blocked_body["message"]
     assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
 
-    skipped = client.post(
-        f"/actions/confirm/{draft.id}",
-        data={"confirm_token": token, "ack_over_limit": "1", "dont_ask_again": "1"},
-        follow_redirects=False,
+    skipped = engine.confirm_and_submit(
+        draft.id,
+        {
+            "draft_id": draft.id,
+            "channel": "panel",
+            "confirmed_at": engine.clock.now_utc().isoformat(),
+            "actor": "fengge",
+            "utterance": "",
+            "confirm_token": blocked_body.get("confirm_token") or token,
+            "ack_over_limit": "1",
+            "dont_ask_again": "1",
+        },
     )
-    assert skipped.status_code == 303
-    assert "没有不再询问" in client.get("/api/snapshot").json()["confirm_notice"]
+    assert "没有不再询问" in skipped["message"]
     assert engine.store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
 
+    token2 = client.post(f"/api/order-ticket/confirm-token/{draft.id}", json={"action": "submit"}).json()["token"]
     done = client.post(
-        f"/actions/confirm/{draft.id}",
-        data={"confirm_token": token, "ack_over_limit": "1"},
-        follow_redirects=False,
+        f"/api/order-ticket/draft/{draft.id}/confirm",
+        json={"confirmed": True, "confirm_token": token2, "ack_over_limit": True},
     )
-    assert done.status_code == 303
-    final = client.get("/api/snapshot").json()["confirm_notice"]
-    assert "交易开关未打开" in final
+    assert done.status_code == 200
+    assert "交易开关未打开" in done.json()["message"]
     assert engine.cfg.trading_enabled is False
 
 
@@ -343,58 +355,37 @@ def test_expired_draft_cannot_be_confirmed(engine, clock):
 
 
 def test_js_card_renders_the_same_phrases():
+    static_dir = ROOT / "src" / "ibkr_engine" / "web" / "static"
+    assert not (static_dir / "draft-card.js").exists()
+    assert not (static_dir / "order-page.js").exists()
     node = shutil.which("node")
-    if not node:
-        js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "draft-card.js").read_text(encoding="utf-8")
-        for phrase in ("主单", "止盈", "止损", "AI填写", "峰哥改过", NO_STOP_LOSS_ZH, "短号", "已过期，不能确认", "没有不再询问"):
-            assert phrase in js
-        return
+    assert node
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
-const context = { console, Date, setInterval: function () { return 0; }, clearInterval: function () {} };
+const listeners = {};
+let globalCancelCalls = 0;
+const context = {
+  console,
+  Date,
+  OrderModal: { openGlobalCancel() { globalCancelCalls += 1; } },
+  document: {
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    getElementById() { return null; },
+  },
+};
 context.window = context;
 context.globalThis = context;
-context.document = { querySelectorAll: () => [], addEventListener: () => {} };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), context);
-const html = context.DraftCard.pending({
-  id: "abcdef1234567890",
-  short_id: "ABCDEF12",
-  symbol: "AAPL",
-  side: "BUY",
-  qty: 10,
-  order_type: "LMT",
-  limit_price: 180,
-  tif: "DAY",
-  state_zh: "待峰哥确认",
-  rule_id: "chat",
-  con_id: 1,
-  source: "chat",
-  expired: false,
-  expires_in_sec: 600,
-  expiry_zh: "还剩 10 分 00 秒，满 15 分钟不能确认",
-  max_loss_zh: "无止损，亏损不封顶",
-  over_hard_limit: true,
-  hard_limit_reasons: ["保证金缓冲低"],
-  hard_limit_note: "峰哥 2026-10-05 11:15 已定：按橙线 2.5% 触发",
-  card_legs: [
-    {role:"parent", label:"主单", absent:false, side_zh:"买入", type_zh:"限价", qty_zh:"10 股", amount_zh:"1,800.00",
-      fields:[{key:"qty", name:"parent.qty", label:"数量", value:"10 股", raw:"10", origin:"ai", origin_zh:"AI填写", editable:true},
-              {key:"limit_price", name:"parent.limit_price", label:"限价", value:"180.00", raw:"180", origin:"user", origin_zh:"峰哥改过", editable:true}]},
-    {role:"take_profit", label:"止盈", absent:true, fields:[]},
-    {role:"stop", label:"止损", absent:true, fields:[]}
-  ]
-});
-if (!html.includes("无止损，亏损不封顶")) process.exit(2);
-if (!html.includes("峰哥改过") || !html.includes("field-user")) process.exit(3);
-if (!html.includes("AI填写")) process.exit(4);
-if ((html.match(/<article/g) || []).length !== 1) process.exit(5);
-if (!html.includes("没有不再询问")) process.exit(6);
-if (!html.includes("ABCDEF12")) process.exit(7);
+const fakeBtn = { id: "orders-global-cancel", disabled: false, closest(sel) { return sel === "#orders-global-cancel" ? fakeBtn : null; } };
+(listeners.click || []).forEach((fn) => fn({ target: fakeBtn }));
+if (globalCancelCalls !== 1) process.exit(2);
+fakeBtn.disabled = true;
+(listeners.click || []).forEach((fn) => fn({ target: fakeBtn }));
+if (globalCancelCalls !== 1) process.exit(3);
 """
-    path = ROOT / "src" / "ibkr_engine" / "web" / "static" / "draft-card.js"
-    done = subprocess.run([node, "-e", script, str(path)], capture_output=True, text=True)
+    done = subprocess.run([node, "-e", script, str(static_dir / "order-hub.js")], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
 

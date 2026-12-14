@@ -172,7 +172,9 @@ def test_pause_resume_veto_audit(engine):
     assert engine.store.is_paused()
     client.post("/actions/resume")
     assert not engine.store.is_paused()
-    client.post(f"/actions/veto/{drafts[0].id}")
+    assert client.post(f"/actions/veto/{drafts[0].id}").status_code == 404
+    r_veto = client.post(f"/api/order-ticket/draft/{drafts[0].id}/veto", json={})
+    assert r_veto.status_code == 200
     assert engine.store.get_draft(drafts[0].id).state.value == "VETOED"
     actions = {a["action"] for a in engine.store.list_audit()}
     assert "pause" in actions
