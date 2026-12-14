@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`183` 个业务模块（共 `89823` 行） · 前端静态 JS：`70` 个文件（共 `48891` 行）
+- 后端 Python：`183` 个业务模块（共 `89827` 行） · 前端静态 JS：`70` 个文件（共 `48891` 行）
 - HTTP/WS 路由：`141` 条 · SQLite 表：`30` 张 · 自动化测试：`163` 个文件 · 架构 ADR：`26` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -200,8 +200,8 @@
 - `restart/engine/src/ibkr_engine/ai_ui_catalog.py` (1071L) — 合天全站非下单界面操作单一真源注册表与统一校验网关（ADR-0025）。
 - `restart/engine/src/ibkr_engine/codex_ai.py` (338L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
 - `restart/engine/src/ibkr_engine/gemini_history.py` (178L) — Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。
-- `restart/engine/src/ibkr_engine/gemini_live.py` (925L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
-- `restart/engine/src/ibkr_engine/gemini_stream.py` (347L) — Google AI Studio · Gemini 4 文本/多模态 SSE 流式问答子系统（从 gemini_live.py 拆出）。
+- `restart/engine/src/ibkr_engine/gemini_live.py` (927L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
+- `restart/engine/src/ibkr_engine/gemini_stream.py` (349L) — Google AI Studio · Gemini 4 文本/多模态 SSE 流式问答子系统（从 gemini_live.py 拆出）。
 - `restart/engine/src/ibkr_engine/local_llm.py` (307L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
 - `restart/engine/src/ibkr_engine/local_stt.py` (322L) — 本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
 - `restart/engine/src/ibkr_engine/mcp_readonly.py` (839L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。

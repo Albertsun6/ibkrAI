@@ -151,7 +151,7 @@ def stream_gemini_ask(
     run_id, _ = _gl._start_broker_run(action_broker, session_id=tid, provider=primary_mid)
     decls = _gl.build_gemini_function_declarations(for_live=False)
     proxy_url = _gl._resolve_external_proxy()
-    client_kwargs: dict[str, Any] = {"timeout": 60.0}
+    client_kwargs: dict[str, Any] = {"timeout": 60.0, "headers": {"x-goog-api-key": api_key}}
     if proxy_url:
         client_kwargs["proxy"] = proxy_url
 
@@ -206,7 +206,7 @@ def stream_gemini_ask(
                         fcalls = []
                         retry_clean_400 = False
                         continue_next_cand = False
-                        with client.stream("POST", cand_url, params={"key": api_key, "alt": "sse"}, json=req_body) as resp:
+                        with client.stream("POST", cand_url, params={"alt": "sse"}, json=req_body) as resp:
                             if resp.status_code in (429, 503, 404) and not emitted_any_output and cand_mid != cand_list[-1]:
                                 _ = resp.read()
                                 log.warning("Gemini 模型 %s 返回 HTTP %s，降级切换下一备选模型", cand_mid, resp.status_code)
@@ -216,7 +216,7 @@ def stream_gemini_ask(
                                 log.warning(
                                     "Gemini 会话 %s 返回 HTTP 400，自动洗库重置为纯文本历史并重试一次：%s",
                                     tid,
-                                    err_bytes.decode("utf-8", errors="replace")[:160],
+                                    _gl._redact_live_err(err_bytes.decode("utf-8", errors="replace"), api_key)[:160],
                                 )
                                 healed_400_once = True
                                 fresh_inv, next_ver = _invalidate_gemini_thread_if_fresh(tid, start_ver)
@@ -235,7 +235,8 @@ def stream_gemini_ask(
                                 retry_clean_400 = True
                             elif resp.status_code != 200:
                                 err_bytes = resp.read()
-                                last_err_text = f"Gemini 接口返回 HTTP {resp.status_code}：{err_bytes.decode('utf-8', errors='replace')[:200]}"
+                                detail = _gl._redact_live_err(err_bytes.decode("utf-8", errors="replace"), api_key)
+                                last_err_text = f"Gemini 接口返回 HTTP {resp.status_code}：{detail[:200]}"
                             else:
                                 active_mid = cand_mid
                                 stream_ok = True
@@ -328,8 +329,9 @@ def stream_gemini_ask(
                 )
                 completed_ok = True
     except Exception as exc:
-        log.exception("Gemini 流式调用异常")
-        yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{str(exc)[:160]}"})
+        safe_err = _gl._redact_live_err(exc, api_key)
+        log.warning("Gemini 流式调用异常（%s）：%s", type(exc).__name__, safe_err[:200])
+        yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{safe_err[:160]}"})
     finally:
         if action_broker is not None and run_id:
             action_broker.finish_run(run_id)

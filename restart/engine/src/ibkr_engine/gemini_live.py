@@ -213,8 +213,10 @@ def build_gemini_function_declarations(*, for_live: bool = True) -> list[dict[st
 _live_function_declarations = build_gemini_function_declarations
 
 
-def _redact_live_err(raw: Any) -> str:
+def _redact_live_err(raw: Any, key: str = "") -> str:
     txt = str(raw or "")
+    if key:
+        txt = txt.replace(key, "***")
     return _SECRET_REDACT_RE.sub(lambda m: f"{m.group(2)}***" if m.group(2) else "***", txt)
 
 
@@ -338,7 +340,7 @@ async def resolve_live_model(api_key: str) -> str:
 
     try:
         async with httpx.AsyncClient(**ac_kwargs) as client:
-            resp = await client.get(GEMINI_MODELS_URL, params={"key": api_key, "pageSize": 200})
+            resp = await client.get(GEMINI_MODELS_URL, headers={"x-goog-api-key": api_key}, params={"pageSize": 200})
             if resp.status_code == 200:
                 models = (resp.json() or {}).get("models") or []
                 bidi_candidates: list[str] = []
@@ -357,7 +359,7 @@ async def resolve_live_model(api_key: str) -> str:
                     _CACHED_LIVE_MODEL = bidi_candidates[0]
                     return bidi_candidates[0]
     except Exception as exc:
-        log.warning("探测 Gemini Live 模型列表失败，使用默认模型：%s", _redact_live_err(exc))
+        log.warning("探测 Gemini Live 模型列表失败，使用默认模型：%s", _redact_live_err(exc, api_key))
 
     return "models/gemini-4-live"
 
@@ -882,7 +884,7 @@ async def run_gemini_live_ws(
                 if exc is not None:
                     raise exc
     except Exception as exc:
-        safe_err = _redact_live_err(exc)
+        safe_err = _redact_live_err(exc, api_key)
         log.info("Gemini Live 会话结束或异常：%s", safe_err)
         try:
             await websocket.send_json({"type": "error", "error": f"实时语音连接中断：{safe_err[:140]}"})
