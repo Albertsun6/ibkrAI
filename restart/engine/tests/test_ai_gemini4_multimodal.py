@@ -1040,3 +1040,111 @@ def test_gemini_sanitize_contents_prevents_orphan_function_response_400(engine, 
     assert gemini_live._GEMINI_THREADS[tid_ab]["messages"][0]["parts"][0]["text"] == "请求B已完成工具上下文"
 
 
+def test_gemini_function_declarations_strictly_conform_v1beta_schema():
+    """CI 契约门禁：所有发往 Gemini v1beta 的工具声明必须满足官方 Schema 约束（防非字符串 enum 引发 HTTP 400）。"""
+    from ibkr_engine import ai_ui_catalog
+
+    allowed_schema_keys = {
+        "type",
+        "format",
+        "title",
+        "description",
+        "nullable",
+        "enum",
+        "maxItems",
+        "minItems",
+        "properties",
+        "required",
+        "minProperties",
+        "maxProperties",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "example",
+        "anyOf",
+        "propertyOrdering",
+        "items",
+        "minimum",
+        "maximum",
+    }
+
+    def _assert_schema_node(node: object, path: str, *, is_props_map: bool = False) -> None:
+        if isinstance(node, dict):
+            if not is_props_map:
+                for k in node:
+                    assert k in allowed_schema_keys, f"{path} 包含 Gemini v1beta 不支持的字段: {k}"
+                if "type" in node:
+                    assert isinstance(node["type"], str) and node["type"], f"{path}.type 必须为非空字符串: {node['type']!r}"
+                if "enum" in node:
+                    t = str(node.get("type") or "").lower()
+                    assert t == "string", f"{path} 的 enum 仅允许挂载于 string 类型，实际 type={t!r}, enum={node['enum']!r}"
+                    assert isinstance(node["enum"], list) and len(node["enum"]) > 0, f"{path}.enum 必须为非空列表"
+                    for idx, ev in enumerate(node["enum"]):
+                        assert isinstance(ev, str), f"{path}.enum[{idx}] 必须为 str，实际: {ev!r}"
+            for k, v in node.items():
+                _assert_schema_node(v, f"{path}.{k}", is_props_map=(not is_props_map and k == "properties"))
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                _assert_schema_node(item, f"{path}[{idx}]", is_props_map=False)
+
+    for for_live in (False, True):
+        decls = gemini_live.build_gemini_function_declarations(for_live=for_live)
+        assert len(decls) >= 27
+        for idx, d in enumerate(decls):
+            _assert_schema_node(d["parameters"], f"for_live={for_live}:decls[{idx}]({d['name']}).parameters")
+
+        ui_decl = next(d for d in decls if d["name"] == "ui_control")
+        grid_layout = ui_decl["parameters"]["properties"]["params"]["properties"]["grid_layout"]
+        assert grid_layout["type"] == "integer"
+        assert "enum" not in grid_layout
+        assert "1, 2, 4, 6, 9" in grid_layout["description"]
+
+    # 原始 OpenAI/MCP/Codex 工具 Schema 仍保留整数枚举不受污染
+    raw_ui_schema = ai_ui_catalog.build_ui_control_tool_schema(scoped=False)
+    assert raw_ui_schema["inputSchema"]["properties"]["params"]["properties"]["grid_layout"]["enum"] == [1, 2, 4, 6, 9]
+
+    # _clean_json_schema_for_gemini 边界：不误删名为 default 的属性键，且正确归一化 list type 与可空 enum
+    sample = {
+        "type": "object",
+        "additionalProperties": False,
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+            "default": {"type": ["string", "null"], "enum": ["a", "b", None], "default": "a"},
+            "count": {"type": "integer", "enum": [1, 2, 4], "description": "数量"},
+        },
+    }
+    cleaned = gemini_live._clean_json_schema_for_gemini(sample)
+    assert "additionalProperties" not in cleaned and "$schema" not in cleaned
+    assert "default" in cleaned["properties"]
+    assert cleaned["properties"]["default"] == {"type": "string", "nullable": True, "enum": ["a", "b"]}
+    assert cleaned["properties"]["count"] == {"type": "integer", "description": "数量（可选值: 1, 2, 4）"}
+
+
+def test_ui_control_accepts_protobuf_whole_float_integers():
+    """Gemini Protobuf Struct 会将整数参数序列化为整值 float（如 4.0），校验器应归一化为 int 并继续拦截非法值。"""
+    from ibkr_engine import ai_ui_catalog
+
+    dummy_engine = SimpleNamespace(cfg=SimpleNamespace(company_names_path=None), broker=None)
+
+    res_ok, ev_ok = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "list.set_view_mode", {"grid_layout": 4.0}, channel="sse"
+    )
+    assert res_ok["ok"] is True and ev_ok is not None
+    assert ev_ok["ui_control"]["params"]["grid_layout"] == 4
+    assert type(ev_ok["ui_control"]["params"]["grid_layout"]) is int
+
+    res_int_ok, ev_int_ok = ai_ui_catalog.validate_and_authorize_ui_control(
+        dummy_engine, "news.control_broadcast", {"read_index": 2.0}, channel="sse"
+    )
+    assert res_int_ok["ok"] is True and ev_int_ok is not None
+    assert ev_int_ok["ui_control"]["params"]["read_index"] == 2
+    assert type(ev_int_ok["ui_control"]["params"]["read_index"]) is int
+
+    for bad_val in (4.5, 3.0, True, False, float("nan"), float("inf"), "4"):
+        res_bad, ev_bad = ai_ui_catalog.validate_and_authorize_ui_control(
+            dummy_engine, "list.set_view_mode", {"grid_layout": bad_val}, channel="sse"
+        )
+        assert res_bad["ok"] is False and ev_bad is None, f"非法值 {bad_val!r} 应被拒绝"
+
+
+
