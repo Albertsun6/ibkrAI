@@ -203,9 +203,7 @@
   function enterPetMode(welcomeMsg, ms) {
     if (state === "off") return false;
     if (typeof UiMod.ensureMountedDom === "function") UiMod.ensureMountedDom();
-    closePopover();
-    petDormantReady = false;
-    petMode = true;
+    closePopover(); petDormantReady = false; petMode = true;
     if (root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") root.DeskAI.setPetCollapsed(true, false);
     if (welcomeMsg) showPetBubble(welcomeMsg, ms != null ? ms : 2800, false);
     else if (typeof UiMod.renderPetUi === "function") UiMod.renderPetUi(buildUiCtx());
@@ -213,31 +211,58 @@
   }
 
   function exitPetMode(openPanel) {
-    petMode = false;
-    petDormantReady = false;
+    petMode = false; petDormantReady = false;
     if (petBubbleTimer) { clearTimeout(petBubbleTimer); petBubbleTimer = null; }
     petBubbleText = ""; petBubbleIsErr = false; petBubbleKind = "";
     if (typeof UiMod.renderPetUi === "function") UiMod.renderPetUi(buildUiCtx());
-    if (openPanel && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") {
-      root.DeskAI.setPetCollapsed(false, false);
+    if (openPanel && root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") root.DeskAI.setPetCollapsed(false, false);
+  }
+
+  function onPanelOpened() { petAutoMinimizeNext = false; if (petMode) exitPetMode(false); }
+
+  function summonPetStandby(onCollapse) {
+    var AC = root.AudioContext || root.webkitAudioContext;
+    if (!isLoopbackOrigin() || !loopbackOk || (kwsStatus.ok && !kwsStatus.ready) || !AC || !root.fetch || typeof root.WebSocket !== "function") return false;
+    if (root.VoicePTT && root.VoicePTT.isActive && root.VoicePTT.isActive() && root.VoicePTT.finish) root.VoicePTT.finish("cancel");
+    if (root.DeskAITts && root.DeskAITts.stop) { try { root.DeskAITts.stop(); } catch (_eTts) {} }
+    if (typeof onCollapse === "function") { try { onCollapse(); } catch (_eCol) {} }
+    if (root.DeskAI && root.DeskAI.isLiveOn && root.DeskAI.isLiveOn() && root.DeskAI.stopGeminiLive) {
+      userStoppedManually = false; peerPreempted = false;
+      root.DeskAI.stopGeminiLive(null, { switchToWake: true });
+      return true;
     }
+    clearBarNotice(); closePopover(); userStoppedManually = false; autoStartDeferred = false;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; reconnecting = false; reconnectCount = 0; }
+    if (typeof UiMod.ensureMountedDom === "function") UiMod.ensureMountedDom();
+    var welcomeMsg = "旺财待命中 · 喊「" + (config.keyword || "旺财旺财") + "」或点我展开";
+    if (state === "off" || state === "live_handoff" || (state === "paused" && !ws)) {
+      if (state !== "off") stop();
+      peerPreempted = false; petDormantReady = false; petMode = true; petAutoMinimizeNext = true; customPetWelcome = welcomeMsg;
+      if (root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") root.DeskAI.setPetCollapsed(true, false);
+      start();
+      if (state === "off") { petMode = false; renderUi(); return false; }
+      if (state === "starting") showPetBubble("正在唤醒旺财待命…", 2400, false);
+      return true;
+    }
+    if (capGraph.audioCtx && capGraph.audioCtx.state === "suspended" && typeof capGraph.audioCtx.resume === "function") {
+      capGraph.audioCtx.resume().then(function () { renderUi(); }).catch(function () {});
+    }
+    if (state === "starting") {
+      petMode = true; petDormantReady = false; petAutoMinimizeNext = true; customPetWelcome = welcomeMsg;
+      if (root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") root.DeskAI.setPetCollapsed(true, false);
+      showPetBubble("正在唤醒旺财待命…", 2400, false);
+      return true;
+    }
+    if (state === "followup" || state === "awake" || state === "listening") resumeStandby();
+    else if (state === "paused" && ws) syncAvoidance();
+    enterPetMode(welcomeMsg, 2600);
+    return true;
   }
 
-  function onPanelOpened() {
-    petAutoMinimizeNext = false;
-    if (petMode) exitPetMode(false);
-  }
-
-  function clearBarNotice() {
-    stickyBarMsg = "";
-    stickyBarKind = "";
-  }
+  function clearBarNotice() { stickyBarMsg = ""; stickyBarKind = ""; }
 
   function renderUi(barMsg, barKind) {
-    if (typeof barMsg === "string" && barMsg) {
-      stickyBarMsg = String(barMsg);
-      stickyBarKind = barKind || (state === "off" ? "err" : "");
-    }
+    if (typeof barMsg === "string" && barMsg) { stickyBarMsg = String(barMsg); stickyBarKind = barKind || (state === "off" ? "err" : ""); }
     if (typeof UiMod.renderUi === "function") UiMod.renderUi(buildUiCtx(), barMsg, barKind);
   }
 
@@ -1210,11 +1235,7 @@
       });
   }
 
-  function closePopover() {
-    popoverOpen = false;
-    if (escPushed && root.DeskCore && root.DeskCore.popEsc) { escPushed = false; root.DeskCore.popEsc("ai-wake-pop"); }
-    renderUi();
-  }
+  function closePopover() { popoverOpen = false; if (escPushed && root.DeskCore && root.DeskCore.popEsc) { escPushed = false; root.DeskCore.popEsc("ai-wake-pop"); } renderUi(); }
 
   function bind() {
     if (bound) return;
@@ -1231,16 +1252,11 @@
               try { if (root.localStorage) root.localStorage.setItem(MASTER_LS_KEY, tabId); } catch (_eLs) {}
               return;
             }
-            peerPreempted = true;
-            lastClaimTs = 0;
+            peerPreempted = true; lastClaimTs = 0;
             if (state !== "off") {
-              sessionGen += 1; turnGen += 1; ownTurnSpeaking = false;
-              clearProbeState();
-              clearTimers();
+              sessionGen += 1; turnGen += 1; ownTurnSpeaking = false; clearProbeState(); clearTimers();
               if (avoidTimer) { clearInterval(avoidTimer); avoidTimer = null; }
-              abortInFlight(); releaseAudioAndWs();
-              captureFrames = []; ringFrames = []; kwsSamplesSent = 0;
-              state = "paused";
+              abortInFlight(); releaseAudioAndWs(); captureFrames = []; ringFrames = []; kwsSamplesSent = 0; state = "paused";
               renderUi("已由其他标签页接管语音唤醒");
               try { bc.postMessage({ type: "released", tabId: tabId }); } catch (_e2) {}
             }
@@ -1248,90 +1264,50 @@
         };
       }
     } catch (_e) {}
-
     ensureOrderModalObserver();
-
-    function reclaimOrStart() {
-      state = "off"; peerPreempted = false; userStoppedManually = false;
-      petDormantReady = false; petAutoMinimizeNext = true;
-      start();
-    }
-
+    function reclaimOrStart() { state = "off"; peerPreempted = false; userStoppedManually = false; petDormantReady = false; petAutoMinimizeNext = true; start(); }
     if (typeof UiMod.bindUiControls === "function") {
       UiMod.bindUiControls({
-        posHolder: petPosHolder, onVisibility: syncAvoidance,
-        isPopoverOpen: function () { return popoverOpen; }, onClosePopover: closePopover,
+        posHolder: petPosHolder, onVisibility: syncAvoidance, isPopoverOpen: function () { return popoverOpen; }, onClosePopover: closePopover,
         onToggleClick: function () { if (state === "off" || (state === "paused" && !ws)) reclaimOrStart(); else manualStop(); },
-        onPetMin: function () { enterPetMode("旺财已缩至右下角 · 点我随时展开", 2400); },
-        onFollowupExit: resumeStandby,
-        onPetClick: function () {
-          if ((state === "off" && petDormantReady) || (state === "paused" && !ws && peerPreempted)) { reclaimOrStart(); return; }
-          exitPetMode(true);
-        },
-        onManualStop: manualStop, onPetLive: function () { handoffToGeminiLive({ fromPetBtn: true }); },
-        isPetMode: function () { return petMode; },
-    canAutoResume: function () { return !userStoppedManually && isLoopbackOrigin() && loopbackOk && kwsStatus.ready; }, onUnload: stop,
+        onPetMin: function () { enterPetMode("旺财已缩至右下角 · 点我随时展开", 2400); }, onFollowupExit: resumeStandby,
+        onPetClick: function () { if ((state === "off" && petDormantReady) || (state === "paused" && !ws && peerPreempted)) { reclaimOrStart(); return; } exitPetMode(true); },
+        onManualStop: manualStop, onPetLive: function () { handoffToGeminiLive({ fromPetBtn: true }); }, isPetMode: function () { return petMode; },
+        canAutoResume: function () { return !userStoppedManually && isLoopbackOrigin() && loopbackOk && kwsStatus.ready; }, onUnload: stop,
         onMenuToggle: function () {
           popoverOpen = !popoverOpen;
-          if (popoverOpen && !escPushed && root.DeskCore && root.DeskCore.pushEsc) {
-            escPushed = true; root.DeskCore.pushEsc("ai-wake-pop", closePopover);
-          } else if (!popoverOpen && escPushed && root.DeskCore && root.DeskCore.popEsc) {
-            escPushed = false; root.DeskCore.popEsc("ai-wake-pop");
-          }
-          renderUi();
-          if (popoverOpen && !kwsStatus.ready) init();
+          if (popoverOpen && !escPushed && root.DeskCore && root.DeskCore.pushEsc) { escPushed = true; root.DeskCore.pushEsc("ai-wake-pop", closePopover); }
+          else if (!popoverOpen && escPushed && root.DeskCore && root.DeskCore.popEsc) { escPushed = false; root.DeskCore.popEsc("ai-wake-pop"); }
+          renderUi(); if (popoverOpen && !kwsStatus.ready) init();
         },
-        onSaveWord: function (val) {
-          saveConfig({ keyword: val || config.keyword }).then(function (ok) {
-            if (ok && state === "off" && isLoopbackOrigin() && loopbackOk) { userStoppedManually = false; petDormantReady = false; start(); }
-          });
-        },
-        onSavePatch: function (patch) { saveConfig(patch); },
-        getInstallCmd: function () { return installCmd; },
-        onWaveCancel: resumeStandby,
-        onWaveSend: function () { if (state === "listening") transcribeAndDispatch(turnGen); },
-        onBarAct: function () {
-          clearBarNotice();
-          if (state === "off") renderUi(); else if (state === "paused") manualStop(); else resumeStandby();
-        },
+        onSaveWord: function (val) { saveConfig({ keyword: val || config.keyword }).then(function (ok) { if (ok && state === "off" && isLoopbackOrigin() && loopbackOk) { userStoppedManually = false; petDormantReady = false; start(); } }); },
+        onSavePatch: function (patch) { saveConfig(patch); }, getInstallCmd: function () { return installCmd; },
+        onWaveCancel: resumeStandby, onWaveSend: function () { if (state === "listening") transcribeAndDispatch(turnGen); },
+        onBarAct: function () { clearBarNotice(); if (state === "off") renderUi(); else if (state === "paused") manualStop(); else resumeStandby(); },
       });
     }
     init({ autoStart: true });
   }
-
-  if (typeof document !== "undefined") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
-    else bind();
-  }
+  if (typeof document !== "undefined") { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind); else bind(); }
 
   root.DeskAIWake = {
     init: init, start: start, stop: stop, saveConfig: saveConfig,
-    getConfig: function () { return Object.assign({}, config); },
-    getState: function () { return state; },
-    getActiveProbeId: function () { return activeProbeId; },
-    isActive: function () { return state !== "off"; },
-    isPetMode: function () { return petMode; },
+    getConfig: function () { return Object.assign({}, config); }, getState: function () { return state; },
+    getActiveProbeId: function () { return activeProbeId; }, isActive: function () { return state !== "off"; }, isPetMode: function () { return petMode; },
     canAutoResume: function () { return !userStoppedManually && isLoopbackOrigin() && loopbackOk && kwsStatus.ready; },
-    enterPetMode: enterPetMode, exitPetMode: exitPetMode, onPanelOpened: onPanelOpened,
+    enterPetMode: enterPetMode, exitPetMode: exitPetMode, onPanelOpened: onPanelOpened, summonPetStandby: summonPetStandby,
     showPetBubble: showPetBubble, isLoopbackOrigin: isLoopbackOrigin, syncAvoidance: syncAvoidance,
-    isTradeUtteranceBlockedInFollowup: isTradeUtteranceBlockedInFollowup,
-    stripLeadingWakePhrase: stripLeadingWakePhrase, isOpenLivePhrase: isOpenLivePhrase,
+    isTradeUtteranceBlockedInFollowup: isTradeUtteranceBlockedInFollowup, stripLeadingWakePhrase: stripLeadingWakePhrase, isOpenLivePhrase: isOpenLivePhrase,
     handoffToGeminiLive: handoffToGeminiLive, resumeFromLive: resumeFromLive,
     consumeLivePreBuffer: function () { return livePreBuf.consume(state === "live_handoff"); },
     discardLivePreBuffer: function () { livePreBuf.clear(state === "live_handoff"); },
     _buildWavBlob: buildWavBlob, _feedTestPcm: handleIncomingPcm,
-    _getCapturedFramesSinceWake: function () {
-      return AudioMod.collectPostWakeFrames ? AudioMod.collectPostWakeFrames(wakeLocalEndSample, ringFrames).frames : [];
-    },
+    _getCapturedFramesSinceWake: function () { return AudioMod.collectPostWakeFrames ? AudioMod.collectPostWakeFrames(wakeLocalEndSample, ringFrames).frames : []; },
     _resetForTest: function () {
-      clearBarNotice(); stop();
-      peerPreempted = false; lastClaimTs = 0; autoStartAttempted = false; autoStartDeferred = false;
-      userStoppedManually = false; petDormantReady = false; startPromise = null;
-      currentStartIsAuto = false; wsReadyReceived = false; wsConfigAligning = false;
-      audioUnlock.unbind();
-      localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0;
-      ringFrames = []; captureFrames = []; cooldownUntil = 0; ttsCooldownUntil = 0;
-      clearProbeState();
+      clearBarNotice(); stop(); peerPreempted = false; lastClaimTs = 0; autoStartAttempted = false; autoStartDeferred = false;
+      userStoppedManually = false; petDormantReady = false; startPromise = null; currentStartIsAuto = false; wsReadyReceived = false; wsConfigAligning = false;
+      audioUnlock.unbind(); localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0;
+      ringFrames = []; captureFrames = []; cooldownUntil = 0; ttsCooldownUntil = 0; clearProbeState();
     },
     _triggerTestProbeSilenceTimeout: function () { return handleProbeSilenceOrEmpty(turnGen); },
     _triggerTestTranscribeWithFrozenCtx: function (ctx, fromFollowup) {

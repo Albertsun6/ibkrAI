@@ -323,7 +323,7 @@
     document.querySelectorAll(".sidenav .nv").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var nav = btn.getAttribute("data-nav");
-        if (nav === "ai") { ctx.toggleAI(); return; }
+        if (nav === "ai") { handleAiEntryClick(ctx); return; }
         if (nav === "reports") {
           toggleFlyout(btn, "fly-reports");
           return;
@@ -382,7 +382,7 @@
     var cmdq = $("cmdq");
     if (cmdq) cmdq.addEventListener("input", ctx.onCmdInput);
     var ai = $("btn-ai");
-    if (ai) ai.addEventListener("click", function () { ctx.toggleAI(); });
+    if (ai) ai.addEventListener("click", function () { handleAiEntryClick(ctx); });
     if (window.addEventListener) {
       window.addEventListener("hashchange", ctx.syncChrome);
       window.addEventListener("resize", function () {
@@ -428,6 +428,17 @@
       ctx.renderDetail();
     }
     if (window.DeskBooks && DeskBooks.collapseSideForNarrow) DeskBooks.collapseSideForNarrow();
+  }
+
+  function handleAiEntryClick(ctx) {
+    if (window.DeskAIWake && typeof window.DeskAIWake.summonPetStandby === "function") {
+      var handled = window.DeskAIWake.summonPetStandby(function () {
+        var m = $("ai-mask");
+        if (m && !m.hidden) toggleAI(false, ctx);
+      });
+      if (handled) return;
+    }
+    ctx.toggleAI();
   }
 
   function toggleAI(force, ctx) {
