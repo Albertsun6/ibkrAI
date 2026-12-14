@@ -28,6 +28,8 @@ def draft_fingerprint(
     limit_price: float | None = None,
     stop_price: float | None = None,
     amend_qty: float | None = None,
+    orig_qty: float | None = None,
+    leg_role: str = "",
     order_id: int | str = "",
     risk_digest: str = "",
     target_ids: list[int] | None = None,
@@ -46,10 +48,12 @@ def draft_fingerprint(
         price = effective_limit(draft)
     else:
         price = float(draft.limit_price)
-    eff_qty = float(amend_qty) if (action == "amend" and amend_qty not in (None, "") and float(amend_qty) > 0) else float(draft.qty)
+    base_qty = float(orig_qty) if (action == "amend" and orig_qty not in (None, "") and float(orig_qty) > 0) else float(draft.qty)
+    eff_qty = float(amend_qty) if (action == "amend" and amend_qty not in (None, "") and float(amend_qty) > 0) else base_qty
     if action == "amend" and amend_qty not in (None, "") and float(amend_qty) > 0:
         mult = float(extra.get("multiplier") or (100 if str(extra.get("sec_type") or "STK").upper() == "OPT" else 1))
-        notional = abs(eff_qty) * price * mult
+        px_for_notional = price if price > 0 else float(stop or 0)
+        notional = abs(eff_qty) * px_for_notional * mult
     else:
         notional = shown_notional(draft, action=action, limit_price=price)
     top_cond_key = canonical_conditions_key(
@@ -74,6 +78,8 @@ def draft_fingerprint(
         f"{notional:.2f}",
         top_cond_key,
         _norm_oid(order_id) if action == "amend" else "",
+        str(leg_role or "") if action == "amend" else "",
+        f"{base_qty:.6f}" if (action == "amend" and orig_qty not in (None, "") and float(orig_qty) > 0) else "",
         str(risk_digest or "") if action == "submit" else "",
     ]
     if action == "cancel" and target_ids:
@@ -105,6 +111,8 @@ def issue_confirm_token(
     limit_price: float | None = None,
     stop_price: float | None = None,
     amend_qty: float | None = None,
+    orig_qty: float | None = None,
+    leg_role: str = "",
     order_id: int | str = "",
     risk_digest: str = "",
     target_ids: list[int] | None = None,
@@ -121,6 +129,8 @@ def issue_confirm_token(
             limit_price=limit_price,
             stop_price=stop_price,
             amend_qty=amend_qty,
+            orig_qty=orig_qty,
+            leg_role=leg_role,
             order_id=order_id,
             risk_digest=risk_digest,
             target_ids=target_ids,
@@ -130,6 +140,8 @@ def issue_confirm_token(
             extra["confirm_token_oid"] = _norm_oid(order_id)
             extra["confirm_token_stop"] = None if stop_price in (None, "") else float(stop_price)
             extra["confirm_token_qty"] = None if amend_qty in (None, "") else float(amend_qty)
+            extra["confirm_token_orig_qty"] = None if orig_qty in (None, "") else float(orig_qty)
+            extra["confirm_token_role"] = str(leg_role or "")
         if action == "cancel" and target_ids:
             extra["confirm_token_targets"] = sorted(set(int(i) for i in target_ids if int(i) > 0))
         if action == "submit" and risk_digest:
@@ -167,12 +179,16 @@ def consume_confirm_token(
         if str(extra.get("confirm_token_action") or "submit") != action:
             return "这张确认令牌不是给这个动作的。请重新打开确认。"
         expected_targets = target_ids if target_ids is not None else extra.get("confirm_token_targets")
+        saved_orig_qty = extra.get("confirm_token_orig_qty")
+        saved_role = str(extra.get("confirm_token_role") or "")
         expected_fp = draft_fingerprint(
             current,
             action=action,
             limit_price=limit_price,
             stop_price=stop_price,
             amend_qty=amend_qty,
+            orig_qty=saved_orig_qty,
+            leg_role=saved_role,
             order_id=order_id,
             risk_digest=risk_digest or str(extra.get("pending_risk_digest") or ""),
             target_ids=expected_targets,
@@ -186,6 +202,8 @@ def consume_confirm_token(
         extra.pop("confirm_token_oid", None)
         extra.pop("confirm_token_stop", None)
         extra.pop("confirm_token_qty", None)
+        extra.pop("confirm_token_orig_qty", None)
+        extra.pop("confirm_token_role", None)
         extra.pop("confirm_token_targets", None)
         store.set_extra(current.id, extra)
         return ""

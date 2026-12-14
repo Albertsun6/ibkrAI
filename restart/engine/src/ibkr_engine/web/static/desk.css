@@ -525,6 +525,43 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
 .statusbar .dot.off { background: var(--c-down); }
 .statusbar .ver-badge { color: var(--c-text-2); text-decoration: none; }
 .statusbar .ver-badge:hover { color: var(--c-text); text-decoration: underline; }
+html.bottom-collapsed #s-nav,
+html.bottom-collapsed .desk-body .statusbar { display: none; }
+html:not(.bottom-collapsed) .bottom-dock-handle { display: none; }
+.bottom-dock-handle {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 25;
+  height: 16px;
+  padding: 0 10px;
+  border: 1px solid var(--c-border);
+  border-bottom: 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: var(--c-head);
+  color: var(--c-text-2);
+  font-size: var(--fs-sm);
+  line-height: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: .78;
+}
+.bottom-dock-handle:hover { opacity: 1; border-color: var(--c-brand); color: var(--c-brand); background: var(--c-bg); }
+.statusbar .sb-collapse-btn {
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-sm);
+  background: var(--c-seg);
+  color: var(--c-text-2);
+  font-size: var(--fs-sm);
+  line-height: 16px;
+  display: inline-flex;
+  align-items: center;
+}
+.statusbar .sb-collapse-btn:hover { border-color: var(--c-brand); color: var(--c-brand); }
 
 .cmdmask { position: fixed; inset: 0; z-index: 90; background: var(--c-cmd-mask); }
 .cmdmask[hidden] { display: none; }
@@ -3505,7 +3542,7 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"]:not(.is-mo
 .dh-bbo-r .sz { font-size: var(--fs-sm); font-weight: var(--fw-regular); text-align: left; font-variant-numeric: var(--lb-num); white-space: nowrap; }
 .dh-ord-slot { margin-top: 6px; }
 .dh-ord-slot .ot-ord-sec { margin: 0; padding: 0; border: 0; background: transparent; }
-.dh-ord-slot .ot-ord-list { max-height: 184px; }
+.dh-ord-slot .ot-ord-list { max-height: 276px; }
 .insp-mode-bar {
   display: flex;
   gap: 4px;

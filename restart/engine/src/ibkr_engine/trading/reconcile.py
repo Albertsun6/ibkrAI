@@ -173,6 +173,7 @@ def mark_pending_op_reconcile(
     orig_lmt: float | None = None,
     orig_stp: float | None = None,
     orig_qty: float | None = None,
+    role: str = "parent",
 ) -> None:
     """改单/撤单发送出现非守卫传输异常时按 (op, order_id) 分键持久化未决操作与目标条款。"""
     fresh = store.get_draft(draft_id)
@@ -184,6 +185,7 @@ def mark_pending_op_reconcile(
     ops[key] = {
         "op": str(op),
         "order_id": int(order_id),
+        "role": str(role or "parent"),
         "error": str(error),
         "ts": str(ts),
         "base_seq": current_orders_snapshot_seq(broker),
@@ -430,12 +432,79 @@ def reconcile_pending_drafts(
                     else:
                         kept_ops[k] = op_rec
                 elif op_name == "amend":
-                    if live_match is not None and _live_matches_expected(live_match, op_rec):
+                    if live_match is not None and seq_ok and _live_matches_expected(live_match, op_rec):
+                        from ibkr_engine.trading.bracket import role_of_order_id
+
+                        op_role = str(op_rec.get("role") or "").strip().lower()
+                        if not op_role:
+                            resolved_r = role_of_order_id(store.conn, draft, oid) if hasattr(store, "conn") else ""
+                            if resolved_r:
+                                op_role = resolved_r
+                            elif int(getattr(draft, "ib_order_id", 0) or 0) == oid and not (extra.get("bracket") or extra.get("oca_pair")):
+                                op_role = "parent"
+                            else:
+                                kept_ops[k] = op_rec
+                                continue
+                        exp_q = op_rec.get("expected_qty")
+                        exp_l = op_rec.get("expected_lmt")
+                        exp_s = op_rec.get("expected_stp")
+                        mult = float(extra.get("multiplier") or (100 if str(extra.get("sec_type") or "STK").upper() == "OPT" else 1))
+                        if op_role == "parent":
+                            if exp_l is not None:
+                                extra["amended_limit"] = float(exp_l)
+                            if exp_s is not None:
+                                extra["stop_price"] = float(exp_s)
+                            if exp_q is not None and float(exp_q) > 0 and hasattr(store, "set_draft_qty"):
+                                px_u = float(exp_l or getattr(draft, "limit_price", 0) or 0)
+                                store.set_draft_qty(draft.id, float(exp_q), abs(float(exp_q)) * px_u * mult)
+                        else:
+                            want_r = "stop" if op_role == "stop_loss" else op_role
+                            if isinstance(extra.get("legs"), list):
+                                next_legs = []
+                                for it in extra["legs"]:
+                                    cp = dict(it) if isinstance(it, dict) else it
+                                    if isinstance(cp, dict) and cp.get("role") in {want_r, op_role}:
+                                        if exp_l is not None:
+                                            cp["limit_price"] = float(exp_l)
+                                        if exp_s is not None:
+                                            cp["stop_price"] = float(exp_s)
+                                        if exp_q is not None and float(exp_q) > 0:
+                                            cp["qty"] = float(exp_q)
+                                        px_l = float(cp.get("limit_price") or cp.get("stop_price") or 0)
+                                        if px_l > 0 and float(cp.get("qty") or 0) > 0:
+                                            cp["notional_usd"] = abs(float(cp["qty"])) * px_l * mult
+                                    next_legs.append(cp)
+                                extra["legs"] = next_legs
                         resolved_notes.append(f"reconciled_amend_applied:{oid}")
                     elif live_match is None and seq_ok and completed_ok:
                         resolved_notes.append(f"reconciled_amend_terminal:{oid}")
                     elif live_match is not None and seq_ok and age_ok:
-                        resolved_notes.append(f"reconciled_amend_unapplied:{oid}")
+                        if str(op_rec.get("error") or "").startswith("qty_mismatch:"):
+                            from ibkr_engine.trading.bracket import role_of_order_id
+
+                            op_role = str(op_rec.get("role") or "").strip().lower()
+                            if not op_role:
+                                op_role = role_of_order_id(store.conn, draft, oid) if hasattr(store, "conn") else ""
+                            live_q = float(getattr(live_match, "qty", 0) or 0)
+                            mult = float(extra.get("multiplier") or (100 if str(extra.get("sec_type") or "STK").upper() == "OPT" else 1))
+                            if op_role == "parent" and live_q > 0 and hasattr(store, "set_draft_qty"):
+                                px_u = float(getattr(live_match, "limit_price", 0) or getattr(draft, "limit_price", 0) or 0)
+                                store.set_draft_qty(draft.id, live_q, abs(live_q) * px_u * mult)
+                            elif op_role and live_q > 0 and isinstance(extra.get("legs"), list):
+                                want_r = "stop" if op_role == "stop_loss" else op_role
+                                next_legs = []
+                                for it in extra["legs"]:
+                                    cp = dict(it) if isinstance(it, dict) else it
+                                    if isinstance(cp, dict) and cp.get("role") in {want_r, op_role}:
+                                        cp["qty"] = live_q
+                                        px_l = float(getattr(live_match, "limit_price", 0) or cp.get("limit_price") or cp.get("stop_price") or 0)
+                                        if px_l > 0:
+                                            cp["notional_usd"] = abs(live_q) * px_l * mult
+                                    next_legs.append(cp)
+                                extra["legs"] = next_legs
+                            resolved_notes.append(f"reconciled_amend_qty_converged:{oid}")
+                        else:
+                            resolved_notes.append(f"reconciled_amend_unapplied:{oid}")
                     else:
                         kept_ops[k] = op_rec
                 else:

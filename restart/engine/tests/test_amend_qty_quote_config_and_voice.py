@@ -91,12 +91,18 @@ def test_manual_order_amend_qty_partial_fill_and_linked_guard(engine, fake):
     r_pf = client.post("/api/order-ticket/manual-order/234377855/amend", json={"confirmed": True, "confirm_token": tok_pf, "limit_price": 94.00, "qty": 350}, headers=hdrs)
     assert r_pf.status_code == 200 and r_pf.json()["qty"] == 350.0 and r_pf.json()["remaining"] == 150.0
 
-    # 3) OCA 关联单：改数量拦截，纯改价放行，且快照 can_amend_qty=False
+    # 3) ADR-0028：OCA 关联单按 IBKR 规则放行改数量，且快照 can_amend_qty=True
     oca_snap = [o for o in client.get("/api/snapshot").json()["open_orders"] if o["perm_id"] == 234377856][0]
-    assert oca_snap["can_amend_qty"] is False
+    assert oca_snap["can_amend_qty"] is True
     r_oca_qty = client.post("/api/order-ticket/manual-order/234377856/amend-token", json={"limit_price": 98.50, "qty": 200}, headers=hdrs)
-    assert r_oca_qty.status_code == 400
-    r_oca_px = client.post("/api/order-ticket/manual-order/234377856/amend-token", json={"limit_price": 98.50}, headers=hdrs)
+    assert r_oca_qty.status_code == 200 and r_oca_qty.json()["ok"]
+    r_oca_exec = client.post(
+        "/api/order-ticket/manual-order/234377856/amend",
+        json={"confirmed": True, "confirm_token": r_oca_qty.json()["token"], "limit_price": 98.50, "qty": 200},
+        headers=hdrs,
+    )
+    assert r_oca_exec.status_code == 200 and r_oca_exec.json()["qty"] == 200.0
+    r_oca_px = client.post("/api/order-ticket/manual-order/234377856/amend-token", json={"limit_price": 98.20}, headers=hdrs)
     assert r_oca_px.status_code == 200
 
 
@@ -267,7 +273,7 @@ console.log(JSON.stringify({{
   resetCount: resetFields.length,
   resetAfterSetCount: resetAfterSet.length,
   hidesNegId: !sellHtml.includes("-2") && sellHtml.includes("dir-sell") && sellHtml.includes("otok tsell"),
-  ocaDisabledQty: ocaHtml.includes('id="omAmendQty"') && ocaHtml.includes("关联单锁定") && !ocaHtml.includes("ot-amend-guard") && ocaHtml.includes("dlg-close"),
+  ocaUnlockedQty: ocaHtml.includes('id="omAmendQty"') && !ocaHtml.includes("关联单锁定") && !ocaHtml.includes(" disabled") && !ocaHtml.includes("ot-amend-guard") && ocaHtml.includes("dlg-close"),
   hasTicketMicFn: typeof ctx.VoicePTT.toggleTicketRecord === "function",
 }}));
 """
@@ -288,7 +294,450 @@ console.log(JSON.stringify({{
     assert res["downAdjTop3"] == ["最高", "今开", "最低"]
     assert res["upAdjTop3"] == ["今开", "最高", "最低"]
     assert res["upNonAdjTop3"] == ["最低", "今开", "最高"]
-    assert res["hidesNegId"] is True and res["ocaDisabledQty"] is True and res["hasTicketMicFn"] is True
+    assert res["hidesNegId"] is True and res["ocaUnlockedQty"] is True and res["hasTicketMicFn"] is True
+
+
+def test_adr0028_linked_child_qty_oca_type_rollback_reconcile_and_ui_five_items(engine, fake):
+    """ADR-0028 全量回归：主单全成后子单减量、oca_type 1/2/3 保真与未知拒单、按腿局部回滚、reconcile seq_ok、clientId=0 拓扑防篡改与 5 项 UI 改进。"""
+    from types import SimpleNamespace
+    from ibkr_engine.trading.bracket import save_record
+    from ibkr_engine.trading.order_checks import verify_bound_manual_order_terms
+    from ibkr_engine.trading.reconcile import mark_pending_op_reconcile, reconcile_pending_drafts
+
+    object.__setattr__(engine.cfg, "trading_enabled", True)
+    gw = _MockGateway()
+    engine.order_client = gw
+    engine.start()
+    fake.set_quotes([Quote(symbol="ANT", bid=116.80, ask=116.88, last=116.86, con_id=88001)])
+
+    # 1) 3 腿括号单：主单已完全成交 (filled_qty=100)，止盈子单 #66 未成交 (filled=0) 且 oca_type=2，允许减量 100 -> 50 并保留 ocaType=2
+    draft, _ = engine.store.create_draft(
+        OrderIntent(
+            idempotency_key="adr0028-bracket-1", strategy_id="manual", rule_id="ticket",
+            symbol="ANT", con_id=88001, side="BUY", qty=100.0, order_type="LMT",
+            limit_price=116.80, reason="test", target_qty=100.0, current_qty=0.0,
+            notional_usd=11680.0,
+            extra={
+                "source": "ticket", "sec_type": "STK", "tif": "GTC", "bracket": True,
+                "legs": [
+                    {"role": "parent", "side": "BUY", "order_type": "LMT", "qty": 100.0, "limit_price": 116.80, "notional_usd": 11680.0},
+                    {"role": "take_profit", "side": "SELL", "order_type": "LMT", "qty": 100.0, "limit_price": 118.80, "notional_usd": 11880.0, "outside_rth": True},
+                    {"role": "stop", "side": "SELL", "order_type": "STP LMT", "qty": 100.0, "limit_price": 115.00, "stop_price": 115.20, "notional_usd": 11500.0, "outside_rth": True},
+                ],
+            },
+        )
+    )
+    engine.store.transition(draft.id, DraftState.PENDING_CONFIRM)
+    engine.store.transition(draft.id, DraftState.SUBMITTED, ib_order_id=65)
+    engine.store.transition(draft.id, DraftState.FILLED, ib_order_id=65)
+    engine.store.conn.execute("UPDATE drafts SET filled_qty = 100.0 WHERE id = ?", (draft.id,))
+    engine.store.conn.commit()
+    save_record(
+        engine.store,
+        draft.id,
+        {
+            "parent": {"order_id": 65, "perm_id": 6501, "status": "Filled"},
+            "take_profit": {"order_id": 66, "perm_id": 6601, "status": "Submitted"},
+            "stop_loss": {"order_id": 67, "perm_id": 6701, "status": "Submitted"},
+        },
+    )
+    fake._open_orders = [
+        ObservedOrder(
+            ib_order_id=66, perm_id=6601, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+            symbol="ANT", con_id=88001, side="SELL", qty=100.0, filled=0.0, remaining=100.0,
+            order_type="LMT", limit_price=118.80, tif="GTC", outside_rth=True,
+            oca_group="6501", oca_type=2, parent_id=0, status="Submitted",
+        ),
+        ObservedOrder(
+            ib_order_id=67, perm_id=6701, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+            symbol="ANT", con_id=88001, side="SELL", qty=100.0, filled=0.0, remaining=100.0,
+            order_type="STP LMT", limit_price=115.00, aux_price=115.20, tif="GTC", outside_rth=True,
+            oca_group="6501", oca_type=2, parent_id=0, status="Submitted",
+        ),
+    ]
+    client = TestClient(create_app(engine))
+    hdrs = _csrf_headers(client)
+
+    tok_r = client.post(
+        f"/api/order-ticket/confirm-token/{draft.id}",
+        json={"action": "amend", "order_id": "66", "limit_price": 119.00, "qty": 50},
+        headers=hdrs,
+    )
+    assert tok_r.status_code == 200 and tok_r.json()["ok"], tok_r.text
+    am_r = client.post(
+        f"/api/order-ticket/order/{draft.id}/amend",
+        json={"confirmed": True, "confirm_token": tok_r.json()["token"], "order_id": "66", "limit_price": 119.00, "qty": 50},
+        headers=hdrs,
+    )
+    assert am_r.status_code == 200 and am_r.json()["ok"] is True, am_r.text
+    assert len(gw.calls) == 1
+    sent_oid, _sent_c, sent_ord = gw.calls[0]
+    assert sent_oid == 66 and float(sent_ord.totalQuantity) == 50.0
+    assert sent_ord.ocaGroup == "6501" and int(sent_ord.ocaType) == 2 and int(sent_ord.parentId) == 0
+
+    # 2) 按腿局部回滚：先将止损腿改为 80，再模拟止盈腿异步拒单回滚，止损腿 80 绝不被覆盖
+    cur_d = engine.store.get_draft(draft.id)
+    ex = dict(cur_d.extra or {})
+    ex["legs"] = [({**it, "qty": 80.0} if it.get("role") == "stop" else it) for it in ex["legs"]]
+    engine.store.set_extra(draft.id, ex)
+
+    class _RejectBroker:
+        def wait_order_ack(self, oid, timeout=3.0):
+            return {"accepted": False, "hard_reject": "Error 201 拒绝", "errors": [], "warnings": []}
+        def request_open_orders(self, force=False):
+            return True
+
+    rb = finalize_amend_ack(
+        _RejectBroker(), engine.store, draft_id=draft.id, order_id=66, actor="panel",
+        outcome_dict={"ok": True, "status": "amended", "order_id": 66, "message": "已提交改止盈"},
+        amended_role="take_profit",
+        prev_leg={"role": "take_profit", "side": "SELL", "order_type": "LMT", "qty": 100.0, "limit_price": 118.80, "notional_usd": 11880.0, "outside_rth": True},
+    )
+    assert rb["ok"] is False
+    legs_after = {it["role"]: it["qty"] for it in engine.store.get_draft(draft.id).extra["legs"]}
+    assert legs_after["take_profit"] == 100.0 and legs_after["stop"] == 80.0
+
+    # 3) 实盘非空 OCA 组但 oca_type=0 未知时 Fail-Closed 拒绝
+    fake.enforce_known_oca_type = True
+    fake._open_orders[0] = ObservedOrder(
+        ib_order_id=66, perm_id=6601, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+        symbol="ANT", con_id=88001, side="SELL", qty=100.0, filled=0.0, remaining=100.0,
+        order_type="LMT", limit_price=118.80, tif="GTC", outside_rth=True,
+        oca_group="6501", oca_type=0, parent_id=0, status="Submitted",
+    )
+    tok_u = client.post(
+        f"/api/order-ticket/confirm-token/{draft.id}",
+        json={"action": "amend", "order_id": "66", "limit_price": 119.20, "qty": 60},
+        headers=hdrs,
+    ).json()["token"]
+    am_u = client.post(
+        f"/api/order-ticket/order/{draft.id}/amend",
+        json={"confirmed": True, "confirm_token": tok_u, "order_id": "66", "limit_price": 119.20, "qty": 60},
+        headers=hdrs,
+    )
+    assert am_u.json()["ok"] is False and "OCA 类型未知" in am_u.json()["message"]
+
+    # 4) clientId=0 拓扑三元组核验：ocaType=0 或 ocaGroup 变动必须拒单
+    bad_ord = SimpleNamespace(permId=99, action="SELL", orderType="LMT", totalQuantity=100, lmtPrice=10.0, auxPrice=0.0, parentId=0, ocaGroup="G1", ocaType=0)
+    assert "OCA 类型未知" in verify_bound_manual_order_terms(SimpleNamespace(conId=1), bad_ord, perm_id=99, target_con_id=1, qty=50, expected_terms={"orig_parent_id": 0, "orig_oca_group": "G1", "orig_oca_type": 2})
+    tamper_ord = SimpleNamespace(permId=99, action="SELL", orderType="LMT", totalQuantity=100, lmtPrice=10.0, auxPrice=0.0, parentId=12, ocaGroup="G1", ocaType=2)
+    assert "父单关联" in verify_bound_manual_order_terms(SimpleNamespace(conId=1), tamper_ord, perm_id=99, target_con_id=1, qty=50, expected_terms={"orig_parent_id": 0, "orig_oca_group": "G1", "orig_oca_type": 2})
+
+    # 5) reconcile 要求 seq_ok 后才确认改单生效并同步子腿 qty
+    fake._orders_snapshot_seq = 5
+    fake._open_orders[0] = ObservedOrder(
+        ib_order_id=66, perm_id=6601, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+        symbol="ANT", con_id=88001, side="SELL", qty=60.0, filled=0.0, remaining=60.0,
+        order_type="LMT", limit_price=119.20, tif="GTC", outside_rth=True,
+        oca_group="6501", oca_type=2, parent_id=0, status="Submitted",
+    )
+    mark_pending_op_reconcile(engine.store, draft.id, op="amend", order_id=66, error="timeout", ts="2026-12-14T13:00:00+00:00", broker=fake, expected_lmt=119.20, expected_qty=60, role="take_profit")
+    assert reconcile_pending_drafts(engine.store, fake, engine_client_id=engine.cfg.ib_client_id) == 0
+    fake._orders_snapshot_seq = 6
+    assert reconcile_pending_drafts(engine.store, fake, engine_client_id=engine.cfg.ib_client_id) == 1
+    legs_synced = {it["role"]: it["qty"] for it in engine.store.get_draft(draft.id).extra["legs"]}
+    assert legs_synced["take_profit"] == 60.0
+
+    # 6) 其余 4 项 UI 门禁：底部贴边微手柄、childRth 默认勾选与 OPG/OPT 隔离、持仓左置低干扰、挂单 276px + flex:none
+    html_tpl = (STATIC.parent / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    assert 'id="btn-bottom-expand"' in html_tpl and 'bottom-collapsed' in html_tpl
+    desk_css = (STATIC / "desk.css").read_text(encoding="utf-8")
+    ot_css = (STATIC / "order-ticket.css").read_text(encoding="utf-8")
+    sd_css = (STATIC / "stock-detail.css").read_text(encoding="utf-8")
+    sd_js = (STATIC / "stock-detail-chart.js").read_text(encoding="utf-8")
+    assert ".dh-ord-slot .ot-ord-list { max-height: 276px; }" in desk_css
+    assert ".ot-ord-list { max-height: 276px;" in ot_css and ".ot-ord-grp { flex: none;" in ot_css
+    assert 'kind === "cost" ? (plotL + 6)' in sd_js and "sd-ref-t-cost" in sd_css
+    node = shutil.which("node")
+    assert node
+    vm_check = f"""
+const fs = require("fs"), vm = require("vm");
+const ctx = {{ window: null, globalThis: null }};
+ctx.window = ctx; ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync({json.dumps(str(STATIC / "order-ticket-opt.js"))}, "utf8"), ctx);
+const opt = ctx.IbkrOptionTicket;
+const pBracket = opt.buildOrderPayload({{ symbol: "ANT", secType: "STK", side: "buy", intent: "open", qty: 100, type: "LMT", lmt: 116.8, tif: "GTC", rth: true, childRth: true, tp: true, tpPx: 118.8, sl: false, conds: [] }}, true);
+const pOpg = opt.buildOrderPayload({{ symbol: "ANT", secType: "STK", side: "buy", intent: "open", qty: 100, type: "LMT", lmt: 116.8, tif: "OPG", rth: false, childRth: true, tp: false, sl: false, conds: [] }}, false);
+const pOpt = opt.buildOrderPayload({{ symbol: "ANT", secType: "OPT", side: "buy", intent: "open", qty: 1, type: "LMT", lmt: 2.0, tif: "GTC", rth: false, childRth: true, tp: true, tpPx: 3.0, sl: false, conds: [] }}, true);
+console.log(JSON.stringify({{ b: pBracket.child_outside_rth, opg: pOpg.child_outside_rth, opt: pOpt.child_outside_rth }}));
+"""
+    p = subprocess.run([node, "-e", vm_check], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    out = json.loads(p.stdout.strip())
+    assert out == {"b": True, "opg": False, "opt": False}
+
+
+def test_dual_review_fixes_b_f1_to_c_f2(engine, fake):
+    """回归覆盖双审 10 项修复（B-F1..B-F8, C-F1..C-F2）。"""
+    import json
+    import shutil
+    import subprocess
+    from ibkr_engine.ib.ibapi_orders_execs import _merge_order
+    from ibkr_engine.models import DraftState, ObservedOrder, OrderIntent, Quote
+    from ibkr_engine.trading.bracket import save_record
+    from ibkr_engine.trading.order_ack import finalize_amend_ack
+    from ibkr_engine.trading.reconcile import mark_pending_op_reconcile, reconcile_pending_drafts
+
+    # B-F2: openOrder (from_status=False) 不得被旧 oca_type=2 遮蔽；orderStatus (from_status=True) 保留旧拓扑
+    prev_ord = ObservedOrder(
+        ib_order_id=66, perm_id=6601, client_id=71, order_ref="d1", symbol="ANT", con_id=88001,
+        side="SELL", qty=100.0, filled=0.0, remaining=100.0, order_type="LMT", limit_price=118.8,
+        tif="GTC", outside_rth=True, oca_group="6501", oca_type=2, parent_id=65, status="Submitted",
+    )
+    inc_unknown = ObservedOrder(
+        ib_order_id=66, perm_id=6601, client_id=71, order_ref="d1", symbol="ANT", con_id=88001,
+        side="SELL", qty=100.0, filled=0.0, remaining=100.0, order_type="LMT", limit_price=118.8,
+        tif="GTC", outside_rth=True, oca_group="6501", oca_type=0, parent_id=0, status="Submitted",
+    )
+    m_open = _merge_order(prev_ord, inc_unknown, from_status=False)
+    assert m_open.oca_type == 0 and m_open.parent_id == 0
+    m_status = _merge_order(prev_ord, inc_unknown, from_status=True)
+    assert m_status.oca_type == 2 and m_status.parent_id == 65
+
+    # 构造 engine + draft 用于 B-F1 / C-F1 / B-F3 / B-F4 / B-F5 / B-F6 / B-F7
+    object.__setattr__(engine.cfg, "trading_enabled", True)
+    gw = _MockGateway()
+    engine.order_client = gw
+    engine.start()
+    fake.set_quotes([Quote(symbol="ANT", bid=116.80, ask=116.88, last=116.84, con_id=88001)])
+    draft, _ = engine.store.create_draft(
+        OrderIntent(
+            idempotency_key="dual-review-fixes-1", strategy_id="manual", rule_id="ticket",
+            symbol="ANT", con_id=88001, side="BUY", qty=100.0, order_type="LMT",
+            limit_price=116.80, reason="review-fixes", target_qty=100.0, current_qty=0.0,
+            notional_usd=11680.0,
+            extra={
+                "source": "ticket", "sec_type": "STK", "tif": "GTC", "outside_rth": True, "bracket": True,
+                "oca_group": "stale-local-oca",
+                "legs": [
+                    {"role": "parent", "side": "BUY", "order_type": "LMT", "qty": 100.0, "limit_price": 116.80, "notional_usd": 11680.0},
+                    {"role": "take_profit", "side": "SELL", "order_type": "LMT", "qty": 100.0,
+                     "limit_price": 118.80, "notional_usd": 11880.0, "outside_rth": True},
+                    {"role": "stop", "side": "SELL", "order_type": "STP LMT", "qty": 100.0,
+                     "limit_price": 115.00, "stop_price": 115.20, "notional_usd": 11500.0, "outside_rth": True},
+                ],
+            },
+        )
+    )
+    engine.store.transition(draft.id, DraftState.PENDING_CONFIRM)
+    engine.store.transition(draft.id, DraftState.SUBMITTED, ib_order_id=65)
+    save_record(
+        engine.store,
+        draft.id,
+        {
+            "parent": {"order_id": 65, "perm_id": 6501, "status": "Submitted"},
+            "take_profit": {"order_id": 66, "perm_id": 6601, "status": "Submitted"},
+            "stop_loss": {"order_id": 67, "perm_id": 6701, "status": "Submitted"},
+        },
+    )
+    # B-F1 + C-F1 + B-F3: 券商 live qty 已被 IBKR 自动缩为 60，live oca_group 为 "6501"；
+    # 执行仅改价（不传 qty），必须发送 live qty=60 且优先使用 live oca_group="6501"
+    fake._open_orders = [
+        ObservedOrder(
+            ib_order_id=65, perm_id=6501, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+            symbol="ANT", con_id=88001, side="BUY", qty=60.0, filled=0.0, remaining=60.0,
+            order_type="LMT", limit_price=116.80, tif="GTC", outside_rth=True,
+            oca_group="", oca_type=0, parent_id=0, status="Submitted",
+        ),
+        ObservedOrder(
+            ib_order_id=66, perm_id=6601, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+            symbol="ANT", con_id=88001, side="SELL", qty=60.0, filled=0.0, remaining=60.0,
+            order_type="LMT", limit_price=118.80, tif="GTC", outside_rth=True,
+            oca_group="6501", oca_type=2, parent_id=65, status="Submitted",
+        ),
+    ]
+    client = TestClient(create_app(engine))
+    hdrs = _csrf_headers(client)
+
+    # 父单仅改价：不传 qty，应发送 live qty=60 而非陈旧草稿 100
+    t_p = client.post(
+        f"/api/order-ticket/confirm-token/{draft.id}",
+        json={"action": "amend", "order_id": "65", "limit_price": 116.90},
+        headers=hdrs,
+    ).json()["token"]
+    r_p = client.post(
+        f"/api/order-ticket/order/{draft.id}/amend",
+        json={"confirmed": True, "confirm_token": t_p, "order_id": "65", "limit_price": 116.90},
+        headers=hdrs,
+    )
+    assert r_p.json()["ok"] is True, r_p.text
+    assert len(gw.calls) == 1 and float(gw.calls[0][2].totalQuantity) == 60.0
+
+    # 子单仅改价：不传 qty，应发送 live qty=60 且 ocaGroup=="6501"（覆盖 stale-local-oca）
+    t_c = client.post(
+        f"/api/order-ticket/confirm-token/{draft.id}",
+        json={"action": "amend", "order_id": "66", "limit_price": 119.10},
+        headers=hdrs,
+    ).json()["token"]
+    r_c = client.post(
+        f"/api/order-ticket/order/{draft.id}/amend",
+        json={"confirmed": True, "confirm_token": t_c, "order_id": "66", "limit_price": 119.10},
+        headers=hdrs,
+    )
+    assert r_c.json()["ok"] is True, r_c.text
+    assert len(gw.calls) == 2
+    assert float(gw.calls[1][2].totalQuantity) == 60.0
+    assert gw.calls[1][2].ocaGroup == "6501" and int(gw.calls[1][2].ocaType) == 2
+
+    # B-F4: finalize_amend_ack 回传数量与申请不一致时，标记 qty_mismatch=True、ack_state=mismatch_reconcile 并触发 reqOpenOrders
+    class _MismatchBroker:
+        def __init__(self):
+            self.req_calls = 0
+        def wait_order_ack(self, oid, timeout=3.0):
+            return {"accepted": True, "observed": {"limit_price": 119.10, "aux_price": None, "qty": 60.0}, "warnings": []}
+        def request_open_orders(self, force=False):
+            self.req_calls += 1
+            return True
+
+    mb = _MismatchBroker()
+    res_mm = finalize_amend_ack(
+        mb, engine.store, draft_id=draft.id, order_id=66, actor="panel",
+        outcome_dict={"ok": True, "status": "amended", "order_id": 66, "message": "已改止盈"},
+        expected_limit=119.10, expected_qty=80.0, amended_role="take_profit",
+    )
+    assert res_mm["qty_mismatch"] is True and res_mm["ack_state"] == "mismatch_reconcile"
+    assert mb.req_calls == 1
+    d_mm = engine.store.get_draft(draft.id)
+    pend_mm = (d_mm.extra or {}).get("pending_ops_reconcile") or {}
+    assert "amend:66" in pend_mm and pend_mm["amend:66"]["role"] == "take_profit"
+    assert float(pend_mm["amend:66"]["expected_qty"]) == 60.0
+    assert str(pend_mm["amend:66"]["error"]).startswith("qty_mismatch:")
+    # 后续快照推进后，reconcile 将目标腿收敛到券商实际 qty=60 并清理待核对状态
+    fake._orders_snapshot_seq = 5
+    fake._open_orders[1] = ObservedOrder(
+        ib_order_id=66, perm_id=6601, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+        symbol="ANT", con_id=88001, side="SELL", qty=60.0, filled=0.0, remaining=60.0,
+        order_type="LMT", limit_price=119.10, tif="GTC", outside_rth=True,
+        oca_group="6501", oca_type=2, parent_id=65, status="Submitted",
+    )
+    assert reconcile_pending_drafts(engine.store, fake, engine_client_id=engine.cfg.ib_client_id) == 1
+    d_mm_after = engine.store.get_draft(draft.id)
+    assert not (d_mm_after.extra or {}).get("pending_ops_reconcile")
+    tp_mm = [it for it in d_mm_after.extra["legs"] if it.get("role") == "take_profit"][0]
+    assert float(tp_mm["qty"]) == 60.0
+
+    # B-F5: 条件回滚——若目标腿已被更新的改单改到 75@120.00，旧改单(expected 60@119.10)的异步拒单不得覆盖 75
+    cur_d = engine.store.get_draft(draft.id)
+    ex_new = dict(cur_d.extra or {})
+    ex_new["legs"] = [
+        ({**it, "qty": 75.0, "limit_price": 120.00} if it.get("role") == "take_profit" else it)
+        for it in ex_new["legs"]
+    ]
+    engine.store.set_extra(draft.id, ex_new)
+
+    class _RejB:
+        def wait_order_ack(self, oid, timeout=3.0):
+            return {"accepted": False, "hard_reject": "Error 201", "warnings": []}
+        def request_open_orders(self, force=False):
+            return True
+
+    finalize_amend_ack(
+        _RejB(), engine.store, draft_id=draft.id, order_id=66, actor="panel",
+        outcome_dict={"ok": True, "status": "amended", "order_id": 66, "message": "旧改单"},
+        expected_limit=119.10, expected_qty=60.0, amended_role="take_profit",
+        prev_leg={"role": "take_profit", "side": "SELL", "order_type": "LMT", "qty": 100.0, "limit_price": 118.80, "notional_usd": 11880.0, "outside_rth": True},
+    )
+    tp_after = [it for it in engine.store.get_draft(draft.id).extra["legs"] if it.get("role") == "take_profit"][0]
+    assert float(tp_after["qty"]) == 75.0 and float(tp_after["limit_price"]) == 120.00
+
+    # B-F6 + B-F7: 遗留 pending 记录缺少 role 时按 order_id 推导 role="take_profit"，且同步更新 notional_usd
+    fake._orders_snapshot_seq = 10
+    fake._open_orders[1] = ObservedOrder(
+        ib_order_id=66, perm_id=6601, client_id=engine.cfg.ib_client_id, order_ref=draft.id,
+        symbol="ANT", con_id=88001, side="SELL", qty=50.0, filled=0.0, remaining=50.0,
+        order_type="LMT", limit_price=121.00, tif="GTC", outside_rth=True,
+        oca_group="6501", oca_type=2, parent_id=65, status="Submitted",
+    )
+    mark_pending_op_reconcile(
+        engine.store, draft.id, op="amend", order_id=66, error="timeout",
+        ts="2026-12-14T13:00:00+00:00", broker=fake, expected_lmt=121.00, expected_qty=50,
+    )
+    # 模拟旧记录不含 role 字段
+    d_pend = engine.store.get_draft(draft.id)
+    ex_p = dict(d_pend.extra or {})
+    ex_p["pending_ops_reconcile"]["amend:66"].pop("role", None)
+    engine.store.set_extra(draft.id, ex_p)
+    fake._orders_snapshot_seq = 11
+    assert reconcile_pending_drafts(engine.store, fake, engine_client_id=engine.cfg.ib_client_id) == 1
+    tp_rec = [it for it in engine.store.get_draft(draft.id).extra["legs"] if it.get("role") == "take_profit"][0]
+    assert float(tp_rec["qty"]) == 50.0 and abs(float(tp_rec["notional_usd"]) - 6050.0) < 1e-3
+
+    # B-F8 + C-F2: 前端 DeskInspector 跨 clientId 同 orderId 隔离 + 改父单缩量超子单余量警告
+    node = shutil.which("node")
+    assert node
+    vm_js = f"""
+const fs = require("fs"), vm = require("vm");
+function mkEl(val) {{
+  return {{
+    value: val == null ? "" : String(val),
+    textContent: "",
+    innerHTML: "",
+    className: "",
+    hidden: false,
+    disabled: false,
+    listeners: {{}},
+    appendChild() {{}},
+    addEventListener(ev, fn) {{ this.listeners[ev] = fn; }},
+  }};
+}}
+const boxEl = mkEl(""), diffEl = mkEl(""), qEl = mkEl("160"), lEl = mkEl("118.80"), okEl = mkEl("");
+const els = {{
+  ".ot-amend-box": boxEl,
+  "#omAmendLiveDiff": diffEl,
+  "#omAmendQty": qEl,
+  "#omAmendLmt": lEl,
+  '[data-ma="ok"]': okEl,
+}};
+const modalEl = {{ querySelector(sel) {{ return els[sel] || null; }} }};
+const ctx = {{
+  window: null, globalThis: null,
+  document: {{
+    getElementById() {{ return null; }},
+    querySelector() {{ return null; }},
+    querySelectorAll() {{ return []; }},
+    createElement() {{ return mkEl(""); }},
+  }},
+  DeskCore: {{ esc: (s) => String(s), fmtPx: (n) => Number(n).toFixed(2), fmtPnl: (n) => String(n), pctOf: () => "" }},
+}};
+ctx.window = ctx; ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync({json.dumps(str(STATIC / "desk-inspector.js"))}, "utf8"), ctx);
+ctx.DeskInspector.onSnapshot({{
+  open_orders: [
+    {{ ib_order_id: 65, client_id: 0, con_id: 88001, symbol: "ANT", side: "BUY", remaining: 500, qty: 500, status: "Submitted" }},
+    {{ ib_order_id: 65, client_id: 71, con_id: 88001, symbol: "ANT", side: "BUY", remaining: 100, qty: 100, status: "Submitted" }},
+    {{ ib_order_id: 66, client_id: 71, con_id: 88001, symbol: "ANT", side: "SELL", remaining: 100, qty: 100, parent_id: 65, status: "Submitted" }},
+  ],
+}});
+// 1) B-F8: 子单 client_id=71, parent_id=65 只能匹配 client_id=71 的父单(100)，不误取 client_id=0 的父单(500) -> 50+100=150 < 160 应警告
+ctx.DeskInspector.bindAmendDiffAndSpread(modalEl, {{
+  symbol: "ANT", conId: 88001, side: "SELL", orderType: "LMT", qty: 100, totalQty: 100, filled: 0,
+  limitPrice: 118.80, parentId: 65, clientId: 71, orderId: 66, positionQty: 50, legRole: "take_profit",
+}});
+const childWarnShown = !diffEl.hidden && diffEl.innerHTML.includes("超出当前持仓+主单敞口 (150)");
+// 2) B-F8 歧义提示：当父单匹配不唯一（如未传 clientId 且存在两个 #65）时，弹窗显式提示覆盖敞口未知
+qEl.value = "120";
+ctx.DeskInspector.bindAmendDiffAndSpread(modalEl, {{
+  symbol: "ANT", conId: 88001, side: "SELL", orderType: "LMT", qty: 100, totalQty: 100, filled: 0,
+  limitPrice: 118.80, parentId: 65, orderId: 66, positionQty: 50, legRole: "take_profit",
+}});
+const ambigWarnShown = !diffEl.hidden && diffEl.innerHTML.includes("关联主单匹配不唯一，覆盖敞口未知");
+// 3) C-F2: 改父单(65, client_id=71) 缩量到 20，pos(50)+20=70 < 子单余量(100) 应弹出反向开仓提示
+qEl.value = "20";
+lEl.value = "116.80";
+ctx.DeskInspector.bindAmendDiffAndSpread(modalEl, {{
+  symbol: "ANT", conId: 88001, side: "BUY", orderType: "LMT", qty: 100, totalQty: 100, filled: 0,
+  limitPrice: 116.80, parentId: 0, clientId: 71, orderId: 65, positionQty: 50, legRole: "parent", childOrderIds: [66],
+}});
+const parentShrinkWarn = !diffEl.hidden && diffEl.innerHTML.includes("主单缩量后敞口 (70) 小于关联子单剩余数量 (100)");
+console.log(JSON.stringify({{ childWarnShown, ambigWarnShown, parentShrinkWarn }}));
+"""
+    p2 = subprocess.run([node, "-e", vm_js], capture_output=True, text=True)
+    assert p2.returncode == 0, p2.stderr
+    out2 = json.loads(p2.stdout.strip())
+    assert out2 == {"childWarnShown": True, "ambigWarnShown": True, "parentShrinkWarn": True}
+
 
 
 def test_local_stt_offline_fails_closed_without_cloud_fallback(engine, monkeypatch):

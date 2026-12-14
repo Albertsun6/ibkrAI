@@ -145,6 +145,7 @@ def issue_manual_amend_token(
             "orig_stop_price": orig_stop_price,
             "orig_parent_id": int(getattr(target, "parent_id", 0) or getattr(target, "parentId", 0) or 0),
             "orig_oca_group": str(getattr(target, "oca_group", "") or "").strip(),
+            "orig_oca_type": int(getattr(target, "oca_type", 0) or getattr(target, "ocaType", 0) or 0),
             "qty": q_qty,
             "limit_price": q_lmt,
             "stop_price": q_stp,
@@ -247,6 +248,9 @@ def confirm_manual_order_amend(
             "orig_qty": float(rec.get("orig_qty") or 0),
             "orig_limit_price": rec.get("orig_limit_price"),
             "orig_stop_price": rec.get("orig_stop_price"),
+            "orig_parent_id": int(rec.get("orig_parent_id") or 0),
+            "orig_oca_group": str(rec.get("orig_oca_group") or ""),
+            "orig_oca_type": int(rec.get("orig_oca_type") or 0),
         }
         res = execute_panel_bind_amend(
             rt.store,

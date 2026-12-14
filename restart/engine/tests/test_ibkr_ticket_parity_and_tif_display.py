@@ -291,7 +291,7 @@ def test_glossary_safe_client_1050_error_and_negative_parent_id(monkeypatch):
     assert glossary.tif_zh("ERL") == "早盘"
     assert glossary.tif_zh("EPD") == "早盘+当日"
 
-    # 2) 负 parentId 的外部绑定括号子单禁止单独改量
+    # 2) ADR-0028：负 parentId 的外部绑定括号子单按 IBKR 规则放行改量；未知 OCA 类型 Fail-Closed
     neg_child = ObservedOrder(
         ib_order_id=-11,
         perm_id=770011,
@@ -308,7 +308,14 @@ def test_glossary_safe_client_1050_error_and_negative_parent_id(monkeypatch):
         status="Submitted",
     )
     can_qty, reason = order_checks.check_amend_qty_eligibility(live_order=neg_child, all_open_orders=[neg_child])
-    assert can_qty is False and "改价" in reason
+    assert can_qty is True and reason == ""
+    unk_oca = ObservedOrder(
+        ib_order_id=-12, perm_id=770012, client_id=0, symbol="AAPL", side="SELL",
+        qty=100, filled=0, remaining=100, order_type="LMT", limit_price=195.0,
+        oca_group="OCA_UNK", oca_type=0, status="Submitted",
+    )
+    can_unk, unk_reason = order_checks.check_amend_qty_eligibility(live_order=unk_oca, require_known_oca_type=True)
+    assert can_unk is False and "OCA 类型未知" in unk_reason
 
     # 3) safe_client 兼容 ibapi 10.50 五参数 error(reqId, errorTime, errorCode, errorString, rejectJson)
     class _FakeEClient:
@@ -560,7 +567,9 @@ assert.strictEqual(capturedAmendOpts.canAmendQty, false);
 assert.strictEqual(capturedAmendOpts.legRole, "take_profit");
 assert.strictEqual(capturedAmendOpts.parentId, 42);
 const enrichedHtml = V7.buildAmendModalHtml(capturedAmendOpts, { sideZh: () => "卖出", typeZh: () => "限价" });
-assert.ok(enrichedHtml.includes('id="omAmendQty"') && enrichedHtml.includes(" disabled") && enrichedHtml.includes("关联单锁定") && !enrichedHtml.includes("ot-amend-guard") && enrichedHtml.includes("dlg-close") && enrichedHtml.includes("止盈") && !enrichedHtml.includes("take_profit"), enrichedHtml);
+assert.ok(enrichedHtml.includes('id="omAmendQty"') && enrichedHtml.includes(" disabled") && enrichedHtml.includes("不可改量") && !enrichedHtml.includes("ot-amend-guard") && enrichedHtml.includes("dlg-close") && enrichedHtml.includes("止盈") && !enrichedHtml.includes("take_profit"), enrichedHtml);
+const unlockedHtml = V7.buildAmendModalHtml(Object.assign({}, capturedAmendOpts, { canAmendQty: true }), { sideZh: () => "卖出", typeZh: () => "限价" });
+assert.ok(unlockedHtml.includes('id="omAmendQty"') && !unlockedHtml.includes(" disabled") && !unlockedHtml.includes("关联单锁定") && unlockedHtml.includes("止盈"), unlockedHtml);
 """
     proc = subprocess.run([node, "-e", script, json.dumps(payload), str(STATIC)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr or proc.stdout

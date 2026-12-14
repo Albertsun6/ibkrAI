@@ -195,8 +195,8 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .otdf .otok:disabled { box-shadow: none; }
 .otcancel:hover { background: var(--c-hover); color: var(--c-text); }
 .ot-ord-sec { margin: 8px 14px 8px; padding: 0; border: 0; }
-.ot-ord-list { max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
-.ot-ord-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-line); border-radius: var(--trade-r); background: var(--c-seg); font-size: var(--fs-sm); }
+.ot-ord-list { max-height: 276px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.ot-ord-row { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-line); border-radius: var(--trade-r); background: var(--c-seg); font-size: var(--fs-sm); }
 .ot-ord-l { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
 .ot-ord-side { padding: 1px 5px; border-radius: 3px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); flex: none; }
 .ot-ord-side.buy { background: var(--c-trade-buy-soft); color: var(--c-trade-buy); }
@@ -210,7 +210,7 @@ body:not(.panel-body) { margin: 0; background: var(--c-body, var(--c-bg)); color
 .ot-ord-btn:hover { border-color: var(--c-brand); color: var(--c-brand); }
 .ot-ord-btn.del:hover { border-color: var(--c-trade-sell); color: var(--c-trade-sell); }
 .ot-ord-btn:disabled { opacity: .4; cursor: not-allowed; }
-.ot-ord-grp { border: 1px solid var(--c-border); border-radius: var(--r-sm); background: var(--c-bg); overflow: hidden; }
+.ot-ord-grp { flex: none; border: 1px solid var(--c-border); border-radius: var(--r-sm); background: var(--c-bg); overflow: hidden; }
 .ot-ord-grp .ot-ord-row { border: 0; border-radius: 0; background: transparent; }
 .ot-ord-grp .ot-ord-row.is-parent { background: var(--c-seg); }
 .ot-ord-grp.is-oca .ot-ord-row + .ot-ord-row { border-top: 1px dashed var(--c-line); }

@@ -442,7 +442,14 @@ def _norm_side_str(val: Any) -> str:
     return s
 
 
-def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_order: Any) -> str:
+def verify_amend_outbound_parity(
+    draft: Any,
+    leg: dict | None,
+    role: str,
+    live_order: Any,
+    *,
+    expected_orig_qty: float | None = None,
+) -> str:
     """校验即将重建的出站改单非价格条款与挂单一致，防覆盖 TWS 侧更改或半成交数量错配。"""
     if role != "parent" and leg is None:
         return "缺少目标子腿定义，禁止回退主单参数改价"
@@ -480,8 +487,9 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
         return "活动委托买卖方向与本地草稿不一致，拒绝改价"
 
     live_qty = float(getattr(live_order, "qty", 0) or 0)
-    if live_qty > 0 and abs(live_qty - exp_qty) > 1e-6:
-        return f"活动委托总数量（{live_qty:g}）与本地记录（{exp_qty:g}）不一致，为防覆盖数量变更已拒绝"
+    chk_qty = float(expected_orig_qty) if (expected_orig_qty is not None and float(expected_orig_qty) > 0) else exp_qty
+    if live_qty > 0 and chk_qty > 0 and abs(live_qty - chk_qty) > 1e-6:
+        return f"活动委托总数量（{live_qty:g}）与本地记录（{chk_qty:g}）不一致，为防覆盖数量变更已拒绝"
 
     live_otype = str(getattr(live_order, "order_type", "") or "").strip().upper()
     if live_otype and exp_otype and live_otype != exp_otype:
@@ -535,7 +543,60 @@ def verify_amend_outbound_parity(draft: Any, leg: dict | None, role: str, live_o
     return ""
 
 
-AMEND_LINKED_QTY_BLOCK_ZH = "括号/OCA 关联单仅支持改价，改量请撤单重下防保护敞口错配"
+AMEND_LINKED_QTY_BLOCK_ZH = "活动委托 OCA 类型未知，为防联动减量语义丢失已拒绝改量"
+
+
+def resolve_amend_leg_target(
+    draft: Any,
+    record: dict | None,
+    order_id: int | str | None,
+    *,
+    live_orders: list | None = None,
+    engine_cid: int = 0,
+    role_hint: str = "",
+) -> tuple[str, dict | None, Any, float, float]:
+    """解析改单目标腿及其独立基准数量与已成交量（子腿严禁混入父单 draft.filled_qty）。"""
+    from ibkr_engine.trading.bracket import extra_leg
+
+    try:
+        want_oid = int(order_id or 0)
+    except (TypeError, ValueError):
+        want_oid = 0
+    role = str(role_hint or "").strip().lower()
+    if not role and record is not None and want_oid > 0:
+        for r in ("parent", "take_profit", "stop_loss"):
+            if int((record.get(r) or {}).get("order_id") or 0) == want_oid:
+                role = r
+                break
+    if not role:
+        role = "parent"
+    leg = extra_leg(draft, role) if role != "parent" else None
+    live_match = None
+    if want_oid > 0 and live_orders:
+        for item in live_orders:
+            if int(getattr(item, "ib_order_id", 0) or 0) != want_oid:
+                continue
+            if engine_cid and int(getattr(item, "client_id", 0) or 0) != int(engine_cid):
+                continue
+            live_match = item
+            break
+    live_qty = float(getattr(live_match, "qty", 0) or 0) if live_match is not None else 0.0
+    if role == "parent":
+        orig_qty = live_qty if live_qty > 0 else float(getattr(draft, "qty", 0) or 0)
+        filled_qty = max(
+            0.0,
+            float(getattr(live_match, "filled", 0) or 0) if live_match is not None else 0.0,
+            float(getattr(draft, "filled_qty", 0) or 0),
+        )
+    else:
+        orig_qty = live_qty if live_qty > 0 else float((leg or {}).get("qty") or getattr(draft, "qty", 0) or 0)
+        rec_filled = float(((record or {}).get(role) or {}).get("filled") or 0)
+        filled_qty = max(
+            0.0,
+            float(getattr(live_match, "filled", 0) or 0) if live_match is not None else 0.0,
+            rec_filled,
+        )
+    return role, leg, live_match, orig_qty, filled_qty
 
 
 def check_amend_qty_eligibility(
@@ -544,33 +605,15 @@ def check_amend_qty_eligibility(
     record: dict | None = None,
     live_order: Any = None,
     all_open_orders: list | None = None,
+    require_known_oca_type: bool = False,
 ) -> tuple[bool, str]:
-    """ADR-0017：仅单笔独立挂单允许原地修改数量；括号单与 OCA 关联单禁止改量。"""
-    extra = dict(getattr(draft, "extra", None) or {}) if draft is not None else {}
-    if extra.get("oca_pair") or extra.get("bracket") or str(extra.get("oca_group") or "").strip():
-        return False, AMEND_LINKED_QTY_BLOCK_ZH
-    if list(extra.get("child_order_ids") or []):
-        return False, AMEND_LINKED_QTY_BLOCK_ZH
-    if record is not None:
-        leg_ids = [
-            int((record.get(r) or {}).get("order_id") or 0)
-            for r in ("parent", "take_profit", "stop_loss")
-            if int((record.get(r) or {}).get("order_id") or 0) > 0
-        ]
-        if len(leg_ids) > 1:
-            return False, AMEND_LINKED_QTY_BLOCK_ZH
+    """ADR-0028：按 IBKR 原生单腿规则开放所有活动委托（含括号主/子单与 OCA）原地改量。"""
+    del draft, record, all_open_orders
     if live_order is not None:
-        if str(getattr(live_order, "oca_group", "") or "").strip():
+        live_oca = str(getattr(live_order, "oca_group", "") or getattr(live_order, "ocaGroup", "") or "").strip()
+        live_oca_t = int(getattr(live_order, "oca_type", 0) or getattr(live_order, "ocaType", 0) or 0)
+        if live_oca and (live_oca_t < 0 or (require_known_oca_type and live_oca_t not in {1, 2, 3})):
             return False, AMEND_LINKED_QTY_BLOCK_ZH
-        if int(getattr(live_order, "parent_id", 0) or getattr(live_order, "parentId", 0) or 0) != 0:
-            return False, AMEND_LINKED_QTY_BLOCK_ZH
-        tgt_oid = int(getattr(live_order, "ib_order_id", 0) or 0)
-        if tgt_oid != 0 and all_open_orders:
-            for item in all_open_orders:
-                if item is live_order:
-                    continue
-                if int(getattr(item, "parent_id", 0) or getattr(item, "parentId", 0) or 0) == tgt_oid:
-                    return False, AMEND_LINKED_QTY_BLOCK_ZH
     return True, ""
 
 
@@ -822,10 +865,24 @@ def verify_bound_manual_order_terms(
     got_con = int(getattr(contract, "conId", 0) or 0)
     if want_con <= 0 or got_con != want_con:
         return f"绑定原单 conId（{got_con}）与目标（{want_con}）不一致或无效，拒绝改单"
-    if qty is not None and (int(getattr(ib_ord, "parentId", 0) or 0) != 0 or str(getattr(ib_ord, "ocaGroup", "") or "").strip()):
+    got_oca = str(getattr(ib_ord, "ocaGroup", "") or "").strip()
+    got_oca_t = int(getattr(ib_ord, "ocaType", 0) or 0)
+    if got_oca and got_oca_t not in {1, 2, 3}:
         return AMEND_LINKED_QTY_BLOCK_ZH
     if not expected_terms:
         return ""
+    if "orig_parent_id" in expected_terms:
+        exp_pid = int(expected_terms.get("orig_parent_id") or 0)
+        got_pid = int(getattr(ib_ord, "parentId", 0) or 0)
+        if got_pid != exp_pid:
+            return "绑定原单父单关联已在外部变动，请刷新后重试"
+    if "orig_oca_group" in expected_terms:
+        exp_oca = str(expected_terms.get("orig_oca_group") or "").strip()
+        if got_oca != exp_oca:
+            return "绑定原单 OCA 组已在外部变动，请刷新后重试"
+    exp_oca_t = int(expected_terms.get("orig_oca_type") or 0)
+    if exp_oca_t > 0 and got_oca_t != exp_oca_t:
+        return "绑定原单 OCA 类型已在外部变动，请刷新后重试"
     exp_side = _norm_side_str(expected_terms.get("side"))
     got_side = _norm_side_str(getattr(ib_ord, "action", ""))
     if exp_side and got_side and exp_side != got_side:

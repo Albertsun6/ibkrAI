@@ -418,13 +418,23 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
                     want_oid = 0
                 if want_oid > 0 and int(draft.ib_order_id or 0) > 0 and want_oid != int(draft.ib_order_id):
                     return "", f"订单号 {want_oid} 与该单不匹配"
-            if amend_qty not in (None, ""):
-                from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, validate_amend_total_qty
-                can_q, q_blk = check_amend_qty_eligibility(draft=draft, record=record)
-                amend_qty, q_err = validate_amend_total_qty(amend_qty, orig_qty=float(draft.qty), filled_qty=float(draft.filled_qty or 0), can_amend_qty=can_q, block_reason=q_blk)
-                if q_err:
-                    return "", q_err
-        token = issue_confirm_token(self.store, draft, self.clock.now_utc(), action=action, limit_price=limit_price, stop_price=stop_price, amend_qty=amend_qty, order_id=order_id, risk_digest=risk_digest, target_ids=target_ids)
+            tok_orig_qty = None
+            tok_leg_role = ""
+            if action == "amend":
+                from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, resolve_amend_leg_target, validate_amend_total_qty
+                try:
+                    cur_open = list(self.broker.open_orders() or []) if self.broker is not None else []
+                except Exception:
+                    cur_open = []
+                tok_leg_role, _leg_d, live_m, tok_orig_qty, tok_filled = resolve_amend_leg_target(
+                    draft, record, order_id or draft.ib_order_id, live_orders=cur_open, engine_cid=int(getattr(self.cfg, "ib_client_id", 0) or 0)
+                )
+                if amend_qty not in (None, ""):
+                    can_q, q_blk = check_amend_qty_eligibility(draft=draft, record=record, live_order=live_m)
+                    amend_qty, q_err = validate_amend_total_qty(amend_qty, orig_qty=tok_orig_qty, filled_qty=tok_filled, can_amend_qty=can_q, block_reason=q_blk)
+                    if q_err:
+                        return "", q_err
+        token = issue_confirm_token(self.store, draft, self.clock.now_utc(), action=action, limit_price=limit_price, stop_price=stop_price, amend_qty=amend_qty, orig_qty=tok_orig_qty if action == "amend" else None, leg_role=tok_leg_role if action == "amend" else "", order_id=order_id, risk_digest=risk_digest, target_ids=target_ids)
         self.store.audit("panel", "confirm_token", detail=f"{action}:{draft_id}")
         return token, ""
 
@@ -815,6 +825,9 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
                 prev_extra=prev_extra,
                 expected_limit=outcome_meta.get("limit_price"),
                 expected_stop=outcome_meta.get("stop_price"),
+                expected_qty=outcome_meta.get("qty"),
+                amended_role=str(outcome_meta.get("amended_role") or "parent"),
+                prev_leg=outcome_meta.get("prev_leg"),
                 prev_qty=outcome_meta.get("prev_qty") if outcome_meta.get("qty") is not None else None,
                 prev_notional=outcome_meta.get("prev_notional") if outcome_meta.get("qty") is not None else None,
             )
@@ -831,11 +844,12 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
         else:
             self._announce_submit(outcome, draft_id)
         if res.get("ok"):
+            eff_patch_qty = res.get("observed_qty") if res.get("qty_mismatch") else outcome_meta.get("qty")
             if str(credential.get("channel") or "") == "panel" and not audit_meta:
                 from ibkr_engine.trading.order_checks import patch_broker_open_order_after_amend
-                patch_broker_open_order_after_amend(self, order_id=int(res.get("order_id") or 0), client_id=int(getattr(self.cfg, "ib_client_id", 0) or 0), limit_price=outcome_meta.get("limit_price"), stop_price=outcome_meta.get("stop_price"), qty=outcome_meta.get("qty"))
-            if outcome_meta.get("qty") is not None:
-                res["qty"] = outcome_meta.get("qty")
+                patch_broker_open_order_after_amend(self, order_id=int(res.get("order_id") or 0), client_id=int(getattr(self.cfg, "ib_client_id", 0) or 0), limit_price=outcome_meta.get("limit_price"), stop_price=outcome_meta.get("stop_price"), qty=None if res.get("qty_mismatch") else eff_patch_qty)
+            if eff_patch_qty is not None:
+                res["qty"] = eff_patch_qty
             res["limit_price"] = outcome_meta.get("limit_price")
             res["stop_price"] = outcome_meta.get("stop_price")
         return res

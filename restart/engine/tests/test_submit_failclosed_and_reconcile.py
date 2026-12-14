@@ -273,7 +273,7 @@ def test_cancel_amend_manual_reject_and_flatten_fail_closed_on_untrusted_book(cf
         100.0,
         amend_qty=6,
     )
-    assert a_linked["ok"] is False and "关联单" in a_linked["message"]
+    assert a_linked["ok"] is True and a_linked["status"] == "amended"
 
 
 def test_construct_before_write_ahead_and_three_state_reconcile_lifecycle(cfg, store, clock, fake, monkeypatch):

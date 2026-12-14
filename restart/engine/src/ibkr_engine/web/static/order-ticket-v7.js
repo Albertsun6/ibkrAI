@@ -381,7 +381,7 @@
         ocaGroup: o.oca_group || "", parentId: Number(o.parent_id || 0),
         legRole: o.leg_role || "", childOrderIds: o.child_order_ids || [],
         orderType: o.order_type || "LMT", limitPrice: o.limit_price, stopPrice: o.stop_price,
-        orderId: o.ib_order_id || "", secType: o.sec_type || "STK",
+        orderId: o.ib_order_id || "", clientId: o.client_id != null ? Number(o.client_id) : null, secType: o.sec_type || "STK",
         expiry: o.expiry, strike: o.strike, right: o.right, conId: o.con_id, onDone: reloadFn,
       });
     } else if (kind === "ordcancel" && root.OrderHub.cancelOrder) {

@@ -144,14 +144,15 @@ html[data-theme="light"] .stock-detail {
 .sd-chart .sd-area-down { fill: var(--chart-down, var(--c-down)); fill-opacity: 0.14; }
 .sd-chart .sd-area.sd-area-lb { fill: var(--c-chart-area, rgba(45, 152, 254, .08)); fill-opacity: 1; }
 .sd-chart .sd-ref { stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
-.sd-chart .sd-ref-cost { stroke: #eab308; }
+.sd-chart .sd-ref-cost { stroke: var(--c-warn); stroke-opacity: 0.48; stroke-dasharray: 3 3; }
 .sd-chart .sd-ref-buy { stroke: #307ef2; }
 .sd-chart .sd-ref-sell { stroke: #ea484c; }
 .sd-chart .sd-ref-pill { pointer-events: none; }
-.sd-chart .sd-ref-pill-cost { fill: rgba(234, 179, 8, 0.9); }
+.sd-chart .sd-ref-pill-cost { fill: var(--c-warn-soft); stroke: var(--c-warn-border); stroke-width: 1; }
 .sd-chart .sd-ref-pill-buy { fill: rgba(48, 126, 242, 0.92); }
 .sd-chart .sd-ref-pill-sell { fill: rgba(234, 72, 76, 0.92); }
 .sd-chart .sd-ref-t { fill: #ffffff; font-size: 13px; font-family: var(--mono); font-weight: 600; pointer-events: none; }
+.sd-chart .sd-ref-t.sd-ref-t-cost { fill: var(--c-warn); font-size: var(--fs-sm); }
 .sd-chart .sd-ord-line { stroke-width: 1.4; pointer-events: none; }
 .sd-chart .sd-ord-line.is-ro { stroke-dasharray: 6 3; }
 .sd-chart .sd-ord-line-sell { stroke: #cc1f1a; }
