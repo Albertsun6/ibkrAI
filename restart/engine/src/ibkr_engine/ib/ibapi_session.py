@@ -967,6 +967,15 @@ class IbapiBroker(
         with self._lock:
             return list(self._orders.values())
 
+    def open_orders_strict(self) -> tuple[list[ObservedOrder] | None, str]:
+        """单锁原子读取活动挂单快照：未连接或快照同步中一律 fail-closed。"""
+        with self._lock:
+            if not (self._connected and self._session is not None):
+                return None, "未连接 IB Gateway，拒绝操作（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
+            if self._orders_snapshot is not None:
+                return None, "活动挂单快照正在同步中，请稍后再试（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
+            return list(self._orders.values()), ""
+
     def completed_orders(self) -> list[ObservedOrder]:
         with self._lock:
             return list(self._completed_orders.values())

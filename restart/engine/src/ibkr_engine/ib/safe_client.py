@@ -353,20 +353,21 @@ def open_bound_manual_order_client0(
             yield {"ok": False, "code": "amend_rejected", "message": f"TWS 手动单改价被拒（permId={want_perm}）"}
             return
         raw_orders = list(getattr(inner, "_open_orders", None) or [])
-        hit_idx = -1
-        hit_item = None
+        matches: list[tuple[int, Any]] = []
         for idx, item in enumerate(raw_orders):
             cid = int(getattr(item, "client_id", 0) or 0)
             pid = int(getattr(item, "perm_id", 0) or 0)
             ocid = int(getattr(item, "con_id", 0) or 0)
-            con_ok = target_con_id <= 0 or ocid <= 0 or ocid == int(target_con_id)
+            con_ok = int(target_con_id) <= 0 or ocid == int(target_con_id)
             if cid == 0 and pid == want_perm and con_ok:
-                hit_idx = idx
-                hit_item = item
-                break
-        if hit_item is None:
+                matches.append((idx, item))
+        if len(matches) > 1:
+            yield {"ok": False, "code": "duplicate_perm_id", "message": f"匹配到多笔重复 permId={want_perm} 手动单，拒绝绑定改单"}
+            return
+        if not matches:
             yield {"ok": False, "code": "manual_not_bound", "message": "未找到目标 TWS 手动单，请刷新挂单后重试"}
             return
+        hit_idx, hit_item = matches[0]
         bound_oid = int(getattr(hit_item, "ib_order_id", 0) or 0)
         if bound_oid <= 0:
             next_oid = int(getattr(inner, "_bound_next_oid", 80000) or 80000)
@@ -382,7 +383,33 @@ def open_bound_manual_order_client0(
     ready_ev = threading.Event()
     open_end_ev = threading.Event()
     ack_ev = threading.Event()
-    state: dict[str, Any] = {"bound_oid": 0, "contract": None, "order": None, "amended": False, "ack_ok": False, "err": {}}
+    state: dict[str, Any] = {
+        "bound_oid": 0,
+        "contract": None,
+        "order": None,
+        "bind_hits": 0,
+        "amended": False,
+        "expected": {},
+        "open_echo_ok": False,
+        "status_ok": False,
+        "ack_ok": False,
+        "err": {},
+    }
+
+    def _echo_matches(order_obj: Any, exp: dict[str, Any]) -> bool:
+        if exp.get("lmt") is not None:
+            got_lmt = float(getattr(order_obj, "lmtPrice", 0) or 0)
+            if abs(got_lmt - float(exp["lmt"])) > 1e-4:
+                return False
+        if exp.get("stp") is not None:
+            got_stp = float(getattr(order_obj, "auxPrice", 0) or 0)
+            if abs(got_stp - float(exp["stp"])) > 1e-4:
+                return False
+        if exp.get("qty") is not None:
+            got_qty = float(getattr(order_obj, "totalQuantity", 0) or 0)
+            if abs(got_qty - float(exp["qty"])) > 1e-6:
+                return False
+        return True
 
     class _BindAmendApp(EWrapper, EClient):
         def __init__(self) -> None:
@@ -397,13 +424,21 @@ def open_bound_manual_order_client0(
             ocid = int(getattr(contract, "conId", 0) or 0)
             with lock:
                 if not state["amended"]:
-                    if pid == want_perm and (target_con_id <= 0 or ocid <= 0 or ocid == int(target_con_id)):
-                        state["bound_oid"] = int(orderId)
-                        state["contract"] = contract
-                        state["order"] = order
-                elif int(orderId) == int(state["bound_oid"]):
-                    state["ack_ok"] = True
-                    ack_ev.set()
+                    con_ok = int(target_con_id) <= 0 or ocid == int(target_con_id)
+                    if pid == want_perm and con_ok:
+                        state["bind_hits"] = int(state["bind_hits"]) + 1
+                        if state["bind_hits"] > 1:
+                            state["err"] = {"code": "duplicate_perm_id", "message": f"clientId=0 绑定返回重复 permId={want_perm}，拒绝改单"}
+                        else:
+                            state["bound_oid"] = int(orderId)
+                            state["contract"] = contract
+                            state["order"] = order
+                elif int(orderId) == int(state["bound_oid"]) and pid == want_perm:
+                    if _echo_matches(order, state["expected"]):
+                        state["open_echo_ok"] = True
+                        if not state["err"]:
+                            state["ack_ok"] = True
+                            ack_ev.set()
 
         def openOrderEnd(self) -> None:  # noqa: N802
             open_end_ev.set()
@@ -413,8 +448,10 @@ def open_bound_manual_order_client0(
             with lock:
                 if state["amended"] and int(orderId) == int(state["bound_oid"]):
                     if st in {"Submitted", "PreSubmitted", "PendingSubmit"}:
-                        state["ack_ok"] = True
-                        ack_ev.set()
+                        state["status_ok"] = True
+                        if state["open_echo_ok"] and not state["err"]:
+                            state["ack_ok"] = True
+                            ack_ev.set()
                     elif st in {"Filled", "Cancelled", "ApiCancelled", "Inactive"}:
                         state["err"].setdefault("code", "order_terminal")
                         state["err"].setdefault("message", f"手动单状态已变为 {st}，改价未生效")
@@ -430,52 +467,68 @@ def open_bound_manual_order_client0(
                 elif code == 321:
                     state["err"] = {"code": "readonly_321", "message": f"IB Gateway 处于只读模式（Error 321），无法改价：{msg}"}
                     open_end_ev.set(); ack_ev.set()
-                elif state["amended"] and int(reqId) == int(state["bound_oid"]) and code in {103, 104, 105, 110, 135, 136, 161, 201, 202, 387, 463, 10147, 10148}:
+                elif (state["amended"] or open_end_ev.is_set()) and int(state["bound_oid"]) != 0 and int(reqId) == int(state["bound_oid"]) and code in {103, 104, 105, 110, 135, 136, 161, 201, 202, 387, 463, 10147, 10148}:
                     state["err"].setdefault("code", f"amend_err_{code}")
                     state["err"].setdefault("message", f"手动单改价被拒（{code} {msg}）")
                     ack_ev.set()
 
     app = _BindAmendApp()
     th = None
+    sess_payload: dict[str, Any] | None = None
     try:
-        app.connect(str(host or "127.0.0.1"), int(port or 4002), clientId=0)
-        th = threading.Thread(target=app.run, name="ib-client0-bind-amend", daemon=True)
-        th.start()
-        if not ready_ev.wait(timeout=max(1.5, float(timeout_sec))):
-            yield {"ok": False, "code": "connect_timeout", "message": "连接 clientId=0 超时，无法绑定改价 TWS 手动单"}
-            return
-        with lock:
-            if state["err"]:
-                yield {"ok": False, **state["err"]}
-                return
-        app.reqOpenOrders()
-        if not open_end_ev.wait(timeout=max(2.0, float(timeout_sec))):
-            yield {"ok": False, "code": "bind_timeout", "message": "等待 clientId=0 绑定手动单列表超时"}
-            return
-        with lock:
-            if state["err"]:
-                yield {"ok": False, **state["err"]}
-                return
-            if not state["bound_oid"] or state["contract"] is None or state["order"] is None:
-                yield {"ok": False, "code": "manual_not_bound", "message": "clientId=0 未匹配到目标 TWS 手动单，请刷新挂单后重试"}
-                return
-            state["amended"] = True
+        try:
+            app.connect(str(host or "127.0.0.1"), int(port or 4002), clientId=0)
+            th = threading.Thread(target=app.run, name="ib-client0-bind-amend", daemon=True)
+            th.start()
+            if not ready_ev.wait(timeout=max(1.5, float(timeout_sec))):
+                sess_payload = {"ok": False, "code": "connect_timeout", "message": "连接 clientId=0 超时，无法绑定改价 TWS 手动单"}
+            else:
+                with lock:
+                    if state["err"]:
+                        sess_payload = {"ok": False, **state["err"]}
+                if sess_payload is None:
+                    app.reqOpenOrders()
+                    if not open_end_ev.wait(timeout=max(2.0, float(timeout_sec))):
+                        sess_payload = {"ok": False, "code": "bind_timeout", "message": "等待 clientId=0 绑定手动单列表超时"}
+                    else:
+                        with lock:
+                            if state["err"]:
+                                sess_payload = {"ok": False, **state["err"]}
+                            elif not state["bound_oid"] or state["contract"] is None or state["order"] is None:
+                                sess_payload = {"ok": False, "code": "manual_not_bound", "message": "clientId=0 未匹配到目标 TWS 手动单，请刷新挂单后重试"}
+                            else:
+                                def _arm_amend_ack(*, expected_lmt: float | None = None, expected_stp: float | None = None, expected_qty: float | None = None) -> None:
+                                    with lock:
+                                        state["expected"] = {"lmt": expected_lmt, "stp": expected_stp, "qty": expected_qty}
+                                        state["open_echo_ok"] = False
+                                        state["status_ok"] = False
+                                        state["ack_ok"] = False
+                                        state["amended"] = True
+                                        ack_ev.clear()
 
-        def _await_ack(wait_s: float = 3.0) -> dict[str, Any]:
-            if not ack_ev.wait(timeout=max(2.0, float(wait_s))):
-                return {"ok": False, "code": "amend_ack_timeout", "message": "等待 TWS 手动单改价回执超时，请刷新挂单确认"}
-            with lock:
-                if state["err"]:
-                    return {"ok": False, **state["err"]}
-                return {"ok": bool(state["ack_ok"]), "message": ""}
+                                def _await_ack(wait_s: float = 3.0) -> dict[str, Any]:
+                                    if not ack_ev.wait(timeout=max(2.0, float(wait_s))):
+                                        return {"ok": False, "code": "amend_ack_timeout", "message": "等待 TWS 手动单改价回执超时，请刷新挂单确认"}
+                                    with lock:
+                                        if state["err"]:
+                                            return {"ok": False, **state["err"]}
+                                        if not state["ack_ok"] or not state["open_echo_ok"]:
+                                            return {"ok": False, "code": "amend_echo_unconfirmed", "message": "未收到匹配的改单 openOrder 回显确认，请刷新挂单核对"}
+                                        return {"ok": True, "message": ""}
 
-        yield {
-            "ok": True, "is_fake": False, "app": app,
-            "bound_oid": int(state["bound_oid"]), "contract": state["contract"], "order": state["order"],
-            "await_ack": _await_ack,
-        }
-    except Exception as exc:
-        yield {"ok": False, "code": "exception", "message": f"clientId=0 绑定改价异常：{exc}"}
+                                sess_payload = {
+                                    "ok": True,
+                                    "is_fake": False,
+                                    "app": app,
+                                    "bound_oid": int(state["bound_oid"]),
+                                    "contract": state["contract"],
+                                    "order": state["order"],
+                                    "arm_amend_ack": _arm_amend_ack,
+                                    "await_ack": _await_ack,
+                                }
+        except Exception as exc:
+            sess_payload = {"ok": False, "code": "exception", "message": f"clientId=0 绑定改价异常：{exc}"}
+        yield sess_payload
     finally:
         try:
             app.disconnect()

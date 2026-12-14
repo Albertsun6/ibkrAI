@@ -480,6 +480,29 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
         f"/api/order-ticket/confirm-token/{ok_oca['draft_id']}",
         json={"action": "amend", "limit_price": 4.0, "stop_price": 4.2, "order_id": sl_oid},
     ).json()["token"]
+    sl_placed = next(p for p in gw.placed if int(p["order_id"]) == int(sl_oid))
+    oca_draft = engine.store.get_draft(ok_oca["draft_id"])
+    fake.inject_open_order(
+        ObservedOrder(
+            ib_order_id=int(sl_oid),
+            perm_id=int(sl_oid) + 800000,
+            client_id=int(engine.cfg.ib_client_id),
+            order_ref=ok_oca["draft_id"],
+            symbol="NVDA",
+            con_id=int(oca_draft.con_id or 0),
+            sec_type="OPT",
+            side=str(getattr(sl_placed["order"], "action", "SELL") or "SELL"),
+            qty=float(getattr(sl_placed["order"], "totalQuantity", 1) or 1),
+            filled=0.0,
+            remaining=float(getattr(sl_placed["order"], "totalQuantity", 1) or 1),
+            limit_price=float(getattr(sl_placed["order"], "lmtPrice", 0) or 0),
+            aux_price=float(getattr(sl_placed["order"], "auxPrice", 0) or 0),
+            order_type=str(getattr(sl_placed["order"], "orderType", "STP LMT") or "STP LMT"),
+            tif=str(getattr(sl_placed["order"], "tif", "DAY") or "DAY"),
+            oca_group=str(getattr(sl_placed["order"], "ocaGroup", "") or ""),
+            status="Submitted",
+        )
+    )
     good_amend = client.post(
         f"/api/order-ticket/order/{ok_oca['draft_id']}/amend",
         json={"confirmed": True, "confirm_token": good_tok2, "order_id": sl_oid, "limit_price": 4.0, "stop_price": 4.2},
@@ -489,6 +512,7 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
     assert last_placed["order_id"] == sl_oid
     assert last_placed["order"].lmtPrice == 4.0
     assert last_placed["order"].auxPrice == 4.2
+    fake.drop_open_order(int(sl_oid))
 
     # 模拟 OCA 第 2 腿发送失败：必须锁定为 SUBMITTED，绝不释放提交锁回待确认
     gw._fail_on_call = gw._call_count + 2

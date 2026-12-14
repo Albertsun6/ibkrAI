@@ -84,16 +84,22 @@ def book_orders_strict(book: Any) -> tuple[list | None, str]:
     """Fail-closed 读取活动挂单：未连接、快照同步中或异常一律拒绝。"""
     if book is None:
         return None, "缺少活动挂单数据源，拒绝操作"
+    open_strict = getattr(book, "open_orders_strict", None)
+    if callable(open_strict):
+        try:
+            return open_strict()
+        except Exception:
+            return None, "读取实时活动挂单失败，拒绝操作"
     is_conn = getattr(book, "is_connected", None)
     if callable(is_conn):
         try:
             if not is_conn():
-                return None, "未连接 IB Gateway，拒绝操作"
+                return None, "未连接 IB Gateway，拒绝操作（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
         except Exception:
             return None, "无法确认 IB Gateway 连接状态，拒绝操作"
     inner = _unwrap_broker_inner(book)
     if inner is not None and getattr(inner, "_orders_snapshot", None) is not None:
-        return None, "活动挂单快照正在同步中，请稍后再试"
+        return None, "活动挂单快照正在同步中，请稍后再试（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"
     try:
         return list(book.open_orders()), ""
     except Exception:
@@ -142,6 +148,7 @@ def parent_already_filled(
     parent_id: int,
     *,
     orders: list | None = None,
+    fail_closed: bool = False,
 ) -> bool:
     if draft.state == DraftState.FILLED:
         return True
@@ -152,10 +159,16 @@ def parent_already_filled(
     if not parent_id:
         return False
     if orders is None and book is not None:
-        try:
-            orders = list(book.open_orders())
-        except Exception:
-            orders = []
+        if fail_closed:
+            rows, err = book_orders_strict(book)
+            if rows is None or err:
+                raise RuntimeError(err or "读取实时活动挂单失败，无法确认主单成交状态")
+            orders = rows
+        else:
+            try:
+                orders = list(book.open_orders())
+            except Exception:
+                orders = []
     for order in orders or []:
         if int(getattr(order, "ib_order_id", 0) or 0) != int(parent_id):
             continue
@@ -193,7 +206,7 @@ def bracket_cancel_plan(
             return [int(draft.ib_order_id)], False, int(draft.ib_order_id), ""
         return [], False, 0, ""
 
-    filled = parent_already_filled(draft, record, book, parent_id, orders=live_orders)
+    filled = parent_already_filled(draft, record, book, parent_id, orders=live_orders, fail_closed=fail_closed)
     targets: list[int] = []
     if not filled and parent_id:
         targets.append(parent_id)
@@ -749,3 +762,209 @@ def submit_log_params(draft: Any, credential: dict[str, Any]) -> dict[str, Any]:
             v = str(extra.get(k) or "")
             out[k] = v[:lim].strip() if lim else v
     return out
+
+
+def _unfreeze_source_drafts(store: Any, all_drafts: list[Any], child_draft_id: str) -> None:
+    """解除因前序未知发送结果被冻结的源草稿。"""
+    for item in all_drafts:
+        ex = dict(getattr(item, "extra", None) or {})
+        if str(ex.get("frozen_by_reconcile_draft") or "") != str(child_draft_id):
+            continue
+        ex.pop("frozen_by_reconcile_draft", None)
+        store.set_extra(item.id, ex)
+
+
+def reconcile_pending_drafts(store: Any, broker: Any, *, engine_client_id: int) -> int:
+    """用权威活动挂单快照自动收敛传输异常导致的 reconcile_required / pending_op_reconcile 草稿。"""
+    all_drafts = list(store.list_drafts() or [])
+    candidates = [
+        d for d in all_drafts
+        if bool((d.extra or {}).get("reconcile_required") or (d.extra or {}).get("pending_op_reconcile"))
+    ]
+    if not candidates:
+        return 0
+    live_orders, err = book_orders_strict(broker)
+    if live_orders is None or err:
+        return 0
+
+    cid = int(engine_client_id)
+    live_eids = {
+        int(getattr(o, "ib_order_id", 0) or 0)
+        for o in live_orders
+        if int(getattr(o, "client_id", 0) or 0) == cid and int(getattr(o, "ib_order_id", 0) or 0) > 0
+    }
+    completed_eids: set[int] = set()
+    if callable(getattr(broker, "completed_orders", None)):
+        try:
+            for o in broker.completed_orders() or []:
+                if int(getattr(o, "client_id", 0) or 0) == cid and int(getattr(o, "ib_order_id", 0) or 0) > 0:
+                    completed_eids.add(int(o.ib_order_id))
+        except Exception:
+            pass
+    exec_eids: set[int] = set()
+    if callable(getattr(broker, "executions", None)):
+        try:
+            for ex in broker.executions() or []:
+                oid = int(getattr(ex, "ib_order_id", 0) or getattr(ex, "order_id", 0) or 0)
+                if oid > 0:
+                    exec_eids.add(oid)
+        except Exception:
+            pass
+
+    settled = 0
+    for draft in candidates:
+        extra = dict(draft.extra or {})
+        if extra.get("pending_op_reconcile"):
+            extra.pop("pending_op_reconcile", None)
+            store.set_extra(draft.id, extra)
+            if hasattr(store, "audit"):
+                store.audit("system", "reconciled_pending_op", detail=f"{draft.id}:{draft.ib_order_id or 0}")
+            settled += 1
+        if not extra.get("reconcile_required"):
+            continue
+        if extra.get("bracket_partial_sent") or extra.get("oca_partial_sent"):
+            continue
+        if not extra.get("submit_transport_error"):
+            continue
+        tracked = _draft_ids_from_extra(draft)
+        seen_on_broker = bool(tracked & (live_eids | completed_eids | exec_eids)) or draft.state == DraftState.FILLED
+        extra.pop("reconcile_required", None)
+        extra.pop("submit_transport_error", None)
+        if seen_on_broker:
+            store.set_extra(draft.id, extra)
+            _unfreeze_source_drafts(store, all_drafts, draft.id)
+            if hasattr(store, "audit"):
+                store.audit("system", "reconciled_live", detail=f"{draft.id}:{draft.ib_order_id or 0}")
+            settled += 1
+        else:
+            extra["reconciled_absent"] = True
+            store.set_extra(draft.id, extra)
+            if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL}:
+                try:
+                    store.transition(draft.id, DraftState.CANCELLED, "reconciled_absent")
+                except Exception:
+                    pass
+            _unfreeze_source_drafts(store, all_drafts, draft.id)
+            if hasattr(store, "audit"):
+                store.audit("system", "reconciled_absent", detail=f"{draft.id}:{draft.ib_order_id or 0}")
+            settled += 1
+    return settled
+
+
+def clear_unsent_bracket_record(store: Any, draft_id: str) -> None:
+    """0 字节发包失败（如 OrderSubmitForbidden）时清理预写的 bracket_ids/order_legs。"""
+    draft = store.get_draft(draft_id)
+    if draft is None:
+        return
+    extra = dict(draft.extra or {})
+    changed = False
+    for k in ("bracket_ids", "oca_group", "oca_pair"):
+        if k in extra:
+            extra.pop(k, None)
+            changed = True
+    if changed:
+        store.set_extra(draft_id, extra)
+    conn = getattr(store, "conn", None)
+    if conn is not None:
+        try:
+            conn.execute("DELETE FROM order_legs WHERE draft_id = ?", (draft_id,))
+            conn.commit()
+        except Exception:
+            pass
+
+
+def mark_submit_reconcile_required(
+    store: Any,
+    draft_id: str,
+    *,
+    order_id: int,
+    actor: str,
+    channel: str,
+    credential: dict[str, Any],
+    error: str,
+    note: str = "",
+    extra_fields: dict[str, Any] | None = None,
+) -> None:
+    """传输异常导致报单结果未决时，锁定为 SUBMITTED + reconcile_required 禁止清除单号重放。"""
+    try:
+        store.transition(draft_id, DraftState.SUBMITTED, note or f"reconcile {channel}", ib_order_id=int(order_id))
+    except Exception:
+        pass
+    fresh = store.get_draft(draft_id)
+    extra = dict((fresh.extra if fresh else {}) or {})
+    extra["submitted_by"] = actor
+    extra["submitted_channel"] = channel
+    extra["submitted_at"] = str(credential.get("confirmed_at") or "")
+    extra["reconcile_required"] = True
+    extra["submit_transport_error"] = str(error)
+    if extra_fields:
+        extra.update(extra_fields)
+    store.set_extra(draft_id, extra)
+
+
+def mark_pending_op_reconcile(
+    store: Any,
+    draft_id: str,
+    *,
+    op: str,
+    order_id: int,
+    error: str,
+    ts: str,
+) -> None:
+    """改单/撤单发送出现非守卫传输异常时记录未决操作，待对账收敛。"""
+    fresh = store.get_draft(draft_id)
+    if fresh is None:
+        return
+    extra = dict(fresh.extra or {})
+    extra["pending_op_reconcile"] = {
+        "op": str(op),
+        "order_id": int(order_id),
+        "error": str(error),
+        "ts": str(ts),
+    }
+    store.set_extra(draft_id, extra)
+
+
+def verify_bound_manual_order_terms(
+    contract: Any,
+    ib_ord: Any,
+    *,
+    perm_id: int,
+    target_con_id: int,
+    qty: int | None,
+    expected_terms: dict[str, Any] | None = None,
+) -> str:
+    """clientId=0 绑定原单发包前核验身份与基准条款，防错改他单或覆盖外部修改。"""
+    got_perm = int(getattr(ib_ord, "permId", 0) or 0)
+    if got_perm != int(perm_id):
+        return f"绑定原单 permId（{got_perm}）与目标（{perm_id}）不一致，拒绝改单"
+    got_con = int(getattr(contract, "conId", 0) or 0)
+    if int(target_con_id or 0) > 0 and got_con != int(target_con_id):
+        return f"绑定原单 conId（{got_con}）与目标（{target_con_id}）不一致，拒绝改单"
+    if qty is not None and (int(getattr(ib_ord, "parentId", 0) or 0) != 0 or str(getattr(ib_ord, "ocaGroup", "") or "").strip()):
+        return AMEND_LINKED_QTY_BLOCK_ZH
+    if not expected_terms:
+        return ""
+    exp_side = _norm_side_str(expected_terms.get("side"))
+    got_side = _norm_side_str(getattr(ib_ord, "action", ""))
+    if exp_side and got_side and exp_side != got_side:
+        return "绑定原单买卖方向与令牌不一致，拒绝改单"
+    exp_otype = str(expected_terms.get("order_type") or "").strip().upper()
+    got_otype = str(getattr(ib_ord, "orderType", "") or "").strip().upper()
+    if exp_otype and got_otype and exp_otype != got_otype:
+        return "绑定原单类型与令牌不一致，拒绝改单"
+    exp_qty = float(expected_terms.get("orig_qty") or 0)
+    got_qty = float(getattr(ib_ord, "totalQuantity", 0) or 0)
+    if exp_qty > 0 and got_qty > 0 and abs(got_qty - exp_qty) > 1e-6:
+        return "绑定原单数量已在外部变动，请刷新后重试"
+    exp_lmt = expected_terms.get("orig_limit_price")
+    if exp_lmt is not None:
+        got_lmt = float(getattr(ib_ord, "lmtPrice", 0) or 0)
+        if abs(got_lmt - float(exp_lmt)) > 1e-4:
+            return "绑定原单限价已在外部变动，请刷新后重试"
+    exp_stp = expected_terms.get("orig_stop_price")
+    if exp_stp is not None:
+        got_stp = float(getattr(ib_ord, "auxPrice", 0) or 0)
+        if abs(got_stp - float(exp_stp)) > 1e-4:
+            return "绑定原单触发价已在外部变动，请刷新后重试"
+    return ""

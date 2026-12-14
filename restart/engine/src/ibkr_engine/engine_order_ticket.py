@@ -637,7 +637,9 @@ def order_ticket_preview(
     if prepared.intent == "flatten":
         from ibkr_engine.trading.flatten_max import attach_flatten_preview_orders
 
-        attach_flatten_preview_orders(rt, prepared)
+        flat_err = attach_flatten_preview_orders(rt, prepared)
+        if flat_err:
+            return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": flat_err}
     issue_src = "ai_preview" if ai_initiated else (str(norm_ticket.get("source") or prepared.source or "ticket"))
     issue_raw = norm_ticket if (ai_initiated or require_realtime_bbo) else (raw or {})
     resolved_draft_id = draft_id if ai_initiated else (draft_id or str(norm_ticket.get("draft_id") or ""))
@@ -843,6 +845,21 @@ def order_ticket_commit(
                         "draft_id": "",
                         "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放",
                     }
+            if (existing.extra or {}).get("reconcile_required"):
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "reconcile_required": True,
+                    "duplicate_prevented": True,
+                    "status": "reconcile_required",
+                    "status_code": 409,
+                    "confirmation_waived": False,
+                    "draft_id": existing.id,
+                    "order_id": existing.ib_order_id,
+                    "sheet": cand_prep.sheet if cand_prep else {},
+                    "message": "前序同一请求发送结果未决，正在与网关对账，已拦截重复下单",
+                    "toast": "结果未决待对账",
+                }
             if existing.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
                 return {
                     "ok": True,
@@ -992,6 +1009,17 @@ def order_ticket_commit(
                     "draft_id": "",
                     "message": "源草稿不存在或已被处理，无法从该草稿下单",
                 }
+            if (old.extra or {}).get("frozen_by_reconcile_draft"):
+                return {
+                    "ok": False,
+                    "placed": False,
+                    "reconcile_required": True,
+                    "status": "reconcile_required",
+                    "status_code": 409,
+                    "confirmation_waived": False,
+                    "draft_id": str((old.extra or {}).get("frozen_by_reconcile_draft") or ""),
+                    "message": "源草稿关联的前序提交结果未决，待与网关对账完成后再试",
+                }
             _SOURCE_DRAFT_INFLIGHT.add(source_draft_id)
             locked_source_id = source_draft_id
 
@@ -1052,6 +1080,8 @@ def order_ticket_commit(
                 if str(exc) == "conflict":
                     return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放"}
                 raise
+            if (draft.extra or {}).get("reconcile_required"):
+                return {"ok": False, "placed": False, "reconcile_required": True, "duplicate_prevented": True, "status": "reconcile_required", "status_code": 409, "confirmation_waived": False, "draft_id": draft.id, "order_id": draft.ib_order_id, "sheet": prepared.sheet, "message": "前序同一请求发送结果未决，正在与网关对账，已拦截重复下单", "toast": "结果未决待对账"}
             if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
                 return {"ok": True, "placed": True, "duplicate_prevented": True, "status": draft.state.value, "confirmation_waived": False, "draft_id": draft.id, "order_id": draft.ib_order_id, "sheet": prepared.sheet, "message": "同一确认请求已受理，跳过重复下单", "toast": "已提交"}
             if draft.state == DraftState.SUBMITTING:
@@ -1068,6 +1098,13 @@ def order_ticket_commit(
             old = rt.store.get_draft(source_draft_id)
             if old is not None and old.state in {DraftState.DRAFT, DraftState.PENDING_CONFIRM}:
                 rt.store.transition(old.id, DraftState.VETOED, f"superseded:{draft.id}")
+        is_reconcile = str(outcome.get("status") or "") in {"reconcile_required", "partial_rejected"}
+        if is_reconcile and source_draft_id and source_draft_id != draft.id:
+            old = rt.store.get_draft(source_draft_id)
+            if old is not None and old.state in {DraftState.DRAFT, DraftState.PENDING_CONFIRM}:
+                old_ex = dict(old.extra or {})
+                old_ex["frozen_by_reconcile_draft"] = draft.id
+                rt.store.set_extra(old.id, old_ex)
         res = {
             "ok": placed,
             "placed": placed,
@@ -1079,6 +1116,9 @@ def order_ticket_commit(
             "message": msg,
             "toast": "已提交" if placed else msg,
         }
+        if is_reconcile:
+            res["reconcile_required"] = True
+            res["status_code"] = 409
         if not placed and (need_ack or need_over_limit):
             risk_warnings = list(outcome.get("warnings") or [])
             risk_digest = _hash_risk_digest(

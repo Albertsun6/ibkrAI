@@ -88,12 +88,14 @@ def collect_contract_open_orders(
     expiry: str = "",
     strike: float = 0.0,
     right: str = "",
+    raw_orders: list[Any] | None = None,
 ) -> list[dict[str, Any]]:
     """收集目标合约全部未成交挂单（买+卖、引擎单+TWS手动单+外部程序单）。"""
-    try:
-        raw_orders = list(rt.broker.open_orders() or [])
-    except Exception:
-        raw_orders = []
+    if raw_orders is None:
+        try:
+            raw_orders = list(rt.broker.open_orders() or [])
+        except Exception:
+            raw_orders = []
     engine_cid = int(getattr(rt.cfg, "ib_client_id", 0) or 0)
     out: list[dict[str, Any]] = []
     for o in raw_orders:
@@ -180,9 +182,40 @@ def context_symbol_open_orders(
     return collect_contract_open_orders(rt, symbol=sym, sec_type=want_sec, con_id=con_id)
 
 
-def attach_flatten_preview_orders(rt: Any, prepared: Any) -> None:
-    """为 intent=='flatten' 的核对单附加全部待自动撤单清单与冻结校验键。"""
-    items = collect_contract_open_orders(
+def collect_contract_open_orders_strict(
+    rt: Any,
+    *,
+    symbol: str,
+    sec_type: str = "STK",
+    con_id: int = 0,
+    expiry: str = "",
+    strike: float = 0.0,
+    right: str = "",
+) -> tuple[list[dict[str, Any]] | None, str]:
+    """Fail-closed 收集目标合约未成交挂单：快照不可信时中止平仓前置清场。"""
+    from ibkr_engine.trading.order_checks import book_orders_strict
+
+    raw_orders, book_err = book_orders_strict(rt.broker)
+    if raw_orders is None:
+        return None, book_err or "读取实时活动挂单失败，已中止平仓"
+    return (
+        collect_contract_open_orders(
+            rt,
+            symbol=symbol,
+            sec_type=sec_type,
+            con_id=con_id,
+            expiry=expiry,
+            strike=strike,
+            right=right,
+            raw_orders=raw_orders,
+        ),
+        "",
+    )
+
+
+def attach_flatten_preview_orders(rt: Any, prepared: Any) -> str:
+    """为 intent=='flatten' 的核对单附加全部待自动撤单清单与冻结校验键；快照不可信返回错误。"""
+    items, err = collect_contract_open_orders_strict(
         rt,
         symbol=prepared.symbol,
         sec_type=prepared.sec_type,
@@ -191,8 +224,11 @@ def attach_flatten_preview_orders(rt: Any, prepared: Any) -> None:
         strike=float(prepared.strike or 0),
         right=prepared.right,
     )
+    if items is None:
+        return err or "读取实时活动挂单失败，无法生成平仓核对单"
     prepared.expected_cancel_keys = sorted(item["key"] for item in items)
     prepared.sheet["auto_cancel_orders"] = items
+    return ""
 
 
 def orchestrate_flatten_pre_submit(
@@ -210,7 +246,7 @@ def orchestrate_flatten_pre_submit(
 
     ctx_mgr = nullcontext() if lock_held else flatten_contract_lock(rt, prepared)
     with ctx_mgr:
-        live_items = collect_contract_open_orders(
+        live_items, live_err = collect_contract_open_orders_strict(
             rt,
             symbol=prepared.symbol,
             sec_type=prepared.sec_type,
@@ -219,6 +255,18 @@ def orchestrate_flatten_pre_submit(
             strike=float(prepared.strike or 0),
             right=prepared.right,
         )
+        if live_items is None:
+            return None, {
+                "ok": False,
+                "placed": False,
+                "status": "rejected",
+                "status_code": 409,
+                "confirmation_waived": False,
+                "draft_id": "",
+                "sheet": prepared.sheet,
+                "message": live_err or "活动挂单状态不可信，已中止平仓",
+                "toast": "活动挂单状态不可信，已中止平仓",
+            }
         expected_keys = set(commit_source_raw.get("expected_cancel_keys") or [])
         unexpected = [item for item in live_items if item["key"] not in expected_keys]
         if unexpected:

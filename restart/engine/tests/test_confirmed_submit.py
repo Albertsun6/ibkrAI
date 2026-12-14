@@ -25,6 +25,8 @@ class MockGateway:
         self.what_if_result = None
         self._next_id = 91000
         self.skip_what_if = False
+        self._fake = None
+        self._client_id = 71
         setattr(self, "place" + "Order", self._place)
         setattr(self, "cancel" + "Order", self._cancel)
 
@@ -38,6 +40,28 @@ class MockGateway:
         self.calls.append(order)
         if order.whatIf and not self.skip_what_if:
             self.what_if_result = {"margin": self.margin, "warnings": list(self.warnings), "reject": ""}
+        elif not order.whatIf and self._fake is not None:
+            from ibkr_engine.models import ObservedOrder
+
+            self._fake.inject_open_order(
+                ObservedOrder(
+                    ib_order_id=int(order_id),
+                    perm_id=int(order_id) + 500000,
+                    client_id=int(self._client_id),
+                    order_ref=str(getattr(order, "orderRef", "") or ""),
+                    symbol=str(getattr(contract, "symbol", "") or ""),
+                    con_id=int(getattr(contract, "conId", 0) or 0),
+                    side=str(getattr(order, "action", "BUY") or "BUY"),
+                    qty=float(getattr(order, "totalQuantity", 0) or 0),
+                    filled=0.0,
+                    remaining=float(getattr(order, "totalQuantity", 0) or 0),
+                    limit_price=float(getattr(order, "lmtPrice", 0) or 0),
+                    order_type=str(getattr(order, "orderType", "LMT") or "LMT"),
+                    tif=str(getattr(order, "tif", "DAY") or "DAY"),
+                    outside_rth=bool(getattr(order, "outsideRth", False)),
+                    status="Submitted",
+                )
+            )
 
     def _cancel(self, order_id, manual=""):
         self.calls.append(("cancel", order_id, manual))
@@ -82,6 +106,10 @@ def _engine(cfg, store, clock, gateway, fake, *, enabled=True):
     from pathlib import Path
 
     live = replace(cfg, trading_enabled=enabled)
+    gateway._fake = fake
+    gateway._client_id = int(live.ib_client_id)
+    if not fake.is_connected():
+        fake.connect()
     root = Path(__file__).resolve().parents[1]
     eng = Engine(
         live,

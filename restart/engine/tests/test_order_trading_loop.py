@@ -437,8 +437,9 @@ def test_confirm_and_submit_waits_outside_confirm_lock(engine, fake, clock):
     assert lock_held_in_wait == [False]
 
     # 同步回归：confirm_amend 与 confirm_cancel 经由真实 ack 引擎方法端到端执行不抛 AttributeError
+    fake.connect()
     sub = _make_pending_draft(store, clock, order_type="LMT", qty=1.0, limit_price=190.0, ib_order_id=4100)
-    fake.inject_open_order(ObservedOrder(ib_order_id=4100, symbol="AAPL", side="BUY", qty=1, filled=0, remaining=1, limit_price=190.0, status="Submitted", order_ref=sub.id, client_id=71, order_type="LMT", perm_id=410))
+    fake.inject_open_order(ObservedOrder(ib_order_id=4100, symbol="AAPL", side="BUY", qty=1, filled=0, remaining=1, limit_price=190.0, status="Submitted", order_ref=sub.id, client_id=int(engine.cfg.ib_client_id), order_type="LMT", perm_id=410))
     am_res = engine.confirm_amend(sub.id, _panel_cred(store, sub, clock, action="amend", limit_price=191.0), 191.0)
     assert am_res["ok"] is True and am_res["status"] == "amended"
     cx_res = engine.confirm_cancel(sub.id, _panel_cred(store, sub, clock, action="cancel"))

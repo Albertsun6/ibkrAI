@@ -205,17 +205,18 @@ class EngineStore(
             return "一键全撤令牌已过期，请重新点击确认"
         return ""
 
-    def record_pending_order_id(self, draft_id: str, order_id: int) -> None:
+    def record_pending_order_id(self, draft_id: str, order_id: int) -> bool:
         """Write-Ahead：在 placeOrder 发送前先行持久化即将使用的 ib_order_id。"""
         oid = int(order_id or 0)
         if oid <= 0:
-            return
+            return False
         now = self._now()
         with transaction(self.conn):
-            self.conn.execute(
+            cur = self.conn.execute(
                 "UPDATE drafts SET ib_order_id = ?, updated_at = ? WHERE id = ? AND state = ? AND ib_order_id IS NULL",
                 (oid, now, draft_id, DraftState.SUBMITTING.value),
             )
+            return bool(cur.rowcount == 1)
 
     def release_submit_claim(self, draft_id: str, note: str, *, clear_oid: int | None = None) -> None:
         draft = self.get_draft(draft_id)

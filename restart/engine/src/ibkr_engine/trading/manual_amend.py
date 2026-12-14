@@ -14,6 +14,7 @@ from typing import Any
 from ibkr_engine.order_ticket import clean_symbol
 from ibkr_engine.trading.locks import _contract_lock
 from ibkr_engine.trading.order_checks import (
+    book_orders_strict,
     check_amend_qty_eligibility,
     patch_broker_open_order_after_amend,
     quantize_order_price,
@@ -88,8 +89,13 @@ def issue_manual_amend_token(
     pid = int(perm_id or 0)
     if pid <= 0:
         return "", "缺少有效的挂单 permId"
-    orders = list(rt.broker.open_orders() or [])
-    target = next((o for o in orders if int(getattr(o, "perm_id", 0) or 0) == pid), None)
+    orders, book_err = book_orders_strict(rt.broker)
+    if orders is None:
+        return "", book_err or "读取实时活动挂单失败，无法签发改单令牌"
+    matches = [o for o in orders if int(getattr(o, "perm_id", 0) or 0) == pid]
+    if len(matches) > 1:
+        return "", f"匹配到多笔重复 permId={pid} 挂单，拒绝签发改单令牌"
+    target = matches[0] if matches else None
     if target is None:
         return "", "未在活动挂单中找到该 TWS 委托"
     cid = int(getattr(target, "client_id", 0) or 0)
@@ -100,6 +106,10 @@ def issue_manual_amend_token(
     sec_type = str(getattr(target, "sec_type", "STK") or "STK").strip().upper()
     orig_qty = float(getattr(target, "qty", 0) or 0)
     orig_filled = max(0.0, float(getattr(target, "filled", 0) or 0))
+    orig_limit_price = _parse_pos_float(getattr(target, "limit_price", None))
+    orig_stop_price = _parse_pos_float(
+        getattr(target, "aux_price", None) if getattr(target, "aux_price", None) is not None else getattr(target, "stop_price", None)
+    )
     can_qty, qty_block = check_amend_qty_eligibility(live_order=target, all_open_orders=orders)
     q_qty, q_err = validate_amend_total_qty(qty, orig_qty=orig_qty, filled_qty=orig_filled, can_amend_qty=can_qty, block_reason=qty_block)
     if q_err:
@@ -124,6 +134,10 @@ def issue_manual_amend_token(
             "side": side,
             "orig_qty": orig_qty,
             "orig_filled": orig_filled,
+            "orig_limit_price": orig_limit_price,
+            "orig_stop_price": orig_stop_price,
+            "orig_parent_id": int(getattr(target, "parent_id", 0) or getattr(target, "parentId", 0) or 0),
+            "orig_oca_group": str(getattr(target, "oca_group", "") or "").strip(),
             "qty": q_qty,
             "limit_price": q_lmt,
             "stop_price": q_stp,
@@ -176,18 +190,52 @@ def confirm_manual_order_amend(
         return {"ok": False, "message": "改单参数与确认令牌不一致，请重新确认", "status_code": 400}
     lk = _contract_lock(str(getattr(rt.cfg, "account_mode", "paper")), int(rec["con_id"]), str(rec["symbol"]))
     with lk:
-        live_orders = list(rt.broker.open_orders() or [])
-        live_tgt = next((o for o in live_orders if int(getattr(o, "perm_id", 0) or 0) == pid), None)
-        live_filled = max(0.0, float(getattr(live_tgt, "filled", rec.get("orig_filled", 0)) or 0)) if live_tgt is not None else float(rec.get("orig_filled") or 0)
-        live_qty = float(getattr(live_tgt, "qty", rec.get("orig_qty", 0)) or 0) if live_tgt is not None else float(rec.get("orig_qty") or 0)
+        live_orders, book_err = book_orders_strict(rt.broker)
+        if live_orders is None:
+            return {"ok": False, "message": book_err or "读取实时活动挂单失败，拒绝改单", "status_code": 503}
+        live_matches = [o for o in live_orders if int(getattr(o, "perm_id", 0) or 0) == pid]
+        if len(live_matches) > 1:
+            return {"ok": False, "message": f"匹配到多笔重复 permId={pid} 挂单，拒绝改单", "status_code": 409}
+        live_tgt = live_matches[0] if live_matches else None
+        if live_tgt is None:
+            return {"ok": False, "message": "目标 TWS 手动单已不在活动挂单中，请刷新后重试", "status_code": 409}
+        if int(getattr(live_tgt, "client_id", 0) or 0) != 0:
+            return {"ok": False, "message": "目标挂单已非 TWS 手动单（clientId=0），拒绝改单", "status_code": 409}
+        live_con = int(getattr(live_tgt, "con_id", 0) or 0)
+        if int(rec["con_id"] or 0) > 0 and live_con != int(rec["con_id"]):
+            return {"ok": False, "message": "目标 TWS 手动单合约 conId 已变动，请刷新后重试", "status_code": 409}
+        if str(getattr(live_tgt, "side", "") or "").strip().upper() != str(rec["side"]):
+            return {"ok": False, "message": "目标 TWS 手动单买卖方向已变动，请刷新后重试", "status_code": 409}
+        if str(getattr(live_tgt, "order_type", "") or "").strip().upper() != str(rec["order_type"]):
+            return {"ok": False, "message": "目标 TWS 手动单类型已变动，请刷新后重试", "status_code": 409}
+        live_filled = max(0.0, float(getattr(live_tgt, "filled", 0) or 0))
+        live_qty = float(getattr(live_tgt, "qty", 0) or 0)
+        if live_qty > 0 and live_filled + 1e-9 >= live_qty:
+            return {"ok": False, "message": "目标 TWS 手动单已全部成交，无法改单", "status_code": 409}
+        if abs(live_qty - float(rec.get("orig_qty") or 0)) > 1e-6:
+            return {"ok": False, "message": "该委托数量已在外部变动，请刷新后重新改单", "status_code": 409}
+        live_lmt = _parse_pos_float(getattr(live_tgt, "limit_price", None))
+        if rec.get("orig_limit_price") is not None and (live_lmt is None or abs(live_lmt - float(rec["orig_limit_price"])) > 1e-4):
+            return {"ok": False, "message": "该委托限价已在外部变动，请刷新后重新改单", "status_code": 409}
+        live_stp = _parse_pos_float(
+            getattr(live_tgt, "aux_price", None) if getattr(live_tgt, "aux_price", None) is not None else getattr(live_tgt, "stop_price", None)
+        )
+        if rec.get("orig_stop_price") is not None and (live_stp is None or abs(live_stp - float(rec["orig_stop_price"])) > 1e-4):
+            return {"ok": False, "message": "该委托触发价已在外部变动，请刷新后重新改单", "status_code": 409}
         if q_qty is not None:
             can_qty, qty_block = check_amend_qty_eligibility(live_order=live_tgt, all_open_orders=live_orders)
             if not can_qty:
                 return {"ok": False, "message": qty_block, "status_code": 409}
-            if live_tgt is not None and abs(live_qty - float(rec.get("orig_qty") or 0)) > 1e-6:
-                return {"ok": False, "message": "该委托数量已在外部变动，请刷新后重新改单", "status_code": 409}
             if live_filled > 0 and q_qty <= int(math.ceil(live_filled - 1e-9)):
                 return {"ok": False, "message": f"该委托最新已成交 {live_filled:g}，新总数量必须严格大于 {live_filled:g}", "status_code": 409}
+        expected_terms = {
+            "con_id": int(rec["con_id"]),
+            "side": str(rec["side"]),
+            "order_type": str(rec["order_type"]),
+            "orig_qty": float(rec.get("orig_qty") or 0),
+            "orig_limit_price": rec.get("orig_limit_price"),
+            "orig_stop_price": rec.get("orig_stop_price"),
+        }
         res = execute_panel_bind_amend(
             rt.store,
             rt.cfg,
@@ -201,9 +249,15 @@ def confirm_manual_order_amend(
             limit_price=q_lmt,
             stop_price=q_stp,
             qty=q_qty,
+            expected_terms=expected_terms,
         )
         if not res.get("ok"):
-            return {"ok": False, "message": str(res.get("message") or "TWS 手动单改单失败"), "status_code": 409}
+            return {
+                "ok": False,
+                "reconcile_required": bool(res.get("reconcile_required")),
+                "message": str(res.get("message") or "TWS 手动单改单失败"),
+                "status_code": 409,
+            }
         patch_broker_open_order_after_amend(
             rt,
             perm_id=pid,
