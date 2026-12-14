@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-14 · 基线版本：`v1.28.0`（覆盖 PR `#2`–`#104` 与 `ADR-0001`–`ADR-0025`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-14 · 基线版本：`v1.29.0`（覆盖 PR `#2`–`#109` 与 `ADR-0001`–`ADR-0026`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -17,7 +17,7 @@
 
 ## 2. 待美股开盘时段实测验收（周中）
 
-- [ ] **`8788` 模拟盘端到端复测 `#orders` 交互**：以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动模拟盘（严禁在 `8787` 实盘试单），待本机 `4002` Paper Gateway 开启后复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡
+- [x] **`8788` 模拟盘端到端复测 `#orders` 交互**：以独立目录 `~/.ibkr-engine-paper` 与端口 `8788` 启动模拟盘（严禁在 `8787` 实盘试单），待本机 `4002` Paper Gateway 开启后复测 `#orders` 改价/撤单、`whatIf` 两位小数显示及操作列防遮挡（2026-12-14 在 `8788 + 4002` 模拟盘完成端到端实测验收：`whatIf` 保证金/佣金两位小数、`#orders` 操作列防遮挡、`AAPL` `10.00→10.50` 改价追溯及撤单归档零残留全部通过，`0` console error）
 - [x] **PR #33 全市场双轨扫描 L1 实盘验收与新 25 只主池点差刷新**：2026-12-08 美股盘中在活网关 `4001`（`serverVersion 226`）定位并修复 `usdMarketCapAbove` 被拒 `162` 问题，切换至官方 `marketCapAbove1e6`（百万美元精确向上取整）+ `stkTypes=exc:ETF`，补齐撤订限流重试防泄漏、`ok`/`partial`/`error` 状态分级与参数维度缓存、前端 `esc()` 报错透出及 `ADR-0014` §10 修订记录；独立只读 `client_id=97` 实测 4 路均 `done=True` 各 50 只纯正股/ADR 零 ETF，并通过升级后的 `refresh_existing_spreads.py` 完成全池 `46/46`（新吸纳 `25/25`、零残留估算、全部点差 `<= 0.23%`）盘中真实 IBKR 点差无损刷新（合并重启 `8787` 后做实盘页面终验）
 - [x] **期权 Greeks（tick 13/83）持仓与期权链同源对齐（闭环 `#21`）**：已修复 `ibapi_session.py` 透传 `tickType` 至 `_on_option_greeks`，持仓页与期权链均以模型帧（`13/83`）优先且不被非模型帧或 `None` 覆盖；2026-12-07 美股常规时段实盘 `8787` 复核 `NVDA` 期权链 10 档（126–135，含 131 ATM）`Delta`/`Gamma`/`Theta`/`Vega`/`IV` 完整回填且离开后 `POST /api/options/chain/release` 零泄漏释放
 - [x] **盘中采集真实点差并刷新 `stock_picks.json`（`#220`）**：`stock_picks.py` 已将 `BUCKET_ORDER`「银行」组调整至紧接「能源」组之后；`restart/screening/picks/refresh_existing_spreads.py` 已升级优先直采本机 IBKR `8787` 盘中实时 NBBO（规避 Yahoo 免费接口盘中失真宽点差、隔离租约自动释放），并于 `2026-12-07` 美股常规时段完成无损刷新（覆盖 `65/66` 只，仅退市股 `AES` 保留原值）
@@ -68,7 +68,7 @@
 
 ## 7. 已完成里程碑索引（单一真源指针，不再重复流水账）
 
-- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.28.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
-- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0025`）：见 [docs/adr/README.md](docs/adr/README.md)
+- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.29.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
+- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0026`）：见 [docs/adr/README.md](docs/adr/README.md)
 - **全系统 8 模块 + AI 横切 L1–L4 功能规格**：见 [docs/合天功能规格_WBS.md](docs/合天功能规格_WBS.md)
 - **操作规程 SOP、离线网页全规程与架构图**：见 [docs/合天操作手册.md](docs/合天操作手册.md) · [docs/hetian-manual.html](docs/hetian-manual.html) · [docs/hetian-business-archimate.html](docs/hetian-business-archimate.html)
