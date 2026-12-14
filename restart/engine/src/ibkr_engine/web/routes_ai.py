@@ -385,6 +385,7 @@ def register_ai_routes(
         prompt = str(body.get("prompt") or "")
         session_id = str(body.get("session_id") or body.get("thread_id") or "")
         context = body.get("context") if isinstance(body.get("context"), dict) else {}
+        read_only = body.get("read_only") is True
         panel_url = f"http://{engine.cfg.panel_host}:{engine.cfg.panel_port}"
 
         if not has_media and body.get("tier0") is not False and provider in {"gemini-4-hydrogen", "auto"}:
@@ -458,6 +459,8 @@ def register_ai_routes(
                     gem_kw["audio"] = audio_item
                 if image_items:
                     gem_kw["images"] = image_items
+                if read_only:
+                    gem_kw["read_only"] = True
                 return stream_gemini_ask(prompt, **gem_kw)
             return stream_codex_ask(
                 prompt,

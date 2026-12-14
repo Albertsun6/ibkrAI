@@ -34,7 +34,7 @@
   var startPromise = null, currentStartIsAuto = false, wsReadyReceived = false, wsConfigAligning = false;
   var petBubbleTimer = null, petBubbleText = "", petBubbleIsErr = false, petBubbleKind = "", petBubbleKeepMs = 0, petBubbleHover = false, petBubbleReply = false, petHeardText = "";
   var activeProbeId = "", lastProbePrompt = "", lastMissingKey = "", probeSilenceRetries = 0, probeStallCount = 0;
-  var cloudFollowupActive = false, petPosHolder = { petPos: null }, stickyBarMsg = "", stickyBarKind = "";
+  var cloudFollowupActive = false, cloudClarifyActive = false, petPosHolder = { petPos: null }, stickyBarMsg = "", stickyBarKind = "";
 
   var ws = null;
   var capGraph = { audioCtx: null, micStream: null, micSource: null, captureNode: null, scriptNode: null, zeroGain: null, downsampler: null };
@@ -173,7 +173,7 @@
 
   function clearProbeState() {
     activeProbeId = ""; lastProbePrompt = ""; lastMissingKey = "";
-    probeSilenceRetries = 0; probeStallCount = 0; cloudFollowupActive = false;
+    probeSilenceRetries = 0; probeStallCount = 0; cloudFollowupActive = false; cloudClarifyActive = false;
     if (petBubbleKind === "probe") { petBubbleKind = ""; petBubbleText = ""; }
     if (root.DeskAI && typeof root.DeskAI.clearVoiceProbe === "function") {
       try { root.DeskAI.clearVoiceProbe(); } catch (_e) {}
@@ -406,44 +406,35 @@
 
   function handleProbeSilenceOrEmpty(myTurnGen) {
     if (myTurnGen !== turnGen || state === "off") return;
-    if (isExternalAvoidanceActive() || isOrderModalOpen()) {
-      ownTurnSpeaking = false;
-      clearProbeState();
-      syncAvoidance();
-      return;
-    }
-    if (activeProbeId && probeSilenceRetries < 1) {
-      probeSilenceRetries += 1;
-      clearTimers();
+    if (isExternalAvoidanceActive() || isOrderModalOpen()) { ownTurnSpeaking = false; clearProbeState(); syncAvoidance(); return; }
+    if ((activeProbeId || cloudClarifyActive) && probeSilenceRetries < 1) {
+      probeSilenceRetries += 1; clearTimers();
       var retryTxt = "还在听，" + (lastProbePrompt || "请补充参数");
-      state = "dispatching";
-      ownTurnSpeaking = true;
+      state = "dispatching"; ownTurnSpeaking = true;
       if (petMode) showPetBubble(retryTxt, 0, "probe");
       renderUi(retryTxt);
       var afterSpeak = function () { scheduleFollowupAfterTts(myTurnGen, true); };
       if (config.reply_enabled && root.DeskAITts && typeof root.DeskAITts.speak === "function") {
-        root.DeskAITts.speak(retryTxt, {
-          auto: true,
-          bypassAiAuto: true,
-          provider: "local-fast",
-          headers: csrfHeaders,
-          refreshCsrf: refreshCsrf,
-          onDone: afterSpeak,
-        });
+        root.DeskAITts.speak(retryTxt, { auto: true, bypassAiAuto: true, provider: "local-fast", headers: csrfHeaders, refreshCsrf: refreshCsrf, onDone: afterSpeak });
       } else {
         if (AudioMod.playChime) AudioMod.playChime("wake", capGraph.audioCtx);
-        captureMuteUntil = Date.now() + ECHO_GUARD_MS;
-        afterSpeak();
+        captureMuteUntil = Date.now() + ECHO_GUARD_MS; afterSpeak();
       }
       return;
     }
-    var wasPet = !!petMode;
-    resumeStandby();
+    var wasPet = !!petMode; resumeStandby();
     if (wasPet) showPetBubble("未收到补充，已返回待命", 2600, false);
   }
 
+  function useCloudDirectAudio() {
+    if (config.cloud_direct_audio !== true) return false;
+    if (root.DeskAI && typeof root.DeskAI.canUseCloudDirectAudio === "function") return root.DeskAI.canUseCloudDirectAudio(true);
+    var p = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
+    return p !== "local-fast" && p !== "local-llm" && p.indexOf("local:") !== 0;
+  }
+
   function enterFollowup(myTurnGen, forceForProbe) {
-    var forProbe = !!(forceForProbe || activeProbeId);
+    var forProbe = !!(forceForProbe || activeProbeId || cloudClarifyActive);
     if (myTurnGen !== turnGen || state === "off" || isAvoidanceActive() || (!forProbe && !config.followup_enabled)) {
       resumeStandby();
       return;
@@ -463,12 +454,8 @@
         return;
       }
       followupSecLeft -= 1;
-      if (followupSecLeft <= 0) {
-        if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen);
-        else resumeStandby();
-      } else {
-        renderUi();
-      }
+      if (followupSecLeft <= 0) { if (activeProbeId || cloudClarifyActive) handleProbeSilenceOrEmpty(myTurnGen); else resumeStandby(); }
+      else renderUi();
     }, 1000);
   }
 
@@ -498,12 +485,10 @@
       if (isAvoidanceActive()) { syncAvoidance(); return; }
       var now = Date.now();
       if (now < captureMuteUntil) { captureStartAt = now; captureLastSpeechAt = now; return; }
-      if (!captureSpeechSeen && (now - captureStartAt) >= NO_SPEECH_TIMEOUT_MS) {
-        if (activeProbeId) handleProbeSilenceOrEmpty(myTurnGen); else resumeStandby();
-        return;
-      }
+      if (!captureSpeechSeen && (now - captureStartAt) >= NO_SPEECH_TIMEOUT_MS) { if (activeProbeId || cloudClarifyActive) handleProbeSilenceOrEmpty(myTurnGen); else resumeStandby(); return; }
       if (captureSpeechSeen) {
-        if (epCtrl) {
+        var directMode = useCloudDirectAudio();
+        if (epCtrl && !directMode) {
           epCtrl.maybeTriggerSnapshot({
             turnGen: myTurnGen, frames: captureFrames, speechSeen: captureSpeechSeen,
             startAt: captureStartAt, now: now, lastVoicedSample: captureLastVoicedSample,
@@ -512,7 +497,7 @@
             onDraft: function (clean) { if (myTurnGen === turnGen && state === "listening" && clean) { petHeardText = clean; renderUi(); } },
           });
         }
-        var silMs = EndpointMod ? EndpointMod.computeSilenceThresholdMs({
+        var silMs = (!directMode && EndpointMod) ? EndpointMod.computeSilenceThresholdMs({
           draftText: epCtrl ? epCtrl.getDraftClean() : "",
           draftFresh: epCtrl ? epCtrl.isDraftFresh(captureLastVoicedSample) : false,
           voicedDurationMs: captureVoicedFirstAt ? Math.max(0, captureLastSpeechAt - captureVoicedFirstAt) : 0,
@@ -536,6 +521,42 @@
     if (epCtrl) epCtrl.cancel();
     var snapCtx = frozenCtx || (root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" });
     var wasFollowup = listeningFromFollowup;
+    if (useCloudDirectAudio() && root.DeskAI && typeof root.DeskAI.sendVoiceAudio === "function" && typeof AudioMod.pcmFramesToWavAudio === "function") {
+      return AudioMod.pcmFramesToWavAudio(framesCopy).then(function (audioObj) {
+        if (!audioObj || !audioObj.data || myTurnGen !== turnGen || isAvoidanceActive()) { if (myTurnGen === turnGen) resumeStandby(); return; }
+        var curCtx0 = root.DeskAI.currentContext ? root.DeskAI.currentContext() : null;
+        if (snapCtx && snapCtx.symbol && curCtx0 && curCtx0.symbol && curCtx0.symbol !== snapCtx.symbol) {
+          renderUi("页面标的已切换，已取消旧语音指令"); noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 1200); return;
+        }
+        state = "dispatching"; ownTurnSpeaking = true; lastUiTtsPlaying = false;
+        dispatchAbort = typeof root.AbortController === "function" ? new root.AbortController() : null;
+        renderUi();
+        var dStart = Date.now();
+        (function armCloudWd() {
+          dispatchTimer = setTimeout(function () {
+            dispatchTimer = null; if (myTurnGen !== turnGen || state !== "dispatching") return;
+            if (((root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy()) || isTtsBusy()) && (Date.now() - dStart) < DISPATCH_MAX_MS) { armCloudWd(); return; }
+            resumeStandby();
+          }, DISPATCH_STEP_MS);
+        })();
+        root.DeskAI.sendVoiceAudio(audioObj, snapCtx, {
+          quietLocal: !!petMode, forceSpeakClarify: !!config.reply_enabled, readOnly: !!(wasFollowup && !cloudClarifyActive), signal: dispatchAbort ? dispatchAbort.signal : undefined,
+          onHeard: function (ht) { if (myTurnGen === turnGen && ht) { petHeardText = ht; renderUi(); } },
+          onStreamDelta: function (md) { if (myTurnGen === turnGen && petMode && md) showPetBubble(md, 0, false, { keepHeard: true, replyCard: true }); },
+          onTurnDone: function (outcome) {
+            if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; } dispatchAbort = null;
+            if (state === "live_handoff" || isManualLiveBusy()) return;
+            if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) { ownTurnSpeaking = false; popTtsEsc(); if (isOrderModalOpen() || isPendingConfirmOpen()) clearProbeState(); syncAvoidance(); return; }
+            if (outcome && outcome.voiceCtrl === "empty") { if (cloudClarifyActive) handleProbeSilenceOrEmpty(myTurnGen); else resumeStandby(); return; }
+            if (outcome && outcome.voiceCtrl === "stop") { if (AudioMod.playChime) AudioMod.playChime("stop", capGraph.audioCtx); resumeStandby(); return; }
+            if (outcome && outcome.ok && outcome.needClarify) { cloudClarifyActive = true; probeSilenceRetries = 0; lastProbePrompt = String(outcome.reply || "请补充参数"); if (petMode) showPetBubble(lastProbePrompt, 0, "probe", { keepHeard: true }); scheduleFollowupAfterTts(myTurnGen, true); return; }
+            if (outcome && outcome.ok && !outcome.hasModal) { cloudClarifyActive = false; probeSilenceRetries = 0; lastProbePrompt = ""; if (petMode && outcome.reply && !outcome.panelExpanded) showPetBubble(outcome.reply, 6000, false, { keepHeard: true, replyCard: true }); scheduleFollowupAfterTts(myTurnGen, false); return; }
+            var errMsg = (outcome && !outcome.ok && outcome.error) ? outcome.error : "", wasPetE = !!petMode;
+            ownTurnSpeaking = false; popTtsEsc(); resumeStandby(); if (wasPetE && errMsg) showPetBubble(errMsg, 4800, true, { keepHeard: true });
+          },
+        });
+      }).catch(function () { if (myTurnGen === turnGen) { ownTurnSpeaking = false; popTtsEsc(); resumeStandby(); } });
+    }
     var trPromise = reusedRaw
       ? Promise.resolve({ ok: true, text: reusedRaw, cached: true })
       : AudioMod.uploadLocalTranscribe(buildWavBlob(framesCopy.map(function (f) { return f.int16; })), {
@@ -619,44 +640,21 @@
             onTurnDone: function (outcome) {
               if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; }
               dispatchAbort = null;
-              if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) {
-                ownTurnSpeaking = false; popTtsEsc();
-                if (isOrderModalOpen() || isPendingConfirmOpen()) clearProbeState();
-                syncAvoidance();
-                return;
-              }
+              if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) { ownTurnSpeaking = false; popTtsEsc(); if (isOrderModalOpen() || isPendingConfirmOpen()) clearProbeState(); syncAvoidance(); return; }
               if (outcome && outcome.ok && outcome.needClarify && outcome.probeId) {
                 var missKey = Array.isArray(outcome.missingSlots) ? outcome.missingSlots.join(",") : "";
                 if (activeProbeId && missKey && missKey === lastMissingKey) {
                   probeStallCount += 1;
-                  if (probeStallCount > 2) {
-                    var wasPetStall = !!petMode;
-                    resumeStandby();
-                    if (wasPetStall) showPetBubble("多次未识别到有效参数，已返回待命", 3200, true);
-                    return;
-                  }
+                  if (probeStallCount > 2) { var wasPetStall = !!petMode; resumeStandby(); if (wasPetStall) showPetBubble("多次未识别到有效参数，已返回待命", 3200, true); return; }
                 } else { probeSilenceRetries = 0; probeStallCount = 0; lastMissingKey = missKey; }
                 activeProbeId = String(outcome.probeId); lastProbePrompt = String(outcome.reply || "请补充参数");
                 if (petMode) showPetBubble(lastProbePrompt, 0, "probe", { keepHeard: true });
-                scheduleFollowupAfterTts(myTurnGen, true);
-                return;
+                scheduleFollowupAfterTts(myTurnGen, true); return;
               }
-              if (outcome && outcome.cancelled) {
-                var cancelMsg = outcome.reply || "已取消本次指令", wasPetCancel = !!petMode;
-                resumeStandby();
-                if (wasPetCancel) showPetBubble(cancelMsg, 2400, false);
-                return;
-              }
-              if (outcome && outcome.ok && !outcome.hasModal) {
-                activeProbeId = ""; lastProbePrompt = ""; lastMissingKey = ""; probeSilenceRetries = 0; probeStallCount = 0;
-                if (petMode && outcome.reply && !outcome.panelExpanded) showPetBubble(outcome.reply, 6000, false, { keepHeard: true, replyCard: true });
-                scheduleFollowupAfterTts(myTurnGen, false);
-                return;
-              }
+              if (outcome && outcome.cancelled) { var cancelMsg = outcome.reply || "已取消本次指令", wasPetCancel = !!petMode; resumeStandby(); if (wasPetCancel) showPetBubble(cancelMsg, 2400, false); return; }
+              if (outcome && outcome.ok && !outcome.hasModal) { activeProbeId = ""; lastProbePrompt = ""; lastMissingKey = ""; probeSilenceRetries = 0; probeStallCount = 0; if (petMode && outcome.reply && !outcome.panelExpanded) showPetBubble(outcome.reply, 6000, false, { keepHeard: true, replyCard: true }); scheduleFollowupAfterTts(myTurnGen, false); return; }
               var errTxt = (outcome && !outcome.ok && outcome.error) ? outcome.error : "", wasPetErr = !!petMode;
-              ownTurnSpeaking = false; popTtsEsc();
-              resumeStandby();
-              if (wasPetErr && errTxt) showPetBubble(errTxt, 4800, true, { keepHeard: true });
+              ownTurnSpeaking = false; popTtsEsc(); resumeStandby(); if (wasPetErr && errTxt) showPetBubble(errTxt, 4800, true, { keepHeard: true });
             },
           });
       })

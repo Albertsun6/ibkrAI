@@ -100,6 +100,46 @@
     return new Blob(parts, { type: "audio/wav" });
   }
 
+  function bytesToBase64(u8) {
+    if (typeof Buffer === "function") return Buffer.from(u8).toString("base64");
+    var chunks = [];
+    for (var i = 0; i < u8.length; i += 0x8000) {
+      chunks.push(String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)));
+    }
+    return typeof btoa === "function" ? btoa(chunks.join("")) : "";
+  }
+
+  function blobToBase64(blob) {
+    if (!blob) return Promise.resolve("");
+    if (typeof blob.arrayBuffer === "function") {
+      return blob.arrayBuffer().then(function (ab) { return bytesToBase64(new Uint8Array(ab)); });
+    }
+    if (typeof FileReader === "function") {
+      return new Promise(function (resolve, reject) {
+        var fr = new FileReader();
+        fr.onload = function () {
+          var s = String(fr.result || "");
+          var i = s.indexOf(",");
+          resolve(i >= 0 ? s.slice(i + 1) : s);
+        };
+        fr.onerror = function () { reject(new Error("音频读取失败")); };
+        fr.readAsDataURL(blob);
+      });
+    }
+    return Promise.resolve("");
+  }
+
+  function pcmFramesToWavAudio(frames) {
+    var list = [];
+    for (var i = 0; i < (frames || []).length; i++) {
+      if (frames[i] && frames[i].int16) list.push(frames[i].int16);
+    }
+    var wavBlob = buildWavBlob(list);
+    return blobToBase64(wavBlob).then(function (b64) {
+      return { mime_type: "audio/wav", data: b64, bytes: wavBlob.size || 0 };
+    });
+  }
+
   function playChime(kind, existingCtx) {
     var ctx = existingCtx || null;
     var createdTemp = false;
@@ -515,6 +555,8 @@
     isStopPhrase: isStopPhrase,
     isOpenLivePhrase: isOpenLivePhrase,
     buildWavBlob: buildWavBlob,
+    blobToBase64: blobToBase64,
+    pcmFramesToWavAudio: pcmFramesToWavAudio,
     playChime: playChime,
     mapKwsEndSampleToLocal: mapKwsEndSampleToLocal,
     collectPostWakeFrames: collectPostWakeFrames,

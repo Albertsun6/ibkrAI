@@ -284,7 +284,9 @@ COMMON_COMPANY_ALIASES: dict[str, str] = {
     "闪迪": "SNDK",
     "山地": "SNDK",
     "COREWEAVE": "CRWV",
+    "克维夫": "CRWV",
     "PALANTIR": "PLTR",
+    "帕兰提尔": "PLTR",
     "COINBASE": "COIN",
     "ROBINHOOD": "HOOD",
     "SUPERMICRO": "SMCI",
@@ -297,6 +299,8 @@ COMMON_COMPANY_ALIASES: dict[str, str] = {
     "SPACEX": "SPCX",
     "太空探索": "SPCX",
     "太空探索技术": "SPCX",
+    "斯佩斯X": "SPCX",
+    "斯佩斯": "SPCX",
 }
 
 

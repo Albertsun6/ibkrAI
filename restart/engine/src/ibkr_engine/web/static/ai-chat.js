@@ -936,6 +936,7 @@
     div.innerHTML = '<div class="ai-bub"><span class="lg-down">' + esc(text) + "</span></div>";
     log.appendChild(div);
     scrollBottom();
+    return div;
   }
 
   function appendUserBubble(text, attCount) {
@@ -949,6 +950,7 @@
     div.innerHTML = '<div class="ai-bub">' + esc(label) + "</div>";
     log.appendChild(div);
     scrollBottom();
+    return div;
   }
 
   function createAssistantTurn() {
@@ -1065,7 +1067,7 @@
     streamReqSeq += 1;
     if (abortCtrl) { try { abortCtrl.abort(); } catch (_e) {} abortCtrl = null; }
     stopSpeaking(); setBusy(false);
-    threadMap[activeProvider] = ""; autoThreads = { local: "", gemini: "", codex: "" };
+    threadMap[activeProvider] = ""; threadMap["voice-direct"] = ""; autoThreads = { local: "", gemini: "", codex: "" };
     autoPinnedCloud = false; activeAutoTarget = ""; autoSessionId = "";
     pendingImages = []; pendingVoiceProbeId = ""; renderAttachments();
     var inp = $("ai-q");
@@ -1275,7 +1277,7 @@
         abortCtrl = null;
       }
       setBusy(false);
-      if (!opts.skipUserBubble) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
+      if (!opts.skipUserBubble && !opts.preemptBusy) { if (opts.onTurnDone) opts.onTurnDone({ ok: false }); return; }
     }
 
     stopSpeaking();
@@ -1290,17 +1292,19 @@
       renderAttachments();
     }
 
-    var reqProv = activeProvider;
+    var reqProv = opts.providerOverride ? String(opts.providerOverride) : activeProvider;
+    var threadKey = opts.threadKey ? String(opts.threadKey) : reqProv;
     var isAutoReq = reqProv === "auto";
     streamReqSeq += 1;
     var mySeq = streamReqSeq;
 
     if (!opts.quietBubble) showSheet(true);
+    var userBubEl = null;
     if (!opts.skipUserBubble) {
       var userLabel = text || (audioPayload ? "[原生语音指令 · 直传 Gemini 4]" : "[截图提问]");
       if (text && audioPayload) userLabel = text + " [语音]";
       else if (text && imagesPayload.length) userLabel = text + " [" + imagesPayload.length + " 图]";
-      appendUserBubble(userLabel, audioPayload || imagesPayload.length);
+      userBubEl = appendUserBubble(userLabel, audioPayload || imagesPayload.length);
     }
 
     var turnEl = createAssistantTurn();
@@ -1310,15 +1314,9 @@
     var spkBtn = turnEl ? turnEl.querySelector("[data-ai-speak]") : null;
     var cardsEl = turnEl ? turnEl.querySelector(".ai-cards") : null;
 
-    var msgChunks = [];
-    var streamBuf = "";
-    var routePillHtml = "";
-    var lastRouteTarget = "";
-    var sawToolNames = [];
-    var sawUiNavigate = false;
-    var sawConfirmOrWrite = false;
-    var streamErrMsg = "";
-    var rafPending = false;
+    var msgChunks = [], streamBuf = "", routePillHtml = "", lastRouteTarget = "";
+    var sawToolNames = [], sawUiNavigate = false, sawConfirmOrWrite = false;
+    var streamErrMsg = "", rafPending = false, heardText = "", voiceCtrl = "";
 
     function revealFromBubble() {
       sawConfirmOrWrite = true;
@@ -1353,7 +1351,7 @@
       }
     }
 
-    var activeTid = isAutoReq ? "" : (threadMap[reqProv] || "");
+    var activeTid = isAutoReq ? "" : (threadMap[threadKey] || "");
     var reqBody = {
       prompt: text,
       provider: reqProv,
@@ -1367,6 +1365,7 @@
     }
     if (audioPayload) reqBody.audio = audioPayload;
     if (imagesPayload.length) reqBody.images = imagesPayload;
+    if (opts.readOnly) reqBody.read_only = true;
 
     setBusy(true);
     var myCtrl = window.AbortController ? new AbortController() : null;
@@ -1432,15 +1431,23 @@
           setBusy(false);
           var fullMd = combinedMarkdown();
           if (streamErrMsg) {
-            if (opts.onTurnDone) opts.onTurnDone({ ok: false, error: streamErrMsg, reply: fullMd, panelExpanded: sawConfirmOrWrite });
+            if (opts.onTurnDone) opts.onTurnDone({ ok: false, error: streamErrMsg, reply: fullMd, panelExpanded: sawConfirmOrWrite, heardText: heardText });
+            return;
+          }
+          if ((voiceCtrl === "empty" || voiceCtrl === "stop") && !fullMd && !sawToolNames.length) {
+            if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
+            if (userBubEl && userBubEl.parentNode) userBubEl.parentNode.removeChild(userBubEl);
+            if (opts.onTurnDone) opts.onTurnDone({ ok: true, voiceCtrl: voiceCtrl, heardText: heardText, reply: "" });
             return;
           }
           if (fullMd && spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", fullMd); }
           var isPureNavStream = sawUiNavigate && (sawToolNames.length === 0 || sawToolNames.every(function (t) { return t === "ui_navigate" || t === "ui_control"; }));
           var hasModal = sawToolNames.indexOf("prepare_order_preview") >= 0 || sawToolNames.indexOf("prepare_order_action_preview") >= 0;
           var isCloudTurn = reqProv !== "local-fast" && reqProv !== "local-llm" && lastRouteTarget !== "local" && lastRouteTarget !== "tier0";
-          var donePayload = { ok: true, hasModal: hasModal, panelExpanded: sawConfirmOrWrite, escalatedCloud: isCloudTurn, reply: fullMd };
-          if (shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true });
+          var isNeedClarify = voiceCtrl === "need_clarify";
+          var donePayload = { ok: true, hasModal: hasModal, panelExpanded: sawConfirmOrWrite, escalatedCloud: isCloudTurn, reply: fullMd, heardText: heardText, voiceCtrl: voiceCtrl, needClarify: isNeedClarify };
+          var forceClarifyTts = !!(isNeedClarify && opts.forceSpeakClarify);
+          if (forceClarifyTts || shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true, bypassAiAuto: forceClarifyTts });
           else if (opts.onTurnDone) opts.onTurnDone(donePayload);
         }
 
@@ -1457,7 +1464,9 @@
           } else if (ev.type === "thread" && (ev.session_id || ev.thread_id)) {
             var sid = String(ev.session_id || ev.thread_id);
             var evTarget = String(ev.target || lastRouteTarget || "");
-            if (evTarget === "tier0") {
+            if (opts.threadKey) {
+              threadMap[threadKey] = sid;
+            } else if (evTarget === "tier0") {
               if (isAutoReq) {
                 autoSessionId = sid;
                 if (!autoThreads.gemini) autoThreads.gemini = sid;
@@ -1516,6 +1525,12 @@
             if (streamBuf) { msgChunks.push(streamBuf); streamBuf = ""; }
             msgChunks.push(String(ev.text));
             flushStreamPaint();
+          } else if (ev.type === "heard") {
+            heardText = String(ev.text || "").trim();
+            if (userBubEl && heardText) { var ub = userBubEl.querySelector(".ai-bub"); if (ub) ub.textContent = heardText + " [语音]"; }
+            if (typeof opts.onHeard === "function") { try { opts.onHeard(heardText); } catch (_eH) {} }
+          } else if (ev.type === "voice_ctrl") {
+            voiceCtrl = String(ev.action || "");
           } else if (ev.type === "error") {
             streamErrMsg = String(ev.error || "调用出错");
             renderBubHtml('<span class="lg-down">' + esc(streamErrMsg) + "</span>");
@@ -1680,33 +1695,21 @@
       if (ev.target.closest("#ai-prompts-btn")) { setHistMenu(false); if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); return; }
       if (ev.target.closest("#ai-tts-btn")) { if (root.DeskAITts && root.DeskAITts.toggleAuto) root.DeskAITts.toggleAuto(); return; }
       if (ev.target.closest("#ai-prompts-panel") && root.DeskAIPrompts && root.DeskAIPrompts.handlePanelClick && root.DeskAIPrompts.handlePanelClick(ev.target)) return;
-      if (ev.target.closest("#ai-wide")) {
-        toggleWide();
-        return;
-      }
+      if (ev.target.closest("#ai-wide")) { toggleWide(); return; }
       if (ev.target.closest("#ai-close")) {
         stopSpeaking();
         if (root.VoicePTT && root.VoicePTT.isActive && root.VoicePTT.isActive()) root.VoicePTT.finish("cancel");
         if (isLiveOn()) stopGeminiLive();
-        setModelMenu(false);
-        setHistMenu(false);
-        showSheet(false);
-        var mask = $("ai-mask");
-        if (mask) mask.hidden = true;
+        setModelMenu(false); setHistMenu(false); showSheet(false);
+        var mask = $("ai-mask"); if (mask) mask.hidden = true;
         if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-dock");
         try { localStorage.setItem("desk.aiOpen", "0"); } catch (_e) {}
-        var btn = $("btn-ai");
-        if (btn) btn.classList.remove("on");
-        var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
-        if (navAi) navAi.classList.remove("on");
+        var btn = $("btn-ai"); if (btn) btn.classList.remove("on");
+        var navAi = document.querySelector('.sidenav .nv[data-nav="ai"]'); if (navAi) navAi.classList.remove("on");
         if (root.DeskAIWake && root.DeskAIWake.isActive && root.DeskAIWake.isActive()) root.DeskAIWake.enterPetMode();
         return;
       }
-      if (ev.target.closest("#ai-hist-btn")) {
-        var hEl = $("ai-hist-menu");
-        if (hEl) setHistMenu(hEl.hidden);
-        return;
-      }
+      if (ev.target.closest("#ai-hist-btn")) { var hEl = $("ai-hist-menu"); if (hEl) setHistMenu(hEl.hidden); return; }
       var histItem = ev.target.closest("[data-ai-sid]");
       if (histItem) {
         var sid = histItem.getAttribute("data-ai-sid");
@@ -1887,24 +1890,28 @@
     }
 
     if (root.addEventListener) {
-      root.addEventListener("pagehide", function () {
-        if (isLiveOn()) stopGeminiLive();
-      });
-      root.addEventListener("beforeunload", function () {
-        if (isLiveOn()) stopGeminiLive();
-      });
-      root.addEventListener("hashchange", function () {
-        renderQuickBar();
-        pushLiveContext();
-      });
+      root.addEventListener("pagehide", function () { if (isLiveOn()) stopGeminiLive(); });
+      root.addEventListener("beforeunload", function () { if (isLiveOn()) stopGeminiLive(); });
+      root.addEventListener("hashchange", function () { renderQuickBar(); pushLiveContext(); });
     }
   }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind); else bind();
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
-  else bind();
+  function canUseCloudDirectAudio(cfgFlag) {
+    if (cfgFlag === false) return false;
+    var p = String(activeProvider || "");
+    if (p === "local-fast" || p === "local-llm" || p.indexOf("local:") === 0) return false;
+    if (root.DeskAIHistory && typeof root.DeskAIHistory.isGeminiReady === "function" && root.DeskAIHistory.isGeminiReady() === false) return false;
+    return true;
+  }
+
+  function sendVoiceAudio(audioObj, ctx, vOpts) {
+    var o = vOpts && typeof vOpts === "object" ? vOpts : {};
+    return sendPrompt("", true, { audio: audioObj, providerOverride: "gemini-4-hydrogen", threadKey: "voice-direct", preemptBusy: true, readOnly: !!o.readOnly, bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, quietBubble: !!o.quietLocal, forceSpeakClarify: !!o.forceSpeakClarify, context: ctx, signal: o.signal, onHeard: o.onHeard, onStreamDelta: o.onStreamDelta, onTurnDone: o.onTurnDone });
+  }
 
   root.DeskAI = {
-    sendPrompt: sendPrompt, sendVoiceCommand: sendVoiceCommand, appendNotice: appendSysNotice,
+    sendPrompt: sendPrompt, sendVoiceCommand: sendVoiceCommand, sendVoiceAudio: sendVoiceAudio, canUseCloudDirectAudio: canUseCloudDirectAudio, appendNotice: appendSysNotice,
     resizeComposerInput: resizeComposerInput, currentContext: currentContext, refreshCsrfToken: refreshCsrfToken,
     stopSpeaking: stopSpeaking, stopGeminiLive: stopGeminiLive, isLiveOn: isLiveOn,
     isLiveGoodbyeTranscript: isLiveGoodbyeTranscript, resetChat: resetChat, applyUiAction: applyUiAction,

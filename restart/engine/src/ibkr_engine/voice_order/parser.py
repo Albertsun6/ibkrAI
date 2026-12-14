@@ -10,7 +10,7 @@ import re
 from datetime import datetime
 from typing import Any, Callable
 
-from ibkr_engine.company_names import CompanyName
+from ibkr_engine.company_names import COMMON_COMPANY_ALIASES, CompanyName, _shorten_zh, resolve_company_alias
 from ibkr_engine.voice_order.normalize import extract_expiry, normalize_spoken_text
 
 _TICKER = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z]{1,5}(?:\.[A-Za-z])?)(?![A-Za-z0-9])")
@@ -41,6 +41,12 @@ _SKIP_TICKERS = frozenset(
         "TRAIL",
         "LIMIT",
         "STOP",
+        "BUY",
+        "SELL",
+        "SHORT",
+        "CLOSE",
+        "COVER",
+        "ORDER",
     }
 )
 _QTY_STK = re.compile(r"(\d+(?:\.\d+)?)\s*股")
@@ -161,23 +167,56 @@ def _extract_colloquial_limit_px(norm: str, *, symbol: str, is_opt: bool) -> flo
 _DEICTIC_CURRENT_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|该股|此股|手头这只)")
 
 
-def _find_symbol(text: str, names: dict[str, CompanyName], default_symbol: str, *, allow_default_symbol: bool = True) -> str:
-    for match in _TICKER.finditer(text):
-        tok = match.group(1).upper()
-        if tok not in _SKIP_TICKERS:
-            return tok
+_EN_WORD_SPAN_RE = re.compile(r"[A-Za-z][A-Za-z0-9.&-]*(?:\s+[A-Za-z][A-Za-z0-9.&-]*){0,2}")
+
+
+def _scan_symbol_in_text(text: str, names: dict[str, CompanyName]) -> str:
+    # 1) 优先匹配中英公司名与多词别名（如 SpaceX / Space X / 斯佩斯X -> SPCX，避免被 1-5 字母代码截断为 SPACE/X）
     best_len = 0
     best_sym = ""
     for sym, entry in (names or {}).items():
-        zh = (entry.zh or "").strip()
-        if zh and zh in text and len(zh) > best_len:
+        for zh in ((entry.zh or "").strip(), _shorten_zh((entry.zh or "").strip())):
+            if zh and len(zh) >= 2 and zh in text and len(zh) > best_len:
+                best_len = len(zh)
+                best_sym = sym.upper()
+    for alias, sym in COMMON_COMPANY_ALIASES.items():
+        if not alias.isascii() and alias in text and len(alias) > best_len:
+            best_len = len(alias)
+            best_sym = sym.upper()
+    for zh, sym in _COMMON_ZH.items():
+        if zh in text and len(zh) > best_len:
             best_len = len(zh)
             best_sym = sym.upper()
     if best_sym:
         return best_sym
-    for zh, sym in sorted(_COMMON_ZH.items(), key=lambda kv: len(kv[0]), reverse=True):
-        if zh in text:
-            return sym
+
+    for span_m in _EN_WORD_SPAN_RE.finditer(text):
+        words = span_m.group(0).split()
+        for win_len in range(len(words), 0, -1):
+            for start_i in range(0, len(words) - win_len + 1):
+                cand = " ".join(words[start_i : start_i + win_len])
+                if cand.upper() in _SKIP_TICKERS:
+                    continue
+                resolved = resolve_company_alias(cand, names)
+                if resolved and resolved.upper() not in _SKIP_TICKERS:
+                    return resolved.upper()
+
+    for match in _TICKER.finditer(text):
+        tok = match.group(1).upper()
+        if tok not in _SKIP_TICKERS:
+            return tok
+    return ""
+
+
+def _find_symbol(text: str, names: dict[str, CompanyName], default_symbol: str, *, allow_default_symbol: bool = True) -> str:
+    # 跨标的触发条件句（如「当苹果涨到200，买入TSLA 10股限价150」）先剥离条件从句，优先识别主委托标的
+    main_clause = _GEN_PX_COND.sub(" ", _UND_COND.sub(" ", text))
+    sym = _scan_symbol_in_text(main_clause, names)
+    if sym:
+        return sym
+    sym = _scan_symbol_in_text(text, names)
+    if sym:
+        return sym
     if not allow_default_symbol and not _DEICTIC_CURRENT_RE.search(text):
         return ""
     return (default_symbol or "").strip().upper()

@@ -742,6 +742,7 @@ console.log(JSON.stringify({{ childWarnShown, ambigWarnShown, parentShrinkWarn }
 
 def test_local_stt_offline_fails_closed_without_cloud_fallback(engine, monkeypatch):
     import struct
+    monkeypatch.setenv("IBKR_VOICE_CLOUD_STT", "0")
     monkeypatch.setenv("IBKR_ENGINE_LOCAL_STT_URL", "http://127.0.0.1:18999")
     engine.start()
     client = TestClient(create_app(engine))

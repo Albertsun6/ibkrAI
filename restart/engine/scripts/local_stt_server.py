@@ -581,12 +581,20 @@ async def _fail_closed_http_auth_middleware(request: Request, call_next: Any) ->
     return await call_next(request)
 
 
+def _is_kws_only() -> bool:
+    """是否运行于轻量仅唤醒模式（不加载 1.7B MLX 语音转写模型，释放 ~1.5GB 内存，ADR-0029）。"""
+    return (os.environ.get("IBKR_LOCAL_STT_KWS_ONLY") or "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
 @app.on_event("startup")
 def _warmup_on_boot() -> None:
-    try:
-        _ensure_model()
-    except Exception as exc:
-        log.warning("STT startup warmup skipped: %s", exc)
+    if not _is_kws_only():
+        try:
+            _ensure_model()
+        except Exception as exc:
+            log.warning("STT startup warmup skipped: %s", exc)
+    else:
+        log.info("18081 运行于 KWS-only 轻量仅唤醒模式（跳过 1.7B MLX 模型加载）")
     try:
         _ensure_kws()
     except Exception as exc:
@@ -598,6 +606,25 @@ def health(request: Request) -> JSONResponse:
     ok_auth, code, err = _check_auth_strict(request, require_no_origin=True)
     if not ok_auth:
         return JSONResponse({"ok": False, "error": err}, status_code=code)
+    if _is_kws_only():
+        kws_ok = _KWS_SPOTTER is not None
+        if not kws_ok:
+            try:
+                _ensure_kws()
+                kws_ok = _KWS_SPOTTER is not None
+            except Exception:
+                kws_ok = False
+        return JSONResponse(
+            {
+                "ok": kws_ok,
+                "kws_only": True,
+                "model": _KWS_MODEL_NAME or "kws-only-3.3M",
+                "backend": "sherpa-onnx-kws",
+                "rss_mb": _rss_mb(),
+                "error": _KWS_LOAD_ERR if not kws_ok else "",
+            },
+            status_code=200 if kws_ok else 503,
+        )
     ok = _MODEL is not None
     return JSONResponse(
         {
@@ -635,6 +662,15 @@ async def transcribe_endpoint(
     ok_auth, code, err = _check_auth_strict(request, require_no_origin=True)
     if not ok_auth:
         return JSONResponse({"ok": False, "error": err}, status_code=code)
+    if _is_kws_only():
+        return JSONResponse(
+            {
+                "ok": False,
+                "kws_only": True,
+                "error": "本机 18081 运行于轻量仅唤醒模式（KWS-only），语音识别已由云端 Gemini 4 直通接管",
+            },
+            status_code=503,
+        )
 
     is_partial = str(partial or "").strip().lower() in {"1", "true", "yes"}
     raw = await file.read(MAX_AUDIO_BYTES + 1)
