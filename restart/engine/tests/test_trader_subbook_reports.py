@@ -81,8 +81,8 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
     rt_1204 = next(rt for rt in r0["round_trips"] if rt["trade_date"] == "2026-12-04")
     assert rt_1204["qty"] == 600.0
     sw = client.post(
-        "/api/reports/traders/assign",
-        json={"exec_ids": rt_1204["switch_exec_ids"], "trader_id": "me"},
+        "/api/bookkeeping/entries/batch-owner",
+        json={"targets": [{"kind": "exec", "id": eid} for eid in rt_1204["switch_exec_ids"]], "owner_id": "me"},
         headers=_csrf_headers(engine),
     ).json()
     assert sw["ok"] is True
@@ -97,10 +97,10 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
     r_hk = client.get("/api/reports/subbook?start=2026-11-01&end=2026-11-20&trader=me").json()
     assert round(r_hk["cards"]["me"]["net_pnl_usd"], 2) == 122.88
 
-    # 利润结算台账
+    # 利润结算台账（现行走 /api/bookkeeping/entries kind=payout）
     st = client.post(
-        "/api/reports/traders/settlements",
-        json={"trader_id": "partner", "settle_date": "2026-12-01", "amount_usd": 200, "note": "结算"},
+        "/api/bookkeeping/entries",
+        json={"entry_date": "2026-12-01", "kind": "payout", "category": "利润分配", "person_id": "partner", "currency": "USD", "raw_amount": 200, "note": "结算"},
         headers=_csrf_headers(engine),
     ).json()
     assert st["ok"] is True
@@ -194,10 +194,10 @@ def test_positions_standalone_ibkr_to_me_and_reconcile_states(engine, monkeypatc
     assert round(rep["cards"]["partner"]["unrealized_pnl_usd"], 2) == round(848.28 - 2647.44, 2)
     assert round(rep["cards"]["all"]["unrealized_pnl_usd"], 2) == round(848.28 - 2647.44 - 61.71, 2)
 
-    # 无 exec_id 的 CRWV 也能一键切给「我」，且总浮盈恒等不变
-    sw_pos = client.post(
-        "/api/reports/traders/assign",
-        json={"exec_ids": [], "position_symbol": "CRWV", "trader_id": "me"},
+    # 无 exec_id 的 CRWV 也能一键切给「我」，且总浮盈恒等不变（现行走 /api/bookkeeping/entries/batch-owner 或 traders/config position_override）
+    sw_pos = client.put(
+        "/api/reports/traders/config",
+        json={"position_override": {"symbol": "CRWV", "trader_id": "me"}},
         headers=_csrf_headers(engine),
     ).json()
     assert sw_pos["ok"] is True

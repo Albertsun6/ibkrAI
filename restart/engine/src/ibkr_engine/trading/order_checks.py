@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import math
 import threading
+from datetime import datetime
 from typing import Any
 
 from ibkr_engine.constants import DraftState
@@ -685,3 +686,66 @@ def patch_broker_open_order_after_amend(
         except Exception:
             pass
     return patched
+
+
+def build_policy_spec(draft: Any) -> dict[str, Any]:
+    extra = draft.extra or {}
+    return {
+        "symbol": draft.symbol,
+        "sec_type": extra.get("sec_type") or "STK",
+        "exchange": extra.get("exchange") or "SMART",
+        "currency": extra.get("currency") or "USD",
+        "multiplier": extra.get("multiplier") or 1,
+        "penny_pilot": bool(extra.get("penny_pilot")),
+        "protective_stop": bool(extra.get("stop_price")),
+        "overnight": (extra.get("tif") or "") == "OVT",
+        "outside_rth": bool(extra.get("outside_rth")),
+        "order_type": draft.order_type,
+        "tif": extra.get("tif") or "DAY",
+        "stop_price": extra.get("stop_price"),
+    }
+
+
+def no_live_quote_note(quote: Any, cfg: Any, now: datetime) -> str:
+    if quote is not None and quote_is_fresh(quote, now, float(cfg.quote_max_age_sec)):
+        md = int(getattr(quote, "market_data_type", 1) or 0)
+        if not bool(getattr(quote, "delayed", False)) and md in {0, 1}:
+            return ""
+    return _pmsg("guard.no_live_quote")
+
+
+def credential_error(credential: dict[str, Any]) -> str:
+    channel = str(credential.get("channel") or "")
+    if channel not in {"panel", "voice"}:
+        return "确认渠道只能是 panel 或 voice"
+    if not str(credential.get("confirmed_at") or "").strip():
+        return "缺少确认时间"
+    if channel == "voice" and not str(credential.get("utterance") or "").strip():
+        return "口头确认需要峰哥原话摘要"
+    if not str(credential.get("actor") or "").strip():
+        return "缺少确认人"
+    return ""
+
+
+def submit_log_params(draft: Any, credential: dict[str, Any]) -> dict[str, Any]:
+    extra = draft.extra or {}
+    src = str(extra.get("source") or "")
+    out = {
+        "draft_id": draft.id,
+        "symbol": draft.symbol,
+        "side": draft.side,
+        "qty": draft.qty,
+        "order_type": draft.order_type,
+        "limit_price": draft.limit_price,
+        "tif": extra.get("tif") or "DAY",
+        "channel": credential.get("channel"),
+        "confirmed_at": credential.get("confirmed_at"),
+        "utterance": credential.get("utterance") or "",
+        "source": src,
+        "ai_initiated": bool(extra.get("ai_initiated") or src == "ai_preview"),
+    }
+    for k, lim in (("preview_ref", 0), ("ai_run_id", 0), ("ai_note", 160)):
+        if extra.get(k):
+            v = str(extra.get(k) or "")
+            out[k] = v[:lim].strip() if lim else v
+    return out

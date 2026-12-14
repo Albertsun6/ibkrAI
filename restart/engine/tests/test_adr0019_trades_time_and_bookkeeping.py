@@ -279,14 +279,14 @@ def test_bookkeeping_multi_person_and_api_security(engine) -> None:
     client = TestClient(create_app(engine))
     csrf = {"X-CSRF-Token": panel_csrf_token(engine)}
 
-    # 0) 核对 /api/reports/pnl-time 与 /api/trades/history 路由不被 /api/reports/{name} 抢占
+    # 0) 核对 /api/reports/pnl-time 正常且退役 /api/trades/history 返回 404
     r_pt = client.get("/api/reports/pnl-time?preset=month")
     assert r_pt.status_code == 200
     assert r_pt.json()["ok"] is True
     assert r_pt.json()["summary"]["closed_count"] == 1
-    r_th = client.get("/api/trades/history?preset=month")
-    assert r_th.status_code == 200
-    assert r_th.json()["ok"] is True
+    assert client.get("/api/trades/history?preset=month").status_code == 404
+    r_sb = client.get("/api/reports/subbook?preset=month")
+    assert r_sb.status_code == 200 and r_sb.json()["ok"] is True
 
     # 1) 缺 CSRF 须 403
     r_no_csrf = client.post("/api/bookkeeping/people", json={"name": "小李", "role": "财务"})
@@ -298,9 +298,12 @@ def test_bookkeeping_multi_person_and_api_security(engine) -> None:
     pid = r_add.json()["person"]["id"]
     assert pid.startswith("p_")
 
-    # 3) 将交易默认交易人切换为小李，并给单笔挂单标记小李
-    r_def = client.post("/api/trades/assign-trader", json={"default_person_id": pid, "exec_ids": ["t1"], "person_id": pid}, headers=csrf)
+    # 3) 将交易默认交易人切换为小李，并给单笔挂单标记小李（走现行默认归属与批量改属路由）
+    assert client.post("/api/trades/assign-trader", json={"default_person_id": pid}, headers=csrf).status_code == 404
+    r_def = client.put("/api/bookkeeping/default-owner", json={"person_id": pid}, headers=csrf)
     assert r_def.status_code == 200
+    r_asg = client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "t1"}], "owner_id": pid}, headers=csrf)
+    assert r_asg.status_code == 200
     assert store.get_default_trade_person() == pid
 
     # 4) 软停用小李 -> 默认交易人自动回退到其他启用人员

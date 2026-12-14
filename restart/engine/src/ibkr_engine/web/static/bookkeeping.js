@@ -406,6 +406,25 @@
     });
   }
 
+  var _addEscRegistered = false;
+  function setAddModalOpen(open) {
+    var next = !!open;
+    state.addModalOpen = next;
+    if (next) {
+      if (!_addEscRegistered && root.DeskCore && root.DeskCore.pushEsc) {
+        _addEscRegistered = true;
+        root.DeskCore.pushEsc("bookkeeping-add-modal", function () {
+          _addEscRegistered = false;
+          state.addModalOpen = false;
+          paint();
+        });
+      }
+    } else if (_addEscRegistered) {
+      _addEscRegistered = false;
+      if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("bookkeeping-add-modal");
+    }
+  }
+
   function submitAdd() {
     if (state.submitting) return;
     var f = state.form;
@@ -431,7 +450,7 @@
     }).then(function (r) {
       state.submitting = false;
       if (r && r.ok) {
-        state.addModalOpen = false;
+        setAddModalOpen(false);
         state.form.raw_amount = "";
         state.form.note = "";
         state.form.symbol = "";
@@ -458,12 +477,12 @@
       var t = ev.target;
       if (!t || !t.closest) return;
       if (t.hasAttribute && t.hasAttribute("data-dui-mask")) {
-        state.addModalOpen = false;
+        setAddModalOpen(false);
         paint();
         return;
       }
       if (t.closest("[data-dui-close]")) {
-        state.addModalOpen = false;
+        setAddModalOpen(false);
         paint();
         return;
       }
@@ -498,7 +517,7 @@
         return;
       }
       if (t.closest("[data-bk-open-add]")) {
-        state.addModalOpen = true;
+        setAddModalOpen(true);
         state.form.idempotency_key = genIdemKey();
         paint();
         return;
@@ -671,18 +690,18 @@
         o.fx_rate !== undefined ||
         o.note !== undefined;
       if (o.open_modal !== true && !hasDraftField) {
-        state.addModalOpen = false;
+        setAddModalOpen(false);
         paint();
         return { ok: true, modal_open: false, cleared: true, form: Object.assign({}, state.form) };
       }
     }
     if (o.open_modal === false) {
-      state.addModalOpen = false;
+      setAddModalOpen(false);
       paint();
       return { ok: true, modal_open: false };
     }
     if (!state.form.idempotency_key) state.form.idempotency_key = genIdemKey();
-    state.addModalOpen = true;
+    setAddModalOpen(true);
     if (o.entry_type && ["operating_expense", "broker_cost", "payout"].indexOf(o.entry_type) >= 0) {
       state.form.type_choice = o.entry_type;
     }
@@ -700,6 +719,16 @@
     if (o.note !== undefined) state.form.note = String(o.note || "");
     paint();
     return { ok: true, modal_open: true, form: Object.assign({}, state.form) };
+  }
+
+  if (root.addEventListener) {
+    root.addEventListener("hashchange", function () {
+      var h = String((root.location && root.location.hash) || "");
+      if (h.indexOf("#bookkeeping") !== 0 && state.addModalOpen) {
+        setAddModalOpen(false);
+        paint();
+      }
+    });
   }
 
   root.BookkeepingPage = {

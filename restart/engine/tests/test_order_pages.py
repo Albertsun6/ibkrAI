@@ -230,8 +230,9 @@ def test_chat_still_only_creates_a_draft(engine):
     client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     snap = client.get("/api/snapshot").json()
     assert any(item["id"] == draft.id for item in snap["drafts_pending"])
-    filled = client.get("/api/order-form", params={"draft_id": draft.id})
-    body = filled.json()
+    assert client.get("/api/order-form", params={"draft_id": draft.id}).status_code == 404
+    body = engine.order_form_public(draft.id)
+    assert body is not None
     assert body["symbol"] == "AAPL"
     assert body["side"] == "SELL"
     assert body["qty"] == 10

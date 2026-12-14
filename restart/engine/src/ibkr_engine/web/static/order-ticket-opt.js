@@ -53,12 +53,6 @@
     return Math.max(0, Math.floor(Math.abs(Number(pos.qty) || 0)));
   }
 
-  function _closingDir(state) {
-    var pos = state.position;
-    if (!pos || !pos.qty) return false;
-    return (Number(pos.qty) > 0 && state.side === "sell") || (Number(pos.qty) < 0 && state.side === "buy");
-  }
-
   function qtyPresetsHtml(state) {
     if (typeof window !== "undefined" && window.IbkrTicketV7 && window.IbkrTicketV7.qtyPresetsHtml) {
       return window.IbkrTicketV7.qtyPresetsHtml(state);
@@ -155,25 +149,18 @@
 
   function applyOptContextNonDestructive(state, body) {
     if (!body) return;
-    if (body.opt_contract && typeof body.opt_contract === "object") {
-      state.optContract = body.opt_contract;
-    }
+    if (body.opt_contract && typeof body.opt_contract === "object") state.optContract = body.opt_contract;
     state.optAmbiguous = !!body.opt_ambiguous;
     state.optChoices = Array.isArray(body.opt_choices) ? body.opt_choices : [];
     var q = body.opt_quote;
     if (q && typeof q === "object") {
-      state.optBid = Number(q.bid || 0) > 0 ? Number(q.bid) : 0;
-      state.optAsk = Number(q.ask || 0) > 0 ? Number(q.ask) : 0;
-      state.optLast = Number(q.last || 0) > 0 ? Number(q.last) : 0;
-      state.optClose = Number(q.close || 0) > 0 ? Number(q.close) : 0;
-      state.optModelPx = Number(q.model_px || 0) > 0 ? Number(q.model_px) : 0;
+      var posNum = function (v) { return Number(v || 0) > 0 ? Number(v) : 0; };
+      state.optBid = posNum(q.bid); state.optAsk = posNum(q.ask); state.optLast = posNum(q.last);
+      state.optClose = posNum(q.close); state.optModelPx = posNum(q.model_px);
       state.optQuoteStatus = String(q.quote_status || "");
-      if (q.iv != null) state.optIv = q.iv;
-      if (q.delta != null) state.optDelta = q.delta;
-      if (q.theta != null) state.optTheta = q.theta;
-      if (q.gamma != null) state.optGamma = q.gamma;
-      if (q.volume != null) state.optVolume = q.volume;
-      if (q.oi != null) state.optOi = q.oi;
+      [["iv", "optIv"], ["delta", "optDelta"], ["theta", "optTheta"], ["gamma", "optGamma"], ["volume", "optVolume"], ["oi", "optOi"]].forEach(function (pair) {
+        if (q[pair[0]] != null) state[pair[1]] = q[pair[0]];
+      });
       state.optMdType = Number(q.md_type || 0);
       state.optQuoteAt = String(q.quote_at || body.fetched_at || "");
     } else if (body.fetched_at) {
@@ -269,10 +256,6 @@
     return rowFn("有效期", '<div class="tif-row">' + sel + chk + "</div>");
   }
 
-  function extendedHoursMainHtml(state, rowFn) {
-    return tifSessionHtml(state, rowFn, state.type === "OCA", !!(state.tp || state.sl));
-  }
-
   function childOutsideRthHtml(state, rowFn, attach) {
     if (!attach || state.secType !== "STK" || (!state.tp && !state.sl)) return "";
     return rowFn(
@@ -300,22 +283,6 @@
     if (typeof fTotalHtml === "function") return fTotalHtml(v, signed, "");
     var n = Number(v || 0);
     return (signed && n > 0 ? "+" : "") + "$" + fMoney(n);
-  }
-
-  function buyingPowerRowHtml(state, fMoney, fTotalHtml) {
-    var parts = [];
-    if (state.availableFunds != null && isFinite(Number(state.availableFunds))) {
-      var af = Number(state.availableFunds);
-      parts.push("可用 <b>$" + _moneyHtml(af, false, fTotalHtml, fMoney) + "</b>");
-    }
-    if (state.excessLiquidity != null && isFinite(Number(state.excessLiquidity))) {
-      var ex = Number(state.excessLiquidity);
-      parts.push('超额流动 <b class="' + (ex < 0 ? "down" : "") + '">$' + _moneyHtml(ex, false, fTotalHtml, fMoney) + "</b>");
-    } else if (state.buyingPower != null && isFinite(Number(state.buyingPower)) && Number(state.buyingPower) > 0) {
-      parts.push("购买力 <b>$" + _moneyHtml(Number(state.buyingPower), false, fTotalHtml, fMoney) + "</b>");
-    }
-    if (!parts.length) return "";
-    return '<span class="otbpv num" data-d="bp">' + parts.join(" · ") + "</span>";
   }
 
   function footerSummaryHtml(state, fTotalHtml, fMoney, refPrice) {
@@ -561,99 +528,10 @@
     if (base > 0) state.lmt = base;
   }
 
-  function _inferLegRole(o, parentOrd, siblings) {
-    var r = String((o && o.leg_role) || "").trim().toLowerCase();
-    if (r === "parent") return "parent";
-    if (r === "take_profit" || r === "tp") return "take_profit";
-    if (r === "stop_loss" || r === "stop" || r === "sl") return "stop_loss";
-    var ot = String((o && o.order_type) || "").toUpperCase();
-    if (ot === "STP" || ot === "STP LMT" || ot === "TRAIL" || ot === "TRAIL LIMIT") return "stop_loss";
-    if (parentOrd) {
-      var pPx = Number(parentOrd.limit_price || parentOrd.stop_price || 0);
-      var cPx = Number(o.limit_price || o.stop_price || 0);
-      if (pPx > 0 && cPx > 0 && Math.abs(cPx - pPx) > 1e-6) {
-        var pBuy = String(parentOrd.side || "").toUpperCase() === "BUY";
-        return (pBuy ? cPx > pPx : cPx < pPx) ? "take_profit" : "stop_loss";
-      }
-      return "take_profit";
-    }
-    if (Array.isArray(siblings) && siblings.length > 1 && (ot === "LMT" || ot === "MIT" || ot === "LIT")) {
-      var hasStp = siblings.some(function (s) {
-        var sot = String((s && s.order_type) || "").toUpperCase();
-        var sr = String((s && s.leg_role) || "").toLowerCase();
-        return sr === "stop_loss" || sr === "stop" || sot === "STP" || sot === "STP LMT" || sot === "TRAIL" || sot === "TRAIL LIMIT";
-      });
-      if (hasStp) return "take_profit";
-    }
-    return "child";
-  }
-
-  function _roleRank(role) {
-    return role === "take_profit" ? 0 : (role === "stop_loss" ? 1 : 2);
-  }
-
   function groupOpenOrders(list) {
-    var arr = Array.isArray(list) ? list : [];
-    var entries = arr.map(function (o, i) { return { order: o, idx: i, children: [], attachedTo: null, role: "" }; });
-    var byOid = {};
-    var parentByDraft = {};
-    entries.forEach(function (e) {
-      var o = e.order || {};
-      var oid = Number(o.ib_order_id || 0);
-      if (oid > 0) byOid[oid] = e;
-      var did = String(o.draft_id || "");
-      var lr = String(o.leg_role || "").toLowerCase();
-      if (did && (lr === "parent" || (!lr && !o.oca_group && Number(o.parent_id || 0) === 0 && Array.isArray(o.child_order_ids) && o.child_order_ids.length > 0))) {
-        parentByDraft[did] = e;
-      }
-    });
-    entries.forEach(function (e) {
-      var o = e.order || {};
-      var pid = Number(o.parent_id || 0);
-      var p = (pid > 0 && byOid[pid] && byOid[pid] !== e) ? byOid[pid] : null;
-      if (!p && o.draft_id && parentByDraft[o.draft_id] && parentByDraft[o.draft_id] !== e) p = parentByDraft[o.draft_id];
-      if (p) { e.attachedTo = p; p.children.push(e); }
-    });
-    var ocaMap = {};
-    entries.forEach(function (e) {
-      if (e.attachedTo || e.children.length) return;
-      var oca = String((e.order && e.order.oca_group) || "").trim();
-      if (!oca) return;
-      if (!ocaMap[oca]) ocaMap[oca] = [];
-      ocaMap[oca].push(e);
-    });
-    var emitted = {};
-    var groups = [];
-    entries.forEach(function (e) {
-      var rootEntry = e.attachedTo || e;
-      if (emitted[rootEntry.idx]) return;
-      if (rootEntry.children.length) {
-        emitted[rootEntry.idx] = true;
-        rootEntry.role = "parent";
-        var kids = rootEntry.children.map(function (ce) {
-          emitted[ce.idx] = true;
-          ce.role = _inferLegRole(ce.order, rootEntry.order, null);
-          return ce;
-        }).sort(function (a, b) { return (_roleRank(a.role) - _roleRank(b.role)) || (a.idx - b.idx); });
-        var po = rootEntry.order || {};
-        groups.push({ kind: "bracket", groupKey: "brk_" + (Number(po.ib_order_id || 0) || Number(po.perm_id || 0) || po.draft_id || rootEntry.idx), parent: rootEntry, children: kids });
-        return;
-      }
-      var oca = String((e.order && e.order.oca_group) || "").trim();
-      if (oca && ocaMap[oca] && ocaMap[oca].length >= 2) {
-        var rawSibs = ocaMap[oca].map(function (se) { return se.order; });
-        var legs = ocaMap[oca].map(function (se) {
-          emitted[se.idx] = true;
-          se.role = _inferLegRole(se.order, null, rawSibs);
-          return se;
-        }).sort(function (a, b) { return (_roleRank(a.role) - _roleRank(b.role)) || (a.idx - b.idx); });
-        groups.push({ kind: "oca", groupKey: "oca_" + oca, legs: legs });
-        return;
-      }
-      emitted[e.idx] = true;
-      groups.push({ kind: "single", entry: e });
-    });
-    return groups;
+    return (typeof window !== "undefined" && window.OrderHub && window.OrderHub.groupOpenOrders)
+      ? window.OrderHub.groupOpenOrders(list)
+      : [];
   }
 
   window.IbkrOptionTicket = {
@@ -662,7 +540,6 @@
     qtyPresetsHtml: qtyPresetsHtml,
     pricingQuickBarHtml: pricingQuickBarHtml,
     stockPricingQuickBarHtml: stockPricingQuickBarHtml,
-    buyingPowerRowHtml: buyingPowerRowHtml,
     footerSummaryHtml: footerSummaryHtml,
     tifSessionHtml: tifSessionHtml,
     patchLiveQuoteDom: patchLiveQuoteDom,
@@ -672,7 +549,6 @@
     seedTpSl: seedTpSl,
     extractLeg1Filled: extractLeg1Filled,
     rollBannerHtml: rollBannerHtml,
-    extendedHoursMainHtml: extendedHoursMainHtml,
     childOutsideRthHtml: childOutsideRthHtml,
     slLmtInlineHtml: slLmtInlineHtml,
     optionBoxHtml: optionBoxHtml,

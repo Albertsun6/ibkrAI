@@ -578,6 +578,7 @@ const assert = require("assert");
   w.window = w;
   vm.createContext(w);
   vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), w);
+  vm.runInContext(fs.readFileSync(process.argv[4].replace("desk-books.js", "desk-books-overview.js"), "utf8"), w);
   vm.runInContext(fs.readFileSync(process.argv[4].replace("desk-books.js", "desk-books-orders.js"), "utf8"), w);
   vm.runInContext(fs.readFileSync(process.argv[4], "utf8"), w);
   w.DeskBooks.open("positions");

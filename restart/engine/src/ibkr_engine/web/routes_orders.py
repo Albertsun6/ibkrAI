@@ -66,13 +66,6 @@ def register_orders_routes(
             },
         )
 
-    @app.get("/api/order-ticket/status")
-    def api_order_ticket_status(request: Request):
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        return engine.order_ticket_status()
-
     @app.get("/api/order-ticket/context")
     async def api_order_ticket_context(
         request: Request,
@@ -671,24 +664,6 @@ def register_orders_routes(
         token = str((payload or {}).get("token") or "") if isinstance(payload, dict) else ""
         return await asyncio.to_thread(engine.confirm_global_cancel, token, actor=actor_of(request), channel="panel")
 
-    @app.post("/api/watchlist/draft")
-    async def api_watchlist_draft(request: Request):
-        """后端兼容入口（强制 CSRF；前端已收敛为滑出下单抽屉 + 预览弹窗）。"""
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        sec = _sec_json(request, require_json=True)
-        if sec is not None:
-            return sec
-        try:
-            body = await request.json()
-        except Exception:
-            return JSONResponse({"ok": False, "error": "需要 JSON"}, status_code=400)
-        if not isinstance(body, dict):
-            return JSONResponse({"ok": False, "error": "需要 JSON"}, status_code=400)
-        result = engine.create_watchlist_draft(body)
-        return JSONResponse(result, status_code=200 if result.get("ok") else 400)
-
     @app.post("/api/voice-order/parse")
     async def api_voice_order_parse(request: Request):
         denied = deny_panel_api(request)
@@ -727,20 +702,6 @@ def register_orders_routes(
                         "message": "",
                     }
         return out
-
-    @app.post("/api/voice-order/transcribe")
-    async def api_voice_order_transcribe(request: Request):
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        sec = _sec_json(request, require_json=False)
-        if sec is not None:
-            return sec
-        from ibkr_engine.voice_order.transcribe import transcribe_audio
-
-        audio_bytes = await request.body()
-        content_type = str(request.headers.get("content-type") or "audio/webm")
-        return await asyncio.to_thread(transcribe_audio, audio_bytes, content_type=content_type)
 
     @app.post("/api/voice-order/local-transcribe")
     async def api_voice_order_local_transcribe(request: Request):
@@ -806,15 +767,7 @@ def register_orders_routes(
             actor=actor_of(request),
         )
 
-    # --- 兼容表单接口（全部强制 CSRF；原 /actions/place-order 已下线） ---
-
-    @app.post("/actions/chat")
-    def action_chat(request: Request, text: str = Form(""), csrf_token: str = Form("")):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        engine.accept_chat_sentence(text, actor=actor_of(request))
-        return RedirectResponse("/#orders", status_code=303)
+    # --- 兼容表单接口（全部强制 CSRF；Batch 1 旧路由已下线） ---
 
     @app.post("/actions/veto/{draft_id}")
     def action_veto(
@@ -833,16 +786,6 @@ def register_orders_routes(
             engine.store.audit(actor, "veto_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
         return RedirectResponse("/#orders", status_code=303)
 
-    @app.get("/api/order-form")
-    def api_order_form(request: Request, draft_id: str = ""):
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        view = engine.order_form_public(draft_id)
-        if view is None:
-            return JSONResponse({"ok": False, "error": "没有这张草稿"}, status_code=404)
-        return view
-
     @app.post("/actions/snooze/{draft_id}")
     def action_snooze(
         draft_id: str,
@@ -859,41 +802,6 @@ def register_orders_routes(
         except Exception as exc:
             engine.store.audit(actor, "snooze_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
         return RedirectResponse("/#orders", status_code=303)
-
-    @app.get("/actions/confirm-token/{draft_id}")
-    def action_confirm_token(
-        draft_id: str,
-        request: Request,
-        action: str = "submit",
-        limit_price: str = "",
-        stop_price: str = "",
-        order_id: str = "",
-    ):
-        denied = deny_panel_api(request)
-        if denied is not None:
-            return denied
-        price = None
-        if limit_price != "":
-            try:
-                price = float(limit_price)
-            except ValueError:
-                return JSONResponse({"ok": False, "error": "新限价不是数字"}, status_code=400)
-        stop_val = None
-        if stop_price != "":
-            try:
-                stop_val = float(stop_price)
-            except ValueError:
-                return JSONResponse({"ok": False, "error": "止损触发价不是数字"}, status_code=400)
-        token, err = engine.issue_confirm_token(
-            draft_id,
-            action=action,
-            limit_price=price,
-            stop_price=stop_val,
-            order_id=order_id,
-        )
-        if err:
-            return JSONResponse({"ok": False, "error": err}, status_code=400)
-        return JSONResponse({"ok": True, "token": token}, headers={"Cache-Control": "no-store"})
 
     @app.post("/actions/draft-fields/{draft_id}")
     async def action_draft_fields(draft_id: str, request: Request):
@@ -931,66 +839,6 @@ def register_orders_routes(
             "dont_ask_again": dont_ask_again,
         }
         outcome = engine.confirm_and_submit(draft_id, credential, ack_warnings=ack_warnings == "1")
-        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
-        return RedirectResponse("/#orders", status_code=303)
-
-    @app.post("/actions/confirm-cancel/{draft_id}")
-    def action_confirm_cancel(
-        draft_id: str,
-        request: Request,
-        confirm_token: str = Form(""),
-        csrf_token: str = Form(""),
-    ):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        credential = {
-            "draft_id": draft_id,
-            "channel": "panel",
-            "confirmed_at": engine.clock.now_utc().isoformat(),
-            "actor": actor,
-            "utterance": "",
-            "confirm_token": confirm_token,
-        }
-        outcome = engine.confirm_cancel(draft_id, credential)
-        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
-        return RedirectResponse("/#orders", status_code=303)
-
-    @app.post("/actions/confirm-amend/{draft_id}")
-    def action_confirm_amend(
-        draft_id: str,
-        request: Request,
-        limit_price: str = Form(""),
-        stop_price: str = Form(""),
-        confirm_token: str = Form(""),
-        order_id: str = Form(""),
-        csrf_token: str = Form(""),
-    ):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        credential = {
-            "draft_id": draft_id,
-            "order_id": order_id,
-            "channel": "panel",
-            "confirmed_at": engine.clock.now_utc().isoformat(),
-            "actor": actor,
-            "utterance": "",
-            "confirm_token": confirm_token,
-        }
-        try:
-            price = float(limit_price)
-        except ValueError:
-            price = 0.0
-        stop_val = None
-        if stop_price != "":
-            try:
-                stop_val = float(stop_price)
-            except ValueError:
-                stop_val = None
-        outcome = engine.confirm_amend(draft_id, credential, price, stop_price=stop_val)
         engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
         return RedirectResponse("/#orders", status_code=303)
 

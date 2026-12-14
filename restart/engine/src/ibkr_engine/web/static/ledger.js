@@ -695,6 +695,32 @@
     });
   }
 
+  var detailEscReg = false, modalEscReg = false;
+  function setDetailView(next) {
+    detailView = next || null;
+    if (detailView) {
+      if (!detailEscReg && root.DeskCore && root.DeskCore.pushEsc) {
+        detailEscReg = true;
+        root.DeskCore.pushEsc("ledger-detail", function () { detailEscReg = false; detailView = null; paint(); });
+      }
+    } else if (detailEscReg) {
+      detailEscReg = false;
+      if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ledger-detail");
+    }
+  }
+  function setModalFill(next) {
+    modalFill = next || null;
+    if (modalFill) {
+      if (!modalEscReg && root.DeskCore && root.DeskCore.pushEsc) {
+        modalEscReg = true;
+        root.DeskCore.pushEsc("ledger-fills-modal", function () { modalEscReg = false; modalFill = null; paint(); });
+      }
+    } else if (modalEscReg) {
+      modalEscReg = false;
+      if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ledger-fills-modal");
+    }
+  }
+
   function bindHost(host) {
     if (bound) return;
     bound = true;
@@ -702,10 +728,10 @@
       var t = ev.target;
       if (!t || !t.closest) return;
       if (t.closest("[data-dui-stop]")) return;
-      if (t.hasAttribute && t.hasAttribute("data-dui-mask")) { modalFill = null; paint(); return; }
-      if (t.closest("[data-dui-close]")) { modalFill = null; paint(); return; }
+      if (t.hasAttribute && t.hasAttribute("data-dui-mask")) { setModalFill(null); paint(); return; }
+      if (t.closest("[data-dui-close]")) { setModalFill(null); paint(); return; }
       if (t.closest("[data-sb-retry]")) { loadSubbook(); return; }
-      if (t.closest("[data-ld-back]")) { detailView = null; modalFill = null; paint(); return; }
+      if (t.closest("[data-ld-back]")) { setModalFill(null); setDetailView(null); paint(); return; }
 
       var colsBtn = t.closest("[data-lg-cols-btn]");
       if (colsBtn && LS()) {
@@ -722,30 +748,32 @@
         var exactSym = (symDrill.getAttribute("data-lg-sym-drill") || "").trim().toUpperCase();
         symbolFilter = exactSym ? ("=" + exactSym) : "";
         activeTab = "pnl";
-        detailView = null;
+        setModalFill(null);
+        setDetailView(null);
         loadSubbook();
         return;
       }
 
       var jpRt = t.closest("[data-ld-jump-rt]");
-      if (jpRt) { modalFill = null; detailView = null; highlightSym = jpRt.getAttribute("data-ld-jump-rt") || ""; activeTab = "pnl"; paint(); return; }
+      if (jpRt) { setModalFill(null); setDetailView(null); highlightSym = jpRt.getAttribute("data-ld-jump-rt") || ""; activeTab = "pnl"; paint(); return; }
       var jpPos = t.closest("[data-ld-jump-pos]");
-      if (jpPos) { modalFill = null; detailView = null; highlightSym = jpPos.getAttribute("data-ld-jump-pos") || ""; activeTab = "positions"; paint(); return; }
+      if (jpPos) { setModalFill(null); setDetailView(null); highlightSym = jpPos.getAttribute("data-ld-jump-pos") || ""; activeTab = "positions"; paint(); return; }
 
       var jumpSt = t.closest("[data-lg-jump-status]");
       if (jumpSt) {
         ev.stopPropagation();
         highlightSym = jumpSt.getAttribute("data-sym") || "";
         activeTab = jumpSt.getAttribute("data-lg-jump-status") || "pnl";
-        detailView = null;
+        setModalFill(null);
+        setDetailView(null);
         paint();
         return;
       }
 
       var tabBtn = t.closest("[data-lg-tab]");
       if (tabBtn) {
-        detailView = null;
-        modalFill = null;
+        setModalFill(null);
+        setDetailView(null);
         highlightSym = "";
         activeTab = tabBtn.getAttribute("data-lg-tab") || "pnl";
         paint();
@@ -812,20 +840,20 @@
         var keyProp = detailView.kind === "realized" ? "round_trip_id" : "lot_key";
         var curItem = list.find(function (x) { return x[keyProp] === detailView.id; });
         var foundLo = curItem && (curItem.linked_orders || []).find(function (x) { return x.order_key === okey; });
-        if (foundLo) { modalFill = foundLo; paint(); }
+        if (foundLo) { setModalFill(foundLo); paint(); }
         return;
       }
 
       var rtRow = t.closest("[data-lg-rt]");
-      if (rtRow) { detailView = { kind: "realized", id: rtRow.getAttribute("data-lg-rt") || "" }; paint(); return; }
+      if (rtRow) { setDetailView({ kind: "realized", id: rtRow.getAttribute("data-lg-rt") || "" }); paint(); return; }
       var lotRow = t.closest("[data-lg-lot]");
-      if (lotRow) { detailView = { kind: "unrealized", id: lotRow.getAttribute("data-lg-lot") || "" }; paint(); return; }
+      if (lotRow) { setDetailView({ kind: "unrealized", id: lotRow.getAttribute("data-lg-lot") || "" }); paint(); return; }
 
       var fillRow = t.closest("[data-lg-fill]");
       if (fillRow) {
         var fk = fillRow.getAttribute("data-lg-fill");
         var foundFill = visibleFills().find(function (x) { return x.order_key === fk; });
-        if (foundFill) { modalFill = foundFill; paint(); }
+        if (foundFill) { setModalFill(foundFill); paint(); }
       }
     });
 
@@ -945,8 +973,8 @@
         skipHashWrite: o.skipHashWrite
       };
     }
-    detailView = null;
-    modalFill = null;
+    setModalFill(null);
+    setDetailView(null);
     activeTab = "fills";
     if (o.preset) datePreset = o.preset;
     if (o.start !== undefined && o.start !== "") startDate = o.start;
@@ -973,15 +1001,12 @@
   if (root.addEventListener) {
     root.addEventListener("hashchange", function () {
       var h = (root.location && root.location.hash) || "";
+      setModalFill(null);
+      setDetailView(null);
       if (h.indexOf("#returns") === 0) {
         applyHashTab();
-        detailView = null;
         loadSubbook();
-      }
-    });
-    root.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape" && modalFill) {
-        modalFill = null;
+      } else if (h.indexOf("#trades") !== 0) {
         paint();
       }
     });
@@ -1018,14 +1043,14 @@
     if (o.clear) {
       datePreset = "month"; startDate = ""; endDate = ""; sessionFilter = "all";
       timeFrom = ""; timeTo = ""; symbolFilter = ""; traderFilter = "all"; highlightSym = "";
-      detailView = null; modalFill = null;
+      setModalFill(null); setDetailView(null);
       selectedByTab = { pnl: {}, positions: {}, fills: {} };
       loadSubbook();
       return { ok: true, cleared: true };
     }
     if (o.back) {
-      detailView = null;
-      modalFill = null;
+      setModalFill(null);
+      setDetailView(null);
       paint();
       return { ok: true, back: true };
     }
@@ -1033,7 +1058,8 @@
       var exactSym = String(o.drill_symbol).trim().toUpperCase();
       symbolFilter = exactSym ? ("=" + exactSym) : "";
       activeTab = "pnl";
-      detailView = null;
+      setModalFill(null);
+      setDetailView(null);
       loadSubbook();
       return { ok: true, drill_symbol: exactSym };
     }

@@ -25,7 +25,7 @@
       renderCtoolsHtml: function (ad) { return '<button type="button" class="ct-btn" data-ct="rth">全时段</button><button type="button" class="ct-btn" data-ct="ind-menu">指标 ▾</button>' + (ad ? '<button type="button" class="ct-btn ct-act" data-ct="draw-menu">画线 ▾</button>' : ""); },
       renderIndMenuHtml: function () { return ""; }, renderDrawMenuHtml: function () { return ""; },
       renderRangebarHtml: function () { return '<span class="cr-lbl">区间</span>' + ranges.map(function (p) { return '<button type="button" class="cr-btn" data-range="' + p[0] + '">' + p[1] + "</button>"; }).join("") + '<span class="cr-meta num" id="cr-meta">--</span>'; },
-      syncCtoolsBar: function () {}
+      syncCtoolsBar: function () {}, positionPopover: function () {}, decoratePeriodsBar: function () {}
     };
     if (typeof window !== "undefined") window.DeskChartConfig = sh;
     return sh;
@@ -1078,92 +1078,46 @@
   function updateMeasureTip(info) {
     var tip = $("c-measure-tip");
     if (!tip) return;
-    if (!info) {
-      tip.hidden = true;
-      tip.innerHTML = "";
-      return;
-    }
+    if (!info) { tip.hidden = true; tip.innerHTML = ""; return; }
     var cls = info.chg > 0 ? "up" : info.chg < 0 ? "down" : "";
-    tip.innerHTML =
-      '<span><b>' + esc(info.t0) + ' → ' + esc(info.t1) + '</b></span>' +
-      '<span>' + esc(info.count) + ' 根</span>' +
+    tip.innerHTML = '<span><b>' + esc(info.t0) + ' → ' + esc(info.t1) + '</b></span><span>' + esc(info.count) + ' 根</span>' +
       '<span class="' + cls + '">' + esc((info.chg >= 0 ? "+" : "") + fmtNum(info.chg, 2) + " (" + signedPctText(info.pct) + ")") + '</span>' +
-      '<span>区间 ' + esc(fmtNum(info.low, 2) + " ~ " + fmtNum(info.high, 2)) + '</span>' +
-      '<span>振幅 ' + esc(info.amp.toFixed(2) + "%") + '</span>' +
-      '<span>量 ' + esc(fVol(info.vol)) + '</span>';
+      '<span>区间 ' + esc(fmtNum(info.low, 2) + " ~ " + fmtNum(info.high, 2)) + '</span><span>振幅 ' + esc(info.amp.toFixed(2) + "%") + '</span><span>量 ' + esc(fVol(info.vol)) + "</span>";
     tip.hidden = false;
   }
 
   function buildMeasureStats(el, i0, i1, p0, p1) {
     var full = (el && el._fullBars) || [];
     if (!full.length) return null;
-    var a = Math.max(0, Math.min(full.length - 1, Math.min(i0, i1)));
-    var b = Math.max(0, Math.min(full.length - 1, Math.max(i0, i1)));
-    var hi = -Infinity;
-    var lo = Infinity;
-    var vol = 0;
+    var a = Math.max(0, Math.min(full.length - 1, Math.min(i0, i1))), b = Math.max(0, Math.min(full.length - 1, Math.max(i0, i1)));
+    var hi = -Infinity, lo = Infinity, vol = 0;
     for (var i = a; i <= b; i++) {
-      var bar = full[i] || {};
-      var bh = bar.high != null ? Number(bar.high) : Number(bar.close);
-      var bl = bar.low != null ? Number(bar.low) : Number(bar.close);
+      var bar = full[i] || {}, bh = bar.high != null ? Number(bar.high) : Number(bar.close), bl = bar.low != null ? Number(bar.low) : Number(bar.close);
       if (isFinite(bh) && bh > hi) hi = bh;
       if (isFinite(bl) && bl < lo) lo = bl;
       if (bar.volume != null && isFinite(Number(bar.volume))) vol += Number(bar.volume);
     }
-    var startBar = full[i0] || full[a];
-    var endBar = full[i1] || full[b];
-    var baseP = p0 > 0 ? p0 : Number(startBar.close || 0);
-    var endP = p1 > 0 ? p1 : Number(endBar.close || 0);
-    var chg = endP - baseP;
-    var pct = baseP > 0 ? (chg / baseP) * 100 : 0;
-    var amp = lo > 0 && isFinite(hi) ? ((hi - lo) / lo) * 100 : 0;
-    return {
-      t0: barKey(startBar),
-      t1: barKey(endBar),
-      count: b - a + 1,
-      chg: chg,
-      pct: pct,
-      high: isFinite(hi) ? hi : endP,
-      low: isFinite(lo) ? lo : endP,
-      amp: amp,
-      vol: vol
-    };
+    var startBar = full[i0] || full[a], endBar = full[i1] || full[b];
+    var baseP = p0 > 0 ? p0 : Number(startBar.close || 0), endP = p1 > 0 ? p1 : Number(endBar.close || 0);
+    var chg = endP - baseP, pct = baseP > 0 ? (chg / baseP) * 100 : 0, amp = lo > 0 && isFinite(hi) ? ((hi - lo) / lo) * 100 : 0;
+    return { t0: barKey(startBar), t1: barKey(endBar), count: b - a + 1, chg: chg, pct: pct, high: isFinite(hi) ? hi : endP, low: isFinite(lo) ? lo : endP, amp: amp, vol: vol };
   }
 
   function readChartMetrics(el) {
     var svg = el.querySelector("svg.sd-chart");
     var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: el.clientWidth || 640, height: el.clientHeight || 280 };
-    var svgW = svg ? Number(svg.getAttribute("data-w") || rect.width || 640) : (rect.width || 640);
-    var svgH = svg ? Number(svg.getAttribute("data-h") || rect.height || 280) : (rect.height || 280);
-    var plotL = svg ? Number(svg.getAttribute("data-plotl") || 0) : 0;
-    var plotW = svg ? Number(svg.getAttribute("data-plotw") || svgW) : svgW;
-    var ph = svg ? Number(svg.getAttribute("data-ph") || svgH) : svgH;
-    var topInset = svg ? Number(svg.getAttribute("data-top-inset") || 10) : 10;
-    var botInset = svg ? Number(svg.getAttribute("data-bot-inset") || 10) : 10;
-    var lo = svg ? Number(svg.getAttribute("data-lo")) : NaN;
-    var hi = svg ? Number(svg.getAttribute("data-hi")) : NaN;
-    var log = svg ? svg.getAttribute("data-log") === "1" : false;
+    var attr = function (k, fb) { return svg ? Number(svg.getAttribute(k) || fb) : fb; };
+    var svgW = attr("data-w", rect.width || 640), svgH = attr("data-h", rect.height || 280);
     var n = svg ? Number(svg.getAttribute("data-n") || svg.getAttribute("data-count") || (el._bars ? el._bars.length : 1)) : (el._bars ? el._bars.length : 1);
-    var slots = svg ? Number(svg.getAttribute("data-slots") || n) : n;
     var baseRaw = svg ? svg.getAttribute("data-base") : "";
-    var base = baseRaw !== null && baseRaw !== "" ? Number(baseRaw) : NaN;
     return {
-      rect: rect,
-      scaleX: rect.width / Math.max(1, svgW),
-      scaleY: rect.height / Math.max(1, svgH),
-      svgW: svgW,
-      svgH: svgH,
-      plotL: plotL,
-      plotW: plotW,
-      ph: ph,
-      topInset: topInset,
-      botInset: botInset,
-      lo: lo,
-      hi: hi,
-      log: log,
-      n: Math.max(1, n),
-      slots: Math.max(1, slots),
-      base: base
+      rect: rect, scaleX: rect.width / Math.max(1, svgW), scaleY: rect.height / Math.max(1, svgH),
+      svgW: svgW, svgH: svgH, plotL: attr("data-plotl", 0), plotW: attr("data-plotw", svgW), ph: attr("data-ph", svgH),
+      topInset: attr("data-top-inset", 10), botInset: attr("data-bot-inset", 10),
+      lo: svg ? Number(svg.getAttribute("data-lo")) : NaN, hi: svg ? Number(svg.getAttribute("data-hi")) : NaN,
+      log: svg ? svg.getAttribute("data-log") === "1" : false,
+      n: Math.max(1, n), slots: Math.max(1, attr("data-slots", n)),
+      base: baseRaw !== null && baseRaw !== "" ? Number(baseRaw) : NaN
     };
   }
 
@@ -1650,92 +1604,23 @@
   }
 
   function positionPopover(pop, anchor, preferUp) {
-    if (!pop || !anchor || !anchor.getBoundingClientRect) return;
-    var r = anchor.getBoundingClientRect();
-    var vw = typeof window !== "undefined" ? (window.innerWidth || 1280) : 1280;
-    var vh = typeof window !== "undefined" ? (window.innerHeight || 800) : 800;
-    var pw = pop.offsetWidth || 160;
-    var ph = pop.offsetHeight || 140;
-    var left = Math.max(8, Math.min(vw - pw - 8, r.left));
-    var canUp = r.top - ph - 4 >= 8;
-    var canDown = r.bottom + 4 + ph <= vh - 8;
-    var top = (preferUp && canUp) || (!canDown && canUp) ? (r.top - ph - 4) : (r.bottom + 4);
-    pop.style.left = Math.round(left) + "px";
-    pop.style.top = Math.round(top) + "px";
+    if (CFG.positionPopover) CFG.positionPopover(pop, anchor, preferUp);
   }
 
   function showMenuPopover(anchor, tag, items, current, onPick, preferUp) {
-    if (!anchor || typeof document === "undefined") return;
-    if (openPop && openPop._tag === tag) {
-      closePopups();
-      return;
-    }
+    if (!anchor || typeof document === "undefined" || !CFG.createMenuPopover) return;
+    if (openPop && openPop._tag === tag) { closePopups(); return; }
     closePopups();
-    var pop = document.createElement("div");
-    pop.className = "c-pop";
-    pop._tag = tag;
-    pop.innerHTML = items.map(function (pair) {
-      return '<button type="button" class="c-pop-item' + (pair[0] === current ? " on" : "") + '" data-pop-val="' + esc(pair[0]) + '">' + esc(pair[1]) + "</button>";
-    }).join("");
-    pop.addEventListener("click", function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-pop-val]") : null;
-      if (!btn) return;
-      var val = btn.getAttribute("data-pop-val");
-      closePopups();
-      onPick(val);
-    });
-    document.body.appendChild(pop);
-    positionPopover(pop, anchor, !!preferUp);
-    openPop = pop;
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.pushEsc) {
-      window.DeskCore.pushEsc("chart-pop", closePopups);
-    }
+    openPop = CFG.createMenuPopover(anchor, tag, items, current, onPick, preferUp, closePopups);
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.pushEsc) window.DeskCore.pushEsc("chart-pop", closePopups);
   }
 
   function showCustomDatePopover(anchor, el) {
-    if (!anchor || typeof document === "undefined") return;
-    if (openPop && openPop._tag === "custom-dates") {
-      closePopups();
-      return;
-    }
+    if (!anchor || typeof document === "undefined" || !CFG.createCustomDatePopover) return;
+    if (openPop && openPop._tag === "custom-dates") { closePopups(); return; }
     closePopups();
-    var full = (el && el._fullBars) || [];
-    var win = (el && el._win) || { start: 0, end: full.length };
-    var defStart = full[win.start] ? String(full[win.start].date || "") : "";
-    var defEnd = full[Math.max(0, win.end - 1)] ? String(full[Math.max(0, win.end - 1)].date || "") : "";
-    var pop = document.createElement("div");
-    pop.className = "c-pop c-pop-dates";
-    pop._tag = "custom-dates";
-    pop.innerHTML =
-      '<div class="c-date-row"><span>开始</span><input type="date" id="c-date-s" value="' + esc(defStart) + '"></div>' +
-      '<div class="c-date-row"><span>结束</span><input type="date" id="c-date-e" value="' + esc(defEnd) + '"></div>' +
-      '<div class="c-date-acts"><button type="button" class="ct-btn" data-cd="clear">重置</button><button type="button" class="ct-btn on" data-cd="apply">应用</button></div>';
-    pop.addEventListener("click", function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-cd]") : null;
-      if (!btn) return;
-      var act = btn.getAttribute("data-cd");
-      if (act === "clear") {
-        closePopups();
-        resetChartZoom(el);
-        return;
-      }
-      var sIn = pop.querySelector("#c-date-s");
-      var eIn = pop.querySelector("#c-date-e");
-      var sVal = sIn ? String(sIn.value || "").trim() : "";
-      var eVal = eIn ? String(eIn.value || "").trim() : "";
-      if (!sVal && !eVal) return;
-      if (sVal && eVal && sVal > eVal) {
-        var tmp = sVal; sVal = eVal; eVal = tmp;
-      }
-      closePopups();
-      applyCustomDateRange(sVal, eVal);
-    });
-    document.body.appendChild(pop);
-    positionPopover(pop, anchor, true);
-    openPop = pop;
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.pushEsc) {
-      window.DeskCore.pushEsc("chart-pop", closePopups);
-    }
+    openPop = CFG.createCustomDatePopover(anchor, el, closePopups, function () { resetChartZoom(el); }, applyCustomDateRange);
+    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.pushEsc) window.DeskCore.pushEsc("chart-pop", closePopups);
   }
 
   function applyCustomDateRange(startDate, endDate) {
@@ -1998,13 +1883,7 @@
   function renderRangebarHtml() { return CFG.renderRangebarHtml(); }
 
   function decoratePeriodsBar(periodsEl, activePeriod) {
-    if (!periodsEl) return;
-    var extraMatch = EXTRA_MIN_PERIODS.filter(function (p) { return p[0] === activePeriod; })[0];
-    var moreBtn = '<button type="button" class="pd' + (extraMatch ? " on" : "") + '" data-more-min="1">' + esc(extraMatch ? (extraMatch[1] + " ▾") : "更多 ▾") + "</button>";
-    var resetBtn = '<button type="button" class="pd pz" data-zoom="reset" title="重置缩放 (双击图表)" hidden>重置</button>';
-    var html = periodsEl.innerHTML;
-    var zoomIdx = html.indexOf('<span class="pbar-zoom">');
-    periodsEl.innerHTML = (zoomIdx >= 0 ? html.slice(0, zoomIdx) : html) + moreBtn + resetBtn;
+    if (CFG.decoratePeriodsBar) CFG.decoratePeriodsBar(periodsEl, activePeriod);
   }
 
   function showCustomPopover(anchor, tag, html, onClick) {

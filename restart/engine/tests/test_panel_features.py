@@ -296,7 +296,8 @@ def test_dashboard_and_reports_routes(engine, fake, clock):
     one = client.get("/reports/2026-10-03")
     assert one.status_code == 200
     assert "日报 2026-10-03" in one.text
-    api = client.get("/api/reports/2026-10-03")
+    assert client.get("/api/reports/2026-10-03").status_code == 404
+    api = client.get("/api/reports/daily/2026-10-03")
     assert api.json()["ok"] is True
 
 

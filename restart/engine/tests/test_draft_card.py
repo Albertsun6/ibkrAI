@@ -241,7 +241,7 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
     again_row = next(row for row in client.get("/api/snapshot").json()["drafts_pending"] if row["id"] == draft.id)
     assert again_row["field_origin"]["parent.limit_price"] == "user"
 
-    token = client.get(f"/actions/confirm-token/{draft.id}").json()["token"]
+    token = client.post(f"/api/order-ticket/confirm-token/{draft.id}", json={"action": "submit"}).json()["token"]
     assert token
     blocked = client.post(
         f"/actions/confirm/{draft.id}",
@@ -321,7 +321,7 @@ def test_expired_draft_cannot_be_confirmed(engine, clock):
     snap = client.get("/api/snapshot").json()
     exp_row = next(row for row in snap["drafts_pending"] if row["id"] == draft.id)
     assert "已过期，不能确认" in exp_row["expiry_zh"]
-    token = client.get(f"/actions/confirm-token/{draft.id}")
+    token = client.post(f"/api/order-ticket/confirm-token/{draft.id}", json={"action": "submit"})
     assert token.status_code == 400
     assert "15 分钟" in token.json()["error"]
     outcome = engine.confirm_and_submit(

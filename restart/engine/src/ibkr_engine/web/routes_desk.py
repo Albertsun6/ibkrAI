@@ -348,16 +348,6 @@ def register_desk_routes(
             fallback["status"] = "offline_l0_only"
         return _universe_payload(fallback)
 
-    @app.get("/api/list-columns")
-    def api_list_columns() -> dict[str, Any]:
-        """三页列配置。打开面板就能改，不看登录。"""
-        stored = column_layouts()
-        pages = {}
-        for page_id in CONFIGURABLE_PAGES:
-            layout = normalize_layout(LIST_COLUMNS[page_id], stored.get(page_id))
-            pages[page_id] = _column_payload(page_id, layout)
-        return {"ok": True, "pages": pages}
-
     @app.put("/api/list-columns/{page_id}")
     async def api_put_list_columns(page_id: str, request: Request):
         sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
@@ -447,14 +437,6 @@ def register_desk_routes(
             return sec
         body = await _json_dict_soft(request)
         result = engine.watchlist_remove(str(body.get("symbol") or ""))
-        return JSONResponse(result, status_code=200 if result.get("ok") else 400)
-
-    @app.delete("/api/watchlist/{symbol}")
-    def api_watchlist_delete(symbol: str, request: Request):
-        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=False)
-        if sec is not None:
-            return sec
-        result = engine.watchlist_remove(symbol)
         return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
     @app.post("/api/watchlist/reorder")

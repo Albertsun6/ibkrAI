@@ -353,16 +353,9 @@ def test_paper_web_and_ai_sync_routes_enforce_flex_isolation(engine, fake, monke
     assert subbook["flex_meta"]["tc_last_ok_at"] == ""
     assert subbook["flex_meta"]["nav_count"] == 0
 
-    pnl = client.get("/api/reports/pnl?start=2026-12-01&end=2026-12-10").json()
-    assert pnl["flex_meta"]["disabled_in_paper"] is True
-    assert pnl["flex_meta"]["coverage_from"] == ""
-    assert pnl["flex_meta"]["coverage_to"] == ""
-    assert pnl["flex_meta"]["last_ok_at"] == ""
-    assert pnl["flex_meta"]["nav_count"] == 0
-    assert pnl["trade_confirm_configured"] is False
-    assert all(d["coverage"] != "covered" for d in pnl["days"])
-
-    csv_resp = client.get("/api/reports/pnl.csv?start=2026-12-01&end=2026-12-10")
+    assert client.get("/api/reports/pnl?start=2026-12-01&end=2026-12-10").status_code == 404
+    assert client.get("/api/reports/pnl.csv?start=2026-12-01&end=2026-12-10").status_code == 404
+    csv_resp = client.get("/api/reports/subbook.csv?start=2026-12-01&end=2026-12-10")
     assert csv_resp.status_code == 200
 
     # 5) AI 确认执行器、网关 sync_data 与 confirmation 卡片在连接/断线/异常三态下的行为

@@ -307,23 +307,19 @@ def test_ticket_creates_draft_and_does_not_place(engine, fake):
 
     engine.confirm_and_submit = spy
     assert client.post("/api/watchlist", json={"symbol": "AAPL"}).status_code == 200
-    made = client.post(
+    assert client.post(
         "/api/watchlist/draft",
         json={"symbol": "AAPL", "side": "BUY", "qty": 10, "order_type": "LMT", "limit_price": 180},
-    )
-    assert made.status_code == 200, made.text
-    body = made.json()
+    ).status_code == 404
+    body = engine.create_watchlist_draft({"symbol": "AAPL", "side": "BUY", "qty": 10, "order_type": "LMT", "limit_price": 180})
     assert body["ok"] is True and body["state"] == "PENDING_CONFIRM"
     assert "没有向 IB 报单" in body["message"]
     draft = engine.store.get_draft(body["draft_id"])
     assert draft.state == DraftState.PENDING_CONFIRM
     assert (draft.extra or {}).get("source") == "watchlist"
     assert calls == [] and placed == []
-    market = client.post(
-        "/api/watchlist/draft",
-        json={"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "MKT", "limit_price": 1},
-    )
-    assert market.status_code == 400 and "市价" in market.json()["error"]
+    market = engine.create_watchlist_draft({"symbol": "AAPL", "side": "BUY", "qty": 1, "order_type": "MKT", "limit_price": 1})
+    assert market["ok"] is False and "市价" in market["error"]
     assert calls == [] and placed == []
     assert engine.cfg.trading_enabled is False
 

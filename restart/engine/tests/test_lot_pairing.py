@@ -59,10 +59,20 @@ def test_spec_acceptance_fifo_manual_overalloc_reset_and_persistence(engine):
     app = create_app(engine)
     client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
-    # 1. 仅查看 2026-12-02 单日时，仍可看到跨区间开仓 O1(11-20) 与 O2(11-25) 的 FIFO 配对
-    r_pnl = client.get("/api/reports/pnl?start=2026-12-02&end=2026-12-02")
-    assert r_pnl.status_code == 200
-    day_fills = r_pnl.json()["days"][0]["orders"][0]["fills"]
+    # 1. 退役 /api/reports/pnl 返回 404；底层 build_pnl_report 仍可看到跨区间开仓 O1(11-20) 与 O2(11-25) 的 FIFO 配对
+    from ibkr_engine.pnl_reports import build_pnl_report
+
+    assert client.get("/api/reports/pnl?start=2026-12-02&end=2026-12-02").status_code == 404
+    pnl_data = build_pnl_report(
+        raw_executions=[dict(r) for r in engine.store.list_observed_executions()],
+        nav_rows=[],
+        flow_rows=[],
+        report_map=engine.store.exec_report_map(),
+        manual_pairings=engine.store.list_manual_pairings(),
+        start_str="2026-12-02",
+        end_str="2026-12-02",
+    )
+    day_fills = pnl_data["days"][0]["orders"][0]["fills"]
     assert len(day_fills) == 1
     p = day_fills[0]["pairing"]
     assert p["spread_pnl_total"] == 650.0

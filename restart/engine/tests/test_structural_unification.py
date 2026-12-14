@@ -432,9 +432,7 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/order-ticket/order/fake-order/amend"),
         ("POST", "/api/orders/refresh"),
         ("POST", "/api/orders/global-cancel"),
-        ("POST", "/api/watchlist/draft"),
         ("POST", "/api/voice-order/parse"),
-        ("POST", "/api/voice-order/transcribe"),
         ("POST", "/api/voice-order/local-transcribe"),
         ("POST", "/api/voice-order/local-dispatch"),
         ("POST", "/api/options/range-preview"),
@@ -446,7 +444,6 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/system/update/check"),
         ("POST", "/api/system/update/auto-boot"),
         ("POST", "/api/system/update/apply"),
-        ("POST", "/api/trades/assign-trader"),
         ("POST", "/api/bookkeeping/entries"),
         ("DELETE", "/api/bookkeeping/entries/99999"),
         ("POST", "/api/bookkeeping/people"),
@@ -456,11 +453,8 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/prompts/ibkr-rules"),
         ("POST", "/api/prompts/untranslated/clear"),
         ("POST", "/api/ai/tts"),
-        # 批次 4B：存量 33 条面板 JSON 写路由（traders 4 + ledger 9 + diagnostics 2 + options 1 + desk 17）
+        # 批次 4B：存量面板 JSON 写路由（traders 1 + ledger 9 + diagnostics 2 + options 1 + desk 16）
         ("PUT", "/api/reports/traders/config"),
-        ("POST", "/api/reports/traders/assign"),
-        ("POST", "/api/reports/traders/settlements"),
-        ("DELETE", "/api/reports/traders/settlements/99999"),
         ("POST", "/api/ledger/sync-fills"),
         ("POST", "/api/ledger/sync-flex"),
         ("POST", "/api/reports/ops/add"),
@@ -486,7 +480,6 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/api/desk-tables/picks/reset"),
         ("POST", "/api/watchlist"),
         ("POST", "/api/watchlist/remove"),
-        ("DELETE", "/api/watchlist/AAPL"),
         ("POST", "/api/watchlist/reorder"),
         ("POST", "/api/watchlist/toggle"),
         ("POST", "/api/watchlist/presence"),
@@ -528,7 +521,6 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         "/api/order-ticket/max-qty",
         "/api/order-ticket/manual-order/12345/cancel-token",
         "/api/order-ticket/manual-order/12345/cancel",
-        "/api/trades/assign-trader",
         "/api/bookkeeping/entries",
         "/api/bookkeeping/people",
         "/api/prompts/reset",
@@ -559,15 +551,12 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         assert resp_no_hdr.status_code == 403, f"strict CSRF missed without Origin headers: {strict_method} {strict_path}"
 
     form_routes = [
-        "/actions/chat",
         "/actions/pause",
         "/actions/resume",
         "/actions/veto/fake-draft",
         "/actions/snooze/fake-draft",
         "/actions/draft-fields/fake-draft",
         "/actions/confirm/fake-draft",
-        "/actions/confirm-cancel/fake-draft",
-        "/actions/confirm-amend/fake-draft",
         "/actions/mark-placed/fake-draft",
     ]
     for path in form_routes:
@@ -581,6 +570,54 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
     from fastapi.routing import APIRoute
 
     app = create_app(engine)
+    # 精确 (method, path) 退役路由 0 残留与保留路由白名单守门（Batch 1 共 20 条）
+    registered = {
+        (m.upper(), r.path)
+        for r in app.routes
+        if isinstance(r, APIRoute)
+        for m in (r.methods or ())
+    }
+    retired_batch1 = {
+        ("GET", "/api/trades/history.csv"),
+        ("GET", "/api/trades/history"),
+        ("POST", "/api/trades/assign-trader"),
+        ("POST", "/api/reports/traders/assign"),
+        ("POST", "/api/reports/traders/settlements"),
+        ("DELETE", "/api/reports/traders/settlements/{settlement_id}"),
+        ("GET", "/api/ledger"),
+        ("GET", "/api/reports/pnl.csv"),
+        ("GET", "/api/reports/pnl"),
+        ("GET", "/api/reports/{day_et}"),
+        ("GET", "/api/list-columns"),
+        ("DELETE", "/api/watchlist/{symbol}"),
+        ("GET", "/api/order-ticket/status"),
+        ("POST", "/api/watchlist/draft"),
+        ("POST", "/api/voice-order/transcribe"),
+        ("POST", "/actions/chat"),
+        ("GET", "/api/order-form"),
+        ("GET", "/actions/confirm-token/{draft_id}"),
+        ("POST", "/actions/confirm-cancel/{draft_id}"),
+        ("POST", "/actions/confirm-amend/{draft_id}"),
+    }
+    still_present = retired_batch1 & registered
+    assert not still_present, f"Batch 1 退役路由残留未下线: {sorted(still_present)}"
+    must_keep = {
+        ("PUT", "/api/list-columns/{page_id}"),
+        ("POST", "/api/list-columns/{page_id}/reset"),
+        ("GET", "/api/reports/subbook"),
+        ("GET", "/api/reports/fills.csv"),
+        ("POST", "/api/bookkeeping/entries/batch-owner"),
+        ("POST", "/api/order-ticket/confirm-token/{draft_id}"),
+        ("POST", "/api/order-ticket/order/{draft_id}/cancel"),
+        ("POST", "/api/order-ticket/order/{draft_id}/amend"),
+        ("POST", "/api/ai/act"),
+        ("GET", "/picks"),
+        ("GET", "/api/market-lines"),
+        ("GET", "/api/news/push"),
+        ("POST", "/assistant/v1/command"),
+    }
+    missing_keep = must_keep - registered
+    assert not missing_keep, f"关键现行/外部契约路由被误删: {sorted(missing_keep)}"
     client = TestClient(app)
     valid_csrf = panel_csrf_token(engine)
 
@@ -840,10 +877,10 @@ def test_snapshot_hub_empty_subscribers_skips_and_csv_filename_sanitized(engine)
 
     engine.start()
     client = TestClient(create_app(engine))
-    resp = client.get("/api/reports/pnl.csv", params={"start": '2026-12-01";evil', "end": "2026-12-07\r\nX"})
+    resp = client.get("/api/reports/subbook.csv", params={"start": '2026-12-01";evil', "end": "2026-12-07\r\nX"})
     assert resp.status_code == 200
     disp = resp.headers.get("content-disposition", "")
-    assert "hetian-pnl-2026-12-01evil-2026-12-07X.csv" in disp
+    assert "attachment; filename=" in disp and '";evil' not in disp
     assert "\r" not in disp and "\n" not in disp
 
 

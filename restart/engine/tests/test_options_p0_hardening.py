@@ -449,11 +449,15 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
     sl_oid = placed_orders[1]["order_id"]
 
     # 多腿 OCA 取改单令牌时不传真实子腿订单号或传错订单号都应拒绝
-    bad_req = client.get(f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.1&order_id=999999")
+    bad_req = client.post(
+        f"/api/order-ticket/confirm-token/{ok_oca['draft_id']}",
+        json={"action": "amend", "limit_price": 4.1, "order_id": 999999},
+    )
     assert bad_req.status_code == 400
     # 即使拿了真实 sl_oid 令牌去改另一个订单号，也会被 consume_confirm_token 指纹绑定拒绝
-    sl_tok = client.get(
-        f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.1&order_id={sl_oid}"
+    sl_tok = client.post(
+        f"/api/order-ticket/confirm-token/{ok_oca['draft_id']}",
+        json={"action": "amend", "limit_price": 4.1, "order_id": sl_oid},
     ).json()["token"]
     bad_amend = client.post(
         f"/api/order-ticket/order/{ok_oca['draft_id']}/amend",
@@ -462,8 +466,9 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
     assert bad_amend["ok"] is False
 
     # 正确止损订单号 + 绑定 stop_price：同时修改止损触发价和止损限价
-    good_tok = client.get(
-        f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.0&stop_price=4.2&order_id={sl_oid}"
+    good_tok = client.post(
+        f"/api/order-ticket/confirm-token/{ok_oca['draft_id']}",
+        json={"action": "amend", "limit_price": 4.0, "stop_price": 4.2, "order_id": sl_oid},
     ).json()["token"]
     # 止损触发价若在提交时被篡改成与令牌不同的值，同样拒绝
     tamper_stop = client.post(
@@ -471,8 +476,9 @@ def test_oca_partial_failure_locks_draft_and_oca_child_amend_with_stop_price(eng
         json={"confirmed": True, "confirm_token": good_tok, "order_id": sl_oid, "limit_price": 4.0, "stop_price": 3.5},
     ).json()
     assert tamper_stop["ok"] is False
-    good_tok2 = client.get(
-        f"/actions/confirm-token/{ok_oca['draft_id']}?action=amend&limit_price=4.0&stop_price=4.2&order_id={sl_oid}"
+    good_tok2 = client.post(
+        f"/api/order-ticket/confirm-token/{ok_oca['draft_id']}",
+        json={"action": "amend", "limit_price": 4.0, "stop_price": 4.2, "order_id": sl_oid},
     ).json()["token"]
     good_amend = client.post(
         f"/api/order-ticket/order/{ok_oca['draft_id']}/amend",

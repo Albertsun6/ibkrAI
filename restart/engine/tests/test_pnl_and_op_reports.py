@@ -112,10 +112,19 @@ def test_op_reports_dedup_partial_selection_and_isolation(engine):
 
     client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
-    # 0. 验证 /api/reports/pnl 端点可正常返回 SPCX 400 股汇总
-    pnl_resp = client.get("/api/reports/pnl?start=2026-12-02&end=2026-12-02")
-    assert pnl_resp.status_code == 200
-    pnl_body = pnl_resp.json()
+    # 0. 验证退役 /api/reports/pnl 已 404，底层 build_pnl_report 仍返回 SPCX 400 股汇总
+    from ibkr_engine.pnl_reports import build_pnl_report
+
+    assert client.get("/api/reports/pnl?start=2026-12-02&end=2026-12-02").status_code == 404
+    pnl_body = build_pnl_report(
+        raw_executions=[dict(r) for r in engine.store.list_observed_executions()],
+        nav_rows=[],
+        flow_rows=[],
+        report_map=engine.store.exec_report_map(),
+        manual_pairings=engine.store.list_manual_pairings(),
+        start_str="2026-12-02",
+        end_str="2026-12-02",
+    )
     assert pnl_body["ok"] is True
     assert pnl_body["days"][0]["orders"][0]["qty"] == 400.0
 
@@ -263,8 +272,22 @@ def test_flex_live_cross_source_pairing_attribution_and_csv(engine):
     assert rows_by_id["live_sell_1"]["perm_id"] == 987654321
     assert rows_by_id["live_sell_1"]["order_ref"] == "manual_ui"
 
+    from datetime import date as _date
+    from ibkr_engine.pnl_reports import build_pnl_report, export_pnl_csv
+
     client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
-    pnl = client.get("/api/reports/pnl?start=2026-12-01&end=2026-12-02").json()
+    assert client.get("/api/reports/pnl?start=2026-12-01&end=2026-12-02").status_code == 404
+    raw_execs = [dict(r) for r in engine.store.list_observed_executions()]
+    nav_rows = [(_date.fromisoformat(d), float(n)) for d, n, _ in engine.store.list_daily_nav()]
+    pnl = build_pnl_report(
+        raw_executions=raw_execs,
+        nav_rows=nav_rows,
+        flow_rows=[],
+        report_map=engine.store.exec_report_map(),
+        manual_pairings=engine.store.list_manual_pairings(),
+        start_str="2026-12-01",
+        end_str="2026-12-02",
+    )
     assert pnl["ok"] is True
     # TWR: 105060 / 100000 - 1 = +5.06%
     assert pnl["twr"]["ok"] is True
@@ -280,16 +303,32 @@ def test_flex_live_cross_source_pairing_attribution_and_csv(engine):
     assert by_sym["ANT"]["spread_pnl_total"] == 500.0   # (90 - 80) * 50
 
     # 按代码过滤仅返回 ANT 明细，同时对账与全局配对不受影响
-    pnl_ant = client.get("/api/reports/pnl?start=2026-12-01&end=2026-12-02&symbol=ANT").json()
+    pnl_ant = build_pnl_report(
+        raw_executions=raw_execs,
+        nav_rows=nav_rows,
+        flow_rows=[],
+        report_map=engine.store.exec_report_map(),
+        manual_pairings=engine.store.list_manual_pairings(),
+        start_str="2026-12-01",
+        end_str="2026-12-02",
+        symbol_filter="ANT",
+    )
     assert pnl_ant["symbol_filter"] == "ANT"
     assert pnl_ant["total_fill_count"] == 1
     assert round(pnl_ant["realized_by_ccy"]["USD"], 2) == 498.9
 
     # CSV 导出包含配对价差与开仓来源明细
-    csv_resp = client.get("/api/reports/pnl.csv?start=2026-12-01&end=2026-12-02")
-    assert csv_resp.status_code == 200
-    assert "900.00" in csv_resp.text
-    assert "2026-11-25@120×60" in csv_resp.text
+    csv_text = export_pnl_csv(
+        raw_executions=raw_execs,
+        nav_rows=nav_rows,
+        flow_rows=[],
+        report_map=engine.store.exec_report_map(),
+        manual_pairings=engine.store.list_manual_pairings(),
+        start_str="2026-12-01",
+        end_str="2026-12-02",
+    )
+    assert "900.00" in csv_text
+    assert "2026-11-25@120×60" in csv_text
 
 
 def test_ledger_js_renders_all_tabs_and_modals_cleanly():

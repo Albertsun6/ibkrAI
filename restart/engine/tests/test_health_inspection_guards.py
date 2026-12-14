@@ -157,13 +157,6 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
                     headers={**headers, "Content-Type": "application/json"},
                 )
             )
-            r_stt = await _measure_max_loop_stall(
-                lambda: ac.post(
-                    "/api/voice-order/transcribe",
-                    content=b"fake-audio",
-                    headers={**headers, "Content-Type": "audio/webm"},
-                )
-            )
             r_range = await _measure_max_loop_stall(
                 lambda: ac.post(
                     "/api/options/range-pricer",
@@ -185,18 +178,16 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
                     headers=ai_headers,
                 )
             )
-        return r_flex, r_stt, r_range, r_ai_ro, r_ai_disp
+        return r_flex, r_range, r_ai_ro, r_ai_disp
 
     (
         (gap_flex, resp_flex),
-        (gap_stt, resp_stt),
         (gap_range, resp_range),
         (gap_ai_ro, resp_ai_ro),
         (gap_ai_disp, resp_ai_disp),
     ) = asyncio.run(_run_checks())
     for label, resp in (
         ("sync-flex", resp_flex),
-        ("transcribe", resp_stt),
         ("range-pricer", resp_range),
         ("ai-readonly", resp_ai_ro),
         ("ai-dispatch", resp_ai_disp),
@@ -205,9 +196,8 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
         assert resp.json().get("ok") is True, f"{label} 响应 ok!=True: {resp.text}"
     assert resp_ai_ro.json().get("branch") == "readonly"
     assert resp_ai_disp.json().get("branch") == "dispatch"
-    assert called == {"flex": 1, "stt": 1, "range": 1, "ai_ro": 1, "ai_disp": 1}
+    assert called["flex"] == 1 and called["range"] == 1 and called["ai_ro"] == 1 and called["ai_disp"] == 1
     assert gap_flex < 0.12, f"/api/ledger/sync-flex 阻塞主事件循环 {gap_flex:.3f}s"
-    assert gap_stt < 0.12, f"/api/voice-order/transcribe 阻塞主事件循环 {gap_stt:.3f}s"
     assert gap_range < 0.12, f"/api/options/range-pricer 阻塞主事件循环 {gap_range:.3f}s"
     assert gap_ai_ro < 0.12, f"/api/ai/act(readonly) 阻塞主事件循环 {gap_ai_ro:.3f}s"
     assert gap_ai_disp < 0.12, f"/api/ai/act(dispatch) 阻塞主事件循环 {gap_ai_disp:.3f}s"

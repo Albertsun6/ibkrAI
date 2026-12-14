@@ -275,6 +275,7 @@ console.log("BOOKS_GLOSSARY_OK");
             str(STATIC / "page-lifecycle.js"),
             str(STATIC / "desk-core.js"),
             str(STATIC / "desk-table.js"),
+            str(STATIC / "desk-books-overview.js"),
             str(STATIC / "desk-books-orders.js"),
             str(STATIC / "desk-books.js"),
         ],

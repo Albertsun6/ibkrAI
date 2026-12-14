@@ -27,7 +27,10 @@ from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_wa
 from ibkr_engine.trading.order_ack import arm_order_ack, disarm_order_ack, paper_account_guard_error, paper_non_live_quote_allowed
 from ibkr_engine.trading.order_checks import (
     DONE_ORDER_STATUS, NON_AMENDABLE_TYPES, book_orders_strict, bracket_cancel_plan,
-    deviation_reason, parent_already_filled, quantize_order_price, still_working, verify_amend_outbound_parity,
+    build_policy_spec as _policy_spec, credential_error as _credential_error,
+    deviation_reason, no_live_quote_note as _no_live_quote_note,
+    parent_already_filled, quantize_order_price, still_working,
+    submit_log_params as _params, verify_amend_outbound_parity,
 )
 
 try:
@@ -859,35 +862,9 @@ def _policy_for_draft(draft, moment: datetime):
     return apply_order_policy(_policy_spec(draft), now=moment, qty=float(draft.qty), raw_limit=float(draft.limit_price or 0))
 
 
-def _policy_spec(draft) -> dict[str, Any]:
-    extra = draft.extra or {}
-    return {
-        "symbol": draft.symbol,
-        "sec_type": extra.get("sec_type") or "STK",
-        "exchange": extra.get("exchange") or "SMART",
-        "currency": extra.get("currency") or "USD",
-        "multiplier": extra.get("multiplier") or 1,
-        "penny_pilot": bool(extra.get("penny_pilot")),
-        "protective_stop": bool(extra.get("stop_price")),
-        "overnight": (extra.get("tif") or "") == "OVT",
-        "outside_rth": bool(extra.get("outside_rth")),
-        "order_type": draft.order_type,
-        "tif": extra.get("tif") or "DAY",
-        "stop_price": extra.get("stop_price"),
-    }
-
-
 def _deviation_reason(draft, quote, cfg, now: datetime) -> str:
     """有新鲜行情时，现价相对草稿快照偏离过大就拒绝。没有新鲜行情时不拒绝。"""
     return deviation_reason(draft, quote, cfg, now)
-
-
-def _no_live_quote_note(quote, cfg, now: datetime) -> str:
-    if quote is not None and quote_is_fresh(quote, now, float(cfg.quote_max_age_sec)):
-        md = int(getattr(quote, "market_data_type", 1) or 0)
-        if not bool(getattr(quote, "delayed", False)) and md in {0, 1}:
-            return ""
-    return NO_LIVE_QUOTE_NOTE
 
 
 def _with_quote_note(outcome: SubmitOutcome, note: str) -> SubmitOutcome:
@@ -917,19 +894,6 @@ def _ticket_owner_block(draft, credential: dict[str, Any]) -> str:
     from ibkr_engine.order_ticket import ticket_confirmation_error
 
     return ticket_confirmation_error(draft, credential)
-
-
-def _credential_error(credential: dict[str, Any]) -> str:
-    channel = str(credential.get("channel") or "")
-    if channel not in {"panel", "voice"}:
-        return "确认渠道只能是 panel 或 voice"
-    if not str(credential.get("confirmed_at") or "").strip():
-        return "缺少确认时间"
-    if channel == "voice" and not str(credential.get("utterance") or "").strip():
-        return "口头确认需要峰哥原话摘要"
-    if not str(credential.get("actor") or "").strip():
-        return "缺少确认人"
-    return ""
 
 
 def _open_confirmed(
@@ -1243,33 +1207,6 @@ def submit_confirmed_draft(
         SubmitOutcome(True, "submitted", "已提交", order_id=order_id, warnings=preview["warnings"], margin=preview["margin"], meta={"draft_id": draft.id}),
         quote_note,
     )
-
-
-_DONE_ORDER_STATUS = DONE_ORDER_STATUS
-
-
-def _book_orders(book: Any) -> list | None:
-    if book is None:
-        return None
-    try:
-        return list(book.open_orders())
-    except Exception:
-        return None
-
-
-def _still_working(book: Any, order_id: int) -> bool | None:
-    """True 还在挂，False 已不在或已结束，None 是挂单列表读不到。"""
-    return still_working(book, order_id)
-
-
-def _parent_already_filled(draft, record, book: Any, parent_id: int) -> bool:
-    return parent_already_filled(draft, record, book, parent_id)
-
-
-def _bracket_cancel_plan(draft, record, book: Any) -> tuple[list[int], bool, int]:
-    """返回 (要撤的订单号, 主单是否已成交, 主单号)。"""
-    targets, filled, parent_id, _ = bracket_cancel_plan(draft, record, book)
-    return targets, filled, parent_id
 
 
 def cancel_confirmed_order(
@@ -1914,20 +1851,3 @@ def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any 
         clear_submit()
     _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_amend", params={"perm_id": int(perm_id), "order_type": order_type, "limit_price": limit_price, "stop_price": stop_price, "qty": qty}, order_id=bound_oid, status="Submitted", detail="client0_bind_amend")
     return {"ok": True, "order_id": bound_oid, "message": "已提交 TWS 手动单改单"}
-
-
-def _params(draft, credential: dict[str, Any]) -> dict[str, Any]:
-    extra = draft.extra or {}
-    src = str(extra.get("source") or "")
-    out = {
-        "draft_id": draft.id, "symbol": draft.symbol, "side": draft.side, "qty": draft.qty,
-        "order_type": draft.order_type, "limit_price": draft.limit_price, "tif": extra.get("tif") or "DAY",
-        "channel": credential.get("channel"), "confirmed_at": credential.get("confirmed_at"),
-        "utterance": credential.get("utterance") or "", "source": src,
-        "ai_initiated": bool(extra.get("ai_initiated") or src == "ai_preview"),
-    }
-    for k, lim in (("preview_ref", 0), ("ai_run_id", 0), ("ai_note", 160)):
-        if extra.get(k):
-            v = str(extra.get(k) or "")
-            out[k] = v[:lim].strip() if lim else v
-    return out

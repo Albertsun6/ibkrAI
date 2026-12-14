@@ -249,8 +249,8 @@ def test_panel_has_input_and_no_daily_loss_pill(engine):
     client = TestClient(create_app(engine), headers={"X-CSRF-Token": panel_csrf_token(engine)})
     page = client.get("/")
     assert "日内熔断" not in page.text
-    sent = client.post("/actions/chat", data={"text": "卖出 AAPL 5 股 限价 200"}, follow_redirects=False)
-    assert sent.status_code == 303
+    assert client.post("/actions/chat", data={"text": "卖出 AAPL 5 股 限价 200"}, follow_redirects=False).status_code == 404
+    engine.accept_chat_sentence("卖出 AAPL 5 股 限价 200", actor="fengge")
     snap = client.get("/api/snapshot").json()
     assert "已写成草稿" in snap["chat_notice"]
     draft_id = engine.store.list_drafts()[-1].id
