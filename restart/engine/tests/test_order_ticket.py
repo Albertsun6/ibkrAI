@@ -425,7 +425,8 @@ def test_ticket_files_do_not_call_place_order():
     modal_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-modal.js").read_text(encoding="utf-8")
     hub_js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-hub.js").read_text(encoding="utf-8")
     css = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "order-ticket.css").read_text(encoding="utf-8")
-    html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "order_ticket.html").read_text(encoding="utf-8")
+    assert not (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "order_ticket.html").exists()
+    html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
     assert "place" + "Order(" not in src
     assert "transmit = " + "True" not in src
     for script in (js, opt_js, modal_js, hub_js):
@@ -438,7 +439,8 @@ def test_ticket_files_do_not_call_place_order():
     assert "/api/order-ticket/presets" in js
     assert "#307EF2" in css
     assert "#EA484C" in css
-    assert "data-order-ticket" in html
+    assert "order-ticket.js" in html
+    assert "desk-ticket-slot" in html
     assert "disabled" in js
     assert 'class="oadd" disabled' not in js
     assert 'data-o="addcond"' in (js + opt_js)

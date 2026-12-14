@@ -40,7 +40,6 @@ FORBIDDEN_ORDER_JS_FILES = (
     "order-ticket-form.js",
     "order-ticket-opt.js",
     "order-ticket-v7.js",
-    "draft-card.js",
 )
 
 

@@ -66,6 +66,8 @@ def test_nav_has_order_and_ai_draft_pages_and_no_position_popup():
     assert "order-modal.js" in HTML
     assert "order-hub.js" in HTML
     assert "order-ticket.js" in HTML
+    assert "draft-card.js" not in HTML
+    assert "order-page.js" not in HTML
     assert 'id="order-form"' not in HTML
     positions = HTML.split('id="page-positions"', 1)[1].split('id="page-orders"', 1)[0]
     assert "order-form" not in positions
@@ -238,9 +240,10 @@ def test_chat_still_only_creates_a_draft(engine):
     assert body["qty"] == 10
     assert body["price"] == 180
     assert body["notional"] == 1800
-    veto = client.post(f"/actions/veto/{draft.id}", data={"return_page": "orders"}, follow_redirects=False)
-    assert veto.status_code == 303
-    assert veto.headers["location"].endswith("#orders")
+    assert client.post(f"/actions/veto/{draft.id}", data={"return_page": "orders"}, follow_redirects=False).status_code == 404
+    veto = client.post(f"/api/order-ticket/draft/{draft.id}/veto", json={})
+    assert veto.status_code == 200
+    assert veto.json()["ok"] is True
     assert engine.store.get_draft(draft.id).state == DraftState.VETOED
     assert gateway.calls == []
     gone = client.get("/api/snapshot").json()

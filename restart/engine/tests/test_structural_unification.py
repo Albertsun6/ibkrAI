@@ -553,11 +553,6 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
     form_routes = [
         "/actions/pause",
         "/actions/resume",
-        "/actions/veto/fake-draft",
-        "/actions/snooze/fake-draft",
-        "/actions/draft-fields/fake-draft",
-        "/actions/confirm/fake-draft",
-        "/actions/mark-placed/fake-draft",
     ]
     for path in form_routes:
         resp = client.post(path, data={"text": "x"}, headers=same_origin, follow_redirects=False)
@@ -570,7 +565,7 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
     from fastapi.routing import APIRoute
 
     app = create_app(engine)
-    # 精确 (method, path) 退役路由 0 残留与保留路由白名单守门（Batch 1 共 20 条）
+    # 精确 (method, path) 退役路由 0 残留与保留路由白名单守门（Batch 1 共 20 条 + Batch 2 共 6 条）
     registered = {
         (m.upper(), r.path)
         for r in app.routes
@@ -599,8 +594,22 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("POST", "/actions/confirm-cancel/{draft_id}"),
         ("POST", "/actions/confirm-amend/{draft_id}"),
     }
-    still_present = retired_batch1 & registered
-    assert not still_present, f"Batch 1 退役路由残留未下线: {sorted(still_present)}"
+    retired_batch2 = {
+        ("GET", "/order-ticket"),
+        ("POST", "/actions/veto/{draft_id}"),
+        ("POST", "/actions/snooze/{draft_id}"),
+        ("POST", "/actions/draft-fields/{draft_id}"),
+        ("POST", "/actions/confirm/{draft_id}"),
+        ("POST", "/actions/mark-placed/{draft_id}"),
+    }
+    still_present = (retired_batch1 | retired_batch2) & registered
+    assert not still_present, f"Batch 1/2 退役路由残留未下线: {sorted(still_present)}"
+    for dead_file in (
+        WEB / "templates" / "order_ticket.html",
+        WEB / "static" / "draft-card.js",
+        WEB / "static" / "order-page.js",
+    ):
+        assert not dead_file.exists(), f"Batch 2 孤儿前端文件未物理清理: {dead_file.name}"
     must_keep = {
         ("PUT", "/api/list-columns/{page_id}"),
         ("POST", "/api/list-columns/{page_id}/reset"),
@@ -608,10 +617,17 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
         ("GET", "/api/reports/fills.csv"),
         ("POST", "/api/bookkeeping/entries/batch-owner"),
         ("POST", "/api/order-ticket/confirm-token/{draft_id}"),
+        ("POST", "/api/order-ticket/draft/{draft_id}/confirm"),
+        ("POST", "/api/order-ticket/draft/{draft_id}/veto"),
         ("POST", "/api/order-ticket/order/{draft_id}/cancel"),
         ("POST", "/api/order-ticket/order/{draft_id}/amend"),
+        ("POST", "/api/orders/global-cancel"),
         ("POST", "/api/ai/act"),
         ("GET", "/picks"),
+        ("GET", "/reports"),
+        ("GET", "/reports/{day_et}"),
+        ("POST", "/actions/pause"),
+        ("POST", "/actions/resume"),
         ("GET", "/api/market-lines"),
         ("GET", "/api/news/push"),
         ("POST", "/assistant/v1/command"),
@@ -620,6 +636,21 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
     assert not missing_keep, f"关键现行/外部契约路由被误删: {sorted(missing_keep)}"
     client = TestClient(app)
     valid_csrf = panel_csrf_token(engine)
+    for b2_method, b2_path in (
+        ("GET", "/order-ticket"),
+        ("POST", "/actions/veto/fake-draft"),
+        ("POST", "/actions/snooze/fake-draft"),
+        ("POST", "/actions/draft-fields/fake-draft"),
+        ("POST", "/actions/confirm/fake-draft"),
+        ("POST", "/actions/mark-placed/fake-draft"),
+    ):
+        r_dead = client.request(
+            b2_method,
+            b2_path,
+            headers={"X-CSRF-Token": valid_csrf, "Origin": "http://testserver"},
+            follow_redirects=False,
+        )
+        assert r_dead.status_code == 404, f"Batch 2 退役路由未返回 404: {b2_method} {b2_path} -> {r_dead.status_code}"
 
     runtime_mutating: set[tuple[str, str]] = set()
     for route in app.routes:
@@ -685,7 +716,6 @@ def test_all_mutating_order_and_action_routes_enforce_csrf_and_origin(engine):
     }, f"allow_body_token 仅允许绑定在 3 条 sendBeacon 离页路由函数: {allow_body_owners}"
     assert allow_form_owners == {
         ("app.py", "_sec_action"),
-        ("routes_orders.py", "_sec_action"),
     }, f"allow_form_token 仅允许绑定在 /actions/* 表单守卫: {allow_form_owners}"
 
     independent_auth_whitelist = {("POST", "/assistant/v1/command"), ("POST", "/api/ai/act")}

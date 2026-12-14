@@ -360,6 +360,11 @@
   }
 
   if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("click", function (e) {
+      var btn = e && e.target && e.target.closest ? e.target.closest("#orders-global-cancel") : null;
+      if (!btn || btn.disabled) return;
+      globalCancel();
+    });
     document.addEventListener("keydown", function (e) {
       if (!e || e.isComposing || e.keyCode === 229) return;
       if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;

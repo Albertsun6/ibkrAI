@@ -254,9 +254,13 @@ def test_panel_has_input_and_no_daily_loss_pill(engine):
     snap = client.get("/api/snapshot").json()
     assert "已写成草稿" in snap["chat_notice"]
     draft_id = engine.store.list_drafts()[-1].id
-    client.post(f"/actions/confirm/{draft_id}", data={"ack_warnings": "0"}, follow_redirects=False)
-    after = client.get("/api/snapshot").json()
-    assert "交易开关未打开" in after["confirm_notice"]
+    assert client.post(f"/actions/confirm/{draft_id}", data={"ack_warnings": "0"}, follow_redirects=False).status_code == 404
+    tok = client.post(f"/api/order-ticket/confirm-token/{draft_id}", json={"action": "submit"}).json()["token"]
+    confirm_res = client.post(
+        f"/api/order-ticket/draft/{draft_id}/confirm",
+        json={"confirmed": True, "confirm_token": tok, "ack_warnings": False},
+    ).json()
+    assert "交易开关未打开" in confirm_res["message"]
     html = (ROOT / "src" / "ibkr_engine" / "web" / "templates" / "dashboard.html").read_text(encoding="utf-8")
     js = (ROOT / "src" / "ibkr_engine" / "web" / "static" / "panel-render.js").read_text(encoding="utf-8")
     assert "日内熔断" not in html

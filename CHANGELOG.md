@@ -7,6 +7,9 @@
 
 ## [Unreleased]
 
+### Removed & Changed
+- **Batch 2 历史 MPA 模板与旧表单路由物理下线**：从 `web/routes_orders.py` 移除剩余 6 条历史路由（`GET /order-ticket` 与 `POST /actions/{veto,snooze,draft-fields,confirm,mark-placed}/{draft_id}`），物理清理孤儿前端文件 `order_ticket.html`、`draft-card.js`、`order-page.js` 及死 SSR 卡片/表格拼接代码，将 `#orders-global-cancel`（一键全撤）点击事件无损收口至 `order-hub.js`，并在 `test_structural_unification.py` 固化 Batch 2 `404` 退场与孤儿文件防回流门禁。
+
 
 ## [1.29.0] - 2026-12-14
 

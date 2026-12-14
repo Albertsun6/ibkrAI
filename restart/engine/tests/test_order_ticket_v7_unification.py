@@ -116,12 +116,11 @@ def test_css_single_source_tokens_and_standalone_template():
             offenders.append(css_path.name)
     assert offenders == [], f"以下子样式表重声明了基础主题 Token: {offenders}"
 
-    ot_html = (TEMPLATES / "order_ticket.html").read_text(encoding="utf-8")
-    assert 'theme_boot.html' in ot_html
-    assert '/static/desk.css' in ot_html
-    assert '/static/order-ticket-v7.js' in ot_html
+    assert not (TEMPLATES / "order_ticket.html").exists()
 
     dash_html = (TEMPLATES / "dashboard.html").read_text(encoding="utf-8")
+    assert 'theme_boot.html' in dash_html
+    assert '/static/desk.css' in dash_html
     assert '/static/order-ticket-v7.js' in dash_html
     assert 'id="b-tabs"' not in dash_html and 'id="b-panel"' not in dash_html
 

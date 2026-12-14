@@ -6,13 +6,10 @@ import asyncio
 import math
 from typing import Any, Callable
 
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from ibkr_engine.order_presets import load_order_presets, reset_order_presets, save_order_presets
-from ibkr_engine.order_preview import panel_csrf_token
-from ibkr_engine.order_ticket import clean_symbol
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write
 
 
@@ -32,7 +29,6 @@ def register_orders_routes(
     app: FastAPI,
     engine: Any,
     *,
-    templates: Jinja2Templates,
     deny_panel_api: Callable[[Request], Any],
     actor_of: Callable[[Request], str],
     ip_of: Callable[[Request], str],
@@ -40,31 +36,8 @@ def register_orders_routes(
     def _sec_json(request: Request, *, require_json: bool = True) -> JSONResponse | None:
         return guard_panel_write(request, engine, strict_csrf=True, require_json=require_json)
 
-    def _sec_action(request: Request, form_token: str = "") -> JSONResponse | None:
-        return guard_panel_write(
-            request,
-            engine,
-            deny_panel_api,
-            strict_csrf=True,
-            require_json=False,
-            form_token=form_token,
-            allow_form_token=True,
-        )
-
     def _sec_strict_csrf(request: Request, *, require_json: bool = True) -> JSONResponse | None:
         return guard_panel_write(request, engine, strict_csrf=True, require_json=require_json)
-
-    @app.get("/order-ticket", response_class=HTMLResponse)
-    def order_ticket_page(request: Request, symbol: str = ""):
-        return templates.TemplateResponse(
-            request,
-            "order_ticket.html",
-            {
-                "request": request,
-                "symbol": clean_symbol(symbol),
-                "csrf_token": panel_csrf_token(engine),
-            },
-        )
 
     @app.get("/api/order-ticket/context")
     async def api_order_ticket_context(
@@ -766,90 +739,3 @@ def register_orders_routes(
             probe_id=str(payload.get("probe_id") or "").strip(),
             actor=actor_of(request),
         )
-
-    # --- 兼容表单接口（全部强制 CSRF；Batch 1 旧路由已下线） ---
-
-    @app.post("/actions/veto/{draft_id}")
-    def action_veto(
-        draft_id: str,
-        request: Request,
-        return_page: str = Form(""),
-        csrf_token: str = Form(""),
-    ):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        try:
-            engine.veto(draft_id, actor, ip_of(request))
-        except Exception as exc:
-            engine.store.audit(actor, "veto_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
-        return RedirectResponse("/#orders", status_code=303)
-
-    @app.post("/actions/snooze/{draft_id}")
-    def action_snooze(
-        draft_id: str,
-        request: Request,
-        minutes: int = Form(30),
-        csrf_token: str = Form(""),
-    ):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        try:
-            engine.snooze(draft_id, int(minutes), actor, ip_of(request))
-        except Exception as exc:
-            engine.store.audit(actor, "snooze_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
-        return RedirectResponse("/#orders", status_code=303)
-
-    @app.post("/actions/draft-fields/{draft_id}")
-    async def action_draft_fields(draft_id: str, request: Request):
-        form = await request.form()
-        sec = _sec_action(request, str(form.get("csrf_token") or ""))
-        if sec is not None:
-            return sec
-        updates = {str(key): str(value) for key, value in form.items() if str(key) != "csrf_token"}
-        message = engine.revise_draft_fields(draft_id, updates, actor_of(request), ip_of(request))
-        engine.store.set_meta("confirm_notice", message)
-        return RedirectResponse("/#orders", status_code=303)
-
-    @app.post("/actions/confirm/{draft_id}")
-    def action_confirm(
-        draft_id: str,
-        request: Request,
-        ack_warnings: str = Form(""),
-        confirm_token: str = Form(""),
-        ack_over_limit: str = Form(""),
-        dont_ask_again: str = Form(""),
-        csrf_token: str = Form(""),
-    ):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        credential = {
-            "draft_id": draft_id,
-            "channel": "panel",
-            "confirmed_at": engine.clock.now_utc().isoformat(),
-            "actor": actor,
-            "utterance": "",
-            "confirm_token": confirm_token,
-            "ack_over_limit": ack_over_limit,
-            "dont_ask_again": dont_ask_again,
-        }
-        outcome = engine.confirm_and_submit(draft_id, credential, ack_warnings=ack_warnings == "1")
-        engine.store.set_meta("confirm_notice", str(outcome.get("message") or ""))
-        return RedirectResponse("/#orders", status_code=303)
-
-    @app.post("/actions/mark-placed/{draft_id}")
-    def action_mark_placed(draft_id: str, request: Request, csrf_token: str = Form("")):
-        sec = _sec_action(request, csrf_token)
-        if sec is not None:
-            return sec
-        actor = actor_of(request)
-        try:
-            engine.mark_owner_placed(draft_id, actor, ip_of(request))
-        except Exception as exc:
-            engine.store.audit(actor, "mark_placed_fail", detail=f"{draft_id}:{exc}", ip=ip_of(request))
-        return RedirectResponse("/#orders", status_code=303)

@@ -378,26 +378,27 @@ def test_panel_token_is_single_use(cfg, store, clock, fake):
     draft = _pending(store, clock)
     _arm_quote(fake, clock)
     client = TestClient(create_app(eng), headers={"X-CSRF-Token": panel_csrf_token(eng)})
-    missing = client.post(f"/actions/confirm/{draft.id}", data={"ack_warnings": "0"}, follow_redirects=False)
-    assert missing.status_code == 303
+    assert client.post(f"/actions/confirm/{draft.id}", data={"ack_warnings": "0"}, follow_redirects=False).status_code == 404
+    missing = client.post(f"/api/order-ticket/draft/{draft.id}/confirm", json={"confirmed": True, "ack_warnings": False})
+    assert missing.status_code == 400
     assert store.get_draft(draft.id).state == DraftState.PENDING_CONFIRM
     assert gateway.calls == []
     issued = client.post(f"/api/order-ticket/confirm-token/{draft.id}", json={"action": "submit"})
     assert issued.status_code == 200
     token = issued.json()["token"]
     first = client.post(
-        f"/actions/confirm/{draft.id}",
-        data={"ack_warnings": "0", "confirm_token": token},
-        follow_redirects=False,
+        f"/api/order-ticket/draft/{draft.id}/confirm",
+        json={"confirmed": True, "ack_warnings": False, "confirm_token": token},
     )
-    assert first.status_code == 303
+    assert first.status_code == 200
+    assert first.json()["ok"] is True
     assert store.get_draft(draft.id).state == DraftState.SUBMITTED
     again = client.post(
-        f"/actions/confirm/{draft.id}",
-        data={"ack_warnings": "0", "confirm_token": token},
-        follow_redirects=False,
+        f"/api/order-ticket/draft/{draft.id}/confirm",
+        json={"confirmed": True, "ack_warnings": False, "confirm_token": token},
     )
-    assert again.status_code == 303
+    assert again.status_code == 200
+    assert again.json()["ok"] is False
     live = [c for c in gateway.calls if not isinstance(c, tuple) and c.transmit and not c.whatIf]
     assert len(live) == 1
 
@@ -634,7 +635,25 @@ def test_action_forms_enforce_and_accept_csrf_token_with_browser_origin(cfg, sto
     csrf = panel_csrf_token(eng)
     same_origin = {"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
 
-    # 1. /actions/confirm/{id} 缺表单 csrf_token 时 403；错/冲突/跨协议/跨站均 403；合法 csrf_token 时 303 提交
+    # 1. 现行活跃表单 /actions/pause 缺表单 csrf_token 时 403；错/冲突/跨协议均 403；合法 csrf_token 时 303；旧 /actions/confirm/{id} 已 404
+    assert client.post("/actions/pause", data={}, headers=same_origin, follow_redirects=False).status_code == 403
+    assert client.post("/actions/pause", data={"csrf_token": "wrong-token"}, headers=same_origin, follow_redirects=False).status_code == 403
+    assert client.post(
+        "/actions/pause",
+        data={"csrf_token": csrf},
+        headers={"Origin": "https://testserver", "Sec-Fetch-Site": "same-origin"},
+        follow_redirects=False,
+    ).status_code == 403
+    assert client.post(
+        "/actions/pause",
+        data={"csrf_token": csrf},
+        headers={"Origin": "http://testserver", "X-CSRF-Token": "wrong-header"},
+        follow_redirects=False,
+    ).status_code == 403
+    assert client.post("/actions/pause", data={"csrf_token": csrf}, headers=same_origin, follow_redirects=False).status_code == 303
+    assert client.post("/actions/resume", data={"csrf_token": csrf}, headers=same_origin, follow_redirects=False).status_code == 303
+
+    # 1b. 现行草稿确认路由 /api/order-ticket/draft/{id}/confirm 必须通过严格 X-CSRF-Token 校验（旧 /actions/confirm/{id} 已 404）
     d_submit = _pending(store, clock, idempotency_key="csrf-submit")
     _arm_quote(fake, clock)
     tok_sub = client.post(
@@ -644,35 +663,31 @@ def test_action_forms_enforce_and_accept_csrf_token_with_browser_origin(cfg, sto
     ).json()["token"]
     assert client.post(
         f"/actions/confirm/{d_submit.id}",
-        data={"confirm_token": tok_sub},
+        data={"confirm_token": tok_sub, "csrf_token": csrf},
         headers=same_origin,
         follow_redirects=False,
-    ).status_code == 403
+    ).status_code == 404
     assert client.post(
-        f"/actions/confirm/{d_submit.id}",
-        data={"confirm_token": tok_sub, "csrf_token": "wrong-token"},
+        f"/api/order-ticket/draft/{d_submit.id}/confirm",
+        json={"confirmed": True, "confirm_token": tok_sub},
         headers=same_origin,
-        follow_redirects=False,
     ).status_code == 403
     assert client.post(
-        f"/actions/confirm/{d_submit.id}",
-        data={"confirm_token": tok_sub, "csrf_token": csrf},
-        headers={"Origin": "https://testserver", "Sec-Fetch-Site": "same-origin"},
-        follow_redirects=False,
+        f"/api/order-ticket/draft/{d_submit.id}/confirm",
+        json={"confirmed": True, "confirm_token": tok_sub},
+        headers={**same_origin, "X-CSRF-Token": "wrong-token"},
     ).status_code == 403
     assert client.post(
-        f"/actions/confirm/{d_submit.id}",
-        data={"confirm_token": tok_sub, "csrf_token": csrf},
-        headers={"Origin": "http://testserver", "X-CSRF-Token": "wrong-header"},
-        follow_redirects=False,
+        f"/api/order-ticket/draft/{d_submit.id}/confirm",
+        json={"confirmed": True, "confirm_token": tok_sub},
+        headers={"Origin": "https://testserver", "Sec-Fetch-Site": "same-origin", "X-CSRF-Token": csrf},
     ).status_code == 403
     ok_sub = client.post(
-        f"/actions/confirm/{d_submit.id}",
-        data={"confirm_token": tok_sub, "csrf_token": csrf},
-        headers=same_origin,
-        follow_redirects=False,
+        f"/api/order-ticket/draft/{d_submit.id}/confirm",
+        json={"confirmed": True, "confirm_token": tok_sub},
+        headers={**same_origin, "X-CSRF-Token": csrf},
     )
-    assert ok_sub.status_code == 303
+    assert ok_sub.status_code == 200
     assert store.get_draft(d_submit.id).state == DraftState.SUBMITTED
 
     # 2. 现行 JSON 改撤路由 /api/order-ticket/order/{id}/amend|cancel 在同源请求下必须通过 X-CSRF-Token（旧 /actions/confirm-amend|cancel 已 404）
@@ -725,13 +740,13 @@ def test_action_forms_enforce_and_accept_csrf_token_with_browser_origin(cfg, sto
     # 4. 模板与前端脚本静态守门：隐藏域与 X-CSRF-Token 头必须存在
     static_root = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web"
     tpl = (static_root / "templates" / "dashboard.html").read_text(encoding="utf-8")
-    ticket_tpl = (static_root / "templates" / "order_ticket.html").read_text(encoding="utf-8")
+    assert not (static_root / "templates" / "order_ticket.html").exists()
     dash_js = (static_root / "static" / "dashboard.js").read_text(encoding="utf-8")
     core_js = (static_root / "static" / "desk-core.js").read_text(encoding="utf-8")
     modal_js = (static_root / "static" / "order-modal.js").read_text(encoding="utf-8")
     hub_js = (static_root / "static" / "order-hub.js").read_text(encoding="utf-8")
     assert 'name="csrf_token"' in tpl
-    assert 'name="ibkr-csrf"' in tpl and 'name="ibkr-csrf"' in ticket_tpl
+    assert 'name="ibkr-csrf"' in tpl
     assert "syncCsrfInput(" in dash_js
     assert "X-CSRF-Token" in dash_js
     assert "X-CSRF-Token" in core_js

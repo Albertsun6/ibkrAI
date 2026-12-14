@@ -364,7 +364,7 @@
   function syncCsrfInput(form) {
     if (!form || !form.querySelector) return;
     var act = String(form.getAttribute && form.getAttribute("action") || "");
-    if (act.indexOf("/actions/") < 0 && !form.classList.contains("js-confirm-token")) return;
+    if (act.indexOf("/actions/") < 0) return;
     var tok = readCsrfToken();
     var inp = form.querySelector("[name=csrf_token]");
     if (!inp && document.createElement) {
@@ -424,19 +424,6 @@
         previewZh: open.getAttribute("data-preview") || "",
       }));
     }
-  });
-
-  document.addEventListener("submit", function (e) {
-    var form = e.target;
-    if (!form || !form.classList || !form.classList.contains("js-confirm-token")) return;
-    e.preventDefault();
-    var id = (form.action || "").split("/").pop();
-    if (!id || !window.OrderModal) return;
-    window.OrderModal.openRuleDraftConfirm({
-      draftId: id,
-      overLimit: form.getAttribute("data-over-limit") === "1",
-      warnings: ["whatIf 风险警告"],
-    });
   });
 
   document.addEventListener("click", function (e) {
