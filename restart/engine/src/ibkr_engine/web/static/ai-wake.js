@@ -44,46 +44,26 @@
   var wakeLocalEndSample = 0, wakeHitArriveSample = 0, listeningFromFollowup = false, frozenCtx = null;
   var cooldownUntil = 0, ttsCooldownUntil = 0, prevTtsPlaying = false, ownTurnSpeaking = false, lastUiTtsPlaying = false;
   var epCtrl = EndpointMod && EndpointMod.createTurnController ? EndpointMod.createTurnController({ AudioMod: AudioMod }) : null;
-  var transcribeAbort = null, dispatchAbort = null;
+  var transcribeAbort = null, dispatchAbort = null, activeStreamTurn = null, streamInterimText = "", streamInterimAt = 0;
   var splitTimer = null, listenTickTimer = null, followupTimer = null, followupWaitTimer = null;
   var noticeTimer = null, followupSecLeft = 0, dispatchTimer = null, avoidTimer = null;
   var liveWatchTimer = null, liveResumeTimer = null, retry4429Timer = null, retry4429Count = 0;
   var reconnectTimer = null, reconnectCount = 0, reconnecting = false;
   var waveRaf = 0, waveLevels = [], bc = null, obs = null, bound = false;
 
-  function $(id) {
-    return typeof document !== "undefined" ? document.getElementById(id) : null;
-  }
-
+  function $(id) { return typeof document !== "undefined" ? document.getElementById(id) : null; }
   function esc(v) {
     if (root.DeskCore && root.DeskCore.esc) return root.DeskCore.esc(v);
-    return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
-    });
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]; });
   }
-
   function csrfToken() {
-    if (root.DeskCore && typeof root.DeskCore.csrfToken === "function") {
-      var ct = root.DeskCore.csrfToken();
-      if (ct) return ct;
-    }
+    if (root.DeskCore && typeof root.DeskCore.csrfToken === "function") { var ct = root.DeskCore.csrfToken(); if (ct) return ct; }
     if (typeof document === "undefined" || !document.querySelector) return "";
     var meta = document.querySelector('meta[name="ibkr-csrf"]');
     return meta ? String(meta.getAttribute("content") || "").trim() : "";
   }
-
-  function csrfHeaders() {
-    var h = { "Content-Type": "application/json" };
-    var t = csrfToken();
-    if (t) h["X-CSRF-Token"] = t;
-    return h;
-  }
-
-  function refreshCsrf() {
-    if (root.DeskAI && typeof root.DeskAI.refreshCsrfToken === "function") return root.DeskAI.refreshCsrfToken();
-    return Promise.resolve("");
-  }
-
+  function csrfHeaders() { var h = { "Content-Type": "application/json" }; var t = csrfToken(); if (t) h["X-CSRF-Token"] = t; return h; }
+  function refreshCsrf() { return (root.DeskAI && typeof root.DeskAI.refreshCsrfToken === "function") ? root.DeskAI.refreshCsrfToken() : Promise.resolve(""); }
   function isLoopbackOrigin() {
     if (root.isSecureContext === false) return false;
     var hn = String((root.location && root.location.hostname) || "").trim().toLowerCase();
@@ -306,10 +286,7 @@
     if (followupWaitTimer) { clearTimeout(followupWaitTimer); followupWaitTimer = null; }
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
     if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; }
-    if (waveRaf && typeof root.cancelAnimationFrame === "function") {
-      root.cancelAnimationFrame(waveRaf);
-      waveRaf = 0;
-    }
+    if (waveRaf && typeof root.cancelAnimationFrame === "function") { root.cancelAnimationFrame(waveRaf); waveRaf = 0; }
   }
 
   var replyPlayer = typeof AudioMod.createReplyPlayer === "function"
@@ -358,6 +335,8 @@
 
   function abortInFlight() {
     if (epCtrl) epCtrl.cancel();
+    if (activeStreamTurn) { try { activeStreamTurn.cancel(); } catch (_eS) {} activeStreamTurn = null; }
+    streamInterimText = ""; streamInterimAt = 0;
     if (transcribeAbort) { try { transcribeAbort.abort(); } catch (_e) {} transcribeAbort = null; }
     if (dispatchAbort) { try { dispatchAbort.abort(); } catch (_e2) {} dispatchAbort = null; }
   }
@@ -477,6 +456,17 @@
       }
     }
     captureSpeechSeen = initVoiced; captureLastSpeechAt = captureStartAt; waveLevels = [];
+    streamInterimText = ""; streamInterimAt = 0;
+    if (activeStreamTurn) { try { activeStreamTurn.cancel(); } catch (_eSt) {} activeStreamTurn = null; }
+    if (useCloudDirectAudio() && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isAvailable && root.DeskAIVoiceStream.isAvailable()) {
+      var stCtx = frozenCtx || (root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" });
+      activeStreamTurn = root.DeskAIVoiceStream.beginTurn({
+        mode: "dispatch", context: stCtx, readOnly: !!(fromFollowup && !activeProbeId && !cloudClarifyActive), probeId: activeProbeId,
+        onInterim: function (txt) { if (myTurnGen === turnGen && state === "listening" && txt) { streamInterimText = txt; streamInterimAt = Date.now(); petHeardText = txt; renderUi(); } },
+        onHeard: function (ht) { if (myTurnGen === turnGen && ht) { petHeardText = ht; renderUi(); } },
+      });
+      if (activeStreamTurn) { for (var si = 0; si < captureFrames.length; si++) { if (captureFrames[si] && captureFrames[si].int16) activeStreamTurn.pushPcm(captureFrames[si].int16); } }
+    }
     renderUi();
     if (typeof root.requestAnimationFrame === "function") waveRaf = root.requestAnimationFrame(drawListenWave);
 
@@ -497,11 +487,15 @@
             onDraft: function (clean) { if (myTurnGen === turnGen && state === "listening" && clean) { petHeardText = clean; renderUi(); } },
           });
         }
-        var silMs = (!directMode && EndpointMod) ? EndpointMod.computeSilenceThresholdMs({
-          draftText: epCtrl ? epCtrl.getDraftClean() : "",
-          draftFresh: epCtrl ? epCtrl.isDraftFresh(captureLastVoicedSample) : false,
+        var hasStreamDraft = !!(directMode && activeStreamTurn && streamInterimText);
+        var silMs = ((!directMode || hasStreamDraft) && EndpointMod) ? EndpointMod.computeSilenceThresholdMs({
+          draftText: hasStreamDraft ? streamInterimText : (epCtrl ? epCtrl.getDraftClean() : ""),
+          draftFresh: hasStreamDraft ? ((now - streamInterimAt) < 1800) : (epCtrl ? epCtrl.isDraftFresh(captureLastVoicedSample) : false),
           voicedDurationMs: captureVoicedFirstAt ? Math.max(0, captureLastSpeechAt - captureVoicedFirstAt) : 0,
         }) : DEFAULT_SILENCE_MS;
+        if (hasStreamDraft && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isCorrectionCue && root.DeskAIVoiceStream.isCorrectionCue(streamInterimText)) {
+          silMs = Math.max(silMs, (EndpointMod && EndpointMod.DANGLING_SILENCE_MS) || 1650);
+        }
         if ((now - captureLastSpeechAt) >= silMs || (now - captureStartAt) >= MAX_LISTEN_MS) { transcribeAndDispatch(myTurnGen); return; }
       }
     }, 120);
@@ -521,41 +515,61 @@
     if (epCtrl) epCtrl.cancel();
     var snapCtx = frozenCtx || (root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" });
     var wasFollowup = listeningFromFollowup;
-    if (useCloudDirectAudio() && root.DeskAI && typeof root.DeskAI.sendVoiceAudio === "function" && typeof AudioMod.pcmFramesToWavAudio === "function") {
+    var stTurn = activeStreamTurn; activeStreamTurn = null; streamInterimText = ""; streamInterimAt = 0;
+    function finishCloudTurn(outcome) {
+      if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; } dispatchAbort = null;
+      if (state === "live_handoff" || isManualLiveBusy()) return;
+      if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) { ownTurnSpeaking = false; popTtsEsc(); if (isOrderModalOpen() || isPendingConfirmOpen()) clearProbeState(); syncAvoidance(); return; }
+      if (outcome && outcome.voiceCtrl === "empty") { if (activeProbeId || cloudClarifyActive) handleProbeSilenceOrEmpty(myTurnGen); else resumeStandby(); return; }
+      if (outcome && outcome.voiceCtrl === "stop") { if (AudioMod.playChime) AudioMod.playChime("stop", capGraph.audioCtx); resumeStandby(); return; }
+      if (outcome && outcome.ok && outcome.needClarify) { activeProbeId = String(outcome.probeId || ""); cloudClarifyActive = !activeProbeId; probeSilenceRetries = 0; lastProbePrompt = String(outcome.reply || "请补充参数"); if (petMode) showPetBubble(lastProbePrompt, 0, "probe", { keepHeard: true }); scheduleFollowupAfterTts(myTurnGen, true); return; }
+      if (outcome && outcome.ok && !outcome.hasModal) { clearProbeState(); if (petMode && outcome.reply && !outcome.panelExpanded) showPetBubble(outcome.reply, 6000, false, { keepHeard: true, replyCard: true }); scheduleFollowupAfterTts(myTurnGen, false); return; }
+      var errMsg = (outcome && !outcome.ok && outcome.error) ? outcome.error : "", wasPetE = !!petMode;
+      ownTurnSpeaking = false; popTtsEsc(); resumeStandby(); if (wasPetE && errMsg) showPetBubble(errMsg, 4800, true, { keepHeard: true });
+    }
+    function fallbackCloudAudio() {
       return AudioMod.pcmFramesToWavAudio(framesCopy).then(function (audioObj) {
         if (!audioObj || !audioObj.data || myTurnGen !== turnGen || isAvoidanceActive()) { if (myTurnGen === turnGen) resumeStandby(); return; }
         var curCtx0 = root.DeskAI.currentContext ? root.DeskAI.currentContext() : null;
-        if (snapCtx && snapCtx.symbol && curCtx0 && curCtx0.symbol && curCtx0.symbol !== snapCtx.symbol) {
-          renderUi("页面标的已切换，已取消旧语音指令"); noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 1200); return;
-        }
-        state = "dispatching"; ownTurnSpeaking = true; lastUiTtsPlaying = false;
-        dispatchAbort = typeof root.AbortController === "function" ? new root.AbortController() : null;
-        renderUi();
+        if (snapCtx && snapCtx.symbol && curCtx0 && curCtx0.symbol && curCtx0.symbol !== snapCtx.symbol) { renderUi("页面标的已切换，已取消旧语音指令"); noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 1200); return; }
+        state = "dispatching"; ownTurnSpeaking = true; lastUiTtsPlaying = false; dispatchAbort = typeof root.AbortController === "function" ? new root.AbortController() : null; renderUi();
         var dStart = Date.now();
-        (function armCloudWd() {
-          dispatchTimer = setTimeout(function () {
-            dispatchTimer = null; if (myTurnGen !== turnGen || state !== "dispatching") return;
-            if (((root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy()) || isTtsBusy()) && (Date.now() - dStart) < DISPATCH_MAX_MS) { armCloudWd(); return; }
-            resumeStandby();
-          }, DISPATCH_STEP_MS);
-        })();
+        (function armCloudWd() { dispatchTimer = setTimeout(function () { dispatchTimer = null; if (myTurnGen !== turnGen || state !== "dispatching") return; if (((root.DeskAI && root.DeskAI.isBusy && root.DeskAI.isBusy()) || isTtsBusy()) && (Date.now() - dStart) < DISPATCH_MAX_MS) { armCloudWd(); return; } resumeStandby(); }, DISPATCH_STEP_MS); })();
         root.DeskAI.sendVoiceAudio(audioObj, snapCtx, {
           quietLocal: !!petMode, forceSpeakClarify: !!config.reply_enabled, readOnly: !!(wasFollowup && !cloudClarifyActive), signal: dispatchAbort ? dispatchAbort.signal : undefined,
           onHeard: function (ht) { if (myTurnGen === turnGen && ht) { petHeardText = ht; renderUi(); } },
           onStreamDelta: function (md) { if (myTurnGen === turnGen && petMode && md) showPetBubble(md, 0, false, { keepHeard: true, replyCard: true }); },
-          onTurnDone: function (outcome) {
-            if (dispatchTimer) { clearTimeout(dispatchTimer); dispatchTimer = null; } dispatchAbort = null;
-            if (state === "live_handoff" || isManualLiveBusy()) return;
-            if (myTurnGen !== turnGen || isExternalAvoidanceActive() || isOrderModalOpen()) { ownTurnSpeaking = false; popTtsEsc(); if (isOrderModalOpen() || isPendingConfirmOpen()) clearProbeState(); syncAvoidance(); return; }
-            if (outcome && outcome.voiceCtrl === "empty") { if (cloudClarifyActive) handleProbeSilenceOrEmpty(myTurnGen); else resumeStandby(); return; }
-            if (outcome && outcome.voiceCtrl === "stop") { if (AudioMod.playChime) AudioMod.playChime("stop", capGraph.audioCtx); resumeStandby(); return; }
-            if (outcome && outcome.ok && outcome.needClarify) { cloudClarifyActive = true; probeSilenceRetries = 0; lastProbePrompt = String(outcome.reply || "请补充参数"); if (petMode) showPetBubble(lastProbePrompt, 0, "probe", { keepHeard: true }); scheduleFollowupAfterTts(myTurnGen, true); return; }
-            if (outcome && outcome.ok && !outcome.hasModal) { cloudClarifyActive = false; probeSilenceRetries = 0; lastProbePrompt = ""; if (petMode && outcome.reply && !outcome.panelExpanded) showPetBubble(outcome.reply, 6000, false, { keepHeard: true, replyCard: true }); scheduleFollowupAfterTts(myTurnGen, false); return; }
-            var errMsg = (outcome && !outcome.ok && outcome.error) ? outcome.error : "", wasPetE = !!petMode;
-            ownTurnSpeaking = false; popTtsEsc(); resumeStandby(); if (wasPetE && errMsg) showPetBubble(errMsg, 4800, true, { keepHeard: true });
-          },
+          onTurnDone: finishCloudTurn,
         });
       }).catch(function () { if (myTurnGen === turnGen) { ownTurnSpeaking = false; popTtsEsc(); resumeStandby(); } });
+    }
+    if (useCloudDirectAudio() && root.DeskAI && typeof root.DeskAI.sendVoiceAudio === "function" && typeof AudioMod.pcmFramesToWavAudio === "function") {
+      if (stTurn && stTurn.isAlive()) {
+        return stTurn.commit({ context: snapCtx, readOnly: !!(wasFollowup && !activeProbeId && !cloudClarifyActive), probeId: activeProbeId, allowCloudEscalate: true }).then(function (wsRes) {
+          if (myTurnGen !== turnGen || isAvoidanceActive()) return;
+          if (!wsRes || !wsRes.viaWs) {
+            if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) finishCloudTurn({ ok: false, error: "云端语音授权已关闭，已中止本次上传" }); return; }
+            if (wsRes && wsRes.commitSent) { finishCloudTurn({ ok: false, error: "本次语音指令已提交但结果超时，请核对弹窗/挂单后再试" }); return; }
+            return fallbackCloudAudio();
+          }
+          if (wsRes.type === "error") { finishCloudTurn({ ok: false, error: wsRes.error || "语音指令已被安全拦截" }); return; }
+          if (wsRes.heard) { petHeardText = wsRes.heard; renderUi(); }
+          if (wsRes.voice_ctrl === "empty") { finishCloudTurn({ voiceCtrl: "empty" }); return; }
+          if (wsRes.voice_ctrl === "stop") { finishCloudTurn({ voiceCtrl: "stop" }); return; }
+          if (wsRes.ui_action && wsRes.ui_action.live_dialog === "start") { handoffToGeminiLive(); return; }
+          state = "dispatching"; ownTurnSpeaking = true; lastUiTtsPlaying = false; renderUi();
+          if (wsRes.type === "escalate_cloud" && wsRes.text && typeof root.DeskAI.sendPrompt === "function") {
+            root.DeskAI.sendPrompt(wsRes.text, true, { bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, quietBubble: !!petMode, context: snapCtx, onStreamDelta: function (md) { if (myTurnGen === turnGen && petMode && md) showPetBubble(md, 0, false, { keepHeard: true, replyCard: true }); }, onTurnDone: finishCloudTurn });
+            return;
+          }
+          if (wsRes.type === "fast_done" && wsRes.result && typeof root.DeskAI.applyFastVoiceDispatch === "function") {
+            root.DeskAI.applyFastVoiceDispatch(wsRes.heard || petHeardText, wsRes.result, snapCtx, { quietLocal: !!petMode, forceSpeakClarify: !!config.reply_enabled, readOnly: !!(wasFollowup && !activeProbeId), skipClearInput: true, onTurnDone: finishCloudTurn });
+            return;
+          }
+          return fallbackCloudAudio();
+        });
+      }
+      return fallbackCloudAudio();
     }
     var trPromise = reusedRaw
       ? Promise.resolve({ ok: true, text: reusedRaw, cached: true })
@@ -829,6 +843,7 @@
     if (state === "listening") {
       if (Date.now() < captureMuteUntil) return;
       captureFrames.push(frame);
+      if (activeStreamTurn && activeStreamTurn.isAlive()) activeStreamTurn.pushPcm(frame.int16);
       waveLevels.push(frame.rms);
       if (waveLevels.length > 60) waveLevels.shift();
       var now = Date.now();

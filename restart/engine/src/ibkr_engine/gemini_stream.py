@@ -11,10 +11,13 @@ from typing import Any
 
 from ibkr_engine.ai_tools_core import build_system_prompt, format_context_banner
 from ibkr_engine.gemini_history import (
+    TERMINAL_FAST_TOOLS,
     _compact_thread_for_ram,
     _load_sqlite_text_history,
     _sanitize_gemini_contents,
     _strip_thoughts_from_contents,
+    borrow_gemini_http_client,
+    evict_gemini_http_client,
 )
 from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, PURE_UI_TOOL_NAMES
 
@@ -179,8 +182,10 @@ def stream_gemini_ask(
     healed_400_once = False
     saw_write_or_modal = False
 
+    active_client: Any = None
     try:
-        with _gl.httpx.Client(**client_kwargs) as client:
+        with borrow_gemini_http_client(_gl.httpx, client_kwargs, api_key=api_key) as (client, req_hdrs):
+            active_client = client
             for _step in range(6):
                 step_parts: list[dict[str, Any]] = []
                 fcalls: list[dict[str, Any]] = []
@@ -192,20 +197,8 @@ def stream_gemini_ask(
 
                 for cand_mid in cand_list:
                     while True:
-                        if cand_mid == active_mid:
-                            req_contents = _sanitize_gemini_contents(
-                                turn_messages, max_messages=24, allow_trailing_fn_resp=True
-                            )
-                        else:
-                            req_contents = _sanitize_gemini_contents(
-                                _strip_thoughts_from_contents(
-                                    _sanitize_gemini_contents(
-                                        turn_messages, max_messages=24, allow_trailing_fn_resp=True
-                                    )
-                                ),
-                                max_messages=24,
-                                allow_trailing_fn_resp=True,
-                            )
+                        base_contents = _sanitize_gemini_contents(turn_messages, max_messages=24, allow_trailing_fn_resp=True)
+                        req_contents = base_contents if cand_mid == active_mid else _sanitize_gemini_contents(_strip_thoughts_from_contents(base_contents), max_messages=24, allow_trailing_fn_resp=True)
                         req_body: dict[str, Any] = {
                             "systemInstruction": {"parts": [{"text": sys_guide}]},
                             "contents": req_contents,
@@ -220,7 +213,10 @@ def stream_gemini_ask(
                         fcalls = []
                         retry_clean_400 = False
                         continue_next_cand = False
-                        with client.stream("POST", cand_url, params={"alt": "sse"}, json=req_body) as resp:
+                        stream_kw: dict[str, Any] = {"params": {"alt": "sse"}, "json": req_body}
+                        if req_hdrs is not None:
+                            stream_kw["headers"] = req_hdrs
+                        with client.stream("POST", cand_url, **stream_kw) as resp:
                             if resp.status_code in (429, 503, 404) and not emitted_any_output and cand_mid != cand_list[-1]:
                                 _ = resp.read()
                                 log.warning("Gemini 模型 %s 返回 HTTP %s，降级切换下一备选模型", cand_mid, resp.status_code)
@@ -305,18 +301,14 @@ def stream_gemini_ask(
                     turn_messages.append({"role": "model", "parts": step_parts})
 
                 if not fcalls:
-                    _store_gemini_thread_if_fresh(
-                        tid,
-                        start_ver,
-                        {
-                            "model": active_mid,
-                            "messages": _compact_thread_for_ram(turn_messages),
-                        },
-                    )
+                    _store_gemini_thread_if_fresh(tid, start_ver, {"model": active_mid, "messages": _compact_thread_for_ram(turn_messages)})
                     completed_ok = True
                     break
 
                 fn_resp_parts = []
+                all_term_ok = bool(fcalls) and not read_only
+                saw_term_ui = False
+                last_term_msg, last_term_heard = "", ""
                 for fc in fcalls:
                     fname = str(fc.get("name") or "")
                     fargs = fc.get("args") if isinstance(fc.get("args"), dict) else {}
@@ -330,6 +322,11 @@ def stream_gemini_ask(
                         res_obj = _gl._exec_tool_inproc(engine, news_service, action_broker, run_id, fname, fargs)
                     if fname in ACTION_TOOL_NAMES and not read_only:
                         saw_write_or_modal = True
+                    if fname not in TERMINAL_FAST_TOOLS or not (isinstance(res_obj, dict) and res_obj.get("ok") is True):
+                        all_term_ok = False
+                    else:
+                        last_term_msg = str(res_obj.get("message") or last_term_msg).strip()
+                        last_term_heard = str(fargs.get("utterance") or fargs.get("note") or fargs.get("symbol") or last_term_heard).strip()
                     tools_used.append({"tool": fname, "label": zh})
                     executed_tool_summaries.append(f"- {fname}: {json.dumps(res_obj, ensure_ascii=False)[:600]}")
                     yield _sse_json({"type": "tool_done", "tool": fname, "label": zh})
@@ -337,6 +334,9 @@ def stream_gemini_ask(
                         for ui_ev in action_broker.drain_events(run_id):
                             if ui_ev.get("type") == "confirm_card" or any(ui_ev.get(k) for k in ("open_order_modal", "open_order_action_preview", "open_order_ticket")):
                                 saw_write_or_modal = True
+                                saw_term_ui = True
+                            elif ui_ev.get("type") == "ui_action" and any(ui_ev.get(k) for k in ("navigate", "ui_control")):
+                                saw_term_ui = True
                             yield _sse_json(ui_ev)
                     resp_body: dict[str, Any] = {"functionResponse": {"name": fname, "response": {"result": res_obj}}}
                     if "id" in fc and fc["id"] is not None:
@@ -344,16 +344,22 @@ def stream_gemini_ask(
                     fn_resp_parts.append(resp_body)
 
                 turn_messages.append({"role": "user", "parts": fn_resp_parts})
+                if all_term_ok and saw_term_ui:
+                    if voice_env is not None and not voice_env.heard_emitted and last_term_heard:
+                        voice_env.heard_text = last_term_heard
+                        voice_env.heard_emitted = True
+                        yield _sse_json({"type": "heard", "text": last_term_heard})
+                    summary_txt = last_term_msg or "已为您处理并弹出核对窗口。"
+                    if not assistant_full_chunks:
+                        assistant_full_chunks.append(summary_txt)
+                        yield _sse_json({"type": "delta", "text": summary_txt})
+                    turn_messages.append({"role": "model", "parts": [{"text": summary_txt}]})
+                    _store_gemini_thread_if_fresh(tid, start_ver, {"model": active_mid, "messages": _compact_thread_for_ram(turn_messages)})
+                    completed_ok = True
+                    break
                 yield _sse_json({"type": "status", "text": "正在整理结论..."})
             else:
-                _store_gemini_thread_if_fresh(
-                    tid,
-                    start_ver,
-                    {
-                        "model": active_mid,
-                        "messages": _compact_thread_for_ram(turn_messages),
-                    },
-                )
+                _store_gemini_thread_if_fresh(tid, start_ver, {"model": active_mid, "messages": _compact_thread_for_ram(turn_messages)})
                 completed_ok = True
             if completed_ok and voice_env is not None:
                 for fin_ev in voice_env.finalize(has_tools=bool(tools_used), has_write_or_modal=saw_write_or_modal):
@@ -361,6 +367,8 @@ def stream_gemini_ask(
                         assistant_full_chunks.append(str(fin_ev["text"]))
                     yield _sse_json(fin_ev)
     except Exception as exc:
+        if isinstance(exc, (_gl.httpx.RemoteProtocolError, _gl.httpx.ConnectError)):
+            evict_gemini_http_client(proxy_url, failed_client=active_client)
         safe_err = _gl._redact_live_err(exc, api_key)
         log.warning("Gemini 流式调用异常（%s）：%s", type(exc).__name__, safe_err[:200])
         yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{safe_err[:160]}"})
@@ -370,13 +378,9 @@ def stream_gemini_ask(
         skip_persist = bool(voice_env is not None and voice_env.ctrl_action in {"empty", "stop", "error"} and not tools_used)
         if not skip_persist and (completed_ok or assistant_full_chunks or tools_used):
             _gl._persist_ai_turn(
-                engine,
-                session_id=tid,
-                provider=active_mid,
+                engine, session_id=tid, provider=active_mid,
                 user_text=clean_prompt or (voice_env.heard_text if voice_env is not None else ""),
-                assistant_text="".join(assistant_full_chunks).strip(),
-                attachments_meta=attachments_meta,
-                tools=tools_used,
+                assistant_text="".join(assistant_full_chunks).strip(), attachments_meta=attachments_meta, tools=tools_used,
             )
 
     yield _sse_json({"type": "done"})

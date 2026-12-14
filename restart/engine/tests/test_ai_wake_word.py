@@ -4442,5 +4442,360 @@ vm.createContext(win);
     assert "ADR0029_FIXES_VM_OK" in proc.stdout
 
 
+def test_adr0030_streaming_fastlane_security_parser_and_single_round(engine, monkeypatch, tmp_path):
+    """ADR-0030 全栈验证：云端授权P0门禁 + /api/ai/transcribe-ws流式快车道/防串音/兜底 + 口语裸限价与偏离守卫 + 单轮短路 + 前端零TTS收口。"""
+    import asyncio
+    import base64
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+    from ibkr_engine import gemini_history, gemini_live, gemini_stream, voice_lexicon, voice_live_stt, voice_local_intent
+    from ibkr_engine.company_names import load_company_names
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.voice_order.parser import parse_voice_order
+    from ibkr_engine.voice_wake import save_wake_config
+    from ibkr_engine.web.app import create_app
+
+    # 1) 物理安全红线：voice_live_stt.py 与 voice_lexicon.py 严禁导入 trading.*
+    import ast as _ast
+
+    for mod_name in ("voice_live_stt.py", "voice_lexicon.py"):
+        src_txt = (Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / mod_name).read_text(encoding="utf-8")
+        for node in _ast.walk(_ast.parse(src_txt)):
+            if isinstance(node, _ast.Import):
+                assert not any("trading" in (a.name or "") for a in node.names)
+            elif isinstance(node, _ast.ImportFrom):
+                assert "trading" not in (node.module or "")
+
+    # 2) customVocabulary 仅含代码/名称与交易术语（无数量/金额），且受 max_terms 约束
+    vocab = voice_lexicon.build_stock_custom_vocabulary(engine, context={"page": "stock", "symbol": "SPCX"}, max_terms=64)
+    assert "SPCX" in vocab and "SpaceX" in vocab and "限价" in vocab and len(vocab) <= 64
+    assert voice_lexicon.normalize_voice_transcript("〖听写：旺财旺财，买入100股 Space X〗", "旺财旺财") == "买入100股 SpaceX"
+
+    # 3) 口语裸限价精准提取 + 双裸数字拒猜 + 偏离超 15% 拦截 + 「最新价」强制实时 BBO
+    tbl = load_company_names(Path(engine.cfg.company_names_path))
+    p_bare = parse_voice_order("买100股SPCX，142", names=tbl)
+    assert p_bare["ok"] is True and p_bare["payload"]["symbol"] == "SPCX" and p_bare["payload"]["limit_price"] == 142.0
+    assert p_bare["payload"].get("_inferred_bare_limit") is True
+    p_ambig = parse_voice_order("买100股SPCX 142 145", names=tbl)
+    assert p_ambig["ok"] is False, "双裸数字歧义严禁乱猜限价"
+
+    monkeypatch.setattr(voice_local_intent, "lookup_local_quote", lambda _e, _s: {"last": 140.0, "bid": 139.9, "ask": 140.1, "md_type": 1})
+    r_dev = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="买100股SPCX，250"))
+    assert r_dev["ok"] is False and "偏离参考价" in r_dev["message"]
+
+    # 4) P0 云端授权统一门禁：关闭 cloud_direct_audio 或 local-fast 时零上游建连/外发
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "AIzaFakeKeyAdr30")
+    save_wake_config(Path(engine.cfg.data_dir), {"cloud_direct_audio": False})
+    tk0 = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with pytest.raises(WebSocketDisconnect) as exc_deny:
+        with client.websocket_connect(f"/api/ai/transcribe-ws?ticket={tk0}", headers={"Origin": "http://testserver"}):
+            pass
+    assert exc_deny.value.code == 4403
+
+    save_wake_config(Path(engine.cfg.data_dir), {"cloud_direct_audio": True})
+    tk_loc = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with pytest.raises(WebSocketDisconnect) as exc_loc:
+        with client.websocket_connect(f"/api/ai/transcribe-ws?ticket={tk_loc}&provider=local-fast", headers={"Origin": "http://testserver"}):
+            pass
+    assert exc_loc.value.code == 4403
+
+    # 5) /api/ai/transcribe-ws 流式 PCM -> interim -> commit -> <5ms order_preview + cancel 销毁脏连接防串音 + 超时回落
+    asyncio.run(voice_live_stt._WARM_POOL.clear_all())
+    upstream_log: list[dict] = []
+
+    class _FakeUpstreamTranscribeWs:
+        def __init__(self, *, final_text: str = "旺财旺财，买100股SPCX，142", stall: bool = False):
+            self.final_text = final_text
+            self.stall = stall
+            self.closed = False
+            self.sent: list[dict] = []
+            self._q: asyncio.Queue = asyncio.Queue()
+            self._setup_sent = False
+
+        async def send(self, data: str):
+            obj = json.loads(data)
+            self.sent.append(obj)
+            if "setup" in obj:
+                self._setup_sent = True
+                await self._q.put(json.dumps({"setupComplete": {}}))
+            elif (obj.get("realtimeInput") or {}).get("audio"):
+                await self._q.put(json.dumps({"serverContent": {"interimInputTranscription": {"text": "买100股SPCX"}}}))
+            elif (obj.get("realtimeInput") or {}).get("audioStreamEnd") and not self.stall:
+                await self._q.put(json.dumps({"serverContent": {"inputTranscription": {"text": self.final_text}, "turnComplete": True}}))
+
+        async def recv(self):
+            return await self._q.get()
+
+        async def close(self):
+            self.closed = True
+            await self._q.put(None)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            item = await self._q.get()
+            if item is None:
+                raise StopAsyncIteration
+            return item
+
+    fake_sockets: list[_FakeUpstreamTranscribeWs] = []
+
+    async def _fake_ws_connect(_url, **_kw):
+        ws_u = _FakeUpstreamTranscribeWs()
+        fake_sockets.append(ws_u)
+        upstream_log.append({"created": len(fake_sockets)})
+        return ws_u
+
+    monkeypatch.setattr(voice_live_stt.websockets, "connect", _fake_ws_connect)
+    monkeypatch.setattr(
+        voice_local_intent,
+        "build_ai_order_preview",
+        lambda _e, payload, **_kw: (
+            {"ok": True, "preview_id": "prv_adr30_1", "preview_ref": "prv_adr30_1", "message": "已弹出下单预览"},
+            {"type": "ui_action", "open_order_modal": {"preview_id": "prv_adr30_1", "symbol": payload["symbol"]}},
+        ),
+    )
+
+    tk_ok = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/transcribe-ws?ticket={tk_ok}", headers={"Origin": "http://testserver"}) as ws_c:
+        # 5a) cancel 销毁已推流上游连接，严禁串入下一轮
+        ws_c.send_json({"type": "start", "turn_id": "t_cancel", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_bytes(b"\x01\x02" * 640)
+        ws_c.send_json({"type": "cancel", "turn_id": "t_cancel"})
+        # 5b) 正式下单轮次：流式 PCM -> interim -> commit -> fast_done(order_preview)
+        ws_c.send_json({"type": "start", "turn_id": "t_order", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_bytes(b"\x03\x04" * 640)
+        ws_c.send_json({"type": "commit", "turn_id": "t_order", "context": {"page": "stock", "symbol": "SPCX"}})
+        seen_types = []
+        fast_payload = None
+        for _ in range(8):
+            ev = ws_c.receive_json()
+            seen_types.append(ev.get("type"))
+            if ev.get("type") == "fast_done":
+                fast_payload = ev
+                break
+        assert fast_payload is not None, seen_types
+        assert fast_payload["heard"] == "买100股SPCX，142"
+        assert fast_payload["result"]["ok"] is True and fast_payload["result"]["status"] == "order_preview"
+        assert fast_payload["result"]["preview_id"] == "prv_adr30_1"
+    assert all(s.closed for s in fake_sockets[:1]), "cancel 后的上游连接必须立即关闭销毁"
+
+    # 6) gemini_stream.py 终态预览工具单轮短路：只调 1 次 :streamGenerateContent，零第 2 轮重复上传音频
+    stream_calls = {"n": 0}
+
+    class _FakeOneRoundResp:
+        status_code = 200
+        def iter_lines(self):
+            yield 'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"prepare_order_preview","args":{"symbol":"SPCX","side":"BUY","qty":100,"order_type":"LMT","limit_price":142,"note":"买100股SPCX，142"}}}]}}]}'
+        def read(self):
+            return b""
+
+    class _FakeOneRoundClient:
+        def __init__(self, **_kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        @contextmanager
+        def stream(self, _m, _u, **_kw):
+            stream_calls["n"] += 1
+            yield _FakeOneRoundResp()
+
+    broker = app.state.ai_broker
+    monkeypatch.setattr(gemini_live.httpx, "Client", _FakeOneRoundClient)
+    monkeypatch.setattr(
+        gemini_live,
+        "_exec_tool_inproc",
+        lambda _e, _n, ab, rid, _fn, _fa: (
+            ab.push_event(rid, {"type": "ui_action", "open_order_modal": {"preview_id": "prv_short_1"}}),
+            {"ok": True, "preview_id": "prv_short_1", "message": "已弹出 SPCX 买入预览窗"},
+        )[1],
+    )
+    wav_raw = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 160
+    sse_short = list(
+        gemini_stream.stream_gemini_ask(
+            "",
+            audio={"mime_type": "audio/wav", "data": base64.b64encode(wav_raw).decode("ascii"), "bytes": len(wav_raw)},
+            engine=engine,
+            action_broker=broker,
+        )
+    )
+    evs_short = [json.loads(ln[5:].strip()) for ln in sse_short if ln.startswith("data:")]
+    assert stream_calls["n"] == 1, f"终态预览工具必须单轮短路，实测调用次数={stream_calls['n']}"
+    assert any(e.get("type") == "ui_action" and e.get("open_order_modal") for e in evs_short)
+    assert any(e.get("type") == "heard" and "SPCX" in e.get("text", "") for e in evs_short)
+    assert any(e.get("type") == "done" for e in evs_short)
+    # 词典在 RAM 压缩后不留 6KB 副本
+    compacted = gemini_history._compact_thread_for_ram([{"role": "user", "parts": [{"text": "【股票中英实体词典】...\n【原生语音直通协议】..."}]}])
+    assert compacted[0]["parts"][0]["text"] == "[原生语音指令]"
+
+    # 7) Node VM 回归：voice-stream-stt.js 实时字幕防修正词截断 + 弹窗零 TTS 阻塞（A2）
+    node = shutil.which("node")
+    assert node
+    js = r"""
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const staticDir = process.argv[1];
+function makeEl(id, tag) {
+  const el = {
+    id, tagName: tag || "DIV", hidden: false, disabled: false, value: "", textContent: "", _inner: "",
+    checked: false, style: {}, children: [], parentNode: null, attrs: {}, listeners: {},
+    classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, toggle(c, f) { if (f === undefined) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } else if (f) this._s.add(c); else this._s.delete(c); }, contains(c) { return this._s.has(c); } },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] || ""; },
+    removeAttribute(k) { delete this.attrs[k]; }, addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+    appendChild(c) { c.parentNode = el; el.children.push(c); return c; }, removeChild(c) { el.children = el.children.filter(x => x !== c); return c; },
+    closest() { return null; }, querySelector(sel) { const k = "_q_" + sel; if (!el[k]) el[k] = makeEl("", "DIV"); return el[k]; },
+    querySelectorAll() { return []; }, remove() {}, focus() {}, getBoundingClientRect() { return { left: 0, top: 0, right: 56, bottom: 56, width: 56, height: 56 }; },
+  };
+  Object.defineProperty(el, "innerHTML", { get() { return el._inner; }, set(v) { el._inner = String(v || ""); } });
+  return el;
+}
+const byId = {};
+["ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-q", "ai-send", "ai-live-bar", "ai-composer-shell", "ai-model-main", "ai-model-sub", "ai-model-menu", "otMask"].forEach(id => { byId[id] = makeEl(id, "DIV"); });
+let ttsCalls = 0, chimeCalls = 0, modalOpened = 0;
+const sockets = [];
+const win = {
+  location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:", hash: "#stock/SPCX" },
+  isSecureContext: true, innerWidth: 1440, innerHeight: 900,
+  localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } },
+  WebSocket: class { constructor(u) { this.url = u; this.readyState = 1; this.sent = []; sockets.push(this); setTimeout(() => { if (this.onopen) this.onopen(); }, 5); } send(d) { this.sent.push(d); } close() { this.readyState = 3; } },
+  AbortController: global.AbortController, TextDecoder: global.TextDecoder, Buffer: global.Buffer,
+  Float32Array, Int16Array, Uint8Array, ArrayBuffer, DataView, Blob: global.Blob, console,
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  DeskCore: { esc: s => String(s == null ? "" : s), csrfToken: () => "tok", pushEsc() {}, popEsc() {}, toast() {} },
+  DeskAIWakeAudio: { playChime() { chimeCalls += 1; return true; } },
+  DeskAITts: { isPlaying: () => false, isAutoEnabled: () => true, unlockAudio() {}, stop() {}, speak(_t, o) { ttsCalls += 1; if (o && o.onDone) o.onDone(); } },
+  OrderModal: { openPreview() { modalOpened += 1; } },
+  fetch: (url) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "tk_vm_30", gemini_ready: true }) }),
+  addEventListener() {}, removeEventListener() {},
+  document: { readyState: "complete", hidden: false, body: byId["ai-drawer"], getElementById: id => byId[id] || null, querySelector: () => null, querySelectorAll: () => [], createElement: tag => makeEl("", tag), addEventListener() {}, removeEventListener() {} },
+};
+win.window = win; win.globalThis = win;
+vm.createContext(win);
+["ai-chat.js", "voice-stream-stt.js"].forEach(f => vm.runInContext(fs.readFileSync(path.join(staticDir, f), "utf8"), win));
+
+(async () => {
+  // A) 修正词悬尾检测
+  assert.strictEqual(win.DeskAIVoiceStream.isCorrectionCue("买100股SPCX，不对"), true);
+  assert.strictEqual(win.DeskAIVoiceStream.isCorrectionCue("买100股SPCX，限价142"), false);
+
+  // B) applyFastVoiceDispatch 命中下单预览弹窗时 0 次 TTS、立即轻提示音收口（A2）
+  let doneOut = null;
+  win.DeskAI.applyFastVoiceDispatch("买100股SPCX，142", {
+    ok: true, tier: "tier0", status: "order_preview", reply: "已弹出 SPCX 预览", preview_ref: "prv_1",
+    panel_action: { open_order_modal: { preview_id: "prv_1" } },
+  }, { page: "stock", symbol: "SPCX" }, { onTurnDone: (d) => { doneOut = d; } });
+  assert(doneOut && doneOut.ok && doneOut.hasModal === true);
+  assert.strictEqual(ttsCalls, 0, "A2: 下单核对弹窗弹出后严禁触发 TTS 拖尾阻塞");
+  assert(chimeCalls >= 1, "A2: 下单弹窗应播放轻提示音收口");
+
+  // C) DeskAIVoiceStream 推流 -> interim -> commit 闭环
+  let gotInterim = "";
+  const turn = win.DeskAIVoiceStream.beginTurn({ mode: "dispatch", context: { page: "stock", symbol: "SPCX" }, onInterim: t => { gotInterim = t; } });
+  turn.pushPcm(new Int16Array(640));
+  const pCommit = turn.commit({ context: { page: "stock", symbol: "SPCX" } });
+  await new Promise(r => setTimeout(r, 25));
+  const sock = sockets[sockets.length - 1];
+  sock.onmessage({ data: JSON.stringify({ type: "interim", turn_id: turn.turnId, text: "买100股SPCX" }) });
+  sock.onmessage({ data: JSON.stringify({ type: "fast_done", turn_id: turn.turnId, heard: "买100股SPCX，142", result: { ok: true, status: "order_preview" } }) });
+  const cRes = await pCommit;
+  assert.strictEqual(gotInterim, "买100股SPCX");
+  assert(cRes && cRes.viaWs === true && cRes.type === "fast_done");
+  win.DeskAIVoiceStream.close();
+  console.log("ADR0030_VM_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "ADR0030_VM_OK" in proc.stdout
+
+
+def test_adr0030_dual_review_fixes_regression(engine, monkeypatch):
+    """回归覆盖 L 级双盲审核心加固项（B-F1/C-F1 兜底不丢结果、B-F7 冻结权限、B-F8/C-F5 无报价拒猜、B-F9 坏帧中止、B-F12 去重、B-F13 热股隔离）。"""
+    import asyncio
+    from fastapi.testclient import TestClient
+    from ibkr_engine import gemini_live, voice_lexicon, voice_live_stt, voice_local_intent
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.voice_wake import save_wake_config
+    from ibkr_engine.web.app import create_app
+
+    # 1) B-F8 / C-F5：无本地参考价时裸数字限价 fail-closed，且票据入口 parse_voice_order_ticket 同步受保护
+    monkeypatch.setattr(voice_local_intent, "lookup_local_quote", lambda _e, _s: None)
+    r_noq = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="买100股SPCX，142"))
+    assert r_noq["ok"] is False and "无有效参考价" in r_noq["message"]
+    r_tk_noq = engine.parse_voice_order_ticket("买100股SPCX，142")
+    assert r_tk_noq["ok"] is False and "无有效参考价" in r_tk_noq["message"]
+
+    # 2) B-F13：IBKR_VOICE_VOCAB_HOT_ONLY=1 时，HTTP 降级词典提示词同样剔除私有持仓标的
+    monkeypatch.setenv("IBKR_VOICE_VOCAB_HOT_ONLY", "1")
+    monkeypatch.setattr(voice_lexicon, "_collect_priority_symbols", lambda *_a, **_kw: ["ZZPRIV"])
+    hot_prompt = voice_lexicon.build_stock_voice_lexicon_prompt(engine, context={"page": "positions", "symbol": ""}, transcribe_only=True)
+    assert "ZZPRIV" not in hot_prompt and "SPCX" in hot_prompt
+    monkeypatch.delenv("IBKR_VOICE_VOCAB_HOT_ONLY", raising=False)
+
+    # 3) B-F1/C-F1（上游 WS 异常自动回落 HTTP 并真实送达 fast_done）+ B-F7（权限/标的防篡改）+ B-F9（坏帧拒派）+ B-F12（turn_id 去重）
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "AIzaFakeKeyDualFix")
+    save_wake_config(Path(engine.cfg.data_dir), {"cloud_direct_audio": True})
+    asyncio.run(voice_live_stt._WARM_POOL.clear_all())
+    asyncio.run(voice_live_stt._TURN_DEDUP.clear())
+
+    async def _boom_ws(*_a, **_kw):
+        raise RuntimeError("upstream_down")
+
+    async def _ok_http_fb(*_a, **_kw):
+        return {"ok": True, "text": "买100股SPCX，限价142", "model": "gemini-3.5-transcribe", "fallback": True}
+
+    dispatch_cnt = {"n": 0}
+    monkeypatch.setattr(voice_live_stt.websockets, "connect", _boom_ws)
+    monkeypatch.setattr(voice_live_stt, "transcribe_pcm_fast_fallback", _ok_http_fb)
+    monkeypatch.setattr(
+        voice_local_intent,
+        "build_ai_order_preview",
+        lambda _e, payload, **_kw: (
+            dispatch_cnt.__setitem__("n", dispatch_cnt["n"] + 1) or {"ok": True, "preview_id": "prv_fb_1", "preview_ref": "prv_fb_1", "message": "已弹出"},
+            {"type": "ui_action", "open_order_modal": {"preview_id": "prv_fb_1", "symbol": payload["symbol"]}},
+        ),
+    )
+
+    tk = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/transcribe-ws?ticket={tk}", headers={"Origin": "http://testserver"}) as ws_c:
+        # 3a) 上游 WS 抛异常 -> 仍正常回落 HTTP 并返回 fast_done（B-F1/C-F1）
+        ws_c.send_json({"type": "start", "turn_id": "t_fb_1", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_bytes(b"\x01\x02" * 800)
+        ws_c.send_json({"type": "commit", "turn_id": "t_fb_1", "context": {"page": "stock", "symbol": "SPCX"}})
+        ev1 = ws_c.receive_json()
+        ev2 = ws_c.receive_json()
+        final_ev = ev2 if ev2.get("type") == "fast_done" else ev1
+        assert final_ev.get("type") == "fast_done" and final_ev["result"]["preview_id"] == "prv_fb_1"
+        assert dispatch_cnt["n"] == 1
+
+        # 3b) B-F12：重复提交同一 turn_id 直接回放缓存结果，不二次触发 dispatch
+        ws_c.send_json({"type": "start", "turn_id": "t_fb_1", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_json({"type": "commit", "turn_id": "t_fb_1", "context": {"page": "stock", "symbol": "SPCX"}})
+        ev_dup = ws_c.receive_json()
+        assert ev_dup.get("type") == "fast_done" and dispatch_cnt["n"] == 1
+
+        # 3c) B-F7：commit 阶段试图篡改标的或放宽 read_only 必须被 fatal_only 拦截
+        ws_c.send_json({"type": "start", "turn_id": "t_tamper", "mode": "dispatch", "read_only": True, "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_json({"type": "commit", "turn_id": "t_tamper", "read_only": False, "context": {"page": "stock", "symbol": "SPCX"}})
+        ev_t = ws_c.receive_json()
+        assert ev_t.get("type") == "error" and ev_t.get("fatal_only") is True
+
+        # 3d) B-F9：奇数字节坏帧作废整轮，commit 返回 fatal_only 错误禁止派发
+        ws_c.send_json({"type": "start", "turn_id": "t_bad", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_bytes(b"\x01\x02\x03")
+        ws_c.send_json({"type": "commit", "turn_id": "t_bad", "context": {"page": "stock", "symbol": "SPCX"}})
+        ev_b = ws_c.receive_json()
+        assert ev_b.get("type") == "error" and ev_b.get("fatal_only") is True
+
+
+
+
 
 

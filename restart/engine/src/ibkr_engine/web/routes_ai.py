@@ -316,6 +316,34 @@ def register_ai_routes(
             actor=actor,
         )
 
+    @app.websocket("/api/ai/transcribe-ws")
+    async def api_ai_transcribe_ws(websocket: WebSocket):
+        """流式专有词转写（Gemini 3.5 Transcribe Live）与本地 <5ms 确定性快车道（ADR-0030）。"""
+        ok_gate, actor = check_panel_connection_gate(engine.cfg, websocket)
+        if not ok_gate:
+            await websocket.close(code=4403)
+            return
+
+        origin_ok, origin, host = _valid_ws_origin(engine, websocket)
+        if not origin_ok:
+            await websocket.close(code=4403)
+            return
+
+        ticket = str(websocket.query_params.get("ticket") or "").strip()
+        if not ai_broker.consume_live_ticket(ticket, actor=actor, origin=origin, host=host):
+            await websocket.close(code=4403)
+            return
+
+        from ibkr_engine.voice_live_stt import run_voice_transcribe_ws
+
+        await run_voice_transcribe_ws(
+            websocket,
+            engine=engine,
+            news_service=news,
+            ai_broker=ai_broker,
+            actor=actor,
+        )
+
     @app.post("/api/ai/stream")
     async def api_ai_stream(request: Request):
         """流式调用 Gemini 4 原生多模态 / Auto 路由 / Codex CLI / 本地模型。"""
@@ -482,14 +510,9 @@ def register_ai_routes(
             auto_pinned_cloud = bool(body.get("auto_pinned_cloud"))
             preferred_cloud = str(body.get("preferred_cloud") or "gemini-4-hydrogen").strip().lower()
 
-            loc_st, cdx_st = await asyncio.gather(
-                asyncio.to_thread(local_llm_status),
-                asyncio.to_thread(codex_status),
-            )
             gem_ready = gemini_live_configured()
-            cdx_ready = bool(cdx_st.get("codex_found") and cdx_st.get("auth_present"))
-
             if has_media:
+                cdx_ready = False
                 fb_prov, fb_target = pick_cloud_provider(
                     gemini_ready=gem_ready,
                     codex_ready=False,
@@ -506,6 +529,11 @@ def register_ai_routes(
                     "allowed_tools": None,
                 }
             else:
+                loc_st, cdx_st = await asyncio.gather(
+                    asyncio.to_thread(local_llm_status),
+                    asyncio.to_thread(codex_status),
+                )
+                cdx_ready = bool(cdx_st.get("codex_found") and cdx_st.get("auth_present"))
                 route = route_ai_provider(
                     prompt,
                     context=context,

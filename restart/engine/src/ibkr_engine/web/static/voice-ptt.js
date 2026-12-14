@@ -25,6 +25,9 @@
   var waveRaf = 0;
   var waveBars = [];
   var waveLastSampleAt = 0;
+  var pttStreamTurn = null;
+  var pttPcmTap = null;
+  var pttFrozenProbeId = "";
 
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -189,6 +192,7 @@
   }
 
   function stopWavePump() {
+    if (pttPcmTap) { try { pttPcmTap.stop(); } catch (_eTap) {} pttPcmTap = null; }
     if (waveRaf && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(waveRaf);
     }
@@ -377,6 +381,7 @@
     recChunks = [];
     recStartedAt = Date.now();
     recCtxSnapshot = snapshotUiContext();
+    pttFrozenProbeId = (root.DeskAI && typeof root.DeskAI.getPendingVoiceProbeId === "function") ? String(root.DeskAI.getPendingVoiceProbeId() || "") : "";
     if (o.symbol && String(o.symbol).trim()) {
       recCtxSnapshot.symbol = String(o.symbol).trim().toUpperCase();
     }
@@ -403,6 +408,15 @@
       }
       recStream = stream;
       startWavePump(stream);
+      if (audioCtx && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isAvailable && root.DeskAIVoiceStream.isAvailable()) {
+        var boundTurn = root.DeskAIVoiceStream.beginTurn({ mode: recViaKey ? "dispatch" : "transcribe_only", context: recCtxSnapshot, probeId: pttFrozenProbeId });
+        pttStreamTurn = boundTurn;
+        if (boundTurn) {
+          pttPcmTap = root.DeskAIVoiceStream.attachPcmTap(audioCtx, stream, function (i16) {
+            if (boundTurn && boundTurn.isAlive()) boundTurn.pushPcm(i16);
+          });
+        }
+      }
       var cands = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
       var chosen = "";
       if (typeof MediaRecorder.isTypeSupported === "function") {
@@ -423,13 +437,52 @@
         var chunks = recChunks.slice();
         var mime = recMime;
         var ctxSnap = recCtxSnapshot;
+        var probeSnap = pttFrozenProbeId;
+        var stTurn = pttStreamTurn;
+        if (pttPcmTap) { try { pttPcmTap.stop(); } catch (_eFl) {} pttPcmTap = null; }
+        pttStreamTurn = null;
+        pttFrozenProbeId = "";
         releaseHardware();
         recActive = false;
         recViaKey = false;
         setWaveUi(false, 0);
         if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-voice-ptt");
-        if (mode === "cancel" || elapsed < MIN_RECORD_MS || !chunks.length) return;
+        if (mode === "cancel" || elapsed < MIN_RECORD_MS || !chunks.length) {
+          if (stTurn) stTurn.cancel();
+          return;
+        }
         var blob = new Blob(chunks, { type: mime });
+        if (stTurn && stTurn.isAlive()) {
+          stTurn.commit({ mode: mode === "send" ? "dispatch" : "transcribe_only", context: ctxSnap, probeId: probeSnap, allowCloudEscalate: true }).then(function (wsRes) {
+            if (!wsRes || !wsRes.viaWs) {
+              if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) reportNotice("云端语音授权已关闭，已中止本次上传"); return; }
+              if (wsRes && wsRes.commitSent) { reportNotice("本次语音指令已提交但结果超时，请核对弹窗/挂单后再试"); return; }
+              uploadAndHandle(blob, mime, mode, ctxSnap);
+              return;
+            }
+            if (wsRes.type === "error") { reportNotice(wsRes.error || "语音指令已被安全拦截"); return; }
+            if (mode !== "send") {
+              if (wsRes.ok && wsRes.text) pasteIntoInput(wsRes.text, ctxSnap);
+              else reportNotice(wsRes.error || "未听清有效语音内容，请重说");
+              return;
+            }
+            if (wsRes.voice_ctrl === "empty" || wsRes.voice_ctrl === "stop") return;
+            if (wsRes.ui_action && wsRes.ui_action.live_dialog === "start" && root.DeskAI && root.DeskAI.startGeminiLive) {
+              root.DeskAI.startGeminiLive();
+              return;
+            }
+            if (wsRes.type === "escalate_cloud" && wsRes.text && root.DeskAI && root.DeskAI.sendPrompt) {
+              root.DeskAI.sendPrompt(wsRes.text, true, { bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, context: ctxSnap });
+              return;
+            }
+            if (wsRes.type === "fast_done" && wsRes.result && root.DeskAI && root.DeskAI.applyFastVoiceDispatch) {
+              root.DeskAI.applyFastVoiceDispatch(wsRes.heard || "", wsRes.result, ctxSnap, { skipClearInput: true });
+              return;
+            }
+            uploadAndHandle(blob, mime, mode, ctxSnap);
+          });
+          return;
+        }
         uploadAndHandle(blob, mime, mode, ctxSnap);
       };
       recorder.start(120);
@@ -454,6 +507,7 @@
       return true;
     }
     // getUserMedia 尚未完成时快速松开/取消：使 gen 失效并立刻清理 UI
+    if (pttStreamTurn) { try { pttStreamTurn.cancel(); } catch (_eC) {} pttStreamTurn = null; }
     recGen += 1;
     releaseHardware();
     recActive = false;
