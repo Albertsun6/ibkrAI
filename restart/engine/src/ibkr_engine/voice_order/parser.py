@@ -120,8 +120,20 @@ def _extract_limit_match(text: str) -> re.Match[str] | None:
     return _LIMIT.search(text) or _LIMIT_HOMOPHONE.search(text)
 
 
-def _extract_colloquial_limit_px(norm: str, *, symbol: str, is_opt: bool) -> float | None:
-    """在显式「限价」缺失且已明确股/张数或平仓意图时，从剩余文本提取唯一口语限价（如 50块 / $50 / 以50卖出）。"""
+_COLLOQ_BARE_NUM = re.compile(
+    r"(?<![A-Za-z0-9.%-])([0-9]+(?:\.[0-9]+)?)(?![A-Za-z0-9.%-]|(?:\s*(?:号|单|笔|次|天|日|月|年|周|倍|折|成|档|分钟|秒|小时)))"
+)
+_COLLOQ_TRAILING_BARE_NUM = re.compile(r"(?:[,，、\s]+)([0-9]+(?:\.[0-9]+)?)[。!！\s]*$")
+_REALTIME_NOW_OR_MKT_RE = re.compile(
+    r"(?:现价|最新价|当前价|市价|买[一1](?:价)?(?![0-9股张手份])|卖[一1](?:价)?(?![0-9股张手份])|对手价|中间价|中位价|\b(?:MKT|BID|ASK|MID|NATURAL)\b)",
+    re.IGNORECASE,
+)
+
+
+def _extract_colloquial_limit_px(
+    norm: str, *, symbol: str, is_opt: bool, allow_bare: bool = False
+) -> float | None:
+    """在显式「限价」缺失且已明确股/张数或平仓意图时，从剩余文本提取唯一口语限价（如 50块 / $50 / 以50卖出 / 买100股SPCX，142）。"""
     scrubbed = norm
     strip_res = [
         *_DATE_STRIP_RES,
@@ -161,7 +173,28 @@ def _extract_colloquial_limit_px(norm: str, *, symbol: str, is_opt: bool) -> flo
                 continue
             if val > 0 and not any(abs(val - x) <= 1e-6 for x in found):
                 found.append(val)
-    return found[0] if len(found) == 1 else None
+    if found:
+        return found[0] if len(found) == 1 else None
+    if not allow_bare or is_opt or _REALTIME_NOW_OR_MKT_RE.search(norm):
+        return None
+    bare: list[float] = []
+    for m in _COLLOQ_BARE_NUM.finditer(scrubbed):
+        try:
+            val = float(m.group(1))
+        except ValueError:
+            continue
+        if val > 0 and not any(abs(val - x) <= 1e-6 for x in bare):
+            bare.append(val)
+    if len(bare) != 1:
+        return None
+    m_tail = _COLLOQ_TRAILING_BARE_NUM.search(scrubbed)
+    if not m_tail:
+        return None
+    try:
+        tail_val = float(m_tail.group(1))
+    except ValueError:
+        return None
+    return tail_val if abs(tail_val - bare[0]) <= 1e-6 else None
 
 
 _DEICTIC_CURRENT_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|该股|此股|手头这只)")
@@ -539,8 +572,14 @@ def parse_voice_order(
         sl_lmt_m = _STOP_LIMIT.search(norm)
         if sl_lmt_m:
             limit_px = float(sl_lmt_m.group(1))
+    inferred_bare_limit = False
     if order_type == "LMT" and limit_px is None and not price_mode and (qty is not None or is_close):
-        limit_px = _extract_colloquial_limit_px(norm, symbol=symbol, is_opt=False)
+        limit_px = _extract_colloquial_limit_px(norm, symbol=symbol, is_opt=False, allow_bare=False)
+        if limit_px is None:
+            bare_px = _extract_colloquial_limit_px(norm, symbol=symbol, is_opt=False, allow_bare=True)
+            if bare_px is not None:
+                limit_px = bare_px
+                inferred_bare_limit = True
 
     payload = {
         "symbol": symbol,
@@ -558,6 +597,8 @@ def parse_voice_order(
         "outside_rth": outside_rth,
         "conditions": conditions,
     }
+    if inferred_bare_limit:
+        payload["_inferred_bare_limit"] = True
 
     # 买入附带单腿/双腿止盈止损括号单
     if "止盈" in norm or "止损" in norm:

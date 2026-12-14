@@ -61,6 +61,7 @@ from ibkr_engine.voice_slot_probing import (
     validate_and_merge_delta,
 )
 
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
 DEFAULT_LOCAL_INTENT_URL = "http://127.0.0.1:18082"
 _INTENT_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 _INTENT_PROBE_TTL = 3.0
@@ -408,6 +409,8 @@ async def _call_local_intent_llm(
         return {"ok": False, "error": f"安全拦截：本地意图模型仅允许回环地址，当前为 {base}"}
     if not cfg["api_key"]:
         return {"ok": False, "offline": True, "error": "安全拦截：本机语音密钥未配置或校验失败（18082），请先运行 local_ai_stack.sh start"}
+    if httpx.AsyncClient is _REAL_ASYNC_CLIENT and not local_intent_status().get("ready"):
+        return {"ok": False, "offline": True, "error": "本机固定意图模型（18082）未启动"}
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {cfg['api_key']}"}
     eff_model = cfg["model"]
     if not (os.environ.get("IBKR_ENGINE_LOCAL_INTENT_MODEL") or "").strip():
@@ -1440,6 +1443,12 @@ async def dispatch_local_fixed_intent(
             parsed = {"ok": True, "payload": cand_part, "message": ""}
     if parsed.get("ok") and isinstance(parsed.get("payload"), dict):
         payload = dict(parsed["payload"])
+        inferred_bare = bool(payload.pop("_inferred_bare_limit", False))
+        if inferred_bare and payload.get("limit_price"):
+            q_ref = lookup_local_quote(engine, str(payload.get("symbol") or ""))
+            ref_px = float(q_ref.get("last") or q_ref.get("mid") or 0) if isinstance(q_ref, dict) else 0.0
+            if ref_px > 0 and abs(float(payload["limit_price"]) - ref_px) / ref_px > 0.15:
+                return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "message": f"裸数字限价 {payload['limit_price']} 偏离参考价 {ref_px:.2f} 超过 15%，请明确说出「限价 {payload['limit_price']}」确认"}
         payload["utterance"] = text[:120]
         payload["note"] = text[:120]
         require_bbo = _apply_explicit_bbo_flag(text, payload)
@@ -1537,6 +1546,8 @@ async def dispatch_local_fixed_intent(
                     symbol_was_implicit=p_imp,
                 )
                 return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(p_kind, p_slots, p_miss))
+        if llm_res.get("offline") and allow_cloud_escalate is True and not read_only and not (isinstance(parsed, dict) and parsed.get("partial")):
+            return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": text, "message": "已转入 AI 副驾解析"}
         # Tier-1 本地模型未启动/故障：若 Tier-0 已给出了清晰的缺字段说明，返回该提示；绝不把含交易音频失败静默升云
         fallback_msg = parsed.get("message") if isinstance(parsed, dict) and parsed.get("partial") else ""
         return {

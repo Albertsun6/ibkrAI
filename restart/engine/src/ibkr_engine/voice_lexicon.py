@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -26,6 +27,14 @@ log = logging.getLogger("ibkr_engine.voice_lexicon")
 _CORE_PRIORITY_SYMBOLS: tuple[str, ...] = (
     "SPCX", "SNDK", "NVDA", "AAPL", "TSLA", "CRWV", "PLTR", "MU",
     "AMD", "AVGO", "TSM", "META", "MSFT", "GOOGL", "AMZN", "IBKR", "ANT", "SPY", "QQQ",
+)
+_TRADING_DOMAIN_VOCAB: tuple[str, ...] = (
+    "限价", "市价", "现价", "最新价", "买一", "卖一", "对手价", "中间价",
+    "买入", "卖出", "平仓", "清仓", "撤单", "改价", "止盈", "止损", "看涨", "看跌", "期权",
+)
+_HOMOPHONE_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"斯佩斯\s*[Xx×]"), "SpaceX"),
+    (re.compile(r"\bSpace\s+X\b", re.IGNORECASE), "SpaceX"),
 )
 
 _OPEN_LIVE_NEG_RE = re.compile(r"(?:不要|不用|别|勿|没|关|退|停|挂|结束)")
@@ -121,6 +130,73 @@ def _collect_priority_symbols(engine: Any, context: dict[str, Any] | None) -> li
     for core_sym in _CORE_PRIORITY_SYMBOLS:
         _add(core_sym)
     return seen
+
+
+def build_stock_custom_vocabulary(
+    engine: Any,
+    *,
+    context: dict[str, Any] | None = None,
+    wake_keyword: str = DEFAULT_WAKE_KEYWORD,
+    max_terms: int = 96,
+) -> list[str]:
+    """构造注入 Gemini 3.5 Transcribe Live 的精简股票与交易术语词表（仅代码与名称，绝不含数量金额）。"""
+    cap = max(8, min(int(max_terms or 96), 200))
+    hot_only = (os.environ.get("IBKR_VOICE_VOCAB_HOT_ONLY") or "0").strip().lower() in {"1", "true", "yes", "on"}
+    names_path = getattr(getattr(engine, "cfg", None), "company_names_path", None)
+    names_tbl = cached_company_names(names_path) if names_path else {}
+    rev_aliases = _reverse_alias_map()
+    if hot_only:
+        clean_ctx = sanitize_ui_context(context)
+        prio_syms = ([str(clean_ctx["symbol"]).upper()] if clean_ctx.get("symbol") else []) + list(_CORE_PRIORITY_SYMBOLS)
+    else:
+        prio_syms = _collect_priority_symbols(engine, context)
+
+    terms: list[str] = []
+    seen_low: set[str] = set()
+
+    def _push(raw: Any) -> bool:
+        t = str(raw or "").strip()
+        if not t or len(t) > 40:
+            return False
+        key = t.lower()
+        if key in seen_low or len(terms) >= cap:
+            return False
+        seen_low.add(key)
+        terms.append(t)
+        return True
+
+    _push(wake_keyword or DEFAULT_WAKE_KEYWORD)
+    for dom in _TRADING_DOMAIN_VOCAB:
+        _push(dom)
+    for sym in prio_syms:
+        if len(terms) >= cap:
+            break
+        _push(sym)
+        entry = names_tbl.get(sym)
+        if entry is not None:
+            zh = str(getattr(entry, "zh", "") or "").strip()
+            en = _shorten_en(str(getattr(entry, "en", "") or "").strip())
+            if zh:
+                _push(zh)
+            if en and en.upper() != sym:
+                _push(en)
+        for al in rev_aliases.get(sym, [])[:2]:
+            _push(al)
+    return terms
+
+
+def normalize_voice_transcript(raw_text: str, wake_keyword: str = DEFAULT_WAKE_KEYWORD) -> str:
+    """清洗云端语音转写文本：剥离听写信封/引号/句首唤醒词并校准高频股票同音词。"""
+    raw = str(raw_text or "").strip()
+    if not raw:
+        return ""
+    m_hdr = _HEARD_HEADER_RE.match(raw)
+    if m_hdr:
+        raw = (m_hdr.group(1) or "").strip()
+    clean = strip_leading_wake_phrase(raw.strip().strip('"').strip("“”"), wake_keyword)
+    for pat, repl in _HOMOPHONE_FIXES:
+        clean = pat.sub(repl, clean)
+    return clean.strip()
 
 
 def build_stock_voice_lexicon_prompt(
@@ -368,7 +444,7 @@ async def transcribe_audio_via_gemini(
     async with httpx.AsyncClient(**client_kw) as client:
         for cand_mid in ("gemini-4-hydrogen", "gemini-3.5-flash-lite"):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand_mid}:generateContent"
-            gen_cfg: dict[str, Any] = {"temperature": 0.0, "maxOutputTokens": 256}
+            gen_cfg: dict[str, Any] = {"temperature": 0.0, "maxOutputTokens": 1024}
             tlevel = _gl._THINKING_LEVEL_BY_MODEL.get(cand_mid)
             if tlevel:
                 gen_cfg["thinkingConfig"] = {"thinkingLevel": tlevel}

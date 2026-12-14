@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`184` 个业务模块（共 `90791` 行） · 前端静态 JS：`71` 个文件（共 `49874` 行）
-- HTTP/WS 路由：`141` 条 · SQLite 表：`30` 张 · 自动化测试：`164` 个文件 · 架构 ADR：`29` 篇
+- 后端 Python：`185` 个业务模块（共 `91688` 行） · 前端静态 JS：`72` 个文件（共 `50299` 行）
+- HTTP/WS 路由：`142` 条 · SQLite 表：`30` 张 · 自动化测试：`164` 个文件 · 架构 ADR：`30` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -174,7 +174,7 @@
 - `restart/engine/src/ibkr_engine/web/pages/lists.py` (1653L) — 统一列表：列配置只在这里定义。
 - `restart/engine/src/ibkr_engine/web/pages/watchlist_view.py` (77L) — 关注页表格。服务端首屏和测试都读这段 HTML。实时刷新在 watchlist.js。
 - `restart/engine/src/ibkr_engine/web/push.py` (394L) — 面板只读推送：SSE 集线器。
-- `restart/engine/src/ibkr_engine/web/routes_ai.py` (795L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
+- `restart/engine/src/ibkr_engine/web/routes_ai.py` (823L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (194L) — 外部炒股小助 /assistant/v1/* 受控命令路由模块（带 HMAC 防重放鉴权与速率限制）。
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (314L) — 统一总账/明细账、多归属管理、交易流水与时段分析路由模块（ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (482L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
@@ -199,16 +199,17 @@
 - `restart/engine/src/ibkr_engine/ai_tts.py` (331L) — AI 副驾自然女声朗读合成器（首选 Gemini 3.8 Flash-Lite TTS `Aoede` 同源女声，失败回退 `edge-tts…
 - `restart/engine/src/ibkr_engine/ai_ui_catalog.py` (1071L) — 合天全站非下单界面操作单一真源注册表与统一校验网关（ADR-0025）。
 - `restart/engine/src/ibkr_engine/codex_ai.py` (338L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
-- `restart/engine/src/ibkr_engine/gemini_history.py` (178L) — Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。
+- `restart/engine/src/ibkr_engine/gemini_history.py` (226L) — Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。
 - `restart/engine/src/ibkr_engine/gemini_live.py` (927L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
-- `restart/engine/src/ibkr_engine/gemini_stream.py` (382L) — Google AI Studio · Gemini 4 文本/多模态 SSE 流式问答子系统（从 gemini_live.py 拆出）。
+- `restart/engine/src/ibkr_engine/gemini_stream.py` (384L) — Google AI Studio · Gemini 4 文本/多模态 SSE 流式问答子系统（从 gemini_live.py 拆出）。
 - `restart/engine/src/ibkr_engine/local_llm.py` (307L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
 - `restart/engine/src/ibkr_engine/local_stt.py` (367L) — 本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
 - `restart/engine/src/ibkr_engine/mcp_readonly.py` (839L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。
-- `restart/engine/src/ibkr_engine/voice_lexicon.py` (410L) — 云端原生音频股票词典注入、流式听写回显信封与 Gemini 快速转写（ADR-0029）。
-- `restart/engine/src/ibkr_engine/voice_local_intent.py` (1854L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
+- `restart/engine/src/ibkr_engine/voice_lexicon.py` (486L) — 云端原生音频股票词典注入、流式听写回显信封与 Gemini 快速转写（ADR-0029）。
+- `restart/engine/src/ibkr_engine/voice_live_stt.py` (691L) — 流式股票专有词转写（Gemini 3.5 Transcribe Live）与本地 <5ms 确定性快车道桥接（ADR-0030）。
+- `restart/engine/src/ibkr_engine/voice_local_intent.py` (1865L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
-- `restart/engine/src/ibkr_engine/voice_order/parser.py` (690L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
+- `restart/engine/src/ibkr_engine/voice_order/parser.py` (731L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
 - `restart/engine/src/ibkr_engine/voice_order/safety.py` (69L) — 语音固定指令前置语义安全门禁与显式现价 BBO 标记（叶子模块，仅依赖 voice_order.normalize）。
 - `restart/engine/src/ibkr_engine/voice_order/transcribe.py` (44L) — 可选服务端音频转写兜底（Whisper 兼容 HTTP 接口）。
 - `restart/engine/src/ibkr_engine/voice_slot_probing.py` (1013L) — 本地语音/AI 多轮缺参追问与补槽状态机（纯内存 TTL 草稿池 + 增量槽位解析 + 单轮原话溯源）。
@@ -235,7 +236,7 @@
 
 ## 4. 前端静态 JS 模块索引（`restart/engine/src/ibkr_engine/web/static/`）
 
-- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1925L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
+- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1916L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
 - `restart/engine/src/ibkr_engine/web/static/ai-drag.js` (540L) [`removeEventListener, addEventListener, ResizeObserver`] — 合天 AI 副驾悬浮对话框自由拖拽、八向缩放与视口钳位控制器（双态可拖可缩、位置尺寸持久化、双击复位）。
 - `restart/engine/src/ibkr_engine/web/static/ai-history.js` (130L) [`DeskAIHistory`] — 合天 AI 副驾引擎状态绿点与 SQLite 历史会话菜单控制器（window.DeskAIHistory）。
 - `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js` (918L) [`DeskAILiveAudio`] — 合天 Gemini 4 Live 主线程音频控制器：优先 AudioWorklet 独立线程，异常或旧环境平滑降级；严格隔离代际与静音 epo…
@@ -248,7 +249,7 @@
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-audio.js` (573L) [`AbortController, DeskAIWakeAudio`] — 合天 AI 语音唤醒音频管线与纯口令工具模块（window.DeskAIWakeAudio，ADR-0023）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-endpoint.js` (193L) [`DeskAIWakeEndpoint`] — 合天 AI 语音唤醒实时字幕快照与三档语义动态断句控制器（window.DeskAIWakeEndpoint，ADR-0027）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-ui.js` (674L) [`getComputedStyle, DeskAIWakeUI`] — 合天 AI 语音唤醒 DOM 挂载、旺财悬浮宠与声波视图模块（window.DeskAIWakeUI，ADR-0023）。
-- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1324L) [`isSecureContext, cancelAnimationFrame, requestAnimationFrame`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
+- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1334L) [`isSecureContext, cancelAnimationFrame, requestAnimationFrame`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频…
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (436L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
 - `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (742L) [`BookkeepingPage`] — 统一记账总账与明细账（#bookkeeping，ADR-0024 v11）：总账默认纯只读折叠汇总，明细账支持 + 记一笔弹窗与批量改归属。
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (488L) [`PanelPages`]
@@ -304,13 +305,14 @@
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (1318L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
 - `restart/engine/src/ibkr_engine/web/static/theme.js` (228L) [`SiteTheme`] — 全站日间 / 夜间及多配色方案。挂在 <html data-theme="light|dark" data-palette="..."> 上，…
 - `restart/engine/src/ibkr_engine/web/static/trades-history.js` (51L) [`TradesHistory`] — 兼容层（#trades -> #returns?tab=fills，ADR-0024 v11）：旧链接/函数统一转发至报告页「成交明细」。
-- `restart/engine/src/ibkr_engine/web/static/voice-ptt.js` (641L) [`VoicePTT`] — 全局裸空格 / 麦克风 Push-to-Talk 本机语音输入条（127.0.0.1:18081 Qwen3-ASR，严禁音频上云）。
+- `restart/engine/src/ibkr_engine/web/static/voice-ptt.js` (686L) [`VoicePTT`] — 全局裸空格 / 麦克风 Push-to-Talk 本机语音输入条（127.0.0.1:18081 Qwen3-ASR，严禁音频上云）。
+- `restart/engine/src/ibkr_engine/web/static/voice-stream-stt.js` (379L) [`DeskAIVoiceStream`] — 合天 AI 流式专有词转写客户端（window.DeskAIVoiceStream，ADR-0030）。
 - `restart/engine/src/ibkr_engine/web/static/watchlist.js` (809L) — 导航「关注」页。和选股「峰哥关注」（#watch）不是同一份名单。
 
 ## 5. HTTP / WebSocket 路由归属速查
 
 - `restart/engine/src/ibkr_engine/web/app.py` (`5` 条)：`/`, `/api/snapshot`, `/healthz`, `/picks`, `/stock/{symbol}`
-- `restart/engine/src/ibkr_engine/web/routes_ai.py` (`10` 条)：`/api/ai`
+- `restart/engine/src/ibkr_engine/web/routes_ai.py` (`11` 条)：`/api/ai`
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (`4` 条)：`/assistant/v1`
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (`11` 条)：`/api/bookkeeping`, `/api/reports`
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (`24` 条)：`/api/desk-tables`, `/api/list-columns`, `/api/picks`, `/api/stock`, `/api/watchlist`
@@ -386,5 +388,6 @@
 - `docs/adr/0027-voice-wake-oneshot-bubble-and-nonblocking-caption.md` [Accepted] — ADR-0027：旺财气泡态「一事一毕」零吞字唤醒、非阻塞实时字幕与静默上云架构
 - `docs/adr/0028-ibkr-linked-order-qty-amend.md` [Accepted] — ADR-0028：解除括号与 OCA 关联单改量锁定，按 IBKR 原生单腿规则执行原地改数量
 - `docs/adr/0029-cloud-native-direct-audio-voice-and-sidecar-retirement.md` [Accepted] — ADR-0029：旺财云端原生音频直通（Gemini 4 Hydrogen Audio-to-Tool）与本地 4.5GB 侧车退役架构
+- `docs/adr/0030-streaming-voice-order-fastlane-and-single-round-escalation.md` [Accepted] — ADR-0030：股票语音下单流式极速快车道（Gemini 3.5 Transcribe Live + Tier-0）与单轮连接池架构
 
 <!-- AUTO-GENERATED:END -->

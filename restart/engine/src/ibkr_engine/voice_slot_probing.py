@@ -61,7 +61,7 @@ _HAS_PROTECT_LIMIT_RE = re.compile(
     r"(?:限价|(?<![A-Za-z])(?:LMT|STP\s*LMT|TRAIL\s*LIMIT|LIT)(?![A-Za-z])|止损限价|触及限价)",
     re.IGNORECASE,
 )
-_HAS_REALTIME_NOW_PX_RE = re.compile(r"(?<![A-Za-z])现价(?![0-9.])")
+_HAS_REALTIME_NOW_PX_RE = re.compile(r"(?<![A-Za-z])(?:现价|最新价|当前价)(?![0-9.])")
 _CLOSE_ALL_RE = re.compile(r"(?:全平|全部(?:平仓|清仓)?|清仓|所有)")
 _DEICTIC_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|该股|此股|手头这只)")
 _PRICE_UNIT_CUE_RE = re.compile(r"(?:限价|块钱|块|元|美元|美金|刀|\$|价格|价位|挂在|改到|改为|改成|调到|调成)")

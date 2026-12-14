@@ -2,7 +2,53 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+import threading
 from typing import Any
+
+import httpx
+
+_REAL_HTTPX_CLIENT = httpx.Client
+_SYNC_POOL_LOCK = threading.Lock()
+_SYNC_HTTP_POOLS: dict[str, httpx.Client] = {}
+TERMINAL_FAST_TOOLS: frozenset[str] = frozenset(
+    {"prepare_order_preview", "prepare_order_action_preview", "manage_watchlist", "ui_navigate", "ui_control"}
+)
+
+
+def evict_gemini_http_client(proxy_url: str | None) -> None:
+    """连接级异常时驱逐对应代理桶的复⽤客户端，防半关闭连接污染后续请求。"""
+    key = str(proxy_url or "")
+    with _SYNC_POOL_LOCK:
+        old = _SYNC_HTTP_POOLS.pop(key, None)
+    if old is not None:
+        try:
+            old.close()
+        except Exception:
+            pass
+
+
+@contextmanager
+def borrow_gemini_http_client(httpx_mod: Any, client_kwargs: dict[str, Any], *, api_key: str = ""):
+    """复⽤按 proxy_url 分桶的进程级 httpx.Client；单测桩替换 Client 时自动退回原上下文。"""
+    if getattr(httpx_mod, "Client", None) is not _REAL_HTTPX_CLIENT:
+        with httpx_mod.Client(**client_kwargs) as client:
+            yield client, None
+        return
+    proxy_key = str(client_kwargs.get("proxy") or "")
+    with _SYNC_POOL_LOCK:
+        client = _SYNC_HTTP_POOLS.get(proxy_key)
+        if client is None or client.is_closed:
+            pool_kw: dict[str, Any] = {
+                "timeout": float(client_kwargs.get("timeout") or 60.0),
+                "limits": httpx.Limits(max_keepalive_connections=8, max_connections=16, keepalive_expiry=90.0),
+            }
+            if proxy_key:
+                pool_kw["proxy"] = proxy_key
+            client = _REAL_HTTPX_CLIENT(**pool_kw)
+            _SYNC_HTTP_POOLS[proxy_key] = client
+    req_hdrs = {"x-goog-api-key": api_key} if api_key else dict(client_kwargs.get("headers") or {})
+    yield client, req_hdrs
 
 
 def _strip_thoughts_from_contents(contents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -109,6 +155,8 @@ def _compact_thread_for_ram(contents: list[dict[str, Any]]) -> list[dict[str, An
                 mime = str((p.get("inlineData") or {}).get("mimeType") or "")
                 tag = "[已附原生音频]" if mime.startswith("audio/") else "[已附截图]"
                 new_parts.append({"text": tag})
+            elif isinstance(p, dict) and isinstance(p.get("text"), str) and "【股票中英实体词典" in p["text"] and "【原生语音直通协议】" in p["text"]:
+                new_parts.append({"text": "[原生语音指令]"})
             else:
                 new_parts.append(p)
         if new_parts:

@@ -24,7 +24,7 @@ _HAS_PROTECT_LIMIT_RE = re.compile(
     r"(?:限价|(?<![A-Za-z])(?:LMT|STP\s*LMT|TRAIL\s*LIMIT|LIT)(?![A-Za-z])|止损限价|触及限价)",
     re.IGNORECASE,
 )
-_HAS_REALTIME_NOW_PX_RE = re.compile(r"(?<![A-Za-z])现价(?![0-9.])")
+_HAS_REALTIME_NOW_PX_RE = re.compile(r"(?<![A-Za-z])(?:现价|最新价|当前价)(?![0-9.])")
 _PRIMARY_ACT_RE = re.compile(
     r"(?:买入|卖出|做多|做空|平仓|清仓|全平|撤单|撤销|撤掉|取消(?:挂单|委托|订单)?|改价|改单|修改(?:挂单|委托|订单)?)"
 )

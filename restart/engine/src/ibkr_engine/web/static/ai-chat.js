@@ -17,12 +17,8 @@
   var escalatedFromPet = false;
 
   var PROVIDER_META = {
-    "gemini-4-hydrogen": { main: "Gemini 4 Hydrogen", sub: "" },
-    "gemini-4-carbon": { main: "深度投研 · Carbon", sub: "" },
-    codex: { main: "Codex", sub: "" },
-    "local-fast": { main: "纯本地", sub: "" },
-    auto: { main: "智能路由", sub: "" },
-    "local-llm": { main: "本地对话", sub: "" },
+    "gemini-4-hydrogen": { main: "Gemini 4 Hydrogen", sub: "" }, "gemini-4-carbon": { main: "深度投研 · Carbon", sub: "" },
+    codex: { main: "Codex", sub: "" }, "local-fast": { main: "纯本地", sub: "" }, auto: { main: "智能路由", sub: "" }, "local-llm": { main: "本地对话", sub: "" },
   };
 
   var TOOL_LABELS_ZH = {
@@ -1118,51 +1114,93 @@
     try { localStorage.setItem("desk.aiOpen", collapsed ? "0" : "1"); } catch (_e) {}
   }
 
-  function sendVoiceCommand(rawText, ctxSnapshot, opts) {
-    var text = String(rawText || "").trim();
-    var o = opts || {};
+  function renderFastVoiceOutcome(text, res, reqCtx, o, els, fireDone) {
+    var quiet = !!o.quietLocal, allowEsc = o.allowCloudEscalate !== undefined ? !!o.allowCloudEscalate : activeProvider !== "local-fast";
+    var readOnly = !!o.readOnly, isCloudFu = !!o._isCloudFu;
+    if (els.statusEl) els.statusEl.hidden = true;
+    if (res && res.status === "escalate_cloud" && allowEsc && !readOnly) {
+      pendingVoiceProbeId = "";
+      if (els.turnEl && els.turnEl.parentNode) els.turnEl.parentNode.removeChild(els.turnEl);
+      sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
+      return;
+    }
+    if (res && res.ok) {
+      var isClarify = res.status === "need_clarify" && !!res.probe_id;
+      pendingVoiceProbeId = isClarify ? String(res.probe_id) : "";
+      var tierTag = res.tier ? '<div class="ai-route-pill" data-target="local">' + esc(res.tier === "tier0" ? "极速快车道" : "本地语义") + "</div>" : "";
+      var bodyMd = res.reply || res.message || "已受理";
+      if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
+      if (els.bubEl) { els.bubEl.hidden = false; els.bubEl.innerHTML = tierTag + renderMarkdown(bodyMd); }
+      if (els.spkBtn) { els.spkBtn.hidden = false; els.spkBtn.setAttribute("data-raw-md", bodyMd); if (res.local_only_tts) els.spkBtn.setAttribute("data-local-tts", "1"); }
+      if (res.confirm_card) { if (quiet) { escalatedFromPet = true; setPetCollapsed(false, true); } appendConfirmCard(els.cardsEl, res.confirm_card); }
+      var seqActs = Array.isArray(res.panel_actions) && res.panel_actions.length ? res.panel_actions : (res.panel_action ? [res.panel_action] : []);
+      for (var ai = 0; ai < seqActs.length; ai++) applyUiAction(seqActs[ai], els.cardsEl);
+      var isPureNavLocal = !!(res.panel_action && (res.panel_action.navigate || res.panel_action.ui_control || res.panel_action.ai_panel || res.panel_action.live_dialog || res.panel_action.chart_period || res.panel_action.chrome_action) && !res.preview_ref);
+      var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
+      var doneInfo = { ok: true, needClarify: isClarify, probeId: pendingVoiceProbeId, missingSlots: res.missing_slots || [], hasModal: hasModal, isPureNav: isPureNavLocal, reply: bodyMd };
+      if (hasModal && !isClarify) {
+        if (root.DeskAIWakeAudio && typeof root.DeskAIWakeAudio.playChime === "function") root.DeskAIWakeAudio.playChime("wake");
+        fireDone(doneInfo);
+      } else if ((isClarify && o.forceSpeakClarify) || shouldAutoSpeak(bodyMd, isPureNavLocal)) {
+        speakText(bodyMd, els.spkBtn, function () { fireDone(doneInfo); }, { auto: true, bypassAiAuto: !!(isClarify && o.forceSpeakClarify), provider: res.local_only_tts ? "local-fast" : "auto" });
+      } else fireDone(doneInfo);
+      scrollBottom();
+      return;
+    }
+    if (isCloudFu && allowEsc && !readOnly && (!res || (!res.safety_block && (res.too_short || res.tier !== "safety")))) {
+      pendingVoiceProbeId = "";
+      if (els.turnEl && els.turnEl.parentNode) els.turnEl.parentNode.removeChild(els.turnEl);
+      sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
+      return;
+    }
+    if (!res || res.probe_cleared || res.status === "probe_cancelled" || res.status === "rejected") pendingVoiceProbeId = "";
+    var errMsg = (res && (res.message || res.error)) || "未能识别或已被安全门禁拦截";
+    var isCancelled = !!(res && res.status === "probe_cancelled");
+    if (els.bubEl) { els.bubEl.hidden = false; els.bubEl.innerHTML = isCancelled ? renderMarkdown(errMsg) : '<span class="lg-down">' + esc(errMsg) + "</span>"; }
+    fireDone(isCancelled ? { ok: false, cancelled: true, reply: errMsg } : { ok: false, error: errMsg });
+    scrollBottom();
+  }
+
+  function applyFastVoiceDispatch(rawText, res, ctxSnapshot, opts) {
+    var text = String(rawText || "").trim(), o = opts || {};
     var doneCb = typeof o.onTurnDone === "function" ? o.onTurnDone : null;
     function fireDone(info) { if (doneCb) { var cb = doneCb; doneCb = null; cb(info || {}); } }
     if (!text) { fireDone({ ok: false }); return; }
-    stopSpeaking();
-    unlockTtsAudio();
-    if (busy) {
-      streamReqSeq += 1;
-      if (abortCtrl) { try { abortCtrl.abort(); } catch (_e) {} abortCtrl = null; }
-      setBusy(false);
-    }
+    stopSpeaking(); unlockTtsAudio();
+    if (!o.skipClearInput) { var inp = $("ai-q"); if (inp) { inp.value = ""; resizeComposerInput(); } }
+    var reqCtx = ctxSnapshot || currentContext();
+    if (!o.quietLocal) showSheet(true);
+    appendUserBubble(text, 0);
+    var turnEl = createAssistantTurn();
+    var els = { turnEl: turnEl, statusEl: turnEl ? turnEl.querySelector(".ai-status") : null, bubEl: turnEl ? turnEl.querySelector(".ai-bub") : null, cardsEl: turnEl ? turnEl.querySelector(".ai-cards") : null, spkBtn: turnEl ? turnEl.querySelector("[data-ai-speak]") : null };
+    renderFastVoiceOutcome(text, res, reqCtx, o, els, fireDone);
+  }
+
+  function sendVoiceCommand(rawText, ctxSnapshot, opts) {
+    var text = String(rawText || "").trim(), o = opts || {};
+    var doneCb = typeof o.onTurnDone === "function" ? o.onTurnDone : null;
+    function fireDone(info) { if (doneCb) { var cb = doneCb; doneCb = null; cb(info || {}); } }
+    if (!text) { fireDone({ ok: false }); return; }
+    stopSpeaking(); unlockTtsAudio();
+    if (busy) { streamReqSeq += 1; if (abortCtrl) { try { abortCtrl.abort(); } catch (_e) {} abortCtrl = null; } setBusy(false); }
     if (!o.skipClearInput) { var inp = $("ai-q"); if (inp) { inp.value = ""; resizeComposerInput(); } }
     var quiet = !!o.quietLocal, reqCtx = ctxSnapshot || currentContext();
     if (!quiet) showSheet(true);
     appendUserBubble(text, 0);
     var turnEl = createAssistantTurn();
-    var statusEl = turnEl ? turnEl.querySelector(".ai-status") : null;
-    var bubEl = turnEl ? turnEl.querySelector(".ai-bub") : null;
-    var cardsEl = turnEl ? turnEl.querySelector(".ai-cards") : null;
-    var spkBtn = turnEl ? turnEl.querySelector("[data-ai-speak]") : null;
-    if (statusEl) { statusEl.hidden = false; statusEl.textContent = "本地固定意图解析中..."; }
+    var els = { turnEl: turnEl, statusEl: turnEl ? turnEl.querySelector(".ai-status") : null, bubEl: turnEl ? turnEl.querySelector(".ai-bub") : null, cardsEl: turnEl ? turnEl.querySelector(".ai-cards") : null, spkBtn: turnEl ? turnEl.querySelector("[data-ai-speak]") : null };
+    if (els.statusEl) { els.statusEl.hidden = false; els.statusEl.textContent = "本地固定意图解析中..."; }
     var allowEsc = o.allowCloudEscalate !== undefined ? !!o.allowCloudEscalate : activeProvider !== "local-fast";
-    var readOnly = !!o.readOnly;
-    var reqProbeId = o.probeId !== undefined ? String(o.probeId || "") : pendingVoiceProbeId;
-    var isCloudFu = !!(o.cloudFollowup && !reqProbeId);
-    var interactiveProbe = isCloudFu ? false : (o.interactiveProbe !== false);
+    var readOnly = !!o.readOnly, reqProbeId = o.probeId !== undefined ? String(o.probeId || "") : pendingVoiceProbeId;
+    var isCloudFu = !!(o.cloudFollowup && !reqProbeId), interactiveProbe = isCloudFu ? false : (o.interactiveProbe !== false);
+    o._isCloudFu = isCloudFu;
     function stale() { return !!((o.signal && o.signal.aborted) || (typeof o.isStale === "function" && o.isStale())); }
-    function abortCleanup() {
-      if (statusEl) statusEl.hidden = true;
-      if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-      fireDone({ ok: false, aborted: true });
-    }
+    function abortCleanup() { if (els.statusEl) els.statusEl.hidden = true; if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl); fireDone({ ok: false, aborted: true }); }
     function doDispatch(retried) {
       if (stale()) { abortCleanup(); return; }
       fetch("/api/voice-order/local-dispatch", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: csrfHeaders(),
-        signal: o.signal || undefined,
-        body: JSON.stringify({
-          text: text, context: reqCtx, allow_cloud_escalate: allowEsc, read_only: readOnly,
-          interactive_probe: interactiveProbe, probe_id: reqProbeId,
-        }),
+        method: "POST", credentials: "same-origin", headers: csrfHeaders(), signal: o.signal || undefined,
+        body: JSON.stringify({ text: text, context: reqCtx, allow_cloud_escalate: allowEsc, read_only: readOnly, interactive_probe: interactiveProbe, probe_id: reqProbeId }),
       })
         .then(function (r) {
           if (stale()) return null;
@@ -1178,59 +1216,18 @@
         .then(function (res) {
           if (stale()) { abortCleanup(); return; }
           if (res === null) return;
-          if (statusEl) statusEl.hidden = true;
-          if (res && res.status === "escalate_cloud" && allowEsc && !readOnly) {
-            pendingVoiceProbeId = "";
-            if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
-            return;
-          }
-          if (res && res.ok) {
-            var isClarify = res.status === "need_clarify" && !!res.probe_id;
-            pendingVoiceProbeId = isClarify ? String(res.probe_id) : "";
-            var tierTag = res.tier ? '<div class="ai-route-pill" data-target="local">' + esc(res.tier === "tier0" ? "本地规则 · 极速" : "本地语义 · Qwen3.5") + "</div>" : "";
-            var bodyMd = res.reply || res.message || "已受理";
-            if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
-            if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = tierTag + renderMarkdown(bodyMd); }
-            if (spkBtn) { spkBtn.hidden = false; spkBtn.setAttribute("data-raw-md", bodyMd); if (res.local_only_tts) spkBtn.setAttribute("data-local-tts", "1"); }
-            if (res.confirm_card) { if (quiet) { escalatedFromPet = true; setPetCollapsed(false, true); } appendConfirmCard(cardsEl, res.confirm_card); }
-            var seqActs = Array.isArray(res.panel_actions) && res.panel_actions.length ? res.panel_actions : (res.panel_action ? [res.panel_action] : []);
-            for (var ai = 0; ai < seqActs.length; ai++) applyUiAction(seqActs[ai], cardsEl);
-            var isPureNavLocal = !!(res.panel_action && (res.panel_action.navigate || res.panel_action.ui_control || res.panel_action.ai_panel || res.panel_action.live_dialog || res.panel_action.chart_period || res.panel_action.chrome_action) && !res.preview_ref);
-            var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
-            var doneInfo = { ok: true, needClarify: isClarify, probeId: pendingVoiceProbeId, missingSlots: res.missing_slots || [], hasModal: hasModal, isPureNav: isPureNavLocal, reply: bodyMd };
-            if ((isClarify && o.forceSpeakClarify) || shouldAutoSpeak(bodyMd, isPureNavLocal)) {
-              speakText(bodyMd, spkBtn, function () { fireDone(doneInfo); }, { auto: true, bypassAiAuto: !!(isClarify && o.forceSpeakClarify), provider: res.local_only_tts ? "local-fast" : "auto" });
-            } else fireDone(doneInfo);
-            scrollBottom();
-            return;
-          }
-          if (isCloudFu && allowEsc && !readOnly && (!res || (!res.safety_block && (res.too_short || res.tier !== "safety")))) {
-            pendingVoiceProbeId = "";
-            if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            var cfCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: cfCb });
-            return;
-          }
-          if (!res || res.probe_cleared || res.status === "probe_cancelled" || res.status === "rejected") pendingVoiceProbeId = "";
-          var errMsg = (res && (res.message || res.error)) || "未能识别或已被安全门禁拦截";
-          var isCancelled = !!(res && res.status === "probe_cancelled");
-          if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = isCancelled ? renderMarkdown(errMsg) : '<span class="lg-down">' + esc(errMsg) + "</span>"; }
-          fireDone(isCancelled ? { ok: false, cancelled: true, reply: errMsg } : { ok: false, error: errMsg });
-          scrollBottom();
+          renderFastVoiceOutcome(text, res, reqCtx, o, els, fireDone);
         })
         .catch(function () {
           if (stale()) { abortCleanup(); return; }
-          if (statusEl) statusEl.hidden = true;
+          if (els.statusEl) els.statusEl.hidden = true;
           var hasTradeCue = /(?:买|卖|做多|做空|平仓|清仓|全平|下单|撤|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|short|cancel|amend|mkt|lmt)/i.test(text);
           if (allowEsc && !readOnly && !o.requireBackendEscalate && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            var nextCb = doneCb; doneCb = null;
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: nextCb });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
             return;
           }
-          if (bubEl) { bubEl.hidden = false; bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
+          if (els.bubEl) { els.bubEl.hidden = false; els.bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
           fireDone({ ok: false, error: "本地语义服务请求失败" });
         });
     }
@@ -1352,17 +1349,8 @@
     }
 
     var activeTid = isAutoReq ? "" : (threadMap[threadKey] || "");
-    var reqBody = {
-      prompt: text,
-      provider: reqProv,
-      thread_id: activeTid,
-      session_id: isAutoReq ? (autoSessionId || autoThreads.gemini || "") : activeTid,
-      context: opts.context || currentContext(),
-    };
-    if (isAutoReq) {
-      reqBody.auto_threads = Object.assign({}, autoThreads);
-      reqBody.auto_pinned_cloud = autoPinnedCloud;
-    }
+    var reqBody = { prompt: text, provider: reqProv, thread_id: activeTid, session_id: isAutoReq ? (autoSessionId || autoThreads.gemini || "") : activeTid, context: opts.context || currentContext() };
+    if (isAutoReq) { reqBody.auto_threads = Object.assign({}, autoThreads); reqBody.auto_pinned_cloud = autoPinnedCloud; }
     if (audioPayload) reqBody.audio = audioPayload;
     if (imagesPayload.length) reqBody.images = imagesPayload;
     if (opts.readOnly) reqBody.read_only = true;
@@ -1447,7 +1435,10 @@
           var isNeedClarify = voiceCtrl === "need_clarify";
           var donePayload = { ok: true, hasModal: hasModal, panelExpanded: sawConfirmOrWrite, escalatedCloud: isCloudTurn, reply: fullMd, heardText: heardText, voiceCtrl: voiceCtrl, needClarify: isNeedClarify };
           var forceClarifyTts = !!(isNeedClarify && opts.forceSpeakClarify);
-          if (forceClarifyTts || shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true, bypassAiAuto: forceClarifyTts });
+          if (hasModal && !isNeedClarify) {
+            if (fromVoice && root.DeskAIWakeAudio && typeof root.DeskAIWakeAudio.playChime === "function") root.DeskAIWakeAudio.playChime("wake");
+            if (opts.onTurnDone) opts.onTurnDone(donePayload);
+          } else if (forceClarifyTts || shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true, bypassAiAuto: forceClarifyTts });
           else if (opts.onTurnDone) opts.onTurnDone(donePayload);
         }
 
@@ -1911,7 +1902,7 @@
   }
 
   root.DeskAI = {
-    sendPrompt: sendPrompt, sendVoiceCommand: sendVoiceCommand, sendVoiceAudio: sendVoiceAudio, canUseCloudDirectAudio: canUseCloudDirectAudio, appendNotice: appendSysNotice,
+    sendPrompt: sendPrompt, sendVoiceCommand: sendVoiceCommand, applyFastVoiceDispatch: applyFastVoiceDispatch, sendVoiceAudio: sendVoiceAudio, canUseCloudDirectAudio: canUseCloudDirectAudio, appendNotice: appendSysNotice,
     resizeComposerInput: resizeComposerInput, currentContext: currentContext, refreshCsrfToken: refreshCsrfToken,
     stopSpeaking: stopSpeaking, stopGeminiLive: stopGeminiLive, isLiveOn: isLiveOn,
     isLiveGoodbyeTranscript: isLiveGoodbyeTranscript, resetChat: resetChat, applyUiAction: applyUiAction,
