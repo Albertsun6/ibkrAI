@@ -182,8 +182,10 @@ def stream_gemini_ask(
     healed_400_once = False
     saw_write_or_modal = False
 
+    active_client: Any = None
     try:
         with borrow_gemini_http_client(_gl.httpx, client_kwargs, api_key=api_key) as (client, req_hdrs):
+            active_client = client
             for _step in range(6):
                 step_parts: list[dict[str, Any]] = []
                 fcalls: list[dict[str, Any]] = []
@@ -366,7 +368,7 @@ def stream_gemini_ask(
                     yield _sse_json(fin_ev)
     except Exception as exc:
         if isinstance(exc, (_gl.httpx.RemoteProtocolError, _gl.httpx.ConnectError)):
-            evict_gemini_http_client(proxy_url)
+            evict_gemini_http_client(proxy_url, failed_client=active_client)
         safe_err = _gl._redact_live_err(exc, api_key)
         log.warning("Gemini 流式调用异常（%s）：%s", type(exc).__name__, safe_err[:200])
         yield _sse_json({"type": "error", "error": f"Gemini 调用异常：{safe_err[:160]}"})

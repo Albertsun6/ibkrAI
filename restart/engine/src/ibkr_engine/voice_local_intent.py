@@ -386,6 +386,20 @@ def _trace_slots_or_error(
     return ""
 
 
+def validate_inferred_bare_limit(engine: Any, payload: dict[str, Any]) -> str:
+    """裸数字限价 fail-closed 护栏：须有有效参考价且偏离 <= 15%，否则要求明确报出「限价 X」。"""
+    if not payload.pop("_inferred_bare_limit", False) or not payload.get("limit_price"):
+        return ""
+    lmt = float(payload["limit_price"])
+    q_ref = lookup_local_quote(engine, str(payload.get("symbol") or ""))
+    ref_px = float(q_ref.get("last") or q_ref.get("mid") or 0) if isinstance(q_ref, dict) else 0.0
+    if ref_px <= 0:
+        return f"当前无有效参考价，裸数字限价 {lmt:g} 无法校验偏离，请明确说出「限价 {lmt:g}」确认"
+    if abs(lmt - ref_px) / ref_px > 0.15:
+        return f"裸数字限价 {lmt:g} 偏离参考价 {ref_px:.2f} 超过 15%，请明确说出「限价 {lmt:g}」确认"
+    return ""
+
+
 def _has_trade_or_order_cue(raw: str, norm: str, *, names: dict[str, Any] | None = None, frozen_symbol: str = "") -> bool:
     """判断语句是否包含任何交易、改撤、仓位、数量或期权区间测算线索。"""
     if _TRADE_OR_ORDER_CUE_RE.search(raw) or _TRADE_OR_ORDER_CUE_RE.search(norm):
@@ -1443,12 +1457,9 @@ async def dispatch_local_fixed_intent(
             parsed = {"ok": True, "payload": cand_part, "message": ""}
     if parsed.get("ok") and isinstance(parsed.get("payload"), dict):
         payload = dict(parsed["payload"])
-        inferred_bare = bool(payload.pop("_inferred_bare_limit", False))
-        if inferred_bare and payload.get("limit_price"):
-            q_ref = lookup_local_quote(engine, str(payload.get("symbol") or ""))
-            ref_px = float(q_ref.get("last") or q_ref.get("mid") or 0) if isinstance(q_ref, dict) else 0.0
-            if ref_px > 0 and abs(float(payload["limit_price"]) - ref_px) / ref_px > 0.15:
-                return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "message": f"裸数字限价 {payload['limit_price']} 偏离参考价 {ref_px:.2f} 超过 15%，请明确说出「限价 {payload['limit_price']}」确认"}
+        bare_err = validate_inferred_bare_limit(engine, payload)
+        if bare_err:
+            return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "message": bare_err}
         payload["utterance"] = text[:120]
         payload["note"] = text[:120]
         require_bbo = _apply_explicit_bbo_flag(text, payload)

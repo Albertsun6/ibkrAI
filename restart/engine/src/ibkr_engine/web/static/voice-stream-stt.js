@@ -64,7 +64,7 @@
     wsConnecting = null;
   }
 
-  function failActiveTurn(reason) {
+  function failActiveTurn(reason, extra) {
     var t = activeTurn;
     if (!t) return;
     activeTurn = null;
@@ -73,7 +73,7 @@
     if (t.resolveCommit) {
       var fn = t.resolveCommit;
       t.resolveCommit = null;
-      fn({ viaWs: false, error: reason || "ws_closed" });
+      fn(Object.assign({ viaWs: false, commitSent: !!t.commitSent, error: reason || "ws_closed" }, extra || {}));
     }
   }
 
@@ -165,10 +165,11 @@
           if (ws === sock) ws = null;
           failActiveTurn("ws_error");
         };
-        sock.onclose = function () {
+        sock.onclose = function (closeEv) {
           if (!settled) { settled = true; clearTimeout(openTimer); wsConnecting = null; resolve(null); }
           if (ws === sock) ws = null;
-          failActiveTurn("ws_closed");
+          var authDenied = !!(closeEv && closeEv.code === 4403);
+          failActiveTurn(authDenied ? "auth_denied" : "ws_closed", { authDenied: authDenied });
         };
       });
     });
@@ -207,6 +208,8 @@
       turnId: turnId,
       started: false,
       committed: false,
+      commitSent: false,
+      overflowed: false,
       closed: false,
       pendingPcm: [],
       pendingCommit: null,
@@ -245,7 +248,7 @@
       if (state.pendingCommit) {
         var cPayload = state.pendingCommit;
         state.pendingCommit = null;
-        try { sock.send(JSON.stringify(cPayload)); } catch (_e3) { failActiveTurn("send_commit_failed"); return false; }
+        try { sock.send(JSON.stringify(cPayload)); state.commitSent = true; } catch (_e3) { failActiveTurn("send_commit_failed"); return false; }
       }
       return true;
     }
@@ -257,20 +260,25 @@
     });
 
     function pushPcm(chunk) {
-      if (state.closed || state.committed || activeTurn !== state) return false;
+      if (state.closed || state.committed || state.overflowed || activeTurn !== state) return false;
       var ab = toArrayBuffer(chunk);
       if (!ab || ab.byteLength === 0) return false;
       if (ws && ws.readyState === 1 && state.started && !state.pendingPcm.length) {
         try { ws.send(ab); return true; } catch (_e) { failActiveTurn("send_pcm_failed"); return false; }
       }
       if (state.pendingPcm.length < MAX_PENDING_CHUNKS) state.pendingPcm.push(ab);
+      else state.overflowed = true;
       return true;
     }
 
     function commit(cOpts) {
-      if (state.closed || activeTurn !== state) return Promise.resolve({ viaWs: false, error: "turn_closed" });
-      if (state.committed) return Promise.resolve({ viaWs: false, error: "already_committed" });
+      if (state.closed || activeTurn !== state) return Promise.resolve({ viaWs: false, commitSent: !!state.commitSent, error: "turn_closed" });
+      if (state.committed) return Promise.resolve({ viaWs: false, commitSent: true, error: "already_committed" });
       state.committed = true;
+      if (state.overflowed) {
+        cancel();
+        return Promise.resolve({ viaWs: true, type: "error", fatal_only: true, error: "录音缓冲溢出，已中止本次指令，请精简重说" });
+      }
       var co = cOpts || {};
       var payload = {
         type: "commit",

@@ -1280,6 +1280,11 @@ def parse_voice_order_ticket(rt: Any, text: str, *, default_symbol: str = "") ->
             out["range_query"] = parsed["range_query"]
         return out
     payload = dict(parsed["payload"])
+    from ibkr_engine.voice_local_intent import validate_inferred_bare_limit
+
+    bare_err = validate_inferred_bare_limit(rt, payload)
+    if bare_err:
+        return {"ok": False, "utterance": text, "partial": payload, "message": bare_err}
     payload["source"] = "voice_ticket"
     payload["utterance"] = text.strip()
     require_bbo = _apply_explicit_bbo_flag(text, payload)

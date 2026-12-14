@@ -27,6 +27,7 @@
   var waveLastSampleAt = 0;
   var pttStreamTurn = null;
   var pttPcmTap = null;
+  var pttFrozenProbeId = "";
 
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -380,6 +381,7 @@
     recChunks = [];
     recStartedAt = Date.now();
     recCtxSnapshot = snapshotUiContext();
+    pttFrozenProbeId = (root.DeskAI && typeof root.DeskAI.getPendingVoiceProbeId === "function") ? String(root.DeskAI.getPendingVoiceProbeId() || "") : "";
     if (o.symbol && String(o.symbol).trim()) {
       recCtxSnapshot.symbol = String(o.symbol).trim().toUpperCase();
     }
@@ -407,10 +409,11 @@
       recStream = stream;
       startWavePump(stream);
       if (audioCtx && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isAvailable && root.DeskAIVoiceStream.isAvailable()) {
-        pttStreamTurn = root.DeskAIVoiceStream.beginTurn({ mode: recViaKey ? "dispatch" : "transcribe_only", context: recCtxSnapshot });
-        if (pttStreamTurn) {
+        var boundTurn = root.DeskAIVoiceStream.beginTurn({ mode: recViaKey ? "dispatch" : "transcribe_only", context: recCtxSnapshot, probeId: pttFrozenProbeId });
+        pttStreamTurn = boundTurn;
+        if (boundTurn) {
           pttPcmTap = root.DeskAIVoiceStream.attachPcmTap(audioCtx, stream, function (i16) {
-            if (pttStreamTurn && pttStreamTurn.isAlive()) pttStreamTurn.pushPcm(i16);
+            if (boundTurn && boundTurn.isAlive()) boundTurn.pushPcm(i16);
           });
         }
       }
@@ -434,8 +437,11 @@
         var chunks = recChunks.slice();
         var mime = recMime;
         var ctxSnap = recCtxSnapshot;
+        var probeSnap = pttFrozenProbeId;
         var stTurn = pttStreamTurn;
+        if (pttPcmTap) { try { pttPcmTap.stop(); } catch (_eFl) {} pttPcmTap = null; }
         pttStreamTurn = null;
+        pttFrozenProbeId = "";
         releaseHardware();
         recActive = false;
         recViaKey = false;
@@ -447,11 +453,14 @@
         }
         var blob = new Blob(chunks, { type: mime });
         if (stTurn && stTurn.isAlive()) {
-          stTurn.commit({ mode: mode === "send" ? "dispatch" : "transcribe_only", context: ctxSnap, allowCloudEscalate: true }).then(function (wsRes) {
+          stTurn.commit({ mode: mode === "send" ? "dispatch" : "transcribe_only", context: ctxSnap, probeId: probeSnap, allowCloudEscalate: true }).then(function (wsRes) {
             if (!wsRes || !wsRes.viaWs) {
-              if (!(wsRes && wsRes.cancelled)) uploadAndHandle(blob, mime, mode, ctxSnap);
+              if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) reportNotice("云端语音授权已关闭，已中止本次上传"); return; }
+              if (wsRes && wsRes.commitSent) { reportNotice("本次语音指令已提交但结果超时，请核对弹窗/挂单后再试"); return; }
+              uploadAndHandle(blob, mime, mode, ctxSnap);
               return;
             }
+            if (wsRes.type === "error") { reportNotice(wsRes.error || "语音指令已被安全拦截"); return; }
             if (mode !== "send") {
               if (wsRes.ok && wsRes.text) pasteIntoInput(wsRes.text, ctxSnap);
               else reportNotice(wsRes.error || "未听清有效语音内容，请重说");

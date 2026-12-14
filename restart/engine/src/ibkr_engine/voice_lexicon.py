@@ -211,7 +211,14 @@ def build_stock_voice_lexicon_prompt(
     names_path = getattr(getattr(engine, "cfg", None), "company_names_path", None)
     names_tbl = cached_company_names(names_path) if names_path else {}
     rev_aliases = _reverse_alias_map()
-    prio_syms = _collect_priority_symbols(engine, context)
+    hot_only = (os.environ.get("IBKR_VOICE_VOCAB_HOT_ONLY") or "0").strip().lower() in {"1", "true", "yes", "on"}
+    if hot_only:
+        clean_ctx = sanitize_ui_context(context)
+        prio_syms = ([str(clean_ctx["symbol"]).upper()] if clean_ctx.get("symbol") else []) + [
+            s for s in _CORE_PRIORITY_SYMBOLS if s != str(clean_ctx.get("symbol") or "").upper()
+        ]
+    else:
+        prio_syms = _collect_priority_symbols(engine, context)
     emitted_prio = prio_syms[:60]
     prio_set = set(emitted_prio)
 

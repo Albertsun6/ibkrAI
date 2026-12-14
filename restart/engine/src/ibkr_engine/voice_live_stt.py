@@ -1,7 +1,7 @@
 """流式股票专有词转写（Gemini 3.5 Transcribe Live）与本地 <5ms 确定性快车道桥接（ADR-0030）。
 
 安全红线：
-1. 物理隔离任何发单模块（绝不导入 ibkr_engine.trading.*）。
+1. 物理隔离任何发单模块（绝不导入交易报单模块）。
 2. 全阶段前置 `is_cloud_voice_stream_allowed` 云端授权门禁；纯本地/关闭云端时零上游建连、零词表与音频外发。
 3. 上游热池按 (actor, vocab_hash, model) 严格隔离，实行「一轮一连接 + 正常完结后后台预热下一条干净连接」，杜绝跨轮串音。
 """
@@ -49,6 +49,8 @@ MAX_TURN_PCM_BYTES = 640_000  # 20s @ 16kHz 16-bit mono
 MAX_PCM_FRAME_BYTES = 32_768
 MAX_CTRL_FRAME_BYTES = 16_384
 MIN_FALLBACK_PCM_BYTES = 1_600  # 50ms
+TURN_DEDUP_TTL_SEC = 120.0
+TURN_DEDUP_MAX = 256
 
 
 def is_cloud_voice_stream_allowed(engine: Any, *, provider: str = "") -> tuple[bool, str]:
@@ -112,7 +114,7 @@ class _WarmTranscribePool:
     """按 (actor, vocab_hash, model) 隔离的空闲预热连接池（一轮一连接，绝不回收脏连接）。"""
 
     def __init__(self) -> None:
-        self._idle: dict[str, _WarmEntry] = {}  # actor -> single idle clean entry
+        self._idle: dict[str, _WarmEntry] = {}
         self._lock = asyncio.Lock()
 
     async def _close_quiet(self, ws: Any) -> None:
@@ -128,6 +130,14 @@ class _WarmTranscribePool:
                 self._idle.pop(act, None)
                 to_close.append(ent.ws)
         return to_close
+
+    async def _reap_later(self, delay_sec: float) -> None:
+        await asyncio.sleep(delay_sec)
+        now = time.monotonic()
+        async with self._lock:
+            to_close = await self._prune_locked(now)
+        for ws in to_close:
+            await self._close_quiet(ws)
 
     async def take(self, actor: str, vocab_hash: str, *, context_symbol: str = "") -> _WarmEntry | None:
         now = time.monotonic()
@@ -145,14 +155,6 @@ class _WarmTranscribePool:
         for ws in to_close:
             await self._close_quiet(ws)
         return chosen
-
-    async def _reap_later(self, delay_sec: float) -> None:
-        await asyncio.sleep(delay_sec)
-        now = time.monotonic()
-        async with self._lock:
-            to_close = await self._prune_locked(now)
-        for ws in to_close:
-            await self._close_quiet(ws)
 
     async def put_clean_idle(self, entry: _WarmEntry) -> None:
         now = time.monotonic()
@@ -179,7 +181,49 @@ class _WarmTranscribePool:
             await self._close_quiet(ent.ws)
 
 
+class _TurnDedupStore:
+    """按 (actor, turn_id) 原子互斥登记处理中与已完结状态，防止跨连接重复提交派发。"""
+
+    def __init__(self) -> None:
+        self._items: dict[tuple[str, str], dict[str, Any]] = {}
+        self._lock = asyncio.Lock()
+
+    def _prune_locked(self, now: float) -> None:
+        for k, v in list(self._items.items()):
+            if (now - float(v.get("ts") or 0.0)) > TURN_DEDUP_TTL_SEC:
+                self._items.pop(k, None)
+        while len(self._items) > TURN_DEDUP_MAX:
+            oldest = min(self._items, key=lambda kk: float(self._items[kk].get("ts") or 0.0))
+            self._items.pop(oldest, None)
+
+    async def claim(self, actor: str, turn_id: str) -> tuple[str, dict[str, Any] | None]:
+        key = (actor, turn_id)
+        now = time.monotonic()
+        async with self._lock:
+            self._prune_locked(now)
+            cur = self._items.get(key)
+            if cur is not None:
+                return str(cur["state"]), cur.get("payload")
+            self._items[key] = {"state": "in_progress", "ts": now, "payload": None}
+            return "claimed", None
+
+    async def finish(self, actor: str, turn_id: str, payload: dict[str, Any] | None) -> None:
+        key = (actor, turn_id)
+        now = time.monotonic()
+        async with self._lock:
+            self._prune_locked(now)
+            if payload is None:
+                self._items.pop(key, None)
+            else:
+                self._items[key] = {"state": "done", "ts": now, "payload": dict(payload)}
+
+    async def clear(self) -> None:
+        async with self._lock:
+            self._items.clear()
+
+
 _WARM_POOL = _WarmTranscribePool()
+_TURN_DEDUP = _TurnDedupStore()
 _FALLBACK_ASYNC_CLIENTS: dict[str, httpx.AsyncClient] = {}
 _FALLBACK_CLIENT_LOCK = asyncio.Lock()
 
@@ -201,13 +245,12 @@ async def _borrow_fallback_async_client(proxy_url: str | None) -> httpx.AsyncCli
         return client
 
 
-async def _evict_fallback_async_client(proxy_url: str | None) -> None:
+async def _evict_fallback_async_client(proxy_url: str | None, failed_client: httpx.AsyncClient | None = None) -> None:
     key = str(proxy_url or "")
     async with _FALLBACK_CLIENT_LOCK:
-        client = _FALLBACK_ASYNC_CLIENTS.pop(key, None)
-    if client is not None:
-        with contextlib.suppress(Exception):
-            await client.aclose()
+        cur = _FALLBACK_ASYNC_CLIENTS.get(key)
+        if cur is not None and (failed_client is None or cur is failed_client):
+            _FALLBACK_ASYNC_CLIENTS.pop(key, None)
 
 
 async def _open_upstream_transcribe_ws(
@@ -239,7 +282,7 @@ async def _open_upstream_transcribe_ws(
     try:
         await asyncio.wait_for(ws.send(json.dumps(setup_msg, ensure_ascii=False)), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
         await asyncio.wait_for(ws.recv(), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
-    except Exception:
+    except BaseException:
         with contextlib.suppress(Exception):
             await ws.close()
         raise
@@ -266,7 +309,7 @@ async def transcribe_pcm_fast_fallback(
     """上游流式 WS 超时/故障时的热连接池 HTTP 极速兜底（先走 gemini-3.5-transcribe，再回落 Hydrogen）。"""
     allowed, reason = is_cloud_voice_stream_allowed(engine, provider=provider)
     if not allowed:
-        return {"ok": False, "text": "", "error": reason}
+        return {"ok": False, "text": "", "error": reason, "auth_denied": True}
     if len(pcm_bytes) < MIN_FALLBACK_PCM_BYTES:
         return {"ok": False, "text": "", "error": "录音过短，请重说"}
 
@@ -294,6 +337,9 @@ async def transcribe_pcm_fast_fallback(
     }
     headers = {"x-goog-api-key": api_key}
     for attempt in range(2):
+        ok_a, deny_a = is_cloud_voice_stream_allowed(engine, provider=provider)
+        if not ok_a:
+            return {"ok": False, "text": "", "error": deny_a, "auth_denied": True}
         client = await _borrow_fallback_async_client(proxy_url)
         try:
             resp = await client.post(url, json=req_body, headers=headers)
@@ -308,13 +354,16 @@ async def transcribe_pcm_fast_fallback(
                 break
             break
         except (httpx.RemoteProtocolError, httpx.ConnectError):
-            await _evict_fallback_async_client(proxy_url)
+            await _evict_fallback_async_client(proxy_url, failed_client=client)
             if attempt == 0:
                 continue
             break
         except Exception:
             break
 
+    ok_b, deny_b = is_cloud_voice_stream_allowed(engine, provider=provider)
+    if not ok_b:
+        return {"ok": False, "text": "", "error": deny_b, "auth_denied": True}
     fb = await transcribe_audio_via_gemini(wav_bytes, content_type="audio/wav", engine=engine, context=context, timeout_sec=8.0)
     if fb.get("ok"):
         return {"ok": True, "text": normalize_voice_transcript(str(fb.get("text") or ""), wake_keyword), "model": fb.get("model"), "fallback": True}
@@ -335,12 +384,15 @@ class _ActiveTurn:
     pcm_buf: bytearray = field(default_factory=bytearray)
     pending_chunks: list[bytes] = field(default_factory=list)
     upstream: _WarmEntry | None = None
+    send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     upstream_ready: asyncio.Event = field(default_factory=asyncio.Event)
     final_ready: asyncio.Event = field(default_factory=asyncio.Event)
     upstream_failed: bool = False
+    upstream_closed: bool = False
     dirty: bool = False
     committed: bool = False
-    cancelled: bool = False
+    user_cancelled: bool = False
+    corrupted_reason: str = ""
     finals: list[str] = field(default_factory=list)
     last_interim: str = ""
     setup_task: asyncio.Task[Any] | None = None
@@ -369,6 +421,7 @@ async def run_voice_transcribe_ws(
     data_dir = getattr(getattr(engine, "cfg", None), "data_dir", None)
     wake_kw_default = str((load_wake_config(data_dir) or {}).get("keyword") or DEFAULT_WAKE_KEYWORD)
     active: _ActiveTurn | None = None
+    inflight_commits: dict[str, tuple[_ActiveTurn, asyncio.Task[Any]]] = {}
     prewarm_tasks: set[asyncio.Task[Any]] = set()
     send_lock = asyncio.Lock()
 
@@ -390,6 +443,9 @@ async def run_voice_transcribe_ws(
 
         async def _do_prewarm() -> None:
             try:
+                ok_inner, _ = is_cloud_voice_stream_allowed(engine, provider=prov)
+                if not ok_inner:
+                    return
                 ent = await _open_upstream_transcribe_ws(api_key, vocab, actor=actor, proxy_url=proxy_url)
                 await _WARM_POOL.put_clean_idle(ent)
             except Exception as exc:
@@ -399,27 +455,32 @@ async def run_voice_transcribe_ws(
         prewarm_tasks.add(t)
         t.add_done_callback(prewarm_tasks.discard)
 
-    async def _close_turn(turn: _ActiveTurn | None) -> None:
+    async def _close_turn_upstream(turn: _ActiveTurn | None) -> None:
+        """仅释放上游 WS 与读写协程，绝不篡改 turn.user_cancelled 状态（B-F1/C-F1）。"""
         if turn is None:
             return
-        turn.cancelled = True
+        turn.upstream_closed = True
         for tsk in (turn.setup_task, turn.recv_task):
             if tsk is not None and not tsk.done():
                 tsk.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await tsk
         if turn.upstream is not None:
-            with contextlib.suppress(Exception):
-                await turn.upstream.ws.close()
+            ws_ref = turn.upstream.ws
             turn.upstream = None
+            with contextlib.suppress(Exception):
+                await ws_ref.close()
 
-    async def _upstream_recv_loop(turn: _ActiveTurn) -> None:
-        ws_up = turn.upstream.ws if turn.upstream is not None else None
-        if ws_up is None:
+    async def _cancel_turn(turn: _ActiveTurn | None) -> None:
+        if turn is None:
             return
+        turn.user_cancelled = True
+        await _close_turn_upstream(turn)
+
+    async def _upstream_recv_loop(turn: _ActiveTurn, ws_up: Any) -> None:
         try:
             async for raw in ws_up:
-                if turn.cancelled:
+                if turn.user_cancelled or turn.upstream_closed:
                     return
                 try:
                     msg = json.loads(raw) if isinstance(raw, (str, bytes, bytearray)) else {}
@@ -434,15 +495,16 @@ async def run_voice_transcribe_ws(
                 if isinstance(inter, dict) and inter.get("text"):
                     clean_i = normalize_voice_transcript(str(inter["text"]), turn.wake_keyword)
                     turn.last_interim = clean_i
-                    if clean_i and not turn.committed and not turn.cancelled:
+                    if clean_i and not turn.committed and not turn.user_cancelled:
                         await _send_json({"type": "interim", "turn_id": turn.turn_id, "text": clean_i})
                 fin = sc.get("inputTranscription")
                 if isinstance(fin, dict) and fin.get("text"):
                     turn.finals.append(str(fin["text"]))
-                if sc.get("turnComplete") or (turn.committed and turn.finals):
+                # B-F2 / C-F2：仅在 commit 之后且上游明确返回 turnComplete 或 finished 才结束收片
+                fin_done = bool(isinstance(fin, dict) and fin.get("finished") is True)
+                if turn.committed and (sc.get("turnComplete") or fin_done):
                     turn.final_ready.set()
-                    if turn.committed:
-                        return
+                    return
         except asyncio.CancelledError:
             return
         except Exception:
@@ -450,7 +512,14 @@ async def run_voice_transcribe_ws(
             turn.final_ready.set()
 
     async def _start_upstream_for_turn(turn: _ActiveTurn) -> None:
+        ent: _WarmEntry | None = None
         try:
+            ok_u, deny_u = is_cloud_voice_stream_allowed(engine, provider=turn.provider)
+            if not ok_u:
+                turn.upstream_failed = True
+                turn.corrupted_reason = deny_u
+                turn.upstream_ready.set()
+                return
             api_key = _gl.get_gemini_api_key()
             if not api_key:
                 turn.upstream_failed = True
@@ -464,145 +533,218 @@ async def run_voice_transcribe_ws(
             if ent is None:
                 proxy_url = _gl._resolve_external_proxy()
                 ent = await _open_upstream_transcribe_ws(api_key, vocab, actor=actor, proxy_url=proxy_url)
-            if turn.cancelled:
+            if turn.user_cancelled or turn.upstream_closed or turn.corrupted_reason:
                 with contextlib.suppress(Exception):
                     await ent.ws.close()
                 return
-            turn.upstream = ent
-            turn.recv_task = asyncio.create_task(_upstream_recv_loop(turn))
-            if turn.pending_chunks:
-                chunks = turn.pending_chunks[:]
-                turn.pending_chunks.clear()
-                for ch in chunks:
+            # C-F3：在 send_lock 内先用局部变量按严格 FIFO 冲刷积压帧，全部冲完后再暴露 turn.upstream
+            turn.recv_task = asyncio.create_task(_upstream_recv_loop(turn, ent.ws))
+            async with turn.send_lock:
+                while turn.pending_chunks:
+                    ok_f, deny_f = is_cloud_voice_stream_allowed(engine, provider=turn.provider)
+                    if not ok_f:
+                        turn.corrupted_reason = deny_f
+                        turn.upstream_failed = True
+                        with contextlib.suppress(Exception):
+                            await ent.ws.close()
+                        turn.upstream_ready.set()
+                        return
+                    ch = turn.pending_chunks.pop(0)
                     turn.dirty = True
                     b64 = base64.b64encode(ch).decode("ascii")
                     await ent.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))
+                turn.upstream = ent
+                ent = None
             turn.upstream_ready.set()
-            if not turn.cancelled:
+            if not turn.user_cancelled and not turn.upstream_closed:
                 await _send_json({"type": "turn_ready", "turn_id": turn.turn_id, "warm": warm_hit})
-        except asyncio.CancelledError:
-            return
-        except Exception:
+        except BaseException:
+            if ent is not None:
+                with contextlib.suppress(Exception):
+                    await ent.ws.close()
             turn.upstream_failed = True
             turn.upstream_ready.set()
+            if isinstance(asyncio.current_task(), asyncio.Task) and asyncio.current_task().cancelling():
+                raise
 
     async def _handle_commit(turn: _ActiveTurn, msg: dict[str, Any]) -> None:
-        if turn.committed or turn.cancelled:
+        if turn.committed or turn.user_cancelled:
             return
         turn.committed = True
-        ctx = sanitize_ui_context(msg.get("context") if isinstance(msg.get("context"), dict) else turn.context)
-        read_only = bool(msg.get("read_only")) if "read_only" in msg else turn.read_only
-        probe_id = str(msg.get("probe_id") if "probe_id" in msg else turn.probe_id or "").strip()
-        allow_esc = bool(msg.get("allow_cloud_escalate", turn.allow_cloud_escalate))
-        mode = str(msg.get("mode") or turn.mode or "dispatch").strip()
-        prov = str(msg.get("provider") or turn.provider or "").strip().lower()
+
+        # B-F7：以 start 冻结上下文与权限为上限，严禁 commit 阶段篡改标的/追问 ID 或放宽只读/升云权限
+        commit_ctx = sanitize_ui_context(msg.get("context") if isinstance(msg.get("context"), dict) else turn.context)
+        start_sym = str(turn.context.get("symbol") or "").strip().upper()
+        commit_sym = str(commit_ctx.get("symbol") or "").strip().upper()
+        if start_sym and commit_sym and start_sym != commit_sym:
+            await _close_turn_upstream(turn)
+            await _send_json({"type": "error", "turn_id": turn.turn_id, "error": "提交标的与录音起始标的不一致，已安全拦截", "fatal_only": True})
+            return
+        commit_probe = str(msg.get("probe_id") if "probe_id" in msg else turn.probe_id or "").strip()
+        if commit_probe != turn.probe_id:
+            await _close_turn_upstream(turn)
+            await _send_json({"type": "error", "turn_id": turn.turn_id, "error": "追问会话标识与起始轮次不一致，已安全拦截", "fatal_only": True})
+            return
+        if "read_only" in msg and turn.read_only and not bool(msg.get("read_only")):
+            await _close_turn_upstream(turn)
+            await _send_json({"type": "error", "turn_id": turn.turn_id, "error": "禁止在提交阶段放宽只读追问权限", "fatal_only": True})
+            return
+        read_only = bool(turn.read_only or msg.get("read_only"))
+        allow_esc = bool(turn.allow_cloud_escalate and (msg.get("allow_cloud_escalate", True) is not False))
+        mode = turn.mode
+        prov = turn.provider
+        ctx = turn.context
+
+        if turn.corrupted_reason:
+            await _close_turn_upstream(turn)
+            await _send_json({"type": "error", "turn_id": turn.turn_id, "error": turn.corrupted_reason, "fatal_only": True})
+            return
 
         ok_c, deny_c = is_cloud_voice_stream_allowed(engine, provider=prov)
         if not ok_c:
-            await _close_turn(turn)
+            await _close_turn_upstream(turn)
             await _send_json({"type": "error", "turn_id": turn.turn_id, "error": deny_c, "fatal_only": True})
             return
 
-        raw_final = ""
-        used_ws = False
-        try:
-            await asyncio.wait_for(turn.upstream_ready.wait(), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
-        except asyncio.TimeoutError:
-            turn.upstream_failed = True
+        # B-F12：跨连接/同连接按 (actor, turn_id) 原子去重
+        claim_st, cached_payload = await _TURN_DEDUP.claim(actor, turn.turn_id)
+        if claim_st == "done" and cached_payload is not None:
+            await _close_turn_upstream(turn)
+            await _send_json(cached_payload)
+            return
+        if claim_st == "in_progress":
+            await _close_turn_upstream(turn)
+            await _send_json({"type": "error", "turn_id": turn.turn_id, "error": "该轮语音指令正在处理中，请勿重复提交", "fatal_only": True})
+            return
 
-        if not turn.cancelled and not turn.upstream_failed and turn.upstream is not None:
+        async def _emit_terminal(payload: dict[str, Any], *, cache: bool = True) -> None:
+            await _TURN_DEDUP.finish(actor, turn.turn_id, payload if cache else None)
+            if not turn.user_cancelled:
+                await _send_json(payload)
+
+        try:
+            raw_final = ""
+            used_ws = False
             try:
-                if turn.pending_chunks:
-                    for ch in turn.pending_chunks:
-                        turn.dirty = True
-                        b64 = base64.b64encode(ch).decode("ascii")
-                        await turn.upstream.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))
-                    turn.pending_chunks.clear()
-                await turn.upstream.ws.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
-                await asyncio.wait_for(turn.final_ready.wait(), timeout=UPSTREAM_FINAL_TIMEOUT_SEC)
-                if turn.finals and not turn.upstream_failed:
-                    raw_final = "".join(turn.finals).strip()
-                    used_ws = True
-            except Exception:
+                await asyncio.wait_for(turn.upstream_ready.wait(), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
+            except asyncio.TimeoutError:
                 turn.upstream_failed = True
 
-        # 一轮一连接：立即关闭本轮上游连接，绝不归还脏连接；若本轮正常走通 WS，异步预热下一条干净连接
-        pcm_copy = bytes(turn.pcm_buf)
-        was_cancelled = turn.cancelled
-        await _close_turn(turn)
-        if was_cancelled:
-            return
-        if used_ws:
-            _schedule_prewarm(ctx, prov=prov)
+            if not turn.user_cancelled and not turn.upstream_failed and turn.upstream is not None:
+                try:
+                    async with turn.send_lock:
+                        while turn.pending_chunks:
+                            ch = turn.pending_chunks.pop(0)
+                            turn.dirty = True
+                            b64 = base64.b64encode(ch).decode("ascii")
+                            await turn.upstream.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))
+                        await turn.upstream.ws.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
+                    await asyncio.wait_for(turn.final_ready.wait(), timeout=UPSTREAM_FINAL_TIMEOUT_SEC)
+                    if turn.finals and not turn.upstream_failed:
+                        raw_final = "".join(turn.finals).strip()
+                        used_ws = True
+                except Exception:
+                    turn.upstream_failed = True
 
-        clean_text = normalize_voice_transcript(raw_final, turn.wake_keyword) if used_ws else ""
-        if not used_ws:
-            fb = await transcribe_pcm_fast_fallback(
-                pcm_copy, engine=engine, context=ctx, wake_keyword=turn.wake_keyword, provider=prov
-            )
-            if turn.cancelled:
+            pcm_copy = bytes(turn.pcm_buf)
+            await _close_turn_upstream(turn)
+            if turn.user_cancelled:
+                await _TURN_DEDUP.finish(actor, turn.turn_id, None)
                 return
-            if not fb.get("ok"):
-                if mode == "transcribe_only":
-                    await _send_json({"type": "final", "turn_id": turn.turn_id, "ok": False, "text": "", "error": str(fb.get("error") or "转写失败")})
-                else:
-                    await _send_json({"type": "error", "turn_id": turn.turn_id, "error": str(fb.get("error") or "云端语音识别失败")})
+            if used_ws:
+                _schedule_prewarm(ctx, prov=prov)
+
+            clean_text = normalize_voice_transcript(raw_final, turn.wake_keyword) if used_ws else ""
+            if not used_ws:
+                fb = await transcribe_pcm_fast_fallback(
+                    pcm_copy, engine=engine, context=ctx, wake_keyword=turn.wake_keyword, provider=prov
+                )
+                if turn.user_cancelled:
+                    await _TURN_DEDUP.finish(actor, turn.turn_id, None)
+                    return
+                if not fb.get("ok"):
+                    err_txt = str(fb.get("error") or "云端语音识别失败")
+                    if mode == "transcribe_only":
+                        await _emit_terminal({"type": "final", "turn_id": turn.turn_id, "ok": False, "text": "", "error": err_txt}, cache=False)
+                    else:
+                        await _emit_terminal({"type": "error", "turn_id": turn.turn_id, "error": err_txt, "fatal_only": bool(fb.get("auth_denied"))}, cache=False)
+                    return
+                clean_text = str(fb.get("text") or "").strip()
+
+            if turn.user_cancelled:
+                await _TURN_DEDUP.finish(actor, turn.turn_id, None)
                 return
-            clean_text = str(fb.get("text") or "").strip()
 
-        if mode == "transcribe_only":
-            await _send_json(
-                {
-                    "type": "final",
-                    "turn_id": turn.turn_id,
-                    "ok": bool(clean_text),
-                    "text": clean_text,
-                    "error": "" if clean_text else "未听清有效语音内容，请重说",
-                }
-            )
-            return
+            if mode == "transcribe_only":
+                await _emit_terminal(
+                    {
+                        "type": "final",
+                        "turn_id": turn.turn_id,
+                        "ok": bool(clean_text),
+                        "text": clean_text,
+                        "error": "" if clean_text else "未听清有效语音内容，请重说",
+                    }
+                )
+                return
 
-        await _send_json({"type": "heard", "turn_id": turn.turn_id, "text": clean_text})
-        if not clean_text:
-            await _send_json({"type": "fast_done", "turn_id": turn.turn_id, "voice_ctrl": "empty", "heard": ""})
-            return
-        if not probe_id and is_voice_abort_phrase(clean_text):
-            await _send_json({"type": "fast_done", "turn_id": turn.turn_id, "voice_ctrl": "stop", "heard": clean_text})
-            return
-        if not probe_id and not read_only and is_open_live_phrase(clean_text):
-            await _send_json({"type": "fast_done", "turn_id": turn.turn_id, "heard": clean_text, "ui_action": {"live_dialog": "start"}})
-            return
+            await _send_json({"type": "heard", "turn_id": turn.turn_id, "text": clean_text})
+            if not clean_text:
+                await _emit_terminal({"type": "fast_done", "turn_id": turn.turn_id, "voice_ctrl": "empty", "heard": ""})
+                return
+            if not turn.probe_id and is_voice_abort_phrase(clean_text):
+                await _emit_terminal({"type": "fast_done", "turn_id": turn.turn_id, "voice_ctrl": "stop", "heard": clean_text})
+                return
+            if not turn.probe_id and not read_only and is_open_live_phrase(clean_text):
+                await _emit_terminal({"type": "fast_done", "turn_id": turn.turn_id, "heard": clean_text, "ui_action": {"live_dialog": "start"}})
+                return
 
-        run_id = "vstt_" + secrets.token_hex(8)
-        res = await dispatch_local_fixed_intent(
-            engine,
-            utterance=clean_text,
-            context=ctx,
-            ai_run_id=run_id,
-            allow_cloud_escalate=allow_esc,
-            ai_broker=ai_broker,
-            news_service=news_service,
-            read_only=read_only,
-            interactive_probe=True,
-            probe_id=probe_id,
-            actor=actor,
-        )
-        if res.get("status") == "escalate_cloud" and allow_esc and not read_only:
-            await _send_json({"type": "escalate_cloud", "turn_id": turn.turn_id, "text": clean_text})
-            return
+            if turn.user_cancelled:
+                await _TURN_DEDUP.finish(actor, turn.turn_id, None)
+                return
 
-        if res.get("ok") and res.get("status") not in {"probe_cancelled"}:
-            sid = turn.session_id or ("gm_" + secrets.token_hex(10))
-            _gl._persist_ai_turn(
+            run_id = "vstt_" + secrets.token_hex(8)
+            res = await dispatch_local_fixed_intent(
                 engine,
-                session_id=sid,
-                provider="voice-fastlane",
-                user_text=clean_text,
-                assistant_text=str(res.get("reply") or res.get("message") or ""),
-                attachments_meta=[{"kind": "audio", "mime_type": "audio/pcm;rate=16000", "bytes": len(pcm_copy)}],
-                tools=[{"tool": str(res.get("status") or "tier0"), "label": "语音快车道"}],
+                utterance=clean_text,
+                context=ctx,
+                ai_run_id=run_id,
+                allow_cloud_escalate=allow_esc,
+                ai_broker=ai_broker,
+                news_service=news_service,
+                read_only=read_only,
+                interactive_probe=True,
+                probe_id=turn.probe_id,
+                actor=actor,
             )
-        await _send_json({"type": "fast_done", "turn_id": turn.turn_id, "heard": clean_text, "result": res})
+            if turn.user_cancelled:
+                await _TURN_DEDUP.finish(actor, turn.turn_id, None)
+                return
+            if res.get("status") == "escalate_cloud" and allow_esc and not read_only:
+                await _emit_terminal({"type": "escalate_cloud", "turn_id": turn.turn_id, "text": clean_text})
+                return
+
+            if res.get("ok") and res.get("status") not in {"probe_cancelled"}:
+                sid = turn.session_id or ("gm_" + secrets.token_hex(10))
+                _gl._persist_ai_turn(
+                    engine,
+                    session_id=sid,
+                    provider="voice-fastlane",
+                    user_text=clean_text,
+                    assistant_text=str(res.get("reply") or res.get("message") or ""),
+                    attachments_meta=[{"kind": "audio", "mime_type": "audio/pcm;rate=16000", "bytes": len(pcm_copy)}],
+                    tools=[{"tool": str(res.get("status") or "tier0"), "label": "语音快车道"}],
+                )
+            await _emit_terminal({"type": "fast_done", "turn_id": turn.turn_id, "heard": clean_text, "result": res})
+        except asyncio.CancelledError:
+            await _close_turn_upstream(turn)
+            await _TURN_DEDUP.finish(actor, turn.turn_id, None)
+            raise
+        except Exception as exc:
+            await _close_turn_upstream(turn)
+            await _TURN_DEDUP.finish(actor, turn.turn_id, None)
+            log.warning("流式语音快车道提交异常: %s", exc)
+            if not turn.user_cancelled:
+                await _send_json({"type": "error", "turn_id": turn.turn_id, "error": "语音指令处理异常，请重试"})
 
     try:
         while True:
@@ -611,20 +753,34 @@ async def run_voice_transcribe_ws(
                 break
             raw_bytes = ev.get("bytes")
             if raw_bytes is not None:
-                if active is None or active.committed or active.cancelled:
+                if active is None or active.committed or active.user_cancelled or active.corrupted_reason:
                     continue
+                # B-F9：帧损坏或超长时立即作废整轮，严禁静默丢尾段导致残缺指令下单
                 if not raw_bytes or len(raw_bytes) > MAX_PCM_FRAME_BYTES or (len(raw_bytes) & 1) == 1:
+                    active.corrupted_reason = "录音音频帧异常，已安全中止本次指令"
+                    await _close_turn_upstream(active)
                     continue
                 if len(active.pcm_buf) + len(raw_bytes) > MAX_TURN_PCM_BYTES:
+                    active.corrupted_reason = "录音超过 20 秒上限，已安全中止本次指令，请精简重说"
+                    await _close_turn_upstream(active)
+                    continue
+                # B-F6：发送 PCM 前实时校验云端授权，撤销后立即中断外发
+                ok_pcm, deny_pcm = is_cloud_voice_stream_allowed(engine, provider=active.provider)
+                if not ok_pcm:
+                    active.corrupted_reason = deny_pcm
+                    await _close_turn_upstream(active)
+                    await _send_json({"type": "error", "turn_id": active.turn_id, "error": deny_pcm, "fatal_only": True})
                     continue
                 active.pcm_buf.extend(raw_bytes)
                 if active.upstream is not None and not active.upstream_failed:
-                    active.dirty = True
-                    b64 = base64.b64encode(raw_bytes).decode("ascii")
-                    try:
-                        await active.upstream.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))
-                    except Exception:
-                        active.upstream_failed = True
+                    async with active.send_lock:
+                        if active.upstream is not None and not active.upstream_failed:
+                            active.dirty = True
+                            b64 = base64.b64encode(raw_bytes).decode("ascii")
+                            try:
+                                await active.upstream.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))
+                            except Exception:
+                                active.upstream_failed = True
                 elif not active.upstream_failed:
                     active.pending_chunks.append(bytes(raw_bytes))
                 continue
@@ -649,7 +805,7 @@ async def run_voice_transcribe_ws(
                 _schedule_prewarm(ctx_pw, prov=prov)
                 await _send_json({"type": "prewarm_ack"})
             elif mtype == "start":
-                await _close_turn(active)
+                await _cancel_turn(active)
                 active = None
                 prov = str(msg.get("provider") or init_prov).strip().lower()
                 ok_st, deny_st = is_cloud_voice_stream_allowed(engine, provider=prov)
@@ -676,16 +832,30 @@ async def run_voice_transcribe_ws(
                     continue
                 cur_turn = active
                 active = None
-                await _handle_commit(cur_turn, msg)
+                # B-F3 / C-F4：commit 异步执行并纳入 inflight_commits 跟踪，接收循环持续响应 cancel 与断连
+                c_task = asyncio.create_task(_handle_commit(cur_turn, msg))
+                inflight_commits[cur_turn.turn_id] = (cur_turn, c_task)
+                c_task.add_done_callback(lambda _t, k=cur_turn.turn_id: inflight_commits.pop(k, None))
             elif mtype == "cancel":
                 req_tid = str(msg.get("turn_id") or "").strip()
                 if active is not None and (not req_tid or active.turn_id == req_tid):
-                    await _close_turn(active)
+                    await _cancel_turn(active)
                     active = None
+                for k_tid, (c_turn, c_tsk) in list(inflight_commits.items()):
+                    if not req_tid or k_tid == req_tid:
+                        c_turn.user_cancelled = True
+                        if not c_tsk.done():
+                            c_tsk.cancel()
+                        await _close_turn_upstream(c_turn)
     except WebSocketDisconnect:
         pass
     finally:
-        await _close_turn(active)
+        await _cancel_turn(active)
+        for _k, (c_turn, c_tsk) in list(inflight_commits.items()):
+            c_turn.user_cancelled = True
+            if not c_tsk.done():
+                c_tsk.cancel()
+            await _close_turn_upstream(c_turn)
         for pt in list(prewarm_tasks):
             if not pt.done():
                 pt.cancel()

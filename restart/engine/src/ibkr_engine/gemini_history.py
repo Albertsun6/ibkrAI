@@ -16,16 +16,13 @@ TERMINAL_FAST_TOOLS: frozenset[str] = frozenset(
 )
 
 
-def evict_gemini_http_client(proxy_url: str | None) -> None:
-    """连接级异常时驱逐对应代理桶的复⽤客户端，防半关闭连接污染后续请求。"""
+def evict_gemini_http_client(proxy_url: str | None, failed_client: Any = None) -> None:
+    """连接级异常时仅驱逐匹配的失败客户端实例，不强行关闭正在被并发流读取的连接。"""
     key = str(proxy_url or "")
     with _SYNC_POOL_LOCK:
-        old = _SYNC_HTTP_POOLS.pop(key, None)
-    if old is not None:
-        try:
-            old.close()
-        except Exception:
-            pass
+        cur = _SYNC_HTTP_POOLS.get(key)
+        if cur is not None and (failed_client is None or cur is failed_client):
+            _SYNC_HTTP_POOLS.pop(key, None)
 
 
 @contextmanager

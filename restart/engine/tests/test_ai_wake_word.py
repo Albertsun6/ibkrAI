@@ -4713,6 +4713,89 @@ vm.createContext(win);
     assert "ADR0030_VM_OK" in proc.stdout
 
 
+def test_adr0030_dual_review_fixes_regression(engine, monkeypatch):
+    """回归覆盖 L 级双盲审核心加固项（B-F1/C-F1 兜底不丢结果、B-F7 冻结权限、B-F8/C-F5 无报价拒猜、B-F9 坏帧中止、B-F12 去重、B-F13 热股隔离）。"""
+    import asyncio
+    from fastapi.testclient import TestClient
+    from ibkr_engine import gemini_live, voice_lexicon, voice_live_stt, voice_local_intent
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.voice_wake import save_wake_config
+    from ibkr_engine.web.app import create_app
+
+    # 1) B-F8 / C-F5：无本地参考价时裸数字限价 fail-closed，且票据入口 parse_voice_order_ticket 同步受保护
+    monkeypatch.setattr(voice_local_intent, "lookup_local_quote", lambda _e, _s: None)
+    r_noq = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="买100股SPCX，142"))
+    assert r_noq["ok"] is False and "无有效参考价" in r_noq["message"]
+    r_tk_noq = engine.parse_voice_order_ticket("买100股SPCX，142")
+    assert r_tk_noq["ok"] is False and "无有效参考价" in r_tk_noq["message"]
+
+    # 2) B-F13：IBKR_VOICE_VOCAB_HOT_ONLY=1 时，HTTP 降级词典提示词同样剔除私有持仓标的
+    monkeypatch.setenv("IBKR_VOICE_VOCAB_HOT_ONLY", "1")
+    monkeypatch.setattr(voice_lexicon, "_collect_priority_symbols", lambda *_a, **_kw: ["ZZPRIV"])
+    hot_prompt = voice_lexicon.build_stock_voice_lexicon_prompt(engine, context={"page": "positions", "symbol": ""}, transcribe_only=True)
+    assert "ZZPRIV" not in hot_prompt and "SPCX" in hot_prompt
+    monkeypatch.delenv("IBKR_VOICE_VOCAB_HOT_ONLY", raising=False)
+
+    # 3) B-F1/C-F1（上游 WS 异常自动回落 HTTP 并真实送达 fast_done）+ B-F7（权限/标的防篡改）+ B-F9（坏帧拒派）+ B-F12（turn_id 去重）
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "AIzaFakeKeyDualFix")
+    save_wake_config(Path(engine.cfg.data_dir), {"cloud_direct_audio": True})
+    asyncio.run(voice_live_stt._WARM_POOL.clear_all())
+    asyncio.run(voice_live_stt._TURN_DEDUP.clear())
+
+    async def _boom_ws(*_a, **_kw):
+        raise RuntimeError("upstream_down")
+
+    async def _ok_http_fb(*_a, **_kw):
+        return {"ok": True, "text": "买100股SPCX，限价142", "model": "gemini-3.5-transcribe", "fallback": True}
+
+    dispatch_cnt = {"n": 0}
+    monkeypatch.setattr(voice_live_stt.websockets, "connect", _boom_ws)
+    monkeypatch.setattr(voice_live_stt, "transcribe_pcm_fast_fallback", _ok_http_fb)
+    monkeypatch.setattr(
+        voice_local_intent,
+        "build_ai_order_preview",
+        lambda _e, payload, **_kw: (
+            dispatch_cnt.__setitem__("n", dispatch_cnt["n"] + 1) or {"ok": True, "preview_id": "prv_fb_1", "preview_ref": "prv_fb_1", "message": "已弹出"},
+            {"type": "ui_action", "open_order_modal": {"preview_id": "prv_fb_1", "symbol": payload["symbol"]}},
+        ),
+    )
+
+    tk = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/transcribe-ws?ticket={tk}", headers={"Origin": "http://testserver"}) as ws_c:
+        # 3a) 上游 WS 抛异常 -> 仍正常回落 HTTP 并返回 fast_done（B-F1/C-F1）
+        ws_c.send_json({"type": "start", "turn_id": "t_fb_1", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_bytes(b"\x01\x02" * 800)
+        ws_c.send_json({"type": "commit", "turn_id": "t_fb_1", "context": {"page": "stock", "symbol": "SPCX"}})
+        ev1 = ws_c.receive_json()
+        ev2 = ws_c.receive_json()
+        final_ev = ev2 if ev2.get("type") == "fast_done" else ev1
+        assert final_ev.get("type") == "fast_done" and final_ev["result"]["preview_id"] == "prv_fb_1"
+        assert dispatch_cnt["n"] == 1
+
+        # 3b) B-F12：重复提交同一 turn_id 直接回放缓存结果，不二次触发 dispatch
+        ws_c.send_json({"type": "start", "turn_id": "t_fb_1", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_json({"type": "commit", "turn_id": "t_fb_1", "context": {"page": "stock", "symbol": "SPCX"}})
+        ev_dup = ws_c.receive_json()
+        assert ev_dup.get("type") == "fast_done" and dispatch_cnt["n"] == 1
+
+        # 3c) B-F7：commit 阶段试图篡改标的或放宽 read_only 必须被 fatal_only 拦截
+        ws_c.send_json({"type": "start", "turn_id": "t_tamper", "mode": "dispatch", "read_only": True, "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_json({"type": "commit", "turn_id": "t_tamper", "read_only": False, "context": {"page": "stock", "symbol": "SPCX"}})
+        ev_t = ws_c.receive_json()
+        assert ev_t.get("type") == "error" and ev_t.get("fatal_only") is True
+
+        # 3d) B-F9：奇数字节坏帧作废整轮，commit 返回 fatal_only 错误禁止派发
+        ws_c.send_json({"type": "start", "turn_id": "t_bad", "mode": "dispatch", "context": {"page": "stock", "symbol": "SPCX"}})
+        ws_c.send_bytes(b"\x01\x02\x03")
+        ws_c.send_json({"type": "commit", "turn_id": "t_bad", "context": {"page": "stock", "symbol": "SPCX"}})
+        ev_b = ws_c.receive_json()
+        assert ev_b.get("type") == "error" and ev_b.get("fatal_only") is True
+
+
+
 
 
 

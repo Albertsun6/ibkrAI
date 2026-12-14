@@ -547,7 +547,12 @@
       if (stTurn && stTurn.isAlive()) {
         return stTurn.commit({ context: snapCtx, readOnly: !!(wasFollowup && !activeProbeId && !cloudClarifyActive), probeId: activeProbeId, allowCloudEscalate: true }).then(function (wsRes) {
           if (myTurnGen !== turnGen || isAvoidanceActive()) return;
-          if (!wsRes || !wsRes.viaWs) { if (!(wsRes && wsRes.cancelled)) return fallbackCloudAudio(); return; }
+          if (!wsRes || !wsRes.viaWs) {
+            if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) finishCloudTurn({ ok: false, error: "云端语音授权已关闭，已中止本次上传" }); return; }
+            if (wsRes && wsRes.commitSent) { finishCloudTurn({ ok: false, error: "本次语音指令已提交但结果超时，请核对弹窗/挂单后再试" }); return; }
+            return fallbackCloudAudio();
+          }
+          if (wsRes.type === "error") { finishCloudTurn({ ok: false, error: wsRes.error || "语音指令已被安全拦截" }); return; }
           if (wsRes.heard) { petHeardText = wsRes.heard; renderUi(); }
           if (wsRes.voice_ctrl === "empty") { finishCloudTurn({ voiceCtrl: "empty" }); return; }
           if (wsRes.voice_ctrl === "stop") { finishCloudTurn({ voiceCtrl: "stop" }); return; }
