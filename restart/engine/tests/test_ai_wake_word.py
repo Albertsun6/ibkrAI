@@ -134,7 +134,7 @@ def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine
     # 默认配置落盘与读取
     cfg0 = voice_wake.load_wake_config(engine.cfg.data_dir)
     assert cfg0["keyword"] == "旺财旺财"
-    assert cfg0["mode"] == "live"
+    assert cfg0["mode"] == "smart"
     assert cfg0["live_idle_timeout_sec"] == 90
     assert cfg0["sensitivity"] == "mid"
     assert cfg0["allow_cloud_escalate"] is False
@@ -826,6 +826,7 @@ const byId = {
   "ai-wake-pet-cd": makeEl("SPAN", "ai-wake-pet-cd"),
   "ai-wake-pet-orb": makeEl("BUTTON", "ai-wake-pet-orb"),
   "ai-wake-pet-off": makeEl("BUTTON", "ai-wake-pet-off"),
+  "ai-wake-pet-live": makeEl("BUTTON", "ai-wake-pet-live"),
 };
 byId["ai-live-bar"].setAttribute("data-worklet-url", "/static/ai-live-worklet.js?v=1");
 byId["ai-wake-wave-canvas"].getContext = () => ({ clearRect() {}, fillRect() {} });
@@ -1999,6 +2000,215 @@ async function run() {
   assert.strictEqual(JSON.stringify(sampleValsG), "[101,102,103]", "安全定时器释放麦克风后仍须完整保留握手期首句编号样本 (F2+F6): " + JSON.stringify(sampleValsG));
   delete window.__DESK_WAKE_PRE_SAFETY_MS;
 
+  // 用例 H：三层分流、闪断/换麦自愈、悬停 ✦ 一键 Live、手动挂断冷切回 Standby 与 wsConfigAligning 保留缩略回归
+  assert.strictEqual(W.isOpenLivePhrase("聊聊"), true, "自然短口令「聊聊」应直入 Live");
+  assert.strictEqual(W.isOpenLivePhrase("进入实时模式"), true);
+  assert.strictEqual(W.isOpenLivePhrase("开启 Live"), true);
+  assert.strictEqual(W.isOpenLivePhrase("别聊聊"), false, "否定句严禁触发 Live");
+  assert.strictEqual(W.isOpenLivePhrase("不要开启 Live"), false);
+  assert.strictEqual(W.stripLeadingWakePhrase("晓今晓今 看看英伟达", "小金小金"), "看看英伟达", "小金同音前导必须正确剥离");
+
+  // H1) 首帧打开默认待命时未等异步结束即提前点亮右下角底座；且 wsConfigAligning 期间不得吞掉 petAutoMinimizeNext
+  W._resetForTest();
+  let liveH2Count = 0;
+  let liveH2On = false;
+  window.DeskAI.startGeminiLive = () => { liveH2Count += 1; liveH2On = true; };
+  window.DeskAI.isLiveOn = () => liveH2On;
+  byId["ai-mask"].hidden = true;
+  let delayedTicketResolve = null;
+  window.fetch = (url) => {
+    if (String(url).includes("/api/ai/wake-config")) {
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { keyword: "小金小金", pinyin: "x iǎo j īn x iǎo j īn", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true },
+          kws_status: { ready: true, model: "kws-3.3M", error: "" },
+        }),
+      });
+    }
+    if (String(url).includes("/api/ai/wake-ticket")) {
+      return new Promise(res => { delayedTicketResolve = () => res({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_align_1" }) }); });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  const initAlignPromise = W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.isPetMode(), true, "首屏配置拉回后在通道未就绪前应先展示右下角底座");
+  delayedTicketResolve();
+  await initAlignPromise;
+  await new Promise(r => setTimeout(r, 20));
+  const wsAlign = sockets[sockets.length - 1];
+  // 先发不一致的 ready 触发 wsConfigAligning，再等待 config_ok 完成对齐
+  wsAlign.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "starting");
+  wsAlign.onmessage({ data: JSON.stringify({ type: "config_ok", keyword: "小金小金", sensitivity: "mid", epoch: 1 }) });
+  assert.strictEqual(W.getState(), "standby");
+  assert.strictEqual(W.isPetMode(), true, "wsConfigAligning 对齐完成后仍须正确缩回右下角小图标");
+
+  // H2) 点击悬停 ✦ (#ai-wake-pet-live) 直入 Live + 手动挂断 cooldown 期先展球再恢复 standby
+  petCollapsedCalls = [];
+  window.fetch = (url) => {
+    if (String(url).includes("/api/ai/wake-ticket")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_h2_" + sockets.length }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  byId["ai-wake-pet-live"].dispatch("click");
+  assert.strictEqual(liveH2Count, 1, "点击悬停 ✦ 按钮必须立即拉起 Live");
+  assert.strictEqual(W.getState(), "live_handoff");
+  liveH2On = false;
+  byId["ai-mask"].hidden = true;
+  assert.strictEqual(W.resumeFromLive({ manualHangup: true, cooldownMs: 50 }), true, "手动挂断必须触发回切待命");
+  assert.strictEqual(W.getState(), "off", "冷却期内不得提前抢占麦克风");
+  assert.strictEqual(W.isPetMode(), true, "挂断瞬间必须立即缩回右下角图标避免真空消失");
+  assert(petCollapsedCalls.some(x => x.collapsed === true), "手动挂断必须立刻收起面板");
+  await new Promise(r => setTimeout(r, 80));
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "小金小金", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby", "冷却结束后必须恢复 standby");
+  assert.strictEqual(W.isPetMode(), true);
+
+  // H3) 中途 WS 闪断与换麦 onended 自动退避重连，连续失败 3 次仍保留休眠图标绝不消失
+  window.__DESK_WAKE_RECONNECT_MS = [15, 15, 15];
+  const sockBeforeDrop = sockets.length;
+  sockets[sockets.length - 1].onclose({ code: 1006 });
+  assert.strictEqual(W.isPetMode(), true, "中途 WS 闪断期间小图标绝不可消失");
+  assert(byId["ai-wake-pet"].classList.contains("is-reconnecting"), "闪断期间应挂 is-reconnecting 状态类");
+  await new Promise(r => setTimeout(r, 40));
+  assert(sockets.length > sockBeforeDrop, "中途 WS 闪断必须自动重连");
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "小金小金", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby", "闪断重连 ready 后必须自动恢复 standby");
+  assert(!byId["ai-wake-pet"].classList.contains("is-reconnecting"), "恢复后应清除重连态");
+
+  // 触发轨道结束 (换耳机) 后连续 3 次握手失败 -> 必须退回休眠小图标而非隐藏消失
+  const trDrop = tracks[tracks.length - 1];
+  trDrop.onended();
+  await new Promise(r => setTimeout(r, 35));
+  sockets[sockets.length - 1].onclose({ code: 1006 });
+  await new Promise(r => setTimeout(r, 35));
+  sockets[sockets.length - 1].onclose({ code: 1006 });
+  await new Promise(r => setTimeout(r, 35));
+  sockets[sockets.length - 1].onclose({ code: 1006 });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(W.isPetMode(), true, "重连耗尽后必须保留可点击恢复的休眠图标，绝不消失");
+  assert(byId["ai-wake-pet"].classList.contains("is-dormant"));
+  delete window.__DESK_WAKE_RECONNECT_MS;
+
+  // H4 (F2+F3+F4+F5+F7 专项回归)：
+  // 1) F2: 服务端返回历史遗留 mode:"live" 时，autoStart 启动自动升级为 mode:"smart"，验证简单指令走本地/复杂指令升云/口令「聊聊」直入 Live
+  W._resetForTest();
+  byId["ai-mask"].hidden = true;
+  let putSmartCalls = 0;
+  let h4Dispatches = [];
+  let h4ClearProbeCalls = 0;
+  window.DeskAI.getActiveProvider = () => "auto";
+  window.DeskAI.clearVoiceProbe = () => { h4ClearProbeCalls += 1; };
+  window.DeskAI.sendVoiceCommand = (text, ctx, opts) => {
+    h4Dispatches.push({ text, ctx, opts });
+    if (text.includes("不足")) {
+      if (opts && opts.onTurnDone) opts.onTurnDone({ ok: true, needClarify: true, probeId: "prb_h4_1", missingSlots: ["qty"], reply: "请补充股数" });
+    } else if (opts && opts.onTurnDone) {
+      opts.onTurnDone({ ok: true, hasModal: false, reply: "已处理" });
+    }
+  };
+  window.fetch = (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config")) {
+      if (init && init.method === "PUT") {
+        putSmartCalls += 1;
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: { keyword: "旺财旺财", mode: "smart", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true } }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "旺财旺财", mode: "live", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true }, kws_status: { ready: true, model: "kws-3.3M", error: "" } }) });
+    }
+    if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_h4_" + sockets.length }) });
+    if (u.includes("local-transcribe")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: nextWakeAsrText }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 35));
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  assert(putSmartCalls >= 1, "F2: 旧配置 mode=live 在自启时必须迁移回 smart");
+  assert.strictEqual(W.getConfig().mode, "smart");
+  assert.strictEqual(W.getState(), "standby");
+  const h4Live0 = liveH2Count;
+  // 2) F3+F5: 进入补槽追问态 (activeProbeId="prb_h4_1") 后遭遇服务端先发可恢复 18081 error 再 close -> 自动重连并清空旧 probe 状态
+  nextWakeAsrText = "买入苹果不足";
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
+  await new Promise(r => setTimeout(r, 25));
+  assert.strictEqual(W.getState(), "followup");
+  assert.strictEqual(W.getActiveProbeId(), "prb_h4_1");
+  window.__DESK_WAKE_RECONNECT_MS = [15, 15, 15];
+  const sBeforeF3 = sockets.length;
+  const clrBeforeF5 = h4ClearProbeCalls;
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "error", message: "本机语音唤醒引擎未启动或不可用（127.0.0.1:18081）" }) });
+  if (sockets[sockets.length - 1].onclose) sockets[sockets.length - 1].onclose({ code: 1000 });
+  assert.strictEqual(W.isPetMode(), true, "F3: 可恢复 18081 error 后不得丢失悬浮球");
+  assert(byId["ai-wake-pet"].classList.contains("is-reconnecting"), "F3: 应立即切入重连态");
+  assert(h4ClearProbeCalls > clrBeforeF5 && W.getActiveProbeId() === "", "F5: 闪断重连必须清空跨轮残留 probe 状态");
+  await new Promise(r => setTimeout(r, 40));
+  assert(sockets.length > sBeforeF3, "F3: error+close 必须拉起自动重连");
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby");
+  // 重连后新独立复杂指令不携带旧 probeId 且允许正常升云
+  nextWakeAsrText = "帮我深度分析英伟达财报";
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
+  await new Promise(r => setTimeout(r, 20));
+  const lastH4 = h4Dispatches[h4Dispatches.length - 1];
+  assert.strictEqual(lastH4.opts.probeId, "", "F5: 重连后新指令不得携带旧 probeId");
+  assert.strictEqual(lastH4.opts.allowCloudEscalate, true, "F2+F5: 复杂指令在智能分流下必须允许升云");
+  // F2: 说「聊聊」直入 Live
+  nextWakeAsrText = "聊聊";
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(liveH2Count, h4Live0 + 1, "F2: 说「聊聊」应直入 Live");
+  liveH2On = false;
+  assert.strictEqual(W.resumeFromLive({ manualHangup: true, cooldownMs: 25 }), true);
+  await new Promise(r => setTimeout(r, 50));
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby");
+
+  // 3) F4: 连续 3 轮 WS ready 先到、随后 getUserMedia 失败 -> 不得提前清零重连预算，3 轮耗尽必须停进 dormant
+  const origGumF4 = window.navigator.mediaDevices.getUserMedia;
+  let gumFailCount = 0;
+  window.navigator.mediaDevices.getUserMedia = () => {
+    gumFailCount += 1;
+    const wsCur = sockets[sockets.length - 1];
+    if (wsCur && typeof wsCur.onmessage === "function") {
+      wsCur.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+    }
+    return Promise.reject(new Error("Mic unavailable"));
+  };
+  sockets[sockets.length - 1].onclose({ code: 1006 });
+  await new Promise(r => setTimeout(r, 120));
+  assert.strictEqual(gumFailCount, 3, "F4: ready 先到而采集失败时只能有限重试 3 轮不得死循环: " + gumFailCount);
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(W.isPetMode(), true);
+  assert(byId["ai-wake-pet"].classList.contains("is-dormant"));
+  window.navigator.mediaDevices.getUserMedia = origGumF4;
+  delete window.__DESK_WAKE_RECONNECT_MS;
+
+  // 4) F7: auto_start=false 且未手动关闭 (state==="off") 时直接交接/挂断 Live 必须恢复 Standby
+  W._resetForTest();
+  window.fetch = (url) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "旺财旺财", mode: "smart", sensitivity: "mid", auto_start: false }, kws_status: { ready: true, model: "kws-3.3M", error: "" } }) });
+    if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_f7_" + sockets.length }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(W.getState(), "off");
+  assert.strictEqual(W.canAutoResume(), true, "F7: auto_start=false 未手动停止时应允许 Live 挂断自恢复");
+  assert.strictEqual(W.handoffToGeminiLive({ fromWakeHit: false }), true);
+  liveH2On = false;
+  assert.strictEqual(W.resumeFromLive({ manualHangup: true, cooldownMs: 25 }), true, "F7: 从 off 直接进 Live 后挂断必须触发恢复");
+  await new Promise(r => setTimeout(r, 50));
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby", "F7: 手动挂断冷却后必须进入 standby");
+  assert.strictEqual(W.isPetMode(), true);
+
   W.stop();
   console.log("WAKE_VM_OK");
   process.exit(0);
@@ -2031,16 +2241,147 @@ assert(combinedUiSrc.includes("act.chart_period"), "ai-chat.js/ai-ui-registry.js
 assert(chatSrc.includes("sess.byePending"), "ai-chat.js 必须用 sess.byePending 防 bot_transcript 清空导致拜拜挂断失效 (F4)");
 assert(chatSrc.includes('res.local_only_tts ? "local-fast" : "auto"'), "ai-chat.js 本地查价自动朗读必须强制 local-fast 禁发云端 TTS (F2)");
 assert(combinedUiSrc.includes("collapse_sidebar") && combinedUiSrc.includes("expand_sidebar"), "ai-chat.js/ai-ui-registry.js 必须支持定向收起/展开侧边栏 (F9)");
-console.log("CHAT_GUARD_OK");
+assert(!chatSrc.includes('localStorage.getItem("desk.aiOpen") === "1"'), "initDockVisibility 禁止根据残留 desk.aiOpen 强行展大面板");
+assert(chatSrc.includes("manualHangup: !!(opts && opts.manualHangup)"), "stopGeminiLive 必须透传 manualHangup 给 resumeFromLive");
+assert(chatSrc.includes("escalatedFromPet = true"), "静音态升云必须标记 escalatedFromPet 以支持收起回待命");
+const tplHtmlCheck = fs.readFileSync(process.argv[3], "utf8");
+const wakeUiSrcCheck = fs.readFileSync(process.argv[4], "utf8");
+const menuHtmlSlice = tplHtmlCheck.split('id="ai-model-menu"')[1] ? tplHtmlCheck.split('id="ai-model-menu"')[1].split("</div>")[0] : "";
+assert(menuHtmlSlice.includes('data-ai-prov="local-fast"') && menuHtmlSlice.includes('hidden><b>纯本地</b>'), "纯本地应保留节点并默认隐藏");
+assert(menuHtmlSlice.includes('data-ai-prov="codex"') && menuHtmlSlice.includes('hidden><b>Codex</b>'), "Codex 应默认隐藏仅作后台自动兜底");
+assert(menuHtmlSlice.includes('data-ai-prov="gemini-4-hydrogen"') && menuHtmlSlice.includes('hidden><b>Gemini 4 Hydrogen</b>'), "Hydrogen 应默认隐藏由智能路由统一调度");
+assert(wakeUiSrcCheck.includes('id="ai-wake-pet-live"') && wakeUiSrcCheck.includes('id="ai-wake-mode-seg"'), "ai-wake-ui 必须挂载悬浮 ✦ 按钮并保留兼容 DOM ID");
+// 验证真实带 hidden 模型按钮时，旧 codex/gemini-4-hydrogen 归位至 auto，但 local-fast 隐私选择绝不静默升级 (F1)
+for (const legacyProv of ["codex", "gemini-4-hydrogen"]) {
+  const migLs = { "desk.aiProvider": legacyProv, "desk.aiProvDefaultV2": "1", "desk.aiOpen": "1" };
+  const hiddenBtn = { hidden: true };
+  const migMask = { hidden: true, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, getAttribute: () => "floating" };
+  const migEls = {
+    "ai-mask": migMask,
+    "ai-drawer": { _aiBound: false, addEventListener() {}, querySelectorAll: () => [] },
+    "ai-model-menu": { hidden: true, querySelector: (sel) => (sel.includes(legacyProv) ? hiddenBtn : null), querySelectorAll: () => [] },
+    "ai-model-main": { textContent: "" },
+    "ai-model-sub": { textContent: "" },
+  };
+  const migCtx = {
+    window: null,
+    localStorage: { getItem: k => migLs[k] || null, setItem: (k, v) => { migLs[k] = String(v); } },
+    document: { readyState: "complete", getElementById: id => migEls[id] || null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+    DeskCore: { pushEsc() {}, popEsc() {} },
+    addEventListener() {},
+  };
+  migCtx.window = migCtx;
+  vm.createContext(migCtx);
+  vm.runInContext(chatSrc, migCtx);
+  assert.strictEqual(migCtx.DeskAI.getActiveProvider(), "auto", legacyProv + " 隐藏后应自动迁移回 auto");
+  assert.strictEqual(migMask.hidden, true, "残留 desk.aiOpen=1 在初始化时不得强展面板");
+  assert.strictEqual(migLs["desk.aiOpen"], "0", "初始化收起态应清零残留 desk.aiOpen");
+}
+// F1 回归：旧 local-fast 用户必须完整保留纯本地权限、显示纯本地且复杂指令零云端请求
+const lfLs = { "desk.aiProvider": "local-fast", "desk.aiProvDefaultV2": "1" };
+const lfFetchCalls = [];
+const lfOptBtn = { hidden: true, getAttribute: () => "local-fast", classList: { toggle() {} } };
+const lfEls = {
+  "ai-mask": { hidden: true, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, getAttribute: () => "floating" },
+  "ai-drawer": { _aiBound: false, addEventListener() {}, querySelectorAll: () => [] },
+  "ai-model-menu": { hidden: true, querySelector: (sel) => (sel.includes("local-fast") ? lfOptBtn : null), querySelectorAll: () => [lfOptBtn] },
+  "ai-model-main": { textContent: "" },
+  "ai-model-sub": { textContent: "" },
+  "ai-log": { children: [], appendChild() {}, querySelector: () => null, scrollTop: 0, scrollHeight: 0 },
+};
+const lfCtx = {
+  window: null,
+  location: { hash: "#positions" },
+  localStorage: { getItem: k => lfLs[k] || null, setItem: (k, v) => { lfLs[k] = String(v); } },
+  document: { readyState: "complete", getElementById: id => lfEls[id] || null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ className: "", innerHTML: "", hidden: false, style: {}, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, querySelector: () => ({ hidden: false, textContent: "", innerHTML: "", setAttribute() {}, appendChild() {} }), appendChild() {} }), addEventListener() {} },
+  DeskCore: { pushEsc() {}, popEsc() {}, esc: s => String(s || "") },
+  fetch: (url, init) => { lfFetchCalls.push({ url: String(url), body: init && init.body ? JSON.parse(init.body) : {} }); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: false, status: "rejected", message: "仅限本地规则" }) }); },
+  addEventListener() {},
+};
+lfCtx.window = lfCtx;
+vm.createContext(lfCtx);
+vm.runInContext(chatSrc, lfCtx);
+assert.strictEqual(lfCtx.DeskAI.getActiveProvider(), "local-fast", "F1: 严禁静默覆盖历史 local-fast 隐私选择");
+assert.strictEqual(lfLs["desk.aiProvider"], "local-fast");
+assert.strictEqual(lfOptBtn.hidden, false, "F1: 已处纯本地模式时须保持纯本地菜单项可见以便明确撤回或知情");
+lfCtx.DeskAI.sendPrompt("帮我深度分析英伟达财报");
+
+// F7 回归：ai-chat.js 点击 #ai-live-btn 在 Wake state=off 且 canAutoResume()=true 时走统一交接
+let f7DrawerClick = null;
+let f7HandoffCalled = 0;
+const f7Els = {
+  "ai-mask": { hidden: false, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, getAttribute: () => "floating" },
+  "ai-drawer": { _aiBound: false, addEventListener(t, fn) { if (t === "click") f7DrawerClick = fn; }, querySelectorAll: () => [] },
+  "ai-model-menu": { hidden: true, querySelector: () => null, querySelectorAll: () => [] },
+  "ai-model-main": { textContent: "" },
+  "ai-model-sub": { textContent: "" },
+};
+const f7Ctx = {
+  window: null,
+  localStorage: { getItem: () => null, setItem() {} },
+  document: { readyState: "complete", getElementById: id => f7Els[id] || null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+  DeskCore: { pushEsc() {}, popEsc() {} },
+  DeskAIWake: { isActive: () => false, canAutoResume: () => true, handoffToGeminiLive: () => { f7HandoffCalled += 1; return true; }, onPanelOpened() {} },
+  addEventListener() {},
+};
+f7Ctx.window = f7Ctx;
+vm.createContext(f7Ctx);
+vm.runInContext(chatSrc, f7Ctx);
+f7DrawerClick({ target: { closest: (sel) => (sel === "#ai-live-btn" ? {} : null) } });
+assert.strictEqual(f7HandoffCalled, 1, "F7: state=off 且 canAutoResume=true 时点击 #ai-live-btn 必须走 handoffToGeminiLive");
+
+// F6 回归：local_llm.ready=true 时 refreshStatusMenu 后菜单仍严格保持 2 个可见项（智能路由 + Carbon）
+const histSrcCheck = fs.readFileSync(process.argv[5], "utf8");
+const menuOptsF6 = [
+  { prov: "auto", hidden: false },
+  { prov: "gemini-4-hydrogen", hidden: true },
+  { prov: "gemini-4-carbon", hidden: false },
+  { prov: "codex", hidden: true },
+  { prov: "local-fast", hidden: true },
+  { prov: "local-llm", hidden: true },
+].map(o => ({
+  hidden: o.hidden,
+  getAttribute: (k) => (k === "data-ai-prov" ? o.prov : null),
+  querySelector: () => ({ firstChild: null, querySelector: () => null, insertBefore() {} }),
+}));
+const histCtx = {
+  window: null,
+  document: {
+    getElementById: (id) => (id === "ai-model-menu" ? { querySelectorAll: () => menuOptsF6 } : null),
+    createElement: () => ({ className: "" }),
+  },
+  fetch: () => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve({
+      gemini_ready: true, gemini_live_ready: true, codex_found: true, auth_present: true,
+      local_stt: { ready: true }, local_intent: { ready: true }, local_llm: { ready: true },
+    }),
+  }),
+};
+histCtx.window = histCtx;
+vm.createContext(histCtx);
+vm.runInContext(histSrcCheck, histCtx);
+(async () => {
+  histCtx.DeskAIHistory.refreshStatusMenu();
+  await new Promise(r => setTimeout(r, 25));
+  assert(lfFetchCalls.some(c => c.url.includes("local-dispatch") && c.body.allow_cloud_escalate === false), "F1: 旧 local-fast 用户复杂指令必须传 allow_cloud_escalate=false");
+  assert(!lfFetchCalls.some(c => c.url.includes("/api/ai/stream")), "F1: 旧 local-fast 用户绝不能发起任何云端流请求");
+  const visibleOptsF6 = menuOptsF6.filter(o => !o.hidden).map(o => o.getAttribute("data-ai-prov"));
+  assert.strictEqual(JSON.stringify(visibleOptsF6), JSON.stringify(["auto", "gemini-4-carbon"]), "F6: local_llm.ready=true 时模型菜单仍仅展示 2 项");
+  console.log("CHAT_GUARD_OK");
+})().catch(e => { console.error(e); process.exit(1); });
 """
-    proc2 = subprocess.run([node, "-e", chat_script, str(chat_js), str(STATIC / "ai-ui-registry.js")], capture_output=True, text=True)
+    proc2 = subprocess.run([
+        node, "-e", chat_script, str(chat_js), str(STATIC / "ai-ui-registry.js"),
+        str(WEB / "templates" / "dashboard.html"), str(STATIC / "ai-wake-ui.js"), str(STATIC / "ai-history.js"),
+    ], capture_output=True, text=True)
     assert proc2.returncode == 0, (proc2.stdout or "") + (proc2.stderr or "")
     assert "CHAT_GUARD_OK" in proc2.stdout
 
     # F1 回归：local-fast 模式下仅有远程语音(localService===false)时绝不调用 speechSynthesis.speak
     # 同时验证 F3（ai-history.js 离线 local-llm 即使带 on 也必须隐藏）与 F4（ai-wake.js 离线错误不得泄露 18081/本地路径）
     hist_src = (STATIC / "ai-history.js").read_text(encoding="utf-8")
-    assert 'if (p === "local-llm") {\n            opts[i].hidden = !ready;' in hist_src, "离线 local-llm 必须严格按 ready 隐藏 (F3)"
+    assert 'if (p === "local-llm") {\n            opts[i].hidden = true;' in hist_src, "F6: 精简模型菜单下 local-llm 必须始终保持隐藏"
     wake_src = (STATIC / "ai-wake-ui.js").read_text(encoding="utf-8") + "\n" + (STATIC / "ai-wake.js").read_text(encoding="utf-8")
     assert 'footMsg.textContent = "本机语音服务未启动"' in wake_src and 'footMsg.textContent = "本机语音凭证未就绪"' in wake_src, "唤醒页脚必须脱敏映射端口与文件路径错误 (F4)"
     tts_js = STATIC / "ai-tts.js"

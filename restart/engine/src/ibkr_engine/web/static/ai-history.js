@@ -42,7 +42,7 @@
           dot.className = "ai-dot " + (ready ? "is-on" : "is-off");
           b.insertBefore(dot, b.firstChild);
           if (p === "local-llm") {
-            opts[i].hidden = !ready;
+            opts[i].hidden = true;
           }
         }
       })
