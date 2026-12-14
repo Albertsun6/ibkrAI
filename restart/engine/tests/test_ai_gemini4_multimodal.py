@@ -121,7 +121,7 @@ def test_gemini4_true_streaming_thought_signature_and_cross_model_recovery(engin
 
     class _FakeClient:
         def __init__(self, *a, **kw):
-            pass
+            self.headers = dict(kw.get("headers") or {})
 
         def __enter__(self):
             return self
@@ -130,7 +130,7 @@ def test_gemini4_true_streaming_thought_signature_and_cross_model_recovery(engin
             return False
 
         def stream(self, method, url, params=None, json=None):
-            sent_payloads.append({"url": url, "params": params, "json": json})
+            sent_payloads.append({"url": url, "params": params, "headers": self.headers, "json": json})
             n = len(sent_payloads)
             if n == 1:
                 # 第 1 步：触发 functionCall 并带 thoughtSignature
@@ -176,7 +176,8 @@ def test_gemini4_true_streaming_thought_signature_and_cross_model_recovery(engin
     deltas = [e["text"] for e in evs1 if e.get("type") == "delta"]
     assert deltas == ["账户", "正常"]
     assert ":streamGenerateContent" in sent_payloads[0]["url"]
-    assert sent_payloads[0]["params"]["alt"] == "sse"
+    assert sent_payloads[0]["params"] == {"alt": "sse"}
+    assert sent_payloads[0]["headers"]["x-goog-api-key"] == "AIzaTestKey123"
     assert sent_payloads[0]["json"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW"
 
     # 验证第二步请求原样保留了第一步模型的 thoughtSignature
@@ -1145,6 +1146,52 @@ def test_ui_control_accepts_protobuf_whole_float_integers():
             dummy_engine, "list.set_view_mode", {"grid_layout": bad_val}, channel="sse"
         )
         assert res_bad["ok"] is False and ev_bad is None, f"非法值 {bad_val!r} 应被拒绝"
+
+
+def test_resolve_live_model_uses_header_and_redacts_custom_key(monkeypatch):
+    """探测模型列表应改用 x-goog-api-key 请求头传参，且报错脱敏须显式抹除当前密钥明文。"""
+    import asyncio
+
+    captured: list[dict] = []
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "models": [
+                    {"name": "models/gemini-4-live", "supportedGenerationMethods": ["bidiGenerateContent"]},
+                ]
+            }
+
+    class _FakeAsyncClient:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, *, headers=None, params=None):
+            captured.append({"url": url, "headers": headers, "params": params})
+            return _FakeResp()
+
+    monkeypatch.setattr(gemini_live, "_CACHED_LIVE_MODEL", "")
+    monkeypatch.delenv("IBKR_ENGINE_GEMINI_LIVE_MODEL", raising=False)
+    monkeypatch.setattr(gemini_live.httpx, "AsyncClient", _FakeAsyncClient)
+
+    model = asyncio.run(gemini_live.resolve_live_model("custom-key-777"))
+    assert model == "models/gemini-4-live"
+    assert captured == [
+        {
+            "url": gemini_live.GEMINI_MODELS_URL,
+            "headers": {"x-goog-api-key": "custom-key-777"},
+            "params": {"pageSize": 200},
+        }
+    ]
+    assert gemini_live._redact_live_err("err: custom-key-777", "custom-key-777") == "err: ***"
 
 
 

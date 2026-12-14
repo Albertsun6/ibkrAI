@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -53,12 +55,27 @@ def _full_checkout() -> bool:
 
 
 def _iter_files(root: Path):
-    for path in root.rglob("*"):
+    repo_root = ENGINE.parents[1]
+    candidates = None
+    if (repo_root / ".git").exists() and root.resolve().is_relative_to(repo_root.resolve()):
+        try:
+            res = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."],
+                capture_output=True,
+                check=False,
+            )
+            if res.returncode == 0:
+                candidates = (root / os.fsdecode(name) for name in res.stdout.split(b"\0") if name)
+        except OSError:
+            candidates = None
+    if candidates is None:
+        candidates = root.rglob("*")
+    for path in candidates:
         if not path.is_file():
             continue
-        if any(part in SKIP_PARTS for part in path.parts):
+        if any(part in SKIP_PARTS for part in path.relative_to(root).parts):
             continue
-        if path.name in SKIP_NAMES:
+        if path.name in SKIP_NAMES or path.name == ".git":
             continue
         if path.suffix in {".db", ".png", ".jpg", ".pyc", ".woff"}:
             continue
@@ -86,14 +103,32 @@ def test_fixture_allowlist_does_not_apply_to_engine():
         assert names.isdisjoint(PLACEHOLDERS)
 
 
-def test_no_real_account_numbers_or_keys():
+_PATH_ACCOUNT_RE = re.compile(r"(?<![A-Za-z0-9])(?:U|DU)\d{7,9}(?![A-Za-z0-9])")
+
+
+def _redact_rel_path(rel: str) -> str:
+    """脱敏诊断路径中可能夹带的账户号、云端 ID、邮箱或私人家目录段，避免断言回显泄露。"""
+    redacted = _PATH_ACCOUNT_RE.sub(lambda m: m.group(0) if m.group(0) in PLACEHOLDERS else "<acct>", rel)
+    redacted = AWS_RE.sub("<aws-key>", redacted)
+    redacted = CLOUD_ID_RE.sub("<cloud-id>", redacted)
+    redacted = GMAIL_RE.sub("<email>", redacted)
+    redacted = USER_HOME_RE.sub(
+        lambda m: m.group(0) if m.group(1) in ALLOWED_USER_HOME_SEGMENTS else "/Users/<user>",
+        redacted,
+    )
+    return redacted
+
+
+def _scan_account_and_key_hits(
+    roots: list[Path], kit: Path | None
+) -> tuple[list[str], dict[str, set[str]]]:
     bad: list[str] = []
     seen_fixtures: dict[str, set[str]] = {}
-    kit = _macbook_kit_root()
-    for root in _scan_roots():
+    for root in roots:
         scanning_kit = kit is not None and root.resolve() == kit.resolve()
         for path in _iter_files(root):
             rel = path.relative_to(root).as_posix()
+            safe_rel = _redact_rel_path(rel)
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
@@ -104,11 +139,17 @@ def test_no_real_account_numbers_or_keys():
             for match in ACCOUNT_RE.finditer(text):
                 token = match.group(0)
                 if token not in allowed:
-                    bad.append(f"{root.name}/{rel}:{token}")
+                    bad.append(f"{root.name}/{safe_rel}:疑似账户号")
                 elif scanning_kit and token in MACBOOK_KIT_FIXTURE_ACCOUNTS.get(rel, frozenset()):
                     seen_fixtures.setdefault(rel, set()).add(token)
             if KEY_RE.search(text) or AWS_RE.search(text):
-                bad.append(f"{root.name}/{rel}")
+                bad.append(f"{root.name}/{safe_rel}")
+    return bad, seen_fixtures
+
+
+def test_no_real_account_numbers_or_keys():
+    kit = _macbook_kit_root()
+    bad, seen_fixtures = _scan_account_and_key_hits(_scan_roots(), kit)
     assert bad == [], f"疑似密钥或真实账户号：{bad}"
     if kit is None:
         return
@@ -148,21 +189,13 @@ def test_gitignore_covers_env_and_db():
     assert ".env" in root_gi.read_text(encoding="utf-8")
 
 
-def test_no_personal_paths_or_cloud_ids_in_repo():
-    """公开仓库防回流门禁：禁止提交个人 macOS 家目录路径、云端 Trigger/Session ID 与私人 Gmail。"""
-    scan_root = Path(__file__).resolve().parents[3] if _full_checkout() else ENGINE
-    skip_parts = SKIP_PARTS | {"vendor"}
+def _scan_personal_path_hits(scan_root: Path) -> list[str]:
     bad: list[str] = []
-    for path in scan_root.rglob("*"):
-        if not path.is_file():
-            continue
-        if any(part in skip_parts for part in path.parts):
-            continue
-        if path.name in SKIP_NAMES or path.name == ".git":
-            continue
-        if path.suffix in {".db", ".png", ".jpg", ".pyc", ".woff"}:
+    for path in _iter_files(scan_root):
+        if "vendor" in path.relative_to(scan_root).parts:
             continue
         rel = path.relative_to(scan_root).as_posix()
+        safe_rel = _redact_rel_path(rel)
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
@@ -170,9 +203,35 @@ def test_no_personal_paths_or_cloud_ids_in_repo():
         for match in USER_HOME_RE.finditer(text):
             seg = match.group(1)
             if seg not in ALLOWED_USER_HOME_SEGMENTS:
-                bad.append(f"{rel}:user-home:{seg}")
+                bad.append(f"{safe_rel}:user-home")
         if CLOUD_ID_RE.search(text):
-            bad.append(f"{rel}:cloud-id")
+            bad.append(f"{safe_rel}:cloud-id")
         if GMAIL_RE.search(text):
-            bad.append(f"{rel}:gmail")
+            bad.append(f"{safe_rel}:gmail")
+    return bad
+
+
+def test_no_personal_paths_or_cloud_ids_in_repo():
+    """公开仓库防回流门禁：禁止提交个人 macOS 家目录路径、云端 Trigger/Session ID 与私人 Gmail。"""
+    scan_root = Path(__file__).resolve().parents[3] if _full_checkout() else ENGINE
+    bad = _scan_personal_path_hits(scan_root)
     assert bad == [], f"疑似私人路径、云端 ID 或邮箱：{bad}"
+
+
+def test_hit_diagnostics_redact_sensitive_tokens(tmp_path):
+    """命中疑似账户号或私人家目录时，诊断信息（含文件名与目录）不得回显敏感明文，且不跳过 dist/ 文件。"""
+    fake_acct = _U + "8888888"
+    fake_user = "alice_private"
+    fake_home = "/" + "Users/" + fake_user + "/demo"
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    sample = dist_dir / f"{fake_acct}_statement.txt"
+    sample.write_text(f"acct={fake_acct}\npath={fake_home}\n", encoding="utf-8")
+
+    acct_hits, _ = _scan_account_and_key_hits([tmp_path], None)
+    assert any(item.endswith("/dist/<acct>_statement.txt:疑似账户号") for item in acct_hits)
+    assert all(fake_acct not in item and "8888888" not in item for item in acct_hits)
+
+    path_hits = _scan_personal_path_hits(tmp_path)
+    assert path_hits == ["dist/<acct>_statement.txt:user-home"]
+    assert all(fake_user not in item and fake_acct not in item for item in path_hits)

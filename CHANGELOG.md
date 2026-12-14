@@ -7,6 +7,9 @@
 
 ## [Unreleased]
 
+### Fixed & Security
+- **Gemini 请求头传钥脱敏与秘密扫描命中脱敏（汲取外部 PR `#31` 局部安全建议，致谢 `@wanshanjump`）**：`gemini_live.py`（模型列表探测）与 `gemini_stream.py`（SSE 流式对话）统一改用 `x-goog-api-key` 请求头传参，并在报错日志与回显路径显式抹除 `api_key` 明文；`test_no_secrets.py` 优先使用 `git ls-files` 加速扫描且在命中疑似账户号或私人家目录时脱敏输出，避免 CI 日志二次泄露。
+
 ### Removed & Changed
 - **Batch 2 历史 MPA 模板与旧表单路由物理下线**：从 `web/routes_orders.py` 移除剩余 6 条历史路由（`GET /order-ticket` 与 `POST /actions/{veto,snooze,draft-fields,confirm,mark-placed}/{draft_id}`），物理清理孤儿前端文件 `order_ticket.html`、`draft-card.js`、`order-page.js` 及死 SSR 卡片/表格拼接代码，将 `#orders-global-cancel`（一键全撤）点击事件无损收口至 `order-hub.js`，并在 `test_structural_unification.py` 固化 Batch 2 `404` 退场与孤儿文件防回流门禁。
 
