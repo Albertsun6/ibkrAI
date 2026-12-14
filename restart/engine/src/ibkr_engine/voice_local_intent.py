@@ -93,6 +93,10 @@ _WATCHLIST_ADD_RE = re.compile(rf"^(?:把|将)?\s*({_VOICE_ENTITY_PAT})\s*(?:加
 _WATCHLIST_REM_RE = re.compile(rf"^(?:把|将)?\s*({_VOICE_ENTITY_PAT})\s*(?:从(?:自选|关注)(?:列表|池)?(?:里|中)?)?(?:移除|删掉|删除|取消关注|移出自选|移出关注)$")
 _DEEP_ANALYSIS_CUE_RE = re.compile(
     r"分析|估值|逻辑|财报|怎么看|为什么|策略|对比|比较|复盘|研判|评估|预测|推荐|解读|建议|机会|风险|赛道|前景|适合"
+    r"|总结|汇总|解释|介绍|什么意思|怎么回事|原因|利好|利空|影响|趋势|走势|目标价|评级"
+)
+_LOCAL_UI_NAV_CUE_RE = re.compile(
+    r"切到|切换|跳到|打开|关闭|收起|展开|排序|筛选|过滤|主题|深色|浅色|网格|列表|导出|朗读|播报|自选|关注"
 )
 
 _INTENT_JSON_SCHEMA: dict[str, Any] = {
@@ -1218,8 +1222,9 @@ async def dispatch_local_fixed_intent(
                 "message": f"本地暂无 {sym_q} 报价与标的数据，请先在选股或搜索中打开该股拉取行情",
             }
 
-        # 0b) 纯非交易问句/对话：口语化界面/只读查询先尝试本机 18082 Tier-1（追问窗仅放行只读与纯视图操控，绝不升云/写自选）
-        if not _DEEP_ANALYSIS_CUE_RE.search(text):
+        # 0b) 纯非交易问句/对话：Tier-0.5 开放投研快筛跳过 18082；其余口语化界面/只读查询先尝试本机 18082 Tier-1
+        is_open_research_q = bool(_DEEP_ANALYSIS_CUE_RE.search(text) and not _LOCAL_UI_NAV_CUE_RE.search(text))
+        if not is_open_research_q:
             llm_non_trade = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=2.5)
             if llm_non_trade.get("ok") and isinstance(llm_non_trade.get("data"), dict):
                 nt_slots = llm_non_trade["data"]

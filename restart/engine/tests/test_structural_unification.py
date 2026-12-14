@@ -278,6 +278,7 @@ def test_architecture_invariants_across_repo():
         WEB / "static" / "ai-wake.js": 1350,
         WEB / "static" / "ai-wake-ui.js": 850,
         WEB / "static" / "ai-wake-audio.js": 600,
+        WEB / "static" / "ai-wake-endpoint.js": 200,
         WEB / "static" / "desk-screener-data.js": 250,
         WEB / "static" / "desk-table.js": 1155,
         WEB / "static" / "desk-table-modal.js": 460,

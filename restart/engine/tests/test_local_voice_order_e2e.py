@@ -1045,3 +1045,207 @@ def test_voice_readonly_questions_and_sndk_homophone_and_strict_bool(engine, fak
     assert "语音下单仅接受明确陈述指令" not in body["message"]
 
 
+def test_local_stt_partial_nonblocking_and_tier05_research_fast_bypass(engine, fake, monkeypatch):
+    """ADR-0027: 18081 partial=1 在推理单锁忙碌时非阻塞毫秒返回 busy 且裁切最近 4s；Tier-0.5 开放问答免 18082 直返升云且不误伤 UI 词。"""
+    import importlib.util
+    import io
+    import time
+    import wave
+    import httpx
+
+    stt_path = Path(__file__).resolve().parents[1] / "scripts" / "local_stt_server.py"
+    spec = importlib.util.spec_from_file_location("local_stt_server_adr0027", str(stt_path))
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    monkeypatch.setattr(mod, "_read_api_key", lambda: "test-key-adr27")
+    seen_samples: list[int] = []
+
+    class _FakeModel:
+        def transcribe(self, samples, **_kw):
+            seen_samples.append(len(samples))
+            return type("Res", (), {"text": "英伟达走势", "language": "zh"})()
+
+    monkeypatch.setattr(mod, "_ensure_model", lambda: _FakeModel())
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(b"\x10\x00" * (16000 * 6))  # 6 秒 16kHz PCM
+    wav_6s = buf.getvalue()
+
+    async def _exercise_partial():
+        await mod._INFER_SEM.acquire()
+        try:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=mod.app), base_url="http://127.0.0.1:18081") as ac:
+                t0 = time.monotonic()
+                r_busy = await ac.post(
+                    "/v1/audio/transcriptions",
+                    headers={"Authorization": "Bearer test-key-adr27"},
+                    data={"partial": "1"},
+                    files={"file": ("snap.wav", wav_6s, "audio/wav")},
+                )
+                assert r_busy.status_code == 200
+                assert r_busy.json().get("busy") is True
+                assert (time.monotonic() - t0) < 0.5
+        finally:
+            mod._INFER_SEM.release()
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=mod.app), base_url="http://127.0.0.1:18081") as ac:
+            r_ok = await ac.post(
+                "/v1/audio/transcriptions",
+                headers={"Authorization": "Bearer test-key-adr27"},
+                data={"partial": "1"},
+                files={"file": ("snap.wav", wav_6s, "audio/wav")},
+            )
+            assert r_ok.status_code == 200
+            body_ok = r_ok.json()
+            assert body_ok["ok"] is True and body_ok["partial"] is True and body_ok["text"] == "英伟达走势"
+            assert body_ok["duration_sec"] <= 2.51
+
+        # B-F6: 慢 partial 占锁时，并发到达的正式请求先排队抢占优先权，后续到达的 partial 必须让路返回 busy
+        import threading
+
+        gate_started = threading.Event()
+        gate_release = threading.Event()
+
+        def _blocking_transcribe(samples, **_kw):
+            gate_started.set()
+            gate_release.wait(timeout=2.0)
+            return type("Res", (), {"text": f"len:{len(samples)}", "language": "zh"})()
+
+        monkeypatch.setattr(mod, "_ensure_model", lambda: type("M", (), {"transcribe": staticmethod(_blocking_transcribe)})())
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=mod.app), base_url="http://127.0.0.1:18081") as ac:
+            t_part = asyncio.create_task(
+                ac.post(
+                    "/v1/audio/transcriptions",
+                    headers={"Authorization": "Bearer test-key-adr27"},
+                    data={"partial": "1"},
+                    files={"file": ("snap.wav", wav_6s, "audio/wav")},
+                )
+            )
+            while not gate_started.is_set():
+                await asyncio.sleep(0.005)
+            t_full = asyncio.create_task(
+                ac.post(
+                    "/v1/audio/transcriptions",
+                    headers={"Authorization": "Bearer test-key-adr27"},
+                    data={"partial": "0"},
+                    files={"file": ("full.wav", wav_6s, "audio/wav")},
+                )
+            )
+            for _ in range(50):
+                if mod._FULL_WAITING >= 1:
+                    break
+                await asyncio.sleep(0.01)
+            assert mod._FULL_WAITING >= 1, "正式请求等待期间 _FULL_WAITING 必须置位以阻挡低优 partial"
+            r_part2 = await ac.post(
+                "/v1/audio/transcriptions",
+                headers={"Authorization": "Bearer test-key-adr27"},
+                data={"partial": "1"},
+                files={"file": ("snap2.wav", wav_6s, "audio/wav")},
+            )
+            assert r_part2.status_code == 200 and r_part2.json().get("busy") is True
+            gate_release.set()
+            res_p1, res_full = await asyncio.gather(t_part, t_full)
+            assert res_p1.status_code == 200 and res_full.status_code == 200
+            assert res_p1.json()["text"] == "len:40000"
+            assert res_full.json()["ok"] is True and res_full.json()["text"] == "len:96000"
+
+        # B-F3 (round-2): partial=1 通过前置检查后在 await _ensure_model() 期间正式请求入队，返回模型后绝不可抢进 transcribe
+        prep_entered = threading.Event()
+        prep_release = threading.Event()
+        prep_transcribe_calls: list[int] = []
+
+        class _PrepFakeModel:
+            def transcribe(self, samples, **_kw):
+                prep_transcribe_calls.append(len(samples))
+                return type("Res", (), {"text": f"prep:{len(samples)}", "language": "zh"})()
+
+        def _slow_ensure_model():
+            prep_entered.set()
+            prep_release.wait(timeout=2.0)
+            return _PrepFakeModel()
+
+        monkeypatch.setattr(mod, "_ensure_model", _slow_ensure_model)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=mod.app), base_url="http://127.0.0.1:18081") as ac:
+            t_p_slow = asyncio.create_task(
+                ac.post(
+                    "/v1/audio/transcriptions",
+                    headers={"Authorization": "Bearer test-key-adr27"},
+                    data={"partial": "1"},
+                    files={"file": ("snap_prep.wav", wav_6s, "audio/wav")},
+                )
+            )
+            for _ in range(50):
+                if prep_entered.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            assert prep_entered.is_set(), "partial=1 应已进入 _ensure_model 准备阶段"
+            t_full_preempt = asyncio.create_task(
+                ac.post(
+                    "/v1/audio/transcriptions",
+                    headers={"Authorization": "Bearer test-key-adr27"},
+                    data={"partial": "0"},
+                    files={"file": ("full_prep.wav", wav_6s, "audio/wav")},
+                )
+            )
+            for _ in range(50):
+                if mod._FULL_WAITING >= 1:
+                    break
+                await asyncio.sleep(0.01)
+            assert mod._FULL_WAITING >= 1, "正式请求应已在 _INFER_SEM 前等待并置位 _FULL_WAITING"
+            prep_release.set()
+            r_p_slow, r_full_preempt = await asyncio.gather(t_p_slow, t_full_preempt)
+            assert r_p_slow.status_code == 200 and r_p_slow.json().get("busy") is True
+            assert r_full_preempt.status_code == 200 and r_full_preempt.json().get("ok") is True
+            assert prep_transcribe_calls == [96000], f"让路后的 partial=1 绝不得调用 transcribe: {prep_transcribe_calls}"
+
+    asyncio.run(_exercise_partial())
+    assert seen_samples == [40000], f"partial=1 必须截断到最近 2.5s (40000 样本): {seen_samples}"
+
+    # Tier-0.5 快筛：纯投研问答跳过 18082，而含「打开」等 UI 操控词仍走本地 18082
+    llm_calls: list[str] = []
+
+    async def _fake_local_llm(utterance: str, **_kw):
+        llm_calls.append(utterance)
+        return {"ok": True, "data": {"intent_kind": "unsupported_complex"}}
+
+    monkeypatch.setattr(voice_local_intent, "_call_local_intent_llm", _fake_local_llm)
+    r_research = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="总结一下英伟达财报利好",
+            context={"page": "positions", "symbol": "NVDA"},
+            allow_cloud_escalate=True,
+        )
+    )
+    assert r_research["ok"] is True and r_research["status"] == "escalate_cloud"
+    assert llm_calls == [], f"Tier-0.5 开放问答不应调用 18082: {llm_calls}"
+
+    r_offline = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="总结一下英伟达财报利好",
+            context={"page": "positions", "symbol": "NVDA"},
+            allow_cloud_escalate=False,
+        )
+    )
+    assert r_offline["ok"] is False and r_offline["status"] == "rejected"
+    assert llm_calls == [], "纯离线关闭上云时仍跳过 18082 并安全拒绝"
+
+    _ = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="打开风险分析设置面板",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=True,
+        )
+    )
+    assert llm_calls == ["打开风险分析设置面板"], "含界面动词「打开」必须先经 18082 核对而非被 Tier-0.5 抢走"
+
+
+

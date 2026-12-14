@@ -131,14 +131,35 @@ def test_voice_wake_ast_physical_isolation_from_trading():
 def test_wake_config_validation_persistence_prefix_strip_and_stop_phrases(engine, monkeypatch):
     from ibkr_engine import voice_wake
 
-    # 默认配置落盘与读取
+    # 默认配置落盘与读取（v2 默认关闭事后自动追问）
     cfg0 = voice_wake.load_wake_config(engine.cfg.data_dir)
+    assert cfg0["config_version"] == 2
     assert cfg0["keyword"] == "旺财旺财"
     assert cfg0["mode"] == "smart"
     assert cfg0["live_idle_timeout_sec"] == 90
     assert cfg0["sensitivity"] == "mid"
+    assert cfg0["followup_enabled"] is False
     assert cfg0["allow_cloud_escalate"] is False
     assert cfg0["auto_start"] is True
+
+    # v1 旧配置迁移：自动关闭遗留 live 与 followup_enabled，同时保留显式 allow_cloud_escalate 原值
+    v1_path = Path(engine.cfg.data_dir) / "wake_config.json"
+    v1_path.write_text(
+        json.dumps({"keyword": "旺财旺财", "mode": "live", "followup_enabled": True, "allow_cloud_escalate": False}),
+        encoding="utf-8",
+    )
+    mig_false = voice_wake.load_wake_config(engine.cfg.data_dir)
+    assert mig_false["config_version"] == 2
+    assert mig_false["mode"] == "smart"
+    assert mig_false["followup_enabled"] is False
+    assert mig_false["allow_cloud_escalate"] is False
+    v1_path.write_text(
+        json.dumps({"keyword": "旺财旺财", "mode": "smart", "followup_enabled": True, "allow_cloud_escalate": True}),
+        encoding="utf-8",
+    )
+    mig_true = voice_wake.load_wake_config(engine.cfg.data_dir)
+    assert mig_true["allow_cloud_escalate"] is True and mig_true["followup_enabled"] is False
+    v1_path.unlink(missing_ok=True)
 
     # 格式校验拦截非汉字、越界、注入字符
     for bad in ("", "金", "小金小金小金小金小", "hi小金", "小金;rm", "NVDA", "小金 1"):
@@ -822,8 +843,12 @@ const byId = {
   "ai-wake-pet-min": makeEl("BUTTON", "ai-wake-pet-min"),
   "ai-wake-pet": makeEl("DIV", "ai-wake-pet"),
   "ai-wake-pet-bub": makeEl("DIV", "ai-wake-pet-bub"),
+  "ai-wake-pet-heard": makeEl("DIV", "ai-wake-pet-heard"),
   "ai-wake-pet-txt": makeEl("SPAN", "ai-wake-pet-txt"),
   "ai-wake-pet-cd": makeEl("SPAN", "ai-wake-pet-cd"),
+  "ai-wake-pet-acts": makeEl("DIV", "ai-wake-pet-acts"),
+  "ai-wake-pet-stop-tts": makeEl("BUTTON", "ai-wake-pet-stop-tts"),
+  "ai-wake-pet-expand": makeEl("BUTTON", "ai-wake-pet-expand"),
   "ai-wake-pet-orb": makeEl("BUTTON", "ai-wake-pet-orb"),
   "ai-wake-pet-off": makeEl("BUTTON", "ai-wake-pet-off"),
   "ai-wake-pet-live": makeEl("BUTTON", "ai-wake-pet-live"),
@@ -975,6 +1000,7 @@ vm.createContext(window);
 const path = require("path");
 const wakeDir = path.dirname(process.argv[1]);
 vm.runInContext(fs.readFileSync(path.join(wakeDir, "ai-wake-audio.js"), "utf8"), window);
+vm.runInContext(fs.readFileSync(path.join(wakeDir, "ai-wake-endpoint.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(path.join(wakeDir, "ai-wake-ui.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
 
@@ -1100,6 +1126,8 @@ async function run() {
   // 5) 追问窗权限收缩：追问窗内只放行只读/导航，拦截直接交易口令（含改单/调整挂单）并禁用静默升云
   assert.strictEqual(W.isTradeUtteranceBlockedInFollowup("限价 120 买入 100 股 NVDA"), true);
   assert.strictEqual(W.isTradeUtteranceBlockedInFollowup("调整挂单123到120"), true);
+  assert.strictEqual(W.isTradeUtteranceBlockedInFollowup("short"), true);
+  assert.strictEqual(W.isTradeUtteranceBlockedInFollowup("short AAPL"), true);
   assert.strictEqual(W.isTradeUtteranceBlockedInFollowup("看看苹果现价"), false);
 
   // 6) B-F3 前端 Live 误词拦截：配置为小金小金时收到模型内置词「小爱同学」绝不启动 Live
@@ -1229,7 +1257,7 @@ async function run() {
   await new Promise(r => setTimeout(r, 1850));
   wk3.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(600).buffer, rms: 0.25 } });
   ws3.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: epoch3 }) });
-  assert.strictEqual(W.getState(), "awake", "暂停恢复后真实 Worklet/WS 回调仍必须能正常唤醒 (B-F4)");
+  assert.strictEqual(W.getState(), "listening", "暂停恢复后真实 Worklet/WS 回调仍必须 0ms 直入 listening (B-F4)");
 
   // 10) B-F7：多标签 BroadcastChannel 抢占时旧标签必须释放麦克风与 WS（归还 1 路并发配额）
   const trackBeforePreempt = tracks[tracks.length - 1];
@@ -2812,45 +2840,37 @@ vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"
 s6.DeskAIWakeAudio.playChime("wake", null);
 assert.strictEqual(f6Closed, 1, "F6: 临时 AudioContext 同步异常分支必须回收 1 次");
 
-// ── F7: replyPlayer.play() 1600ms 超时调用 pause() 导致 play() Promise reject 时不得补播提示音且 onDone 只执行 1 次 ──
+// ── F7: ADR-0027 零静音轻耳标音 createReplyPlayer 不请求 /api/ai/tts、不调用 setMuteUntil 丢帧且立即回调 onDone ──
 let f7ChimeOsc = 0;
 let f7DoneCount = 0;
-let f7RejectPlay = null;
-let f7TimeoutCb = null;
+let f7MuteCalls = 0;
+let f7FetchCalls = 0;
 const s7 = {
   window: null,
-  URL: { createObjectURL: () => "blob:reply", revokeObjectURL() {} },
-  Audio: function () {
-    this.play = () => new Promise((_res, rej) => { f7RejectPlay = rej; });
-    this.pause = () => { if (f7RejectPlay) { const e = new Error("aborted"); e.name = "AbortError"; f7RejectPlay(e); f7RejectPlay = null; } };
-  },
   AudioContext: function () {
     this.state = "running"; this.currentTime = 0; this.destination = {};
     this.createOscillator = () => { f7ChimeOsc += 1; return { type: "", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; };
     this.createGain = () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} });
     this.close = () => Promise.resolve();
   },
-  fetch: () => Promise.resolve({ ok: true, status: 200, headers: { get: () => "audio/mpeg" }, blob: () => Promise.resolve({ size: 12 }) }),
-  setTimeout: (fn, ms) => { if (ms === 1600) f7TimeoutCb = fn; return 1; },
-  clearTimeout() {},
+  fetch: () => { f7FetchCalls += 1; return Promise.resolve({ ok: true }); },
+  setTimeout, clearTimeout,
 };
 s7.window = s7;
 vm.createContext(s7);
 vm.runInContext(fs.readFileSync(path.join(staticDir, "ai-wake-audio.js"), "utf8"), s7);
 const rp = s7.DeskAIWakeAudio.createReplyPlayer({
   isReplyEnabled: () => true, getCsrf: () => "t", refreshCsrf: () => Promise.resolve("t"),
-  getAudioCtx: () => null, setMuteUntil() {}, echoGuardMs: 180,
+  getAudioCtx: () => null, setMuteUntil() { f7MuteCalls += 1; }, echoGuardMs: 180,
 });
 
 (async () => {
   await rp.prewarm(false);
-  await new Promise(r => setImmediate(r));
   rp.play(() => { f7DoneCount += 1; });
-  assert(typeof f7TimeoutCb === "function", "F7: 应注册 1600ms 超时保护");
-  f7TimeoutCb();
-  await new Promise(r => setImmediate(r));
+  assert.strictEqual(f7FetchCalls, 0, "F7: 轻耳标音绝不发 /api/ai/tts 请求");
+  assert.strictEqual(f7MuteCalls, 0, "F7: 轻耳标音绝不静音麦克风丢帧");
+  assert.strictEqual(f7ChimeOsc, 2, "F7: 必须播放双音正弦轻耳标音");
   assert.strictEqual(f7DoneCount, 1, "F7: onDone 仅允许执行 1 次");
-  assert.strictEqual(f7ChimeOsc, 0, "F7: 超时 pause 引起的迟到 reject 绝不得补播提示音");
 
   // ── F1: uploadLocalTranscribe 403 且 refreshCsrf 返回空时必须 reject（不得解析为 null 卡死 transcribing） ──
   const s1 = {
@@ -3338,4 +3358,470 @@ function createHarness(hostname) {
     proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "LEFT_NAV_AI_STANDBY_OK" in proc.stdout
+
+
+def test_adr0027_oneshot_bubble_and_nonblocking_endpointing():
+    """ADR-0027 专项端到端 VM 回归 + 双审 B-F1~F7/C-F1 全量门禁：0ms 轻耳标音零吞字、实时 partial=1 上屏、只读白名单复用、气泡静默上云/SSE报错不吞错、真实 proposal_id 确认卡、历史加载展开与跨代单飞隔离。"""
+    chat_src = (STATIC / "ai-chat.js").read_text(encoding="utf-8")
+    sp_start = chat_src.index("function sendPrompt(")
+    sp_end = chat_src.index("function initDockVisibility(")
+    outside_chat = chat_src[:sp_start] + chat_src[sp_end:]
+    assert "opts.quietBubble" not in outside_chat, "C-F1/B-F1/B-F4: opts.quietBubble 严禁出现在 sendPrompt 之外作用域"
+
+    node = shutil.which("node")
+    assert node
+    js = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+const staticDir = process.argv[1];
+
+function makeEl(id, tag) {
+  const attrs = {};
+  const cls = new Set();
+  const listeners = {};
+  const el = {
+    id: id || "", tagName: (tag || "DIV").toUpperCase(),
+    hidden: false, disabled: false, checked: false, value: "",
+    textContent: "", innerHTML: "", style: {}, children: [],
+    scrollTop: 0, scrollHeight: 0,
+    classList: {
+      add(...cs) { cs.forEach(c => cls.add(c)); },
+      remove(...cs) { cs.forEach(c => cls.delete(c)); },
+      toggle(c, f) { if (f === undefined) { if (cls.has(c)) cls.delete(c); else cls.add(c); } else if (f) cls.add(c); else cls.delete(c); },
+      contains(c) { return cls.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    removeEventListener(ev, fn) { listeners[ev] = (listeners[ev] || []).filter(f => f !== fn); },
+    dispatch(ev, payload) { (listeners[ev] || []).forEach(fn => fn(payload || { target: el, stopPropagation() {}, preventDefault() {} })); },
+    appendChild(ch) { el.children.push(ch); return ch; },
+    removeChild(ch) { el.children = el.children.filter(x => x !== ch); return ch; },
+    insertBefore(ch) { el.children.unshift(ch); return ch; },
+    contains(other) { return other === el || el.children.includes(other); },
+    closest() { return null; },
+    querySelector(sel) {
+      if (sel === ".ai-status") return el._st || (el._st = makeEl("", "DIV"));
+      if (sel === ".ai-tools") return el._tl || (el._tl = makeEl("", "DIV"));
+      if (sel === ".ai-bub") return el._bb || (el._bb = makeEl("", "DIV"));
+      if (sel === "[data-ai-speak]") return el._sp || (el._sp = makeEl("", "BUTTON"));
+      if (sel === ".ai-cards") return el._cd || (el._cd = makeEl("", "DIV"));
+      return null;
+    },
+    querySelectorAll() { return []; },
+    remove() { el.children = []; el._removed = true; },
+    focus() {},
+    getBoundingClientRect() { return { left: 0, top: 0, right: 56, bottom: 56, width: 56, height: 56 }; },
+  };
+  return el;
+}
+
+const byId = {};
+[
+  "ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-q", "ai-send", "ai-live-bar", "ai-composer-shell",
+  "ai-model-main", "ai-model-sub", "ai-model-menu", "ai-wake-pill", "ai-wake-toggle", "ai-wake-menu-btn",
+  "ai-wake-label", "ai-wake-pop", "ai-wake-word", "ai-wake-pinyin", "ai-wake-reply", "ai-wake-followup",
+  "ai-wake-autostart", "ai-wake-save", "ai-wake-err", "ai-wake-copy-cmd", "ai-wake-bar", "ai-wake-bar-text",
+  "ai-wake-bar-cd", "ai-wake-bar-act", "ai-wake-wave", "ai-wake-wave-cancel", "ai-wake-wave-send",
+  "ai-wake-pet", "ai-wake-pet-orb", "ai-wake-pet-bub", "ai-wake-pet-heard", "ai-wake-pet-txt", "ai-wake-pet-cd",
+  "ai-wake-pet-acts", "ai-wake-pet-stop-tts", "ai-wake-pet-expand", "ai-wake-pet-off", "ai-wake-pet-live",
+  "ai-wake-pet-min", "ai-wake-followup-exit", "otMask",
+].forEach(id => { byId[id] = makeEl(id, "DIV"); });
+byId["ai-mask"].hidden = true;
+byId["ai-wake-pet"].hidden = true;
+byId["ai-live-bar"].setAttribute("data-worklet-url", "/static/ai-live-worklet.js?v=1");
+
+const sockets = [];
+const worklets = [];
+let chimeStarts = 0;
+let ttsPlaying = false;
+let ttsStopped = 0;
+let liveStarted = 0;
+let liveOn = false;
+let transcribeReqs = [];
+let streamBodyChunks = ['data: {"type":"delta","text":"英伟达受益于数据中心强劲需求，财报超预期。"}\n\n'];
+let nextAsrFinal = "英伟达今天为什么上涨";
+let nextAsrPartial = "看看英伟达";
+let nextDispatchStatus = "escalate_cloud";
+let customStreamFactory = null;
+let fakeHistoryLoader = null;
+let escStack = [];
+const docListeners = {};
+
+const win = {
+  location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:", hash: "#positions" },
+  isSecureContext: true, innerWidth: 1440, innerHeight: 900,
+  localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } },
+  WebSocket: class { constructor(u) { this.url = u; this.readyState = 1; this.sent = []; sockets.push(this); } send(d) { this.sent.push(d); } close() { this.readyState = 3; } },
+  AudioContext: class {
+    constructor() { this.state = "running"; this.sampleRate = 16000; this.currentTime = 0; this.destination = {}; this.audioWorklet = { addModule: () => Promise.resolve() }; }
+    resume() { return Promise.resolve(); }
+    close() { return Promise.resolve(); }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
+    createOscillator() { return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() { chimeStarts += 1; }, stop() {} }; }
+  },
+  AudioWorkletNode: class { constructor() { this.port = { postMessage() {}, onmessage: null }; worklets.push(this); } connect() {} disconnect() {} },
+  AbortController: global.AbortController, TextDecoder: global.TextDecoder,
+  Float32Array, Int16Array, Uint8Array, ArrayBuffer, DataView, Blob: global.Blob, console,
+  FormData: class { constructor() { this.fields = []; } append(k, v) { this.fields.push([k, v]); } },
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  navigator: {
+    permissions: { query: () => Promise.resolve({ state: "granted" }) },
+    mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop() {}, onended: null }], getAudioTracks: () => [{ stop() {}, onended: null }] }) },
+  },
+  DeskCore: {
+    esc: s => String(s == null ? "" : s), csrfToken: () => "tok",
+    pushEsc(k, fn) { escStack.push({ k, fn }); },
+    popEsc(k) { escStack = escStack.filter(x => x.k !== k); },
+    toast() {},
+  },
+  DeskAITts: {
+    isPlaying: () => ttsPlaying,
+    isAutoEnabled: () => true,
+    unlockAudio() {},
+    stop() { ttsStopped += 1; ttsPlaying = false; },
+    speak(_t, opts) {
+      ttsPlaying = true;
+      setTimeout(() => { if (ttsPlaying) { ttsPlaying = false; if (opts && opts.onDone) opts.onDone(); } }, 60);
+    },
+  },
+  DeskAIHistory: {
+    refreshStatusMenu() {},
+    refreshHistoryMenu() {},
+    loadSessionMessages(sid, prov, cbOpts) {
+      if (cbOpts && cbOpts.onLoaded) cbOpts.onLoaded(sid, prov);
+    },
+  },
+  fetch: (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config")) {
+      if (init && init.method === "PUT") {
+        const pCfg = JSON.parse(init.body || "{}");
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: pCfg }) });
+      }
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: () => Promise.resolve({
+          ok: true, loopback_ok: true,
+          config: { config_version: 2, keyword: "旺财旺财", mode: "live", sensitivity: "mid", reply_enabled: true, followup_enabled: false, followup_sec: 8, allow_cloud_escalate: false, auto_start: true },
+          kws_status: { ok: true, ready: true },
+        }),
+      });
+    }
+    if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_adr27" }) });
+    if (u.includes("/api/voice-order/local-transcribe")) {
+      const isP = u.includes("partial=1");
+      transcribeReqs.push({ partial: isP });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, partial: isP, text: isP ? nextAsrPartial : nextAsrFinal }) });
+    }
+    if (u.includes("/api/voice-order/local-dispatch")) {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, status: nextDispatchStatus }) });
+    }
+    if (u.includes("/api/ai/stream")) {
+      if (typeof customStreamFactory === "function") return customStreamFactory();
+      let i = 0;
+      return Promise.resolve({
+        ok: true, status: 200,
+        body: { getReader: () => ({ read: () => i < streamBodyChunks.length ? Promise.resolve({ done: false, value: Buffer.from(streamBodyChunks[i++]) }) : Promise.resolve({ done: true }) }) },
+      });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  },
+  addEventListener() {}, removeEventListener() {},
+  document: {
+    readyState: "complete", hidden: false, body: byId["ai-drawer"],
+    getElementById: id => byId[id] || null,
+    querySelector: () => null, querySelectorAll: () => [],
+    createElement: tag => makeEl("", tag),
+    addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+    removeEventListener(ev, fn) { docListeners[ev] = (docListeners[ev] || []).filter(f => f !== fn); },
+    dispatchDoc(ev, payload) { (docListeners[ev] || []).forEach(fn => fn(payload || { target: byId["ai-drawer"], stopPropagation() {}, preventDefault() {} })); },
+  },
+};
+win.window = win; win.globalThis = win;
+vm.createContext(win);
+["ai-chat.js", "ai-wake-audio.js", "ai-wake-endpoint.js", "ai-wake-ui.js", "ai-wake.js"].forEach(f => {
+  vm.runInContext(fs.readFileSync(path.join(staticDir, f), "utf8"), win);
+});
+
+const origStartLive = win.DeskAI.startGeminiLive;
+win.DeskAI.startGeminiLive = () => { liveStarted += 1; liveOn = true; };
+win.DeskAI.isLiveOn = () => liveOn;
+
+(async () => {
+  const W = win.DeskAIWake;
+  const EP = win.DeskAIWakeEndpoint;
+  const AU = win.DeskAIWakeAudio;
+
+  // 1) 口令验证：「打开即时聊天」「开启连续对话」命中，否定/关闭前缀严格拦截
+  assert.strictEqual(AU.isOpenLivePhrase("打开即时聊天"), true);
+  assert.strictEqual(AU.isOpenLivePhrase("帮我开启连续对话"), true);
+  assert.strictEqual(AU.isOpenLivePhrase("不要打开即时聊天"), false);
+  assert.strictEqual(AU.isOpenLivePhrase("关闭即时聊天"), false);
+
+  // 2) 动态断句、耳标防误触阈值与交易禁复用草稿不变量
+  assert.strictEqual(EP.isFrameVoiced(0.05, 1000, 1260, 0.022), false, "耳标回采窗内纯音能量不得误触人声");
+  assert.strictEqual(EP.isFrameVoiced(0.18, 1000, 1260, 0.022), true, "耳标窗内高声抢话必须穿透收录");
+  assert.strictEqual(EP.isDanglingUtterance("苹果限价"), true);
+  assert.strictEqual(EP.isDanglingUtterance("帮我买"), true);
+  assert.strictEqual(EP.isDanglingUtterance("英伟达今天为什么上涨"), false);
+  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "苹果限价", draftFresh: true, voicedDurationMs: 600 }), 1650);
+  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "看看苹果", draftFresh: true, voicedDurationMs: 500 }), 620);
+  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "看看苹果", draftFresh: false, voicedDurationMs: 500 }), 850);
+
+  // 2b) 交易指令与补槽态绝不允许跳过完整 WAV 终审转写
+  const ep = EP.createTurnController({ AudioMod: AU });
+  let snapDraft = "";
+  await new Promise(r => {
+    ep.maybeTriggerSnapshot({
+      turnGen: 1,
+      frames: [{ localStart: 0, localEnd: 6400, int16: new Int16Array(6400), rms: 0.2 }],
+      speechSeen: true, startAt: Date.now() - 800, now: Date.now(), lastVoicedSample: 1200,
+      keyword: "旺财旺财", getCsrf: () => "t", refreshCsrf: () => Promise.resolve("t"),
+      isCancelled: () => false, onDraft: d => { snapDraft = d; r(); },
+    });
+  });
+  assert.strictEqual(snapDraft, "看看英伟达");
+  assert.strictEqual(ep.canReuseAsFinal({ activeProbeId: "vp_1", turnFirstSample: 0, turnEndSample: 6400, lastVoicedSample: 1200 }), "", "补槽态严禁复用快照");
+  assert.strictEqual(ep.canReuseAsFinal({ activeProbeId: "", turnFirstSample: 0, turnEndSample: 6400, lastVoicedSample: 1200 }), "看看英伟达", "纯只读完整短句覆盖尾音后可复用缓存");
+
+  // B-F2: 严格只读白名单校验，任何口语交易/做空/孤立英文单词/调价/认购线索绝不允许跳过完整 WAV 转写
+  for (const riskyDraft of ["买入十股苹果", "出掉苹果", "short", "查看 short", "short AAPL", "close", "limit", "order", "NVDA", "调高", "认购苹果", "把苹果加入自选", "英伟达今天为什么上涨"]) {
+    nextAsrPartial = riskyDraft;
+    const epRisky = EP.createTurnController({ AudioMod: AU });
+    await new Promise(r => {
+      epRisky.maybeTriggerSnapshot({
+        turnGen: 2,
+        frames: [{ localStart: 0, localEnd: 6400, int16: new Int16Array(6400), rms: 0.2 }],
+        speechSeen: true, startAt: Date.now() - 800, now: Date.now(), lastVoicedSample: 1200,
+        keyword: "旺财旺财", getCsrf: () => "t", refreshCsrf: () => Promise.resolve("t"),
+        isCancelled: () => false, onDraft: () => r(),
+      });
+    });
+    assert.strictEqual(epRisky.canReuseAsFinal({ activeProbeId: "", turnFirstSample: 0, turnEndSample: 6400, lastVoicedSample: 1200 }), "", "B-F2 高危/非白名单短语严禁复用快照: " + riskyDraft);
+  }
+  for (const safeTickerDraft of ["看看 NVDA", "NVDA 现价", "打开持仓页"]) {
+    nextAsrPartial = safeTickerDraft;
+    const epSafe = EP.createTurnController({ AudioMod: AU });
+    await new Promise(r => {
+      epSafe.maybeTriggerSnapshot({
+        turnGen: 3,
+        frames: [{ localStart: 0, localEnd: 6400, int16: new Int16Array(6400), rms: 0.2 }],
+        speechSeen: true, startAt: Date.now() - 800, now: Date.now(), lastVoicedSample: 1200,
+        keyword: "旺财旺财", getCsrf: () => "t", refreshCsrf: () => Promise.resolve("t"),
+        isCancelled: () => false, onDraft: () => r(),
+      });
+    });
+    assert.strictEqual(epSafe.canReuseAsFinal({ activeProbeId: "", turnFirstSample: 0, turnEndSample: 6400, lastVoicedSample: 1200 }), safeTickerDraft, "显式修饰只读短语应允许复用快照: " + safeTickerDraft);
+  }
+
+  // B-F7: 旧轮延迟快照在新轮 reset()+发起后才 resolve 时，绝不得清除新轮 inFlight/abortCtrl
+  let resolveOldSnap = null;
+  let resolveNewSnap = null;
+  const epRace = EP.createTurnController({
+    AudioMod: {
+      buildWavBlob: AU.buildWavBlob,
+      stripLeadingWakePhrase: AU.stripLeadingWakePhrase,
+      isTradeUtteranceBlockedInFollowup: AU.isTradeUtteranceBlockedInFollowup,
+      uploadLocalTranscribe: (_blob, o) => new Promise(res => {
+        if (!resolveOldSnap) resolveOldSnap = () => res({ ok: true, text: "旧轮文本" });
+        else resolveNewSnap = () => res({ ok: true, text: "看看苹果" });
+      }),
+    },
+  });
+  let draftRace = [];
+  epRace.maybeTriggerSnapshot({
+    turnGen: 1, frames: [{ localStart: 0, localEnd: 6400, int16: new Int16Array(6400), rms: 0.2 }],
+    speechSeen: true, startAt: Date.now() - 800, now: Date.now(), lastVoicedSample: 1200,
+    keyword: "旺财旺财", isCancelled: () => false, onDraft: d => draftRace.push(d),
+  });
+  epRace.reset();
+  const startedNew = epRace.maybeTriggerSnapshot({
+    turnGen: 2, frames: [{ localStart: 0, localEnd: 6400, int16: new Int16Array(6400), rms: 0.2 }],
+    speechSeen: true, startAt: Date.now() - 800, now: Date.now(), lastVoicedSample: 1200,
+    keyword: "旺财旺财", isCancelled: () => false, onDraft: d => draftRace.push(d),
+  });
+  assert.strictEqual(startedNew, true);
+  resolveOldSnap();
+  await new Promise(r => setImmediate(r));
+  // 若旧轮错清了 inFlight，此处等待间隔后再次触发会违规并发发出第 2 份快照
+  const dupStarted = epRace.maybeTriggerSnapshot({
+    turnGen: 2, frames: [{ localStart: 0, localEnd: 12800, int16: new Int16Array(6400), rms: 0.2 }],
+    speechSeen: true, startAt: Date.now() - 1600, now: Date.now() + 900, lastVoicedSample: 9600,
+    keyword: "旺财旺财", isCancelled: () => false, onDraft: d => draftRace.push(d),
+  });
+  assert.strictEqual(dupStarted, false, "B-F7: 旧轮延迟完成不得破坏新轮 inFlight 单飞锁");
+  resolveNewSnap();
+  await new Promise(r => setImmediate(r));
+  assert.strictEqual(JSON.stringify(draftRace), JSON.stringify(["看看苹果"]), "B-F7: 旧轮迟到草稿不得污染新轮");
+
+  // 3) 气泡态启动后，即使历史返回 mode=live 也必缩回 smart，且喊唤醒词 0ms 直入 listening + 不拉起 Live + 零静音耳标音期间抢话全帧保留
+  W._resetForTest();
+  await W.init({ autoStart: true });
+  await new Promise(r => setTimeout(r, 45));
+  const ws0 = sockets[sockets.length - 1];
+  const wk0 = worklets[worklets.length - 1];
+  ws0.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(W.isPetMode(), true);
+  assert.strictEqual(W.getState(), "standby");
+  assert.strictEqual(liveStarted, 0, "气泡态唤醒前绝不可自动启动 Live");
+
+  const cfgFrames0 = ws0.sent.filter(x => typeof x === "string").map(x => JSON.parse(x)).filter(x => x.type === "config");
+  const curEp0 = cfgFrames0.length ? Number(cfgFrames0[cfgFrames0.length - 1].epoch) : 0;
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(400).buffer, rms: 0.2 } });
+  ws0.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: curEp0 }) });
+  assert.strictEqual(W.getState(), "listening", "命中唤醒词必须 0ms 直入 listening");
+  assert.strictEqual(liveStarted, 0, "气泡态即使历史残留 mode=live 也不得在 wake_hit 擅自拉起 Live");
+
+  // 等 140ms 触发轻耳标音期间立刻抢话（首帧不得被静音丢弃）
+  await new Promise(r => setTimeout(r, 150));
+  assert(chimeStarts > 0, "停顿应并发轻耳标音");
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(950).buffer, rms: 0.25 } });
+  assert(W.getState() === "listening", "耳标音期间抢话应保留全帧继续聆听");
+
+  // 4) 气泡态静默上云：绝不弹开 #ai-mask，双行气泡展示原话+摘要与 ⏹停播按钮；点停播秒回 standby 且保留气泡摘要
+  nextAsrPartial = "英伟达今天";
+  nextAsrFinal = "英伟达今天为什么上涨";
+  nextDispatchStatus = "escalate_cloud";
+  streamBodyChunks = ['data: {"type":"delta","text":"英伟达受益于数据中心强劲需求，财报超预期。"}\n\n'];
+  byId["ai-wake-wave-send"].dispatch("click");
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(byId["ai-mask"].hidden, true, "气泡态静默上云绝不可强弹 #ai-mask 大输入框");
+  assert.strictEqual(byId["ai-wake-pet-heard"].hidden, false);
+  assert(byId["ai-wake-pet-heard"].textContent.includes("英伟达今天为什么上涨"));
+  assert(byId["ai-wake-pet-txt"].textContent.includes("英伟达受益于数据中心"));
+  assert.strictEqual(ttsPlaying, true, "应正在外放朗读回复");
+  W.syncAvoidance();
+  assert.strictEqual(byId["ai-wake-pet-stop-tts"].hidden, false, "朗读期间必须展示 ⏹ 停播按钮");
+  const ttsStoppedBefore = ttsStopped;
+  byId["ai-wake-pet-stop-tts"].dispatch("click");
+  assert.strictEqual(ttsStopped, ttsStoppedBefore + 1);
+  assert.strictEqual(W.getState(), "standby", "点击停播必须立刻回到 standby");
+  assert(byId["ai-wake-pet-txt"].textContent.includes("英伟达受益于数据中心"), "回 standby 后气泡摘要应保留可读");
+
+  // 5) B-F1/C-F1: 云端流返回带 proposal_id 的真实 confirm_card 时必须展开面板并渲染确认卡操作按钮；B-F4 历史会话加载也必展开面板
+  nextAsrFinal = "把苹果加入自选";
+  byId["ai-log"].children = [];
+  streamBodyChunks = ['data: {"type":"confirm_card","proposal_id":"prop_sse_1","title":"确认加入自选","detail":"AAPL"}\n\n'];
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "AAPL" }, false);
+  await new Promise(r => setTimeout(r, 40));
+  assert.strictEqual(byId["ai-mask"].hidden, false, "B-F1/C-F1: 云端流返回有效 proposal_id confirm_card 时必须立即展开面板");
+  const lastTurn5 = byId["ai-log"].children[byId["ai-log"].children.length - 1];
+  const cards5 = lastTurn5 && lastTurn5.querySelector(".ai-cards");
+  assert(cards5 && cards5.children.length >= 1 && cards5.children[0].innerHTML.includes("prop_sse_1"), "B-F1/C-F1: 必须真正渲染含 proposal_id 按钮的确认卡片");
+  assert.strictEqual(win.DeskAI.hasPendingConfirm(), true, "B-F1: 未处理确认卡期间 hasPendingConfirm 必须为真");
+  assert.strictEqual(W.getState(), "paused", "B-F1: 待确认写操作卡片未处理期间语音唤醒必须立即暂停");
+  await new Promise(r => setTimeout(r, 700));
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(400).buffer, rms: 0.2 } });
+  ws0.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: curEp0 }) });
+  assert.strictEqual(W.getState(), "paused", "B-F1: 确认卡挂起期间严禁响应新唤醒词");
+  byId["ai-drawer"].dispatch("click", {
+    target: { closest: sel => (sel === "[data-ai-prop-cancel]" ? { closest: s => (s === ".ai-ccard" ? cards5.children[0] : null) } : null) },
+  });
+  assert.strictEqual(win.DeskAI.hasPendingConfirm(), false, "B-F1: 取消确认卡后必须清除待确认标记");
+  assert.strictEqual(W.getState(), "standby", "B-F1: 确认卡取消完结后唤醒必须自动恢复 standby");
+  // B-F4: 从收起消息面板态点击历史会话加载不抛 ReferenceError 且无条件展开 #ai-sheet
+  byId["ai-sheet"].hidden = true;
+  byId["ai-drawer"].dispatch("click", {
+    target: { closest: sel => (sel === "[data-ai-sid]" ? { getAttribute: k => (k === "data-ai-sid" ? "sess_hist_1" : "gemini") } : null) },
+  });
+  assert.strictEqual(byId["ai-sheet"].hidden, false, "B-F4: 选择历史会话加载后必须无条件展开 #ai-sheet");
+
+  // 5b) B-F3: 静默上云 SSE 返回 error+done（首包错误及部分 delta 后错误）绝不可回传 ok:true 吞错或朗读失败文本
+  byId["ai-mask"].hidden = true;
+  W.enterPetMode("", 0);
+  for (const errChunks of [
+    ['data: {"type":"error","error":"云端额度已耗尽"}\n\ndata: {"type":"done"}\n\n'],
+    ['data: {"type":"delta","text":"半截残缺回答"}\n\ndata: {"type":"error","error":"上游流中断"}\n\ndata: {"type":"done"}\n\n'],
+  ]) {
+    streamBodyChunks = errChunks;
+    nextAsrFinal = "帮我分析下市场";
+    let spokeDuringErr = false;
+    const origSpeakB3 = win.DeskAITts.speak;
+    win.DeskAITts.speak = (t, o) => { spokeDuringErr = true; origSpeakB3(t, o); };
+    await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, false);
+    await new Promise(r => setTimeout(r, 40));
+    win.DeskAITts.speak = origSpeakB3;
+    assert.strictEqual(spokeDuringErr, false, "B-F3: SSE 出错流严禁当作成功回答朗读");
+    assert.strictEqual(byId["ai-wake-pet-bub"].classList.contains("is-err"), true, "B-F3: 气泡必须标红展示真实云端错误信息");
+    assert(byId["ai-wake-pet-txt"].textContent.includes("云端额度") || byId["ai-wake-pet-txt"].textContent.includes("上游流中断"), "B-F3: 气泡必须显示实际错误文案");
+  }
+
+  // B-F2 (round-2): 展开面板下收到 delta -> error -> done 及延迟 rAF 时，残余文本绝不可覆盖错误提示
+  W.exitPetMode(false);
+  byId["ai-mask"].hidden = false;
+  const rafQueueB2 = [];
+  win.requestAnimationFrame = fn => rafQueueB2.push(fn);
+  streamBodyChunks = ['data: {"type":"delta","text":"半截残缺错误前正文"}\n\ndata: {"type":"error","error":"面板上游流中断"}\n\ndata: {"type":"done"}\n\n'];
+  win.DeskAI.sendPrompt("面板流式错误测试", false);
+  await new Promise(r => setTimeout(r, 40));
+  while (rafQueueB2.length) { const fn = rafQueueB2.shift(); fn(); }
+  delete win.requestAnimationFrame;
+  const errTurnDom = byId["ai-log"].children[byId["ai-log"].children.length - 1];
+  const errBubHtml = errTurnDom && errTurnDom.querySelector(".ai-bub") ? errTurnDom.querySelector(".ai-bub").innerHTML : "";
+  assert(errBubHtml.includes("lg-down") && errBubHtml.includes("面板上游流中断"), "B-F2: 展开面板收到 error 后必须显示真实错误信息");
+  assert(!errBubHtml.includes("半截残缺错误前正文"), "B-F2: done 与延迟 requestAnimationFrame 绝不可覆盖错误提示");
+  byId["ai-mask"].hidden = true;
+  W.enterPetMode("", 0);
+
+  // 5c) B-F5: 关闭提示音 (reply_enabled=false) 时不得启用 earconExcludeUntil，[120ms,380ms] 窗内轻声口令 (rms=0.045) 必须触发收音转写
+  await W.saveConfig({ reply_enabled: false });
+  await new Promise(r => setTimeout(r, 700)); // 越过冷却期
+  const trBeforeB5 = transcribeReqs.length;
+  nextAsrFinal = "看看持仓";
+  nextDispatchStatus = "answered";
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(400).buffer, rms: 0.2 } });
+  const cfgFramesB5 = ws0.sent.filter(x => typeof x === "string").map(x => JSON.parse(x)).filter(x => x.type === "config");
+  const curEpB5 = cfgFramesB5.length ? Number(cfgFramesB5[cfgFramesB5.length - 1].epoch) : curEp0;
+  ws0.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: curEpB5 }) });
+  await new Promise(r => setTimeout(r, 150));
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
+  // 不手点发送，等待 1050ms（大于 850ms 静音断句、远小于 3500ms 无声退场）验证 VAD 自动截断送转写
+  await new Promise(r => setTimeout(r, 1050));
+  assert(transcribeReqs.length > trBeforeB5, "B-F5: reply_enabled=false 时 120-380ms 窗内轻声口令(rms=0.045) 必须置真 captureSpeechSeen 并自动触发转写");
+  await W.saveConfig({ reply_enabled: true });
+  await new Promise(r => setTimeout(r, 700));
+  const chimeBeforeDyn = chimeStarts;
+  const trBeforeDyn = transcribeReqs.length;
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(400).buffer, rms: 0.2 } });
+  const cfgFramesDyn = ws0.sent.filter(x => typeof x === "string").map(x => JSON.parse(x)).filter(x => x.type === "config");
+  const curEpDyn = cfgFramesDyn.length ? Number(cfgFramesDyn[cfgFramesDyn.length - 1].epoch) : curEp0;
+  ws0.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: curEpDyn }) });
+  await new Promise(r => setTimeout(r, 40));
+  await W.saveConfig({ reply_enabled: false });
+  await new Promise(r => setTimeout(r, 110));
+  assert.strictEqual(chimeStarts, chimeBeforeDyn, "B-F5: 120ms 等待窗内关闭提示音后绝不得播放耳标音");
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
+  await new Promise(r => setTimeout(r, 1050));
+  assert(transcribeReqs.length > trBeforeDyn, "B-F5: 120ms 内关闭提示音时不得虚设高阈值排除窗口，轻声口令(0.045)必须正常触发转写");
+  await W.saveConfig({ reply_enabled: true });
+  byId["ai-mask"].hidden = true;
+  W.enterPetMode("", 0);
+
+  // 6) 说「打开即时聊天」显式开启 Live；挂断回气泡 standby
+  nextAsrFinal = "打开即时聊天";
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(liveStarted, 1, "口令「打开即时聊天」必须拉起 Gemini Live");
+  assert.strictEqual(byId["ai-mask"].hidden, false, "进入即时聊天时应展开副驾面板");
+  liveOn = false;
+  W.resumeFromLive({ manualHangup: true, cooldownMs: 10 });
+  await new Promise(r => setTimeout(r, 40));
+  sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  assert.strictEqual(W.getState(), "standby");
+  assert.strictEqual(W.isPetMode(), true);
+
+  W.stop();
+  console.log("ADR0027_VM_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "ADR0027_VM_OK" in proc.stdout
+
 

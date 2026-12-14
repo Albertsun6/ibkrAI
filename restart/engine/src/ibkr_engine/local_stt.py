@@ -245,6 +245,7 @@ async def transcribe_local_audio(
     engine: Any = None,
     language: str = "",
     timeout_sec: float = 8.0,
+    partial: bool = False,
 ) -> dict[str, Any]:
     """异步调用本机回环 STT 服务将语音转成文字；失败不回退云端。"""
     t0 = time.monotonic()
@@ -269,6 +270,8 @@ async def transcribe_local_audio(
     form_data: dict[str, str] = {"model": cfg["model"]}
     if language:
         form_data["language"] = language
+    if partial and not is_whisper_cpp:
+        form_data["partial"] = "1"
     if context_str:
         if is_whisper_cpp:
             form_data["prompt"] = context_str
@@ -276,8 +279,9 @@ async def transcribe_local_audio(
             form_data["context"] = context_str
             form_data["prompt"] = context_str
 
+    eff_timeout = min(float(timeout_sec), 2.2) if partial else float(timeout_sec)
     try:
-        async with httpx.AsyncClient(timeout=timeout_sec, trust_env=False, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=eff_timeout, trust_env=False, follow_redirects=False) as client:
             resp = await client.post(
                 url,
                 headers=headers,
@@ -285,6 +289,8 @@ async def transcribe_local_audio(
                 files={"file": (f"ptt.{ext}", audio_bytes, norm_mime)},
             )
     except httpx.TimeoutException:
+        if partial:
+            return {"ok": False, "busy": True, "partial": True, "text": "", "error": "快照超时已跳过"}
         return {"ok": False, "text": "", "error": "本机语音转写超时（请缩短说话时长或检查 18081 服务）"}
     except Exception:
         return {"ok": False, "text": "", "error": "本机语音转写服务未启动（127.0.0.1:18081），请先运行 local_ai_stack.sh start"}
@@ -306,12 +312,23 @@ async def transcribe_local_audio(
     except Exception:
         return {"ok": False, "text": "", "error": "本机语音转写响应格式无效"}
 
+    if body.get("busy"):
+        return {"ok": False, "busy": True, "partial": bool(partial), "text": "", "error": str(body.get("error") or "转写忙碌")}
+
     text = str(body.get("text") or "").strip()
+    latency_ms = int(round((time.monotonic() - t0) * 1000))
     if not text:
+        if partial:
+            return {
+                "ok": True,
+                "partial": True,
+                "text": "",
+                "duration_sec": body.get("duration_sec"),
+                "latency_ms": int(body.get("latency_ms") or latency_ms),
+            }
         return {"ok": False, "text": "", "error": "未听清有效语音内容，请按住空格重说"}
 
-    latency_ms = int(round((time.monotonic() - t0) * 1000))
-    return {
+    out = {
         "ok": True,
         "text": text,
         "language": str(body.get("language") or ""),
@@ -320,3 +337,6 @@ async def transcribe_local_audio(
         "model": str(body.get("model") or cfg["model"]),
         "hotwords_count": len(hotwords),
     }
+    if partial:
+        out["partial"] = True
+    return out

@@ -36,6 +36,7 @@ DEFAULT_WAKE_MODE = "smart"
 DEFAULT_WAKE_SENSITIVITY = "mid"
 DEFAULT_FOLLOWUP_SEC = 8
 DEFAULT_LIVE_IDLE_TIMEOUT_SEC = 90
+WAKE_CONFIG_VERSION = 2
 
 WAKE_MODES = frozenset({"smart", "live"})
 WAKE_SENSITIVITIES = frozenset({"low", "mid", "high"})
@@ -71,12 +72,13 @@ DEFAULT_INSTALL_KWS_CMD = "bash restart/engine/scripts/local_ai_stack.sh install
 
 def default_wake_config() -> dict[str, Any]:
     return {
+        "config_version": WAKE_CONFIG_VERSION,
         "keyword": DEFAULT_WAKE_KEYWORD,
         "pinyin": DEFAULT_WAKE_PINYIN,
         "mode": DEFAULT_WAKE_MODE,
         "sensitivity": DEFAULT_WAKE_SENSITIVITY,
         "reply_enabled": True,
-        "followup_enabled": True,
+        "followup_enabled": False,
         "followup_sec": DEFAULT_FOLLOWUP_SEC,
         "allow_cloud_escalate": False,
         "auto_start": True,
@@ -94,6 +96,10 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
     cfg = default_wake_config()
     if not isinstance(raw, dict):
         return cfg
+    try:
+        raw_ver = int(raw.get("config_version") or 1)
+    except (TypeError, ValueError):
+        raw_ver = 1
     kw = str(raw.get("keyword") or "").strip()
     if _WAKE_WORD_RE.match(kw):
         cfg["keyword"] = kw
@@ -104,13 +110,14 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
         cfg["pinyin"] = ""
     mode = str(raw.get("mode") or "").strip().lower()
     if mode in WAKE_MODES:
-        cfg["mode"] = mode
+        # 历史 v1 默认/遗留 mode=live 在升级至 v2 时自动归一为单事 smart，封堵唤醒词直接上云音频通道
+        cfg["mode"] = "smart" if (raw_ver < WAKE_CONFIG_VERSION and mode == "live") else mode
     sens = str(raw.get("sensitivity") or "").strip().lower()
     if sens in WAKE_SENSITIVITIES:
         cfg["sensitivity"] = sens
     if "reply_enabled" in raw:
         cfg["reply_enabled"] = bool(raw.get("reply_enabled"))
-    if "followup_enabled" in raw:
+    if "followup_enabled" in raw and raw_ver >= WAKE_CONFIG_VERSION:
         cfg["followup_enabled"] = bool(raw.get("followup_enabled"))
     try:
         fsec = int(raw.get("followup_sec", DEFAULT_FOLLOWUP_SEC))
@@ -127,6 +134,7 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
             cfg["live_idle_timeout_sec"] = 0 if idle_sec <= 0 else max(30, min(600, idle_sec))
         except (TypeError, ValueError):
             pass
+    cfg["config_version"] = WAKE_CONFIG_VERSION
     return cfg
 
 
@@ -325,6 +333,7 @@ def save_wake_config(data_dir: Any, updates: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("实时语音静音超时仅支持 0（关闭）或 30–600 秒")
 
     clean = {
+        "config_version": WAKE_CONFIG_VERSION,
         "keyword": val_res["keyword"],
         "pinyin": val_res["pinyin"],
         "mode": mode,
