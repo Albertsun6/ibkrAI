@@ -79,4 +79,4 @@
 | [ADR-0029](0029-cloud-native-direct-audio-voice-and-sidecar-retirement.md) | 旺财云端原生音频直通（Gemini 4 Hydrogen Audio-to-Tool）与本地 4.5GB 侧车退役架构 | `Accepted` | 2026-12-14 | AI 副驾 / 原生语音直通 / 本地 KWS-only 瘦身 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) · 演进替代 [ADR-0023](0023-ai-local-voice-wake-word.md) 与 [ADR-0027](0027-voice-wake-oneshot-bubble-and-nonblocking-caption.md) 本地 18081/18082 转写意图链路 |
 | [ADR-0030](0030-streaming-voice-order-fastlane-and-single-round-escalation.md) | 股票语音下单流式极速快车道（Gemini 3.5 Transcribe Live + Tier-0）与单轮连接池架构 | `Accepted` | 2026-12-14 | AI 副驾 / 流式专有词转写 / 确定性订单快车道 / 连接池 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0029](0029-cloud-native-direct-audio-voice-and-sidecar-retirement.md) · 在保持 KWS-only 零回涨下以流式转写 + Tier-0 快车道演进替代单次多模态 2 轮链路 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0030`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0031`。

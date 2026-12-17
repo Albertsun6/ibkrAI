@@ -1079,11 +1079,34 @@ class IbapiBookTapeMixin:
             f == "_unnamed" or f.startswith("usfarm") for f in self._mkt_farms_down
         )
 
+    def _has_relevant_mkt_farm_down_locked(self) -> bool:
+        specs = getattr(self, "_subscribed_specs", ())
+        has_hk = any(
+            str(getattr(s, "exchange", "") or "").upper() in {"SEHK", "HKFE"}
+            or str(getattr(s, "currency", "") or "").upper() == "HKD"
+            for s in specs
+        )
+        has_eu = any(
+            str(getattr(s, "exchange", "") or "").upper() in {"LSE", "SBF", "IBIS", "AEB", "SWX", "EBS"}
+            or str(getattr(s, "currency", "") or "").upper() in {"EUR", "GBP", "CHF"}
+            for s in specs
+        )
+        for f in self._mkt_farms_down:
+            if f.startswith("hfarm") and not has_hk:
+                continue
+            if f.startswith("eufarm") and not has_eu:
+                continue
+            return True
+        return False
+
     def _note_farm_broken_locked(self, code: int, message: Any, now: float) -> None:
-        self._farm_down_since.setdefault(code, now)
         if int(code) == 2103:
             self._mkt_farms_down.add(self._extract_farm_name(message) or "_unnamed")
             self._us_mkt_degraded = self._is_us_mkt_degraded_locked()
+            if self._has_relevant_mkt_farm_down_locked():
+                self._farm_down_since.setdefault(2103, now)
+        else:
+            self._farm_down_since.setdefault(int(code), now)
 
     def _clear_farm_down_locked(self, code: int, message: Any, *, broken_override: int | None = None) -> None:
         broken_code = broken_override if broken_override is not None else int(code) - 1
@@ -1095,7 +1118,7 @@ class IbapiBookTapeMixin:
                     self._mkt_farms_down.discard("_unnamed")
             else:
                 self._mkt_farms_down.clear()
-            if not self._mkt_farms_down:
+            if not self._has_relevant_mkt_farm_down_locked():
                 self._farm_down_since.pop(2103, None)
                 self.monitor.clear_alarm("farm-down-2103")
             self._us_mkt_degraded = self._is_us_mkt_degraded_locked()

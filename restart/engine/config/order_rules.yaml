@@ -1,5 +1,6 @@
 # 峰哥挂单规则（live）。
-# 2026-12-07 拍板：预置当前核心实盘持仓（ANT / CRWV / SNDK）真实合约禁用模板（enabled: false）。
+# 2026-12-17 校准：CRWV（12-09）与 SNDK（12-14）实盘已清仓归零，移除其卖出模板防裸卖空误触；
+# 保留 ANT（con_id: 943990769）真实合约禁用模板（enabled: false），待网关恢复核准持仓与目标触发价后由峰哥填写启用。
 # 缺 owner_confirmed_at 或 enabled 不是 true 时整条不生效；引擎照常运行、绝不自动出草稿或报单。
 # 如需激活某条规则，请由峰哥本人核对并填写触发价、限价、数量与 owner_confirmed_at 后将 enabled 改为 true。
 # 字段说明见同目录 order_rules.template.yaml。不要把示例策略指回这里。
@@ -21,66 +22,6 @@ rules:
     # owner_confirmed_at: ""
     symbol: ANT
     con_id: 943990769
-    sec_type: STK
-    exchange: SMART
-    currency: USD
-    mode: trigger
-    trigger:
-      type: price_cross
-      field: LAST
-      op: ">="
-      level: 100.0
-    order:
-      side: SELL
-      qty_mode: fixed
-      qty: 100
-      limit_mode: trigger_offset
-      limit_offset: 0.0
-      order_type: LMT
-      tif: DAY
-      outside_rth: false
-      overnight: false
-      protective_stop: false
-    ttl_min: 15
-    cooldown_sec: 1800
-    requires_owner_action: true
-
-  - rule_id: HOLDING-CRWV-TRIM-TEMPLATE
-    title: CRWV 持仓预置草稿模板（待填触发价后启用）
-    enabled: false
-    # owner_confirmed_at: ""
-    symbol: CRWV
-    con_id: 771759702
-    sec_type: STK
-    exchange: SMART
-    currency: USD
-    mode: trigger
-    trigger:
-      type: price_cross
-      field: LAST
-      op: ">="
-      level: 100.0
-    order:
-      side: SELL
-      qty_mode: fixed
-      qty: 100
-      limit_mode: trigger_offset
-      limit_offset: 0.0
-      order_type: LMT
-      tif: DAY
-      outside_rth: false
-      overnight: false
-      protective_stop: false
-    ttl_min: 15
-    cooldown_sec: 1800
-    requires_owner_action: true
-
-  - rule_id: HOLDING-SNDK-TRIM-TEMPLATE
-    title: SNDK 持仓预置草稿模板（待填触发价后启用）
-    enabled: false
-    # owner_confirmed_at: ""
-    symbol: SNDK
-    con_id: 760250490
     sec_type: STK
     exchange: SMART
     currency: USD

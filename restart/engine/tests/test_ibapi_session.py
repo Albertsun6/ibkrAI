@@ -1680,6 +1680,130 @@ def test_degraded_and_usfarm_2103_marks_stale_and_resubscribes_orphan_streams_on
     assert 9901 in broker._degraded_detail_reqs
 
 
+def test_farm_alarm_dedup_hfarm_unblock_and_secdef_auto_clear(cfg):
+    object.__setattr__(cfg, "farm_down_alarm_sec", 60.0)
+    sess = RecordingSession()
+    broker = _broker(cfg, sess)
+    now = time.monotonic()
+
+    # 1) check_farm_alarms 在同一轮超时内多次轮询，error_counts 仅累加 1 次；恢复后再次超时才累加第 2 次
+    broker._farm_down_since[2105] = now - 65.0
+    broker._secdef_farm_down_since = now - 65.0
+    for i in range(5):
+        broker.check_farm_alarms(now=now + i)
+    assert broker.monitor.error_counts[2105] == 1
+    assert broker.monitor.error_counts[2157] == 1
+
+    # 恢复 2105 后再次超时复发 -> 计数推进至 2
+    broker.on_ib_error(-1, 2106, "HMDS data farm connection is OK:ushmds")
+    broker._farm_down_since[2105] = now - 65.0
+    broker.check_farm_alarms(now=now + 10.0)
+    assert broker.monitor.error_counts[2105] == 2
+
+    # 2) 仅闲置港股 hfarm 断连不触发 farm-down-2103；hfarm + usfarm 齐断后 usfarm 2108 恢复即自动清警
+    broker.on_ib_error(-1, 2103, "市场数据场连接中断:hfarm")
+    assert 2103 not in broker._farm_down_since
+    broker.check_farm_alarms(now=now + 400.0)
+    assert not any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+
+    broker.on_ib_error(-1, 2103, "市场数据场连接中断:usfarm")
+    assert 2103 in broker._farm_down_since
+    broker._farm_down_since[2103] = now - 65.0
+    broker.check_farm_alarms(now=now + 20.0)
+    assert broker.monitor.error_counts[2103] == 1
+    assert any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+    broker.on_ib_error(-1, 2108, "市场数据场连接暂未激活，但可按需提供。:usfarm")
+    assert 2103 not in broker._farm_down_since
+    assert not any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+    assert "farm-down-2103" in broker.monitor.take_retired_alarms()
+
+    # 2b) 订阅港股合约（SEHK/HKD）时：hfarm 断连必须触发 farm-down-2103，且美股恢复不得提前清警，待 hfarm 恢复才清警
+    broker._subscribed_specs = [ContractSpec("0700", 700, exchange="SEHK", currency="HKD")]
+    broker.on_ib_error(-1, 2103, "市场数据场连接中断:hfarm")
+    broker.on_ib_error(-1, 2103, "市场数据场连接中断:usfarm")
+    assert 2103 in broker._farm_down_since
+    broker._farm_down_since[2103] = now - 65.0
+    broker.check_farm_alarms(now=now + 22.0)
+    assert any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+    broker.on_ib_error(-1, 2108, "市场数据场连接暂未激活，但可按需提供。:usfarm")
+    assert 2103 in broker._farm_down_since
+    assert any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+    broker.on_ib_error(-1, 2104, "市场数据场连接正常:hfarm")
+    assert 2103 not in broker._farm_down_since
+    assert not any(a.get("key") == "farm-down-2103" for a in broker.ib_alarms())
+    broker._subscribed_specs = []
+
+    # 3) farm-down-2157 仅对故障发生后发起且返回有效结果的已登记请求清警；未知/过期/空结果请求绝不误清
+    import threading as _th
+
+    assert any(a.get("key") == "farm-down-2157" for a in broker.ib_alarms())
+    outage_ts = broker._secdef_farm_down_since
+    broker._raw_session = None
+    wrapper_sess = broker._make_session()._inner
+
+    # 3a) 未登记 reqId 不误清
+    wrapper_sess.contractDetailsEnd(5001)
+    wrapper_sess.securityDefinitionOptionParameterEnd(5002)
+    assert broker._secdef_farm_down_since == outage_ts
+    assert any(a.get("key") == "farm-down-2157" for a in broker.ib_alarms())
+
+    # 3b) 故障前发起的迟到请求（started_at < outage_ts）与空结果请求均不误清
+    broker._chat_contracts[5010] = {
+        "rows": [{"con_id": 1}],
+        "event": _th.Event(),
+        "error": "",
+        "started_at": outage_ts - 5.0,
+    }
+    wrapper_sess.contractDetailsEnd(5010)
+    assert broker._secdef_farm_down_since == outage_ts
+
+    broker._chat_contracts[5011] = {
+        "rows": [],
+        "event": _th.Event(),
+        "error": "",
+        "started_at": outage_ts + 5.0,
+    }
+    wrapper_sess.contractDetailsEnd(5011)
+    assert broker._secdef_farm_down_since == outage_ts
+
+    # 3c) 故障后发起且返回非空无错结果的 _chat_contracts 请求 -> 清警并退役
+    broker._chat_contracts[5012] = {
+        "rows": [{"con_id": 2}],
+        "event": _th.Event(),
+        "error": "",
+        "started_at": outage_ts + 5.0,
+    }
+    wrapper_sess.contractDetailsEnd(5012)
+    assert broker._secdef_farm_down_since is None
+    assert not any(a.get("key") == "farm-down-2157" for a in broker.ib_alarms())
+    assert "farm-down-2157" in broker.monitor.take_retired_alarms()
+
+    # 3d) _opt_params_pending 对照：故障前请求不误清，故障后有效结果清警
+    broker._secdef_farm_down_since = now - 65.0
+    broker.check_farm_alarms(now=now + 30.0)
+    outage_ts2 = broker._secdef_farm_down_since
+    assert any(a.get("key") == "farm-down-2157" for a in broker.ib_alarms())
+    broker._opt_params_pending[5020] = {
+        "rows": [{"exchange": "SMART"}],
+        "event": _th.Event(),
+        "error": "",
+        "started_at": outage_ts2 - 1.0,
+    }
+    wrapper_sess.securityDefinitionOptionParameterEnd(5020)
+    assert broker._secdef_farm_down_since == outage_ts2
+
+    broker._opt_params_pending[5021] = {
+        "rows": [{"exchange": "SMART"}],
+        "event": _th.Event(),
+        "error": "",
+        "started_at": outage_ts2 + 1.0,
+    }
+    wrapper_sess.securityDefinitionOptionParameterEnd(5021)
+    assert broker._secdef_farm_down_since is None
+    assert not any(a.get("key") == "farm-down-2157" for a in broker.ib_alarms())
+    assert "farm-down-2157" in broker.monitor.take_retired_alarms()
+
+
 
 
 

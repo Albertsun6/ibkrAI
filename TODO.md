@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-14 · 基线版本：`v1.29.0`（覆盖 PR `#2`–`#109` 与 `ADR-0001`–`ADR-0026`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-17 · 基线版本：`v1.30.0`（覆盖 PR `#2`–`#120` 与 `ADR-0001`–`ADR-0030`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -24,7 +24,7 @@
 
 ## 3. 已拍板事项与后续激活条件（2026-12-07 峰哥确认）
 
-- [x] **首批自动挂单草稿规则（`#18`）**：已在 `restart/engine/config/order_rules.yaml` 预置当前 3 只核心实盘持仓（`ANT` `943990769` / `CRWV` `771759702` / `SNDK` `760250490`）真实合约禁用模板（`enabled: false`、`requires_owner_action: true`、零自动触发），留待峰哥按需填入触发价与 `owner_confirmed_at` 后激活
+- [x] **首批自动挂单草稿规则（`#18`）**：2026-12-17 校准 `restart/engine/config/order_rules.yaml`，移除已清仓归零的 `CRWV`（12-09）与 `SNDK`（12-14）卖出模板防裸卖空误触，保留 `ANT`（`943990769`）真实合约禁用模板（`enabled: false`、`requires_owner_action: true`、零自动触发），待网关恢复核准持仓后由峰哥按需填入触发价与 `owner_confirmed_at` 激活
 - [x] **运维推送与 Mac mini 迁移节奏（`#69`）**：2026-12-07 拍板维持当前 MacBook `launchd` 常驻与面板内告警提醒，暂不接入 Telegram 外部推送、暂不启用 IBC 自动重登，Mac mini 迁移延后至后续节点
 - [x] **历史遗留项归档销账**：2026-12-07 拍板将 `#27` 归拢并入 `#18` 归档，取消并归档「找三十只股票」及 2026-09 旧盘前/盘中/收盘 routine 历史遗留项
 
@@ -56,7 +56,7 @@
 | `#27` | 助手代下单：逐笔报峰哥确认 | 面板/语音双确认下单与直连网关链路已随 PR #233–#242 落地；2026-12-07 拍板并入 `#18` 归档 | **已并入 `#18` 归档** |
 | `#220` | 选股名单刷新与新加 5 只点差 | 已升级直采本机 IBKR `8787` 盘中实时 NBBO 并完成 `2026-12-07` 无损刷新，随后剔除退市股 `AES`（全池 `65/65` 完整有效） | **已完成** |
 | `#21` | 期权 Greeks 开盘后复查 | 2026-12-07 美股常规时段实盘 `8787` 验证 `NVDA` 10 档期权链 `tick 13/83` Greeks 完整回填与零泄漏释放 | **已完成** |
-| `#18` | 自动挂单第一阶段 | 草稿状态机与提醒已上线，`order_rules.yaml` 已预置 `ANT`/`CRWV`/`SNDK` 真实 `con_id` 禁用模板待激活 | **已预置模板** |
+| `#18` | 自动挂单第一阶段 | 草稿状态机与提醒已上线；2026-12-17 已移除清仓标的 `CRWV`/`SNDK`，`order_rules.yaml` 仅保留 `ANT` 真实 `con_id` 禁用模板待激活 | **已预置模板** |
 | `#69` | 引擎常驻 + 健康检查 + Gateway 守护 | 本机 `launchd` 与 `/healthz` 已上线，2026-12-07 拍板维持 MacBook 常驻与面板提醒（Telegram/IBC/Mac mini 暂缓） | **已拍板维持现状** |
 | `#32` | 网格交易 | 明确以后再做 | **保留（搁置）** |
 | `#97` | 多屏监控 | 标签已标 `状态:搁置` | **保留（搁置）** |
@@ -68,7 +68,7 @@
 
 ## 7. 已完成里程碑索引（单一真源指针，不再重复流水账）
 
-- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.29.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
-- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0026`）：见 [docs/adr/README.md](docs/adr/README.md)
+- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.30.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
+- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0030`）：见 [docs/adr/README.md](docs/adr/README.md)
 - **全系统 8 模块 + AI 横切 L1–L4 功能规格**：见 [docs/合天功能规格_WBS.md](docs/合天功能规格_WBS.md)
 - **操作规程 SOP、离线网页全规程与架构图**：见 [docs/合天操作手册.md](docs/合天操作手册.md) · [docs/hetian-manual.html](docs/hetian-manual.html) · [docs/hetian-business-archimate.html](docs/hetian-business-archimate.html)

@@ -284,13 +284,18 @@ class IbapiErrorsAlarmsMixin:
         limit = float(self.cfg.farm_down_alarm_sec)
         with self._lock:
             for code, since in list(self._farm_down_since.items()):
-                if t - since >= limit:
+                key = f"farm-down-{code}"
+                if t - since >= limit and not self.monitor.has_alarm(key):
                     self.monitor.note_error(
                         code,
-                        key=f"farm-down-{code}",
+                        key=key,
                         message=f"行情农场 {code} 已中断超过 {limit:.0f}s",
                     )
-            if self._secdef_farm_down_since is not None and (t - self._secdef_farm_down_since >= limit):
+            if (
+                self._secdef_farm_down_since is not None
+                and (t - self._secdef_farm_down_since >= limit)
+                and not self.monitor.has_alarm("farm-down-2157")
+            ):
                 self.monitor.note_error(
                     IB_ERR_SECDEF_FARM_BROKEN,
                     key="farm-down-2157",

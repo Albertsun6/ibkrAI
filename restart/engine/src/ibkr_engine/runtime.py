@@ -1495,15 +1495,25 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
         return fresh
 
     def _issue_drafts(self, quotes: dict, positions: list[Position], pnl: AccountPnL) -> None:
+        uni_fn = getattr(self.strategy, "universe", None)
+        has_active_rules = True if not callable(uni_fn) else bool(uni_fn())
         if getattr(self.strategy, "requires_fresh_quotes", False) and not self.broker.is_connected():
-            log.info("未连接，不出新草稿")
+            if has_active_rules and getattr(self, "_draft_skip_reason", "") != "disconnected":
+                self._draft_skip_reason = "disconnected"
+                log.info("未连接，不出新草稿")
             return
         builder = getattr(self.strategy, "build_intents", None)
         if builder is not None:
             fresh = self._fresh_quote_list()
-            if not fresh:
-                log.info("行情过期或没有行情，不出新草稿")
+            if not has_active_rules:
+                self._draft_skip_reason = ""
                 return
+            if not fresh:
+                if getattr(self, "_draft_skip_reason", "") != "stale":
+                    self._draft_skip_reason = "stale"
+                    log.info("行情过期或没有行情，不出新草稿")
+                return
+            self._draft_skip_reason = ""
             intents = builder(
                 fresh,
                 positions,
@@ -1513,6 +1523,7 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
                 store=self.store,
             )
         else:
+            self._draft_skip_reason = ""
             signals = self.strategy.evaluate(quotes, {p.symbol: p for p in positions})
             intents = decide(signals, positions, clock=self.clock)
         self._commit_intents(intents, positions, pnl.daily_pnl)

@@ -88,8 +88,8 @@ def test_live_files_have_no_enabled_owner_rules():
     assert "requires_owner_action: true" in template
     strategy = OrderRulesStrategy(ROOT / "config" / "order_rules.yaml")
     public_rules = strategy.rules_public()
-    assert len(public_rules) == 3
-    assert {r["symbol"] for r in public_rules} == {"ANT", "CRWV", "SNDK"}
+    assert len(public_rules) == 1
+    assert {r["symbol"] for r in public_rules} == {"ANT"}
     assert all(not r["effective"] for r in public_rules)
     assert strategy.universe() == []
 
@@ -337,3 +337,52 @@ def test_option_expiry_trigger(cfg, fake, clock, tmp_path):
     assert drafts[0].con_id == 555
     assert drafts[0].extra.get("sec_type") == "OPT"
     assert drafts[0].order_type == "LMT"
+
+
+def test_issue_drafts_suppresses_idle_log_spam_and_rate_limits_active_stale_logs(cfg, fake, clock, tmp_path, caplog):
+    import logging
+    from datetime import timedelta
+
+    # 1) 无生效规则（universe 为空）时：连续多轮 _issue_drafts 不刷屏，且照常执行 mark_pending_quotes_stale
+    idle_path = _write(tmp_path / "idle.yaml", [_rule(rule_id="IDLE-1", enabled=False)])
+    store = EngineStore.open(cfg.sqlite_path, clock=clock)
+    eng = _engine(cfg, store, fake, clock, idle_path)
+    stale_calls = 0
+    orig_mark = store.mark_pending_quotes_stale
+
+    def _spy_mark():
+        nonlocal stale_calls
+        stale_calls += 1
+        return orig_mark()
+
+    store.mark_pending_quotes_stale = _spy_mark
+    stale_ts = clock.now_utc() - timedelta(seconds=300)
+    fake.set_quotes([Quote("ANT", 943990769, last=132.9, bid=132.8, ask=133.0, ts=stale_ts)])
+    fake.set_pnl(AccountPnL(0, 0, 0, net_liquidation=100000))
+    eng.start()
+    with caplog.at_level(logging.INFO, logger="ibkr_engine"):
+        caplog.clear()
+        for _ in range(3):
+            eng._issue_drafts({}, [], AccountPnL(0, 0, 0, net_liquidation=100000))
+    assert stale_calls == 3
+    assert not any("行情过期或没有行情，不出新草稿" in rec.message for rec in caplog.records)
+
+    # 2) 有生效规则时：行情过期仅在状态边沿记录 1 次，行情恢复后再过期才记录第 2 次
+    active_path = _write(tmp_path / "active.yaml", [_rule(rule_id="ACT-1", symbol="ANT", con_id=943990769)])
+    store2 = EngineStore.open(tmp_path / "engine2.db", clock=clock)
+    eng2 = _engine(cfg, store2, fake, clock, active_path)
+    eng2.start()
+    with caplog.at_level(logging.INFO, logger="ibkr_engine"):
+        caplog.clear()
+        for _ in range(3):
+            eng2._issue_drafts({}, [], AccountPnL(0, 0, 0, net_liquidation=100000))
+        stale_msgs = [rec.message for rec in caplog.records if "行情过期或没有行情，不出新草稿" in rec.message]
+        assert len(stale_msgs) == 1
+
+        # 行情恢复后重置边沿，再次过期应记录第 2 次
+        fake.set_quotes([Quote("ANT", 943990769, last=132.9, bid=132.8, ask=133.0, ts=clock.now_utc())])
+        eng2._issue_drafts({}, [], AccountPnL(0, 0, 0, net_liquidation=100000))
+        fake.set_quotes([Quote("ANT", 943990769, last=132.9, bid=132.8, ask=133.0, ts=stale_ts)])
+        eng2._issue_drafts({}, [], AccountPnL(0, 0, 0, net_liquidation=100000))
+        stale_msgs2 = [rec.message for rec in caplog.records if "行情过期或没有行情，不出新草稿" in rec.message]
+        assert len(stale_msgs2) == 2

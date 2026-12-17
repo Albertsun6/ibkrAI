@@ -367,7 +367,7 @@ class IbapiWhatIfContractsMixin:
         from ibapi.contract import Contract
 
         req = self._next_req()
-        box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": ""}
+        box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": "", "started_at": time.monotonic()}
         with self._lock:
             self._chat_contracts[req] = box
         contract = Contract()
@@ -439,6 +439,14 @@ class IbapiWhatIfContractsMixin:
             if box is None:
                 return
             box["ended"] = True
+            if (
+                box.get("rows")
+                and not box.get("error")
+                and self._secdef_farm_down_since is not None
+                and float(box.get("started_at") or 0.0) >= self._secdef_farm_down_since
+            ):
+                self._secdef_farm_down_since = None
+                self.monitor.clear_alarm("farm-down-2157")
             box["event"].set()
 
     def _chat_contract_error(self, req_id: int, code: int, message: str) -> bool:
