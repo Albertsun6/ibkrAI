@@ -196,6 +196,10 @@ class RequestMonitor:
             self._prune(time.monotonic())
             return list(self.alarms[-20:])
 
+    def has_alarm(self, key: str) -> bool:
+        with self._lock:
+            return key in self._alarm_keys
+
     def clear_alarm(self, key: str, *, retire: bool = True) -> bool:
         """从当前告警里拿掉。retire=True 同步从面板消息列表退役；retire=False 保留消息待人工知悉并记录恢复边沿。"""
         with self._lock:

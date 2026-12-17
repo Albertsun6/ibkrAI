@@ -220,6 +220,14 @@ class IbapiOptionsPoolMixin:
         with self._lock:
             box = self._opt_params_pending.get(req_id)
             if box is not None:
+                if (
+                    box.get("rows")
+                    and not box.get("error")
+                    and self._secdef_farm_down_since is not None
+                    and float(box.get("started_at") or 0.0) >= self._secdef_farm_down_since
+                ):
+                    self._secdef_farm_down_since = None
+                    self.monitor.clear_alarm("farm-down-2157")
                 box["event"].set()
 
     def _opt_param_error(self, req_id: int, code: int, message: str) -> bool:
@@ -251,7 +259,7 @@ class IbapiOptionsPoolMixin:
         if not con_id:
             return {"symbol": sym, "expirations": [], "strikes": [], "error": f"查不到 {sym} 正股合约"}
         req = self._next_req()
-        box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": ""}
+        box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": "", "started_at": time.monotonic()}
         with self._lock:
             self._opt_params_pending[req] = box
         if not self._send("reqSecDefOptParams", req, sym, "", "STK", con_id):
@@ -340,6 +348,7 @@ class IbapiOptionsPoolMixin:
                 "ended": False,
                 "overflow": False,
                 "max_rows": 1200,
+                "started_at": time.monotonic(),
             }
             with self._lock:
                 self._chat_contracts[req] = box
@@ -453,7 +462,7 @@ class IbapiOptionsPoolMixin:
 
         try:
             req = self._next_req()
-            box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": "", "error_code": 0, "ended": False}
+            box: dict[str, Any] = {"rows": [], "event": threading.Event(), "error": "", "error_code": 0, "ended": False, "started_at": time.monotonic()}
             with self._lock:
                 self._chat_contracts[req] = box
             contract = Contract()

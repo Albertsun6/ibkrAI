@@ -7,12 +7,23 @@
 
 ## [Unreleased]
 
+
+## [1.30.0] - 2026-12-17
+
+### Added & Changed
+- **股票语音下单流式极速快车道与单轮连接池（ADR-0030，PR `#119`）**：接入 Gemini 3.5 Transcribe Live 流式专有词转写与 Tier-0 确定性股票下单快车道，并落地单轮连接池复用，在保持本地 KWS-only 零回涨的前提下显著压低语音下单端到端延迟。
+- **旺财云端原生音频直通与 4.5GB 本地语音侧车退役（ADR-0029，PR `#117`）**：切换至 Gemini 4 Hydrogen 云端原生音频直通工具调用，正式退役本地 4.5GB 语音转写侧车，仅保留 3.3MB 轻量本地唤醒。
+- **解锁括号与 OCA 关联单原地改数量及交易台体验升级（ADR-0028，PR `#116`）**：解除括号单与 OCA 关联单改量锁定，按 IBKR 原生单腿规则执行原地改数量并全链路保真 `oca_type`，同步落地 4 项交易台交互优化。
+- **旺财气泡态「一事一毕」零吞字唤醒与三层智能语音闭环（ADR-0027，PR `#111`、`#114`、`#115`）**：实现气泡态一事一毕零吞字唤醒、非阻塞实时字幕与静默上云、三层唤醒断线自愈与菜单精简，以及左侧导航点击 AI 直接唤出旺财悬浮小宠物进入待命。
+- **校准实盘 `order_rules.yaml` 预置模板**：移除已清仓归零的 `CRWV`（12-09）与 `SNDK`（12-14）卖出模板防裸卖空误触，仅保留 `ANT` 禁用模板（`enabled: false`）待网关恢复核准持仓与目标价后人工填参启用。
+
 ### Fixed & Security
-- **Gemini 请求头传钥脱敏与秘密扫描命中脱敏（汲取外部 PR `#31` 局部安全建议，致谢 `@wanshanjump`）**：`gemini_live.py`（模型列表探测）与 `gemini_stream.py`（SSE 流式对话）统一改用 `x-goog-api-key` 请求头传参，并在报错日志与回显路径显式抹除 `api_key` 明文；`test_no_secrets.py` 优先使用 `git ls-files` 加速扫描且在命中疑似账户号或私人家目录时脱敏输出，避免 CI 日志二次泄露。
+- **跨面板挂单与快照即时一致性统一（PR `#118`）**：统一各交易面板间的挂单状态与快照即时同步，消除跨页签挂单状态滞后。
+- **农场告警去重消警与草稿巡检静默修复**：`RequestMonitor.has_alarm` 拦截 `check_farm_alarms` 每 2 秒重复累加错误计数；未订阅港股时闲置 `hfarm` 不再误触发或阻塞美股 `2108`/`2104` 消警；`contractDetailsEnd` 与 `securityDefinitionOptionParameterEnd` 自动退役 `farm-down-2157`；`_issue_drafts` 在无生效规则时静默空跑（仍保留 `mark_pending_quotes_stale`）、有生效规则时改为状态边沿单次记录，消除每 2 秒日志刷屏。
+- **Gemini 请求头传钥脱敏、Tool Schema 清洗与秘密扫描加固（PR `#112`、`#113`，汲取外部 PR `#31` 局部安全建议，致谢 `@wanshanjump`）**：`gemini_live.py` 与 `gemini_stream.py` 统一改用 `x-goog-api-key` 请求头传参并在报错日志显式抹除 `api_key` 明文；清洗 Gemini v1beta 非字符串工具枚举 Schema；`test_no_secrets.py` 优先使用 `git ls-files` 加速并在命中疑似账户号或私人家目录时脱敏输出。
 
 ### Removed & Changed
 - **Batch 2 历史 MPA 模板与旧表单路由物理下线**：从 `web/routes_orders.py` 移除剩余 6 条历史路由（`GET /order-ticket` 与 `POST /actions/{veto,snooze,draft-fields,confirm,mark-placed}/{draft_id}`），物理清理孤儿前端文件 `order_ticket.html`、`draft-card.js`、`order-page.js` 及死 SSR 卡片/表格拼接代码，将 `#orders-global-cancel`（一键全撤）点击事件无损收口至 `order-hub.js`，并在 `test_structural_unification.py` 固化 Batch 2 `404` 退场与孤儿文件防回流门禁。
-
 
 ## [1.29.0] - 2026-12-14
 
