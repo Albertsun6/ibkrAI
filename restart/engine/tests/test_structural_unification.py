@@ -381,7 +381,7 @@ def test_architecture_invariants_across_repo():
         for adr_name in numbered_adrs:
             assert adr_name in adr_readme, f"docs/adr/README.md 遗漏登记 ADR: {adr_name}"
 
-    # 3c) AI 代码索引零漂移守门 & 常驻规则体积预算锁（防常驻上下文膨胀反噬 Token）
+    # 3c) AI 代码索引与核心链路活地图零漂移守门 & 常驻规则体积预算锁（防常驻上下文膨胀反噬 Token）
     code_index_script = repo_root / "scripts" / "code_index.py"
     if code_index_script.is_file():
         sync_proc = subprocess.run(
@@ -390,6 +390,12 @@ def test_architecture_invariants_across_repo():
             text=True,
         )
         assert sync_proc.returncode == 0, sync_proc.stderr or sync_proc.stdout
+        flow_proc = subprocess.run(
+            [sys.executable, str(code_index_script), "--root", str(repo_root), "check-flows"],
+            capture_output=True,
+            text=True,
+        )
+        assert flow_proc.returncode == 0, flow_proc.stderr or flow_proc.stdout
     rules_dir = repo_root / ".agents" / "rules"
     if rules_dir.is_dir():
         rules_lines = sum(
@@ -1284,6 +1290,63 @@ def test_top_level_imports_have_zero_circular_dependencies():
         if node not in indices:
             _strongconnect(node)
     assert not sccs, f"检测到 ibkr_engine 顶层模块级循环依赖环: {sccs}"
+
+
+def test_flow_map_and_arch_doc_drift_gate_catches_mutations(tmp_path):
+    """验证 scripts/code_index.py check-flows 对符号改名、删路由、ADR 水位落后与超 200 行均红灯拦截。"""
+    import importlib.util
+
+    repo_root = ROOT.parents[1]
+    script_path = repo_root / "scripts" / "code_index.py"
+    spec = importlib.util.spec_from_file_location("ibkr_code_index_gate_mod", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+
+    idx = mod.build_index(repo_root, mode="full")
+    flow_src = (repo_root / "docs" / "FLOW_MAP.md").read_text(encoding="utf-8")
+    arch_src = (repo_root / "docs" / "现行架构.md").read_text(encoding="utf-8")
+
+    # 基线绿灯
+    base_errs, _ = mod.check_flows(idx)
+    assert not base_errs, f"基线 FLOW_MAP 校验失败: {base_errs}"
+
+    # 1) 符号改名/不存在 -> 红灯
+    bad_sym_flow = tmp_path / "flow_bad_sym.md"
+    bad_sym_flow.write_text(
+        flow_src.replace("::submit_confirmed_draft", "::submit_confirmed_draft_REMOVED", 1),
+        encoding="utf-8",
+    )
+    errs_sym, _ = mod.check_flows(idx, flow_map_path=bad_sym_flow)
+    assert any("submit_confirmed_draft_REMOVED" in e for e in errs_sym), errs_sym
+
+    # 2) HTTP/WS 路由删除/改名 -> 红灯
+    bad_route_flow = tmp_path / "flow_bad_route.md"
+    bad_route_flow.write_text(
+        flow_src.replace("WEBSOCKET /api/ws/panel", "WEBSOCKET /api/ws/panel_REMOVED", 1),
+        encoding="utf-8",
+    )
+    errs_route, _ = mod.check_flows(idx, flow_map_path=bad_route_flow)
+    assert any("/api/ws/panel_REMOVED" in e for e in errs_route), errs_route
+
+    # 3) ADR 水位上限落后 -> 双文档各自红灯
+    old_flow = tmp_path / "flow_old_adr.md"
+    old_flow.write_text(re.sub(r"ADR-\d{4}", "ADR-0029", flow_src, count=1), encoding="utf-8")
+    errs_f_adr, _ = mod.check_flows(idx, flow_map_path=old_flow)
+    assert any("docs/FLOW_MAP.md" in e and "ADR 水位上限" in e for e in errs_f_adr), errs_f_adr
+
+    old_arch = tmp_path / "arch_old_adr.md"
+    old_arch.write_text(re.sub(r"ADR 水位上限：`?ADR-\d{4}`?", "ADR 水位上限：`ADR-0029`", arch_src, count=1), encoding="utf-8")
+    errs_a_adr, _ = mod.check_flows(idx, arch_doc_path=old_arch)
+    assert any("docs/现行架构.md" in e and "ADR 水位上限" in e for e in errs_a_adr), errs_a_adr
+
+    # 4) FLOW_MAP.md 超过 200 行 -> 红灯
+    long_flow = tmp_path / "flow_too_long.md"
+    long_flow.write_text(flow_src + ("\n" * 160), encoding="utf-8")
+    errs_len, _ = mod.check_flows(idx, flow_map_path=long_flow)
+    assert any("超过上限 200" in e for e in errs_len), errs_len
+
 
 
 

@@ -28,6 +28,20 @@ CODE_MAP_PATH = REPO_ROOT / ".agents" / "CODE_MAP.md"
 AUTO_START = "<!-- AUTO-GENERATED:START -->"
 AUTO_END = "<!-- AUTO-GENERATED:END -->"
 
+FLOW_MAP_PATH = REPO_ROOT / "docs" / "FLOW_MAP.md"
+ARCH_DOC_PATH = REPO_ROOT / "docs" / "现行架构.md"
+FLOW_MAP_MAX_LINES = 200
+FLOW_MIN_SYMBOL_REFS = 20
+FLOW_MIN_ROUTE_REFS = 12
+ROUTE_CONST_RE = re.compile(r"""^([A-Z][A-Z0-9_]*)\s*(?::\s*str\s*)?=\s*["'](/[^"'\n]+)["']""", re.MULTILINE)
+ADR_WATERMARK_RE = re.compile(r"ADR\s*水位上限\*{0,2}\s*[:：]\s*`?(ADR-\d{4})`?")
+ADR_ID_RE = re.compile(r"\b(ADR-\d{4})\b")
+BACKTICK_TOKEN_RE = re.compile(r"`([^`\n]+)`")
+FLOW_SYMBOL_REF_RE = re.compile(r"^([A-Za-z0-9_./-]+\.(?:py|js))::([A-Za-z_$][\w$.]*)$")
+FLOW_FILE_REF_RE = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|js|html|md|sh|yaml|yml)$")
+FLOW_METHOD_ROUTE_RE = re.compile(r"^(GET|POST|PUT|DELETE|PATCH|WEBSOCKET)\s+(/[A-Za-z0-9_./{}-]*)$")
+FLOW_BARE_ROUTE_RE = re.compile(r"^((?:/api|/ws|/assistant|/actions)/[A-Za-z0-9_./{}-]+)$")
+
 HTTP_VERBS = {"get", "post", "put", "delete", "patch", "websocket", "head", "options"}
 CREATE_TABLE_RE = re.compile(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
 SQL_REF_RE = re.compile(r"\b(?:FROM|INTO|UPDATE|JOIN|DELETE\s+FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
@@ -135,7 +149,7 @@ def _format_args(args: ast.arguments) -> str:
     return ", ".join(parts)
 
 
-def _extract_route_decorator(dec: ast.expr) -> list[tuple[str, str]]:
+def _extract_route_decorator(dec: ast.expr, route_consts: dict[str, str] | None = None) -> list[tuple[str, str]]:
     if not isinstance(dec, ast.Call):
         return []
     func = dec.func
@@ -144,9 +158,15 @@ def _extract_route_decorator(dec: ast.expr) -> list[tuple[str, str]]:
     verb = func.attr.lower()
     if not isinstance(func.value, ast.Name) or func.value.id not in {"app", "router"}:
         return []
-    if not (dec.args and isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str)):
+    if not dec.args:
         return []
-    path = dec.args[0].value
+    arg0 = dec.args[0]
+    if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+        path = arg0.value
+    elif isinstance(arg0, ast.Name) and route_consts and arg0.id in route_consts:
+        path = route_consts[arg0.id]
+    else:
+        return []
     if verb in HTTP_VERBS:
         return [(verb.upper(), path)]
     if verb == "api_route":
@@ -166,9 +186,12 @@ def _parse_python_file(
     *,
     include_symbols: bool = True,
     include_api_refs: bool = True,
+    route_consts: dict[str, str] | None = None,
+    text: str | None = None,
 ) -> tuple[ModuleInfo, list[RouteInfo], str]:
     rel = _rel(path, root)
-    text = path.read_text(encoding="utf-8", errors="replace")
+    if text is None:
+        text = path.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     mod_name = _py_module_name(rel)
     routes: list[RouteInfo] = []
@@ -183,6 +206,22 @@ def _parse_python_file(
 
     doc = ast.get_docstring(tree) or ""
     summary = _first_sentence(doc)
+
+    local_consts: dict[str, str] = dict(route_consts or {})
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            if node.value.value.startswith("/"):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        local_consts[target.id] = node.value.value
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+            and node.value.value.startswith("/")
+        ):
+            local_consts[node.target.id] = node.value.value
 
     if include_symbols:
         for node in tree.body:
@@ -221,7 +260,7 @@ def _parse_python_file(
             if node.decorator_list:
                 end = getattr(node, "end_lineno", node.lineno) or node.lineno
                 for dec in node.decorator_list:
-                    for method, rpath in _extract_route_decorator(dec):
+                    for method, rpath in _extract_route_decorator(dec, local_consts):
                         routes.append(RouteInfo(method, rpath, node.name, rel, node.lineno, end))
             stack.extend(node.body)
         elif isinstance(node, ast.ClassDef):
@@ -510,16 +549,25 @@ def build_index(root: Path = REPO_ROOT, *, mode: str = "full") -> RepoIndex:
     tests_root = root / "restart" / "engine" / "tests"
     py_texts: list[tuple[Path, str, str]] = []
 
-    # 1. Python source modules & routes
+    # 1. Python source modules & routes (pre-collect route path constants across package)
     if src_root.is_dir():
+        raw_py_files: list[tuple[Path, str]] = []
+        route_consts: dict[str, str] = {}
         for py_file in sorted(src_root.rglob("*.py")):
             if "__pycache__" in py_file.parts:
                 continue
-            mod, routes, txt = _parse_python_file(
+            txt = py_file.read_text(encoding="utf-8", errors="replace")
+            raw_py_files.append((py_file, txt))
+            for m in ROUTE_CONST_RE.finditer(txt):
+                route_consts[m.group(1)] = m.group(2)
+        for py_file, txt in raw_py_files:
+            mod, routes, _ = _parse_python_file(
                 py_file,
                 root,
                 include_symbols=not is_sync,
                 include_api_refs=not is_sync,
+                route_consts=route_consts,
+                text=txt,
             )
             idx.modules[mod.rel_path] = mod
             idx.routes.extend(routes)
@@ -930,6 +978,147 @@ def cmd_sync(idx: RepoIndex, *, write: bool = False, check: bool = False) -> int
     return 0
 
 
+def _max_adr_info(idx: RepoIndex) -> tuple[str | None, set[str]]:
+    nums: list[int] = []
+    valid: set[str] = set()
+    for fname, _title, _status in idx.adrs:
+        m = re.match(r"^(\d{4})-", fname)
+        if m:
+            n = int(m.group(1))
+            nums.append(n)
+            valid.add(f"ADR-{n:04d}")
+    if not nums:
+        return None, valid
+    return f"ADR-{max(nums):04d}", valid
+
+
+def check_flows(
+    idx: RepoIndex,
+    *,
+    flow_map_path: Path | None = None,
+    arch_doc_path: Path | None = None,
+) -> tuple[list[str], dict[str, Any]]:
+    """静态校验 docs/FLOW_MAP.md 的路径/符号/路由存在性、行数红线，以及双文档 ADR 水位上限。"""
+    f_path = (flow_map_path or (idx.root / "docs" / "FLOW_MAP.md")).resolve()
+    a_path = (arch_doc_path or (idx.root / "docs" / "现行架构.md")).resolve()
+    errors: list[str] = []
+    max_adr, valid_adrs = _max_adr_info(idx)
+    stats: dict[str, Any] = {"lines": 0, "max_adr": max_adr or "", "symbols": 0, "files": 0, "routes": 0}
+
+    # 1. ADR 水位上限（docs/FLOW_MAP.md 与 docs/现行架构.md 均须声明且等于 docs/adr/ 最大编号）
+    def _check_adr_watermark(doc_path: Path, label: str) -> str | None:
+        if not doc_path.is_file():
+            errors.append(f"{label}: 文件不存在 ({doc_path})")
+            return None
+        text = doc_path.read_text(encoding="utf-8")
+        head = "\n".join(text.splitlines()[:15])
+        m = ADR_WATERMARK_RE.search(head)
+        if not m:
+            errors.append(f"{label}: 头部前 15 行缺少 `ADR 水位上限：ADR-NNNN` 声明")
+        elif max_adr and m.group(1) != max_adr:
+            errors.append(f"{label}: ADR 水位上限为 {m.group(1)}，但 docs/adr/ 最大编号为 {max_adr}")
+        return text
+
+    flow_text = _check_adr_watermark(f_path, "docs/FLOW_MAP.md")
+    _check_adr_watermark(a_path, "docs/现行架构.md")
+    if flow_text is None:
+        return errors, stats
+
+    # 2. FLOW_MAP.md 行数红线（<= 200 行）
+    flow_lines = flow_text.splitlines()
+    stats["lines"] = len(flow_lines)
+    if len(flow_lines) > FLOW_MAP_MAX_LINES:
+        errors.append(f"docs/FLOW_MAP.md: 总行数 {len(flow_lines)} 超过上限 {FLOW_MAP_MAX_LINES}")
+
+    # 3. 校验正文引用的 ADR 编号均在 docs/adr/ 中真实存在
+    if valid_adrs:
+        for lineno, line in enumerate(flow_lines, 1):
+            for m in ADR_ID_RE.finditer(line):
+                adr_id = m.group(1)
+                if adr_id not in valid_adrs:
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 引用了不存在的 ADR 编号 `{adr_id}`")
+
+    # 4. 校验反引号内的 `路径::符号名`、独立文件路径与 HTTP/WS 路由
+    route_pairs = {(r.method.upper(), r.path) for r in idx.routes}
+    route_paths = {r.path for r in idx.routes}
+    mod_symbols: dict[str, set[str]] = {
+        rel: {s.name for s in mod.symbols} for rel, mod in idx.modules.items()
+    }
+    seen_symbols: set[str] = set()
+    seen_files: set[str] = set()
+    seen_routes: set[str] = set()
+
+    for lineno, line in enumerate(flow_lines, 1):
+        for m_tok in BACKTICK_TOKEN_RE.finditer(line):
+            tok = m_tok.group(1).strip()
+            if not tok:
+                continue
+
+            m_sym = FLOW_SYMBOL_REF_RE.match(tok)
+            if m_sym:
+                rel_path, sym_name = m_sym.group(1), m_sym.group(2)
+                seen_symbols.add(tok)
+                if not (idx.root / rel_path).is_file():
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 引用文件不存在 `{rel_path}`")
+                elif rel_path not in mod_symbols:
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 文件未进入代码索引 `{rel_path}`")
+                elif sym_name not in mod_symbols[rel_path]:
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 符号不存在 `{rel_path}::{sym_name}`")
+                continue
+
+            m_mroute = FLOW_METHOD_ROUTE_RE.match(tok)
+            if m_mroute:
+                method, rpath = m_mroute.group(1).upper(), m_mroute.group(2)
+                seen_routes.add(f"{method} {rpath}")
+                if (method, rpath) not in route_pairs:
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 路由不存在 `{method} {rpath}`")
+                continue
+
+            m_broute = FLOW_BARE_ROUTE_RE.match(tok)
+            if m_broute:
+                rpath = m_broute.group(1)
+                seen_routes.add(rpath)
+                if rpath not in route_paths:
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 路由不存在 `{rpath}`")
+                continue
+
+            if FLOW_FILE_REF_RE.match(tok):
+                seen_files.add(tok)
+                if not (idx.root / tok).is_file():
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 引用文件不存在 `{tok}`")
+
+    stats["symbols"] = len(seen_symbols)
+    stats["files"] = len(seen_files)
+    stats["routes"] = len(seen_routes)
+    if len(seen_symbols) < FLOW_MIN_SYMBOL_REFS:
+        errors.append(
+            f"docs/FLOW_MAP.md: `路径::符号` 引用仅 {len(seen_symbols)} 条，低于防空壳下限 {FLOW_MIN_SYMBOL_REFS}"
+        )
+    if len(seen_routes) < FLOW_MIN_ROUTE_REFS:
+        errors.append(
+            f"docs/FLOW_MAP.md: 路由引用仅 {len(seen_routes)} 条，低于防空壳下限 {FLOW_MIN_ROUTE_REFS}"
+        )
+    return errors, stats
+
+
+def cmd_check_flows(
+    idx: RepoIndex,
+    *,
+    flow_map_path: Path | None = None,
+    arch_doc_path: Path | None = None,
+) -> int:
+    errors, stats = check_flows(idx, flow_map_path=flow_map_path, arch_doc_path=arch_doc_path)
+    if errors:
+        for err in errors:
+            print(f"FLOW_CHECK_ERROR: {err}", file=sys.stderr)
+        return 1
+    print(
+        f"FLOW_MAP check passed ({stats['lines']}L, {stats['max_adr']}, "
+        f"{stats['symbols']} symbols, {stats['files']} files, {stats['routes']} routes)."
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ibkrAI fast zero-dependency code locator & index sync tool.")
     parser.add_argument("--root", type=Path, default=REPO_ROOT, help="Repository root path")
@@ -949,6 +1138,10 @@ def main(argv: list[str] | None = None) -> int:
     g = p_sync.add_mutually_exclusive_group()
     g.add_argument("--write", action="store_true", help="Write synced block into .agents/CODE_MAP.md")
     g.add_argument("--check", action="store_true", help="Exit non-zero if .agents/CODE_MAP.md is out of sync")
+
+    p_flows = sub.add_parser("check-flows", help="Validate docs/FLOW_MAP.md symbols/routes and ADR watermarks")
+    p_flows.add_argument("--flow-map", type=Path, default=None, help="Override FLOW_MAP.md path")
+    p_flows.add_argument("--arch-doc", type=Path, default=None, help="Override 现行架构.md path")
 
     args = parser.parse_args(argv)
     root = args.root.resolve()
@@ -983,6 +1176,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "sync":
         return cmd_sync(idx, write=args.write, check=args.check)
+    if args.cmd == "check-flows":
+        return cmd_check_flows(idx, flow_map_path=args.flow_map, arch_doc_path=args.arch_doc)
     return 0
 
 
