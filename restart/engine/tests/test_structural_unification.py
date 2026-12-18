@@ -1347,6 +1347,58 @@ def test_flow_map_and_arch_doc_drift_gate_catches_mutations(tmp_path):
     errs_len, _ = mod.check_flows(idx, flow_map_path=long_flow)
     assert any("超过上限 200" in e for e in errs_len), errs_len
 
+    # 5) 空 ADR 索引 fail-closed -> 红灯（F1）
+    empty_adr_idx = mod.RepoIndex(
+        root=idx.root,
+        modules=idx.modules,
+        routes=idx.routes,
+        tables=idx.tables,
+        adrs=[],
+    )
+    errs_no_adr, _ = mod.check_flows(empty_adr_idx)
+    assert any("未找到任何编号 ADR" in e for e in errs_no_adr), errs_no_adr
+
+    # 6) 中文文件路径改名/失效 -> 红灯（F2）
+    bad_zh_file = tmp_path / "flow_bad_zh_file.md"
+    bad_zh_file.write_text(flow_src.replace("`docs/现行架构.md`", "`docs/现行架构旧版.md`", 1), encoding="utf-8")
+    errs_zh, _ = mod.check_flows(idx, flow_map_path=bad_zh_file)
+    assert any("docs/现行架构旧版.md" in e for e in errs_zh), errs_zh
+
+    # 7) 非法方法拼写（WEBSOCEKT）与未注册合法方法（HEAD） -> 红灯（F4）
+    bad_typo_verb = tmp_path / "flow_bad_verb_typo.md"
+    bad_typo_verb.write_text(flow_src.replace("WEBSOCKET /api/ws/panel", "WEBSOCEKT /api/ws/panel", 1), encoding="utf-8")
+    errs_typo, _ = mod.check_flows(idx, flow_map_path=bad_typo_verb)
+    assert any("WEBSOCEKT" in e for e in errs_typo), errs_typo
+
+    bad_head_verb = tmp_path / "flow_bad_verb_head.md"
+    bad_head_verb.write_text(flow_src.replace("POST /api/order-ticket/commit", "HEAD /api/order-ticket/commit", 1), encoding="utf-8")
+    errs_head, _ = mod.check_flows(idx, flow_map_path=bad_head_verb)
+    assert any("HEAD /api/order-ticket/commit" in e for e in errs_head), errs_head
+
+    # 8) 跨模块同名路由常量与导入别名必须按 AST 导入来源解析（F3）
+    mini_root = tmp_path / "mini_repo"
+    pkg_dir = mini_root / "restart" / "engine" / "src" / "ibkr_engine" / "web"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / "__init__.py").write_text("", encoding="utf-8")
+    (pkg_dir / "mod_a.py").write_text('PATH_X = "/api/from-a"\n', encoding="utf-8")
+    (pkg_dir / "mod_z.py").write_text('PATH_X = "/api/from-z"\n', encoding="utf-8")
+    (pkg_dir / "routes_demo.py").write_text(
+        "from ibkr_engine.web.mod_a import PATH_X as ALIAS_X\n"
+        "from . import mod_z as mz\n"
+        "@app.get(ALIAS_X)\n"
+        "def h1():\n"
+        "    return 1\n"
+        "@app.post(mz.PATH_X)\n"
+        "def h2():\n"
+        "    return 2\n",
+        encoding="utf-8",
+    )
+    mini_idx = mod.build_index(mini_root, mode="full")
+    mini_routes = {(r.method, r.path) for r in mini_idx.routes}
+    assert ("GET", "/api/from-a") in mini_routes, mini_routes
+    assert ("GET", "/api/from-z") not in mini_routes, mini_routes
+    assert ("POST", "/api/from-z") in mini_routes, mini_routes
+
 
 
 

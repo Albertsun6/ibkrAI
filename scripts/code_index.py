@@ -33,13 +33,12 @@ ARCH_DOC_PATH = REPO_ROOT / "docs" / "现行架构.md"
 FLOW_MAP_MAX_LINES = 200
 FLOW_MIN_SYMBOL_REFS = 20
 FLOW_MIN_ROUTE_REFS = 12
-ROUTE_CONST_RE = re.compile(r"""^([A-Z][A-Z0-9_]*)\s*(?::\s*str\s*)?=\s*["'](/[^"'\n]+)["']""", re.MULTILINE)
 ADR_WATERMARK_RE = re.compile(r"ADR\s*水位上限\*{0,2}\s*[:：]\s*`?(ADR-\d{4})`?")
 ADR_ID_RE = re.compile(r"\b(ADR-\d{4})\b")
 BACKTICK_TOKEN_RE = re.compile(r"`([^`\n]+)`")
 FLOW_SYMBOL_REF_RE = re.compile(r"^([A-Za-z0-9_./-]+\.(?:py|js))::([A-Za-z_$][\w$.]*)$")
-FLOW_FILE_REF_RE = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|js|html|md|sh|yaml|yml)$")
-FLOW_METHOD_ROUTE_RE = re.compile(r"^(GET|POST|PUT|DELETE|PATCH|WEBSOCKET)\s+(/[A-Za-z0-9_./{}-]*)$")
+FLOW_FILE_REF_RE = re.compile(r"^[^\s/`][^`\s]*/[^\s/`]+\.(?:py|js|html|md|sh|yaml|yml)$")
+FLOW_METHOD_ROUTE_RE = re.compile(r"^([A-Z][A-Z0-9_-]{1,15})\s+(/[A-Za-z0-9_./{}-]*)$")
 FLOW_BARE_ROUTE_RE = re.compile(r"^((?:/api|/ws|/assistant|/actions)/[A-Za-z0-9_./{}-]+)$")
 
 HTTP_VERBS = {"get", "post", "put", "delete", "patch", "websocket", "head", "options"}
@@ -149,7 +148,12 @@ def _format_args(args: ast.arguments) -> str:
     return ", ".join(parts)
 
 
-def _extract_route_decorator(dec: ast.expr, route_consts: dict[str, str] | None = None) -> list[tuple[str, str]]:
+def _extract_route_decorator(
+    dec: ast.expr,
+    route_consts: dict[str, str] | None = None,
+    module_aliases: dict[str, str] | None = None,
+    module_consts: dict[str, dict[str, str]] | None = None,
+) -> list[tuple[str, str]]:
     if not isinstance(dec, ast.Call):
         return []
     func = dec.func
@@ -165,6 +169,15 @@ def _extract_route_decorator(dec: ast.expr, route_consts: dict[str, str] | None 
         path = arg0.value
     elif isinstance(arg0, ast.Name) and route_consts and arg0.id in route_consts:
         path = route_consts[arg0.id]
+    elif (
+        isinstance(arg0, ast.Attribute)
+        and isinstance(arg0.value, ast.Name)
+        and module_aliases
+        and module_consts
+        and arg0.value.id in module_aliases
+        and arg0.attr in module_consts.get(module_aliases[arg0.value.id], {})
+    ):
+        path = module_consts[module_aliases[arg0.value.id]][arg0.attr]
     else:
         return []
     if verb in HTTP_VERBS:
@@ -180,14 +193,47 @@ def _extract_route_decorator(dec: ast.expr, route_consts: dict[str, str] | None 
     return []
 
 
+def _extract_top_level_path_consts(tree: ast.Module) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            if node.value.value.startswith("/"):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        out[target.id] = node.value.value
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+            and node.value.value.startswith("/")
+        ):
+            out[node.target.id] = node.value.value
+    return out
+
+
+def _resolve_import_from_module(current_mod: str, is_pkg_init: bool, node: ast.ImportFrom) -> str:
+    if node.level == 0:
+        return node.module or ""
+    pkg_parts = current_mod.split(".") if is_pkg_init else current_mod.split(".")[:-1]
+    drop = node.level - 1
+    if drop > len(pkg_parts):
+        return ""
+    base = pkg_parts[: len(pkg_parts) - drop] if drop else pkg_parts
+    if node.module:
+        base = [*base, *node.module.split(".")]
+    return ".".join(base)
+
+
 def _parse_python_file(
     path: Path,
     root: Path,
     *,
     include_symbols: bool = True,
     include_api_refs: bool = True,
-    route_consts: dict[str, str] | None = None,
+    module_consts: dict[str, dict[str, str]] | None = None,
     text: str | None = None,
+    tree: ast.Module | None = None,
 ) -> tuple[ModuleInfo, list[RouteInfo], str]:
     rel = _rel(path, root)
     if text is None:
@@ -199,29 +245,40 @@ def _parse_python_file(
     imports: set[str] = set()
     summary = ""
 
-    try:
-        tree = ast.parse(text, filename=rel)
-    except SyntaxError:
-        return ModuleInfo(rel_path=rel, module_name=mod_name, kind="py", lines=len(lines), summary="(SyntaxError)"), [], text
+    if tree is None:
+        try:
+            tree = ast.parse(text, filename=rel)
+        except SyntaxError:
+            return ModuleInfo(rel_path=rel, module_name=mod_name, kind="py", lines=len(lines), summary="(SyntaxError)"), [], text
 
     doc = ast.get_docstring(tree) or ""
     summary = _first_sentence(doc)
 
-    local_consts: dict[str, str] = dict(route_consts or {})
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            if node.value.value.startswith("/"):
-                for target in node.targets:
-                    if isinstance(target, ast.Name):
-                        local_consts[target.id] = node.value.value
-        elif (
-            isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)
-            and node.value.value.startswith("/")
-        ):
-            local_consts[node.target.id] = node.value.value
+    # Resolve route path constants strictly via AST imports and local assignments (no cross-module overwrite).
+    local_consts: dict[str, str] = {}
+    module_aliases: dict[str, str] = {}
+    is_pkg_init = rel.endswith("/__init__.py")
+    if module_consts:
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom):
+                src_mod = _resolve_import_from_module(mod_name, is_pkg_init, node)
+                src_map = module_consts.get(src_mod, {})
+                for alias in node.names:
+                    if alias.name == "*":
+                        local_consts.update(src_map)
+                    else:
+                        local_name = alias.asname or alias.name
+                        if alias.name in src_map:
+                            local_consts[local_name] = src_map[alias.name]
+                        elif f"{src_mod}.{alias.name}" in module_consts:
+                            module_aliases[local_name] = f"{src_mod}.{alias.name}"
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name in module_consts:
+                        local_name = alias.asname or alias.name.split(".")[0]
+                        if alias.asname or "." not in alias.name:
+                            module_aliases[local_name] = alias.name
+    local_consts.update(_extract_top_level_path_consts(tree))
 
     if include_symbols:
         for node in tree.body:
@@ -260,7 +317,12 @@ def _parse_python_file(
             if node.decorator_list:
                 end = getattr(node, "end_lineno", node.lineno) or node.lineno
                 for dec in node.decorator_list:
-                    for method, rpath in _extract_route_decorator(dec, local_consts):
+                    for method, rpath in _extract_route_decorator(
+                        dec,
+                        local_consts,
+                        module_aliases=module_aliases,
+                        module_consts=module_consts,
+                    ):
                         routes.append(RouteInfo(method, rpath, node.name, rel, node.lineno, end))
             stack.extend(node.body)
         elif isinstance(node, ast.ClassDef):
@@ -549,25 +611,33 @@ def build_index(root: Path = REPO_ROOT, *, mode: str = "full") -> RepoIndex:
     tests_root = root / "restart" / "engine" / "tests"
     py_texts: list[tuple[Path, str, str]] = []
 
-    # 1. Python source modules & routes (pre-collect route path constants across package)
+    # 1. Python source modules & routes (per-module AST route constants resolved strictly via imports)
     if src_root.is_dir():
-        raw_py_files: list[tuple[Path, str]] = []
-        route_consts: dict[str, str] = {}
+        parsed_py_files: list[tuple[Path, str, ast.Module | None]] = []
+        module_consts: dict[str, dict[str, str]] = {}
         for py_file in sorted(src_root.rglob("*.py")):
             if "__pycache__" in py_file.parts:
                 continue
+            rel = _rel(py_file, root)
             txt = py_file.read_text(encoding="utf-8", errors="replace")
-            raw_py_files.append((py_file, txt))
-            for m in ROUTE_CONST_RE.finditer(txt):
-                route_consts[m.group(1)] = m.group(2)
-        for py_file, txt in raw_py_files:
+            try:
+                tree = ast.parse(txt, filename=rel)
+            except SyntaxError:
+                tree = None
+            parsed_py_files.append((py_file, txt, tree))
+            if tree is not None:
+                consts = _extract_top_level_path_consts(tree)
+                if consts:
+                    module_consts[_py_module_name(rel)] = consts
+        for py_file, txt, tree in parsed_py_files:
             mod, routes, _ = _parse_python_file(
                 py_file,
                 root,
                 include_symbols=not is_sync,
                 include_api_refs=not is_sync,
-                route_consts=route_consts,
+                module_consts=module_consts,
                 text=txt,
+                tree=tree,
             )
             idx.modules[mod.rel_path] = mod
             idx.routes.extend(routes)
@@ -1005,7 +1075,10 @@ def check_flows(
     max_adr, valid_adrs = _max_adr_info(idx)
     stats: dict[str, Any] = {"lines": 0, "max_adr": max_adr or "", "symbols": 0, "files": 0, "routes": 0}
 
-    # 1. ADR 水位上限（docs/FLOW_MAP.md 与 docs/现行架构.md 均须声明且等于 docs/adr/ 最大编号）
+    # 1. ADR 水位上限（fail-closed：无可用编号 ADR 时明确报错；双文档均须声明且等于 docs/adr/ 最大编号）
+    if max_adr is None:
+        errors.append("docs/adr/: 未找到任何编号 ADR（NNNN-*.md），无法校验 ADR 水位上限")
+
     def _check_adr_watermark(doc_path: Path, label: str) -> str | None:
         if not doc_path.is_file():
             errors.append(f"{label}: 文件不存在 ({doc_path})")
@@ -1015,7 +1088,7 @@ def check_flows(
         m = ADR_WATERMARK_RE.search(head)
         if not m:
             errors.append(f"{label}: 头部前 15 行缺少 `ADR 水位上限：ADR-NNNN` 声明")
-        elif max_adr and m.group(1) != max_adr:
+        elif max_adr is not None and m.group(1) != max_adr:
             errors.append(f"{label}: ADR 水位上限为 {m.group(1)}，但 docs/adr/ 最大编号为 {max_adr}")
         return text
 
@@ -1031,12 +1104,11 @@ def check_flows(
         errors.append(f"docs/FLOW_MAP.md: 总行数 {len(flow_lines)} 超过上限 {FLOW_MAP_MAX_LINES}")
 
     # 3. 校验正文引用的 ADR 编号均在 docs/adr/ 中真实存在
-    if valid_adrs:
-        for lineno, line in enumerate(flow_lines, 1):
-            for m in ADR_ID_RE.finditer(line):
-                adr_id = m.group(1)
-                if adr_id not in valid_adrs:
-                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 引用了不存在的 ADR 编号 `{adr_id}`")
+    for lineno, line in enumerate(flow_lines, 1):
+        for m in ADR_ID_RE.finditer(line):
+            adr_id = m.group(1)
+            if adr_id not in valid_adrs:
+                errors.append(f"docs/FLOW_MAP.md:{lineno}: 引用了不存在的 ADR 编号 `{adr_id}`")
 
     # 4. 校验反引号内的 `路径::符号名`、独立文件路径与 HTTP/WS 路由
     route_pairs = {(r.method.upper(), r.path) for r in idx.routes}
@@ -1070,7 +1142,9 @@ def check_flows(
             if m_mroute:
                 method, rpath = m_mroute.group(1).upper(), m_mroute.group(2)
                 seen_routes.add(f"{method} {rpath}")
-                if (method, rpath) not in route_pairs:
+                if method.lower() not in HTTP_VERBS:
+                    errors.append(f"docs/FLOW_MAP.md:{lineno}: 非法 HTTP/WS 方法 `{method}`（`{method} {rpath}`）")
+                elif (method, rpath) not in route_pairs:
                     errors.append(f"docs/FLOW_MAP.md:{lineno}: 路由不存在 `{method} {rpath}`")
                 continue
 
