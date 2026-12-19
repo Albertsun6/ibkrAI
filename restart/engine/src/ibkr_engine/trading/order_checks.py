@@ -927,6 +927,23 @@ def verify_bound_manual_order_terms(
         got_stp = float(getattr(ib_ord, "auxPrice", 0) or 0)
         if abs(got_stp - float(exp_stp)) > 1e-4:
             return "绑定原单触发价已在外部变动，请刷新后重试"
+    if "orig_tif" in expected_terms:
+        exp_tif = str(expected_terms.get("orig_tif") or "").strip().upper()
+        got_tif = str(getattr(ib_ord, "tif", "") or "").strip().upper()
+        if exp_tif and got_tif and got_tif != exp_tif:
+            return "绑定原单有效期已在外部变动，请刷新后重试"
+    if "orig_outside_rth" in expected_terms:
+        if bool(getattr(ib_ord, "outsideRth", False)) != bool(expected_terms.get("orig_outside_rth")):
+            return "绑定原单盘外交易标志已在外部变动，请刷新后重试"
+    if "orig_include_early" in expected_terms:
+        got_tif_u = str(getattr(ib_ord, "tif", "") or "").strip().upper()
+        got_early = bool(
+            getattr(ib_ord, "includeEarly", False)
+            or getattr(ib_ord, "includeOvernight", False)
+            or any(tok in got_tif_u for tok in ("OVERNIGHT", "EARLY", "EPD", "ERL", "OND", "OVT"))
+        )
+        if got_early != bool(expected_terms.get("orig_include_early")):
+            return "绑定原单 24/7 周末时段标志已在外部变动，请刷新后重试"
     return ""
 
 

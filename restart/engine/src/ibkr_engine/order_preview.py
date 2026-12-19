@@ -155,8 +155,24 @@ def canonicalize_ticket_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
         "trail_stop_price": _opt_float(src.get("trail_stop_price"), 6),
         "tif": str(src.get("tif") or "DAY").strip().upper() or "DAY",
         "good_till_date": str(src.get("good_till_date") or "").strip(),
-        "outside_rth": _opt_bool(src.get("outside_rth")) or _opt_bool(src.get("include_early")),
-        "include_early": _opt_bool(src.get("include_early")),
+        "outside_rth": (
+            True
+            if str(src.get("trading_session") or "").strip().lower() in {"extended", "24_7"}
+            else (
+                False
+                if str(src.get("trading_session") or "").strip().lower() == "rth"
+                else (_opt_bool(src.get("outside_rth")) or _opt_bool(src.get("include_early")))
+            )
+        ),
+        "include_early": (
+            True
+            if str(src.get("trading_session") or "").strip().lower() == "24_7"
+            else (
+                False
+                if str(src.get("trading_session") or "").strip().lower() in {"rth", "extended"}
+                else _opt_bool(src.get("include_early"))
+            )
+        ),
         "child_outside_rth": _opt_bool(src.get("child_outside_rth")),
         "take_profit": _opt_bool(src.get("take_profit")),
         "take_profit_price": _opt_float(src.get("take_profit_price"), 6),

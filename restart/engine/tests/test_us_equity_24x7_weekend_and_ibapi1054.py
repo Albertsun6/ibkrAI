@@ -216,3 +216,48 @@ def test_inbound_overnight_day_echo_amend_parity_voice_and_ats_watchdog(tmp_path
         now_mono=500.0,
     )
     assert stalled is False
+
+
+def test_codex_review_f1_to_f9_regressions():
+    from ibkr_engine.models import Quote
+    from ibkr_engine.order_ticket import normalize_trading_session
+    from ibkr_engine.quote_display import apply_position_quote
+    from ibkr_engine.trading.order_checks import verify_bound_manual_order_terms
+
+    sat_now = datetime(2026, 12, 19, 14, 0, tzinfo=ET)
+
+    # F1: 语音否定词「不含周末」绝不被周末默认或关键词反置为 include_early=True
+    p_no_wk = parse_voice_order("不含周末限价150买入10股ANT", now=sat_now)
+    assert p_no_wk["ok"] is True
+    assert p_no_wk["payload"]["include_early"] is False
+
+    # F2 & F7: trading_session 三档统一归一化 + 冲突拦截 + 摘要锁区分 trading_session
+    assert normalize_trading_session({"trading_session": "extended"}) == (True, False, "")
+    assert normalize_trading_session({"trading_session": "24_7"}) == (True, True, "")
+    assert normalize_trading_session({"trading_session": "rth"}) == (False, False, "")
+    assert normalize_trading_session({"trading_session": "24_7", "outside_rth": False})[2] != ""
+    d_247 = ticket_digest(canonicalize_ticket_payload({"symbol": "ANT", "side": "BUY", "qty": 10, "order_type": "LMT", "limit_price": 150.0, "tif": "DAY", "trading_session": "24_7"}))
+    d_rth = ticket_digest(canonicalize_ticket_payload({"symbol": "ANT", "side": "BUY", "qty": 10, "order_type": "LMT", "limit_price": 150.0, "tif": "DAY", "trading_session": "rth"}))
+    assert d_247 != d_rth
+
+    # F3: clientId=0 手动单绑定改单校验 orig_include_early / orig_outside_rth 防静默升档
+    contract = SimpleNamespace(conId=101)
+    ib_ord = SimpleNamespace(permId=555, action="BUY", orderType="LMT", totalQuantity=10, lmtPrice=150.0, auxPrice=0.0, ocaGroup="", ocaType=0, parentId=0, tif="DAY", outsideRth=True, includeEarly=True, includeOvernight=False)
+    err_f3 = verify_bound_manual_order_terms(
+        contract,
+        ib_ord,
+        perm_id=555,
+        target_con_id=101,
+        qty=10,
+        expected_terms={"side": "BUY", "order_type": "LMT", "orig_qty": 10, "orig_limit_price": 150.0, "orig_tif": "DAY", "orig_outside_rth": True, "orig_include_early": False},
+    )
+    assert "24/7" in err_f3
+
+    # F4: 周六遇到周五盘后残余 SMART 盘口（非当前周末交易日）绝不重估持仓盈亏
+    fri_post_dt = datetime(2026, 12, 18, 19, 55, tzinfo=ET)
+    view = {"sec_type": "STK", "symbol": "ANT", "con_id": 101, "qty": 10, "multiplier": 1, "avg_cost": 140.0, "market_price": 149.0, "market_value": 1490.0, "unrealized_pnl": 90.0, "daily_pnl": 10.0}
+    stale_q = Quote("ANT", 101, last=155.0, bid=154.0, ask=156.0, close=149.0, market_data_type=1, last_ts=int(fri_post_dt.timestamp()), ts=fri_post_dt)
+    apply_position_quote(view, stale_q, None, session_status(sat_now), connected=True, nlv=10000.0, cache=None, now=sat_now)
+    assert view["market_value"] == 1490.0
+    assert "ext_text" not in view
+

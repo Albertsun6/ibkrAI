@@ -520,9 +520,10 @@
   }
 
   function enterCloseMode(state, refPx, asRoll, r2, optMid, availClose) {
-    var keepRth = state.secType === "STK";
+    var stkP = (state.presets && state.presets.STK) || {};
+    var keepRth = state.secType === "STK" && stkP.outside_rth !== false;
     var nextTif = (state.tif === "IOC" || state.tif === "OPG") ? "DAY" : (state.tif || "DAY");
-    var keepEarly = keepRth && (nextTif === "DAY" || nextTif === "GTC") && String(state.symbol || "").toUpperCase() !== "VWRA";
+    var keepEarly = keepRth && stkP.include_early !== false && (nextTif === "DAY" || nextTif === "GTC") && String(state.symbol || "").toUpperCase() !== "VWRA";
     Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, early: keepEarly, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
     if (state.position && state.position.qty) {
       state.side = state.position.qty > 0 ? "sell" : "buy";

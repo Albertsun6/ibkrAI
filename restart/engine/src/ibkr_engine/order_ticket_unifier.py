@@ -273,11 +273,15 @@ def normalize_unified_ticket_request(
     ticket["qty"] = qty_val
     ticket["order_type"] = order_type
     ticket["price_mode"] = str(a.get("price_mode") or "").strip().lower()
+    from ibkr_engine.order_ticket import normalize_trading_session
+
     ticket["tif"] = str(a.get("tif") or "DAY").strip().upper() or "DAY"
     ticket["good_till_date"] = str(a.get("good_till_date") or "").strip()
-    raw_early = _parse_flag(a.get("include_early")) or str(a.get("trading_session") or "").strip().lower() == "24_7"
-    ticket["outside_rth"] = _parse_flag(a.get("outside_rth")) or raw_early
-    ticket["include_early"] = raw_early and sec_type != "OPT"
+    norm_rth, norm_early, sess_err = normalize_trading_session(a)
+    if sess_err:
+        return {"ok": False, "error": sess_err}
+    ticket["outside_rth"] = norm_rth
+    ticket["include_early"] = norm_early
     if ai_initiated:
         ticket["source"] = "ai_preview"
     elif str(a.get("source") or "").strip():

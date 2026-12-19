@@ -15,7 +15,7 @@ from ibkr_engine.atomic_json import atomic_write_json
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.listfmt import daily_pnl_fraction, format_money, parse_ts
-from ibkr_engine.us_session import is_us_equity_session, session_status
+from ibkr_engine.us_session import equity_trade_date, is_us_equity_session, session_status
 
 ET = ZoneInfo("America/New_York")
 HKT = ZoneInfo("Asia/Hong_Kong")
@@ -82,7 +82,7 @@ def apply_position_quote(
     else:
         _label_stock(view, quote, session, show_ext)
         if show_ext:
-            revalued = _apply_extended(view, quote, overnight, session, nlv)
+            revalued = _apply_extended(view, quote, overnight, session, nlv, now=now)
 
     opt_weekend = sec == "OPT" and kind == "weekend_24_7"
     if kind not in {"weekend", "holiday"} and not opt_weekend:
@@ -145,7 +145,9 @@ def _label_stock(view: dict, quote: Any, session: dict, show_ext: bool) -> None:
         view["quote_at"] = stamp.isoformat()
 
 
-def _apply_extended(view: dict, quote: Any, overnight: Any, session: dict, nlv: float) -> bool:
+def _apply_extended(
+    view: dict, quote: Any, overnight: Any, session: dict, nlv: float, *, now: datetime | None = None
+) -> bool:
     kind = str(session.get("kind") or "")
     # 昨收是 quote.close。market_price 在盘前经常等于 quote.last，拿它当基准会永远是 +0.0%。
     prev = _px(getattr(quote, "close", 0) if quote is not None else 0)
@@ -155,15 +157,28 @@ def _apply_extended(view: dict, quote: Any, overnight: Any, session: dict, nlv: 
             ext = _px(getattr(overnight, "close", 0) if overnight is not None else 0)
         if ext <= 0 and overnight is None:
             # 24/7 SMART 单轨：未另订 OVERNIGHT 时，直接采用非冻结的 SMART 最新价/中间价；
-            # 在 weekend_24_7 / early（ats_only）时段，严禁把周五残余旧 last 当成本段实时成交重估盈亏。
+            # 在 weekend_24_7 / early（ats_only）时段，严禁把周五盘后或上周末残余旧报价当成本段实时成交重估盈亏。
             md = int(getattr(quote, "market_data_type", 0) or 0) if quote is not None else 0
             if md != 2:
                 if kind in {"weekend_24_7", "early"}:
+                    cur_tday = equity_trade_date(now) if now is not None else None
                     q_last_ts = int(getattr(quote, "last_ts", 0) or 0) if quote is not None else 0
-                    if q_last_ts > 0 and str(session_status(datetime.fromtimestamp(q_last_ts, tz=timezone.utc)).get("kind") or "") in {"weekend_24_7", "early"}:
-                        ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
-                    elif quote is not None and getattr(quote, "ts", None) and _px(getattr(quote, "bid", 0)) > 0 and _px(getattr(quote, "ask", 0)) > 0:
-                        ext = _stock_mid(quote)
+                    if q_last_ts > 0:
+                        q_dt = datetime.fromtimestamp(q_last_ts, tz=timezone.utc)
+                        if (
+                            str(session_status(q_dt).get("kind") or "") in {"weekend_24_7", "early"}
+                            and (cur_tday is None or equity_trade_date(q_dt) == cur_tday)
+                        ):
+                            ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
+                    if ext <= 0 and quote is not None and _px(getattr(quote, "bid", 0)) > 0 and _px(getattr(quote, "ask", 0)) > 0:
+                        q_ts_dt = _parse_any(getattr(quote, "ts", None))
+                        if (
+                            q_ts_dt is not None
+                            and str(session_status(q_ts_dt).get("kind") or "") in {"weekend_24_7", "early"}
+                            and (cur_tday is None or equity_trade_date(q_ts_dt) == cur_tday)
+                            and (now is None or abs((now.astimezone(timezone.utc) - q_ts_dt.astimezone(timezone.utc)).total_seconds()) <= 300.0)
+                        ):
+                            ext = _stock_mid(quote)
                 else:
                     ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
                     if ext <= 0:

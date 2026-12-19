@@ -395,7 +395,8 @@ def _merge_unified_quote(
         quote.setdefault("price_date", datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET).date().isoformat())
 
     s_kind = str(sess_now.get("kind") or "")
-    ext_cand = (("overnight", "夜盘", _num(uq.get("night"))) if (s_kind == "overnight" and _num(uq.get("night"))) else (("post", "盘后", _num(uq.get("post"))) if _num(uq.get("post")) else (("overnight", "夜盘", _num(uq.get("night"))) if _num(uq.get("night")) else (("pre", "盘前", _num(uq.get("pre"))) if (_num(uq.get("pre")) and not is_mkt_closed and s_kind == "pre") else None))))
+    s_night_lbl = str(sess_now.get("label") or "夜盘") if s_kind in {"weekend_24_7", "early"} else "夜盘"
+    ext_cand = (("overnight", s_night_lbl, _num(uq.get("night"))) if (s_kind in {"overnight", "weekend_24_7", "early"} and _num(uq.get("night"))) else (("post", "盘后", _num(uq.get("post"))) if _num(uq.get("post")) else (("overnight", "夜盘", _num(uq.get("night"))) if _num(uq.get("night")) else (("pre", "盘前", _num(uq.get("pre"))) if (_num(uq.get("pre")) and not is_mkt_closed and s_kind == "pre") else None))))
     if ext_cand and ext_cand[2] and ext_cand[2] > 0:
         c_sess, c_zh, c_px = ext_cand
         rank, cur_ext_sess, cur_ext_date = {"": 0, "overnight": 1, "pre": 2, "post": 3}, str(quote.get("ext_session") or ""), str(quote.get("ext_date") or "")[:10]

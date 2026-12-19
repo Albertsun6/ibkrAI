@@ -146,6 +146,9 @@ def issue_manual_amend_token(
             "orig_parent_id": int(getattr(target, "parent_id", 0) or getattr(target, "parentId", 0) or 0),
             "orig_oca_group": str(getattr(target, "oca_group", "") or "").strip(),
             "orig_oca_type": int(getattr(target, "oca_type", 0) or getattr(target, "ocaType", 0) or 0),
+            "orig_tif": str(getattr(target, "tif", "") or "").strip().upper(),
+            "orig_outside_rth": bool(getattr(target, "outside_rth", False)),
+            "orig_include_early": bool(getattr(target, "include_early", False)),
             "qty": q_qty,
             "limit_price": q_lmt,
             "stop_price": q_stp,
@@ -241,6 +244,11 @@ def confirm_manual_order_amend(
                 return {"ok": False, "message": qty_block, "status_code": 409}
             if live_filled > 0 and q_qty <= int(math.ceil(live_filled - 1e-9)):
                 return {"ok": False, "message": f"该委托最新已成交 {live_filled:g}，新总数量必须严格大于 {live_filled:g}", "status_code": 409}
+        live_tif = str(getattr(live_tgt, "tif", "") or "").strip().upper()
+        if rec.get("orig_tif") and live_tif and live_tif != str(rec.get("orig_tif") or "").strip().upper():
+            return {"ok": False, "message": "该委托有效期已在外部变动，请刷新后重新改单", "status_code": 409}
+        if bool(getattr(live_tgt, "outside_rth", False)) != bool(rec.get("orig_outside_rth", False)) or bool(getattr(live_tgt, "include_early", False)) != bool(rec.get("orig_include_early", False)):
+            return {"ok": False, "message": "该委托交易时段（盘外/24/7）已在外部变动，请刷新后重新改单", "status_code": 409}
         expected_terms = {
             "con_id": int(rec["con_id"]),
             "side": str(rec["side"]),
@@ -251,6 +259,9 @@ def confirm_manual_order_amend(
             "orig_parent_id": int(rec.get("orig_parent_id") or 0),
             "orig_oca_group": str(rec.get("orig_oca_group") or ""),
             "orig_oca_type": int(rec.get("orig_oca_type") or 0),
+            "orig_tif": str(rec.get("orig_tif") or ""),
+            "orig_outside_rth": bool(rec.get("orig_outside_rth", False)),
+            "orig_include_early": bool(rec.get("orig_include_early", False)),
         }
         res = execute_panel_bind_amend(
             rt.store,

@@ -310,6 +310,36 @@ def validate_opg_ticket(*, sec_type: str, order_type: str, outside_rth: bool, ch
     return ""
 
 
+def normalize_trading_session(raw: dict[str, Any] | None) -> tuple[bool, bool, str]:
+    """统一归一化 trading_session / outside_rth / include_early，并拦截冲突组合（ADR-0032）。"""
+    src = raw if isinstance(raw, dict) else {}
+    def _b(v: Any) -> bool:
+        return v if isinstance(v, bool) else str(v or "").strip().lower() in {"1", "true", "yes", "on"}
+    has_sess = "trading_session" in src and src.get("trading_session") not in (None, "")
+    sess = str(src.get("trading_session") or "").strip().lower() if has_sess else ""
+    has_rth = "outside_rth" in src and src.get("outside_rth") not in (None, "")
+    has_early = "include_early" in src and src.get("include_early") not in (None, "")
+    rth_val = _b(src.get("outside_rth")) if has_rth else False
+    early_val = _b(src.get("include_early")) if has_early else False
+    if has_sess:
+        if sess not in {"rth", "extended", "24_7"}:
+            return False, False, f"不支持的交易时段枚举：{sess}"
+        if sess == "24_7":
+            if (has_rth and not rth_val) or (has_early and not early_val):
+                return False, False, "trading_session=24_7 与 outside_rth/include_early=False 冲突"
+            return True, True, ""
+        if sess == "extended":
+            if (has_rth and not rth_val) or (has_early and early_val):
+                return False, False, "trading_session=extended 与盘外/24/7 参数冲突"
+            return True, False, ""
+        if (has_rth and rth_val) or (has_early and early_val):
+            return False, False, "trading_session=rth 与盘外/24/7 参数冲突"
+        return False, False, ""
+    if has_early and early_val and has_rth and not rth_val:
+        return False, False, "24/7（include_early=True）与 outside_rth=False 冲突"
+    return (rth_val or early_val), early_val, ""
+
+
 def opg_ticket_warnings(*, order_type: str, now: datetime) -> list[str]:
     """生成开盘竞价（OPG）美东 09:28 截止提醒与 MOO 跳空风险提示。"""
     from ibkr_engine.clock import ET

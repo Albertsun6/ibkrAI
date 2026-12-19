@@ -660,6 +660,9 @@ def _sheet(
     }
 
 
+from ibkr_engine.order_policy import normalize_trading_session
+
+
 def prepare_ticket(
     raw: dict | None,
     market: TicketMarket,
@@ -741,11 +744,9 @@ def prepare_ticket(
             return None, _pmsg("ticket.gtd_past")
         setattr(market, "_gtd_label", gtd_dt.strftime("%m-%d %H:%M ET"))
 
-    outside = _flag(data.get("outside_rth"))
-    raw_sess = str(data.get("trading_session") or "").strip().lower()
-    include_early = _flag(data.get("include_early")) or raw_sess == "24_7"
-    if include_early:
-        outside = True
+    outside, include_early, sess_err = normalize_trading_session(data)
+    if sess_err:
+        return None, sess_err
     child_outside_rth = _flag(data.get("child_outside_rth"))
     if sec_type == "OPT":
         if outside or child_outside_rth or include_early:

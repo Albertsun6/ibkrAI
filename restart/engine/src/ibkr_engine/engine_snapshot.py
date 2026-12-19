@@ -312,11 +312,12 @@ class EngineSnapshotMixin:
         if st.get("closed"):
             sessions = (last_us_equity_session(now_et),)
         elif st.get("ats_only"):
-            sessions = (last_us_equity_session(now_et), equity_trade_date(now_et)) if connected else (last_us_equity_session(now_et),)
+            sessions = (last_us_equity_session(now_et), equity_trade_date(now_et))
         else:
             sessions = (equity_trade_date(now_et),)
+        cutoff = now_et + timedelta(minutes=5)
         exec_stamp = self.store.executions_stamp()
-        today_key = (exec_stamp, tuple(s.isoformat() for s in sessions), connected)
+        today_key = (exec_stamp, tuple(s.isoformat() for s in sessions))
         today_cache = getattr(self, "_stored_today_execs_cache", None)
         if today_cache is not None and today_cache[0] == today_key:
             stored_today = today_cache[1]
@@ -324,7 +325,7 @@ class EngineSnapshotMixin:
             stored_today = []
             for row in self.store.list_observed_executions():
                 moment = moment_of(str(row["exec_time"] or ""), str(row["at"] or ""))
-                if moment is not None and any(on_exact_session(moment, s) for s in sessions):
+                if moment is not None and moment <= cutoff and any(on_exact_session(moment, s) for s in sessions):
                     stored_today.append(execution_from_row(row))
             self._stored_today_execs_cache = (today_key, tuple(stored_today))
             stored_today = self._stored_today_execs_cache[1]
