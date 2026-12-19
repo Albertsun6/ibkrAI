@@ -112,10 +112,18 @@ _LEADING_FILLER_RE = re.compile(
     r"麻烦(?:你)?|请(?:你)?|你?帮我|给我|我想(?:要)?|我要|想(?:下)?|下个单|来个单|帮个忙|劳驾|稍微|赶紧|现在|立刻|马上)\s*[,，\s]*)+",
 )
 _MID_HESITATION_RE = re.compile(
-    r"[,，\s]+(?:嗯+|呃+|啊+|哦+|那个啥?|我想一下|我想想|让我想想|稍等(?:一下)?|等一下|等下)[,，\s]+"
+    r"[,，\s]+(?:嗯+|呃+|啊+|哦+|那个啥?|我想一下|我想想|让我想想|稍等(?:一下)?|等一下|等下)(?=[,，\s]+)"
 )
 _TRAILING_FILLER_RE = re.compile(r"[吧啊呀嘛呢哈咯啦哦额嗯\s。!！~～]+$")
 _TRADE_INTRO_FILLER_RE = re.compile(r"(?:下个单|开个单|挂个单|来个单|搞个单|整个单)[,，\s]*")
+_QUOTE_CLEAN_BLOCK_RE = re.compile(
+    r"(?:不要|不用|别|不是|没有|没必要|别去|勿|吗|呢|能不能|行不行|可不可以|是不是|值得|为什么|怎么看|"
+    r"分析|建议|策略|对比|比较|复盘|研判|评估|支撑|阻力|压力|预测|机会|风险|估值|财报|利好|利空|评级|目标价|"
+    r"买|卖|下单|挂单|委托|撤|改|取消|删除|清空|平仓|开仓|建仓|止盈|止损|草稿|预览|配对|归因|滚|展期|期权|行权|指派|备兑|价差|"
+    r"然后|顺便|顺手|接着|并且|同时|另外|以及|或者|还是|二选一|和|跟|再|[？?；;]|"
+    r"(?<!\w)(?:not|no|never|don't|dont|buy|sell|call|put|option|cancel|amend|limit|stop|vs|and|then|why|how)(?!\w))",
+    re.IGNORECASE,
+)
 _NAV_MULTI_OR_BLOCK_RE = re.compile(
     r"(?:不要|不用|别|不是|没有|没必要|别去|勿|吗|呢|能不能|行不行|可不可以|是不是|值得|怎么|怎样|如何|为什么|多少|"
     r"分析|建议|策略|对比|比较|复盘|研判|评估|支撑|阻力|压力|预测|机会|风险|估值|财报|利好|利空|评级|目标价|"
@@ -276,12 +284,22 @@ def is_cloud_route_authorized(
     return bool(ok), str(reason or "")
 
 
+def _strip_hesitations(text: str) -> str:
+    s = str(text or "")
+    for _ in range(6):
+        nxt = _MID_HESITATION_RE.sub(" ", s)
+        if nxt == s:
+            break
+        s = nxt
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def clean_colloquial_utterance(raw_text: str) -> str:
-    """剥离口语填充词、句中犹豫插词、礼貌前缀及停顿逗号；严禁改动否定、疑问、选择与市价敏感词。"""
+    """剥离口语填充词、连续句中犹豫插词、礼貌前缀及停顿逗号；严禁改动否定、疑问、选择与市价敏感词。"""
     s = str(raw_text or "").strip()
     if not s:
         return ""
-    s = _MID_HESITATION_RE.sub(" ", s).strip()
+    s = _strip_hesitations(s)
     prev = None
     while prev != s:
         prev = s
@@ -291,12 +309,28 @@ def clean_colloquial_utterance(raw_text: str) -> str:
     return s
 
 
+def clean_spoken_quote_query(raw_text: str) -> str:
+    """自然查价专用口语去噪（保留「多少/价格/现在」等查价词，严禁改写否定/交易/分析/多动作句）。"""
+    s = re.sub(r"\s+", " ", str(raw_text or "").strip())
+    if not s or _QUOTE_CLEAN_BLOCK_RE.search(s):
+        return s
+    cleaned = _strip_hesitations(s)
+    prev = None
+    while prev != cleaned:
+        prev = cleaned
+        cleaned = _LEADING_FILLER_RE.sub("", cleaned).strip()
+    cleaned = _TRAILING_FILLER_RE.sub("", cleaned).strip()
+    cleaned = re.sub(r"\s*[，,]\s*", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or s
+
+
 def normalize_spoken_nav_query(raw_text: str) -> str:
     """语音导航专用口语去噪（绝不改写否定/疑问/交易/分析/多动作句，供 Tier-0 allow_natural_quote 复用）。"""
     s = re.sub(r"\s+", " ", str(raw_text or "").strip())
     if not s or _NAV_MULTI_OR_BLOCK_RE.search(s) or re.search(r"[？?；;]", s):
         return s
-    cleaned = _MID_HESITATION_RE.sub(" ", s)
+    cleaned = _strip_hesitations(s)
     prev = None
     while prev != cleaned:
         prev = cleaned

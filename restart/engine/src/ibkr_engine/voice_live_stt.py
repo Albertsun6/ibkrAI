@@ -289,7 +289,7 @@ async def _open_upstream_transcribe_ws(
                 "model": model_name,
                 "generationConfig": {"responseModalities": ["TEXT"]},
                 # 保持默认 VERBATIM 模式：官方 SMART 模式默认启用 Voice Editing，会把「取消/清空」口令当成清空缓冲区并改写原话否定安全门
-                "inputAudioTranscription": {"languageCodes": [], "customVocabulary": list(vocab)},
+                "inputAudioTranscription": {"languageCodes": [], "customVocabulary": list(vocab)[:96]},
             }
         }
         try:
@@ -464,7 +464,7 @@ async def run_voice_transcribe_ws(
         if not api_key:
             return
         wake_kw = str((load_wake_config(data_dir) or {}).get("keyword") or wake_kw_default)
-        vocab = build_stock_custom_vocabulary(engine, context=ctx, wake_keyword=wake_kw)
+        vocab = build_stock_custom_vocabulary(engine, context=ctx, wake_keyword=wake_kw, max_terms=96)
         proxy_url = _gl._resolve_external_proxy()
 
         async def _do_prewarm() -> None:
@@ -562,7 +562,7 @@ async def run_voice_transcribe_ws(
                 turn.upstream_failed = True
                 turn.upstream_ready.set()
                 return
-            vocab = build_stock_custom_vocabulary(engine, context=turn.context, wake_keyword=turn.wake_keyword)
+            vocab = build_stock_custom_vocabulary(engine, context=turn.context, wake_keyword=turn.wake_keyword, max_terms=96)
             vh = _vocab_hash(vocab)
             sym_ctx = str(turn.context.get("symbol") or "").strip().upper()
             ent = await _WARM_POOL.take(actor, vh, context_symbol=sym_ctx)

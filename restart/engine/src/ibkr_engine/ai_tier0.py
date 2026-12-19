@@ -26,7 +26,7 @@ from ibkr_engine.picks_manual import load_members, manual_path
 from ibkr_engine.picks_market import cached_bar_close, cached_last_close, cached_last_close_with_date
 from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine.stock_picks import load_stock_picks
-from ibkr_engine.voice_intent_router import normalize_spoken_nav_query
+from ibkr_engine.voice_intent_router import clean_spoken_quote_query, normalize_spoken_nav_query
 from ibkr_engine.voice_order.parser import _COMMON_ZH
 
 _MAX_TIER0_LEN = 36
@@ -157,7 +157,7 @@ _QUOTE_NATURAL_A = re.compile(
     r"(?:是多少|多少(?:钱|块|美金|美元)?|呢|啊|呀)?[?？。!！]*$"
 )
 _QUOTE_NATURAL_B = re.compile(
-    rf"^(?:请问|帮我(?:查下|查一下|看下|看看))?\s*"
+    rf"^(?:请问|帮我(?:查下|查一下|看下|看看)|查下|查一下|报下)?\s*"
     rf"\$?({_ENTITY_TOKEN_PAT})\s*"
     r"(?:(?:现在|当前|目前|今天|最新)\s*多少(?:钱|块|美金|美元)?|多少(?:钱|块|美金|美元))[?？。!！]*$"
 )
@@ -353,32 +353,26 @@ def match_tier0_command(
     if allow_natural_quote:
         clean = _SPELLED_TICKER_RE.sub(lambda m: re.sub(r"[\s.·-]+", "", m.group(1)).upper(), clean)
     if allow_natural_quote and not _NEG_RE.search(clean) and not _QUOTE_FORBID_CN_RE.search(clean) and not _HARD_PASS_EN_RE.search(clean):
-        if not re.search(r"[，,；;\n\r]", clean):
-            m_nat = _QUOTE_NATURAL_A.match(clean) or _QUOTE_NATURAL_B.match(clean)
-            if m_nat:
-                sym = _resolve_quote_symbol(m_nat.group(1), company_names=company_names)
-                if sym:
-                    return Tier0Match(
-                        kind="quote",
-                        reason="tier0_quote",
-                        tool_name="local_quote_snapshot",
-                        label="本地实时报价快照",
-                        symbol=sym,
-                    )
+        q_cands = [clean] if not re.search(r"[，,；;\n\r]", clean) else []
+        q_cl = clean_spoken_quote_query(clean)
+        if q_cl and q_cl != clean and not re.search(r"[，,；;\n\r]", q_cl) and not (_NEG_RE.search(q_cl) or _QUOTE_FORBID_CN_RE.search(q_cl) or _HARD_PASS_EN_RE.search(q_cl)):
+            q_cands.append(q_cl)
+        for qc in q_cands:
+            m_nat = _QUOTE_NATURAL_A.match(qc) or _QUOTE_NATURAL_B.match(qc)
+            if m_nat and (sym := _resolve_quote_symbol(m_nat.group(1), company_names=company_names)):
+                return Tier0Match(kind="quote", reason="tier0_quote", tool_name="local_quote_snapshot", label="本地实时报价快照", symbol=sym)
+    ui_clean = clean
     if allow_natural_quote:
-        clean = normalize_spoken_nav_query(clean)
-        clean = re.sub(r"^(?:请|帮我|给我|麻烦)\s*", "", clean).strip()
-        clean = re.sub(r"[。.!！?？~～吧啊呀嘛呢哈]+$", "", clean).strip()
+        ui_clean = re.sub(r"[。.!！?？~～吧啊呀嘛呢哈]+$", "", re.sub(r"^(?:请|帮我|给我|麻烦)\s*", "", clean)).strip()
+        clean = re.sub(r"[。.!！?？~～吧啊呀嘛呢哈]+$", "", re.sub(r"^(?:请|帮我|给我|麻烦)\s*", "", normalize_spoken_nav_query(clean))).strip()
         if not clean or len(clean) > _MAX_TIER0_LEN:
             return None
-    if _BLOCK_PUNCT_RE.search(clean):
+    if _BLOCK_PUNCT_RE.search(clean) or _NEG_RE.search(clean) or _HARD_PASS_CN_RE.search(clean) or _HARD_PASS_EN_RE.search(clean):
         return None
-    if _NEG_RE.search(clean) or _HARD_PASS_CN_RE.search(clean) or _HARD_PASS_EN_RE.search(clean):
-        return None
-
-    ui_ctrl = _match_ui_control_command(clean, allow_natural_quote=allow_natural_quote)
-    if ui_ctrl is not None:
-        return ui_ctrl
+    if ui_clean and not (_BLOCK_PUNCT_RE.search(ui_clean) or _NEG_RE.search(ui_clean) or _HARD_PASS_CN_RE.search(ui_clean) or _HARD_PASS_EN_RE.search(ui_clean)):
+        ui_ctrl = _match_ui_control_command(ui_clean, allow_natural_quote=allow_natural_quote)
+        if ui_ctrl is not None:
+            return ui_ctrl
 
     m_hash_page = _DIRECT_HASH_PAGE_RE.match(clean)
     if m_hash_page:

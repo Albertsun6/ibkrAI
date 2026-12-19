@@ -487,7 +487,7 @@
         var hasStreamDraft = !!(directMode && activeStreamTurn && streamInterimText);
         var silMs = ((!directMode || hasStreamDraft) && EndpointMod) ? EndpointMod.computeSilenceThresholdMs({
           draftText: hasStreamDraft ? streamInterimText : (epCtrl ? epCtrl.getDraftClean() : ""),
-          draftFresh: hasStreamDraft ? ((now - streamInterimAt) < 1800) : (epCtrl ? epCtrl.isDraftFresh(captureLastVoicedSample) : false),
+          draftFresh: hasStreamDraft ? ((now - streamInterimAt) < 2600) : (epCtrl ? epCtrl.isDraftFresh(captureLastVoicedSample) : false),
           voicedDurationMs: captureVoicedFirstAt ? Math.max(0, captureLastSpeechAt - captureVoicedFirstAt) : 0,
         }) : DEFAULT_SILENCE_MS;
         if (hasStreamDraft && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isCorrectionCue && root.DeskAIVoiceStream.isCorrectionCue(streamInterimText)) silMs = Math.max(silMs, (EndpointMod && EndpointMod.DANGLING_SILENCE_MS) || 2200);

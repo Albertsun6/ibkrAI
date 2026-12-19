@@ -157,7 +157,7 @@ def build_stock_custom_vocabulary(
             eff_cap = 96
     else:
         eff_cap = int(max_terms or 96)
-    cap = max(8, min(eff_cap, 600))
+    cap = max(8, min(eff_cap, 96))
     hot_only = (os.environ.get("IBKR_VOICE_VOCAB_HOT_ONLY") or "0").strip().lower() in {"1", "true", "yes", "on"}
     names_path = getattr(getattr(engine, "cfg", None), "company_names_path", None)
     names_tbl = cached_company_names(names_path) if names_path else {}

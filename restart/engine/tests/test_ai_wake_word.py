@@ -5125,6 +5125,15 @@ vm.createContext(win);
     false,
     "安静房间半截话停顿 1.2s 绝不能误触发 steadyNoise 截断"
   );
+  // F3: effVad=0.022 下连续 32 帧 0.020 环境音(低于 VAD 阈值)不得触发 steadyNoise，须遵守 2200ms 语义断句窗
+  assert.strictEqual(
+    win.DeskAIWakeAudio.isInterimStagnant({
+      hasDraft: true, changedAt: fakeNow - 1280, lastSpeechAt: fakeNow - 1280, now: fakeNow, startAt: fakeNow - 1800,
+      recentRms: new Array(32).fill(0.020), effVad: 0.022, peakRms: 0.12, silMs: 2200,
+    }),
+    false,
+    "F3: 低于 effVad(0.022) 的 0.020 平稳静音不得绕过 2200ms 语义断句窗"
+  );
   // E2) 刚唤醒后首 120ms 出现 2 帧尾音毛刺(rms=0.03)，随后安静思考 1.6s，必须保持 listening 等用户开口
   win.DeskAIWake.syncAvoidance();
   byId["ai-wake-wave-cancel"].dispatch("click");
@@ -5140,6 +5149,30 @@ vm.createContext(win);
   for (let i = 0; i < 40; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(humBuf, 0.002); }
   await new Promise(r => setTimeout(r, 160));
   assert.strictEqual(win.DeskAIWake.getState(), "listening", "唤醒尾音毛刺 + 安静思考 1.6s 不得提前按默认静音窗空指令早退");
+
+  // F2: 真实监听定时器下，流式字幕返回未完词「打开」后安静停顿 2000ms（越过旧 1800ms draftFresh 上限）仍须保持 listening
+  {
+    win.DeskAIWake._feedTestPcm(new Int16Array(640).buffer, 0.004);
+    byId["ai-wake-wave-cancel"].dispatch("click");
+    const lastReset2 = wkSock.sent.filter(x => typeof x === "string" && x.includes('"type":"reset"')).map(x => JSON.parse(x)).pop();
+    const nextEp2 = lastReset2 ? Number(lastReset2.epoch) : 4;
+    wkSock.onmessage({ data: JSON.stringify({ type: "reset_ok", epoch: nextEp2 }) });
+    fakeNow += 1000;
+    wkSock.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", epoch: nextEp2, end_sample: 640 }) });
+    await new Promise(r => setTimeout(r, 30));
+    const stSockF2 = sockets.filter(s => String(s.url).includes("/api/ai/transcribe-ws")).pop();
+    assert(stSockF2, "F2: 应建立活跃的 transcribe-ws 连接");
+    const startFrame = stSockF2.sent.filter(x => typeof x === "string" && x.includes('"type":"start"')).map(x => JSON.parse(x)).pop();
+    assert(startFrame && startFrame.turn_id, "F2: 应发送 start 帧并带 turn_id");
+    for (let i = 0; i < 6; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(medBuf, 0.08); }
+    stSockF2.onmessage({ data: JSON.stringify({ type: "interim", turn_id: startFrame.turn_id, text: "打开" }) });
+    for (let i = 0; i < 50; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(humBuf, 0.020); }
+    await new Promise(r => setTimeout(r, 160));
+    assert.strictEqual(win.DeskAIWake.getState(), "listening", "F2: 「打开」停顿 2000ms 且环境音 0.020 时仍须保持 listening（兑现 2200ms 窗口）");
+    for (let i = 0; i < 4; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(medBuf, 0.08); }
+    await new Promise(r => setTimeout(r, 140));
+    assert.strictEqual(win.DeskAIWake.getState(), "listening", "F2: 停顿 2000ms 后继续说话不得中断");
+  }
   vmDate.now = origNow;
   win.DeskAIWake.stop();
   win.DeskAIVoiceStream.close();
