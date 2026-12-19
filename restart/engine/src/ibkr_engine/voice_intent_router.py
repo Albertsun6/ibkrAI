@@ -1,0 +1,762 @@
+"""注册表驱动两级极速意图路由（Tier-0.5 纯本地语义/槽位召回 + Tier-1 灰区极轻云端结构化路由，ADR-0031）。
+
+安全红线（fail-closed）：
+1. 物理隔离任何发单模块：绝不导入 ibkr_engine.trading.*，绝不调用发单或全撤接口。
+2. 原话敏感词（否定/疑问/选择/市价）绝不被口语去噪剥离；所有安全拦截必须先于本模块在原始原话完成。
+3. 纯本地与副作用门禁：export / tts_network 动作禁止纯模糊相似度直通，read_only 禁止任何副作用/写意图；
+   云端极轻路由请求前必须通过统一 `is_cloud_route_authorized` 门禁。
+4. 服务端冻结候选集合强校验：模型输出不得越权升级为冻结候选集之外的写意图、工具或 action_id。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import threading
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from ibkr_engine.ai_prompt_catalog import AI_PROMPT_CATALOG
+from ibkr_engine.ai_ui_catalog import (
+    UI_CONTROL_CATALOG,
+    _PAGE_TO_SCOPE,
+    is_ui_control_enabled,
+)
+from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, TOOLS
+from ibkr_engine.voice_order.normalize import normalize_spoken_text
+from ibkr_engine.voice_order.parser import _COMMON_ZH
+
+DEFAULT_FAST_ROUTER_MODEL = "gemini-3.5-flash-lite"
+TIER0_5_HIGH_SCORE = 0.72
+TIER0_5_MIN_MARGIN = 0.12
+TIER0_5_GRAY_FLOOR = 0.35
+
+_FAST_CLIENT_LOCK = threading.Lock()
+_FAST_ASYNC_CLIENTS: dict[str, httpx.AsyncClient] = {}
+_INDEX_LOCK = threading.Lock()
+_CACHED_ENTRIES: tuple["_RegistryEntry", ...] | None = None
+
+# 18082 原有严格契约 Schema（保持 100% 兼容）
+INTENT_JSON_SCHEMA: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "ibkr_voice_fixed_intent",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": [
+                "intent_kind", "symbol", "sec_type", "side", "intent", "qty", "order_type",
+                "limit_price", "use_realtime_bbo", "stop_price", "take_profit_price",
+                "stop_loss_price", "stop_loss_limit", "expiry", "strike", "right",
+                "ib_order_id", "op", "new_limit_price", "low_price", "high_price",
+                "query_tool", "page", "ui_action_id", "ui_params_json", "watchlist_op", "reason",
+            ],
+            "properties": {
+                "intent_kind": {
+                    "type": "string",
+                    "enum": [
+                        "order_create", "order_action", "range_query", "open_ticket",
+                        "readonly_query", "ui_navigate", "ui_control", "watchlist_action",
+                        "unsupported_complex",
+                    ],
+                },
+                "symbol": {"type": "string"},
+                "sec_type": {"type": "string", "enum": ["STK", "OPT", ""]},
+                "side": {"type": "string", "enum": ["BUY", "SELL", ""]},
+                "intent": {"type": "string", "enum": ["open", "close", "oca_tp_sl", ""]},
+                "qty": {"type": ["integer", "null"]},
+                "order_type": {"type": "string", "enum": ["LMT", "STP LMT", "OCA", "TRAIL LIMIT", ""]},
+                "limit_price": {"type": ["number", "null"]},
+                "use_realtime_bbo": {"type": "boolean"},
+                "stop_price": {"type": ["number", "null"]},
+                "take_profit_price": {"type": ["number", "null"]},
+                "stop_loss_price": {"type": ["number", "null"]},
+                "stop_loss_limit": {"type": ["number", "null"]},
+                "expiry": {"type": "string"},
+                "strike": {"type": ["number", "null"]},
+                "right": {"type": "string", "enum": ["C", "P", ""]},
+                "ib_order_id": {"type": ["integer", "null"]},
+                "op": {"type": "string", "enum": ["cancel", "amend", ""]},
+                "new_limit_price": {"type": ["number", "null"]},
+                "low_price": {"type": ["number", "null"]},
+                "high_price": {"type": ["number", "null"]},
+                "query_tool": {
+                    "type": "string",
+                    "enum": [
+                        "", "account_overview", "open_orders", "picks_and_watchlist",
+                        "picks_screener_rank", "stock_decision_board", "option_chain_lookup",
+                        "market_news", "risk_and_alarms", "order_history_trace",
+                        "pnl_and_pairings", "ops_and_daily_reports", "trades_and_time_analytics",
+                        "bookkeeping_and_subbook", "order_budget_estimate", "system_health_and_pacing",
+                    ],
+                },
+                "page": {"type": "string"},
+                "ui_action_id": {"type": "string"},
+                "ui_params_json": {"type": "string"},
+                "watchlist_op": {"type": "string", "enum": ["", "add", "remove", "clear_all"]},
+                "reason": {"type": "string"},
+            },
+        },
+    },
+}
+
+# 去噪正则（绝不触碰否定词/疑问词/选择词/市价词）
+_LEADING_FILLER_RE = re.compile(
+    r"^(?:[嗯呃啊哦诶哈嘿那个这个就是然后那个啥嘛呀呢啦吧\s,，。.]+|"
+    r"(?:麻烦(?:你)?|请(?:你)?|你?帮我|给我|我想(?:要)?|我要|想(?:下)?|下个单|来个单|帮个忙|劳驾|稍微|赶紧|现在|立刻|马上)\s*[,，\s]*)+",
+)
+_TRAILING_FILLER_RE = re.compile(r"[吧啊呀嘛呢哈咯啦哦额嗯\s。!！~～]+$")
+_TRADE_INTRO_FILLER_RE = re.compile(r"(?:下个单|开个单|挂个单|来个单|搞个单|整个单)[,，\s]*")
+
+# 深度投研 / 主观问答拦截词（严禁 Tier-0.5 纯本地误截胡）
+_DEEP_ANALYSIS_RE = re.compile(
+    r"分析|估值逻辑|财报毛利|毛利率|为什么|怎么看|值不值得|能不能买|能不能卖|建议怎么|"
+    r"对比|比较|研判|评估|预测|推荐|解读|赛道|前景|适合|总结|解释|什么意思|怎么回事|利好|利空|评级|目标价|复盘"
+)
+_NEG_OR_QUES_RE = re.compile(
+    r"(?:不要|别|不用|不是|没有|勿|算了|放弃|吗|呢|行不行|可不可以|能不能|是不是|对不对|如何|怎样|[?？])"
+)
+_UI_DEICTIC_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|这个股|该股|此股|手头这只)")
+
+# 高影响副作用动作显式动作词门禁（Codex P1-4）
+_EXPLICIT_EXPORT_RE = re.compile(r"导出|下载\s*csv|保存\s*csv", re.I)
+_EXPLICIT_TTS_NEWS_RE = re.compile(r"播报|朗读|念出来|读出来|突发新闻弹窗")
+
+# 口语改撤单（无委托号，按股名定位交 order_action_preview 归属证明）
+_SYM_CANCEL_RE = re.compile(
+    r"(?:把|将)?\s*(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|我的|\s)*"
+    r"(\$?[A-Za-z][A-Za-z0-9.]{0,9}|[\u4e00-\u9fff]{2,8}?)"
+    r"(?:的)?(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|那张|这张|全部|买|卖|限价|止损|\s)*"
+    r"(?:挂单|委托|订单|单子|单)?\s*(?:撤单|撤销|撤掉|撤了|取消掉|取消)(?:吧|了)?$"
+)
+_SYM_AMEND_RE = re.compile(
+    r"(?:把|将)?\s*(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|我的|\s)*"
+    r"(\$?[A-Za-z][A-Za-z0-9.]{0,9}|[\u4e00-\u9fff]{2,8}?)"
+    r"(?:的)?(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|那张|这张|买|卖|限价|\s)*"
+    r"(?:挂单|委托|订单|单子|单)\s*(?:改价|修改|改|调|调整)?\s*(?:到|为|成|价格)?\s*([0-9]+(?:\.[0-9]+)?)"
+)
+
+_READONLY_TOOLS_BY_NAME: dict[str, dict[str, Any]] = {
+    t["name"]: t for t in TOOLS if t.get("name") and t["name"] not in ACTION_TOOL_NAMES
+}
+
+_UI_EXTRA_SYNONYMS: dict[str, str] = {
+    "global.set_theme": "主题 配色 皮肤 换色 画面 夜间 深色 暗黑 暖色 暖纸 护眼 浅色 亮色 日间 灰蓝 浅绿 豆沙",
+    "global.set_layout": "侧边栏 侧栏 左栏 详情栏 检视坞 右栏 右边 搜索框 提醒 抽屉 AI面板 关掉 关闭 收起 隐藏 展开 打开 显示",
+    "global.refresh_view": "刷新 重新加载 同步当前页",
+    "global.focus_section": "状态卡片 归属管理 提示词 下单预设 版本卡片",
+    "list.set_sort": "排序 排个序 排一下 升降序 盈亏 赚多少 亏多少 市值 涨跌 涨幅",
+    "list.set_columns": "列预设 列管理 调整列 显示列",
+    "list.set_view_mode": "多图 宫格 网格 看盘 表格 列表 视图 模式 切换",
+    "list.set_filter": "筛选 过滤 清空筛选 正股 期权 分段 按标的 分组 平铺",
+    "list.export_csv": "导出 CSV 下载表格",
+    "stock.switch_tab": "页签 切换 图表 K线 期权链 今日 财务 财报 估值 档案 简况 概况",
+    "chart.set_config": "主图 副图 指标 布林带 布林 BOLL 均线 MA EMA MACD RSI KDJ 成交量 VOL 蜡烛 折线 面积图 周期 分时 日线 周线 月线",
+    "options.set_filter": "期权链 期权 只看 看涨 看跌 认购 认沽 Call Put 双边 到期日 平值居中",
+    "returns.set_view": "报告 盈亏 已实现 未实现 成交明细 最佳时间 归属 时间段",
+    "bookkeeping.set_view": "记账 总账 明细账 分账 归属",
+    "news.set_filter": "新闻 资讯 快讯 重大 突发 宏观 持仓 关注",
+    "news.control_broadcast": "新闻播报 语音播报 朗读新闻 突发弹窗",
+    "orders.set_view": "挂单 委托 历史归档 归档 活动挂单 成交 撤单 状态 来源",
+    "returns.inspect_deep": "下钻 穿透 返回 入场基准 出场基准 报告子表",
+    "bookkeeping.prefill_entry": "记一笔 录入弹窗 记账弹窗 费用 预填",
+    "status.control_card": "更新日志 审计视图 工具调用 提示词筛选 拒单翻译",
+}
+
+_READONLY_EXTRA_SYNONYMS: dict[str, str] = {
+    "trades_and_time_analytics": "最近一周 交易历史 最佳时间 时间段 时段 几点 最容易赚钱 赚钱 亏损 胜率 成交统计",
+    "pnl_and_pairings": "盈亏报告 盈亏 收益 已实现 未实现 批次 配对 归因",
+    "bookkeeping_and_subbook": "多人记账 记账 分账 子账本 费用 分红 结余",
+    "risk_and_alarms": "风控 保证金 安全垫 缓冲 告警 报警 预警 风险提醒",
+    "open_orders": "活动挂单 未成交 挂单 委托 草稿 待确认",
+    "account_overview": "账户 净值 余额 持仓 总资产 购买力",
+    "stock_decision_board": "技术面 决策看板 布林带 rsi 支撑 阻力 评分",
+    "option_chain_lookup": "期权链 到期日 隐含波动率 平值 行权价 call put",
+    "market_news": "新闻 资讯 催化剂 异动 快讯 消息",
+    "order_history_trace": "委托轨迹 改撤记录 历史委托 成交轨迹",
+    "picks_screener_rank": "选股 排行 榜单 高波 adr20 强势",
+    "picks_and_watchlist": "自选 关注池 分组 股票列表",
+    "ops_and_daily_reports": "日报 操作报告 复盘报告",
+    "order_budget_estimate": "资金估算 成本 佣金 最多能买 最多可买 预算",
+    "system_health_and_pacing": "系统健康 行情线 配额 出站节奏 预设",
+}
+
+_STOP_TOKENS = frozenset({"帮我", "请", "一下", "那个", "这个", "把", "将", "的", "了", "吧", "啊", "呢", "嘛", "给", "我"})
+
+
+@dataclass(frozen=True)
+class _RegistryEntry:
+    kind: str  # "ui_control" | "readonly_query"
+    target_id: str  # action_id or tool_name
+    scope: str
+    target_pages: tuple[str, ...]
+    ui_side_effect: str | None
+    title: str
+    bag_text: str
+    grams: frozenset[str]
+
+
+def is_registry_match_enabled() -> bool:
+    raw = str(os.environ.get("IBKR_VOICE_REGISTRY_MATCH", "1") or "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
+
+
+def is_fast_router_enabled() -> bool:
+    raw = str(os.environ.get("IBKR_VOICE_FAST_ROUTER", "1") or "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
+
+
+def is_cloud_route_authorized(
+    engine: Any,
+    *,
+    provider: str = "",
+    allow_cloud_escalate: bool = False,
+    read_only: bool = False,
+) -> tuple[bool, str]:
+    """统一云端路由与 Fast Router 授权门禁（正确解包 is_cloud_voice_stream_allowed tuple）。"""
+    if read_only:
+        return False, "追问只读窗口禁止云端路由外发"
+    if allow_cloud_escalate is not True:
+        return False, "当前调用未授权升云"
+    prov = str(provider or "").strip().lower()
+    if prov in {"local-fast", "local-llm"} or prov.startswith("local:"):
+        return False, "当前为纯本地模式，禁止云端路由外发"
+    from ibkr_engine.voice_live_stt import is_cloud_voice_stream_allowed
+
+    ok, reason = is_cloud_voice_stream_allowed(engine, provider=prov)
+    return bool(ok), str(reason or "")
+
+
+def clean_colloquial_utterance(raw_text: str) -> str:
+    """剥离口语填充词、礼貌前缀及停顿逗号；严禁改动否定、疑问、选择与市价敏感词。"""
+    s = str(raw_text or "").strip()
+    if not s:
+        return ""
+    prev = None
+    while prev != s:
+        prev = s
+        s = _LEADING_FILLER_RE.sub("", s).strip()
+        s = _TRADE_INTRO_FILLER_RE.sub("", s, count=1).strip() if not _NEG_OR_QUES_RE.search(s) else s
+    s = _TRAILING_FILLER_RE.sub("", s).strip()
+    return s
+
+
+def _char_bigrams(text: str) -> frozenset[str]:
+    clean = re.sub(r"[\s,，。.!！?？;；:：、·/()（）\[\]{}'\"`]+", "", str(text or "").lower())
+    if len(clean) < 2:
+        return frozenset({clean}) if clean else frozenset()
+    return frozenset(clean[i : i + 2] for i in range(len(clean) - 1))
+
+
+def _build_registry_entries() -> tuple[_RegistryEntry, ...]:
+    global _CACHED_ENTRIES
+    with _INDEX_LOCK:
+        if _CACHED_ENTRIES is not None:
+            return _CACHED_ENTRIES
+        prompt_examples: dict[str, list[str]] = {}
+        for it in AI_PROMPT_CATALOG:
+            if it.get("capability_type") == "tool":
+                prompt_examples.setdefault(str(it["capability_id"]), []).append(str(it.get("template") or ""))
+
+        entries: list[_RegistryEntry] = []
+        for spec in UI_CONTROL_CATALOG:
+            aid = str(spec["action_id"])
+            syn = _UI_EXTRA_SYNONYMS.get(aid, "")
+            bag = " ".join([aid.replace(".", " "), str(spec.get("doc_title") or ""), str(spec.get("narration_tpl") or ""), syn])
+            entries.append(
+                _RegistryEntry(
+                    kind="ui_control",
+                    target_id=aid,
+                    scope=str(spec.get("scope") or "global"),
+                    target_pages=tuple(spec.get("target_pages") or ("all",)),
+                    ui_side_effect=spec.get("ui_side_effect"),
+                    title=str(spec.get("doc_title") or aid),
+                    bag_text=bag.lower(),
+                    grams=_char_bigrams(bag),
+                )
+            )
+        for tname, tdef in _READONLY_TOOLS_BY_NAME.items():
+            ex = " ".join(prompt_examples.get(tname, []))
+            syn_ro = _READONLY_EXTRA_SYNONYMS.get(tname, "")
+            desc = str(tdef.get("description") or "")
+            bag = " ".join([tname.replace("_", " "), desc[:120], ex, syn_ro])
+            entries.append(
+                _RegistryEntry(
+                    kind="readonly_query",
+                    target_id=tname,
+                    scope="readonly",
+                    target_pages=("all",),
+                    ui_side_effect=None,
+                    title=desc[:48] or tname,
+                    bag_text=bag.lower(),
+                    grams=_char_bigrams(bag),
+                )
+            )
+        _CACHED_ENTRIES = tuple(entries)
+        return _CACHED_ENTRIES
+
+
+def _normalize_page(context: dict[str, Any] | None) -> str:
+    return str((context or {}).get("page") or "").strip().lower().lstrip("#").split("/")[0].split("?")[0]
+
+
+def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | None = None) -> tuple[str, dict[str, Any], str, float] | None:
+    """高置信度语义槽位直提：覆盖 20 项注册 ui_control 口语变体与当前页指代（不猜危险参数）。"""
+    s = clean.lower()
+    ctx = context or {}
+    cur_page = _normalize_page(ctx)
+    ctx_sym = str(ctx.get("symbol") or "").strip().upper()
+    has_deictic = bool(_UI_DEICTIC_RE.search(clean))
+
+    # 1) 主题切换（global.set_theme）
+    if any(k in s for k in ("主题", "配色", "画面", "界面", "皮肤", "换色", "模式")):
+        for cues, pal, label in (
+            (("暖色", "暖纸", "护眼"), "warm", "暖纸护眼"),
+            (("深色", "夜间", "暗黑"), "dark", "夜间深色"),
+            (("灰蓝", "柔雾"), "slate", "柔雾灰蓝"),
+            (("浅绿", "豆沙"), "sage", "豆沙浅绿"),
+            (("浅白", "纯净", "亮色", "日间"), "classic", "纯净浅白"),
+        ):
+            if any(c in s for c in cues) and any(v in s for v in ("换", "切", "调", "开", "改", "设", "成", "要")):
+                return ("global.set_theme", {"palette": pal}, f"切换配色至{label}", 0.90)
+
+    # 2) 右侧详情栏 / 侧边栏布局（global.set_layout）
+    if any(k in s for k in ("详情栏", "右侧栏", "右栏", "检视坞")):
+        if any(v in s for v in ("关", "收起", "隐藏", "折")):
+            return ("global.set_layout", {"target": "inspector", "mode": "close"}, "收起右侧检视坞", 0.90)
+        if any(v in s for v in ("开", "展开", "显示")):
+            return ("global.set_layout", {"target": "inspector", "mode": "open"}, "展开右侧检视坞", 0.90)
+    if any(k in s for k in ("侧边栏", "左侧栏", "导航栏", "左栏")):
+        if any(v in s for v in ("关", "收起", "隐藏", "折叠")):
+            return ("global.set_layout", {"target": "sidebar", "mode": "close"}, "收起侧边栏", 0.88)
+        if any(v in s for v in ("开", "展开", "显示")):
+            return ("global.set_layout", {"target": "sidebar", "mode": "open"}, "展开侧边栏", 0.88)
+
+    # 3) 列表/多图视图（list.set_view_mode）
+    if any(k in s for k in ("多图", "宫格", "网格")):
+        if any(v in s for v in ("切", "换", "开", "改", "转", "看盘")):
+            return ("list.set_view_mode", {"view_mode": "grid"}, "切换多图网格视图", 0.88)
+    if any(k in s for k in ("表格", "列表")) and any(k in s for k in ("视图", "模式")) and any(v in s for v in ("切", "换", "回", "改")):
+        return ("list.set_view_mode", {"view_mode": "table"}, "切换列表视图", 0.86)
+
+    # 4) 列表排序（list.set_sort）
+    if any(k in s for k in ("排个序", "排序", "排一下", "排下", "排个名")):
+        page = "positions" if ("持仓" in s or cur_page == "positions") else (
+            "picks" if ("选股" in s or cur_page == "picks") else (
+                "follow" if ("关注" in s or "自选" in s or cur_page == "follow") else (
+                    "screener" if cur_page == "screener" else "positions"
+                )
+            )
+        )
+        direction = "asc" if any(k in s for k in ("升序", "从小到大", "从低到高", "亏最多")) else "desc"
+        if any(k in s for k in ("盈亏", "赚多少", "亏多少", "收益", "赚钱")):
+            return ("list.set_sort", {"page": page, "column": "pnl", "direction": direction}, "按盈亏排序", 0.88)
+        if "市值" in s:
+            return ("list.set_sort", {"page": page, "column": "mv", "direction": direction}, "按市值排序", 0.88)
+        if any(k in s for k in ("涨跌", "涨幅", "跌幅")):
+            return ("list.set_sort", {"page": page, "column": "pct", "direction": direction}, "按涨跌幅排序", 0.88)
+
+    # 5) 期权链过滤（options.set_filter，允许当前页指代 symbol）
+    if "期权" in s or "call" in s or "put" in s or "认购" in s or "认沽" in s or "看涨" in s or "看跌" in s:
+        side = ""
+        if any(k in s for k in ("只看", "筛选", "仅看", "过滤")):
+            if any(k in s for k in ("call", "认购", "看涨")):
+                side = "call"
+            elif any(k in s for k in ("put", "认沽", "看跌")):
+                side = "put"
+            elif any(k in s for k in ("全部", "双边")):
+                side = "all"
+        if side and (cur_page == "stock" or (has_deictic and ctx_sym)):
+            p_opt: dict[str, Any] = {"side": side}
+            if ctx_sym:
+                p_opt["symbol"] = ctx_sym
+            return ("options.set_filter", p_opt, f"期权链筛选 {side.upper()}", 0.89)
+
+    # 6) 图表主副图指标（chart.set_config）
+    if any(v in s for v in ("开", "切", "显", "加", "换", "看")):
+        for cues, params, label in (
+            (("布林带", "布林", "boll"), {"overlay": "boll"}, "主图叠加布林带"),
+            (("ema",), {"overlay": "ema"}, "主图叠加 EMA 均线"),
+            (("均线",), {"overlay": "ma"}, "主图叠加 MA 均线"),
+            (("macd",), {"sub": "macd"}, "副图切换 MACD"),
+            (("rsi",), {"sub": "rsi"}, "副图切换 RSI"),
+            (("kdj",), {"sub": "kdj"}, "副图切换 KDJ"),
+            (("成交量",), {"sub": "vol"}, "副图切换成交量"),
+        ):
+            if any(c in s for c in cues) and (cur_page == "stock" or "主图" in s or "副图" in s or "指标" in s):
+                p_ch = dict(params)
+                if ctx_sym and cur_page == "stock":
+                    p_ch["symbol"] = ctx_sym
+                return ("chart.set_config", p_ch, label, 0.87)
+
+    # 7) 个股 7 大页签（支持「这只票」当前页指代）
+    if (cur_page == "stock" and ctx_sym) or (has_deictic and ctx_sym):
+        if any(v in s for v in ("看", "切", "换", "开", "进", "跳", "查")):
+            for cues, tab, label in (
+                (("财务", "财报"), "financials", "财务页签"),
+                (("估值",), "valuation", "估值页签"),
+                (("公司档案", "档案"), "profile", "档案页签"),
+                (("简况", "概况"), "summary", "简况页签"),
+                (("期权链",), "options", "期权链页签"),
+                (("今日",), "today", "今日页签"),
+            ):
+                if any(c in s for c in cues) and "分析" not in s:
+                    return ("stock.switch_tab", {"tab": tab, "symbol": ctx_sym}, f"切到 {ctx_sym} {label}", 0.86)
+
+    # 8) 挂单视图（orders.set_view）
+    if any(k in s for k in ("挂单", "委托")):
+        if any(k in s for k in ("归档", "历史")):
+            return ("orders.set_view", {"order_mode": "archive"}, "切换挂单历史归档视图", 0.88)
+        if "活动" in s or "未成交" in s:
+            return ("orders.set_view", {"order_mode": "active"}, "切换活动挂单视图", 0.86)
+        if "成交" in s and any(v in s for v in ("切", "看", "转")):
+            return ("orders.set_view", {"order_mode": "fills"}, "切换挂单成交明细视图", 0.84)
+
+    # 9) 记一笔弹窗 & 状态页更新日志
+    if "记一笔" in s and any(v in s for v in ("打开", "弹", "开", "唤")):
+        return ("bookkeeping.prefill_entry", {"open_modal": True}, "打开记一笔弹窗", 0.90)
+    if "更新日志" in s:
+        if any(v in s for v in ("展开", "打开", "看", "显示")):
+            return ("status.control_card", {"box_id": "version-info-box", "changelog": "open"}, "展开系统更新日志", 0.88)
+        if any(v in s for v in ("收起", "关闭", "隐藏")):
+            return ("status.control_card", {"box_id": "version-info-box", "changelog": "close"}, "收起系统更新日志", 0.88)
+
+    # 10) 显式副作用动作（仅允许原话显式含动作词时命中）
+    if _EXPLICIT_EXPORT_RE.search(clean):
+        for kw, pg in (("持仓", "positions"), ("挂单", "orders"), ("委托", "orders"), ("选股", "picks"), ("关注", "follow")):
+            if kw in s:
+                return ("list.export_csv", {"page": pg}, f"导出 {kw} CSV", 0.84)
+    if _EXPLICIT_TTS_NEWS_RE.search(clean) and "新闻" in s:
+        if any(v in s for v in ("关", "停", "禁")):
+            return ("news.control_broadcast", {"voice_enabled": False}, "关闭突发新闻语音播报", 0.85)
+        if any(v in s for v in ("开", "启", "播")):
+            return ("news.control_broadcast", {"voice_enabled": True}, "开启突发新闻语音播报", 0.85)
+    return None
+
+
+def recall_registered_intents(
+    utterance: str,
+    *,
+    context: dict[str, Any] | None = None,
+    top_k: int = 5,
+    read_only: bool = False,
+    cloud_allowed: bool = True,
+) -> list[dict[str, Any]]:
+    """从统一注册表召回 Top-K 候选能力并附带上下文亲和加权评分（0 第三方依赖，<1ms）。"""
+    clean = clean_colloquial_utterance(utterance)
+    q_grams = _char_bigrams(clean)
+    if not q_grams:
+        return []
+    cur_page = _normalize_page(context)
+    page_scopes = set(_PAGE_TO_SCOPE.get(cur_page, ()))
+    q_low = clean.lower()
+    ui_enabled = is_ui_control_enabled()
+
+    scored: list[tuple[float, _RegistryEntry]] = []
+    for entry in _build_registry_entries():
+        if entry.kind == "ui_control":
+            if not ui_enabled:
+                continue
+            if read_only and entry.ui_side_effect in {"export", "tts_network"}:
+                continue
+            if not cloud_allowed and entry.ui_side_effect == "tts_network":
+                continue
+        overlap = len(q_grams & entry.grams)
+        score = overlap / max(1.0, len(q_grams))
+        # 关键词命中加分
+        for tok in entry.bag_text.split():
+            if len(tok) >= 2 and tok not in _STOP_TOKENS and tok in q_low:
+                score += 0.14
+        # 当前页面亲和加权
+        if entry.scope in page_scopes or (cur_page and cur_page in entry.target_pages):
+            score += 0.08
+        score = min(1.0, score)
+        if score >= TIER0_5_GRAY_FLOOR * 0.6:
+            scored.append((round(score, 4), entry))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [
+        {
+            "kind": e.kind,
+            "id": e.target_id,
+            "title": e.title,
+            "scope": e.scope,
+            "ui_side_effect": e.ui_side_effect,
+            "score": sc,
+        }
+        for sc, e in scored[: max(1, min(int(top_k or 5), 8))]
+    ]
+
+
+def match_registered_intent_local(
+    utterance: str,
+    *,
+    context: dict[str, Any] | None = None,
+    read_only: bool = False,
+    cloud_allowed: bool = True,
+) -> tuple[tuple[str, dict[str, Any], str] | None, list[dict[str, Any]]]:
+    """Tier-0.5 纯本地高置信度直通与灰区候选召回。"""
+    if not is_registry_match_enabled() or not is_ui_control_enabled():
+        return None, []
+    raw = str(utterance or "").strip()
+    if not raw or len(raw) > 80 or _NEG_OR_QUES_RE.search(raw) or _DEEP_ANALYSIS_RE.search(raw):
+        return None, []
+    clean = clean_colloquial_utterance(raw)
+    if not clean:
+        return None, []
+
+    candidates = recall_registered_intents(clean, context=context, top_k=5, read_only=read_only, cloud_allowed=cloud_allowed)
+    slot_hit = _extract_deterministic_ui_params(clean, context=context)
+    if slot_hit is not None:
+        aid, params, label, conf = slot_hit
+        if aid == "list.export_csv" and (read_only or not _EXPLICIT_EXPORT_RE.search(raw)):
+            return None, candidates
+        if aid == "news.control_broadcast" and (read_only or not cloud_allowed or not _EXPLICIT_TTS_NEWS_RE.search(raw)):
+            return None, candidates
+        # 若命中高置信槽位，核验未与更高分的另一纯视图动作冲突
+        if conf >= TIER0_5_HIGH_SCORE:
+            return (aid, params, label), candidates
+    return None, candidates
+
+
+def match_text_tier0_5_ui_control(
+    prompt: str,
+    *,
+    context: dict[str, Any] | None = None,
+) -> tuple[str, dict[str, Any], str] | None:
+    """文字入口 /api/ai/stream 专用 Tier-0.5 纯视图快车道（严禁拦截分析/交易/多动作句）。"""
+    raw = str(prompt or "").strip()
+    if not raw or len(raw) > 48:
+        return None
+    if re.search(r"买|卖|下单|平仓|清仓|撤单|改价|止盈|止损|自选|关注|然后|顺便|并且|以及|或者|还是", raw):
+        return None
+    hit, _ = match_registered_intent_local(raw, context=context, read_only=False, cloud_allowed=True)
+    if hit is None:
+        return None
+    aid = hit[0]
+    # 文字入口仅直通纯本地零副作用视图动作，export / tts_network 仍交模型或显式按钮
+    if aid in {"list.export_csv", "news.control_broadcast"}:
+        return None
+    return hit
+
+
+def extract_symbol_order_action(
+    utterance: str,
+    *,
+    names: dict[str, Any] | None = None,
+    frozen_symbol: str = "",
+) -> dict[str, Any] | None:
+    """解析无委托号的口语改撤单（如「把苹果挂单撤了」「把苹果挂单改到 186」），交 order_action_preview 归属证明。"""
+    clean = clean_colloquial_utterance(utterance)
+    norm = normalize_spoken_text(clean)
+    if not clean:
+        return None
+
+    def _resolve_sym(raw_tok: str) -> str:
+        tok = str(raw_tok or "").strip().lstrip("$").strip()
+        if not tok:
+            return ""
+        if tok in _COMMON_ZH:
+            return str(_COMMON_ZH[tok]).upper()
+        from ibkr_engine.ai_tier0 import _resolve_quote_symbol
+
+        resolved = _resolve_quote_symbol(tok, company_names=names or {})
+        if resolved:
+            return resolved
+        if tok in {"这只", "这笔", "当前", "这个", "那笔", "刚才"} and frozen_symbol:
+            return frozen_symbol.upper()
+        return ""
+
+    m_amd = _SYM_AMEND_RE.search(norm)
+    if m_amd:
+        sym = _resolve_sym(m_amd.group(1))
+        if sym:
+            try:
+                npx = float(m_amd.group(2))
+            except ValueError:
+                npx = 0.0
+            if npx > 0:
+                return {"op": "amend", "symbol": sym, "new_limit_price": npx}
+    m_can = _SYM_CANCEL_RE.search(norm)
+    if m_can:
+        sym = _resolve_sym(m_can.group(1))
+        if sym:
+            return {"op": "cancel", "symbol": sym}
+    return None
+
+
+def sanitize_readonly_tool_params(tool_name: str, raw_params: Any) -> dict[str, Any]:
+    """按 mcp_readonly.TOOLS inputSchema 严格白名单校验只读查询参数（Codex P1-3）。"""
+    tdef = _READONLY_TOOLS_BY_NAME.get(str(tool_name or "").strip())
+    if not tdef or not isinstance(raw_params, dict):
+        return {}
+    schema = tdef.get("inputSchema") if isinstance(tdef.get("inputSchema"), dict) else {}
+    props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+    out: dict[str, Any] = {}
+    for k, v in raw_params.items():
+        if k not in props or v is None or v == "":
+            continue
+        pdef = props[k] if isinstance(props[k], dict) else {}
+        ptype = pdef.get("type")
+        enum_vals = pdef.get("enum")
+        if enum_vals and v not in enum_vals:
+            continue
+        if ptype == "string" and isinstance(v, str):
+            out[k] = v.strip()[:80]
+        elif ptype == "boolean" and isinstance(v, bool):
+            out[k] = v
+        elif ptype == "integer" and isinstance(v, int) and not isinstance(v, bool):
+            out[k] = v
+        elif ptype == "number" and isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = float(v)
+    return out
+
+
+def _borrow_fast_router_client(proxy_url: str | None) -> httpx.AsyncClient:
+    key = str(proxy_url or "")
+    with _FAST_CLIENT_LOCK:
+        client = _FAST_ASYNC_CLIENTS.get(key)
+        if client is None or client.is_closed:
+            kw: dict[str, Any] = {
+                "timeout": 2.2,
+                "limits": httpx.Limits(max_keepalive_connections=4, max_connections=8, keepalive_expiry=90.0),
+            }
+            if proxy_url:
+                kw["proxy"] = proxy_url
+            client = httpx.AsyncClient(**kw)
+            _FAST_ASYNC_CLIENTS[key] = client
+        return client
+
+
+def _evict_fast_router_client(proxy_url: str | None, failed_client: Any = None) -> None:
+    key = str(proxy_url or "")
+    with _FAST_CLIENT_LOCK:
+        cur = _FAST_ASYNC_CLIENTS.get(key)
+        if cur is not None and (failed_client is None or cur is failed_client):
+            _FAST_ASYNC_CLIENTS.pop(key, None)
+
+
+def _validate_against_frozen_candidates(
+    parsed: dict[str, Any],
+    *,
+    allowed_ui_ids: set[str],
+    allowed_tool_names: set[str],
+    allow_trade_kinds: bool,
+) -> tuple[bool, str]:
+    """服务端强约束校验模型返回是否在冻结候选集内（Codex P1-2）。"""
+    kind = str(parsed.get("intent_kind") or "unsupported_complex").strip()
+    if kind == "unsupported_complex":
+        return True, ""
+    if kind == "ui_control":
+        aid = str(parsed.get("ui_action_id") or "").strip()
+        if aid not in allowed_ui_ids:
+            return False, f"模型返回了超出本轮候选集的界面动作：{aid or '空'}"
+        return True, ""
+    if kind == "readonly_query":
+        qt = str(parsed.get("query_tool") or "").strip()
+        if qt not in allowed_tool_names:
+            return False, f"模型返回了超出本轮候选集的查询工具：{qt or '空'}"
+        return True, ""
+    if kind in {"ui_navigate", "range_query", "open_ticket"}:
+        return True, ""
+    if kind in {"order_create", "order_action", "watchlist_action"}:
+        if not allow_trade_kinds:
+            return False, f"只读或非交易候选轮次禁止模型升级为写意图：{kind}"
+        return True, ""
+    return False, f"不支持的意图类型：{kind}"
+
+
+async def call_fast_cloud_intent_router(
+    utterance: str,
+    *,
+    engine: Any,
+    frozen_ctx: dict[str, Any],
+    candidates: list[dict[str, Any]],
+    provider: str = "",
+    allow_cloud_escalate: bool = False,
+    read_only: bool = False,
+    allow_trade_kinds: bool = False,
+    timeout_sec: float = 1.8,
+) -> dict[str, Any]:
+    """灰区极轻结构化路由（gemini-3.5-flash-lite + MINIMAL + 零历史 + Top-5 冻结候选目录）。"""
+    if not is_fast_router_enabled():
+        return {"ok": False, "offline": True, "error": "快速云端路由已关闭"}
+    ok_auth, deny_reason = is_cloud_route_authorized(
+        engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only
+    )
+    if not ok_auth:
+        return {"ok": False, "offline": True, "auth_denied": True, "error": deny_reason}
+
+    from ibkr_engine import gemini_live as _gl
+
+    api_key = _gl.get_gemini_api_key()
+    if not api_key:
+        return {"ok": False, "offline": True, "error": "尚未配置 Gemini API Key"}
+
+    model = (os.environ.get("IBKR_VOICE_FAST_ROUTER_MODEL") or DEFAULT_FAST_ROUTER_MODEL).strip()
+    allowed_ui_ids = {str(c["id"]) for c in candidates if c.get("kind") == "ui_control"}
+    allowed_tool_names = {str(c["id"]) for c in candidates if c.get("kind") == "readonly_query"}
+    compact_cands = [
+        {"kind": c["kind"], "id": c["id"], "title": c["title"]}
+        for c in candidates[:5]
+    ]
+    sys_txt = (
+        "你是合天证券终端极轻意图路由器。只返回严格 JSON，不聊天。"
+        "你只能从 candidates 列表内选择匹配的 ui_action_id 或 query_tool；若都不匹配或属于深度分析/主观投研，设 intent_kind='unsupported_complex'。"
+        "严禁编造原话中未出现的数字或股票代码；禁止凭空输出 ib_order_id。"
+        "当 query_tool 为 trades_and_time_analytics 且询问最佳时段/最易赚钱时间时，在 query_params_json 填入 '{\"mode\":\"best_time\",\"preset\":\"7d\"}'。"
+    )
+    user_payload = {
+        "utterance": utterance[:400],
+        "context": {"page": frozen_ctx.get("page") or "", "symbol": frozen_ctx.get("symbol") or ""},
+        "candidates": compact_cands,
+        "allow_trade_kinds": bool(allow_trade_kinds),
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    req_body: dict[str, Any] = {
+        "systemInstruction": {"parts": [{"text": sys_txt}]},
+        "contents": [{"role": "user", "parts": [{"text": json.dumps(user_payload, ensure_ascii=False)}]}],
+        "generationConfig": {
+            "temperature": 0.0,
+            "maxOutputTokens": 256,
+            "responseMimeType": "application/json",
+            "thinkingConfig": {"thinkingLevel": "MINIMAL"},
+        },
+    }
+    proxy_url = _gl._resolve_external_proxy()
+    headers = {"x-goog-api-key": api_key}
+    client = _borrow_fast_router_client(proxy_url)
+    try:
+        resp = await asyncio.wait_for(client.post(url, json=req_body, headers=headers), timeout=timeout_sec)
+    except (httpx.RemoteProtocolError, httpx.ConnectError):
+        _evict_fast_router_client(proxy_url, failed_client=client)
+        return {"ok": False, "offline": True, "error": "极轻云端路由连接异常"}
+    except Exception:
+        return {"ok": False, "offline": True, "error": "极轻云端路由超时或不可用"}
+
+    if getattr(resp, "status_code", 0) != 200:
+        return {"ok": False, "offline": True, "error": f"极轻云端路由返回 HTTP {getattr(resp, 'status_code', 0)}"}
+    try:
+        cands = (resp.json() or {}).get("candidates") or []
+        parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+        raw_txt = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and not p.get("thought")).strip()
+        parsed = json.loads(raw_txt)
+        if not isinstance(parsed, dict):
+            return {"ok": False, "error": "极轻路由输出非 JSON 对象"}
+    except Exception:
+        return {"ok": False, "error": "无法解析极轻路由 JSON"}
+
+    ok_cand, cand_err = _validate_against_frozen_candidates(
+        parsed,
+        allowed_ui_ids=allowed_ui_ids,
+        allowed_tool_names=allowed_tool_names,
+        allow_trade_kinds=allow_trade_kinds,
+    )
+    if not ok_cand:
+        return {"ok": False, "error": cand_err}
+    return {"ok": True, "data": parsed, "tier": "tier1_fast", "model": model}

@@ -31,6 +31,7 @@ _CORE_PRIORITY_SYMBOLS: tuple[str, ...] = (
 _TRADING_DOMAIN_VOCAB: tuple[str, ...] = (
     "限价", "市价", "现价", "最新价", "买一", "卖一", "对手价", "中间价",
     "买入", "卖出", "平仓", "清仓", "撤单", "改价", "止盈", "止损", "看涨", "看跌", "期权",
+    "排序", "多图", "宫格", "详情栏", "暖纸", "布林带", "期权链", "归档", "财务", "记一笔",
 )
 _HOMOPHONE_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"斯佩斯\s*[Xx×]"), "SpaceX"),

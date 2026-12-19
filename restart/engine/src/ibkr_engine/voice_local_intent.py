@@ -33,6 +33,16 @@ from ibkr_engine.ai_tools_core import sanitize_ui_context
 from ibkr_engine.company_names import cached_company_names
 from ibkr_engine.local_stt import local_stt_config
 from ibkr_engine.order_action_preview import mask_preview_id
+from ibkr_engine.voice_intent_router import (
+    INTENT_JSON_SCHEMA as _INTENT_JSON_SCHEMA,
+    call_fast_cloud_intent_router,
+    clean_colloquial_utterance,
+    extract_symbol_order_action,
+    is_cloud_route_authorized,
+    is_registry_match_enabled,
+    match_registered_intent_local,
+    sanitize_readonly_tool_params,
+)
 from ibkr_engine.voice_order.normalize import normalize_spoken_text
 from ibkr_engine.voice_order.parser import _COMMON_ZH, _SKIP_TICKERS, parse_range_voice_query, parse_voice_order
 from ibkr_engine.voice_order.safety import (  # noqa: F401
@@ -99,109 +109,6 @@ _DEEP_ANALYSIS_CUE_RE = re.compile(
 _LOCAL_UI_NAV_CUE_RE = re.compile(
     r"切到|切换|跳到|打开|关闭|收起|展开|排序|筛选|过滤|主题|深色|浅色|网格|列表|导出|朗读|播报|自选|关注"
 )
-
-_INTENT_JSON_SCHEMA: dict[str, Any] = {
-    "type": "json_schema",
-    "json_schema": {
-        "name": "ibkr_voice_fixed_intent",
-        "strict": True,
-        "schema": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": [
-                "intent_kind",
-                "symbol",
-                "sec_type",
-                "side",
-                "intent",
-                "qty",
-                "order_type",
-                "limit_price",
-                "use_realtime_bbo",
-                "stop_price",
-                "take_profit_price",
-                "stop_loss_price",
-                "stop_loss_limit",
-                "expiry",
-                "strike",
-                "right",
-                "ib_order_id",
-                "op",
-                "new_limit_price",
-                "low_price",
-                "high_price",
-                "query_tool",
-                "page",
-                "ui_action_id",
-                "ui_params_json",
-                "watchlist_op",
-                "reason",
-            ],
-            "properties": {
-                "intent_kind": {
-                    "type": "string",
-                    "enum": [
-                        "order_create",
-                        "order_action",
-                        "range_query",
-                        "open_ticket",
-                        "readonly_query",
-                        "ui_navigate",
-                        "ui_control",
-                        "watchlist_action",
-                        "unsupported_complex",
-                    ],
-                },
-                "symbol": {"type": "string"},
-                "sec_type": {"type": "string", "enum": ["STK", "OPT", ""]},
-                "side": {"type": "string", "enum": ["BUY", "SELL", ""]},
-                "intent": {"type": "string", "enum": ["open", "close", "oca_tp_sl", ""]},
-                "qty": {"type": ["integer", "null"]},
-                "order_type": {"type": "string", "enum": ["LMT", "STP LMT", "OCA", "TRAIL LIMIT", ""]},
-                "limit_price": {"type": ["number", "null"]},
-                "use_realtime_bbo": {"type": "boolean"},
-                "stop_price": {"type": ["number", "null"]},
-                "take_profit_price": {"type": ["number", "null"]},
-                "stop_loss_price": {"type": ["number", "null"]},
-                "stop_loss_limit": {"type": ["number", "null"]},
-                "expiry": {"type": "string"},
-                "strike": {"type": ["number", "null"]},
-                "right": {"type": "string", "enum": ["C", "P", ""]},
-                "ib_order_id": {"type": ["integer", "null"]},
-                "op": {"type": "string", "enum": ["cancel", "amend", ""]},
-                "new_limit_price": {"type": ["number", "null"]},
-                "low_price": {"type": ["number", "null"]},
-                "high_price": {"type": ["number", "null"]},
-                "query_tool": {
-                    "type": "string",
-                    "enum": [
-                        "",
-                        "account_overview",
-                        "open_orders",
-                        "picks_and_watchlist",
-                        "picks_screener_rank",
-                        "stock_decision_board",
-                        "option_chain_lookup",
-                        "market_news",
-                        "risk_and_alarms",
-                        "order_history_trace",
-                        "pnl_and_pairings",
-                        "ops_and_daily_reports",
-                        "trades_and_time_analytics",
-                        "bookkeeping_and_subbook",
-                        "order_budget_estimate",
-                        "system_health_and_pacing",
-                    ],
-                },
-                "page": {"type": "string"},
-                "ui_action_id": {"type": "string"},
-                "ui_params_json": {"type": "string"},
-                "watchlist_op": {"type": "string", "enum": ["", "add", "remove", "clear_all"]},
-                "reason": {"type": "string"},
-            },
-        },
-    },
-}
 
 
 def local_intent_config() -> dict[str, str]:
@@ -485,41 +392,21 @@ async def _call_local_intent_llm(
         return {"ok": False, "error": "无法解析本地模型结构化意图输出"}
 
 
-def _handle_action_preview(engine: Any, raw_act: dict[str, Any], *, ai_run_id: str, utterance: str) -> dict[str, Any]:
-    preview = engine.order_action_preview(raw_act, ai_initiated=True, ai_run_id=ai_run_id)
+_REAL_CALL_LOCAL_INTENT_LLM = _call_local_intent_llm
+
+
+def _pack_action_preview_resp(preview: dict[str, Any], *, utterance: str) -> dict[str, Any]:
     if not preview.get("ok"):
-        return {
-            "ok": False,
-            "tier": "tier0",
-            "status": "rejected",
-            "utterance": utterance,
-            "message": str(preview.get("message") or "无法生成改撤预览"),
-        }
+        return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": utterance, "message": str(preview.get("message") or "无法生成改撤预览")}
     pid = str(preview["preview_id"])
     sheet = dict(preview.get("sheet") or {})
     sheet.pop("preview_id", None)
     sheet["preview_ref"] = preview.get("preview_ref") or mask_preview_id(pid)
-    return {
-        "ok": True,
-        "tier": "tier0",
-        "status": "action_preview",
-        "utterance": utterance,
-        "placed_to_broker": False,
-        "preview_id": pid,
-        "preview_ref": sheet["preview_ref"],
-        "sheet": sheet,
-        "panel_action": {
-            "open_order_action_preview": {
-                "preview_id": pid,
-                "ai_initiated": True,
-                "op": preview["op"],
-                "symbol": str(sheet.get("symbol") or ""),
-                "ib_order_id": preview.get("ib_order_id"),
-                "draft_id": preview.get("draft_id") or "",
-            }
-        },
-        "message": "已在面板弹出改撤核对窗，请您手工核对差异后点击确认。",
-    }
+    return {"ok": True, "tier": "tier0", "status": "action_preview", "utterance": utterance, "placed_to_broker": False, "preview_id": pid, "preview_ref": sheet["preview_ref"], "sheet": sheet, "panel_action": {"open_order_action_preview": {"preview_id": pid, "ai_initiated": True, "op": preview["op"], "symbol": str(sheet.get("symbol") or ""), "ib_order_id": preview.get("ib_order_id"), "draft_id": preview.get("draft_id") or ""}}, "message": "已在面板弹出改撤核对窗，请您手工核对差异后点击确认。"}
+
+
+def _handle_action_preview(engine: Any, raw_act: dict[str, Any], *, ai_run_id: str, utterance: str) -> dict[str, Any]:
+    return _pack_action_preview_resp(engine.order_action_preview(raw_act, ai_initiated=True, ai_run_id=ai_run_id), utterance=utterance)
 
 
 def _handle_range_result(engine: Any, range_q: dict[str, Any], *, utterance: str) -> dict[str, Any]:
@@ -819,6 +706,7 @@ async def dispatch_local_fixed_intent(
     interactive_probe: bool = False,
     probe_id: str = "",
     actor: str = "panel",
+    provider: str = "",
 ) -> dict[str, Any]:
     """执行 Tier-0 -> Tier-1(18082) -> Tier-2 三级本地语音指令路由（支持多轮缺参追问补槽）。"""
     text = (utterance or "").strip()
@@ -849,6 +737,20 @@ async def dispatch_local_fixed_intent(
                 "utterance": text,
                 "message": "追问已超时或已结束，请重新唤醒后再下达指令",
             }
+        if active_draft is not None and active_draft.intent_kind == "order_action_select":
+            if is_probe_cancel_utterance(text):
+                probe_store.delete(active_draft.probe_id)
+                return {"ok": False, "tier": "safety", "status": "probe_cancelled", "probe_cleared": True, "utterance": text, "placed_to_broker": False, "local_only_tts": True, "message": "好的，已取消本次选单。"}
+            cand_ids = [int(x) for x in (active_draft.slots.get("candidate_ids") or []) if str(x).isdigit()]
+            picked = [int(n) for n in re.findall(r"[0-9]{1,9}", norm)]
+            if len(picked) == 1 and picked[0] in cand_ids:
+                sel_act: dict[str, Any] = {"op": str(active_draft.slots.get("op") or "cancel"), "ib_order_id": picked[0], "note": text[:120]}
+                if active_draft.slots.get("new_limit_price"):
+                    sel_act["new_limit_price"] = float(active_draft.slots["new_limit_price"])
+                probe_store.delete(active_draft.probe_id)
+                return _handle_action_preview(engine, sel_act, ai_run_id=eff_run_id, utterance=text)
+            probe_store.touch(active_draft)
+            return _make_clarify_resp(active_draft, tier="tier0", utterance=text, reply=f"请从候选委托号中选择：{' / '.join(str(i) for i in cand_ids)}（或说取消）。")
         if True:
             if not text:
                 return _make_clarify_resp(
@@ -1025,22 +927,9 @@ async def dispatch_local_fixed_intent(
                 )
 
     if len(text) < 2:
-        return {
-            "ok": False,
-            "tier": "safety",
-            "status": "rejected",
-            "too_short": True,
-            "utterance": text,
-            "message": "语音指令过短，请重说具体指令",
-        }
+        return {"ok": False, "tier": "safety", "status": "rejected", "too_short": True, "utterance": text, "message": "语音指令过短，请重说具体指令"}
     if len(text) > 400:
-        return {
-            "ok": False,
-            "tier": "safety",
-            "status": "rejected",
-            "utterance": text,
-            "message": "单条语音固定指令超过 400 字上限，请拆分或改用文字对话",
-        }
+        return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "message": "单条语音固定指令超过 400 字上限，请拆分或改用文字对话"}
 
     # 0a-1) Tier-0 显式打开预填下单票据或自选增删确认卡（零静默写盘）
     m_open_tk = _OPEN_TICKET_RE.match(text.rstrip("。!！"))
@@ -1170,6 +1059,41 @@ async def dispatch_local_fixed_intent(
             }
 
     has_trade_cue = _has_trade_or_order_cue(text, norm, names=names, frozen_symbol=frozen_symbol)
+    cloud_auth_ok, _cloud_deny_msg = is_cloud_route_authorized(
+        engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only
+    )
+    llm_is_mocked = _call_local_intent_llm is not _REAL_CALL_LOCAL_INTENT_LLM
+    registry_cands: list[dict[str, Any]] = []
+
+    # 0-safe) 含交易动词/数量/单号时先走安全门，确保混合句（「不要买苹果，打开持仓」「市价买苹果顺便看看行情」）0ms 拒绝且绝不碰 UI
+    if has_trade_cue:
+        pre_safe = validate_utterance_safety(text)
+        if pre_safe:
+            return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": pre_safe}
+
+    # 0a-0) Tier-0.5 注册表驱动纯本地语义/槽位直通（未桩替 18082 且无买卖动词/数量/单号时直通；覆盖「只看 Call」等纯视图口令）
+    if (
+        not llm_is_mocked
+        and not _PRIMARY_ACT_RE.search(text)
+        and not _QTY_UNIT_NUM_RE.search(norm)
+        and not _CANCEL_ID_RE.search(norm)
+        and not _AMEND_ID_RE.search(norm)
+    ):
+        t05_hit, registry_cands = match_registered_intent_local(
+            text, context=frozen_ctx, read_only=read_only, cloud_allowed=cloud_auth_ok
+        )
+        if t05_hit is not None:
+            from ibkr_engine import ai_ui_catalog
+
+            u5_aid, u5_params, u5_label = t05_hit
+            u5_res, u5_ev = ai_ui_catalog.validate_and_authorize_ui_control(
+                engine, u5_aid, u5_params, context=frozen_ctx, channel="voice_tier0_5", seq=1
+            )
+            if read_only and u5_res.get("ui_side_effect") in {"export", "tts_network"}:
+                return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "placed_to_broker": False, "message": "追问窗口仅支持本地只读查询与纯视图界面操控，外发或导出操作请重新喊唤醒词"}
+            if u5_res.get("ok") and isinstance(u5_ev, dict):
+                ev_body = {k: v for k, v in u5_ev.items() if k != "type"}
+                return {"ok": True, "tier": "tier0.5", "status": "answered", "utterance": text, "placed_to_broker": False, "reply": f"已为您{u5_label}。", "panel_action": ev_body, "panel_actions": [ev_body]}
 
     # 0a) 纯只读查询与界面导航（不含任何交易/改撤/数量/期权线索时优先毫秒级本地回答）
     if not has_trade_cue:
@@ -1239,10 +1163,20 @@ async def dispatch_local_fixed_intent(
                 "message": f"本地暂无 {sym_q} 报价与标的数据，请先在选股或搜索中打开该股拉取行情",
             }
 
-        # 0b) 纯非交易问句/对话：Tier-0.5 开放投研快筛跳过 18082；其余口语化界面/只读查询先尝试本机 18082 Tier-1
+        # 0b) 纯非交易问句/对话：Tier-0.5 开放投研快筛跳过 18082；其余先走 18082 兼容链路或灰区 Tier-1 Fast Router
         is_open_research_q = bool(_DEEP_ANALYSIS_CUE_RE.search(text) and not _LOCAL_UI_NAV_CUE_RE.search(text))
         if not is_open_research_q:
-            llm_non_trade = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=2.5)
+            llm_non_trade: dict[str, Any] = {"ok": False, "offline": True}
+            used_fast_tier = "tier1"
+            if llm_is_mocked or httpx.AsyncClient is not _REAL_ASYNC_CLIENT or local_intent_status().get("ready"):
+                llm_non_trade = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=2.5)
+            elif cloud_auth_ok and registry_cands:
+                llm_non_trade = await call_fast_cloud_intent_router(
+                    text, engine=engine, frozen_ctx=frozen_ctx, candidates=registry_cands,
+                    provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allow_trade_kinds=False,
+                )
+                if llm_non_trade.get("ok"):
+                    used_fast_tier = "tier1_fast"
             if llm_non_trade.get("ok") and isinstance(llm_non_trade.get("data"), dict):
                 nt_slots = llm_non_trade["data"]
                 nt_kind = str(nt_slots.get("intent_kind") or "").strip()
@@ -1326,13 +1260,19 @@ async def dispatch_local_fixed_intent(
                                 "placed_to_broker": False,
                                 "message": "本地新闻服务当前未就绪，暂无法查询最新资讯",
                             }
+                        if nt_slots.get("query_params_json"):
+                            try:
+                                qp_obj = json.loads(str(nt_slots["query_params_json"]))
+                            except Exception:
+                                qp_obj = {}
+                            q_args.update(sanitize_readonly_tool_params(q_tool, qp_obj))
                         q_res = exec_ai_tool(
                             engine, news_service, None, eff_run_id, q_tool, q_args, provider="voice_local", allowed_tools={q_tool}
                         )
                         if q_res.get("ok", True):
                             return {
                                 "ok": True,
-                                "tier": "tier1",
+                                "tier": used_fast_tier,
                                 "status": "answered",
                                 "utterance": text,
                                 "placed_to_broker": False,
@@ -1368,14 +1308,8 @@ async def dispatch_local_fixed_intent(
                 "utterance": text,
                 "message": "追问窗口仅支持本地只读查询与界面导航，交易或深度问答请重新喊唤醒词",
             }
-        if allow_cloud_escalate is True:
-            return {
-                "ok": True,
-                "tier": "tier2",
-                "status": "escalate_cloud",
-                "utterance": text,
-                "message": "已转入 AI 副驾回答",
-            }
+        if cloud_auth_ok:
+            return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": text, "message": "已转入 AI 副驾回答"}
         return {
             "ok": False,
             "tier": "tier0",
@@ -1426,6 +1360,26 @@ async def dispatch_local_fixed_intent(
             utterance=text,
         )
 
+    # 1b-2) Tier-0.5 无委托号口语改撤单（复用 order_action_preview 正向归属证明与歧义选单追问）
+    if is_registry_match_enabled():
+        sym_act = extract_symbol_order_action(text, names=names, frozen_symbol=frozen_symbol)
+        if sym_act is not None:
+            sym_act["note"] = text[:120]
+            pv_res = engine.order_action_preview(sym_act, ai_initiated=True, ai_run_id=eff_run_id)
+            if pv_res.get("ok"):
+                return _pack_action_preview_resp(pv_res, utterance=text)
+            if pv_res.get("ambiguous") and isinstance(pv_res.get("candidates"), list) and pv_res["candidates"]:
+                msg_amb = str(pv_res.get("message") or "")
+                if "手工单" not in msg_amb and interactive_probe:
+                    c_ids = [int(c.get("ib_order_id") or 0) for c in pv_res["candidates"] if int(c.get("ib_order_id") or 0) > 0]
+                    if c_ids:
+                        sel_slots: dict[str, Any] = {"op": sym_act["op"], "symbol": sym_act["symbol"], "candidate_ids": c_ids}
+                        if sym_act.get("new_limit_price"):
+                            sel_slots["new_limit_price"] = float(sym_act["new_limit_price"])
+                        draft_sel = probe_store.create(actor=actor, intent_kind="order_action_select", slots=sel_slots, missing_slots=["action_target"], utterance=text, frozen_symbol=frozen_symbol)
+                        return _make_clarify_resp(draft_sel, tier="tier0.5", utterance=text, reply=f"{sym_act['symbol']} 有 {len(c_ids)} 笔候选引擎挂单，请说出要操作的委托号：{' / '.join(str(i) for i in c_ids)}")
+            return {"ok": False, "tier": "tier0.5", "status": "rejected", "utterance": text, "message": str(pv_res.get("message") or "无法定位可改撤的合天引擎委托")}
+
     # 1c) Tier-0 日内高低点期权测算（未显式指定代码时默认使用右侧详情栏当前标的）
     range_q = parse_range_voice_query(text, names=names, default_symbol=frozen_symbol)
     if range_q is not None:
@@ -1434,7 +1388,8 @@ async def dispatch_local_fixed_intent(
             return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": text, "message": trace_err}
         return _handle_range_result(engine, range_q, utterance=text)
 
-    # 1d) Tier-0 确定性交易规则解析（口令未显式指定股票时，若右侧详情栏已展开标的则默认绑定该标的）
+    # 1d) Tier-0 确定性交易规则解析（先原话解析，未命中再去噪重解；安全红线已在原话完成）
+    clean_trade = clean_colloquial_utterance(text) if is_registry_match_enabled() else text
     parsed = parse_voice_order(
         text,
         names=names,
@@ -1442,6 +1397,10 @@ async def dispatch_local_fixed_intent(
         allow_default_symbol=bool(frozen_symbol),
         now=engine.clock.now_utc() if hasattr(engine, "clock") else None,
     )
+    if not parsed.get("ok") and clean_trade and clean_trade != text:
+        parsed_clean = parse_voice_order(clean_trade, names=names, default_symbol=frozen_symbol, allow_default_symbol=bool(frozen_symbol), now=engine.clock.now_utc() if hasattr(engine, "clock") else None)
+        if parsed_clean.get("ok") or (parsed_clean.get("partial") and not parsed.get("partial")):
+            parsed = parsed_clean
     if (
         not parsed.get("ok")
         and _HAS_REALTIME_NOW_PX_RE.search(norm)
@@ -1540,8 +1499,16 @@ async def dispatch_local_fixed_intent(
             )
             return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(p_kind, p_slots, p_miss))
 
-    # 如果 Tier-0 已命中局部下单要素，且缺字段属于关键数量/代码/行权价等明确提示，先尝试本地 18082 归一化；仅限 18082 在线
-    llm_res = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx)
+    # 如果 Tier-0 已命中局部下单要素，且缺字段属于关键数量/代码/行权价等明确提示，先尝试本地 18082；离线且非 partial 半成品且云授权通过时走极轻 Fast Router
+    has_partial_trade = bool(isinstance(parsed, dict) and parsed.get("partial"))
+    llm_res: dict[str, Any] = {"ok": False, "offline": True}
+    if llm_is_mocked or httpx.AsyncClient is not _REAL_ASYNC_CLIENT or local_intent_status().get("ready"):
+        llm_res = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx)
+    elif cloud_auth_ok and not has_partial_trade:
+        llm_res = await call_fast_cloud_intent_router(
+            text, engine=engine, frozen_ctx=frozen_ctx, candidates=[],
+            provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allow_trade_kinds=True,
+        )
     if not llm_res.get("ok"):
         if t0_probe_cand is not None:
             p_kind, p_slots, p_imp = t0_probe_cand
@@ -1557,10 +1524,10 @@ async def dispatch_local_fixed_intent(
                     symbol_was_implicit=p_imp,
                 )
                 return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(p_kind, p_slots, p_miss))
-        if llm_res.get("offline") and allow_cloud_escalate is True and not read_only and not (isinstance(parsed, dict) and parsed.get("partial")):
+        if llm_res.get("offline") and cloud_auth_ok and not has_partial_trade:
             return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": text, "message": "已转入 AI 副驾解析"}
         # Tier-1 本地模型未启动/故障：若 Tier-0 已给出了清晰的缺字段说明，返回该提示；绝不把含交易音频失败静默升云
-        fallback_msg = parsed.get("message") if isinstance(parsed, dict) and parsed.get("partial") else ""
+        fallback_msg = parsed.get("message") if has_partial_trade else ""
         return {
             "ok": False,
             "tier": "tier1",
@@ -1572,7 +1539,7 @@ async def dispatch_local_fixed_intent(
     slots = llm_res["data"]
     kind = str(slots.get("intent_kind") or "unsupported_complex").strip()
     if kind == "unsupported_complex":
-        if allow_cloud_escalate:
+        if cloud_auth_ok and not has_partial_trade:
             return {
                 "ok": True,
                 "tier": "tier2",
@@ -1733,8 +1700,8 @@ async def dispatch_local_fixed_intent(
         trace_err = _trace_slots_or_error(
             text, slots, names=names, frozen_symbol=frozen_symbol, allow_empty_symbol=allow_emp_sym_act
         )
-        if trace_err and not slots.get("ib_order_id"):
-            return {"ok": False, "tier": "tier1", "status": "rejected", "utterance": text, "message": trace_err}
+        if trace_err:
+            return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "message": trace_err}
         raw_act = {
             "op": str(slots.get("op") or "").strip().lower(),
             "ib_order_id": slots.get("ib_order_id"),

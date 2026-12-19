@@ -789,4 +789,5 @@ def register_orders_routes(
             interactive_probe=payload.get("interactive_probe") is True,
             probe_id=str(payload.get("probe_id") or "").strip(),
             actor=actor_of(request),
+            provider=str(payload.get("provider") or "").strip(),
         )

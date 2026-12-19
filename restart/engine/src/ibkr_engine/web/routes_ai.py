@@ -455,6 +455,30 @@ def register_ai_routes(
                     media_type="text/event-stream",
                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
                 )
+            from ibkr_engine import ai_ui_catalog
+            from ibkr_engine.voice_intent_router import match_text_tier0_5_ui_control
+
+            t05_hit = match_text_tier0_5_ui_control(prompt, context=context)
+            if t05_hit is not None:
+                u5_aid, u5_params, u5_label = t05_hit
+                u5_res, u5_ev = ai_ui_catalog.validate_and_authorize_ui_control(
+                    engine, u5_aid, u5_params, context=context, channel="text_tier0_5", seq=1
+                )
+                if u5_res.get("ok") and isinstance(u5_ev, dict):
+                    t05_sid = str(session_id or "gm_" + secrets.token_hex(10)).strip()
+                    record_tool_audit(
+                        engine, run_id="rt_" + secrets.token_hex(6), session_id=t05_sid,
+                        provider="tier0_5_registry", tool_name="ui_control", ok=True,
+                        args={"action_id": u5_aid, "params": u5_params, "reason": "tier0_5_registry"},
+                        result={"provider": "tier0_5_registry", "action_id": u5_aid},
+                    )
+                    def _gen_t05() -> Iterator[str]:
+                        yield _sse_json({"type": "thread", "thread_id": t05_sid, "session_id": t05_sid})
+                        yield _sse_json({"type": "route", "provider": "tier0_5_registry", "target": "tier0.5", "reason": "tier0_5_registry"})
+                        yield _sse_json(u5_ev)
+                        yield _sse_json({"type": "delta", "text": f"已为您{u5_label}。"})
+                        yield _sse_json({"type": "done", "provider": "tier0_5_registry", "elapsed_ms": 1})
+                    return StreamingResponse(_gen_t05(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
         def _stream_for(
             target_kind: str,
