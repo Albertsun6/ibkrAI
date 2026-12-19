@@ -1,6 +1,6 @@
 # 合天（ibkr-engine）开发与测试依赖锁文件。
 # 干净环境安装：
-#   uv pip install --python .venv/bin/python -r restart/engine/requirements-dev.lock ./restart/engine/vendor/ibapi-10.50.02
+#   uv pip install --python .venv/bin/python -r restart/engine/requirements-dev.lock ./restart/engine/vendor/ibapi-10.54.01
 #   uv pip install --python .venv/bin/python --no-deps -e ./restart/engine
 
 -r requirements.lock

@@ -1,9 +1,9 @@
 # 合天（ibkr-engine）运行时依赖锁文件（与已实测的 Python 3.12 现役环境精确对齐）。
 # 不修改 pyproject.toml 主依赖写法，以免触发 ADR-0018 auto_updater 误判依赖变更挂起人工 pip。
 #
-# 官方 ibapi 10.50.02 不在 PyPI（详见 vendor/PROVENANCE.md，SHA256: 673129e5cba58c4d77bc40647265f84ea42f605eccf88fa4c1221d62d12454f3）。
+# 官方 ibapi 10.54.01 不在 PyPI（详见 vendor/PROVENANCE.md，SHA256: aa31287e08b06af729e5e07e0ecf551841c6f0fd9729ca93320e682ab37d33cd）。
 # 干净环境复现安装命令（在仓库根目录执行）：
-#   uv venv .venv && uv pip install --python .venv/bin/python -r restart/engine/requirements.lock ./restart/engine/vendor/ibapi-10.50.02
+#   uv venv .venv && uv pip install --python .venv/bin/python -r restart/engine/requirements.lock ./restart/engine/vendor/ibapi-10.54.01
 #   uv pip install --python .venv/bin/python --no-deps -e ./restart/engine
 #
 # 如需走 SOCKS 代理访问 Gemini Live，可按需额外安装：python-socks==3.2.2
@@ -23,7 +23,7 @@ idna==3.20
 jinja2==3.1.6
 markupsafe==3.0.4
 opentelemetry-api==1.45.3
-protobuf==5.29.5
+protobuf==7.36.2
 pydantic==2.14.4
 pydantic-core==2.50.5
 python-dotenv==1.2.4

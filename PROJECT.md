@@ -14,7 +14,7 @@
 
 - **位置**：[`restart/engine`](restart/engine/README.md)（2026-12-03 已完整迁移至 `~/code/ibkrAI`）
 - **负责人**：炒股小助
-- **状态（2026-12-19 更新）**：当前基线版本 **`v1.30.1`**（`ADR-0001`–`ADR-0031` 完整归档，GitHub Open Issues 已清零）。现行系统通过本机 `launchd` 运行：主引擎 `com.fengge.ibkr-engine` 常驻 `http://127.0.0.1:8787`（live 只读看盘，连 IB Gateway `4001`），轻量唤醒守护 `com.fengge.ibkr-local-stt` 默认以 KWS-only 模式常驻 `127.0.0.1:18081`（配合云端流式转写快车道 `ADR-0029`/`ADR-0030`/`ADR-0031`；原 `18082` 本地意图侧车默认退役，按需回退）；模拟盘试单须经 `scripts/run-paper.sh` 以独立目录 `~/.ibkr-engine-paper` 与端口 `8788`（连 `4002`，代码级硬禁 Flex）启动，绝不污染 `8787`。完整功能清单与版本演进见 [功能规格书 WBS](docs/合天功能规格_WBS.md) 与 [CHANGELOG.md](CHANGELOG.md)。
+- **状态（2026-12-19 更新）**：当前基线版本 **`v1.31.1`**（`ADR-0001`–`ADR-0032` 完整归档，GitHub Open Issues 已清零）。现行系统通过本机 `launchd` 运行：主引擎 `com.fengge.ibkr-engine` 常驻 `http://127.0.0.1:8787`（live 只读看盘，连 IB Gateway `4001`），轻量唤醒守护 `com.fengge.ibkr-local-stt` 默认以 KWS-only 模式常驻 `127.0.0.1:18081`（配合云端流式转写快车道 `ADR-0029`/`ADR-0030`/`ADR-0031`；原 `18082` 本地意图侧车默认退役，按需回退）；模拟盘试单须经 `scripts/run-paper.sh` 以独立目录 `~/.ibkr-engine-paper` 与端口 `8788`（连 `4002`，代码级硬禁 Flex）启动，绝不污染 `8787`。完整功能清单与版本演进见 [功能规格书 WBS](docs/合天功能规格_WBS.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 - **操作与架构文档**：
   - 功能规格与操作手册：[功能规格书 WBS](docs/合天功能规格_WBS.md) · [合天操作手册](docs/合天操作手册.md) · [离线交互式网页规程（单源自动构建）](docs/hetian-manual.html)
   - 业务架构、ADR 与现行架构：[ADR 架构决策索引](docs/adr/README.md) · [ArchiMate 3.2 业务架构图](docs/hetian-business-archimate.html) · [现行架构说明](docs/现行架构.md) · [版本变更日志](CHANGELOG.md)
