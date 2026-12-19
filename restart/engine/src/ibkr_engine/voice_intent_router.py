@@ -214,14 +214,14 @@ def is_fast_router_enabled() -> bool:
     return raw not in {"0", "false", "off", "no"}
 
 
-def is_cloud_route_authorized(
+def is_cloud_escalate_allowed(
     engine: Any,
     *,
     provider: str = "",
     allow_cloud_escalate: bool = False,
     read_only: bool = False,
 ) -> tuple[bool, str]:
-    """统一云端路由与 Fast Router 授权门禁（正确解包 is_cloud_voice_stream_allowed tuple）。"""
+    """策略级升云授权判定（不含 Gemini Key 可用性检查，用于 escalate_cloud 路由信号）。"""
     if read_only:
         return False, "追问只读窗口禁止云端路由外发"
     if allow_cloud_escalate is not True:
@@ -229,9 +229,34 @@ def is_cloud_route_authorized(
     prov = str(provider or "").strip().lower()
     if prov in {"local-fast", "local-llm", "local-unspecified"} or prov.startswith("local:"):
         return False, "当前为纯本地或未声明来源模式，禁止云端路由外发"
+    if (os.environ.get("IBKR_VOICE_STREAM_FASTLANE") or "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False, "已通过环境变量关闭流式语音快车道"
+    if (os.environ.get("IBKR_VOICE_CLOUD_STT") or "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False, "已通过环境变量关闭云端语音识别"
+    from ibkr_engine.voice_wake import load_wake_config
+
+    data_dir = getattr(getattr(engine, "cfg", None), "data_dir", None)
+    if (load_wake_config(data_dir) or {}).get("cloud_direct_audio", True) is False:
+        return False, "已关闭云端原生语音直连，禁止外发"
+    return True, ""
+
+
+def is_cloud_route_authorized(
+    engine: Any,
+    *,
+    provider: str = "",
+    allow_cloud_escalate: bool = False,
+    read_only: bool = False,
+) -> tuple[bool, str]:
+    """统一云端 Fast Router 与网络播报授权门禁（正确解包 is_cloud_voice_stream_allowed tuple）。"""
+    ok_pol, deny_pol = is_cloud_escalate_allowed(
+        engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only
+    )
+    if not ok_pol:
+        return False, deny_pol
     from ibkr_engine.voice_live_stt import is_cloud_voice_stream_allowed
 
-    ok, reason = is_cloud_voice_stream_allowed(engine, provider=prov)
+    ok, reason = is_cloud_voice_stream_allowed(engine, provider=str(provider or "").strip().lower())
     return bool(ok), str(reason or "")
 
 

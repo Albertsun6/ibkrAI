@@ -523,7 +523,7 @@ def test_codex_round1_f1_to_f12_adversarial_regressions(engine, fake, monkeypatc
         async def post(self, url, **kwargs):
             fast_calls.append({"url": url, "json": kwargs.get("json")})
             if revoke_during_await["on"]:
-                monkeypatch.setattr(gemini_live, "gemini_live_configured", lambda: False)
+                monkeypatch.setenv("IBKR_VOICE_CLOUD_STT", "0")
             data = next_resp.pop(0) if next_resp else {"intent_kind": "unsupported_complex"}
             return SimpleNamespace(
                 status_code=200,
@@ -605,6 +605,7 @@ def test_codex_round1_f1_to_f12_adversarial_regressions(engine, fake, monkeypatc
         )
     )
     assert r_rev["status"] == "rejected" and r_rev["status"] != "escalate_cloud", r_rev
+    monkeypatch.delenv("IBKR_VOICE_CLOUD_STT", raising=False)
     revoke_during_await["on"] = False
 
     # F9：NVDA 页面说「帮我看看苹果的财务报表」必须绑 AAPL，绝不偷换 NVDA

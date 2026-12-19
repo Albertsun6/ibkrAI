@@ -38,6 +38,7 @@ from ibkr_engine.voice_intent_router import (
     call_fast_cloud_intent_router,
     clean_colloquial_utterance,
     extract_symbol_order_action,
+    is_cloud_escalate_allowed,
     is_cloud_route_authorized,
     is_registry_match_enabled,
     match_registered_intent_local,
@@ -190,12 +191,9 @@ def _numbers_in_text(norm: str) -> list[float]:
 
 
 def _num_in_spoken(val: Any, spoken_nums: list[float]) -> bool:
-    if val in (None, "", 0):
-        return True
-    try:
-        fv = float(val)
-    except (TypeError, ValueError):
-        return False
+    if val in (None, "", 0): return True
+    try: fv = float(val)
+    except (TypeError, ValueError): return False
     return any(abs(fv - x) <= 1e-4 for x in spoken_nums)
 
 
@@ -1066,8 +1064,8 @@ async def dispatch_local_fixed_intent(
             }
 
     has_trade_cue = _has_trade_or_order_cue(text, norm, names=names, frozen_symbol=frozen_symbol)
-    def _cloud_ok_now() -> bool:
-        return is_cloud_route_authorized(engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)[0]
+    def _cloud_ok_now() -> bool: return is_cloud_route_authorized(engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)[0]
+    def _esc_ok_now() -> bool: return is_cloud_escalate_allowed(engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)[0]
 
     cloud_auth_ok = _cloud_ok_now()
     llm_is_mocked = _call_local_intent_llm is not _REAL_CALL_LOCAL_INTENT_LLM
@@ -1327,7 +1325,7 @@ async def dispatch_local_fixed_intent(
                 "utterance": text,
                 "message": "追问窗口仅支持本地只读查询与界面导航，交易或深度问答请重新喊唤醒词",
             }
-        if _cloud_ok_now():
+        if _esc_ok_now():
             return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": text, "message": "已转入 AI 副驾回答"}
         return {
             "ok": False,
@@ -1560,7 +1558,7 @@ async def dispatch_local_fixed_intent(
                     symbol_was_implicit=p_imp,
                 )
                 return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(p_kind, p_slots, p_miss))
-        if llm_res.get("offline") and _cloud_ok_now() and not has_partial_trade:
+        if llm_res.get("offline") and _esc_ok_now() and not has_partial_trade:
             return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": text, "message": "已转入 AI 副驾解析"}
         # Tier-1 本地模型未启动/故障：若 Tier-0 已给出了清晰的缺字段说明，返回该提示；绝不把含交易音频失败静默升云
         fallback_msg = parsed.get("message") if has_partial_trade else ""
@@ -1575,7 +1573,7 @@ async def dispatch_local_fixed_intent(
     slots = llm_res["data"]
     kind = str(slots.get("intent_kind") or "unsupported_complex").strip()
     if kind == "unsupported_complex":
-        if _cloud_ok_now() and not has_partial_trade:
+        if _esc_ok_now() and not has_partial_trade:
             return {
                 "ok": True,
                 "tier": "tier2",
