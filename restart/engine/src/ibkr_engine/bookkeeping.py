@@ -88,6 +88,7 @@ def _person_has_footprint(store: Any, pid: str) -> bool:
         ("SELECT 1 FROM exec_trader_assignments WHERE trader_id = ? LIMIT 1", (pid,)),
         ("SELECT 1 FROM trader_settlements WHERE trader_id = ? LIMIT 1", (pid,)),
         ("SELECT 1 FROM owner_default_history WHERE owner_id = ? LIMIT 1", (pid,)),
+        ("SELECT 1 FROM manual_match_groups WHERE owner_id = ? LIMIT 1", (pid,)),
     )
     for sql, params in checks:
         if store.conn.execute(sql, params).fetchone() is not None:
@@ -560,7 +561,7 @@ def batch_update_entry_owners(
             tid = str(item[1] or "").strip()
         else:
             raise ValueError("批量改归属目标格式错误")
-        if tk not in {"bk", "exec", "close_leg", "div", "bf", "int", "pos"} or not tid:
+        if tk not in {"bk", "exec", "close_leg", "div", "bf", "int", "pos", "manual_match"} or not tid:
             raise ValueError(f"只读汇总或不支持改归属的项目：{tk}:{tid}")
         parsed.append((tk, tid))
 
@@ -575,6 +576,7 @@ def batch_update_entry_owners(
     now = _now_iso(store)
     updated_bk = 0
     updated_pos = 0
+    updated_mm = 0
     ledger_targets: list[tuple[str, str]] = []
 
     with transaction(store.conn):
@@ -618,6 +620,13 @@ def batch_update_entry_owners(
                     if exec_set and tid not in exec_set:
                         raise ValueError(f"成交记录不存在：{tid}")
                     ledger_targets.append((tk, tid))
+                elif tk == "manual_match":
+                    if not hasattr(store, "update_manual_match_group_owner_in_tx"):
+                        raise ValueError("不支持修改人工匹配组归属")
+                    rc = store.update_manual_match_group_owner_in_tx(tid, oid, now)
+                    if not rc:
+                        raise ValueError(f"人工匹配组不存在：{tid}")
+                    updated_mm += 1
 
             if ledger_targets:
                 store.assign_ledger_owners(ledger_targets, oid)
@@ -628,14 +637,14 @@ def batch_update_entry_owners(
                 store._trader_checked_tc = -1
             raise
 
-    if updated_bk and not ledger_targets and not updated_pos and hasattr(store, "_bump_ledger_rev"):
+    if (updated_bk or updated_mm) and not ledger_targets and not updated_pos and hasattr(store, "_bump_ledger_rev"):
         store._bump_ledger_rev()
 
     return {
         "ok": True,
         "owner_id": oid,
         "owner_name": str(prow["name"]),
-        "updated_count": updated_bk + updated_pos + len(ledger_targets),
+        "updated_count": updated_bk + updated_pos + updated_mm + len(ledger_targets),
     }
 
 
@@ -663,6 +672,7 @@ def build_bookkeeping_summary(
     now_utc: datetime | None = None,
     valuation_available: bool = True,
     valuation_error: str = "",
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """统一财务总账与明细账：以报告引擎为单一交易真值，同源汇总股息/借券/利息/费用/分润，零重复扣减。"""
     ensure_seeded_people(store)
@@ -716,10 +726,16 @@ def build_bookkeeping_summary(
     assignments = store.list_ledger_owner_assignments() if hasattr(store, "list_ledger_owner_assignments") else {}
     default_history = store.get_owner_default_history() if hasattr(store, "get_owner_default_history") else []
     int_summary = store.get_interest_summary() if hasattr(store, "get_interest_summary") else {}
+    mm_groups = (
+        list(manual_match_groups)
+        if manual_match_groups is not None
+        else (store.list_manual_match_groups() if hasattr(store, "list_manual_match_groups") else [])
+    )
 
     sub = build_subbook_report(
         raw_executions=raw_executions,
         manual_pairings=manual_pairings,
+        manual_match_groups=mm_groups,
         assignments=assignments,
         trader_config=cfg,
         settlements=[],

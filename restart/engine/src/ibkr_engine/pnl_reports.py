@@ -908,6 +908,7 @@ def preview_fill_manual_pairing(
     manual_pairings: list[dict[str, Any]] | None,
     close_exec_id: str,
     allocations: list[dict[str, Any]],
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     all_fills = _normalize_all_fills(raw_executions or [])
     return validate_and_preview_manual_pairing(
@@ -915,6 +916,7 @@ def preview_fill_manual_pairing(
         existing_manual_rules=manual_pairings or [],
         close_exec_id=close_exec_id,
         proposed_allocations=allocations,
+        existing_manual_groups=manual_match_groups,
     )
 
 

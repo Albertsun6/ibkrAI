@@ -83,6 +83,11 @@ def register_bookkeeping_routes(
         return build_pnl_time_report(
             raw_executions=raw_execs,
             manual_pairings=manual,
+            manual_match_groups=(
+                engine.store.list_manual_match_groups()
+                if hasattr(engine.store, "list_manual_match_groups")
+                else []
+            ),
             assignments=engine.store.list_ledger_owner_assignments(),
             default_trader=engine.store.get_default_trade_person(),
             people=people,

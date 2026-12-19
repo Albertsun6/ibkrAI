@@ -56,14 +56,17 @@ class EngineLedgerReportsMixin:
         self._exec_dicts_cache = (stamp, rows)
         return rows
 
-    def manual_pairings_stamp(self) -> tuple[int, int, int]:
+    def manual_pairings_stamp(self) -> tuple[int, int, int, int, int]:
         tc = self._total_changes()
         if tc >= 0 and tc == self._pair_checked_tc:
             return self._pair_stamp_cache
         row = self.conn.execute(
-            "SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS m FROM manual_lot_pairings"
+            "SELECT (SELECT COUNT(*) FROM manual_lot_pairings) AS n, "
+            "(SELECT COALESCE(MAX(id), 0) FROM manual_lot_pairings) AS m, "
+            "(SELECT COUNT(*) FROM manual_match_groups) AS gn, "
+            "(SELECT COALESCE(MAX(id), 0) FROM manual_match_legs) AS lm"
         ).fetchone()
-        stamp = (self._pair_method_rev, int(row["n"] or 0), int(row["m"] or 0))
+        stamp = (self._pair_method_rev, int(row["n"] or 0), int(row["m"] or 0), int(row["gn"] or 0), int(row["lm"] or 0))
         self._pair_checked_tc = tc
         self._pair_stamp_cache = stamp
         return stamp
@@ -439,8 +442,13 @@ class EngineLedgerReportsMixin:
             return {"ok": False, "error": "缺少平仓成交标识 close_exec_id"}
         with transaction(self.conn):
             raw_execs = [dict(r) for r in self.list_observed_executions()]
+            groups = self.list_manual_match_groups() if hasattr(self, "list_manual_match_groups") else []
             pv = preview_fill_manual_pairing(
-                raw_executions=raw_execs, manual_pairings=self.list_manual_pairings(), close_exec_id=cid, allocations=allocations
+                raw_executions=raw_execs,
+                manual_pairings=self.list_manual_pairings(),
+                close_exec_id=cid,
+                allocations=allocations,
+                manual_match_groups=groups,
             )
             if not pv.get("ok"):
                 return pv
