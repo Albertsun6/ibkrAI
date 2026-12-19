@@ -170,8 +170,8 @@ def live_chart_bar(
         return None
     same_session = (
         bar_sdate == trade_day
-        or (view == "d5" and kind == "overnight")
-        or (sess.get("closed") and today in (bar_date, bar_sdate))
+        or (view == "d5" and kind in {"overnight", "weekend_24_7", "early"})
+        or ((sess.get("closed") or kind == "weekend_24_7") and today in (bar_date, bar_sdate))
     )
     if not same_session:
         return None
@@ -202,7 +202,7 @@ def live_chart_bar(
         "volume": 0,
         "avg": last_bar.get("avg"),
         "ref": last_bar.get("ref"),
-        "session": kind,
+        "session": "overnight" if kind in {"weekend_24_7", "early"} else kind,
         "session_zh": str(sess.get("label") or ""),
         "session_date": trade_day,
         "append": True,

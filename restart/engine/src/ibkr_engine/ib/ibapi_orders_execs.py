@@ -141,6 +141,8 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
     last_fill_price = incoming.last_fill_price if incoming.last_fill_price is not None else prev.last_fill_price
     why_held = incoming.why_held or prev.why_held
     outside_rth = bool(prev.outside_rth) if from_status else bool(incoming.outside_rth)
+    include_early = bool(prev.include_early) if from_status else bool(incoming.include_early)
+    ticket_owner_session = prev.ticket_owner_session if from_status else (incoming.ticket_owner_session or prev.ticket_owner_session)
     conditions_summary = prev.conditions_summary if from_status else str(incoming.conditions_summary or "")
     conditions_raw = list(prev.conditions_raw or []) if from_status else list(incoming.conditions_raw or [])
     completed_time = incoming.completed_time or prev.completed_time
@@ -190,6 +192,8 @@ def _merge_order(prev: ObservedOrder | None, incoming: ObservedOrder, *, from_st
         last_fill_price=last_fill_price,
         why_held=why_held,
         outside_rth=outside_rth,
+        include_early=include_early,
+        ticket_owner_session=ticket_owner_session,
         conditions_summary=conditions_summary,
         conditions_raw=conditions_raw,
         completed_time=completed_time,
@@ -373,11 +377,17 @@ class IbapiOrdersExecsMixin:
             local_symbol=str(extra["local_symbol"] or ""),
             order_type=str(getattr(order, "orderType", "") or ""),
             aux_price=aux_px,
-            tif=str(getattr(order, "tif", "") or ""),
+            tif=(raw_tif := str(getattr(order, "tif", "") or "")),
             oca_group=str(getattr(order, "ocaGroup", "") or ""),
             oca_type=int(getattr(order, "ocaType", 0) or 0),
             parent_id=int(getattr(order, "parentId", 0) or 0),
             outside_rth=bool(getattr(order, "outsideRth", False)),
+            include_early=bool(
+                getattr(order, "includeEarly", False)
+                or getattr(order, "includeOvernight", False)
+                or any(tok in raw_tif.upper() for tok in ("OVERNIGHT", "EARLY", "EPD", "ERL", "OND", "OVT"))
+            ),
+            ticket_owner_session=str(getattr(order_state, "ticketOwnerSession", "") or ""),
             conditions_summary=summarize_ib_conditions(order),
             conditions_raw=extract_ib_conditions(order),
             completed_time=comp_time,

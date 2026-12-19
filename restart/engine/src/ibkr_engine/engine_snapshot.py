@@ -6,7 +6,7 @@ import copy
 import logging
 import secrets
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from ibkr_engine.account_cards import build_account_cards, card_catalog
 from ibkr_engine.alarm_notices import alarm_message_view, panel_alarm_items, parse_alarm_message_id
@@ -305,11 +305,18 @@ class EngineSnapshotMixin:
         return [notice_view(row, engine_id) for row in self.store.list_fill_notices()]
 
     def _executions_today(self) -> list[dict[str, object]]:
-        """当前活跃交易日（23×5 开市期按 equity_trade_date，休市期回退最近交易日）的成交。"""
+        """当前活跃交易日（24/7 开市期按 equity_trade_date，休市期回退最近交易日；ats_only 连接态兼收刚收盘日与周末新成交）。"""
         now_et = self.clock.now_et()
-        session = equity_trade_date(now_et) if not session_status(now_et).get("closed") else last_us_equity_session(now_et)
+        st = session_status(now_et)
+        connected = self.broker.is_connected()
+        if st.get("closed"):
+            sessions = (last_us_equity_session(now_et),)
+        elif st.get("ats_only"):
+            sessions = (last_us_equity_session(now_et), equity_trade_date(now_et)) if connected else (last_us_equity_session(now_et),)
+        else:
+            sessions = (equity_trade_date(now_et),)
         exec_stamp = self.store.executions_stamp()
-        today_key = (exec_stamp, session.isoformat())
+        today_key = (exec_stamp, tuple(s.isoformat() for s in sessions), connected)
         today_cache = getattr(self, "_stored_today_execs_cache", None)
         if today_cache is not None and today_cache[0] == today_key:
             stored_today = today_cache[1]
@@ -317,19 +324,19 @@ class EngineSnapshotMixin:
             stored_today = []
             for row in self.store.list_observed_executions():
                 moment = moment_of(str(row["exec_time"] or ""), str(row["at"] or ""))
-                if moment is not None and on_exact_session(moment, session):
+                if moment is not None and any(on_exact_session(moment, s) for s in sessions):
                     stored_today.append(execution_from_row(row))
             self._stored_today_execs_cache = (today_key, tuple(stored_today))
             stored_today = self._stored_today_execs_cache[1]
 
         out = []
         seen: set[str] = set()
-        if self.broker.is_connected():
+        if connected:
             for ex in self.broker.executions():
                 when = ex.time
                 if when is not None and when.tzinfo is None:
                     when = when.replace(tzinfo=ET)
-                if on_exact_session(when, session):
+                if any(on_exact_session(when, s) for s in sessions):
                     out.append(ex)
                     seen.add(ex.exec_id)
         for ex in stored_today:

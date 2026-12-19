@@ -31,14 +31,15 @@ _SOURCE = {
 
 
 def equity_session(now: datetime) -> dict[str, Any]:
-    """页头时段。统一委托 us_session.session_status（23×5 单一真相源，ADR-0010）。"""
+    """页头时段。统一委托 us_session.session_status（24/7 单一真相源，ADR-0010 / ADR-0032）。"""
     st = session_status(now)
     kind = str(st.get("kind") or "")
     return {
         "kind": kind,
         "label": str(st.get("label") or ""),
         "closed": bool(st.get("closed")),
-        "show_ext": kind in {"pre", "post", "overnight"},
+        "show_ext": bool(st.get("show_ext")),
+        "ats_only": bool(st.get("ats_only")),
         "clock": str(st.get("clock") or ""),
     }
 
@@ -54,12 +55,13 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
     kind = str(session.get("kind") or "")
     show_ext = bool(session.get("show_ext"))
     ext_px = 0.0
-    if show_ext and close > 0 and last > 0 and abs(last - close) > 1e-9 and (kind != "overnight" or md != 2):
+    is_night_ats = kind in {"overnight", "weekend_24_7", "early"}
+    if show_ext and close > 0 and last > 0 and abs(last - close) > 1e-9 and (not is_night_ats or md != 2):
         ext_px = last
         display = close
         source = "close"
-    elif kind == "overnight":
-        # 23×5 SMART 单轨：非冻结时直接用 SMART last，否则回退收盘价。
+    elif is_night_ats:
+        # 24/7 SMART 单轨：非冻结时直接用 SMART last，否则回退收盘价。
         if close > 0:
             display = close
             source = "close"
@@ -95,8 +97,8 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
     label = _SOURCE.get(source, "无行情")
     session_label = str(session.get("label") or "")
     title = _hover(getattr(quote, "ts", None) if quote is not None else None, _source_tip(source, session_label))
-    if kind == "overnight" and source == "close" and not ext_px:
-        title = (title + "。" if title else "") + "夜盘暂无新成交，显示收盘"
+    if is_night_ats and source == "close" and not ext_px:
+        title = (title + "。" if title else "") + f"{session_label or '夜盘'}暂无新成交，显示收盘"
     change_text, change_css = _signed_money(change)
     pct_text, pct_css = _signed_pct(pct)
     return {

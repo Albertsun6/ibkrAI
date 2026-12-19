@@ -481,6 +481,7 @@
     var raw = String((row && row.tif) || "").trim().toUpperCase();
     var fallbackMap = { DAY: "当日", GTC: "撤前有效", IOC: "即成即撤", GTD: "指定日期", OPG: "开盘竞价", ERL: "早盘", EPD: "早盘+当日" };
     var base = raw ? (gl() && typeof gl().tif === "function" ? gl().tif(raw) : (fallbackMap[raw] || raw)) : "";
+    if (row && (row.include_early || row.includeEarly)) return base ? (base + " · 24/7") : "24/7";
     if (row && (row.outside_rth || row.outsideRth)) return base ? (base + " · 盘外") : "盘外";
     return base || "--";
   }

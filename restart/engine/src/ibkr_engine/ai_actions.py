@@ -971,7 +971,7 @@ def build_ai_order_preview(
 
     _ALLOWED_AI_ORDER_FIELDS = (
         "symbol", "sec_type", "side", "intent", "qty", "order_type",
-        "limit_price", "price_mode", "tif", "good_till_date", "outside_rth",
+        "limit_price", "price_mode", "tif", "good_till_date", "outside_rth", "include_early", "trading_session",
         "expiry", "strike", "right", "con_id",
         "take_profit", "take_profit_price", "take_profit_underlying_price",
         "stop_loss", "stop_loss_price", "stop_loss_limit", "stop_loss_underlying_price",

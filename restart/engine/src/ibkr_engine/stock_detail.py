@@ -322,20 +322,21 @@ def _merge_unified_quote(
     has_clock = getattr(engine, "clock", None) is not None
     sess_now = session_status(_engine_now_et(engine)) if has_clock else {}
     is_mkt_closed = bool(sess_now.get("closed")) if has_clock else False
+    is_ats_only = bool(sess_now.get("ats_only")) if has_clock else False
     if u_src == "none" and q_ts > 0:
         done_rth = str(sess_now.get("completed_rth_date") or "")
         if done_rth and equity_trade_date(datetime.fromtimestamp(q_ts, tz=timezone.utc)).isoformat() < done_rth:
             quote.update({"last": None, "last_ts": None, "change": None, "change_pct": None, "stale": True, "price_source": "none", "status": "none", "status_zh": "无"})
             return uq
     live_session = (
-        u_label in ("盘前", "盘中", "盘后", "夜盘")
+        u_label in ("盘前", "盘中", "盘后", "夜盘", "24/7·周末", "24/7·夜盘")
         and u_src not in {"stale_cache", "stale_quote", "none"}
         and not bool(uq.get("stale"))
     )
     bar_beats_stale_rth = False
     if u_src in {"bar_close", "ib_close"} and u_last is not None and u_last > 0 and len(u_day) == 10:
         close_dt = None if q_ts <= 0 else rth_close_dt(u_day)
-        bar_beats_stale_rth = is_mkt_closed or (q_ts <= 0) or (close_dt is not None and datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET) < close_dt)
+        bar_beats_stale_rth = is_mkt_closed or is_ats_only or (q_ts <= 0) or (close_dt is not None and datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET) < close_dt)
     can_override = (
         u_last is not None and u_last > 0
         and ((live_session and (u_ts >= q_ts or q_ts <= 0)) or bar_beats_stale_rth or (is_mkt_closed and u_src in {"session", "verified_last"} and not bool(uq.get("stale"))) or quote.get("last") is None or bool(quote.get("price_note")))

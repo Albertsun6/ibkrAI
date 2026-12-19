@@ -89,12 +89,13 @@ def test_api_health_gateway_1053_codes_disk_migration_and_226_cap(tmp_path):
     assert by_code[10106]["category"] == "deprecated_or_invalid_param" and by_code[10106]["severity"] == "hint"
     assert 2158 not in by_code
 
-    tracker.note_handshake(server_version=226, ibapi_version="10.50.2")
+    tracker.note_handshake(server_version=228, ibapi_version="1054.1")
     snap2 = tracker.snapshot()
     hs = snap2["handshake"]
-    assert hs["gateway_server_version"] == 226
-    assert hs["negotiated_at_client_cap"] is True
-    assert "226" in hs["cap_note_zh"]
+    assert hs["gateway_server_version"] == 228
+    assert hs["client_max_server_version"] >= 228
+    assert hs["order_capabilities"]["includeEarly"] is True
+    assert hs["negotiated_at_client_cap"] is False
 
 
 def test_delisted_aes_exact_200_persisted_24h_across_restarts(tmp_path):

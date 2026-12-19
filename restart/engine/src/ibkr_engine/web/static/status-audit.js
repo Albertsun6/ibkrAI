@@ -331,8 +331,13 @@
           }).join("") +
         "</select></label>"
       : "";
+    var curSess = cur.trading_session || (cur.outside_rth === false ? "rth" : (cur.include_early === false ? "extended" : "24_7"));
     var rthRow = !isOpt
-      ? '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">盘外有效</span><input type="checkbox" data-preset-sec="STK" data-preset-f="outside_rth"' + (cur.outside_rth !== false ? " checked" : "") + "></label>"
+      ? '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认时段</span><select data-preset-sec="STK" data-preset-f="trading_session" style="min-width:130px">' +
+          [["24_7", "24/7 含周末"], ["extended", "23×5 盘外"], ["rth", "仅盘中"]].map(function (kv) {
+            return '<option value="' + kv[0] + '"' + (curSess === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>";
+          }).join("") +
+        "</select></label>"
       : "";
     return (
       '<div class="preset-card" style="padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft,transparent)">' +
@@ -352,8 +357,8 @@
     _presetsData = presets || _presetsData;
     var form = $("order-presets-form");
     if (!form || !_presetsData) return;
-    var stk = _presetsData.STK || { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, use_price_mgmt_algo: true };
-    var opt = _presetsData.OPT || { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, price_mode: "mid", use_price_mgmt_algo: true };
+    var stk = _presetsData.STK || { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, include_early: true, trading_session: "24_7", use_price_mgmt_algo: true };
+    var opt = _presetsData.OPT || { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, include_early: false, trading_session: "rth", price_mode: "mid", use_price_mgmt_algo: true };
     form.innerHTML = _renderPresetCard("STK", stk) + _renderPresetCard("OPT", opt);
   }
 

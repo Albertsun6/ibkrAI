@@ -138,7 +138,9 @@ def test_quote_labels_follow_no_live_rules():
     rth = equity_session(datetime(2026, 10, 5, 14, 0, tzinfo=ET))
     assert rth["label"] == "盘中" and rth["closed"] is False
     weekend = equity_session(datetime(2026, 10, 4, 15, 0, tzinfo=ET))
-    assert weekend["label"] == "休市·周末" and weekend["closed"] is True
+    assert weekend["label"] == "24/7·周末" and weekend["closed"] is False and weekend["show_ext"] is True
+    hol = equity_session(datetime(2026, 12, 26, 15, 0, tzinfo=ET))
+    assert hol["label"] == "休市·假日" and hol["closed"] is True
     sunday_night = equity_session(datetime(2026, 10, 4, 21, 0, tzinfo=ET))
     assert sunday_night["label"] == "夜盘"
     pre = equity_session(datetime(2026, 10, 5, 8, 0, tzinfo=ET))
@@ -195,7 +197,7 @@ def test_quote_labels_follow_no_live_rules():
     assert overnight_frozen["ext_text"] == ""
     gray = decorate_watch_quote(
         Quote("AAPL", 1, last=190.0, close=188.0),
-        session=weekend,
+        session=hol,
         connected=True,
         now=now,
     )

@@ -20,8 +20,22 @@ INDEX_PROXIES: tuple[tuple[str, str], ...] = (
     ("QQQ", "QQQ"),
     ("SPY", "SPY"),
 )
-_SESSION_KEY = {"pre": "pre", "rth": "rth", "post": "post", "overnight": "overnight"}
-_SESSION_LABEL = {"pre": "盘前", "rth": "盘中", "post": "盘后", "overnight": "夜盘"}
+_SESSION_KEY = {
+    "pre": "pre",
+    "rth": "rth",
+    "post": "post",
+    "overnight": "overnight",
+    "weekend_24_7": "overnight",
+    "early": "overnight",
+}
+_SESSION_LABEL = {
+    "pre": "盘前",
+    "rth": "盘中",
+    "post": "盘后",
+    "overnight": "夜盘",
+    "weekend_24_7": "24/7·周末",
+    "early": "24/7·夜盘",
+}
 # 当前时段还没有成交时，用今天更早时段的价，不要退回昨收。
 _EARLIER = {
     "overnight": (),
@@ -271,7 +285,7 @@ def display_quote(
     prev = ib_close if ib_close > 0 else _px(prev_close)
     stored = session_marks_for_day(marks, day)
     prev_stored: dict[str, float] = {}
-    if (kind in {"overnight", "pause"} or closed_session) and required_rth_day and required_rth_day != day:
+    if (kind in {"overnight", "weekend_24_7", "early", "pause"} or closed_session) and required_rth_day and required_rth_day != day:
         prev_stored = session_marks_for_day(marks, required_rth_day)
         prev_day_meta = (marks_detail or {}).get("prev_day") if isinstance(marks_detail, dict) else None
         if isinstance(prev_day_meta, dict) and str(prev_day_meta.get("day") or "") == required_rth_day:
@@ -299,7 +313,7 @@ def display_quote(
                     return int(item[1] or 0)
                 except (TypeError, ValueError):
                     return 0
-        if (kind in {"overnight", "pause"} or closed_session) and required_rth_day and key in ("pre", "rth", "post"):
+        if (kind in {"overnight", "weekend_24_7", "early", "pause"} or closed_session) and required_rth_day and key in ("pre", "rth", "post"):
             if meta_day == required_rth_day:
                 item = detail_slots.get(key)
                 if isinstance(item, (tuple, list)) and len(item) >= 2:
@@ -323,7 +337,7 @@ def display_quote(
                 val = int(detail_slot_md.get(key) or 0)
                 if val > 0:
                     return val
-            if (kind in {"overnight", "pause"} or closed_session) and required_rth_day and key in ("pre", "rth", "post"):
+            if (kind in {"overnight", "weekend_24_7", "early", "pause"} or closed_session) and required_rth_day and key in ("pre", "rth", "post"):
                 if meta_day == required_rth_day:
                     val = int(detail_slot_md.get(key) or 0)
                     if val > 0:
@@ -390,7 +404,7 @@ def display_quote(
         if lv_px > 0 and lv_ts > 0:
             lv_trade_dt_et = datetime.fromtimestamp(lv_ts, tz=timezone.utc).astimezone(ET)
             lv_trade_et_day = lv_trade_dt_et.date().isoformat()
-            post_target_day = required_rth_day if (closed_session or kind == "overnight") else (day if kind == "post" else "")
+            post_target_day = required_rth_day if (closed_session or kind in {"overnight", "weekend_24_7", "early"}) else (day if kind == "post" else "")
             if lv_kind == "post" and not post and post_target_day and (lv_day == post_target_day or lv_trade_et_day == post_target_day):
                 post = lv_px
                 lv_post_filled = True
@@ -400,7 +414,7 @@ def display_quote(
 
     current = {"pre": pre, "rth": rth, "post": post, "overnight": night}.get(slot or "")
     if current and not closed_session:
-        price, label = current, _SESSION_LABEL[slot]
+        price, label = current, _SESSION_LABEL.get(kind) or _SESSION_LABEL[slot]
         last_ts = _slot_ts(slot or "")
         chosen_md = _slot_md(slot or "")
         from_lv = (slot == "post" and lv_post_filled) or (slot == "pre" and lv_pre_filled)
@@ -414,8 +428,8 @@ def display_quote(
                 chosen_md = int(getattr(overnight, "market_data_type", 0) or 0)
             price_date = _et_date_for(last_ts, day)
             price_source = "session"
-    elif kind in {"post", "overnight", "pause", "early_close"}:
-        # 仅开市夜盘尚无当段成交时沿用盘后价；停盘时段（pause/early_close/weekend/holiday）主列优先已完成常规收盘
+    elif kind in {"post", "overnight", "weekend_24_7", "early", "pause", "early_close"}:
+        # 仅常规夜盘尚无当段成交时沿用盘后价；周末/早夜盘/停盘时段无新成交时主列优先已完成常规收盘
         if kind == "overnight" and post:
             price, label = post, _SESSION_LABEL["post"]
             last_ts = _slot_ts("post")
@@ -497,7 +511,7 @@ def display_quote(
     has_completed_rth_close = bar_is_fresh or verified_ib_close
 
     if price <= 0 and not stale and not closed_session:
-        if lv_px > 0 and lv_ts > 0 and lv_trade_dt_et is not None:
+        if lv_px > 0 and lv_ts > 0 and lv_trade_dt_et is not None and not (kind in {"weekend_24_7", "early"} and lv_kind == "post"):
             check_close_dt = req_close_dt if has_completed_rth_close else None
             after_close_beat = check_close_dt is None or lv_trade_dt_et >= check_close_dt
             min_trade_day = (day or required_rth_day) if is_rth_open else required_rth_day
@@ -527,7 +541,7 @@ def display_quote(
         else:
             label = "收盘"
         price_source = "ib_close"
-    elif price <= 0 and (kind in {"post", "overnight", "pause", "early_close"} or closed_session):
+    elif price <= 0 and (kind in {"post", "overnight", "weekend_24_7", "early", "pause", "early_close"} or closed_session):
         fallback_keys = ("rth",) if closed_session else ("rth", "pre")
         for key in fallback_keys:
             earlier = {"rth": rth, "pre": pre}.get(key)
@@ -550,7 +564,7 @@ def display_quote(
         else:
             label = "收盘"
         price_source = "ib_close"
-    elif price <= 0 and not stale and closed_session:
+    elif price <= 0 and not stale and (closed_session or kind in {"weekend_24_7", "early"}):
         # 停盘且无任何常规收盘源时，才兜底显示已验证的盘后/末笔成交，保留真实时段标签与时间戳
         if post:
             price, label = post, _SESSION_LABEL["post"]
@@ -632,7 +646,7 @@ def display_quote(
     if label == "盘后" and price_source in {"session", "verified_last"}:
         # 盘后主列与 post_pct 严格共用常规收盘基准：缺当日收盘时涨跌留空，绝不拿前一交易日收盘错算
         eff_prev = rth_close_ref if rth_close_ref > 0 else (_px(rth) if rth else 0.0)
-    elif (kind == "overnight" or label in {"夜盘", "盘外"}) and rth_close_ref > 0 and price_source in {"session", "verified_last"}:
+    elif (kind in {"overnight", "weekend_24_7", "early"} or label in {"夜盘", "24/7·周末", "24/7·夜盘", "盘外"}) and rth_close_ref > 0 and price_source in {"session", "verified_last"}:
         eff_prev = rth_close_ref
     elif (
         required_rth_day

@@ -90,7 +90,7 @@
       last: 0, bid: 0, ask: 0, chg: null, pct: null, position: null, openOrders: [], types: [], tifs: [],
       open: defaultOpen, side: "buy", intent: "open", qty: 100, maxActive: false, maxBusy: false, maxHint: "", maxCache: null,
       type: "LMT", lmt: 0, stp: 0, trailMode: "pct", trailVal: 2, lmtOffset: 0.05,
-      tif: "GTC", gtd: "", rth: true, childRth: true, pma: true, algoStrategy: "", adaptivePriority: "Normal", adv: false, tpslOpen: false, slLmtEdit: false,
+      tif: "GTC", gtd: "", rth: true, early: true, childRth: true, pma: true, algoStrategy: "", adaptivePriority: "Normal", adv: false, tpslOpen: false, slLmtEdit: false,
       tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0, slLmtTouched: false,
       ocaTp: true, ocaSl: true, ocaUndOn: false, ocaTpUndPx: 0, ocaSlUndPx: 0, ocaSlType: "STP LMT",
       conds: [], condCancel: false, condIgnoreRth: false,
@@ -106,8 +106,8 @@
       voiceOpen: false, voiceText: "", voiceMsg: "", voiceSource: "ticket", utterance: "", voiceRecState: "idle",
       rangeOpen: false, rangeDraft: null, rangeResult: null,
       presets: cachedPresets ? JSON.parse(JSON.stringify(cachedPresets)) : {
-        STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, use_price_mgmt_algo: true },
-        OPT: { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, price_mode: "mid", use_price_mgmt_algo: true },
+        STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, include_early: true, trading_session: "24_7", use_price_mgmt_algo: true },
+        OPT: { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, include_early: false, trading_session: "rth", price_mode: "mid", use_price_mgmt_algo: true },
       },
       roll: null, busy: false,
     };
@@ -172,6 +172,7 @@
 
     const defaultTifForSec = (sec) => String((state.presets && state.presets[sec] && state.presets[sec].tif) || "GTC").toUpperCase();
     const defaultRthForSec = (sec) => sec === "STK" && !(state.presets && state.presets.STK && state.presets.STK.outside_rth === false);
+    const defaultEarlyForSec = (sec) => sec === "STK" && defaultRthForSec(sec) && !(state.presets && state.presets.STK && state.presets.STK.include_early === false);
     const defaultPmaForSec = (sec) => !(state.presets && state.presets[sec] && state.presets[sec].use_price_mgmt_algo === false);
     function applyPresetForSec(sec, force) {
       const p = state.presets && state.presets[sec];
@@ -181,6 +182,7 @@
       state.tif = (state.type === "MOC" || state.type === "LOC") ? "DAY" : defaultTifForSec(sec);
       state.algoStrategy = ""; state.adaptivePriority = "Normal"; state.pma = defaultPmaForSec(sec);
       state.rth = defaultRthForSec(sec) && state.tif !== "IOC" && state.tif !== "OPG" && ["LMT", "STP LMT", "OCA"].includes(state.type);
+      state.early = state.rth && defaultEarlyForSec(sec) && state.type === "LMT" && ["DAY", "GTC"].includes(state.tif) && state.symbol !== "VWRA";
     }
     function loadPresets() {
       if (cachedPresets) { state.presets = JSON.parse(JSON.stringify(cachedPresets)); if (!presetTouched && state.intent === "open") applyPresetForSec(state.secType, true); return; }
@@ -233,7 +235,7 @@
               if (ost === "filled" || ost === "cancelled" || ost === "canceled" || ost === "apicancelled") return false;
               return state.secType !== "OPT" || !state.optExpiry || !(state.optStrike > 0) || (String(o.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(o.strike || 0) - state.optStrike) < 1e-4 && String(o.right || "").toUpperCase().slice(0, 1) === state.optRight);
             });
-            const ordFp = (arr) => JSON.stringify((arr || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.stop_price, x.qty, x.remaining, x.status, x.amend_count, x.tif, x.outside_rth]));
+            const ordFp = (arr) => JSON.stringify((arr || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.stop_price, x.qty, x.remaining, x.status, x.amend_count, x.tif, x.outside_rth, x.include_early]));
             if (ordFp(symOrds) !== ordFp(state.openOrders)) { state.openOrders = symOrds; if (v7() && v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2); }
           }
           const qRow = (snap && Array.isArray(snap.quotes) && snap.quotes.find((item) => String((item && item.symbol) || "").toUpperCase() === state.symbol))
@@ -663,7 +665,7 @@
         if (state.secType !== next) {
           state.secType = next; state.open = true; state.maxActive = false; state.maxBusy = false; state.maxHint = ""; state.maxCache = null; applyPresetForSec(next, true);
           if (next === "OPT") {
-            state.rth = false; if (state.tif === "OPG") state.tif = defaultTifForSec("OPT");
+            state.rth = false; state.early = false; if (state.tif === "OPG") state.tif = defaultTifForSec("OPT");
             if (!OPT_ALLOWED[state.type]) state.type = "LMT";
             loadContext({ seedMode: "default" });
             if (!(state.optStrike > 0)) { state.optChainOpen = true; loadOptionChain(state.optExpiry, { seedMode: "none" }); }
@@ -726,6 +728,7 @@
           if (wasFlat) state.qty = Number((state.presets[state.secType] && state.presets[state.secType].default_qty) || (state.secType === "OPT" ? 1 : 100));
           state.tif = (state.type === "MOC" || state.type === "LOC") ? "DAY" : defaultTifForSec(state.secType);
           state.pma = defaultPmaForSec(state.secType); state.rth = defaultRthForSec(state.secType) && state.tif !== "IOC" && state.tif !== "OPG" && ["LMT", "STP LMT", "OCA"].includes(state.type);
+          state.early = state.rth && defaultEarlyForSec(state.secType) && state.type === "LMT" && ["DAY", "GTC"].includes(state.tif) && state.symbol !== "VWRA";
         }
         const sr = state.secType === "OPT" ? (optMid() || state.lmt || 0) : (state.last || state.lmt || 0);
         if (sr > 0) state.stp = Math.max(activeStepSize("stp", sr), r2(sr * (state.side === "buy" ? 1.02 : 0.98)));
@@ -853,38 +856,34 @@
       if (f === "childRth") { state.childRth = t.checked; return; }
       if (f === "tif") {
         presetTouched = true; state.tif = String(t.value || defaultTifForSec(state.secType)).toUpperCase();
-        if (state.tif === "IOC" || state.tif === "OPG") { state.rth = false; state.tp = false; state.sl = false; state.tpslOpen = false; }
-        if (state.tif === "GTD" && !state.gtd) state.gtd = defaultTime();
+        if (state.tif === "IOC" || state.tif === "OPG") Object.assign(state, { rth: false, early: false, tp: false, sl: false, tpslOpen: false });
+        else if (state.tif === "GTD") { state.early = false; if (!state.gtd) state.gtd = defaultTime(); }
         render(); return;
       }
-      if (f === "rth") { presetTouched = true; state.rth = !!t.checked; if (state.rth && state.algoStrategy === "Adaptive") state.algoStrategy = ""; render(); return; }
+      if (f === "rth") { presetTouched = true; state.rth = !!t.checked; if (!state.rth) state.early = false; if (state.rth && state.algoStrategy === "Adaptive") state.algoStrategy = ""; render(); return; }
+      if (f === "early") { presetTouched = true; state.early = !!t.checked; if (state.early) { state.rth = true; if (state.algoStrategy === "Adaptive") state.algoStrategy = ""; } render(); return; }
       if (f === "pma") { presetTouched = true; state.pma = !!t.checked; render(); return; }
       if (f === "tifSession") {
         presetTouched = true; const [nextTif, nextSess] = String(t.value || "GTC_EXT").split("_");
         state.tif = nextTif || defaultTifForSec(state.secType); state.rth = state.tif !== "IOC" && nextSess === "EXT" && state.secType === "STK";
+        if (!state.rth || !["DAY", "GTC"].includes(state.tif)) state.early = false;
         if (state.tif === "GTD" && !state.gtd) state.gtd = defaultTime();
         render(); return;
       }
       if (f === "type") {
         presetTouched = true;
-        if (t.value === "ADAPTIVE_LMT") {
-          Object.assign(state, { type: "LMT", algoStrategy: "Adaptive", adaptivePriority: state.adaptivePriority || "Normal", rth: false, tp: false, sl: false, tpslOpen: false, adv: false, conds: [] });
-          if (state.intent === "oca_tp_sl") state.intent = "open";
-          if (state.tif === "IOC" || state.tif === "OPG") state.tif = defaultTifForSec(state.secType);
-          render(); return;
-        }
+        if (t.value === "ADAPTIVE_LMT") { Object.assign(state, { type: "LMT", algoStrategy: "Adaptive", adaptivePriority: state.adaptivePriority || "Normal", rth: false, early: false, tp: false, sl: false, tpslOpen: false, adv: false, conds: [] }); if (state.intent === "oca_tp_sl") state.intent = "open"; if (state.tif === "IOC" || state.tif === "OPG") state.tif = defaultTifForSec(state.secType); render(); return; }
         const picked = state.types.find((row) => row.code === t.value);
         if (!picked || !picked.enabled) { render(); return; }
-        const wasAdap = state.algoStrategy === "Adaptive", wasCloseOnly = state.type === "MOC" || state.type === "LOC";
+        const wasAdap = state.algoStrategy === "Adaptive", wasCloseOnly = state.type === "MOC" || state.type === "LOC", wasRthCapable = !wasAdap && ["LMT", "STP LMT", "OCA"].includes(state.type), wasEarlyCapable = !wasAdap && state.type === "LMT";
         state.algoStrategy = "";
-        if (t.value === "OCA") { enterOcaMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last); render(); return; }
-        const wasRthCapable = !wasAdap && ["LMT", "STP LMT", "OCA"].includes(state.type);
+        if (t.value === "OCA") { state.early = false; enterOcaMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last); render(); return; }
         state.type = t.value; if (state.intent === "oca_tp_sl") state.intent = "open";
-        if (state.type !== "LMT") { state.tp = false; state.sl = false; state.tpslOpen = false; }
+        if (state.type !== "LMT") Object.assign(state, { tp: false, sl: false, tpslOpen: false });
         if (state.type === "MOC" || state.type === "LOC") state.tif = "DAY";
         else if (wasCloseOnly || (["STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT"].includes(state.type) && (state.tif === "IOC" || state.tif === "OPG"))) state.tif = defaultTifForSec(state.secType);
-        if (state.secType !== "STK" || !["LMT", "STP LMT"].includes(state.type)) state.rth = false;
-        else if (!wasRthCapable && state.tif !== "IOC" && state.tif !== "OPG") state.rth = defaultRthForSec(state.secType);
+        if (state.secType !== "STK" || !["LMT", "STP LMT"].includes(state.type)) { state.rth = false; state.early = false; }
+        else { if (!wasRthCapable && state.tif !== "IOC" && state.tif !== "OPG") state.rth = defaultRthForSec(state.secType); if (state.type !== "LMT" || !["DAY", "GTC"].includes(state.tif)) state.early = false; else if (!wasEarlyCapable && state.rth) state.early = defaultEarlyForSec(state.secType) && state.symbol !== "VWRA"; }
         if (state.type === "STP LMT") { if (state.side === "buy" && state.lmt < state.stp) state.lmt = state.stp; if (state.side === "sell" && state.lmt > state.stp) state.lmt = state.stp; }
         render(); return;
       }

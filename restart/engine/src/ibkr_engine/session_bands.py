@@ -185,10 +185,14 @@ def _prefer(left: dict, right: dict) -> dict:
 
 
 def _session_of(stamp: datetime | None, source: str, windows: list[tuple[datetime, datetime]]) -> str:
-    """23×5 四时段判定：若显式提供 tradingHours windows 优先按其归夜盘；04:00–20:00 归盘前/盘中/盘后；21:00–04:00 归夜盘。"""
+    """24/7 四时段判定（ADR-0032）：非美股交易日（周六/周日/假日）及 20:00–04:00 ET 一律归夜盘，严防周末柱污染盘中 rth。"""
     if stamp is not None and _in_windows(stamp, windows):
         return "overnight"
     if stamp is not None:
+        from ibkr_engine.us_session import is_us_equity_session
+
+        if not is_us_equity_session(stamp.date()):
+            return "overnight"
         minutes = stamp.hour * 60 + stamp.minute
         if _PRE_START <= minutes < _RTH_START:
             return "pre"
@@ -196,7 +200,7 @@ def _session_of(stamp: datetime | None, source: str, windows: list[tuple[datetim
             return "rth"
         if _RTH_END <= minutes < _POST_END:
             return "post"
-        if minutes >= _OVERNIGHT_START or minutes < _PRE_START:
+        if minutes >= _POST_END or minutes < _PRE_START:
             return "overnight"
     if source == "overnight":
         return "overnight"

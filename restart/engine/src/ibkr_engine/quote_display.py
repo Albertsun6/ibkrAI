@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,7 @@ from ibkr_engine.atomic_json import atomic_write_json
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.listfmt import daily_pnl_fraction, format_money, parse_ts
-from ibkr_engine.us_session import is_us_equity_session
+from ibkr_engine.us_session import is_us_equity_session, session_status
 
 ET = ZoneInfo("America/New_York")
 HKT = ZoneInfo("Asia/Hong_Kong")
@@ -44,7 +44,7 @@ def positions_stamp_text(session: dict, latest: datetime | None) -> str:
     if kind == "rth":
         when = _quote_clock(latest) or str(session.get("clock") or "")
         return f"行情截至 {when} · 盘中"
-    if kind in {"pre", "post", "overnight"}:
+    if kind in {"pre", "post", "overnight", "weekend_24_7", "early"}:
         when = _quote_clock(latest) or str(session.get("clock") or "")
         return f"行情截至 {when} · 主价格为盘中收盘 · {label}价另列 · 期权为 IB 估值（约 3 分钟）"
     if kind == "early_close":
@@ -71,27 +71,31 @@ def apply_position_quote(
     """按峰哥 2026-10-05 的决定改这一行的现价、市值、盈亏和灰色。"""
     kind = str(session.get("kind") or "")
     sec = str(view.get("sec_type") or "")
+    view.setdefault("market_value_stale", False)
+    view.setdefault("daily_pnl_stale", False)
     show_ext = bool(session.get("show_ext")) and sec != "OPT"
     outside_rth = kind != "rth"
 
+    revalued = False
     if sec == "OPT":
         _label_option(view, outside_rth)
     else:
         _label_stock(view, quote, session, show_ext)
         if show_ext:
-            _apply_extended(view, quote, overnight, session, nlv)
+            revalued = _apply_extended(view, quote, overnight, session, nlv)
 
-    if kind not in {"weekend", "holiday"}:
+    opt_weekend = sec == "OPT" and kind == "weekend_24_7"
+    if kind not in {"weekend", "holiday"} and not opt_weekend:
         _apply_price_day(view, quote)
     _remember_daily(cache, view, session, now)
-    if kind in {"weekend", "holiday"}:
+    if kind in {"weekend", "holiday"} or opt_weekend or (kind == "weekend_24_7" and not revalued):
         _apply_cached_daily(cache, view, session)
 
-    if session.get("closed") or not connected:
+    if session.get("closed") or opt_weekend or not connected:
         view["market_value_stale"] = True
         view["daily_pnl_stale"] = True
         if not view.get("stale_hint"):
-            view["stale_hint"] = CLOSED_STALE_HINT if session.get("closed") else "未连接或超过 5 分钟没收到每秒盈亏"
+            view["stale_hint"] = CLOSED_STALE_HINT if (session.get("closed") or opt_weekend) else "未连接或超过 5 分钟没收到每秒盈亏"
     return view
 
 
@@ -141,29 +145,37 @@ def _label_stock(view: dict, quote: Any, session: dict, show_ext: bool) -> None:
         view["quote_at"] = stamp.isoformat()
 
 
-def _apply_extended(view: dict, quote: Any, overnight: Any, session: dict, nlv: float) -> None:
+def _apply_extended(view: dict, quote: Any, overnight: Any, session: dict, nlv: float) -> bool:
     kind = str(session.get("kind") or "")
     # 昨收是 quote.close。market_price 在盘前经常等于 quote.last，拿它当基准会永远是 +0.0%。
     prev = _px(getattr(quote, "close", 0) if quote is not None else 0)
-    if kind == "overnight":
+    if kind in {"overnight", "weekend_24_7", "early"}:
         ext = _px(getattr(overnight, "last", 0) if overnight is not None else 0)
         if ext <= 0:
             ext = _px(getattr(overnight, "close", 0) if overnight is not None else 0)
         if ext <= 0 and overnight is None:
-            # 23×5 SMART 单轨：未另订 OVERNIGHT 时，直接采用非冻结的 SMART 最新价/中间价
+            # 24/7 SMART 单轨：未另订 OVERNIGHT 时，直接采用非冻结的 SMART 最新价/中间价；
+            # 在 weekend_24_7 / early（ats_only）时段，严禁把周五残余旧 last 当成本段实时成交重估盈亏。
             md = int(getattr(quote, "market_data_type", 0) or 0) if quote is not None else 0
             if md != 2:
-                ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
-                if ext <= 0:
-                    ext = _stock_mid(quote)
+                if kind in {"weekend_24_7", "early"}:
+                    q_last_ts = int(getattr(quote, "last_ts", 0) or 0) if quote is not None else 0
+                    if q_last_ts > 0 and str(session_status(datetime.fromtimestamp(q_last_ts, tz=timezone.utc)).get("kind") or "") in {"weekend_24_7", "early"}:
+                        ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
+                    elif quote is not None and getattr(quote, "ts", None) and _px(getattr(quote, "bid", 0)) > 0 and _px(getattr(quote, "ask", 0)) > 0:
+                        ext = _stock_mid(quote)
+                else:
+                    ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
+                    if ext <= 0:
+                        ext = _stock_mid(quote)
     else:
         ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
         if ext <= 0:
             ext = _stock_mid(quote)
     if ext <= 0:
-        return
+        return False
     traded = prev <= 0 or abs(ext - prev) > 1e-6
-    if traded and kind in {"pre", "post", "overnight"}:
+    if traded and kind in {"pre", "post", "overnight", "weekend_24_7", "early"}:
         label = str(session.get("label") or "")
         if label:
             view["price_label"] = label
@@ -180,6 +192,7 @@ def _apply_extended(view: dict, quote: Any, overnight: Any, session: dict, nlv: 
     else:
         view["ext_css"] = "pnl-up" if pct > 0 else "pnl-down"
     _revalue(view, ext, nlv)
+    return True
 
 
 def _revalue(view: dict, price: float, nlv: float) -> None:

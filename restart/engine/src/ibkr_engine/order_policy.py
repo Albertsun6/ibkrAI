@@ -44,6 +44,7 @@ class PolicyResult:
     order_type: str = "LMT"
     tif: str = "DAY"
     outside_rth: bool = False
+    include_early: bool = False
     limit_price: float = 0.0
     stop_price: float | None = None
     notional: float = 0.0
@@ -170,6 +171,9 @@ def apply_order_policy(
     protective = bool(spec.get("protective_stop"))
     overnight = bool(spec.get("overnight"))
     outside = bool(spec.get("outside_rth"))
+    include_early = bool(spec.get("include_early"))
+    if include_early:
+        outside = True
     penny = bool(spec.get("penny_pilot"))
     order_type = _norm_type(str(spec.get("order_type") or "LMT"))
     tif = _norm_tif(str(spec.get("tif") or "DAY"))
@@ -202,9 +206,10 @@ def apply_order_policy(
     if sec_type == "OPT":
         if order_type != "LMT":
             errors.append("期权一律限价，不出期权市价单或市价止损")
-        if outside:
-            errors.append("期权不允许盘前盘后")
+        if outside or include_early:
+            errors.append("期权不允许盘前盘后或 24/7 周末交易")
             outside = False
+            include_early = False
         if overnight:
             errors.append("期权不做隔夜交易")
         limit = round_option_limit(raw_limit, penny_pilot=penny) if raw_limit > 0 else 0.0
@@ -225,9 +230,16 @@ def apply_order_policy(
     if tif == "OPG" and (sec_type != "STK" or order_type != "LMT"):
         errors.append("策略层 OPG 仅支持美股限价单")
 
-    # 4. 默认不勾盘前盘后。勾了只允许 LMT 或 STP LMT。
-    if not spec.get("outside_rth"):
+    # 4. 默认不勾盘前盘后。勾了只允许 LMT 或 STP LMT；24/7 仅限正股 LMT + DAY/GTC。
+    if not spec.get("outside_rth") and not include_early:
         outside = False
+    if include_early:
+        if symbol == "VWRA":
+            errors.append("VWRA 不支持美股 24/7 周末交易")
+        if order_type != "LMT":
+            errors.append("24/7 周末交易仅允许限价单（LMT）")
+        if tif not in {"DAY", "GTC"}:
+            errors.append("24/7 周末交易有效期仅允许 DAY 或 GTC")
     if outside and tif == "OPG":
         errors.append("开盘竞价（OPG）不允许勾选盘前盘后")
     if outside and order_type not in {"LMT", "STP LMT"}:
@@ -272,6 +284,7 @@ def apply_order_policy(
         order_type=order_type if order_type in ALLOWED_ORDER_TYPES else order_type,
         tif=tif,
         outside_rth=bool(outside) and sec_type != "OPT",
+        include_early=bool(include_early) and sec_type != "OPT",
         limit_price=limit,
         stop_price=float(stop_price) if stop_price not in (None, "") else None,
         notional=notional,

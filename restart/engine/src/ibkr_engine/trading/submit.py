@@ -31,7 +31,7 @@ from ibkr_engine.trading.order_checks import (
     build_policy_spec as _policy_spec, credential_error as _credential_error,
     deviation_reason, manual_order_reject as _manual_order_reject,
     no_live_quote_note as _no_live_quote_note, parent_already_filled, quantize_order_price, still_working,
-    submit_log_params as _params, verify_amend_outbound_parity, verify_bound_manual_order_terms,
+    submit_log_params as _params, negotiate_early_fields as _negotiate_early_fields, verify_amend_outbound_parity, verify_bound_manual_order_terms,
 )
 from ibkr_engine.trading.reconcile import (
     clear_unsent_bracket_record, mark_pending_op_reconcile,
@@ -98,9 +98,10 @@ class OutboundOrder(_IbOrder):
         self.action, self.orderType, self.totalQuantity = "BUY", "LMT", 0.0
         self.lmtPrice = self.auxPrice = self.trailingPercent = self.trailStopPrice = self.lmtPriceOffset = _UNSET_DOUBLE
         self.tif, self.goodTillDate = "DAY", ""
-        self.outsideRth = self.includeOvernight = self.transmit = self.whatIf = False
+        self.outsideRth = self.includeOvernight = self.includeEarly = self.transmit = self.whatIf = False
         self.orderRef, self.parentId, self.ocaGroup, self.ocaType = "", 0, "", 0
         self.conditions, self.conditionsCancelOrder, self.conditionsIgnoreRth = [], False, False
+        self.conditionsIncludeEarly = False
         # 9.81 默认这两项为 True，Gateway 会报 10268/10269。10.50 已从 Order 删掉，不再编码。
         for attr in ("eTradeOnly", "firmQuoteOnly"):
             if hasattr(self, attr):
@@ -231,6 +232,9 @@ def _build_order(draft, permit: SubmitPermit) -> OutboundOrder:
         order.goodTillDate = str(extra["good_till_date"])
     order.outsideRth = bool(extra.get("outside_rth")) and sec_type != "OPT"
     order.includeOvernight = bool(extra.get("include_overnight")) and sec_type != "OPT"
+    order.includeEarly = bool(extra.get("include_early")) and sec_type != "OPT" and order.orderType == "LMT" and order.tif in {"DAY", "GTC"}
+    if order.includeEarly:
+        order.outsideRth = True
     order.orderRef = permit.draft_id
     if permit.action == "whatif":
         # 官方：whatIf 的 transmit 必须为真，否则错误 413。whatIf 为真时不会送到交易所。
@@ -312,6 +316,7 @@ def _build_order(draft, permit: SubmitPermit) -> OutboundOrder:
         order.conditions = compile_ib_conditions(raw_conditions)
         order.conditionsCancelOrder = bool(extra.get("conditions_cancel_order"))
         order.conditionsIgnoreRth = bool(extra.get("conditions_ignore_rth"))
+        order.conditionsIncludeEarly = bool(extra.get("conditions_include_early")) and sec_type != "OPT"
     from ibkr_engine.order_algo import apply_algo_to_ib_order
     apply_algo_to_ib_order(order, extra, is_child=False)
     return order
@@ -322,6 +327,7 @@ def _send_place(client: Any, permit: SubmitPermit, contract: Any, order: Outboun
         raise OrderSubmitForbidden("placeOrder")
     if permit.action not in {"whatif", "place", "amend"}:
         raise OrderSubmitForbidden("placeOrder")
+    _negotiate_early_fields(client, order)
     arm_submit(permit)
     try:
         client.placeOrder(permit.order_id, contract, order)
@@ -423,8 +429,12 @@ def _build_leg_order(draft, permit: SubmitPermit, leg: dict, *, parent_id: int =
         order.goodTillDate = str(extra["good_till_date"])
     if int(parent_id or 0) == 0 and str(leg.get("role") or "") == "parent":
         order.outsideRth = bool(extra.get("outside_rth")) and sec_type != "OPT"
+        order.includeEarly = bool(extra.get("include_early")) and sec_type != "OPT" and order.orderType == "LMT" and order.tif in {"DAY", "GTC"}
+        if order.includeEarly:
+            order.outsideRth = True
     else:
         order.outsideRth = bool(leg.get("outside_rth")) and sec_type != "OPT"
+        order.includeEarly = bool(leg.get("include_early")) and str(leg.get("role") or "").strip().lower() not in {"stop", "stop_loss"} and sec_type != "OPT" and order.orderType == "LMT" and order.tif in {"DAY", "GTC"}
     order.orderRef = permit.draft_id
     if permit.action == "whatif":
         order.whatIf = True
@@ -1892,6 +1902,7 @@ def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any 
                 if stop_price is not None:
                     ib_ord.auxPrice = float(stop_price)
                 ib_ord.transmit = True
+                _negotiate_early_fields(sess["app"], ib_ord)
                 if callable(sess.get("arm_amend_ack")):
                     sess["arm_amend_ack"](expected_lmt=limit_price, expected_stp=stop_price, expected_qty=qty)
                 try:

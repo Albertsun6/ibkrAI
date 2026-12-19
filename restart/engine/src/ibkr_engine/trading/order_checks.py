@@ -465,6 +465,7 @@ def verify_amend_outbound_parity(
         exp_otype = str(draft.order_type or "LMT").strip().upper()
         exp_oca = ""
         exp_outside_rth = bool(extra.get("outside_rth")) and sec_type != "OPT"
+        exp_include_early = bool(extra.get("include_early")) and sec_type != "OPT" and exp_otype == "LMT"
     else:
         assert leg is not None
         exp_side = _norm_side_str(leg.get("side") or draft.side)
@@ -472,6 +473,7 @@ def verify_amend_outbound_parity(
         exp_otype = str(leg.get("order_type") or "LMT").strip().upper()
         exp_oca = str(extra.get("oca_group") or "").strip()
         exp_outside_rth = bool((leg or {}).get("outside_rth")) and sec_type != "OPT"
+        exp_include_early = bool((leg or {}).get("include_early")) and sec_type != "OPT" and exp_otype == "LMT"
 
     exp_sym = str(draft.symbol or "").strip().upper().replace(" ", ".")
     exp_con = int(getattr(draft, "con_id", 0) or 0)
@@ -500,7 +502,14 @@ def verify_amend_outbound_parity(
 
     live_tif = str(getattr(live_order, "tif", "") or "").strip().upper()
     if live_tif and exp_tif and live_tif != exp_tif:
-        return f"活动委托有效期（{live_tif}）与本地记录（{exp_tif}）不一致，为防覆盖有效期已拒绝"
+        early_day_aliases = {"DAY", "OVERNIGHT + DAY", "EARLY + DAY", "EPD", "ERL", "OND", "OVT"}
+        early_gtc_aliases = {"GTC", "OVERNIGHT + GTC", "EARLY + GTC"}
+        tif_equiv = (
+            (exp_include_early and exp_tif == "DAY" and live_tif in early_day_aliases)
+            or (exp_include_early and exp_tif == "GTC" and live_tif in early_gtc_aliases)
+        )
+        if not tif_equiv:
+            return f"活动委托有效期（{live_tif}）与本地记录（{exp_tif}）不一致，为防覆盖有效期已拒绝"
 
     live_oca = str(getattr(live_order, "oca_group", "") or "").strip()
     allowed_ocas = {exp_oca} if exp_oca else set()
@@ -524,6 +533,9 @@ def verify_amend_outbound_parity(
     live_rth = bool(getattr(live_order, "outside_rth", False))
     if live_rth != exp_outside_rth:
         return _pmsg("submit.ext_flag_mismatch")
+    live_early = bool(getattr(live_order, "include_early", False))
+    if live_early != exp_include_early:
+        return "活动委托 24/7 周末时段标志与本地记录不一致，为防覆盖时段已拒绝"
 
     from ibkr_engine.trading.conditions import canonical_conditions_key
 
@@ -916,3 +928,32 @@ def verify_bound_manual_order_terms(
         if abs(got_stp - float(exp_stp)) > 1e-4:
             return "绑定原单触发价已在外部变动，请刷新后重试"
     return ""
+
+
+def negotiate_early_fields(client: Any, order: Any) -> None:
+    """按对端 Gateway serverVersion 自动适配 24/7 includeEarly（ADR-0032）。
+
+    ibapi 1054.1 在 serverVersion < 228 时拒发 includeEarly / conditionsIncludeEarly；
+    旧网关自动降级映射到 includeOvernight / conditionsIncludeOvernight，>= 228 原生发 field 146/147。
+    """
+    sv = 0
+    for obj in (client, getattr(client, "_inner", None)):
+        if obj is None:
+            continue
+        fn = getattr(obj, "serverVersion", None)
+        if callable(fn):
+            try:
+                val = int(fn() or 0)
+                if val > 0:
+                    sv = val
+                    break
+            except Exception:
+                pass
+    if 0 < sv < 228:
+        if getattr(order, "includeEarly", False):
+            order.includeOvernight = True
+            order.includeEarly = False
+        if getattr(order, "conditionsIncludeEarly", False):
+            if hasattr(order, "conditionsIncludeOvernight"):
+                order.conditionsIncludeOvernight = True
+            order.conditionsIncludeEarly = False

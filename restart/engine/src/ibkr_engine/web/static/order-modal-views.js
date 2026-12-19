@@ -80,12 +80,12 @@
     var qtyStr = sheet.qty != null ? String(sheet.qty) : "--";
     var pxStr = String(sheet.price_zh || "--");
     var tifUp = String(sheet.tif || "DAY").toUpperCase();
-    var tifLabel = String(sheet.tif_zh || tifUp).replace(/\s*·\s*含盘外\s*$/, "");
+    var tifLabel = String(sheet.tif_zh || tifUp).replace(/\s*·\s*(?:含盘外|24\/7\s*含周末)\s*$/, "");
     var subParts = [sheet.order_type_zh || _typeZhShort(sheet.order_type) || "限价", tifLabel];
     if (String(sheet.sec_type || "STK").toUpperCase() !== "OPT" && tifUp !== "IOC") {
-      subParts.push(sheet.outside_rth ? "含盘外" : "仅盘中");
+      subParts.push(sheet.outside_rth ? (sheet.include_early ? "24/7 含周末" : "含盘外") : "仅盘中");
     } else if (sheet.outside_rth) {
-      subParts.push("含盘外");
+      subParts.push(sheet.include_early ? "24/7 含周末" : "含盘外");
     }
     var hasPmaOn = Array.isArray(sheet.rows) && sheet.rows.some(function (r) { return r && r[0] === "价格管理" && r[1] === "开启"; });
     if (hasPmaOn) subParts.push("价格管理");
@@ -141,7 +141,7 @@
     var rawAmendTif = o.tif ? String(o.tif).trim().toUpperCase() : "";
     var amendTifZh = rawAmendTif ? ((root.DeskGlossary && typeof root.DeskGlossary.tif === "function") ? root.DeskGlossary.tif(rawAmendTif) : rawAmendTif) : "";
     var legRoleZh = o.legRole ? ({ parent: "主单", take_profit: "止盈", stop_loss: "止损", child: "子单" }[String(o.legRole)] || String(o.legRole)) : "";
-    var metaLine = helpers.typeZh(otype) + (amendTifZh ? " · " + esc(amendTifZh) : "") + ((o.outsideRth || o.outside_rth) ? " · 盘外" : "") + (legRoleZh ? " · " + esc(legRoleZh) : "");
+    var metaLine = helpers.typeZh(otype) + (amendTifZh ? " · " + esc(amendTifZh) : "") + ((o.includeEarly || o.include_early) ? " · 24/7" : ((o.outsideRth || o.outside_rth) ? " · 盘外" : "")) + (legRoleZh ? " · " + esc(legRoleZh) : "");
     var origPx = o.limitPrice != null && o.limitPrice !== "" && isFinite(Number(o.limitPrice)) ? Number(o.limitPrice).toFixed(2) : "--";
     var initLmt = o.nextLimitPrice != null && o.nextLimitPrice !== "" ? o.nextLimitPrice : o.limitPrice;
     var initStop = o.nextStopPrice != null && o.nextStopPrice !== "" ? o.nextStopPrice : o.stopPrice;

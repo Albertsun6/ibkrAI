@@ -17,12 +17,16 @@ VALID_STK_ORDER_TYPES = frozenset({"LMT", "STP LMT", "TRAIL", "TRAIL LIMIT", "LO
 VALID_OPT_ORDER_TYPES = frozenset({"LMT"})
 VALID_OPT_PRICE_MODES = frozenset({"", "mid", "bid", "ask", "natural"})
 
+VALID_STK_SESSIONS = frozenset({"rth", "extended", "24_7"})
+
 DEFAULT_ORDER_PRESETS: dict[str, dict[str, Any]] = {
     "STK": {
         "default_qty": 100,
         "order_type": "LMT",
         "tif": "GTC",
         "outside_rth": True,
+        "include_early": True,
+        "trading_session": "24_7",
         "use_price_mgmt_algo": True,
     },
     "OPT": {
@@ -30,6 +34,8 @@ DEFAULT_ORDER_PRESETS: dict[str, dict[str, Any]] = {
         "order_type": "LMT",
         "tif": "GTC",
         "outside_rth": False,
+        "include_early": False,
+        "trading_session": "rth",
         "price_mode": "mid",
         "use_price_mgmt_algo": True,
     },
@@ -92,11 +98,40 @@ def validate_asset_preset(asset: str, raw: Any) -> dict[str, Any]:
 
     if sec == "OPT":
         outside_rth = _coerce_bool(raw.get("outside_rth", False), default=False)
-        if outside_rth:
-            raise ValueError("OPT 默认下单预设禁止开启盘前盘后（outside_rth）")
+        include_early = _coerce_bool(raw.get("include_early", False), default=False)
+        raw_sess = str(raw.get("trading_session") or "rth").strip().lower()
+        if outside_rth or include_early or raw_sess not in {"", "rth"}:
+            raise ValueError("OPT 默认下单预设禁止开启盘前盘后或 24/7 周末交易")
+        trading_session = "rth"
     else:
-        raw_rth = _coerce_bool(raw.get("outside_rth", base["outside_rth"]), default=True)
-        outside_rth = raw_rth if otype in {"LMT", "STP LMT"} else False
+        raw_sess = str(raw.get("trading_session") or "").strip().lower()
+        has_explicit_sess = raw_sess in VALID_STK_SESSIONS
+        has_explicit_early = "include_early" in raw and raw.get("include_early") not in (None, "")
+        if has_explicit_sess:
+            if raw_sess == "24_7":
+                outside_rth = True
+                include_early = True
+            elif raw_sess == "extended":
+                outside_rth = True
+                include_early = False
+            else:
+                outside_rth = False
+                include_early = False
+        else:
+            outside_rth = _coerce_bool(raw.get("outside_rth", base["outside_rth"]), default=True)
+            if has_explicit_early:
+                include_early = _coerce_bool(raw.get("include_early"), default=False)
+                if include_early:
+                    outside_rth = True
+            else:
+                # 兼容旧磁盘自动迁移：原 outside_rth=True 且无显式 trading_session/include_early 时升级为 24/7
+                include_early = outside_rth and otype == "LMT" and tif in {"DAY", "GTC"}
+        if otype not in {"LMT", "STP LMT"}:
+            outside_rth = False
+            include_early = False
+        elif otype != "LMT" or tif not in {"DAY", "GTC"}:
+            include_early = False
+        trading_session = "24_7" if (outside_rth and include_early) else ("extended" if outside_rth else "rth")
 
     use_pma = _coerce_bool(raw.get("use_price_mgmt_algo", base.get("use_price_mgmt_algo", True)), default=True)
     cleaned: dict[str, Any] = {
@@ -104,6 +139,8 @@ def validate_asset_preset(asset: str, raw: Any) -> dict[str, Any]:
         "order_type": otype,
         "tif": tif,
         "outside_rth": outside_rth,
+        "include_early": include_early,
+        "trading_session": trading_session,
         "use_price_mgmt_algo": use_pma,
     }
     if sec == "OPT":
@@ -164,6 +201,10 @@ def save_order_presets(data_dir: Path, payload: Any) -> dict[str, dict[str, Any]
             base_sec = dict(merged[sec])
             if not isinstance(val, dict):
                 raise ValueError(f"{sec} 预设必须是 JSON 对象")
+            if "trading_session" not in val and ("outside_rth" in val or "include_early" in val):
+                base_sec.pop("trading_session", None)
+                if "outside_rth" in val and "include_early" not in val and not _coerce_bool(val.get("outside_rth"), default=True):
+                    base_sec.pop("include_early", None)
             base_sec.update(val)
             merged[sec] = validate_asset_preset(sec, base_sec)
         return merged

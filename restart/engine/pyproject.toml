@@ -18,8 +18,8 @@ dependencies = [
     "pydantic>=2.9.0",
 ]
 # ibapi 不写在 dependencies 里。PyPI 上的官方 ibapi 只有 9.81.1.post1。
-# 10.50.2 从 vendor/ibapi-10.50.02 安装，见 vendor/PROVENANCE.md。
-# python -m pip install --upgrade ./vendor/ibapi-10.50.02
+# 1054.1 从 vendor/ibapi-10.54.01 安装，见 vendor/PROVENANCE.md。
+# python -m pip install --upgrade ./vendor/ibapi-10.54.01
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3.0"]

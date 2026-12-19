@@ -275,7 +275,9 @@ def normalize_unified_ticket_request(
     ticket["price_mode"] = str(a.get("price_mode") or "").strip().lower()
     ticket["tif"] = str(a.get("tif") or "DAY").strip().upper() or "DAY"
     ticket["good_till_date"] = str(a.get("good_till_date") or "").strip()
-    ticket["outside_rth"] = _parse_flag(a.get("outside_rth"))
+    raw_early = _parse_flag(a.get("include_early")) or str(a.get("trading_session") or "").strip().lower() == "24_7"
+    ticket["outside_rth"] = _parse_flag(a.get("outside_rth")) or raw_early
+    ticket["include_early"] = raw_early and sec_type != "OPT"
     if ai_initiated:
         ticket["source"] = "ai_preview"
     elif str(a.get("source") or "").strip():

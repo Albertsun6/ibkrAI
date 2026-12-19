@@ -44,8 +44,8 @@ if [[ ! -x "${ROOT}/.venv/bin/python" ]]; then
   run "$PY" -m venv "${ROOT}/.venv"
 fi
 run "${ROOT}/.venv/bin/python" -m pip install -U pip
-# 官方 10.50.02 的 Python 客户端。先装它，避免后面的步骤从 PyPI 拉回 9.81。
-run "${ROOT}/.venv/bin/python" -m pip install --upgrade "${ROOT}/vendor/ibapi-10.50.02"
+# 官方 10.54.01 的 Python 客户端。先装它，避免后面的步骤从 PyPI 拉回 9.81。
+run "${ROOT}/.venv/bin/python" -m pip install --upgrade "${ROOT}/vendor/ibapi-10.54.01"
 run "${ROOT}/.venv/bin/python" -m pip install -e "${ROOT}[dev]"
 run mkdir -p "${ROOT}/data/logs"
 if [[ ! -f "${ROOT}/.env" ]]; then
