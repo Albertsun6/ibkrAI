@@ -314,3 +314,35 @@ Promise.resolve().then(() => Promise.resolve()).then(() => {
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
+
+
+def test_release_checks_and_bumps_root_readme_version(tmp_path: Path):
+    repo = _init_tmp_release_repo(tmp_path, ver="1.0.0")
+    readme = repo / "README.md"
+    readme.write_text("# Demo\n\n架构说明（`ADR-0001`–`ADR-0031`，当前版本 `v1.0.0`）。\n", encoding="utf-8")
+
+    def _run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(RELEASE_SCRIPT), "--root", str(repo), *args],
+            capture_output=True,
+            text=True,
+        )
+
+    assert _run("check").returncode == 0
+
+    # README 版本漂移 -> check 必须报错
+    readme.write_text("# Demo\n\n架构说明（`ADR-0001`–`ADR-0031`，当前版本 `v0.9.0`）。\n", encoding="utf-8")
+    bad = _run("check")
+    assert bad.returncode == 1
+    assert "README.md" in (bad.stderr + bad.stdout)
+
+    # 恢复一致后 dry-run 不修改磁盘，正式 bump 自动同步 README.md
+    readme.write_text("# Demo\n\n架构说明（`ADR-0001`–`ADR-0031`，当前版本 `v1.0.0`）。\n", encoding="utf-8")
+    dry = _run("bump", "patch", "--dry-run")
+    assert dry.returncode == 0
+    assert "`v1.0.0`" in readme.read_text(encoding="utf-8")
+
+    bumped = _run("bump", "patch", "--date", "2026-12-19", "--note", "同步 README")
+    assert bumped.returncode == 0, bumped.stderr
+    assert "`v1.0.1`" in readme.read_text(encoding="utf-8")
+    assert _run("check").returncode == 0

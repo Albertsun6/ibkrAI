@@ -573,3 +573,169 @@ Promise.resolve().then(() => Promise.resolve()).then(() => Promise.resolve()).th
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
+
+
+def test_apply_upgrade_creates_pre_upgrade_backup_and_aborts_on_failure(tmp_path: Path, monkeypatch):
+    import json
+    from ibkr_engine.backup import verify_restore_backup
+    from ibkr_engine.state_machine import EngineStore
+
+    _, pusher, live = _init_sandbox_git(tmp_path, ver="1.0.0")
+    data_dir = tmp_path / "data"
+    store = EngineStore.open(data_dir / "engine.db")
+    store.set_meta("pre.upgrade.key", "before")
+    store.conn.close()
+
+    old_sha = _git(live, "rev-parse", "HEAD")
+    target_sha = _push_release(pusher, ver="1.1.0", note="带库快照升级")
+
+    updater = AutoUpdater(
+        data_dir=data_dir,
+        repo_root=live,
+        allowed_remote_pattern=r".*",
+    )
+    eng = _fake_engine()
+
+    # 1) 快照抛错 -> Fail-Closed 中止升级，排空闸门复位且 HEAD 不动
+    def _boom(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr("ibkr_engine.backup.create_backup", _boom)
+    try:
+        fail_res = updater.apply_upgrade(eng, trigger="manual", expected_sha=target_sha, run_pip=False, restart_delay_sec=10.0)
+        assert fail_res["ok"] is False
+        assert fail_res["code"] == "backup_failed"
+        assert is_upgrade_draining() is False
+        assert _git(live, "rev-parse", "HEAD") == old_sha
+    finally:
+        set_upgrade_draining(False)
+
+    # 2) 恢复正常快照 -> 升级成功且 pending_upgrade / audit 均记录合法 pre-upgrade 快照路径
+    monkeypatch.undo()
+    try:
+        ok_res = updater.apply_upgrade(eng, trigger="manual", expected_sha=target_sha, run_pip=False, restart_delay_sec=10.0)
+        assert ok_res["ok"] is True, ok_res
+        assert ok_res["upgraded"] is True
+        state = json.loads((data_dir / "auto_update.json").read_text(encoding="utf-8"))
+        bkp_path = Path(state["pending_upgrade"]["pre_upgrade_backup"])
+        assert bkp_path.is_dir()
+        assert "pre-upgrade-" in bkp_path.name
+        assert verify_restore_backup(bkp_path)["ok"] is True
+        audit_detail = json.loads(eng._audits[-1][1]["detail"])
+        assert audit_detail["pre_upgrade_backup"] == str(bkp_path)
+    finally:
+        set_upgrade_draining(False)
+
+
+def test_rollback_after_forward_schema_migration_and_backup_restore(tmp_path: Path):
+    from datetime import datetime, timezone
+    import json
+    import sqlite3
+    from ibkr_engine.backup import restore_backup, verify_restore_backup
+    from ibkr_engine.models import ObservedExecution, OrderIntent
+    from ibkr_engine.state_machine import EngineStore
+
+    _, pusher, live = _init_sandbox_git(tmp_path, ver="1.0.0")
+    data_dir = tmp_path / "data"
+    db_path = data_dir / "engine.db"
+    store = EngineStore.open(db_path)
+    store.create_draft(
+        OrderIntent(
+            idempotency_key="idem-rb-1",
+            strategy_id="s",
+            rule_id="r",
+            symbol="MSFT",
+            con_id=272093,
+            side="BUY",
+            qty=5,
+            order_type="LMT",
+            limit_price=410.0,
+            reason="回退兼容测试",
+            target_qty=5,
+            current_qty=0,
+            notional_usd=2050.0,
+        )
+    )
+    store.observe_execution(
+        ObservedExecution(
+            exec_id="rb.exec.001",
+            ib_order_id=1,
+            symbol="MSFT",
+            side="BOT",
+            qty=5.0,
+            price=410.0,
+            time=datetime(2026, 12, 18, 15, 0, tzinfo=timezone.utc),
+            con_id=272093,
+            client_id=71,
+            account="DU00000000",
+            commission=1.0,
+            currency="USD",
+            sec_type="STK",
+        ),
+        engine_client_id=71,
+    )
+    store.set_meta("schema.phase", "v1_old")
+    store.conn.close()
+
+    old_sha = _git(live, "rev-parse", "HEAD")
+    target_sha = _push_release(pusher, ver="2.0.0", note="模拟向前 Schema 迁移")
+
+    updater = AutoUpdater(data_dir=data_dir, repo_root=live, allowed_remote_pattern=r".*")
+    try:
+        up = updater.apply_upgrade(
+            _fake_engine(),
+            trigger="manual",
+            expected_sha=target_sha,
+            run_pip=False,
+            restart_delay_sec=10.0,
+        )
+        assert up["ok"] is True
+        assert _git(live, "rev-parse", "HEAD") == target_sha
+    finally:
+        set_upgrade_draining(False)
+
+    # 模拟新版冷启动执行了向前 Schema 迁移（新增列与新表并写入新版状态）
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("ALTER TABLE engine_meta ADD COLUMN v2_note TEXT NOT NULL DEFAULT ''")
+        conn.execute("CREATE TABLE v2_extra (id INTEGER PRIMARY KEY, val TEXT NOT NULL)")
+        conn.execute("INSERT INTO v2_extra(id, val) VALUES (1, 'new-only')")
+        conn.execute("UPDATE engine_meta SET value = 'v2_migrated', v2_note = 'added' WHERE key = 'schema.phase'")
+        conn.commit()
+    finally:
+        conn.close()
+
+    # 连续 2 次冷启动未达健康态 -> 自动 git reset --keep 回退旧代码并保留 pre_upgrade_backup 指针
+    assert updater.reconcile_startup_upgrade_before_serve() is False
+    assert updater.reconcile_startup_upgrade_before_serve() is True
+    assert _git(live, "rev-parse", "HEAD") == old_sha
+
+    state = json.loads((data_dir / "auto_update.json").read_text(encoding="utf-8"))
+    bkp_dir = Path(state["last_receipt"]["pre_upgrade_backup"])
+    assert state["last_receipt"]["rolled_back"] is True
+    assert bkp_dir.is_dir()
+
+    # 1) 旧版 EngineStore 兼容读取已迁移库不报错
+    compat_store = EngineStore.open(db_path)
+    try:
+        assert len(compat_store.list_drafts()) == 1
+        assert len(compat_store.list_observed_executions()) == 1
+        assert compat_store.get_meta("schema.phase") == "v2_migrated"
+    finally:
+        compat_store.conn.close()
+
+    # 2) 使用 pre_upgrade_backup 精确还原至升级前数据库（无 v2_extra 表，值回到 v1_old）
+    assert verify_restore_backup(bkp_dir)["ok"] is True
+    rest = restore_backup(bkp_dir, data_dir, force=True)
+    assert rest["ok"] is True
+    restored_store = EngineStore.open(db_path)
+    try:
+        assert restored_store.get_meta("schema.phase") == "v1_old"
+        tables = {
+            r[0] for r in restored_store.conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        assert "v2_extra" not in tables
+        assert len(restored_store.list_drafts()) == 1
+        assert len(restored_store.list_observed_executions()) == 1
+    finally:
+        restored_store.conn.close()

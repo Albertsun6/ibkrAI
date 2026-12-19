@@ -656,7 +656,31 @@ class AutoUpdater:
                     }
                 _UPGRADE_DRAINING = True
 
-            # 3) 写入 pending_upgrade 并执行快进合并（任何异常均安全回滚并复位排空闸门）
+            # 3) 写入 pending_upgrade 并执行升级前库快照 + 快进合并（任何异常均安全回滚并复位排空闸门）
+            pre_upgrade_backup = ""
+            if (self.data_dir / "engine.db").is_file():
+                try:
+                    from ibkr_engine.backup import create_backup
+
+                    snap = create_backup(
+                        self.data_dir,
+                        config_dir=(self.repo_root / "restart" / "engine" / "config") if self.repo_root is not None else None,
+                        tag=f"pre-upgrade-{old_sha[:7]}",
+                        repo_root=self.repo_root,
+                    )
+                    pre_upgrade_backup = str(snap["snapshot_dir"])
+                except Exception as exc:
+                    set_upgrade_draining(False)
+                    return {
+                        "ok": False,
+                        "upgraded": False,
+                        "restarting": False,
+                        "code": "backup_failed",
+                        "status_code": 500,
+                        "error": f"升级前数据库快照失败，已中止升级：{str(exc)[:180]}",
+                        "message": f"升级前数据库快照失败，已中止升级：{str(exc)[:180]}",
+                    }
+
             try:
                 self._write_state_patch(
                     {
@@ -668,6 +692,7 @@ class AutoUpdater:
                             "attempts": 1,
                             "trigger": trigger,
                             "started_at": _utc_now_iso(),
+                            "pre_upgrade_backup": pre_upgrade_backup,
                         }
                     }
                 )
@@ -738,6 +763,7 @@ class AutoUpdater:
                                     "to_version": target_ver,
                                     "to_sha": target_sha[:7],
                                     "deps_changed": deps_changed,
+                                    "pre_upgrade_backup": pre_upgrade_backup,
                                 },
                                 ensure_ascii=False,
                                 sort_keys=True,
@@ -774,6 +800,9 @@ class AutoUpdater:
             }
 
     def _rollback_to_sha(self, old_sha: str, bad_sha: str, reason: str) -> None:
+        st = self._read_state()
+        pending = st.get("pending_upgrade") if isinstance(st.get("pending_upgrade"), dict) else {}
+        pre_upgrade_backup = str(pending.get("pre_upgrade_backup") or "")
         if old_sha:
             self._run_git(["reset", "--keep", old_sha], timeout=10.0)
         self._quarantine_sha(bad_sha)
@@ -786,6 +815,7 @@ class AutoUpdater:
                     "upgraded_at": _utc_now_iso(),
                     "rolled_back": True,
                     "reason": reason,
+                    "pre_upgrade_backup": pre_upgrade_backup,
                 },
             }
         )
