@@ -103,6 +103,7 @@ class AutoUpdater:
         allow_worktree: bool | None = None,
         fetch_cache_sec: float = FETCH_CACHE_SEC,
         mono_fn: Callable[[], float] | None = None,
+        require_db_backup: bool = True,
     ) -> None:
         self.data_dir = Path(data_dir)
         self.repo_root = Path(repo_root).resolve() if repo_root is not None else find_repo_root()
@@ -121,6 +122,7 @@ class AutoUpdater:
         )
         self._fetch_cache_sec = max(0.0, float(fetch_cache_sec))
         self._mono_fn = mono_fn or time.monotonic
+        self.require_db_backup = bool(require_db_backup)
         self._fetch_lock = threading.Lock()
         self._last_check_mono: float | None = None
         self._last_check_result: dict[str, Any] | None = None
@@ -656,10 +658,15 @@ class AutoUpdater:
                     }
                 _UPGRADE_DRAINING = True
 
-            # 3) 写入 pending_upgrade 并执行升级前库快照 + 快进合并（任何异常均安全回滚并复位排空闸门）
+            # 3) 写入 pending_upgrade 并执行升级前库快照（Fail-Closed）+ 快进合并
             pre_upgrade_backup = ""
-            if (self.data_dir / "engine.db").is_file():
+            db_path = self.data_dir / "engine.db"
+            has_live_store = getattr(getattr(engine, "store", None), "conn", None) is not None
+            must_backup = self.require_db_backup or has_live_store or db_path.exists() or db_path.is_symlink()
+            if must_backup:
                 try:
+                    if db_path.is_symlink() or not db_path.is_file():
+                        raise FileNotFoundError(f"未找到合法数据库普通文件: {db_path}")
                     from ibkr_engine.backup import create_backup
 
                     snap = create_backup(

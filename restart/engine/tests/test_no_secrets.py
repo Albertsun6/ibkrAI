@@ -292,3 +292,15 @@ def test_no_personal_trading_reports_in_repo():
                     bad_hits.append(f"{path.relative_to(repo_root).as_posix()}:敏感交易样例特征")
                     break
     assert bad_hits == [], f"检测到未脱敏的真实净值/持仓样例残留：{bad_hits}"
+
+    # 校验公开 order_rules.yaml 正文不含真实合约模板且全部禁用
+    rules_path = repo_root / "restart" / "engine" / "config" / "order_rules.yaml"
+    if rules_path.is_file():
+        import yaml
+
+        parsed_rules = yaml.safe_load(rules_path.read_text(encoding="utf-8")) or {}
+        for item in parsed_rules.get("rules") or []:
+            assert item.get("enabled") is False, f"公开 order_rules.yaml 不得存在启用规则：{item.get('rule_id')}"
+            assert str(item.get("con_id") or "") != ("9439" + "90769"), "公开 order_rules.yaml 不得保留真实合约 con_id"
+            assert str(item.get("rule_id") or "") != ("HOLDING-" + "ANT-TRIM-TEMPLATE"), "公开 order_rules.yaml 不得保留真实持仓模板 ID"
+            assert str(item.get("symbol") or "").upper() != ("A" + "NT"), "公开 order_rules.yaml 不得保留真实持仓代码"

@@ -131,6 +131,7 @@ def test_check_cache_manual_force_and_regular_upgrade_lifecycle(tmp_path: Path):
         repo_root=live,
         allowed_remote_pattern=r".*",
         mono_fn=lambda: now_t[0],
+        require_db_backup=False,
     )
     updater.bind_restart_callback(lambda: restarts.append("restart"))
 
@@ -626,16 +627,56 @@ def test_apply_upgrade_creates_pre_upgrade_backup_and_aborts_on_failure(tmp_path
     finally:
         set_upgrade_draining(False)
 
+    # 3) F4 Fail-Closed：默认 require_db_backup=True 时缺失 engine.db 或路径非普通文件必须拒绝升级且不动 HEAD
+    empty_data = tmp_path / "missing_db_data"
+    empty_data.mkdir(parents=True)
+    target_sha_2 = _push_release(pusher, ver="1.2.0", note="缺库阻断测试")
+    upd_missing = AutoUpdater(data_dir=empty_data, repo_root=live, allowed_remote_pattern=r".*")
+    head_before = _git(live, "rev-parse", "HEAD")
+    try:
+        res_miss = upd_missing.apply_upgrade(_fake_engine(), trigger="manual", expected_sha=target_sha_2, run_pip=False, restart_delay_sec=10.0)
+        assert res_miss["ok"] is False
+        assert res_miss["code"] == "backup_failed"
+        assert is_upgrade_draining() is False
+        assert _git(live, "rev-parse", "HEAD") == head_before
+    finally:
+        set_upgrade_draining(False)
+
+    # 目录冒充 engine.db 同样拦截
+    dir_db_data = tmp_path / "dir_db_data"
+    (dir_db_data / "engine.db").mkdir(parents=True)
+    upd_dir = AutoUpdater(data_dir=dir_db_data, repo_root=live, allowed_remote_pattern=r".*")
+    try:
+        res_dir = upd_dir.apply_upgrade(_fake_engine(), trigger="manual", expected_sha=target_sha_2, run_pip=False, restart_delay_sec=10.0)
+        assert res_dir["ok"] is False
+        assert res_dir["code"] == "backup_failed"
+        assert is_upgrade_draining() is False
+        assert _git(live, "rev-parse", "HEAD") == head_before
+    finally:
+        set_upgrade_draining(False)
+
 
 def test_rollback_after_forward_schema_migration_and_backup_restore(tmp_path: Path):
     from datetime import datetime, timezone
     import json
     import sqlite3
+    import sys
     from ibkr_engine.backup import restore_backup, verify_restore_backup
     from ibkr_engine.models import ObservedExecution, OrderIntent
     from ibkr_engine.state_machine import EngineStore
 
     _, pusher, live = _init_sandbox_git(tmp_path, ver="1.0.0")
+    # F12：在沙箱仓中拷入真实 ibkr_engine 源码，确保隔离子进程真实冷启动加载回退版本代码
+    src_real = ROOT / "src" / "ibkr_engine"
+    dst_pkg = pusher / "restart" / "engine" / "src" / "ibkr_engine"
+    shutil.rmtree(dst_pkg)
+    shutil.copytree(src_real, dst_pkg, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    (dst_pkg / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
+    _git(pusher, "add", ".")
+    _git(pusher, "commit", "-m", "seed real engine source v1.0.0")
+    _git(pusher, "push", "origin", "main")
+    _git(live, "pull", "--ff-only", "origin", "main")
+
     data_dir = tmp_path / "data"
     db_path = data_dir / "engine.db"
     store = EngineStore.open(db_path)
@@ -678,7 +719,18 @@ def test_rollback_after_forward_schema_migration_and_backup_restore(tmp_path: Pa
     store.conn.close()
 
     old_sha = _git(live, "rev-parse", "HEAD")
-    target_sha = _push_release(pusher, ver="2.0.0", note="模拟向前 Schema 迁移")
+    # 推送新版（仅改版本号与无害模块，保留真实 ibkr_engine 源码供回退后真实冷启动导入）
+    (pusher / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+    (pusher / "CHANGELOG.md").write_text("# Changelog\n\n## [2.0.0] - 2026-12-19\n\n- v2\n", encoding="utf-8")
+    (pusher / "restart" / "engine" / "pyproject.toml").write_text(
+        '[project]\nname = "ibkr-engine"\nversion = "2.0.0"\ndependencies = [\n  "fastapi>=0.115.0",\n]\n',
+        encoding="utf-8",
+    )
+    (dst_pkg / "__init__.py").write_text('__version__ = "2.0.0"\n', encoding="utf-8")
+    _git(pusher, "add", ".")
+    _git(pusher, "commit", "-m", "release 2.0.0 forward migration")
+    _git(pusher, "push", "origin", "main")
+    target_sha = _git(pusher, "rev-parse", "HEAD")
 
     updater = AutoUpdater(data_dir=data_dir, repo_root=live, allowed_remote_pattern=r".*")
     try:
@@ -713,21 +765,64 @@ def test_rollback_after_forward_schema_migration_and_backup_restore(tmp_path: Pa
     state = json.loads((data_dir / "auto_update.json").read_text(encoding="utf-8"))
     bkp_dir = Path(state["last_receipt"]["pre_upgrade_backup"])
     assert state["last_receipt"]["rolled_back"] is True
+    assert target_sha in state["quarantined_shas"]
     assert bkp_dir.is_dir()
 
-    # 1) 旧版 EngineStore 兼容读取已迁移库不报错
-    compat_store = EngineStore.open(db_path)
-    try:
-        assert len(compat_store.list_drafts()) == 1
-        assert len(compat_store.list_observed_executions()) == 1
-        assert compat_store.get_meta("schema.phase") == "v2_migrated"
-    finally:
-        compat_store.conn.close()
+    # 1) F12：在隔离子进程中从回退后的 live/restart/engine/src 真实冷启动加载 EngineStore 并核验版本与可读性
+    live_src = str(live / "restart" / "engine" / "src")
+    probe = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import json, pathlib, ibkr_engine, ibkr_engine.state_machine as sm; "
+                "s = sm.EngineStore.open(pathlib.Path(r'" + str(db_path) + "')); "
+                "out = {'ver': ibkr_engine.__version__, 'file': sm.__file__, "
+                "'drafts': len(s.list_drafts()), 'execs': len(s.list_observed_executions()), "
+                "'phase': s.get_meta('schema.phase')}; s.conn.close(); print(json.dumps(out))"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        env={"PYTHONPATH": live_src},
+    )
+    assert probe.returncode == 0, probe.stderr or probe.stdout
+    info = json.loads(probe.stdout)
+    assert info["ver"] == "1.0.0"
+    assert Path(info["file"]).resolve().is_relative_to(Path(live_src).resolve())
+    assert info["drafts"] == 1 and info["execs"] == 1 and info["phase"] == "v2_migrated"
 
-    # 2) 使用 pre_upgrade_backup 精确还原至升级前数据库（无 v2_extra 表，值回到 v1_old）
+    # 2) F12：模拟不兼容向前迁移（重命名 drafts 表）-> 旧版子进程冷启动显式报错，再从 pre_upgrade_backup 完整恢复
+    conn_bad = sqlite3.connect(str(db_path))
+    try:
+        conn_bad.execute("ALTER TABLE drafts RENAME TO drafts_v2_incompatible")
+        conn_bad.commit()
+    finally:
+        conn_bad.close()
+    probe_bad = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import pathlib, ibkr_engine.state_machine as sm; "
+                "s = sm.EngineStore.open(pathlib.Path(r'" + str(db_path) + "')); "
+                "assert len(s.list_drafts()) == 1; s.conn.close()"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        env={"PYTHONPATH": live_src},
+    )
+    assert probe_bad.returncode != 0
+
+    # 3) F5：使用 pre_upgrade_backup 精确还原至升级前数据库，且失败 SHA 隔离状态与回执不得被快照覆盖清除
     assert verify_restore_backup(bkp_dir)["ok"] is True
     rest = restore_backup(bkp_dir, data_dir, force=True)
     assert rest["ok"] is True
+    state_after = json.loads((data_dir / "auto_update.json").read_text(encoding="utf-8"))
+    assert target_sha in state_after["quarantined_shas"]
+    assert state_after["last_receipt"]["rolled_back"] is True
+
     restored_store = EngineStore.open(db_path)
     try:
         assert restored_store.get_meta("schema.phase") == "v1_old"
@@ -735,6 +830,7 @@ def test_rollback_after_forward_schema_migration_and_backup_restore(tmp_path: Pa
             r[0] for r in restored_store.conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         assert "v2_extra" not in tables
+        assert "drafts" in tables
         assert len(restored_store.list_drafts()) == 1
         assert len(restored_store.list_observed_executions()) == 1
     finally:

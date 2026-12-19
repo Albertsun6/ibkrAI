@@ -24,7 +24,7 @@
 
 ## 3. 已拍板事项与后续激活条件（2026-12-07 峰哥确认）
 
-- [x] **首批自动挂单草稿规则（`#18`）**：2026-12-17 校准 `restart/engine/config/order_rules.yaml`，移除已清仓归零的 `CRWV`（12-09）与 `SNDK`（12-14）卖出模板防裸卖空误触，保留 `ANT`（`943990769`）真实合约禁用模板（`enabled: false`、`requires_owner_action: true`、零自动触发），待网关恢复核准持仓后由峰哥按需填入触发价与 `owner_confirmed_at` 激活
+- [x] **首批自动挂单草稿规则（`#18`）**：已校准 `restart/engine/config/order_rules.yaml`，移除失效标的的旧卖出模板防裸卖空误触，仅保留默认禁用的虚构示例模板（`enabled: false`、`requires_owner_action: true`、零自动触发），由峰哥按需在本机配置真实合约、触发价与 `owner_confirmed_at` 激活
 - [x] **运维推送与 Mac mini 迁移节奏（`#69`）**：2026-12-07 拍板维持当前 MacBook `launchd` 常驻与面板内告警提醒，暂不接入 Telegram 外部推送、暂不启用 IBC 自动重登，Mac mini 迁移延后至后续节点
 - [x] **历史遗留项归档销账**：2026-12-07 拍板将 `#27` 归拢并入 `#18` 归档，取消并归档「找三十只股票」及 2026-09 旧盘前/盘中/收盘 routine 历史遗留项
 

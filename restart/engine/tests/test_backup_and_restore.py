@@ -247,18 +247,18 @@ def test_maybe_daily_backup_idempotent_and_skips_memory_db(tmp_path: Path):
     mem_conn.execute("CREATE TABLE engine_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     mem_store = EngineStore(mem_conn)
     try:
-        assert maybe_daily_backup(mem_store, None, None, "2026-12-18") is None
-        assert maybe_daily_backup(mem_store, tmp_path / "missing", None, "2026-12-18") is None
+        assert maybe_daily_backup(mem_store, None, None, "2026-12-18", sync=True) is None
+        assert maybe_daily_backup(mem_store, tmp_path / "missing", None, "2026-12-18", sync=True) is None
     finally:
         mem_store.conn.close()
 
     data_dir = tmp_path / "data"
     store = _seed_store(data_dir)
     try:
-        r1 = maybe_daily_backup(store, data_dir, None, "2026-12-18")
+        r1 = maybe_daily_backup(store, data_dir, None, "2026-12-18", sync=True)
         assert r1 is not None and r1["ok"] is True
         assert store.get_meta("backup.last_daily_et") == "2026-12-18"
-        r2 = maybe_daily_backup(store, data_dir, None, "2026-12-18")
+        r2 = maybe_daily_backup(store, data_dir, None, "2026-12-18", sync=True)
         assert r2 is None
         assert len(list_backups(data_dir / "backups" / "snapshots")) == 1
     finally:
@@ -308,4 +308,182 @@ def test_backup_data_cli_end_to_end(tmp_path: Path):
     # --force 放行覆盖
     p_force = _run("restore", snap_dir, "--target-data-dir", str(restore_dir), "--force", "--json")
     assert p_force.returncode == 0, p_force.stderr
-    assert sqlite3.connect(str(restore_dir / "engine.db")).execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    conn_chk = sqlite3.connect(str(restore_dir / "engine.db"))
+    try:
+        assert conn_chk.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        conn_chk.close()
+
+
+def test_verify_refuses_nonempty_target_dir_preserving_prod_db(tmp_path: Path):
+    """F1: verify 拒绝复用已有 engine.db 的非空目录，绝不覆盖生产库与 WAL。"""
+    src_data = tmp_path / "src"
+    prod_data = tmp_path / "prod"
+    store = _seed_store(src_data)
+    try:
+        snap = create_backup(src_data, tag="f1")
+    finally:
+        store.conn.close()
+
+    prod_data.mkdir()
+    prod_db = prod_data / "engine.db"
+    prod_wal = prod_data / "engine.db-wal"
+    prod_db.write_bytes(b"prod-db-bytes")
+    prod_wal.write_bytes(b"prod-wal-bytes")
+
+    with pytest.raises(FileExistsError):
+        verify_restore_backup(Path(snap["snapshot_dir"]), target_dir=prod_data)
+    assert prod_db.read_bytes() == b"prod-db-bytes"
+    assert prod_wal.read_bytes() == b"prod-wal-bytes"
+
+
+def test_restore_rejects_running_engine_and_preserves_wal_on_failure(tmp_path: Path, monkeypatch):
+    """F2/F10: 恢复与运行中引擎互斥；配置替换失败时全量回滚原库、WAL/SHM 与原配置。"""
+    import hashlib
+    import os
+    from ibkr_engine.backup import engine_runtime_lock
+
+    src_data = tmp_path / "src_data"
+    src_cfg = tmp_path / "src_cfg"
+    s = _seed_store(src_data, src_cfg)
+    try:
+        snap = create_backup(src_data, config_dir=src_cfg, tag="f2")
+    finally:
+        s.conn.close()
+
+    target_data = tmp_path / "tgt_data"
+    target_cfg = tmp_path / "tgt_cfg"
+    target_data.mkdir()
+    target_cfg.mkdir()
+    # 建一个含未 checkpoint 已提交事务的 WAL 目标库 + 原配置
+    orig_store = EngineStore.open(target_data / "engine.db")
+    orig_store.set_meta("orig.wal", "keep_me")
+    orig_store.conn.close()
+    (target_data / "engine.db-wal").write_bytes(b"keep-wal-marker")
+    orig_wal_bytes = (target_data / "engine.db-wal").read_bytes()
+    orig_db_bytes = (target_data / "engine.db").read_bytes()
+    (target_cfg / "order_rules.yaml").write_text("orig: true\n", encoding="utf-8")
+
+    # 1) 引擎持有 engine.lock -> restore 必须拒绝
+    with engine_runtime_lock(target_data):
+        with pytest.raises(RuntimeError, match="引擎进程正在运行"):
+            restore_backup(Path(snap["snapshot_dir"]), target_data, target_config_dir=target_cfg, force=True)
+
+    # 2) F10：替换配置文件失败 -> 自动回滚已替换的 engine.db、WAL 和原配置
+    real_replace = os.replace
+
+    def _fail_on_cfg(src, dst):
+        if Path(dst).name == "order_rules.yaml":
+            raise OSError("simulated config write failure")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", _fail_on_cfg)
+    with pytest.raises(OSError, match="simulated config write failure"):
+        restore_backup(Path(snap["snapshot_dir"]), target_data, target_config_dir=target_cfg, force=True)
+    monkeypatch.undo()
+
+    assert hashlib.sha256((target_data / "engine.db").read_bytes()).digest() == hashlib.sha256(orig_db_bytes).digest()
+    assert (target_data / "engine.db-wal").read_bytes() == orig_wal_bytes
+    assert (target_cfg / "order_rules.yaml").read_text(encoding="utf-8") == "orig: true\n"
+
+
+def test_snapshot_whitelist_blocks_data_files_engine_db_and_auto_update_overwrite(tmp_path: Path):
+    """F3/F5: 拒绝 data_files/engine.db 等未授权路径；默认恢复不覆盖 auto_update.json。"""
+    import hashlib
+
+    data_dir = tmp_path / "data"
+    store = _seed_store(data_dir)
+    try:
+        (data_dir / "auto_update.json").write_text('{"quarantined_shas":["old"]}', encoding="utf-8")
+        snap = create_backup(data_dir, tag="f3f5")
+    finally:
+        store.conn.close()
+
+    snap_dir = Path(snap["snapshot_dir"])
+    # F5：修改现役 auto_update.json 模拟回退后写入新隔离记录，restore 不得覆盖它
+    (data_dir / "auto_update.json").write_text('{"quarantined_shas":["bad_sha_123"]}', encoding="utf-8")
+    restore_backup(snap_dir, data_dir, force=True)
+    assert "bad_sha_123" in (data_dir / "auto_update.json").read_text(encoding="utf-8")
+
+    # F3：向快照清单注入带合法哈希的 data_files/engine.db -> 必须被拦截
+    rogue = snap_dir / "data_files" / "engine.db"
+    rogue.write_bytes((snap_dir / "engine.db").read_bytes())
+    mf = json.loads((snap_dir / "manifest.json").read_text(encoding="utf-8"))
+    mf["files"]["data_files/engine.db"] = {
+        "sha256": hashlib.sha256(rogue.read_bytes()).hexdigest(),
+        "size": rogue.stat().st_size,
+    }
+    (snap_dir / "manifest.json").write_text(json.dumps(mf), encoding="utf-8")
+    v = verify_restore_backup(snap_dir)
+    assert v["ok"] is False
+    assert any("未授权" in g for g in v["gaps"])
+    with pytest.raises(ValueError, match="快照校验未通过"):
+        restore_backup(snap_dir, tmp_path / "dst_f3", force=True)
+
+
+def test_prune_ignores_foreign_dirs_and_validates_keep(tmp_path: Path):
+    """F6/F8: prune 不误删非本工具目录；keep<1 与 keep_pre_upgrade<0 必须报错。"""
+    data_dir = tmp_path / "data"
+    broot = tmp_path / "mixed"
+    store = _seed_store(data_dir)
+    try:
+        # 构造伪装成 schema_version=1 的外部项目目录（无 tool 标识且不符合命名正则）
+        foreign = broot / "other-project-dir"
+        foreign.mkdir(parents=True)
+        (foreign / "manifest.json").write_text('{"schema_version":1,"files":{"a.txt":{}}}', encoding="utf-8")
+        (foreign / "important.txt").write_text("do-not-delete", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="keep 必须 >= 1"):
+            create_backup(data_dir, backup_root=broot, keep=0)
+        with pytest.raises(ValueError, match="keep 必须 >= 1"):
+            create_backup(data_dir, backup_root=broot, keep=-1)
+        with pytest.raises(ValueError, match="keep_pre_upgrade 必须 >= 0"):
+            create_backup(data_dir, backup_root=broot, keep=1, keep_pre_upgrade=-1)
+
+        create_backup(data_dir, backup_root=broot, tag="k1", keep=1)
+        create_backup(data_dir, backup_root=broot, tag="k2", keep=1)
+    finally:
+        store.conn.close()
+
+    assert (foreign / "important.txt").read_text(encoding="utf-8") == "do-not-delete"
+    assert len(list_backups(broot)) == 1
+
+
+def test_backup_rejects_symlink_config_and_enforces_lock_deadline(tmp_path: Path):
+    """F7/F9: 白名单文件为符号链接必须拒绝；源库持续独占写锁时必须在 deadline 内超时退出。"""
+    import time
+
+    data_dir = tmp_path / "data"
+    cfg_dir = tmp_path / "cfg"
+    store = _seed_store(data_dir, cfg_dir)
+    try:
+        # F7：将白名单 engine.yaml 替换为指向 .env 的符号链接
+        (cfg_dir / "engine.yaml").unlink(missing_ok=True)
+        (cfg_dir / "engine.yaml").symlink_to(data_dir / ".env")
+        with pytest.raises(ValueError, match="符号链接"):
+            create_backup(data_dir, config_dir=cfg_dir, tag="sym-attack")
+
+        # F9：在 DELETE 日志模式下另一连接持有 EXCLUSIVE 锁 -> create_backup(timeout_sec=0.3) 必须快速超时退出
+        lock_dir = tmp_path / "locked_data"
+        lock_dir.mkdir()
+        lock_db = lock_dir / "engine.db"
+        setup_conn = sqlite3.connect(str(lock_db), isolation_level=None)
+        try:
+            setup_conn.execute("PRAGMA journal_mode=DELETE")
+            setup_conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+            setup_conn.execute("INSERT INTO t VALUES (1)")
+        finally:
+            setup_conn.close()
+
+        blocker = sqlite3.connect(str(lock_db), isolation_level=None)
+        try:
+            blocker.execute("BEGIN EXCLUSIVE")
+            t0 = time.monotonic()
+            with pytest.raises(TimeoutError):
+                create_backup(lock_dir, tag="locked", timeout_sec=0.3)
+            assert (time.monotonic() - t0) < 3.0
+        finally:
+            blocker.execute("ROLLBACK")
+            blocker.close()
+    finally:
+        store.conn.close()

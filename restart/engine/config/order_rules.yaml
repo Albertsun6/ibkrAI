@@ -16,12 +16,12 @@ meta:
   pdt: 待验证
 
 rules:
-  - rule_id: HOLDING-ANT-TRIM-TEMPLATE
-    title: ANT 持仓预置草稿模板（待填触发价后启用）
+  - rule_id: DEMO-TRIM-TEMPLATE
+    title: 示例标的预置草稿模板（默认禁用，待填真实参数后启用）
     enabled: false
     # owner_confirmed_at: ""
-    symbol: ANT
-    con_id: 943990769
+    symbol: EXAMPLE
+    con_id: 100001
     sec_type: STK
     exchange: SMART
     currency: USD
