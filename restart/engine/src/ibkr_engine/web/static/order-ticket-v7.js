@@ -19,6 +19,14 @@
     return isOca || state.type === "LMT" || state.type === "STP LMT";
   }
 
+  function earlyAllowedFor(state, isOca) {
+    if (!state || state.secType !== "STK") return false;
+    if (String(state.symbol || "").toUpperCase() === "VWRA") return false;
+    if (state.algoStrategy === "Adaptive" || isOca) return false;
+    if (state.type !== "LMT") return false;
+    return state.tif === "DAY" || state.tif === "GTC";
+  }
+
   function adaptiveAllowedFor(state, isOca, isBracket) {
     if (!state || isOca || isBracket || state.intent === "flatten") return false;
     if (state.tif === "IOC" || state.tif === "OPG") return false;
@@ -93,7 +101,11 @@
     var rthOn = rthOk && !!state.rth;
     var rthChk = '<label class="ock rth-chk' + (rthOn ? " on" : "") + (rthOk ? "" : " dis") + '" title="IBKR Outside RTH：覆盖盘前/盘后/夜盘 23×5"><input type="checkbox" data-f="rth"' +
       (rthOn ? " checked" : "") + (rthOk ? "" : " disabled") + ">盘外</label>";
-    return rowFn("有效期", '<div class="tif-row">' + sel + rthChk + "</div>");
+    var earlyOk = earlyAllowedFor(state, isOca);
+    var earlyOn = earlyOk && rthOn && !!state.early;
+    var earlyChk = '<label class="ock rth-chk' + (earlyOn ? " on" : "") + (earlyOk ? "" : " dis") + '" title="IBKR 24/7（includeEarly）：覆盖周末与 20:00–21:00 ET，仅限美股整股限价单"><input type="checkbox" data-f="early"' +
+      (earlyOn ? " checked" : "") + (earlyOk ? "" : " disabled") + ">24/7</label>";
+    return rowFn("有效期", '<div class="tif-row">' + sel + rthChk + earlyChk + "</div>");
   }
 
   function qtyPresetsHtml(state) {
@@ -251,7 +263,8 @@
       var rawTif = String(o.tif || "DAY").trim().toUpperCase();
       var tifDisp = (root.DeskGlossary && typeof root.DeskGlossary.tif === "function") ? root.DeskGlossary.tif(rawTif) : rawTif;
       var metaBits = [tifDisp];
-      if (o.outside_rth) metaBits.push("盘外");
+      if (o.include_early) metaBits.push("24/7");
+      else if (o.outside_rth) metaBits.push("盘外");
       metaBits.push(_statusZhShort(o.status));
       var contractPrefix = (state && state.showContractTag && String(o.sec_type || "STK").toUpperCase() === "OPT") ? _optTagShort(o) : "";
       var roleTag = _roleBadgeHtml(opts.role, opts.isOca);
@@ -376,7 +389,7 @@
         symbol: o.symbol, side: o.side,
         qty: o.qty || o.remaining, totalQty: Number(o.qty || o.remaining || 0),
         filled: Number(o.filled || 0), remaining: Number(o.remaining || o.qty || 0),
-        tif: o.tif || "", outsideRth: !!o.outside_rth, canAmendQty: o.can_amend_qty !== false,
+        tif: o.tif || "", outsideRth: !!o.outside_rth, includeEarly: !!o.include_early, canAmendQty: o.can_amend_qty !== false,
         amendQtyBlockReason: o.amend_qty_block_reason || "",
         ocaGroup: o.oca_group || "", parentId: Number(o.parent_id || 0),
         legRole: o.leg_role || "", childOrderIds: o.child_order_ids || [],
@@ -403,7 +416,7 @@
     if (ctx.isDestroyed() || state.secType !== "STK" || state.intent === "flatten") return;
     var myEpoch = ctx.bumpEpoch(), sym = state.symbol, side = state.side;
     state.maxBusy = true; ctx.render();
-    ctx.post("/api/order-ticket/max-qty", { symbol: sym, sec_type: "STK", side: side.toUpperCase(), order_type: state.type, limit_price: ctx.refPrice(), tif: state.tif, outside_rth: !!state.rth }).then(function (res) {
+    ctx.post("/api/order-ticket/max-qty", { symbol: sym, sec_type: "STK", side: side.toUpperCase(), order_type: state.type, limit_price: ctx.refPrice(), tif: state.tif, outside_rth: !!state.rth, include_early: !!(state.rth && state.early) }).then(function (res) {
       if (ctx.isDestroyed() || myEpoch !== ctx.getEpoch() || state.symbol !== sym || state.side !== side || state.secType !== "STK" || state.type === "OCA" || state.intent === "flatten") return;
       state.maxBusy = false;
       if (!res || !res.ok || !(Number(res.max_qty) > 0)) {
@@ -455,6 +468,7 @@
 
   root.IbkrTicketV7 = {
     rthAllowedFor: rthAllowedFor,
+    earlyAllowedFor: earlyAllowedFor,
     adaptiveAllowedFor: adaptiveAllowedFor,
     canAttachBracket: canAttachBracket,
     pmaAllowedFor: pmaAllowedFor,

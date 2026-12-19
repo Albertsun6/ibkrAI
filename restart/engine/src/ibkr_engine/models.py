@@ -140,6 +140,8 @@ class ObservedOrder:
     last_fill_price: float | None = None
     why_held: str = ""
     outside_rth: bool = False
+    include_early: bool = False
+    ticket_owner_session: str = ""
     conditions_summary: str = ""
     conditions_raw: list[dict[str, Any]] = field(default_factory=list)
     completed_time: str = ""

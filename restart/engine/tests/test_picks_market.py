@@ -1256,7 +1256,7 @@ def test_closed_session_prefers_rth_close_and_keeps_post_accurate():
         datetime(2026, 12, 10, 20, 30, tzinfo=ET),  # 周四日切休市 (pause)
     ):
         sess = session_status(moment)
-        assert sess["closed"] is True
+        assert sess["closed"] is False and sess["ats_only"] is True
         done_day = sess["completed_rth_date"]
         post_ts = int(datetime.fromisoformat(f"{done_day}T19:59:45").replace(tzinfo=ET).timestamp())
         day = equity_trade_date(moment).isoformat()

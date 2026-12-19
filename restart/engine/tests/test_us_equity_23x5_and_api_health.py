@@ -48,10 +48,10 @@ def test_equity_trade_date_and_session_full_boundary_table():
     assert equity_trade_date(_et(2026, 12, 7, 21, 30)) == date(2026, 12, 8)
 
     pause = session_status(_et(2026, 12, 7, 20, 30))
-    assert pause["kind"] == "pause"
-    assert pause["label"] == "休市·日切"
-    assert pause["closed"] is True
-    assert is_us_equity_extended_open(_et(2026, 12, 7, 20, 30)) is False
+    assert pause["kind"] == "early"
+    assert pause["label"] == "24/7·夜盘"
+    assert pause["closed"] is False and pause["ats_only"] is True
+    assert is_us_equity_extended_open(_et(2026, 12, 7, 20, 30)) is True
     assert is_us_equity_extended_open(_et(2026, 12, 7, 21, 0)) is True
 
     # 周五 19:59 -> 周五；周五 20:00 至周日 23:59 -> 周一（若周一节假日则顺延周二）
@@ -59,8 +59,12 @@ def test_equity_trade_date_and_session_full_boundary_table():
     assert equity_trade_date(_et(2026, 12, 11, 20, 0)) == date(2026, 12, 14)
     assert equity_trade_date(_et(2026, 12, 12, 12, 0)) == date(2026, 12, 14)
     assert equity_trade_date(_et(2026, 12, 13, 20, 30)) == date(2026, 12, 14)
-    assert session_status(_et(2026, 12, 13, 20, 30))["kind"] == "weekend"
+    assert session_status(_et(2026, 12, 13, 20, 30))["kind"] == "weekend_24_7"
     assert session_status(_et(2026, 12, 13, 21, 0))["kind"] == "overnight"
+    # 美股法定节假日周末（2026-12-25 圣诞周五 / 12-26 周六）：Bruce ATS 不开放，保持休市·假日
+    assert session_status(_et(2026, 12, 25, 20, 30))["kind"] == "holiday"
+    assert session_status(_et(2026, 12, 26, 12, 0))["kind"] == "holiday"
+    assert session_status(_et(2026, 12, 26, 12, 0))["closed"] is True
 
     # 节假日前夜（感恩节 2026-11-26 前夜周三 21:00 ET）：休市且跳过周四归属周五 11-27
     assert session_status(_et(2026, 11, 25, 21, 0))["kind"] == "holiday"
@@ -148,8 +152,8 @@ def test_api_health_drift_cache_purge_and_heal_endpoint(engine, tmp_path):
         from_cache=False,
         now_wall=CUTOVER_23X5_EPOCH + 7200,
     )
-    assert drift_chk["drift"] is True
-    assert any(d["code"] == "TRADING_HOURS_SCHEMA_CHANGED" for d in tracker.snapshot()["drifts"])
+    assert drift_chk["drift"] is False
+    assert not any(d["code"] == "TRADING_HOURS_SCHEMA_CHANGED" for d in tracker.snapshot()["drifts"])
 
     # 未知新错误码进入面板告警
     tracker.record_ib_error(99887, "New upstream protocol error", symbol="AAPL")

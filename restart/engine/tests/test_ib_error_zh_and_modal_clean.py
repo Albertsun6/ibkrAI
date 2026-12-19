@@ -505,7 +505,7 @@ ctx.window = ctx;
 vm.runInNewContext(fs.readFileSync({json.dumps(picks_js)}, "utf8"), ctx);
 const fn = ctx.DeskPicksData.resolveUsSession;
 const mkScope = (k, l, c) => ({{ getAttribute: (a) => a === "data-sess-kind" ? k : (a === "data-sess-label" ? l : (a === "data-sess-closed" ? (c ? "1" : "0") : "")) }});
-ctx.DeskPicksData.syncSessionPill({{ kind: "weekend", label: "休市·周末", closed: true }});
+ctx.DeskPicksData.syncSessionPill({{ kind: "holiday", label: "休市·假日", closed: true }});
 const closedAttr = docAttrs["data-market-closed"];
 fakeNowMs = RealDate.parse("2026-06-10T14:30:00Z");
 ctx.DeskPicksData.syncSessionPill({{ kind: "rth", label: "盘中", closed: false }});
@@ -537,8 +537,8 @@ process.stdout.write(JSON.stringify(out));
         "pre": "盘前",
         "post": "盘后",
         "night": "夜盘",
-        "pause": "停盘",
-        "weekend": "停盘",
+        "pause": "24/7·夜盘",
+        "weekend": "24/7·周末",
         "holiday": "停盘",
         "earlyRth": "盘中",
         "earlyClosed": "停盘",

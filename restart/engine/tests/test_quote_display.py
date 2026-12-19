@@ -37,14 +37,15 @@ def test_session_badge_covers_the_seven_labels():
     assert post["closed"] is False
     assert session_status(_at(2026, 10, 5, 21, 0))["label"] == "夜盘"
     pause = session_status(_at(2026, 10, 5, 20, 30))
-    assert pause["label"] == "休市·日切"
-    assert pause["kind"] == "pause"
-    assert pause["closed"] is True
-    assert session_status(_at(2026, 10, 4, 19, 0))["label"] == "休市·周末"
-    assert session_status(_at(2026, 10, 4, 20, 30))["label"] == "休市·周末"
+    assert pause["label"] == "24/7·夜盘"
+    assert pause["kind"] == "early"
+    assert pause["closed"] is False and pause["ats_only"] is True
+    assert session_status(_at(2026, 10, 4, 19, 0))["label"] == "24/7·周末"
+    assert session_status(_at(2026, 10, 4, 20, 30))["label"] == "24/7·周末"
     assert session_status(_at(2026, 10, 4, 21, 0))["label"] == "夜盘"
-    assert session_status(_at(2026, 10, 2, 21, 0))["label"] == "休市·周末"
+    assert session_status(_at(2026, 10, 2, 21, 0))["label"] == "24/7·周末"
     assert session_status(_at(2026, 10, 2, 2, 0))["label"] == "夜盘"
+    assert session_status(_at(2026, 12, 26, 12, 0))["label"] == "休市·假日"
     holiday = session_status(_at(2026, 11, 26, 11, 0))
     assert holiday["label"] == "休市·假日"
     assert holiday["closed"] is True
@@ -191,10 +192,36 @@ def test_closed_market_grays_like_stale_and_weekend_keeps_last_daily(tmp_path):
     )
     assert later["daily_pnl"] == 3.5
     assert later["daily_pnl_pct"] == pytest.approx(0.1)
-    assert later["daily_pnl_stale"] is True
-    assert later["market_value_stale"] is True
+    # 24/7 正常周末正股无新成交时保留周五缓存日盈亏且不按休市置灰；法定假日与期权周末仍置灰
+    assert later["daily_pnl_stale"] is False
+    assert later["market_value_stale"] is False
     assert "上一交易日（周五）" in later["stale_hint"]
     assert later["price_label"] == "收盘"
+
+    opt_weekend = {
+        "sec_type": "OPT",
+        "symbol": "AAPL",
+        "con_id": 70,
+        "qty": 1,
+        "multiplier": 100,
+        "avg_cost": 2.0,
+        "market_price": 2.5,
+        "delayed": False,
+        "price_source": "portfolio",
+        "daily_pnl": 0,
+    }
+    apply_position_quote(
+        opt_weekend,
+        None,
+        None,
+        session_status(weekend),
+        connected=True,
+        nlv=0,
+        cache=None,
+        now=weekend,
+    )
+    assert opt_weekend["daily_pnl_stale"] is True
+    assert opt_weekend["market_value_stale"] is True
 
 
 def test_reset_after_2355_does_not_overwrite_friday_cache(tmp_path):
@@ -236,8 +263,10 @@ def test_column_titles_and_stamp_and_frozen_reference():
     assert "昨收" in positions["daily_pnl_pct"]["title"]
     assert positions["daily_pnl_pct"]["label"] == "日涨跌%"
     text = positions_stamp_text(session_status(_at(2026, 10, 3, 12, 0)), None)
-    assert "16:00 ET 收盘" in text
+    assert "24/7·周末价另列" in text
     assert "期权为 IB 估值" in text
+    hol_text = positions_stamp_text(session_status(_at(2026, 12, 26, 12, 0)), None)
+    assert "16:00 ET 收盘" in hol_text
     now = _at(2026, 10, 5, 10, 0)
     frozen = Quote("AAPL", 1, last=10, close=9, market_data_type=2, delayed=False, ts=now)
     ref = resolve_reference_price(frozen, None, now=now, max_age_sec=120)

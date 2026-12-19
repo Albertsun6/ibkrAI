@@ -308,7 +308,19 @@ def parse_voice_order(
 
     is_opt = _is_option_utterance(norm)
     tif = "GTC" if ("GTC" in norm.upper() or "撤销前有效" in norm) else ("IOC" if "IOC" in norm.upper() else "DAY")
-    outside_rth = any(k in norm for k in ("盘前", "盘后", "夜盘", "盘外", "全时段")) and not is_opt
+    explicit_rth_only = any(k in norm for k in ("仅盘中", "只要盘中", "只限盘中", "不含盘外"))
+    explicit_no_weekend = any(k in norm for k in ("不含周末", "不要周末", "不交易周末", "关闭周末", "非周末", "去掉周末", "仅盘外", "仅23"))
+    include_early = (
+        any(k in norm for k in ("周末", "24小时", "24/7", "全天候"))
+        and not is_opt
+        and not explicit_rth_only
+        and not explicit_no_weekend
+    )
+    outside_rth = (
+        (include_early or any(k in norm for k in ("盘前", "盘后", "夜盘", "盘外", "全时段")))
+        and not is_opt
+        and not explicit_rth_only
+    )
 
     # 1) 持仓独立止盈止损 OCA
     if ("持仓" in norm or "OCA" in norm.upper()) and ("止盈" in norm and "止损" in norm) and "买入" not in norm:
@@ -582,6 +594,16 @@ def parse_voice_order(
                 limit_px = bare_px
                 inferred_bare_limit = True
 
+    eff_early = include_early
+    eff_rth = outside_rth
+    if not eff_early and not explicit_rth_only and not explicit_no_weekend and order_type == "LMT" and tif in {"DAY", "GTC"} and now is not None:
+        from ibkr_engine.us_session import session_status
+
+        if str(session_status(now).get("kind") or "") in {"weekend_24_7", "early"}:
+            eff_early = True
+            eff_rth = True
+    if order_type != "LMT" or tif not in {"DAY", "GTC"}:
+        eff_early = False
     payload = {
         "symbol": symbol,
         "sec_type": "STK",
@@ -595,7 +617,8 @@ def parse_voice_order(
         "trail_amount": trail_amt,
         "lmt_price_offset": lmt_offset,
         "tif": tif,
-        "outside_rth": outside_rth,
+        "outside_rth": eff_rth,
+        "include_early": eff_early,
         "conditions": conditions,
     }
     if inferred_bare_limit:

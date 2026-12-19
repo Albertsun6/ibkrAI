@@ -17,8 +17,8 @@ from ibapi.server_versions import MAX_CLIENT_VER, MIN_SERVER_VER_FRACTIONAL_SIZE
 
 
 def test_installed_ibapi_is_official_10_50_with_fractional_sizes():
-    assert ibapi.__version__ == "10.50.2"
-    assert MAX_CLIENT_VER >= 163
+    assert ibapi.__version__ == "1054.1"
+    assert MAX_CLIENT_VER >= 228
     assert MIN_SERVER_VER_FRACTIONAL_SIZE_SUPPORT == 163
     assert MAX_CLIENT_VER >= MIN_SERVER_VER_FRACTIONAL_SIZE_SUPPORT
 

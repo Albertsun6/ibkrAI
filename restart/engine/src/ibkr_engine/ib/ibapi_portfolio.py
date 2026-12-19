@@ -922,7 +922,14 @@ class IbapiPortfolioMixin:
         trade_dt = datetime.fromtimestamp(ts_val, tz=timezone.utc)
         t_day = equity_trade_date(trade_dt).isoformat()
         t_kind = str(session_status(trade_dt).get("kind") or "")
-        derived_slot = {"pre": "pre", "rth": "rth", "post": "post", "overnight": "overnight"}.get(t_kind, "")
+        derived_slot = {
+            "pre": "pre",
+            "rth": "rth",
+            "post": "post",
+            "overnight": "overnight",
+            "weekend_24_7": "overnight",
+            "early": "overnight",
+        }.get(t_kind, "")
         eff_slot = slot or derived_slot
 
         meta_map = getattr(self, "_session_marks_meta", None)

@@ -8,6 +8,12 @@
 ## [Unreleased]
 
 
+
+## [1.31.0] - 2026-12-19
+
+### Changed
+- ADR-0032：升级内置 TWS API 至 1054.01（MAX_CLIENT_VER=228，原生支持 Order.includeEarly Protobuf 146/147 及 <228 自动降级），对齐美股 23×5 与 IBKR 24/7 周末交易时段状态机、K 线防污染分桶与票据双勾选交互
+
 ## [1.30.0] - 2026-12-17
 
 ### Added & Changed

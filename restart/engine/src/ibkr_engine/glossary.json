@@ -975,6 +975,21 @@
         "label": "早盘+当日",
         "short": "早盘+当日",
         "deprecated": []
+      },
+      "OND": {
+        "label": "夜盘+当日",
+        "short": "24/7",
+        "deprecated": []
+      },
+      "OVERNIGHT + DAY": {
+        "label": "24/7 当日",
+        "short": "24/7",
+        "deprecated": []
+      },
+      "EARLY + DAY": {
+        "label": "24/7 当日",
+        "short": "24/7",
+        "deprecated": []
       }
     }
   }

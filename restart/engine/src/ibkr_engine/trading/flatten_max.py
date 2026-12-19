@@ -436,6 +436,7 @@ def _probe_whatif(
     limit_price: float,
     tif: str,
     outside_rth: bool,
+    include_early: bool = False,
     actor: str,
 ) -> tuple[bool, float | None, str, str]:
     from ibkr_engine.trading.submit import preview_what_if_detail
@@ -455,6 +456,7 @@ def _probe_whatif(
             "primary_exchange": primary_exchange,
             "tif": tif,
             "outside_rth": bool(outside_rth),
+            "include_early": bool(include_early) and bool(outside_rth) and order_type == "LMT" and tif in {"DAY", "GTC"},
             "multiplier": 1,
         },
     )
@@ -483,7 +485,11 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     if order_type not in {"LMT", "MKT", "STP", "STP LMT", "LIT", "MIT", "LOC", "MOC"}:
         order_type = "LMT"
     tif = str(data.get("tif") or "DAY").strip().upper() or "DAY"
-    outside_rth = bool(data.get("outside_rth")) and order_type in {"LMT", "STP LMT"} and tif != "IOC"
+    from ibkr_engine.order_ticket import normalize_trading_session
+
+    norm_rth, norm_early, _ = normalize_trading_session(data)
+    outside_rth = norm_rth and order_type in {"LMT", "STP LMT"} and tif != "IOC"
+    include_early = norm_early and outside_rth and order_type == "LMT" and tif in {"DAY", "GTC"} and symbol != "VWRA"
 
     stk_row, stk_err = rt._resolve_one_stock(symbol)
     if stk_err or stk_row is None:
@@ -532,6 +538,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             limit_price=ref_px,
             tif=tif,
             outside_rth=outside_rth,
+            include_early=include_early,
             actor=actor,
         )
         if ok0 and av0 is not None:
@@ -550,12 +557,13 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
         limit_price=ref_px,
         tif=tif,
         outside_rth=outside_rth,
+        include_early=include_early,
         actor=actor,
     )
     if not ok1:
         if probe_step > 1:
             probe_step = 1
-            ok1, av1, err1, kind1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, actor=actor)
+            ok1, av1, err1, kind1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, include_early=include_early, actor=actor)
     if not ok1:
         from ibkr_engine.trading.ib_error_zh import translate_ibkr_error
 
@@ -598,6 +606,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             limit_price=ref_px,
             tif=tif,
             outside_rth=outside_rth,
+            include_early=include_early,
             actor=actor,
         )
         need_buf = _safety_buf(est_open)

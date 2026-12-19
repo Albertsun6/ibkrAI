@@ -402,6 +402,7 @@ class PreparedTicket:
     outside_rth: bool
     notional: float
     commission: float
+    include_early: bool = False
     child_outside_rth: bool = False
     legs: list[dict[str, Any]] = field(default_factory=list)
     sheet: dict[str, Any] = field(default_factory=dict)
@@ -566,6 +567,7 @@ def _sheet(
     notional: float,
     commission: float,
     legs: list[dict[str, Any]],
+    include_early: bool = False,
     conditions_zh: str = "",
     warnings: list[str] | None = None,
     utterance: str = "",
@@ -598,7 +600,7 @@ def _sheet(
     if conditions_zh:
         rows.append(["触发条件", conditions_zh])
     tif_core = f"GTD（{getattr(market, '_gtd_label', '')}）" if (tif == "GTD" and getattr(market, "_gtd_label", "")) else tif
-    tif_tail = " · 含盘外" if outside_rth else ""
+    tif_tail = " · 24/7 含周末" if (outside_rth and include_early) else (" · 含盘外" if outside_rth else "")
     rows.append(["有效期", tif_core + tif_tail])
     notional_label = "预估权利金" if market.sec_type == "OPT" else "预估金额"
     rows.append([notional_label, f"${_money(notional)}" if notional > 0 else "按成交价"])
@@ -644,6 +646,7 @@ def _sheet(
         "tif": tif,
         "tif_zh": tif_core,
         "outside_rth": outside_rth,
+        "include_early": bool(include_early),
         "notional": notional,
         "notional_zh": f"${_money(notional)}" if notional > 0 else "按成交价",
         "commission": commission,
@@ -655,6 +658,9 @@ def _sheet(
         "utterance": utterance,
         "confirmation_waived": False,
     }
+
+
+from ibkr_engine.order_policy import normalize_trading_session
 
 
 def prepare_ticket(
@@ -738,15 +744,25 @@ def prepare_ticket(
             return None, _pmsg("ticket.gtd_past")
         setattr(market, "_gtd_label", gtd_dt.strftime("%m-%d %H:%M ET"))
 
-    outside = _flag(data.get("outside_rth"))
+    outside, include_early, sess_err = normalize_trading_session(data)
+    if sess_err:
+        return None, sess_err
     child_outside_rth = _flag(data.get("child_outside_rth"))
     if sec_type == "OPT":
-        if outside or child_outside_rth:
+        if outside or child_outside_rth or include_early:
             return None, _pmsg("ticket.opt_no_ext")
         outside = False
+        include_early = False
         child_outside_rth = False
     elif outside and order_type not in {"LMT", "STP LMT", "OCA"}:
         return None, _pmsg("ticket.ext_types_only")
+    if include_early:
+        if symbol == "VWRA":
+            return None, "VWRA 仅在伦敦交易所时段交易，不支持美股 24/7 周末时段"
+        if order_type not in {"LMT", "OCA"}:
+            return None, "24/7 周末时段仅支持美股限价单（LMT）"
+        if tif not in {"DAY", "GTC"}:
+            return None, "24/7 周末时段有效期仅支持 DAY 或 GTC"
     if tif == "IOC" and outside:
         return None, _pmsg("ticket.ioc_no_ext")
     if tif == "IOC" and intent == "oca_tp_sl":
@@ -1058,6 +1074,7 @@ def prepare_ticket(
                 stop_price=single_stp,
                 tif=tif,
                 outside_rth=oca_outside,
+                include_early=include_early and single_otype == "LMT" and oca_outside,
                 notional=notional,
                 commission=commission,
                 legs=[],
@@ -1079,7 +1096,7 @@ def prepare_ticket(
             )
             prepared.sheet = _sheet(
                 symbol=symbol, market=market, side=side, intent="close", qty=qty, order_type=single_otype,
-                price_zh=price_zh, tif=tif, outside_rth=oca_outside, notional=notional, commission=commission,
+                price_zh=price_zh, tif=tif, outside_rth=oca_outside, include_early=prepared.include_early, notional=notional, commission=commission,
                 legs=[], warnings=warnings, conditions_zh=single_conds_zh, utterance=utterance,
             )
             return _finalize_ticket_algo(prepared, data)
@@ -1149,6 +1166,7 @@ def prepare_ticket(
             stop_price=sl_px,
             tif=tif,
             outside_rth=oca_outside,
+            include_early=include_early and oca_outside and sl_order_type == "LMT",
             notional=notional,
             commission=commission,
             legs=legs,
@@ -1169,7 +1187,7 @@ def prepare_ticket(
         )
         prepared.sheet = _sheet(
             symbol=symbol, market=market, side=side, intent="oca_tp_sl", qty=qty, order_type="OCA",
-            price_zh=f"止盈 {float(tp_px):.2f} / {sl_price_zh}", tif=tif, outside_rth=oca_outside,
+            price_zh=f"止盈 {float(tp_px):.2f} / {sl_price_zh}", tif=tif, outside_rth=oca_outside, include_early=prepared.include_early,
             notional=notional, commission=commission, legs=legs, warnings=warnings,
             conditions_zh=all_conds_zh, utterance=utterance,
         )
@@ -1433,6 +1451,7 @@ def prepare_ticket(
             stop_price=None,
             tif=tif,
             outside_rth=outside,
+            include_early=include_early,
             child_outside_rth=child_out,
             notional=notional,
             commission=commission,
@@ -1457,7 +1476,7 @@ def prepare_ticket(
         )
         prepared.sheet = _sheet(
             symbol=symbol, market=market, side=side, intent=intent, qty=qty, order_type="LMT",
-            price_zh=f"{p_px:.2f}", tif=tif, outside_rth=outside, notional=notional, commission=commission,
+            price_zh=f"{p_px:.2f}", tif=tif, outside_rth=outside, include_early=include_early, notional=notional, commission=commission,
             legs=legs, conditions_zh=conditions_zh, warnings=warnings, utterance=utterance,
         )
         return _finalize_ticket_algo(prepared, data)
@@ -1601,6 +1620,7 @@ def prepare_ticket(
         stop_price=stop_px,
         tif=tif,
         outside_rth=outside,
+        include_early=include_early,
         notional=notional,
         commission=commission,
         gap_warning_zh=gap_warn,
@@ -1628,7 +1648,7 @@ def prepare_ticket(
     )
     prepared.sheet = _sheet(
         symbol=symbol, market=market, side=side, intent=intent, qty=qty, order_type=order_type,
-        price_zh=price_zh, tif=tif, outside_rth=outside, notional=notional, commission=commission,
+        price_zh=price_zh, tif=tif, outside_rth=outside, include_early=include_early, notional=notional, commission=commission,
         legs=[], conditions_zh=conditions_zh, warnings=warnings, utterance=utterance,
     )
     if confirmation_waived(notional):

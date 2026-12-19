@@ -1381,7 +1381,7 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
 
         if self.api_health.check_stream_liveness(
             connected=True,
-            session_closed=bool(session_status(self.clock.now_et()).get("closed")),
+            session_closed=bool((_s := session_status(self.clock.now_et())).get("closed") or _s.get("ats_only")),
             in_maintenance=in_window,
             active_stream_count=len(self.broker.quotes()),
         ):

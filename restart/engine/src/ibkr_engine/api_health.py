@@ -375,7 +375,7 @@ class ApiHealthTracker:
         if at_cap:
             cap_note = (
                 f"握手已达本机 ibapi={sdk_ver or 'unknown'} 上限（MAX_CLIENT_VER={max_client_ver}），"
-                "远端 Gateway 是否支持 includeEarly 暂无法从握手版本判定；标准 23×5（SMART + outsideRth）不受影响"
+                "远端 Gateway 是否支持 24/7 includeEarly 暂无法从握手版本判定；标准 23×5（SMART + outsideRth）不受影响"
             )
         with self._lock:
             self._handshake = {
@@ -394,11 +394,11 @@ class ApiHealthTracker:
                     "severity": "hint",
                     "detected_at": now,
                     "message": (
-                        f"IB Gateway serverVersion={sv}（10.53+ 23×5 协议），"
+                        f"IB Gateway serverVersion={sv}（支持 24/7 includeEarly 协议），"
                         f"本机 ibapi={sdk_ver or 'unknown'} 暂缺 includeEarly 字段；"
-                        "标准 23×5（SMART + outsideRth）不受影响，仅 20:00–21:00 EARLY 暗盘需升级 ibapi >= 10.53"
+                        "标准 23×5（SMART + outsideRth）不受影响，24/7 周末与 20:00–21:00 时段需升级 ibapi >= 1054.01"
                     ),
-                    "remediation_zh": "如需未来接入 20:00–21:00 EARLY 暗盘，升级 .venv 中 ibapi 至 >= 10.53",
+                    "remediation_zh": "请升级 .venv 中 ibapi 至 ./vendor/ibapi-10.54.01 以启用原生 24/7 includeEarly",
                 }
             else:
                 self._drifts.pop("IBAPI_SDK_BEHIND_GATEWAY", None)
@@ -431,31 +431,22 @@ class ApiHealthTracker:
 
         # 1) 磁盘旧缓存自愈：2026-12-06 切换前缓存或仍是 0400-2000 旧 16h 格式
         if from_cache and wall >= CUTOVER_23X5_EPOCH:
-            if (fetched_at and fetched_at < CUTOVER_23X5_EPOCH) or (has_old_16h and not has_23x5):
+            if (fetched_at and fetched_at < CUTOVER_23X5_EPOCH) or (has_old_16h and not has_23x5 and not has_24h_no_pause):
                 with self._lock:
                     self._auto_healed_caches += 1
                     self._save_disk_locked()
                 return {
                     "stale_cache": True,
                     "drift": False,
-                    "reason": f"{sym} 本地合约缓存仍为旧版 16h 时段（04:00–20:00），已自动失效并重拉 23×5 合约",
+                    "reason": f"{sym} 本地合约缓存仍为旧版 16h 时段（04:00–20:00），已自动失效并重拉 24/7 合约",
                 }
 
-        # 2) 新鲜合约若出现 24×5 无停盘窗等上游结构漂移，记录 schedule_drift 告警
+        # 2) ADR-0032 已正式接入 IBKR 24/7（含周末与 20:00–21:00 ET），24h 连续段属预期契约，清除历史漂移记录
         if not from_cache and has_24h_no_pause:
-            now = _now_iso()
             with self._lock:
-                self._drifts["TRADING_HOURS_SCHEMA_CHANGED"] = {
-                    "code": "TRADING_HOURS_SCHEMA_CHANGED",
-                    "kind": "schedule_drift",
-                    "severity": "alarm",
-                    "detected_at": now,
-                    "symbol": sym,
-                    "message": f"{sym} SMART 合约 tradingHours 出现 24h 无停盘段（疑似交易所取消 20:00–21:00 停盘窗）",
-                    "remediation_zh": "核查交易所 24×5 公告并按 ADR-0010 重开条件评估取消 pause 停盘窗",
-                }
-                self._save_disk_locked()
-            return {"stale_cache": False, "drift": True, "reason": "检测到 24h 无停盘段契约漂移"}
+                if self._drifts.pop("TRADING_HOURS_SCHEMA_CHANGED", None) is not None:
+                    self._save_disk_locked()
+            return {"stale_cache": False, "drift": False, "reason": ""}
 
         return {"stale_cache": False, "drift": False, "reason": ""}
 

@@ -16,8 +16,9 @@ from ibkr_engine.session_bands import _POST_END, _PRE_START, _RTH_END, _RTH_STAR
 HKT = ZoneInfo("Asia/Hong_Kong")
 _WEEKDAY = "一二三四五六日"
 
-# 23×5 美股全时段钟点（ADR-0010）：
-# 夜盘 21:00–04:00 ET（周日 21:00 起至周五 04:00），20:00–21:00 ET 为交易所官方日切停盘窗（pause）。
+# 24/7 美股全时段钟点（ADR-0010 / ADR-0032）：
+# 常规夜盘 21:00–04:00 ET；20:00–21:00 ET（工作日非假日前夜）与非假日周末（周五 20:00 – 周日 21:00 ET）
+# 经 SMART 自动路由至 Bruce Markets ATS / IBEOS，开放正股限价单 24/7 交易（ats_only=True）。
 _PAUSE_START = _POST_END  # 20:00 ET
 _OVERNIGHT_START = 21 * 60  # 21:00 ET
 _OVERNIGHT_END = _PRE_START  # 04:00 ET
@@ -145,7 +146,15 @@ def session_status(moment: datetime) -> dict:
     hkt = local.astimezone(HKT)
     clock = f"美东 {local.strftime('%H:%M')} · 香港 {hkt.strftime('%H:%M')}"
 
-    def pack(label: str, kind: str, *, closed: bool, extended: bool, show_ext: bool) -> dict:
+    def pack(
+        label: str,
+        kind: str,
+        *,
+        closed: bool,
+        extended: bool,
+        show_ext: bool,
+        ats_only: bool = False,
+    ) -> dict:
         prev = last_us_equity_session(local)
         close_day = _rth_close_day(local, kind)
         done_rth_day = _completed_rth_day(local, kind)
@@ -157,6 +166,7 @@ def session_status(moment: datetime) -> dict:
             "closed": closed,
             "extended": extended,
             "show_ext": show_ext,
+            "ats_only": ats_only,
             "et": local.strftime("%H:%M"),
             "hkt": hkt.strftime("%H:%M"),
             "clock": clock,
@@ -174,13 +184,22 @@ def session_status(moment: datetime) -> dict:
     saturday = weekday == 5
     sunday_before = weekday == 6 and minutes < _OVERNIGHT_START
     if friday_evening or saturday or sunday_before:
-        return pack("休市·周末", "weekend", closed=True, extended=False, show_ext=False)
+        fri = day - timedelta(days=weekday - 4)
+        mon = fri + timedelta(days=3)
+        holiday_weekend = (
+            (weekday == 4 and fri in _FULL_HOLIDAYS)
+            or (weekday == 5 and (fri in _FULL_HOLIDAYS or mon in _FULL_HOLIDAYS))
+            or (weekday == 6 and mon in _FULL_HOLIDAYS)
+        )
+        if holiday_weekend:
+            return pack("休市·假日", "holiday", closed=True, extended=False, show_ext=False, ats_only=False)
+        return pack("24/7·周末", "weekend_24_7", closed=False, extended=True, show_ext=True, ats_only=True)
 
     if _PAUSE_START <= minutes < _OVERNIGHT_START:
         target = day + timedelta(days=1)
-        if not is_us_equity_session(day) and not is_us_equity_session(target):
-            return pack("休市·假日", "holiday", closed=True, extended=False, show_ext=False)
-        return pack("休市·日切", "pause", closed=True, extended=False, show_ext=False)
+        if not is_us_equity_session(target):
+            return pack("休市·假日", "holiday", closed=True, extended=False, show_ext=False, ats_only=False)
+        return pack("24/7·夜盘", "early", closed=False, extended=True, show_ext=True, ats_only=True)
 
     in_overnight = minutes >= _OVERNIGHT_START or minutes < _OVERNIGHT_END
     if in_overnight:
@@ -215,7 +234,7 @@ def _as_et(moment: datetime) -> datetime:
 def _rth_close_day(local: datetime, kind: str) -> date | None:
     """主价格上那笔盘中收盘属于哪一天。"""
     day = local.date()
-    if kind in {"rth", "post", "early_close", "pause"}:
+    if kind in {"rth", "post", "early_close", "pause", "early"}:
         return day if is_us_equity_session(day) else last_us_equity_session(local)
     if kind == "pre":
         return last_us_equity_session(datetime.combine(day - timedelta(days=1), time(12, 0), tzinfo=ET))

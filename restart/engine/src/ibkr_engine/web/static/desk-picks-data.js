@@ -575,14 +575,18 @@
       if (srvKind === "pre") return { kind: "pre", cls: "is-pre", text: "盘前", tip: "美股盘前 04:00–09:30 ET" };
       if (srvKind === "post") return { kind: "post", cls: "is-post", text: "盘后", tip: "美股盘后 16:00–20:00 ET" };
       if (srvKind === "overnight") return { kind: "overnight", cls: "is-night", text: "夜盘", tip: "美股夜盘 21:00–04:00 ET" };
+      if (srvKind === "weekend_24_7") return { kind: "weekend_24_7", cls: "is-night", text: "24/7·周末", tip: "美股 24/7 周末交易（SMART → Bruce ATS，仅正股限价单）" };
+      if (srvKind === "early") return { kind: "early", cls: "is-night", text: "24/7·夜盘", tip: "美股 24/7 夜盘早段 20:00–21:00 ET（SMART → Bruce ATS）" };
       return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘" };
     }
     var mins = hh * 60 + mm;
     if (wd === "Sat" || (wd === "Fri" && mins >= 1200) || (wd === "Sun" && mins < 1260)) {
-      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 周末休市" };
+      if (srvKind === "holiday") return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 法定节假日" };
+      return { kind: "weekend_24_7", cls: "is-night", text: "24/7·周末", tip: "美股 24/7 周末交易（SMART → Bruce ATS，仅正股限价单）" };
     }
     if (mins >= 1200 && mins < 1260) {
-      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 20:00–21:00 ET 日切窗口" };
+      if (srvKind === "holiday") return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 法定节假日" };
+      return { kind: "early", cls: "is-night", text: "24/7·夜盘", tip: "美股 24/7 夜盘早段 20:00–21:00 ET（SMART → Bruce ATS）" };
     }
     if (wd === "Sun" || mins >= 1260 || mins < 240) {
       return { kind: "overnight", cls: "is-night", text: "夜盘", tip: "美股夜盘 21:00–04:00 ET" };

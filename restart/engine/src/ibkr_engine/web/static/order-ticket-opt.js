@@ -239,6 +239,8 @@
     if (typeof document === "undefined") return { kind: "", label: "" };
     var el = document.querySelector("#session-label, .session-pill, .session-badge, .top-session, [data-session-kind]");
     var txt = el ? String(el.textContent || "") : "";
+    if (txt.indexOf("24/7") >= 0 && txt.indexOf("周末") >= 0) return { kind: "weekend_24_7", label: "24/7·周末" };
+    if (txt.indexOf("24/7") >= 0 && txt.indexOf("夜盘") >= 0) return { kind: "early", label: "24/7·夜盘" };
     if (txt.indexOf("日切") >= 0) return { kind: "pause", label: "休市·日切" };
     if (txt.indexOf("夜盘") >= 0) return { kind: "overnight", label: "夜盘" };
     if (txt.indexOf("盘前") >= 0) return { kind: "pre", label: "盘前" };
@@ -383,7 +385,9 @@
       trail_amount: (state.type === "TRAIL" || state.type === "TRAIL LIMIT") && state.trailMode === "amt" ? state.trailVal : null,
       lmt_price_offset: state.type === "TRAIL LIMIT" ? state.lmtOffset : null,
       tif: state.tif, good_till_date: state.tif === "GTD" ? state.gtd : "",
-      outside_rth: state.secType === "STK" && state.algoStrategy !== "Adaptive" && state.rth, child_outside_rth: state.secType === "STK" && !isOca && !!(canChild && (state.tp || state.sl)) && !!state.childRth,
+      outside_rth: state.secType === "STK" && state.algoStrategy !== "Adaptive" && state.rth,
+      include_early: state.secType === "STK" && String(state.symbol || "").toUpperCase() !== "VWRA" && state.algoStrategy !== "Adaptive" && !isOca && state.type === "LMT" && (state.tif === "DAY" || state.tif === "GTC") && !!state.rth && !!state.early,
+      child_outside_rth: state.secType === "STK" && !isOca && !!(canChild && (state.tp || state.sl)) && !!state.childRth,
       use_price_mgmt_algo: state.algoStrategy === "Adaptive" ? null : !!state.pma,
       algo_strategy: state.algoStrategy || "",
       adaptive_priority: state.algoStrategy === "Adaptive" ? (state.adaptivePriority || "Normal") : "",
@@ -424,7 +428,7 @@
     Object.assign(state, {
       open: true, intent: p.intent || "open", side: String(p.side || "BUY").toLowerCase() === "sell" ? "sell" : "buy",
       qty: p.qty ? Number(p.qty) : state.qty, type: p.order_type ? String(p.order_type).toUpperCase() : state.type,
-      rth: !!p.outside_rth, tp: !!p.take_profit, sl: !!p.stop_loss,
+      rth: !!(p.outside_rth || p.include_early), early: !!p.include_early, tp: !!p.take_profit, sl: !!p.stop_loss,
       algoStrategy: String(p.algo_strategy || ""), adaptivePriority: String(p.adaptive_priority || "Normal"),
       pma: p.use_price_mgmt_algo !== undefined && p.use_price_mgmt_algo !== null ? !!p.use_price_mgmt_algo : state.pma,
       tpslOpen: !!(p.take_profit || p.stop_loss),
@@ -516,9 +520,11 @@
   }
 
   function enterCloseMode(state, refPx, asRoll, r2, optMid, availClose) {
-    var keepRth = state.secType === "STK";
+    var stkP = (state.presets && state.presets.STK) || {};
+    var keepRth = state.secType === "STK" && stkP.outside_rth !== false;
     var nextTif = (state.tif === "IOC" || state.tif === "OPG") ? "DAY" : (state.tif || "DAY");
-    Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
+    var keepEarly = keepRth && stkP.include_early !== false && (nextTif === "DAY" || nextTif === "GTC") && String(state.symbol || "").toUpperCase() !== "VWRA";
+    Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, early: keepEarly, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
     if (state.position && state.position.qty) {
       state.side = state.position.qty > 0 ? "sell" : "buy";
       state.qty = asRoll ? Math.max(1, Math.round(availClose() || Math.abs(state.position.qty))) : Math.max(1, Math.round(Math.abs(state.position.qty)));
