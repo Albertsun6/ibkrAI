@@ -1190,7 +1190,7 @@
     var turnEl = createAssistantTurn();
     var els = { turnEl: turnEl, statusEl: turnEl ? turnEl.querySelector(".ai-status") : null, bubEl: turnEl ? turnEl.querySelector(".ai-bub") : null, cardsEl: turnEl ? turnEl.querySelector(".ai-cards") : null, spkBtn: turnEl ? turnEl.querySelector("[data-ai-speak]") : null };
     if (els.statusEl) { els.statusEl.hidden = false; els.statusEl.textContent = "本地固定意图解析中..."; }
-    var allowEsc = o.allowCloudEscalate !== undefined ? !!o.allowCloudEscalate : activeProvider !== "local-fast";
+    var allowEsc = o.allowCloudEscalate !== undefined ? !!o.allowCloudEscalate : (activeProvider !== "local-fast" && activeProvider !== "local-llm" && String(activeProvider || "").indexOf("local:") !== 0);
     var readOnly = !!o.readOnly, reqProbeId = o.probeId !== undefined ? String(o.probeId || "") : pendingVoiceProbeId;
     var isCloudFu = !!(o.cloudFollowup && !reqProbeId), interactiveProbe = isCloudFu ? false : (o.interactiveProbe !== false);
     o._isCloudFu = isCloudFu;
@@ -1200,7 +1200,7 @@
       if (stale()) { abortCleanup(); return; }
       fetch("/api/voice-order/local-dispatch", {
         method: "POST", credentials: "same-origin", headers: csrfHeaders(), signal: o.signal || undefined,
-        body: JSON.stringify({ text: text, context: reqCtx, allow_cloud_escalate: allowEsc, read_only: readOnly, interactive_probe: interactiveProbe, probe_id: reqProbeId }),
+        body: JSON.stringify({ text: text, context: reqCtx, provider: activeProvider || "", allow_cloud_escalate: allowEsc, read_only: readOnly, interactive_probe: interactiveProbe, probe_id: reqProbeId }),
       })
         .then(function (r) {
           if (stale()) return null;

@@ -715,6 +715,7 @@ async def run_voice_transcribe_ws(
                 interactive_probe=True,
                 probe_id=turn.probe_id,
                 actor=actor,
+                provider=prov,
             )
             if turn.user_cancelled:
                 await _TURN_DEDUP.finish(actor, turn.turn_id, None)
