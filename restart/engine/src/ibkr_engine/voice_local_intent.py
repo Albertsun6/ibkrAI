@@ -1088,7 +1088,7 @@ async def dispatch_local_fixed_intent(
         and not _AMEND_ID_RE.search(norm)
     ):
         t05_hit, registry_cands = match_registered_intent_local(
-            text, context=frozen_ctx, read_only=read_only, cloud_allowed=cloud_auth_ok
+            text, context=frozen_ctx, read_only=read_only, cloud_allowed=cloud_auth_ok, company_names=names
         )
         if t05_hit is not None:
             from ibkr_engine import ai_ui_catalog
@@ -1242,8 +1242,12 @@ async def dispatch_local_fixed_intent(
                             eff = ui_res.get("ui_side_effect")
                             if eff == "export" and not re.search(r"导出|下载\s*csv|保存\s*csv", text, re.I):
                                 return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": "原话未明确要求导出，已安全拦截"}
-                            if eff == "tts_network" and (not _cloud_ok_now() or not re.search(r"播报|朗读|念出来|读出来|弹窗", text)):
-                                return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": "未授权或未明确要求播报/弹窗，已安全拦截"}
+                            if eff == "tts_network":
+                                need_tts = ("voice_enabled" in parsed_ui_params or "speak" in parsed_ui_params or "read_index" in parsed_ui_params)
+                                if need_tts and (not _cloud_ok_now() or not re.search(r"播报|朗读|念出来|读出来|自动读", text)):
+                                    return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": "未授权或未明确要求语音播报，已安全拦截"}
+                                if "popup_enabled" in parsed_ui_params and not re.search(r"弹窗", text):
+                                    return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": "原话未明确要求新闻弹窗，已安全拦截"}
                             if not (read_only and eff in {"export", "tts_network"}):
                                 ev_body = {k: v for k, v in ui_ev.items() if k != "type"}
                                 return {
@@ -1390,7 +1394,8 @@ async def dispatch_local_fixed_intent(
                     act_side = str(getattr(ord_hit, "side", "") or (pv_res.get("sheet") or {}).get("side") or "").upper()
                     act_type = str(getattr(ord_hit, "order_type", "") or (pv_res.get("sheet") or {}).get("order_type") or "").upper()
                     side_bad = bool(exp_side and act_side != exp_side)
-                    type_bad = bool(exp_type and exp_type not in act_type)
+                    leg_txt = str((pv_res.get("sheet") or {}).get("leg_role") or pv_res.get("leg_role") or "").lower()
+                    type_bad = bool((exp_type == "TP" and leg_txt != "take_profit") or (exp_type == "STP" and "STP" not in act_type and leg_txt != "stop_loss") or (exp_type == "LMT" and act_type not in {"LMT", "STP LMT"}))
                     if side_bad or type_bad:
                         try: engine.dismiss_order_action_preview(str(pv_res["preview_id"]), actor=actor)
                         except Exception: pass

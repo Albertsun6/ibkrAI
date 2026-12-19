@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`186` 个业务模块（共 `92819` 行） · 前端静态 JS：`72` 个文件（共 `50321` 行）
+- 后端 Python：`186` 个业务模块（共 `92829` 行） · 前端静态 JS：`72` 个文件（共 `50321` 行）
 - HTTP/WS 路由：`144` 条 · SQLite 表：`30` 张 · 自动化测试：`165` 个文件 · 架构 ADR：`31` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -205,10 +205,10 @@
 - `restart/engine/src/ibkr_engine/local_llm.py` (307L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
 - `restart/engine/src/ibkr_engine/local_stt.py` (367L) — 本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
 - `restart/engine/src/ibkr_engine/mcp_readonly.py` (839L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。
-- `restart/engine/src/ibkr_engine/voice_intent_router.py` (850L) — 注册表驱动两级极速意图路由（Tier-0.5 纯本地语义/槽位召回 + Tier-1 灰区极轻云端结构化路由，ADR-0031）。
+- `restart/engine/src/ibkr_engine/voice_intent_router.py` (855L) — 注册表驱动两级极速意图路由（Tier-0.5 纯本地语义/槽位召回 + Tier-1 灰区极轻云端结构化路由，ADR-0031）。
 - `restart/engine/src/ibkr_engine/voice_lexicon.py` (494L) — 云端原生音频股票词典注入、流式听写回显信封与 Gemini 快速转写（ADR-0029）。
 - `restart/engine/src/ibkr_engine/voice_live_stt.py` (862L) — 流式股票专有词转写（Gemini 3.5 Transcribe Live）与本地 <5ms 确定性快车道桥接（ADR-0030）。
-- `restart/engine/src/ibkr_engine/voice_local_intent.py` (1874L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
+- `restart/engine/src/ibkr_engine/voice_local_intent.py` (1879L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (732L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
 - `restart/engine/src/ibkr_engine/voice_order/safety.py` (69L) — 语音固定指令前置语义安全门禁与显式现价 BBO 标记（叶子模块，仅依赖 voice_order.normalize）。

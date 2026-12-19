@@ -308,11 +308,16 @@ def _normalize_page(context: dict[str, Any] | None) -> str:
     return str((context or {}).get("page") or "").strip().lower().lstrip("#").split("/")[0].split("?")[0]
 
 
-def _resolve_explicit_symbol_in_ui(clean: str) -> str:
-    """识别纯视图指令中的显式股票名/代码（F9：显式标的优先于页面上下文，禁偷换标的）。"""
+def _resolve_explicit_symbol_in_ui(clean: str, company_names: dict[str, Any] | None = None) -> str:
+    """识别纯视图指令中的显式股票名/代码（F9：覆盖常用中文名+316股名录，显式标的优先于页面上下文）。"""
     for zh, sym in _COMMON_ZH.items():
         if zh in clean and sym:
             return str(sym).upper()
+    if company_names:
+        for sym, entry in company_names.items():
+            zh = str(getattr(entry, "zh", "") or "").strip()
+            if zh and len(zh) >= 2 and zh in clean:
+                return str(sym).upper()
     m_tk = re.search(r"(?<![A-Za-z0-9.])\$?([A-Z]{2,5}(?:\.[A-Z])?)(?![A-Za-z0-9])", clean)
     if m_tk:
         tok = m_tk.group(1).upper()
@@ -321,13 +326,13 @@ def _resolve_explicit_symbol_in_ui(clean: str) -> str:
     return ""
 
 
-def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | None = None) -> tuple[str, dict[str, Any], str, float] | None:
+def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | None = None, company_names: dict[str, Any] | None = None) -> tuple[str, dict[str, Any], str, float] | None:
     """高置信度语义槽位直提：覆盖 20 项注册 ui_control 口语变体与当前页指代（F9/F10/F11/F12 强防冲突）。"""
     s = clean.lower()
     ctx = context or {}
     cur_page = _normalize_page(ctx)
     ctx_sym = str(ctx.get("symbol") or "").strip().upper()
-    explicit_sym = _resolve_explicit_symbol_in_ui(clean)
+    explicit_sym = _resolve_explicit_symbol_in_ui(clean, company_names=company_names)
     target_sym = explicit_sym or ctx_sym
     has_deictic = bool(_UI_DEICTIC_RE.search(clean))
 
@@ -385,12 +390,11 @@ def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | No
         else:
             page = cur_page if cur_page in {"positions", "picks", "follow", "screener"} else "positions"
         direction = "asc" if any(k in s for k in ("升序", "从小到大", "从低到高", "亏最多")) else "desc"
-        if any(k in s for k in ("盈亏", "赚多少", "亏多少", "收益", "赚钱")):
-            return ("list.set_sort", {"page": page, "column": "pnl", "direction": direction}, "按盈亏排序", 0.88)
-        if "市值" in s:
-            return ("list.set_sort", {"page": page, "column": "mv", "direction": direction}, "按市值排序", 0.88)
-        if any(k in s for k in ("涨跌", "涨幅", "跌幅")):
-            return ("list.set_sort", {"page": page, "column": "pct", "direction": direction}, "按涨跌幅排序", 0.88)
+        sort_cols = [col for cues, col in ((("盈亏", "赚多少", "亏多少", "收益", "赚钱"), "pnl"), (("市值",), "mv"), (("涨跌", "涨幅", "跌幅"), "pct")) if any(k in s for k in cues)]
+        if len(sort_cols) == 1:
+            return ("list.set_sort", {"page": page, "column": sort_cols[0], "direction": direction}, f"按{sort_cols[0]}排序", 0.88)
+        if len(sort_cols) > 1:
+            return None
 
     # 5) 期权链过滤（options.set_filter，F9 显式标的优先）
     if "期权" in s or "call" in s or "put" in s or "认购" in s or "认沽" in s or "看涨" in s or "看跌" in s:
@@ -542,6 +546,7 @@ def match_registered_intent_local(
     context: dict[str, Any] | None = None,
     read_only: bool = False,
     cloud_allowed: bool = True,
+    company_names: dict[str, Any] | None = None,
 ) -> tuple[tuple[str, dict[str, Any], str] | None, list[dict[str, Any]]]:
     """Tier-0.5 纯本地高置信度直通与灰区候选召回。"""
     if not is_registry_match_enabled() or not is_ui_control_enabled():
@@ -554,7 +559,7 @@ def match_registered_intent_local(
         return None, []
 
     candidates = recall_registered_intents(clean, context=context, top_k=5, read_only=read_only, cloud_allowed=cloud_allowed)
-    slot_hit = _extract_deterministic_ui_params(clean, context=context)
+    slot_hit = _extract_deterministic_ui_params(clean, context=context, company_names=company_names)
     if slot_hit is not None:
         aid, params, label, conf = slot_hit
         if aid == "list.export_csv" and (read_only or not _EXPLICIT_EXPORT_RE.search(raw)):
