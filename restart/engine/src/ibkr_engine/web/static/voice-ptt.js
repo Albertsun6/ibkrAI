@@ -456,7 +456,12 @@
           stTurn.commit({ mode: mode === "send" ? "dispatch" : "transcribe_only", context: ctxSnap, probeId: probeSnap, allowCloudEscalate: true }).then(function (wsRes) {
             if (!wsRes || !wsRes.viaWs) {
               if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) reportNotice("云端语音授权已关闭，已中止本次上传"); return; }
-              if (wsRes && wsRes.commitSent) { reportNotice("本次语音指令已提交但结果超时，请核对弹窗/挂单后再试"); return; }
+              if (wsRes && wsRes.commitSent) {
+                var pttHeard = String(wsRes.heard || "");
+                var hasTradeCue = !!(root.DeskAIWakeAudio && root.DeskAIWakeAudio.isTradeUtteranceBlockedInFollowup && root.DeskAIWakeAudio.isTradeUtteranceBlockedInFollowup(pttHeard));
+                reportNotice(hasTradeCue ? "语音指令响应超时（未自动发单），请核对是否已弹出预览窗后再试" : "语音识别响应超时，请重说");
+                return;
+              }
               uploadAndHandle(blob, mime, mode, ctxSnap);
               return;
             }

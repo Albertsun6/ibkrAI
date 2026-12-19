@@ -124,6 +124,7 @@ _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
 )
 
 _PROMPTS_FOCUS_KEYS = frozenset({"提示词与翻译", "提示词", "翻译设置"})
+_PAGE_NAV_KEYS = frozenset(k for k, _, _, _ in _PAGE_NAV_SPECS)
 
 _DIRECT_HASH_PAGE_RE = re.compile(
     r"^[#/]?(overview|positions|picks|screener|watchlist|follow|desk|orders|trades|bookkeeping|news|returns|ledger|pnl|attr|ops|fills|best_time|reports|risk|pacing|status|help)$",
@@ -133,10 +134,13 @@ _DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", 
 _NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去)\s*(.+)$")
 _VOICE_NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去|看看|看下|查看|调出|显示)\s*(.+)$")
 _NAV_SUFFIX_RE = re.compile(r"(?:页|页面|看板|面板|列表)$")
+_STOCK_LEAD_PREFIX_RE = re.compile(r"^(?:(?:股票|个股)\s*(?:代码|代号)?|(?:代码|代号))\s*(.+)$")
 _STOCK_TAIL_SUFFIX_RE = r"(?:\s*(?:的)?\s*(?:股票|行情|走势|图表|盘口|个股|详情|K线|k线|页面?))?$"
 _STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z]{1,5}(?:\.[A-Za-z])?)" + _STOCK_TAIL_SUFFIX_RE)
 _NAME_STOCK_NAV_BODY_RE = re.compile(r"^\$?([A-Za-z][A-Za-z0-9 .&-]{1,24}|[\u4e00-\u9fff]{2,10}?)" + _STOCK_TAIL_SUFFIX_RE)
 _ZH_STOCK_NAV_BODY_RE = re.compile(r"^([\u4e00-\u9fff]{2,10}?)" + _STOCK_TAIL_SUFFIX_RE)
+_BARE_TICKER_RE = re.compile(r"^\$?([A-Za-z]{2,5}(?:\.[A-Za-z])?)$")
+_SPELLED_TICKER_RE = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z](?:[\s.·-]+[A-Za-z]){1,4})(?![A-Za-z0-9])")
 
 _ENTITY_TOKEN_PAT = r"(?:[A-Za-z][A-Za-z0-9 .&-]{0,24}?|[\u4e00-\u9fff]{2,10}?)"
 _QUOTE_RE_A = re.compile(
@@ -236,6 +240,13 @@ class Tier0Match:
     ui_action: dict[str, Any] | None = None
 
 
+def _make_stock_nav_match(sym: str) -> Tier0Match | None:
+    target, err = validate_ui_route("stock", symbol=sym)
+    if err or not target:
+        return None
+    return Tier0Match(kind="nav", reason="tier0_nav", tool_name="ui_navigate", label="切换前端视图", page="stock", symbol=sym, target=target, page_label=f"{sym} 个股详情")
+
+
 def _valid_ticker(raw: str) -> str:
     sym = normalize_symbol(raw) or ""
     if not sym or sym in _NON_TICKER_WORDS or not SYM_RE.match(sym):
@@ -331,12 +342,15 @@ def match_tier0_command(
     context: dict[str, Any] | None = None,
     company_names: dict[str, Any] | None = None,
     allow_natural_quote: bool = False,
+    allow_bare_stock_nav: bool = False,
 ) -> Tier0Match | None:
     """严格整句白名单匹配极简只读/跳页口令；不借用当前页面上下文猜测缺省标的。"""
     del context  # 安全起见绝不用 context["symbol"] 补位未指名股票
     clean = re.sub(r"\s+", " ", str(prompt or "").strip())
     if not clean or len(clean) > _MAX_TIER0_LEN:
         return None
+    if allow_natural_quote:
+        clean = _SPELLED_TICKER_RE.sub(lambda m: re.sub(r"[\s.·-]+", "", m.group(1)).upper(), clean)
     if allow_natural_quote and not _NEG_RE.search(clean) and not _QUOTE_FORBID_CN_RE.search(clean) and not _HARD_PASS_EN_RE.search(clean):
         if not re.search(r"[，,；;\n\r]", clean):
             m_nat = _QUOTE_NATURAL_A.match(clean) or _QUOTE_NATURAL_B.match(clean)
@@ -424,34 +438,45 @@ def match_tier0_command(
                 return None
 
         sym = ""
-        m_name_stk = _NAME_STOCK_NAV_BODY_RE.match(body)
+        m_lead_pfx = _STOCK_LEAD_PREFIX_RE.match(body)
+        sym_body = m_lead_pfx.group(1).strip() if m_lead_pfx else body
+        m_name_stk = _NAME_STOCK_NAV_BODY_RE.match(sym_body)
         if m_name_stk:
             raw_name = m_name_stk.group(1).strip()
             alias = resolve_company_alias(raw_name, company_names) or _COMMON_ZH.get(raw_name, "")
             if alias:
                 sym = _valid_ticker(alias)
         if not sym:
-            m_stk = _STOCK_NAV_BODY_RE.match(body)
+            m_stk = _STOCK_NAV_BODY_RE.match(sym_body)
             if m_stk:
                 sym = _valid_ticker(m_stk.group(1))
         if not sym and allow_natural_quote:
-            m_zh_stk = _ZH_STOCK_NAV_BODY_RE.match(body)
+            m_zh_stk = _ZH_STOCK_NAV_BODY_RE.match(sym_body)
             if m_zh_stk:
                 sym = _resolve_quote_symbol(m_zh_stk.group(1), company_names=company_names)
         if sym:
-            target, err = validate_ui_route("stock", symbol=sym)
-            if not err and target:
-                return Tier0Match(
-                    kind="nav",
-                    reason="tier0_nav",
-                    tool_name="ui_navigate",
-                    label="切换前端视图",
-                    page="stock",
-                    symbol=sym,
-                    target=target,
-                    page_label=f"{sym} 个股详情",
-                )
+            return _make_stock_nav_match(sym)
         return None
+
+    if allow_natural_quote and allow_bare_stock_nav:
+        m_pfx_only = _STOCK_LEAD_PREFIX_RE.match(clean)
+        if m_pfx_only:
+            p_body = m_pfx_only.group(1).strip()
+            p_sym = _resolve_quote_symbol(p_body, company_names=company_names)
+            if not p_sym:
+                m_ps = _STOCK_NAV_BODY_RE.match(p_body)
+                p_sym = _valid_ticker(m_ps.group(1)) if m_ps else ""
+            if p_sym:
+                return _make_stock_nav_match(p_sym)
+
+    if allow_natural_quote and allow_bare_stock_nav and clean not in _PAGE_NAV_KEYS:
+        m_bare_tk = _BARE_TICKER_RE.match(clean)
+        bare_sym = _valid_ticker(m_bare_tk.group(1)) if m_bare_tk else ""
+        if not bare_sym and re.fullmatch(r"[\u4e00-\u9fff]{2,10}", clean):
+            alias = resolve_company_alias(clean, company_names) or _COMMON_ZH.get(clean, "")
+            bare_sym = _valid_ticker(alias) if alias else ""
+        if bare_sym:
+            return _make_stock_nav_match(bare_sym)
 
     m_q = _QUOTE_RE_A.match(clean) or _QUOTE_RE_B.match(clean)
     if m_q:

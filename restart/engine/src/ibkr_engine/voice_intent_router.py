@@ -878,3 +878,60 @@ async def call_fast_cloud_intent_router(
     if not ok_cand:
         return {"ok": False, "security_block": True, "error": cand_err}
     return {"ok": True, "data": parsed, "tier": "tier1_fast", "model": model}
+
+
+async def resolve_voice_stock_nav_fallback(engine: Any, *, symbol: str, utterance: str) -> dict[str, Any]:
+    """非本地缓存股票代码语音导航闭环：必须取得 IBKR 明确成功且精确匹配的合约结果，超时/断连/失败一律拒绝。"""
+    from ibkr_engine.ai_actions import validate_ui_route
+    from ibkr_engine.stock_detail import normalize_symbol
+
+    norm_sym = normalize_symbol(symbol) or ""
+    target_h, route_err = validate_ui_route("stock", symbol=norm_sym)
+    if route_err or not target_h or not norm_sym:
+        return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": utterance, "placed_to_broker": False, "message": str(route_err or f"股票代码 {symbol} 无效")}
+
+    broker = getattr(engine, "broker", None)
+    can_probe_ib = bool(
+        broker is not None
+        and callable(getattr(broker, "is_connected", None))
+        and broker.is_connected()
+        and callable(getattr(broker, "search_contracts", None))
+        and callable(getattr(engine, "watchlist_search", None))
+    )
+    if not can_probe_ib:
+        return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": utterance, "placed_to_broker": False, "message": f"本地暂无 {norm_sym} 标的数据且券商网关未连接，请确认股票代码后重试"}
+
+    if callable(getattr(broker, "detail_state", None)):
+        try:
+            st = broker.detail_state(norm_sym) or {}
+            if "No security definition" in str(st.get("contract_error") or ""):
+                return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": utterance, "placed_to_broker": False, "message": f"不存在美股代码 {norm_sym}（IBKR 无此证券定义），未打开该页面"}
+        except Exception:
+            pass
+
+    try:
+        sr = await asyncio.wait_for(asyncio.to_thread(engine.watchlist_search, norm_sym), timeout=2.5)
+    except Exception:
+        return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": utterance, "placed_to_broker": False, "message": f"IBKR 合约核验超时或异常，未打开未知股票 {norm_sym}，请稍后重试"}
+
+    if not isinstance(sr, dict) or sr.get("ok") is not True or not isinstance(sr.get("rows"), list):
+        err_detail = str((sr or {}).get("error") or "券商合约查询失败") if isinstance(sr, dict) else "券商合约查询失败"
+        return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": utterance, "placed_to_broker": False, "message": f"IBKR 合约核验未通过（{err_detail}），未打开未知股票 {norm_sym}"}
+
+    rows = sr["rows"]
+    exact = any((normalize_symbol(r.get("symbol")) or "") == norm_sym for r in rows if isinstance(r, dict))
+    if not exact:
+        cands = [str(r.get("symbol") or "").strip().upper() for r in rows[:5] if isinstance(r, dict) and str(r.get("symbol") or "").strip()]
+        hint = f"（相近候选：{', '.join(cands)}）" if cands else ""
+        return {"ok": False, "tier": "tier0", "status": "rejected", "utterance": utterance, "placed_to_broker": False, "message": f"IBKR 未找到股票代码 {norm_sym}，已阻止打开无效页面{hint}"}
+
+    return {
+        "ok": True,
+        "tier": "tier0",
+        "status": "answered",
+        "utterance": utterance,
+        "placed_to_broker": False,
+        "reply": f"已切至 {norm_sym} 个股详情。",
+        "panel_action": {"navigate": target_h},
+        "panel_actions": [{"navigate": target_h}],
+    }

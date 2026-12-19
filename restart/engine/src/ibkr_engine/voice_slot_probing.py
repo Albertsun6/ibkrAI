@@ -723,6 +723,8 @@ def extract_probe_turn_delta(
 ) -> tuple[dict[str, Any], str, str]:
     """从追问答复中提取本轮新增槽位 delta，返回 (delta, acknowledged_prefix, soft_warning)。"""
     raw = str(utterance or "").strip()
+    if raw:
+        raw = re.sub(r"(?<![A-Za-z0-9.])([A-Za-z](?:[\s.·-]+[A-Za-z]){1,4})(?![A-Za-z0-9])", lambda m: re.sub(r"[\s.·-]+", "", m.group(1)).upper(), raw)
     norm = normalize_spoken_text(raw)
     missing = list(draft.missing_slots or compute_missing_slots(draft.intent_kind, draft.slots))
     primary = missing[0] if missing else ""
@@ -953,6 +955,7 @@ def validate_and_merge_delta(
     """对本轮新增 delta 做单轮原话溯源 + 合并后止盈/止损单调性校验；通过则原地合并进 draft.slots。"""
     if not delta:
         return True, ""
+    utterance = re.sub(r"(?<![A-Za-z0-9.])([A-Za-z](?:[\s.·-]+[A-Za-z]){1,4})(?![A-Za-z0-9])", lambda m: re.sub(r"[\s.·-]+", "", m.group(1)).upper(), str(utterance or ""))
     norm = normalize_spoken_text(utterance)
     scrubbed_date = re.sub(r"(?<!\d)20\d{6}(?!\d)|\d{1,2}\s*月\s*\d{1,2}\s*[日号]?", " ", norm)
     spoken_nums = _spoken_numbers(scrubbed_date)

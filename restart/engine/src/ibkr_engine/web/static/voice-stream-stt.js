@@ -7,7 +7,7 @@
   var SAMPLE_RATE = 16000;
   var FRAME_SAMPLES = 640;
   var IDLE_CLOSE_MS = 70000;
-  var COMMIT_TIMEOUT_MS = 3800;
+  var COMMIT_TIMEOUT_MS = 8500;
   var MAX_PENDING_CHUNKS = 250;
   var CORRECTION_CUE_RE = /(?:不对|不是|改成|换成|改一下|重说|错了|等一下|等等)$/;
 
@@ -70,10 +70,14 @@
     activeTurn = null;
     if (t.timer) { clearTimeout(t.timer); t.timer = null; }
     t.closed = true;
+    if (reason === "commit_timeout" && ws && ws.readyState === 1 && t.started) {
+      try { ws.send(JSON.stringify({ type: "cancel", turn_id: t.turnId })); } catch (_eC) {}
+    }
+    touchIdle();
     if (t.resolveCommit) {
       var fn = t.resolveCommit;
       t.resolveCommit = null;
-      fn(Object.assign({ viaWs: false, commitSent: !!t.commitSent, error: reason || "ws_closed" }, extra || {}));
+      fn(Object.assign({ viaWs: false, commitSent: !!t.commitSent, heard: t.heard || t.lastInterim || "", error: reason || "ws_closed" }, extra || {}));
     }
   }
 

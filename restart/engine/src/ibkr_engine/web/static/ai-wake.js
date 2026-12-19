@@ -38,13 +38,14 @@
 
   var ws = null;
   var capGraph = { audioCtx: null, micStream: null, micSource: null, captureNode: null, scriptNode: null, zeroGain: null, downsampler: null };
-  var localSamplesTotal = 0, kwsSamplesSent = 0, wsEpoch = 0, ringFrames = [], captureFrames = [];
+  var localSamplesTotal = 0, kwsSamplesSent = 0, wsEpoch = 0, kwsAckedEpoch = 0, lastResetSentAt = 0, epochDesyncMisses = 0, ringFrames = [], captureFrames = [];
   var captureStartAt = 0, captureSpeechSeen = false, captureLastSpeechAt = 0, captureMuteUntil = 0;
   var captureVoicedFirstAt = 0, captureLastVoicedSample = 0, earconExcludeUntil = 0;
+  var noiseFloorRms = 0.008, capturePeakRms = 0, recentRmsWin = [];
   var wakeLocalEndSample = 0, wakeHitArriveSample = 0, listeningFromFollowup = false, frozenCtx = null;
   var cooldownUntil = 0, ttsCooldownUntil = 0, prevTtsPlaying = false, ownTurnSpeaking = false, lastUiTtsPlaying = false;
   var epCtrl = EndpointMod && EndpointMod.createTurnController ? EndpointMod.createTurnController({ AudioMod: AudioMod }) : null;
-  var transcribeAbort = null, dispatchAbort = null, activeStreamTurn = null, streamInterimText = "", streamInterimAt = 0;
+  var transcribeAbort = null, dispatchAbort = null, activeStreamTurn = null, streamInterimText = "", streamInterimAt = 0, streamInterimChangedAt = 0;
   var splitTimer = null, listenTickTimer = null, followupTimer = null, followupWaitTimer = null;
   var noticeTimer = null, followupSecLeft = 0, dispatchTimer = null, avoidTimer = null;
   var liveWatchTimer = null, liveResumeTimer = null, retry4429Timer = null, retry4429Count = 0;
@@ -341,11 +342,10 @@
     if (dispatchAbort) { try { dispatchAbort.abort(); } catch (_e2) {} dispatchAbort = null; }
   }
 
+  function effectiveVadRms() { return AudioMod.computeDynamicVadRms ? AudioMod.computeDynamicVadRms(VAD_SPEECH_RMS, noiseFloorRms, 0) : Math.max(VAD_SPEECH_RMS, Math.min(0.065, noiseFloorRms * 2.35)); }
   function sendKwsReset() {
-    wsEpoch += 1; kwsSamplesSent = 0; ringFrames = [];
-    if (ws && ws.readyState === 1) {
-      try { ws.send(JSON.stringify({ type: "reset", epoch: wsEpoch })); } catch (_e) {}
-    }
+    kwsSamplesSent = 0; ringFrames = [];
+    if (ws && ws.readyState === 1) { wsEpoch += 1; lastResetSentAt = Date.now(); try { ws.send(JSON.stringify({ type: "reset", epoch: wsEpoch })); } catch (_e) {} }
   }
 
   function drawListenWave() {
@@ -444,11 +444,14 @@
     state = "listening"; listeningFromFollowup = !!fromFollowup;
     captureFrames = Array.isArray(preFrames) ? preFrames.slice() : [];
     captureStartAt = Date.now(); captureVoicedFirstAt = 0; captureLastVoicedSample = 0; earconExcludeUntil = 0;
+    capturePeakRms = 0; recentRmsWin = [];
     var initVoiced = false;
+    var baseVad = effectiveVadRms();
     if (fromFollowup || immediateVoiced) {
       for (var fi = 0; fi < captureFrames.length; fi++) {
         var cf = captureFrames[fi];
-        if (cf && cf.rms >= VAD_SPEECH_RMS) {
+        if (cf && cf.rms > capturePeakRms) capturePeakRms = cf.rms;
+        if (cf && cf.rms >= baseVad) {
           initVoiced = true;
           if (!captureVoicedFirstAt) captureVoicedFirstAt = captureStartAt;
           captureLastVoicedSample = Math.max(captureLastVoicedSample, Number(cf.localEnd) || 0);
@@ -456,13 +459,13 @@
       }
     }
     captureSpeechSeen = initVoiced; captureLastSpeechAt = captureStartAt; waveLevels = [];
-    streamInterimText = ""; streamInterimAt = 0;
+    streamInterimText = ""; streamInterimAt = 0; streamInterimChangedAt = 0;
     if (activeStreamTurn) { try { activeStreamTurn.cancel(); } catch (_eSt) {} activeStreamTurn = null; }
     if (useCloudDirectAudio() && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isAvailable && root.DeskAIVoiceStream.isAvailable()) {
       var stCtx = frozenCtx || (root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" });
       activeStreamTurn = root.DeskAIVoiceStream.beginTurn({
         mode: "dispatch", context: stCtx, readOnly: !!(fromFollowup && !activeProbeId && !cloudClarifyActive), probeId: activeProbeId,
-        onInterim: function (txt) { if (myTurnGen === turnGen && state === "listening" && txt) { streamInterimText = txt; streamInterimAt = Date.now(); petHeardText = txt; renderUi(); } },
+        onInterim: function (txt) { if (myTurnGen === turnGen && state === "listening" && txt) { var nI = Date.now(); if (String(txt).trim() !== String(streamInterimText || "").trim()) streamInterimChangedAt = nI; streamInterimText = txt; streamInterimAt = nI; petHeardText = txt; renderUi(); } },
         onHeard: function (ht) { if (myTurnGen === turnGen && ht) { petHeardText = ht; renderUi(); } },
       });
       if (activeStreamTurn) { for (var si = 0; si < captureFrames.length; si++) { if (captureFrames[si] && captureFrames[si].int16) activeStreamTurn.pushPcm(captureFrames[si].int16); } }
@@ -493,10 +496,9 @@
           draftFresh: hasStreamDraft ? ((now - streamInterimAt) < 1800) : (epCtrl ? epCtrl.isDraftFresh(captureLastVoicedSample) : false),
           voicedDurationMs: captureVoicedFirstAt ? Math.max(0, captureLastSpeechAt - captureVoicedFirstAt) : 0,
         }) : DEFAULT_SILENCE_MS;
-        if (hasStreamDraft && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isCorrectionCue && root.DeskAIVoiceStream.isCorrectionCue(streamInterimText)) {
-          silMs = Math.max(silMs, (EndpointMod && EndpointMod.DANGLING_SILENCE_MS) || 1650);
-        }
-        if ((now - captureLastSpeechAt) >= silMs || (now - captureStartAt) >= MAX_LISTEN_MS) { transcribeAndDispatch(myTurnGen); return; }
+        if (hasStreamDraft && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isCorrectionCue && root.DeskAIVoiceStream.isCorrectionCue(streamInterimText)) silMs = Math.max(silMs, (EndpointMod && EndpointMod.DANGLING_SILENCE_MS) || 1650);
+        var stagnant = !!(AudioMod.isInterimStagnant && AudioMod.isInterimStagnant({ hasDraft: hasStreamDraft, changedAt: streamInterimChangedAt, lastSpeechAt: captureLastSpeechAt, now: now, startAt: captureStartAt, recentRms: recentRmsWin, effVad: effectiveVadRms(), peakRms: capturePeakRms }));
+        if ((now - captureLastSpeechAt) >= silMs || stagnant || (now - captureStartAt) >= MAX_LISTEN_MS) { transcribeAndDispatch(myTurnGen); return; }
       }
     }, 120);
   }
@@ -549,7 +551,7 @@
           if (myTurnGen !== turnGen || isAvoidanceActive()) return;
           if (!wsRes || !wsRes.viaWs) {
             if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) finishCloudTurn({ ok: false, error: "云端语音授权已关闭，已中止本次上传" }); return; }
-            if (wsRes && wsRes.commitSent) { finishCloudTurn({ ok: false, error: "本次语音指令已提交但结果超时，请核对弹窗/挂单后再试" }); return; }
+            if (wsRes && wsRes.commitSent) { finishCloudTurn({ ok: false, error: isTradeUtteranceBlockedInFollowup(String((wsRes && wsRes.heard) || petHeardText || "")) ? "语音指令响应超时（未自动发单），请核对是否已弹出预览窗后再试" : "语音识别响应超时，请重说" }); return; }
             return fallbackCloudAudio();
           }
           if (wsRes.type === "error") { finishCloudTurn({ ok: false, error: wsRes.error || "语音指令已被安全拦截" }); return; }
@@ -784,7 +786,13 @@
 
   function handleWakeHit(ev) {
     if (state !== "standby" || isAvoidanceActive() || Date.now() < cooldownUntil) return;
-    if (ev && typeof ev.epoch === "number" && ev.epoch !== wsEpoch) return;
+    if (ev && typeof ev.epoch === "number" && ev.epoch !== wsEpoch) {
+      if (kwsAckedEpoch !== wsEpoch && lastResetSentAt > 0 && (Date.now() - lastResetSentAt) > 1200) {
+        epochDesyncMisses += 1;
+        if (epochDesyncMisses >= 2) scheduleMidSessionReconnect(); else sendKwsReset();
+      }
+      return;
+    }
     var hitKw = String((ev && ev.keyword) || "").trim(), expectedKw = String(config.keyword || "").trim();
     if (hitKw && expectedKw && hitKw !== expectedKw) return;
 
@@ -830,12 +838,11 @@
     }
     if (state === "standby") {
       if (Date.now() < captureMuteUntil) return;
-      if (wsReadyReceived && !wsConfigAligning && ws && ws.readyState === 1) {
-        try { ws.send(buf); frame.kwsStart = kwsSamplesSent; frame.kwsEnd = kwsSamplesSent + nSamples; kwsSamplesSent += nSamples; } catch (_e) {}
-      }
+      if (AudioMod.updateNoiseFloor) noiseFloorRms = AudioMod.updateNoiseFloor(noiseFloorRms, frame.rms);
+      if (wsReadyReceived && !wsConfigAligning && ws && ws.readyState === 1) { try { ws.send(buf); frame.kwsStart = kwsSamplesSent; frame.kwsEnd = kwsSamplesSent + nSamples; kwsSamplesSent += nSamples; } catch (_e) {} }
       return;
     }
-    if (state === "followup" && frame.rms >= VAD_SPEECH_RMS && Date.now() >= captureMuteUntil) {
+    if (state === "followup" && frame.rms >= effectiveVadRms() && Date.now() >= captureMuteUntil) {
       frozenCtx = root.DeskAI && root.DeskAI.currentContext ? root.DeskAI.currentContext() : { page: "positions", symbol: "" };
       beginListening(++turnGen, [frame], true, true);
       return;
@@ -844,14 +851,12 @@
       if (Date.now() < captureMuteUntil) return;
       captureFrames.push(frame);
       if (activeStreamTurn && activeStreamTurn.isAlive()) activeStreamTurn.pushPcm(frame.int16);
-      waveLevels.push(frame.rms);
-      if (waveLevels.length > 60) waveLevels.shift();
-      var now = Date.now();
-      var voiced = EndpointMod ? EndpointMod.isFrameVoiced(frame.rms, now, earconExcludeUntil, VAD_SPEECH_RMS) : (frame.rms >= VAD_SPEECH_RMS);
-      if (voiced) {
-        if (!captureSpeechSeen) captureVoicedFirstAt = now;
-        captureSpeechSeen = true; captureLastSpeechAt = now; captureLastVoicedSample = frame.localEnd;
-      }
+      waveLevels.push(frame.rms); if (waveLevels.length > 60) waveLevels.shift();
+      recentRmsWin.push(frame.rms); if (recentRmsWin.length > 16) recentRmsWin.shift();
+      if (frame.rms > capturePeakRms) capturePeakRms = frame.rms;
+      var now = Date.now(), dynVad = AudioMod.computeDynamicVadRms ? AudioMod.computeDynamicVadRms(VAD_SPEECH_RMS, noiseFloorRms, capturePeakRms) : effectiveVadRms();
+      var voiced = EndpointMod ? EndpointMod.isFrameVoiced(frame.rms, now, earconExcludeUntil, dynVad) : (frame.rms >= dynVad);
+      if (voiced) { if (!captureSpeechSeen) captureVoicedFirstAt = now; captureSpeechSeen = true; captureLastSpeechAt = now; captureLastVoicedSample = frame.localEnd; }
     }
   }
 
@@ -900,7 +905,8 @@
     if (liveResumeTimer) { clearTimeout(liveResumeTimer); liveResumeTimer = null; }
     livePreBuf.clear(true); releaseAudioAndWs();
     ringFrames = []; captureFrames = []; captureMuteUntil = 0;
-    localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0;
+    localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0; kwsAckedEpoch = 0; lastResetSentAt = 0; epochDesyncMisses = 0;
+    noiseFloorRms = 0.008; capturePeakRms = 0; recentRmsWin = []; streamInterimChangedAt = 0;
     state = "off"; petAutoMinimizeNext = false; lastClaimTs = 0;
     if (petMode) exitPetMode(false);
     renderUi();
@@ -1098,6 +1104,8 @@
             peerPreempted = true;
           } else if (msg.type === "wake") {
             handleWakeHit(msg);
+          } else if (msg.type === "reset_ok") {
+            if (typeof msg.epoch === "number") { kwsAckedEpoch = msg.epoch; if (msg.epoch === wsEpoch) epochDesyncMisses = 0; }
           } else if (msg.type === "config_ok") {
             var okKw = String(msg.keyword || "").trim();
             var okSens = String(msg.sensitivity || "").trim().toLowerCase();
@@ -1286,6 +1294,7 @@
         onToggleClick: function () { if (state === "off" || (state === "paused" && !ws)) reclaimOrStart(); else manualStop(); },
         onPetMin: function () { enterPetMode("旺财已缩至右下角 · 点我随时展开", 2400); }, onFollowupExit: resumeStandby,
         onPetClick: function () { if ((state === "off" && petDormantReady) || (state === "paused" && !ws && peerPreempted)) { reclaimOrStart(); return; } exitPetMode(true); },
+        onBubbleClick: function () { if (petBubbleIsErr) { clearBubbleMeta(); if (state !== "standby" && state !== "off") resumeStandby(); else renderUi(); if (petMode && state === "standby") showPetBubble("旺财待命中 · 喊「" + config.keyword + "」", 1800, false); return; } if ((state === "off" && petDormantReady) || (state === "paused" && !ws && peerPreempted)) { reclaimOrStart(); return; } exitPetMode(true); },
         onStopTts: stopBubbleTts,
         onBubbleHover: function (hov) {
           petBubbleHover = !!hov;
@@ -1326,7 +1335,8 @@
     _resetForTest: function () {
       clearBarNotice(); stop(); peerPreempted = false; lastClaimTs = 0; autoStartAttempted = false; autoStartDeferred = false;
       userStoppedManually = false; petDormantReady = false; startPromise = null; currentStartIsAuto = false; wsReadyReceived = false; wsConfigAligning = false;
-      audioUnlock.unbind(); localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0;
+      audioUnlock.unbind(); localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0; kwsAckedEpoch = 0; lastResetSentAt = 0; epochDesyncMisses = 0;
+      noiseFloorRms = 0.008; capturePeakRms = 0; recentRmsWin = []; streamInterimChangedAt = 0;
       ringFrames = []; captureFrames = []; cooldownUntil = 0; ttsCooldownUntil = 0; captureVoicedFirstAt = 0; captureLastVoicedSample = 0; earconExcludeUntil = 0; clearProbeState();
     },
     _triggerTestProbeSilenceTimeout: function () { return handleProbeSilenceOrEmpty(turnGen); },

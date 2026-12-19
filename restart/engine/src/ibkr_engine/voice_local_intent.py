@@ -42,6 +42,7 @@ from ibkr_engine.voice_intent_router import (
     is_cloud_route_authorized,
     is_registry_match_enabled,
     match_registered_intent_local,
+    resolve_voice_stock_nav_fallback,
     sanitize_readonly_tool_params,
 )
 from ibkr_engine.voice_order.normalize import normalize_spoken_text
@@ -816,7 +817,7 @@ async def dispatch_local_fixed_intent(
                     utterance=text,
                     reply=f"{q_brief} 继续刚才的指令：{re_ask}",
                 )
-            if mid_t0 is not None and mid_t0.kind in {"navigate", "ui_control"} and can_handle_tier0_match(engine, mid_t0):
+            if mid_t0 is not None and mid_t0.kind in {"nav", "navigate", "ui_control"} and can_handle_tier0_match(engine, mid_t0):
                 probe_store.delete(active_draft.probe_id)
             else:
                 if active_draft.turn_count >= PROBE_MAX_TURNS:
@@ -1103,7 +1104,7 @@ async def dispatch_local_fixed_intent(
 
     # 0a) 纯只读查询与界面导航（不含任何交易/改撤/数量/期权线索时优先毫秒级本地回答）
     if not has_trade_cue:
-        t0_match = match_tier0_command(text, context=frozen_ctx, company_names=names, allow_natural_quote=True)
+        t0_match = match_tier0_command(text, context=frozen_ctx, company_names=names, allow_natural_quote=True, allow_bare_stock_nav=True)
         if can_handle_tier0_match(engine, t0_match):
             reply_parts: list[str] = []
             panel_actions: list[dict[str, Any]] = []
@@ -1150,24 +1151,17 @@ async def dispatch_local_fixed_intent(
             sym_q = t0_match.symbol
             if is_locally_known_symbol(engine, sym_q):
                 return {
-                    "ok": True,
-                    "tier": "tier0",
-                    "status": "answered",
-                    "utterance": text,
-                    "placed_to_broker": False,
-                    "local_only_tts": True,
-                    "reply": f"本地暂无 {sym_q} 报价缓存，已为您打开 {sym_q} 个股页面实时拉取最新行情。",
-                    "panel_action": {"navigate": f"#stock/{sym_q}"},
+                    "ok": True, "tier": "tier0", "status": "answered", "utterance": text, "placed_to_broker": False, "local_only_tts": True,
+                    "reply": f"本地暂无 {sym_q} 报价缓存，已为您打开 {sym_q} 个股页面实时拉取最新行情。", "panel_action": {"navigate": f"#stock/{sym_q}"},
                 }
             return {
-                "ok": False,
-                "tier": "tier0",
-                "status": "rejected",
-                "utterance": text,
-                "placed_to_broker": False,
-                "local_only_tts": True,
+                "ok": False, "tier": "tier0", "status": "rejected", "utterance": text, "placed_to_broker": False, "local_only_tts": True,
                 "message": f"本地暂无 {sym_q} 报价与标的数据，请先在选股或搜索中打开该股拉取行情",
             }
+
+        # 0a-3) 非本地缓存股票代码导航：在线走 IBKR 只读合约核验闭环（零云端 LLM 开销），离线明确拒猜
+        if t0_match is not None and t0_match.kind == "nav" and t0_match.page == "stock" and t0_match.symbol:
+            return await resolve_voice_stock_nav_fallback(engine, symbol=t0_match.symbol, utterance=text)
 
         # 0b) 纯非交易问句/对话：Tier-0.5 开放投研快筛跳过 18082；其余先走 18082 兼容链路或灰区 Tier-1 Fast Router
         is_open_research_q = bool(_DEEP_ANALYSIS_CUE_RE.search(text) and not _LOCAL_UI_NAV_CUE_RE.search(text))

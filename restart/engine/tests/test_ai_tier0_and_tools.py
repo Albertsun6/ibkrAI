@@ -993,4 +993,128 @@ def test_tier0_all_stock_local_quotes_and_ui_control_commands(engine, fake, tmp_
     assert res_news_none["ok"] is False and res_news_none["status"] == "unavailable", res_news_none
 
 
+def test_voice_open_stock_symbol_variants_and_ibkr_validation(engine, fake, monkeypatch):
+    """回归覆盖：语音说股票代号/前缀/逐字母拼读/唤醒后直报代号、多轮补槽防误跳、非缓存真股 IBKR 本地核验闭环。"""
+    import asyncio
+    from ibkr_engine import ai_tier0, voice_local_intent
+    from ibkr_engine.company_names import load_company_names
+
+    fake.connect()
+    names_tbl = load_company_names(Path(engine.cfg.company_names_path))
+
+    # 1) 逐字母拼读 + 打开股票/代号/代码/个股前缀（语音模式）
+    for raw, exp in (
+        ("打开 N V D A", "#stock/NVDA"),
+        ("打开股票 SPCX", "#stock/SPCX"),
+        ("打开代号 AAPL", "#stock/AAPL"),
+        ("打开代码 TSLA", "#stock/TSLA"),
+        ("打开个股英伟达", "#stock/NVDA"),
+    ):
+        m = ai_tier0.match_tier0_command(raw, company_names=names_tbl, allow_natural_quote=True)
+        assert m is not None and m.kind == "nav" and m.target == exp, f"{raw!r} -> {m!r}"
+
+    # 2) 无动词前缀(股票/代号)与唤醒后直报代号/名称仅在 allow_bare_stock_nav=True 生效，默认 False 不影响文字聊天或补槽
+    for raw, exp in (("NVDA", "#stock/NVDA"), ("SPCX", "#stock/SPCX"), ("苹果", "#stock/AAPL"), ("英伟达", "#stock/NVDA"), ("股票 NVDA", "#stock/NVDA"), ("代号 SPCX", "#stock/SPCX")):
+        assert ai_tier0.match_tier0_command(raw, company_names=names_tbl, allow_natural_quote=True) is None
+        m_bare = ai_tier0.match_tier0_command(raw, company_names=names_tbl, allow_natural_quote=True, allow_bare_stock_nav=True)
+        assert m_bare is not None and m_bare.kind == "nav" and m_bare.target == exp, f"{raw!r} -> {m_bare!r}"
+    # 停用词/非代码词绝不误判为裸代码跳页
+    for bad in ("AI", "USD", "BUY", "持仓"):
+        assert ai_tier0.match_tier0_command(bad, company_names=names_tbl, allow_natural_quote=True, allow_bare_stock_nav=True) is None
+
+    # 3) 多轮补槽中回答裸代号「NVDA」必须归入补槽草稿，绝不误跳页
+    r_init = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="买100股限价120",
+            context={"page": "positions", "symbol": ""},
+            interactive_probe=True,
+            allow_cloud_escalate=False,
+        )
+    )
+    assert r_init["ok"] is True and r_init["status"] == "need_clarify" and r_init.get("probe_id")
+    monkeypatch.setattr(
+        voice_local_intent,
+        "build_ai_order_preview",
+        lambda _e, payload, **_kw: (
+            {"ok": True, "preview_id": "prv_probe_nvda", "preview_ref": "prv_probe_nvda", "message": "已弹出 NVDA 预览"},
+            {"type": "ui_action", "open_order_modal": {"preview_id": "prv_probe_nvda", "symbol": payload["symbol"]}},
+        ),
+    )
+    r_fill = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="NVDA",
+            context={"page": "positions", "symbol": ""},
+            interactive_probe=True,
+            probe_id=r_init["probe_id"],
+            allow_cloud_escalate=False,
+        )
+    )
+    assert r_fill["ok"] is True and r_fill["status"] == "order_preview", r_fill
+    assert r_fill["panel_action"]["open_order_modal"]["symbol"] == "NVDA"
+
+    # 3b) F6 回归：多轮补槽中回答「股票 NVDA」「代号 NVDA」「N V D A」均须归入补槽草稿，绝不被前缀导航误删草稿
+    for probe_ans in ("股票 NVDA", "代号 NVDA", "N V D A"):
+        r_p = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance="买100股限价120", context={"page": "positions", "symbol": ""}, interactive_probe=True, allow_cloud_escalate=False
+            )
+        )
+        r_p_fill = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance=probe_ans, context={"page": "positions", "symbol": ""}, interactive_probe=True, probe_id=r_p["probe_id"], allow_cloud_escalate=False
+            )
+        )
+        assert r_p_fill["ok"] is True and r_p_fill["status"] == "order_preview", (probe_ans, r_p_fill)
+        assert r_p_fill["panel_action"]["open_order_modal"]["symbol"] == "NVDA"
+
+    # 4) 非本地缓存代码在 dispatch_local_fixed_intent 中走 IBKR 只读合约核验闭环（零上云 escalate_cloud）
+    fake.search_contracts = (
+        lambda q: {"ok": True, "rows": [{"symbol": "BABA", "sec_type": "STK", "con_id": 166090175, "currency": "USD"}]}
+        if q == "BABA"
+        else (
+            {"ok": True, "rows": [{"symbol": "AAPL", "sec_type": "STK", "con_id": 265598, "currency": "USD"}]}
+            if q == "APPL"
+            else {"ok": True, "rows": []}
+        )
+    )
+    r_baba = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="打开股票 B A B A",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=True,
+        )
+    )
+    assert r_baba["ok"] is True and r_baba["tier"] == "tier0" and r_baba["panel_action"]["navigate"] == "#stock/BABA", r_baba
+
+    r_typo = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine,
+            utterance="打开 APPL",
+            context={"page": "positions", "symbol": ""},
+            allow_cloud_escalate=True,
+        )
+    )
+    assert r_typo["ok"] is False and r_typo["status"] == "rejected" and "AAPL" in r_typo["message"], r_typo
+
+    # 4b) F1 回归：IBKR 合约查询返回 ok=False、抛出超时异常、或网关断连时，均必须返回 rejected 严禁静默放行打开未知页面
+    monkeypatch.setattr(engine, "watchlist_search", lambda _q: {"ok": False, "error": "IBKR_TIMEOUT"})
+    r_fail = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="打开 ZZZZ", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True))
+    assert r_fail["ok"] is False and r_fail["status"] == "rejected", r_fail
+
+    def _boom_search(_q):
+        raise TimeoutError("search_timeout")
+
+    monkeypatch.setattr(engine, "watchlist_search", _boom_search)
+    r_exc = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="打开 ZZZZ", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True))
+    assert r_exc["ok"] is False and r_exc["status"] == "rejected", r_exc
+
+    fake.disconnect()
+    r_disc = asyncio.run(voice_local_intent.dispatch_local_fixed_intent(engine, utterance="打开 ZZZZ", context={"page": "positions", "symbol": ""}, allow_cloud_escalate=True))
+    assert r_disc["ok"] is False and r_disc["status"] == "rejected", r_disc
+
+
+
 
