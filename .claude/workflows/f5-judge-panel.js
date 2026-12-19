@@ -19,18 +19,18 @@ export const meta = {
 //  账户背景做判断，而三份 JSON 输出看起来完全正常。
 // ══════════════════════════════════════════════════════════════
 const DEFAULTS = {
-  ticker: 'TSLA',
-  sample_path: 'tests/samples/f5-option-combo-TSLA-2026-09-11.md',
-  report_ref: 'origin/claude/reports:reports/2026-09-11/intraday-12.md',
-  view: '看涨',
-  expiry: '2026-10-16',
-  dte: 35,
-  max_loss_usd: 500,
-  iv: '38.6%',
-  iv_percentile_52w: '5.6%',
-  net_liq_usd: '10.3 万美元',
-  concentration: 'TSLA 股票占净值 35.4%',
-  existing: 'TSLA 100 股（均价 370）、Oct16 380/400 看涨价差、Sep18 375 备兑看涨、Sep18 340 看跌',
+  ticker: 'SYMBOL',
+  sample_path: '<path-to-f5-sample>',
+  report_ref: '<path-to-context-report>',
+  view: '<由调用参数传入>',
+  expiry: '<YYYY-MM-DD>',
+  dte: 0,
+  max_loss_usd: 0,
+  iv: '<由实时行情注入>',
+  iv_percentile_52w: '<由实时行情注入>',
+  net_liq_usd: '<由 F7 实时注入>',
+  concentration: '<由 F7 实时注入>',
+  existing: '<由 F7 实时注入>',
   candidate_count: 4,
 }
 const C = Object.assign({}, DEFAULTS, args || {})

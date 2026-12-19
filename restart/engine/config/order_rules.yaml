@@ -1,6 +1,6 @@
 # 峰哥挂单规则（live）。
-# 2026-12-17 校准：CRWV（12-09）与 SNDK（12-14）实盘已清仓归零，移除其卖出模板防裸卖空误触；
-# 保留 ANT（con_id: 943990769）真实合约禁用模板（enabled: false），待网关恢复核准持仓与目标触发价后由峰哥填写启用。
+# 模板校准：已移除失效标的的旧卖出模板以防裸卖空误触；
+# 保留示例标的禁用模板（enabled: false），待网关核准持仓与目标触发价后由峰哥填写启用。
 # 缺 owner_confirmed_at 或 enabled 不是 true 时整条不生效；引擎照常运行、绝不自动出草稿或报单。
 # 如需激活某条规则，请由峰哥本人核对并填写触发价、限价、数量与 owner_confirmed_at 后将 enabled 改为 true。
 # 字段说明见同目录 order_rules.template.yaml。不要把示例策略指回这里。
@@ -16,12 +16,12 @@ meta:
   pdt: 待验证
 
 rules:
-  - rule_id: HOLDING-ANT-TRIM-TEMPLATE
-    title: ANT 持仓预置草稿模板（待填触发价后启用）
+  - rule_id: DEMO-TRIM-TEMPLATE
+    title: 示例标的预置草稿模板（默认禁用，待填真实参数后启用）
     enabled: false
     # owner_confirmed_at: ""
-    symbol: ANT
-    con_id: 943990769
+    symbol: EXAMPLE
+    con_id: 100001
     sec_type: STK
     exchange: SMART
     currency: USD

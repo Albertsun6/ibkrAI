@@ -235,3 +235,72 @@ def test_hit_diagnostics_redact_sensitive_tokens(tmp_path):
     path_hits = _scan_personal_path_hits(tmp_path)
     assert path_hits == ["dist/<acct>_statement.txt:user-home"]
     assert all(fake_user not in item and fake_acct not in item for item in path_hits)
+
+
+def test_no_personal_trading_reports_in_repo():
+    """公开仓库防回流门禁：禁止提交真实巡检报告、持仓快照与硬编码净值/持仓样例。"""
+    if not _full_checkout():
+        pytest.skip("独立部署：没有完整仓库根目录")
+    repo_root = Path(__file__).resolve().parents[3]
+
+    allowed_report_files = {".gitkeep"}
+    allowed_state_files = {".gitkeep", "README.md"}
+    reports_dir = repo_root / "reports"
+    state_dir = repo_root / "state"
+    if reports_dir.is_dir():
+        extra_reports = [
+            p.relative_to(reports_dir).as_posix()
+            for p in reports_dir.rglob("*")
+            if p.is_file() and p.name not in allowed_report_files
+        ]
+        assert extra_reports == [], f"禁止向公开仓库 reports/ 提交报告文件：{extra_reports}"
+    if state_dir.is_dir():
+        extra_state = [
+            p.relative_to(state_dir).as_posix()
+            for p in state_dir.rglob("*")
+            if p.is_file() and p.name not in allowed_state_files
+        ]
+        assert extra_state == [], f"禁止向公开仓库 state/ 提交持仓或运行状态：{extra_state}"
+
+    removed_files = (
+        "tests/samples/f2-single-name-TSLA-2026-09-11.md",
+        "tests/samples/f5-option-combo-TSLA-2026-09-11.md",
+        "docs/reviews/f5-TSLA-2026-09-11-codex.md",
+        "docs/reviews/f5-TSLA-2026-09-11-grok.md",
+    )
+    for rel in removed_files:
+        assert not (repo_root / rel).exists(), f"已清理的历史真实持仓样例不得回流：{rel}"
+
+    forbidden_tokens = (
+        "10.3 " + "万美元",
+        "99839" + ".58",
+        "35.4" + "%",
+        "positions" + "_raw",
+    )
+    bad_hits: list[str] = []
+    for sub in ("tests", "docs/reviews", ".claude/workflows"):
+        sub_dir = repo_root / sub
+        if not sub_dir.is_dir():
+            continue
+        for path in _iter_files(sub_dir):
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            for tok in forbidden_tokens:
+                if tok in text:
+                    bad_hits.append(f"{path.relative_to(repo_root).as_posix()}:敏感交易样例特征")
+                    break
+    assert bad_hits == [], f"检测到未脱敏的真实净值/持仓样例残留：{bad_hits}"
+
+    # 校验公开 order_rules.yaml 正文不含真实合约模板且全部禁用
+    rules_path = repo_root / "restart" / "engine" / "config" / "order_rules.yaml"
+    if rules_path.is_file():
+        import yaml
+
+        parsed_rules = yaml.safe_load(rules_path.read_text(encoding="utf-8")) or {}
+        for item in parsed_rules.get("rules") or []:
+            assert item.get("enabled") is False, f"公开 order_rules.yaml 不得存在启用规则：{item.get('rule_id')}"
+            assert str(item.get("con_id") or "") != ("9439" + "90769"), "公开 order_rules.yaml 不得保留真实合约 con_id"
+            assert str(item.get("rule_id") or "") != ("HOLDING-" + "ANT-TRIM-TEMPLATE"), "公开 order_rules.yaml 不得保留真实持仓模板 ID"
+            assert str(item.get("symbol") or "").upper() != ("A" + "NT"), "公开 order_rules.yaml 不得保留真实持仓代码"

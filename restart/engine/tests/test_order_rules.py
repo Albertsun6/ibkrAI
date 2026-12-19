@@ -89,7 +89,7 @@ def test_live_files_have_no_enabled_owner_rules():
     strategy = OrderRulesStrategy(ROOT / "config" / "order_rules.yaml")
     public_rules = strategy.rules_public()
     assert len(public_rules) == 1
-    assert {r["symbol"] for r in public_rules} == {"ANT"}
+    assert {r["symbol"] for r in public_rules} == {"EXAMPLE"}
     assert all(not r["effective"] for r in public_rules)
     assert strategy.universe() == []
 

@@ -8,6 +8,12 @@
 ## [Unreleased]
 
 
+## [1.31.1] - 2026-12-19
+
+### Security & Hardening
+- **公开仓库隐私清理与外部「炒股小助」彻底退役**：删除远端 `origin/claude/reports` 分支并启用 GitHub Ruleset 阻断重建，停用 `spcx open monitor` 工作流；移除 `main` 残留的 4 份 2026-09-11 真实持仓样例/评审文件并脱敏 `order_rules.yaml` / `f5-judge-panel.js` / `tests/实测清单.md`，在 `test_no_secrets.py` 固化公开仓库防回流门禁；`config/engine.yaml` 默认关闭外部助手入口（`assistant.enabled: false`，`/assistant/v1/*` 返回 `403`）。
+- **SQLite WAL 在线热备、隔离恢复演练与自动升级前 Fail-Closed 快照**：新增 `ibkr_engine.backup` 与 `scripts/backup_data.py`（`sqlite3.Connection.backup()` 截止时间受控热备、密钥硬排除、SHA-256 校验、防符号链接 `O_NOFOLLOW` 锁、`.restore_in_progress` 断电恢复保护与每日异步低峰备份）；`AutoUpdater.apply_upgrade` 合并前强制打 `pre-upgrade-*` 快照（Fail-Closed），冷启动回退后保留隔离记录与快照路径并补充隔离子进程冷启动回退兼容测试。
+- **文档版本防漂移与独立依赖锁文件**：将根 `README.md` 版本号纳入 `scripts/release.py check/bump` 自动防漂移校验；新增 `restart/engine/requirements.lock` 与 `requirements-dev.lock` 并在干净虚拟环境验证可重复安装（不改动 `pyproject.toml` 依赖列表，兼容 `ADR-0018` 免 `pip` 自动升级）。
 
 ## [1.31.0] - 2026-12-19
 
@@ -21,7 +27,7 @@
 - **旺财云端原生音频直通与 4.5GB 本地语音侧车退役（ADR-0029，PR `#117`）**：切换至 Gemini 4 Hydrogen 云端原生音频直通工具调用，正式退役本地 4.5GB 语音转写侧车，仅保留 3.3MB 轻量本地唤醒。
 - **解锁括号与 OCA 关联单原地改数量及交易台体验升级（ADR-0028，PR `#116`）**：解除括号单与 OCA 关联单改量锁定，按 IBKR 原生单腿规则执行原地改数量并全链路保真 `oca_type`，同步落地 4 项交易台交互优化。
 - **旺财气泡态「一事一毕」零吞字唤醒与三层智能语音闭环（ADR-0027，PR `#111`、`#114`、`#115`）**：实现气泡态一事一毕零吞字唤醒、非阻塞实时字幕与静默上云、三层唤醒断线自愈与菜单精简，以及左侧导航点击 AI 直接唤出旺财悬浮小宠物进入待命。
-- **校准实盘 `order_rules.yaml` 预置模板**：移除已清仓归零的 `CRWV`（12-09）与 `SNDK`（12-14）卖出模板防裸卖空误触，仅保留 `ANT` 禁用模板（`enabled: false`）待网关恢复核准持仓与目标价后人工填参启用。
+- **校准 `order_rules.yaml` 预置模板**：移除已失效标的的旧卖出模板防裸卖空误触，仅保留默认禁用模板（`enabled: false`）待网关恢复核准持仓与目标价后人工填参启用。
 
 ### Fixed & Security
 - **跨面板挂单与快照即时一致性统一（PR `#118`）**：统一各交易面板间的挂单状态与快照即时同步，消除跨页签挂单状态滞后。

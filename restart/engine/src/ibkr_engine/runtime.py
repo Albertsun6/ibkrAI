@@ -1689,6 +1689,11 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
             history=self._history_block(),
         )
         self.store.save_daily_report(day, md)
+        from ibkr_engine.backup import maybe_daily_backup
+        from ibkr_engine.store_owner_migration import resolve_db_backups_dir
+
+        bdir = resolve_db_backups_dir(self.store.conn)
+        maybe_daily_backup(self.store, bdir.parent if bdir else getattr(self.cfg, "data_dir", None), (self.cfg.root / "config") if getattr(self.cfg, "root", None) else None, day)
 
     def _observe(self) -> None:
         for order in self.broker.open_orders():

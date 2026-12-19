@@ -1,0 +1,38 @@
+# 合天（ibkr-engine）运行时依赖锁文件（与已实测的 Python 3.12 现役环境精确对齐）。
+# 不修改 pyproject.toml 主依赖写法，以免触发 ADR-0018 auto_updater 误判依赖变更挂起人工 pip。
+#
+# 官方 ibapi 10.54.01 不在 PyPI（详见 vendor/PROVENANCE.md，SHA256: aa31287e08b06af729e5e07e0ecf551841c6f0fd9729ca93320e682ab37d33cd）。
+# 干净环境复现安装命令（在仓库根目录执行）：
+#   uv venv .venv && uv pip install --python .venv/bin/python -r restart/engine/requirements.lock ./restart/engine/vendor/ibapi-10.54.01
+#   uv pip install --python .venv/bin/python --no-deps -e ./restart/engine
+#
+# 如需走 SOCKS 代理访问 Gemini Live，可按需额外安装：python-socks==3.2.2
+# （本文件严禁写入任何本机绝对用户目录路径或 file:// 条目。）
+
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+click==8.5.1
+fastapi==0.165.0
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.9.0
+httpx==0.29.0
+idna==3.20
+jinja2==3.1.6
+markupsafe==3.0.4
+opentelemetry-api==1.45.3
+protobuf==7.36.2
+pydantic==2.14.4
+pydantic-core==2.50.5
+python-dotenv==1.2.4
+python-multipart==0.0.34
+pyyaml==6.0.4
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+uvicorn==0.55.0
+uvloop==0.23.0; sys_platform != "win32"
+watchfiles==1.3.0
+websockets==17.4

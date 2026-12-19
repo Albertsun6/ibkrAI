@@ -27,6 +27,8 @@ PYPROJECT_REL = Path("restart/engine/pyproject.toml")
 INIT_REL = Path("restart/engine/src/ibkr_engine/__init__.py")
 VERSION_REL = Path("VERSION")
 CHANGELOG_REL = Path("CHANGELOG.md")
+README_REL = Path("README.md")
+README_VER_RE = re.compile(r"(当前版本\s+`v)([^`]+)(`)")
 
 
 def _default_root() -> Path:
@@ -137,6 +139,13 @@ def check_consistency(root: Path) -> tuple[bool, str, list[str]]:
         cl_text = changelog_path.read_text(encoding="utf-8")
         if _extract_changelog_section(cl_text, target_ver) is None:
             errors.append(f"{CHANGELOG_REL} 中缺少版本章节 ## [{target_ver}]")
+
+    readme_path = root / README_REL
+    if readme_path.is_file() and target_ver:
+        rm_text = readme_path.read_text(encoding="utf-8")
+        m_rm = README_VER_RE.search(rm_text)
+        if m_rm and m_rm.group(2).strip() != target_ver:
+            errors.append(f"{README_REL} 版本不一致: {README_REL}={m_rm.group(2).strip()}, 期望={target_ver}")
 
     return len(errors) == 0, target_ver, errors
 
@@ -306,16 +315,28 @@ def cmd_bump(args: argparse.Namespace) -> int:
     new_py = _replace_pyproject_version(py_path.read_text(encoding="utf-8"), new_ver)
     new_init = _replace_init_version(init_path.read_text(encoding="utf-8"), new_ver)
     new_cl = _update_changelog(cl_text, new_ver, args.date, args.note)
+    readme_path = root / README_REL
+    new_readme: str | None = None
+    if readme_path.is_file():
+        rm_text = readme_path.read_text(encoding="utf-8")
+        if README_VER_RE.search(rm_text):
+            new_readme = README_VER_RE.sub(rf"\g<1>{new_ver}\3", rm_text, count=1)
+
+    updated_list = f"{VERSION_REL}, {PYPROJECT_REL}, {INIT_REL}, {CHANGELOG_REL}"
+    if new_readme is not None:
+        updated_list += f", {README_REL}"
 
     if args.dry_run:
         print(f"[dry-run] {cur_ver} -> {new_ver} ({args.date})")
-        print(f"[dry-run] will update: {VERSION_REL}, {PYPROJECT_REL}, {INIT_REL}, {CHANGELOG_REL}")
+        print(f"[dry-run] will update: {updated_list}")
         return 0
 
     ver_path.write_text(f"{new_ver}\n", encoding="utf-8")
     py_path.write_text(new_py, encoding="utf-8")
     init_path.write_text(new_init, encoding="utf-8")
     cl_path.write_text(new_cl, encoding="utf-8")
+    if new_readme is not None:
+        readme_path.write_text(new_readme, encoding="utf-8")
     print(f"Bumped version: {cur_ver} -> {new_ver} ({args.date})")
     return 0
 

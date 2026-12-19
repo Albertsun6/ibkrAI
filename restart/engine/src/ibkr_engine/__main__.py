@@ -12,6 +12,7 @@ import sys
 import uvicorn
 
 from ibkr_engine.auto_updater import AutoUpdater, set_upgrade_draining
+from ibkr_engine.backup import engine_runtime_lock
 from ibkr_engine.config import load_config
 from ibkr_engine.logging_setup import setup_logging
 from ibkr_engine.runtime import Engine
@@ -68,75 +69,76 @@ def main(argv: list[str] | None = None) -> None:
         cfg.ib_port,
         cfg.ib_terminal,
     )
-    engine = Engine.from_config(cfg)
-    engine.auto_updater = updater
-    engine.start()
-    app = create_app(engine)
     restart_requested = False
+    with engine_runtime_lock(cfg.data_dir):
+        engine = Engine.from_config(cfg)
+        engine.auto_updater = updater
+        engine.start()
+        app = create_app(engine)
 
-    async def runner() -> None:
-        nonlocal restart_requested
-        config = build_uvicorn_config(app, cfg.panel_host, cfg.panel_port)
-        server = uvicorn.Server(config)
-
-        def _trigger_restart() -> None:
+        async def runner() -> None:
             nonlocal restart_requested
-            restart_requested = True
-            engine._stop = True
-            server.should_exit = True
+            config = build_uvicorn_config(app, cfg.panel_host, cfg.panel_port)
+            server = uvicorn.Server(config)
 
-        updater.bind_restart_callback(_trigger_restart)
+            def _trigger_restart() -> None:
+                nonlocal restart_requested
+                restart_requested = True
+                engine._stop = True
+                server.should_exit = True
 
-        async def ticks() -> None:
-            hub = getattr(app.state, "hub", None)
-            ws_hub = getattr(app.state, "ws_hub", None)
-            startup_confirmed = False
-            while not engine._stop and not server.should_exit:
-                try:
-                    await asyncio.to_thread(engine.tick)
-                    if not startup_confirmed:
-                        startup_confirmed = True
-                        updater.confirm_startup_upgrade_healthy()
-                        if updater.settings().get("auto_upgrade_on_startup"):
-                            asyncio.create_task(
-                                asyncio.to_thread(
-                                    updater.apply_upgrade,
-                                    engine,
-                                    trigger="startup",
-                                    actor="startup",
+            updater.bind_restart_callback(_trigger_restart)
+
+            async def ticks() -> None:
+                hub = getattr(app.state, "hub", None)
+                ws_hub = getattr(app.state, "ws_hub", None)
+                startup_confirmed = False
+                while not engine._stop and not server.should_exit:
+                    try:
+                        await asyncio.to_thread(engine.tick)
+                        if not startup_confirmed:
+                            startup_confirmed = True
+                            updater.confirm_startup_upgrade_healthy()
+                            if updater.settings().get("auto_upgrade_on_startup"):
+                                asyncio.create_task(
+                                    asyncio.to_thread(
+                                        updater.apply_upgrade,
+                                        engine,
+                                        trigger="startup",
+                                        actor="startup",
+                                    )
                                 )
-                            )
-                    if hub is not None:
-                        await asyncio.to_thread(hub.publish_if_changed)
-                        await asyncio.to_thread(hub.publish_detail_if_changed)
-                    if ws_hub is not None:
-                        ws_hub.notify_dirty()
-                except Exception:
-                    logging.getLogger("ibkr_engine").exception("tick 失败")
-                await asyncio.sleep(cfg.tick_sec)
+                        if hub is not None:
+                            await asyncio.to_thread(hub.publish_if_changed)
+                            await asyncio.to_thread(hub.publish_detail_if_changed)
+                        if ws_hub is not None:
+                            ws_hub.notify_dirty()
+                    except Exception:
+                        logging.getLogger("ibkr_engine").exception("tick 失败")
+                    await asyncio.sleep(cfg.tick_sec)
 
-        task = asyncio.create_task(ticks())
-        try:
-            await server.serve()
-        finally:
-            engine.stop()
-            task.cancel()
+            task = asyncio.create_task(ticks())
             try:
-                await asyncio.wait_for(task, timeout=2.0)
-            except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
-                pass
+                await server.serve()
+            finally:
+                engine.stop()
+                task.cancel()
+                try:
+                    await asyncio.wait_for(task, timeout=2.0)
+                except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
+                    pass
 
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, engine.stop)
+            except NotImplementedError:
+                pass
         try:
-            loop.add_signal_handler(sig, engine.stop)
-        except NotImplementedError:
-            pass
-    try:
-        loop.run_until_complete(runner())
-    finally:
-        loop.close()
+            loop.run_until_complete(runner())
+        finally:
+            loop.close()
 
     if restart_requested:
         logger.info("平滑升级重启：os.execv 切换新版本进程")

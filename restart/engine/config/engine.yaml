@@ -47,7 +47,9 @@ web:
   panel_auth: tailscale
   tailscale_allowed_logins: []
 
+# 外部炒股小助 /assistant/v1 接口已退役，默认物理关闭（请求返回 403）。
 assistant:
+  enabled: false
   replay_window_sec: 300
   rate_per_minute: 60
 

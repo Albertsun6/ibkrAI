@@ -69,6 +69,9 @@ def register_assistant_routes(
 ) -> None:
     async def _assistant_auth(request: Request) -> JSONResponse | None:
         ip = ip_of(request)
+        if not getattr(engine.cfg, "assistant_enabled", True):
+            engine.store.audit("assistant", "disabled_block", detail=request.url.path, ip=ip)
+            return JSONResponse({"ok": False, "error": "外部助手接口已停用"}, status_code=403)
         if not api_limiter.allow(f"asst:{ip}"):
             return JSONResponse({"ok": False, "error": "速率限制"}, status_code=429)
         body = await request.body()
