@@ -119,27 +119,30 @@ _DEEP_ANALYSIS_RE = re.compile(
     r"对比|比较|研判|评估|预测|推荐|解读|赛道|前景|适合|总结|解释|什么意思|怎么回事|利好|利空|评级|目标价|复盘"
 )
 _NEG_OR_QUES_RE = re.compile(
-    r"(?:不要|别|不用|不是|没有|勿|算了|放弃|吗|呢|行不行|可不可以|能不能|是不是|对不对|如何|怎样|[?？])"
+    r"(?:不要|别|不用|不是|没有|勿|算了|放弃|或者|还是|要么|二选一|顺便|然后|并且|以及|再|"
+    r"吗|呢|行不行|可不可以|能不能|是不是|对不对|如何|怎样|[?？])"
 )
 _UI_DEICTIC_RE = re.compile(r"(?:这只|这支|当前(?:这只|这支|标的|股票)?|这个股|该股|此股|手头这只)")
 
-# 高影响副作用动作显式动作词门禁（Codex P1-4）
+# 高影响副作用动作显式动作词门禁（Codex P1-4 / F6 / F10）
 _EXPLICIT_EXPORT_RE = re.compile(r"导出|下载\s*csv|保存\s*csv", re.I)
-_EXPLICIT_TTS_NEWS_RE = re.compile(r"播报|朗读|念出来|读出来|突发新闻弹窗")
+_EXPLICIT_TTS_NEWS_RE = re.compile(r"播报|朗读|念出来|读出来|自动读")
+_EXPLICIT_NEWS_POPUP_RE = re.compile(r"(?:突发)?新闻弹窗|弹窗提醒")
 
-# 口语改撤单（无委托号，按股名定位交 order_action_preview 归属证明）
+# 口语改撤单（F3 必须显式动词+严格句尾锚定；F4 保留方向/类型限定词交服务端复核）
 _SYM_CANCEL_RE = re.compile(
-    r"(?:把|将)?\s*(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|我的|\s)*"
+    r"^(?:把|将)?\s*(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|我的|\s)*"
     r"(\$?[A-Za-z][A-Za-z0-9.]{0,9}|[\u4e00-\u9fff]{2,8}?)"
-    r"(?:的)?(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|那张|这张|全部|买|卖|限价|止损|\s)*"
-    r"(?:挂单|委托|订单|单子|单)?\s*(?:撤单|撤销|撤掉|撤了|取消掉|取消)(?:吧|了)?$"
+    r"(?:的)?(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|那张|这张|全部|买|卖|限价|止损|止盈|条件|\s)*"
+    r"(?:挂单|委托|订单|单子|单)\s*(?:撤单|撤销|撤掉|撤了|取消掉|取消)[吧了啊呀\s。!！]*$"
 )
 _SYM_AMEND_RE = re.compile(
-    r"(?:把|将)?\s*(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|我的|\s)*"
+    r"^(?:把|将)?\s*(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|我的|\s)*"
     r"(\$?[A-Za-z][A-Za-z0-9.]{0,9}|[\u4e00-\u9fff]{2,8}?)"
-    r"(?:的)?(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|那张|这张|买|卖|限价|\s)*"
-    r"(?:挂单|委托|订单|单子|单)\s*(?:改价|修改|改|调|调整)?\s*(?:到|为|成|价格)?\s*([0-9]+(?:\.[0-9]+)?)"
+    r"(?:的)?(?:刚才|刚刚|当前|目前|现在|那笔|这笔|那个|这个|那张|这张|买|卖|限价|止损|止盈|\s)*"
+    r"(?:挂单|委托|订单|单子|单)\s*(?:改价|修改|改成|改为|改到|调到|调成|调为|改|调)\s*(?:到|为|成|限价|价格)?\s*([0-9]+(?:\.[0-9]+)?)[块元美元美金\s吧了啊呀。!！]*$"
 )
+_ORDER_QUAL_NUM_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
 _READONLY_TOOLS_BY_NAME: dict[str, dict[str, Any]] = {
     t["name"]: t for t in TOOLS if t.get("name") and t["name"] not in ACTION_TOOL_NAMES
@@ -224,8 +227,8 @@ def is_cloud_route_authorized(
     if allow_cloud_escalate is not True:
         return False, "当前调用未授权升云"
     prov = str(provider or "").strip().lower()
-    if prov in {"local-fast", "local-llm"} or prov.startswith("local:"):
-        return False, "当前为纯本地模式，禁止云端路由外发"
+    if prov in {"local-fast", "local-llm", "local-unspecified"} or prov.startswith("local:"):
+        return False, "当前为纯本地或未声明来源模式，禁止云端路由外发"
     from ibkr_engine.voice_live_stt import is_cloud_voice_stream_allowed
 
     ok, reason = is_cloud_voice_stream_allowed(engine, provider=prov)
@@ -305,16 +308,32 @@ def _normalize_page(context: dict[str, Any] | None) -> str:
     return str((context or {}).get("page") or "").strip().lower().lstrip("#").split("/")[0].split("?")[0]
 
 
+def _resolve_explicit_symbol_in_ui(clean: str) -> str:
+    """识别纯视图指令中的显式股票名/代码（F9：显式标的优先于页面上下文，禁偷换标的）。"""
+    for zh, sym in _COMMON_ZH.items():
+        if zh in clean and sym:
+            return str(sym).upper()
+    m_tk = re.search(r"(?<![A-Za-z0-9.])\$?([A-Z]{2,5}(?:\.[A-Z])?)(?![A-Za-z0-9])", clean)
+    if m_tk:
+        tok = m_tk.group(1).upper()
+        if tok not in {"MA", "EMA", "BOLL", "MACD", "RSI", "KDJ", "VOL", "CALL", "PUT", "CSV", "AI", "ETF", "USD"}:
+            return tok
+    return ""
+
+
 def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | None = None) -> tuple[str, dict[str, Any], str, float] | None:
-    """高置信度语义槽位直提：覆盖 20 项注册 ui_control 口语变体与当前页指代（不猜危险参数）。"""
+    """高置信度语义槽位直提：覆盖 20 项注册 ui_control 口语变体与当前页指代（F9/F10/F11/F12 强防冲突）。"""
     s = clean.lower()
     ctx = context or {}
     cur_page = _normalize_page(ctx)
     ctx_sym = str(ctx.get("symbol") or "").strip().upper()
+    explicit_sym = _resolve_explicit_symbol_in_ui(clean)
+    target_sym = explicit_sym or ctx_sym
     has_deictic = bool(_UI_DEICTIC_RE.search(clean))
 
-    # 1) 主题切换（global.set_theme）
+    # 1) 主题切换（global.set_theme，F12 互斥冲突直接放弃直通）
     if any(k in s for k in ("主题", "配色", "画面", "界面", "皮肤", "换色", "模式")):
+        theme_hits: list[tuple[str, str]] = []
         for cues, pal, label in (
             (("暖色", "暖纸", "护眼"), "warm", "暖纸护眼"),
             (("深色", "夜间", "暗黑"), "dark", "夜间深色"),
@@ -322,37 +341,49 @@ def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | No
             (("浅绿", "豆沙"), "sage", "豆沙浅绿"),
             (("浅白", "纯净", "亮色", "日间"), "classic", "纯净浅白"),
         ):
-            if any(c in s for c in cues) and any(v in s for v in ("换", "切", "调", "开", "改", "设", "成", "要")):
-                return ("global.set_theme", {"palette": pal}, f"切换配色至{label}", 0.90)
+            if any(c in s for c in cues):
+                theme_hits.append((pal, label))
+        if len(theme_hits) == 1 and any(v in s for v in ("换", "切", "调", "开", "改", "设", "成", "要")):
+            pal, label = theme_hits[0]
+            return ("global.set_theme", {"palette": pal}, f"切换配色至{label}", 0.90)
+        if len(theme_hits) > 1:
+            return None
 
     # 2) 右侧详情栏 / 侧边栏布局（global.set_layout）
     if any(k in s for k in ("详情栏", "右侧栏", "右栏", "检视坞")):
-        if any(v in s for v in ("关", "收起", "隐藏", "折")):
+        has_cl = any(v in s for v in ("关", "收起", "隐藏", "折"))
+        has_op = any(v in s for v in ("开", "展开", "显示"))
+        if has_cl and not has_op:
             return ("global.set_layout", {"target": "inspector", "mode": "close"}, "收起右侧检视坞", 0.90)
-        if any(v in s for v in ("开", "展开", "显示")):
+        if has_op and not has_cl:
             return ("global.set_layout", {"target": "inspector", "mode": "open"}, "展开右侧检视坞", 0.90)
     if any(k in s for k in ("侧边栏", "左侧栏", "导航栏", "左栏")):
-        if any(v in s for v in ("关", "收起", "隐藏", "折叠")):
+        has_cl = any(v in s for v in ("关", "收起", "隐藏", "折叠"))
+        has_op = any(v in s for v in ("开", "展开", "显示"))
+        if has_cl and not has_op:
             return ("global.set_layout", {"target": "sidebar", "mode": "close"}, "收起侧边栏", 0.88)
-        if any(v in s for v in ("开", "展开", "显示")):
+        if has_op and not has_cl:
             return ("global.set_layout", {"target": "sidebar", "mode": "open"}, "展开侧边栏", 0.88)
 
     # 3) 列表/多图视图（list.set_view_mode）
-    if any(k in s for k in ("多图", "宫格", "网格")):
+    if any(k in s for k in ("多图", "宫格", "网格")) and not (any(k in s for k in ("表格", "列表")) and "视图" in s):
         if any(v in s for v in ("切", "换", "开", "改", "转", "看盘")):
             return ("list.set_view_mode", {"view_mode": "grid"}, "切换多图网格视图", 0.88)
     if any(k in s for k in ("表格", "列表")) and any(k in s for k in ("视图", "模式")) and any(v in s for v in ("切", "换", "回", "改")):
         return ("list.set_view_mode", {"view_mode": "table"}, "切换列表视图", 0.86)
 
-    # 4) 列表排序（list.set_sort）
+    # 4) 列表排序（list.set_sort，F11 显式页面优先于当前页缺省）
     if any(k in s for k in ("排个序", "排序", "排一下", "排下", "排个名")):
-        page = "positions" if ("持仓" in s or cur_page == "positions") else (
-            "picks" if ("选股" in s or cur_page == "picks") else (
-                "follow" if ("关注" in s or "自选" in s or cur_page == "follow") else (
-                    "screener" if cur_page == "screener" else "positions"
-                )
-            )
-        )
+        if "选股" in s:
+            page = "picks"
+        elif "关注" in s or "自选" in s:
+            page = "follow"
+        elif "持仓" in s:
+            page = "positions"
+        elif "筛选器" in s:
+            page = "screener"
+        else:
+            page = cur_page if cur_page in {"positions", "picks", "follow", "screener"} else "positions"
         direction = "asc" if any(k in s for k in ("升序", "从小到大", "从低到高", "亏最多")) else "desc"
         if any(k in s for k in ("盈亏", "赚多少", "亏多少", "收益", "赚钱")):
             return ("list.set_sort", {"page": page, "column": "pnl", "direction": direction}, "按盈亏排序", 0.88)
@@ -361,23 +392,22 @@ def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | No
         if any(k in s for k in ("涨跌", "涨幅", "跌幅")):
             return ("list.set_sort", {"page": page, "column": "pct", "direction": direction}, "按涨跌幅排序", 0.88)
 
-    # 5) 期权链过滤（options.set_filter，允许当前页指代 symbol）
+    # 5) 期权链过滤（options.set_filter，F9 显式标的优先）
     if "期权" in s or "call" in s or "put" in s or "认购" in s or "认沽" in s or "看涨" in s or "看跌" in s:
         side = ""
         if any(k in s for k in ("只看", "筛选", "仅看", "过滤")):
-            if any(k in s for k in ("call", "认购", "看涨")):
-                side = "call"
-            elif any(k in s for k in ("put", "认沽", "看跌")):
-                side = "put"
-            elif any(k in s for k in ("全部", "双边")):
-                side = "all"
-        if side and (cur_page == "stock" or (has_deictic and ctx_sym)):
+            c_hit = any(k in s for k in ("call", "认购", "看涨"))
+            p_hit = any(k in s for k in ("put", "认沽", "看跌"))
+            a_hit = any(k in s for k in ("全部", "双边"))
+            if sum((c_hit, p_hit, a_hit)) == 1:
+                side = "call" if c_hit else ("put" if p_hit else "all")
+        if side and (cur_page == "stock" or explicit_sym or (has_deictic and ctx_sym)):
             p_opt: dict[str, Any] = {"side": side}
-            if ctx_sym:
-                p_opt["symbol"] = ctx_sym
+            if target_sym:
+                p_opt["symbol"] = target_sym
             return ("options.set_filter", p_opt, f"期权链筛选 {side.upper()}", 0.89)
 
-    # 6) 图表主副图指标（chart.set_config）
+    # 6) 图表主副图指标（chart.set_config，F9 显式标的优先）
     if any(v in s for v in ("开", "切", "显", "加", "换", "看")):
         for cues, params, label in (
             (("布林带", "布林", "boll"), {"overlay": "boll"}, "主图叠加布林带"),
@@ -388,14 +418,14 @@ def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | No
             (("kdj",), {"sub": "kdj"}, "副图切换 KDJ"),
             (("成交量",), {"sub": "vol"}, "副图切换成交量"),
         ):
-            if any(c in s for c in cues) and (cur_page == "stock" or "主图" in s or "副图" in s or "指标" in s):
+            if any(c in s for c in cues) and (cur_page == "stock" or explicit_sym or "主图" in s or "副图" in s or "指标" in s):
                 p_ch = dict(params)
-                if ctx_sym and cur_page == "stock":
-                    p_ch["symbol"] = ctx_sym
+                if target_sym and (explicit_sym or cur_page == "stock"):
+                    p_ch["symbol"] = target_sym
                 return ("chart.set_config", p_ch, label, 0.87)
 
-    # 7) 个股 7 大页签（支持「这只票」当前页指代）
-    if (cur_page == "stock" and ctx_sym) or (has_deictic and ctx_sym):
+    # 7) 个股 7 大页签（F9 显式标的优先于 ctx_sym，无标的则不强猜）
+    if target_sym and (explicit_sym or cur_page == "stock" or has_deictic):
         if any(v in s for v in ("看", "切", "换", "开", "进", "跳", "查")):
             for cues, tab, label in (
                 (("财务", "财报"), "financials", "财务页签"),
@@ -406,7 +436,7 @@ def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | No
                 (("今日",), "today", "今日页签"),
             ):
                 if any(c in s for c in cues) and "分析" not in s:
-                    return ("stock.switch_tab", {"tab": tab, "symbol": ctx_sym}, f"切到 {ctx_sym} {label}", 0.86)
+                    return ("stock.switch_tab", {"tab": tab, "symbol": target_sym}, f"切到 {target_sym} {label}", 0.86)
 
     # 8) 挂单视图（orders.set_view）
     if any(k in s for k in ("挂单", "委托")):
@@ -426,16 +456,24 @@ def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | No
         if any(v in s for v in ("收起", "关闭", "隐藏")):
             return ("status.control_card", {"box_id": "version-info-box", "changelog": "close"}, "收起系统更新日志", 0.88)
 
-    # 10) 显式副作用动作（仅允许原话显式含动作词时命中）
+    # 10) 显式副作用动作（F6 / F10：独立区分弹窗与语音播报，禁混淆）
     if _EXPLICIT_EXPORT_RE.search(clean):
         for kw, pg in (("持仓", "positions"), ("挂单", "orders"), ("委托", "orders"), ("选股", "picks"), ("关注", "follow")):
             if kw in s:
                 return ("list.export_csv", {"page": pg}, f"导出 {kw} CSV", 0.84)
-    if _EXPLICIT_TTS_NEWS_RE.search(clean) and "新闻" in s:
-        if any(v in s for v in ("关", "停", "禁")):
-            return ("news.control_broadcast", {"voice_enabled": False}, "关闭突发新闻语音播报", 0.85)
-        if any(v in s for v in ("开", "启", "播")):
-            return ("news.control_broadcast", {"voice_enabled": True}, "开启突发新闻语音播报", 0.85)
+    if "新闻" in s:
+        is_popup = bool(_EXPLICIT_NEWS_POPUP_RE.search(clean))
+        is_voice = bool(_EXPLICIT_TTS_NEWS_RE.search(clean))
+        if is_popup and not is_voice:
+            if any(v in s for v in ("关", "停", "禁")):
+                return ("news.control_broadcast", {"popup_enabled": False}, "关闭突发新闻弹窗", 0.86)
+            if any(v in s for v in ("开", "启")):
+                return ("news.control_broadcast", {"popup_enabled": True}, "开启突发新闻弹窗", 0.86)
+        if is_voice and not is_popup:
+            if any(v in s for v in ("关", "停", "禁")):
+                return ("news.control_broadcast", {"voice_enabled": False}, "关闭突发新闻语音播报", 0.85)
+            if any(v in s for v in ("开", "启", "播")):
+                return ("news.control_broadcast", {"voice_enabled": True}, "开启突发新闻语音播报", 0.85)
     return None
 
 
@@ -465,6 +503,11 @@ def recall_registered_intents(
             if read_only and entry.ui_side_effect in {"export", "tts_network"}:
                 continue
             if not cloud_allowed and entry.ui_side_effect == "tts_network":
+                continue
+            # F6：冻结候选前按原话排除未经明确授权的副作用动作
+            if entry.target_id == "list.export_csv" and not _EXPLICIT_EXPORT_RE.search(utterance):
+                continue
+            if entry.target_id == "news.control_broadcast" and not (_EXPLICIT_TTS_NEWS_RE.search(utterance) or _EXPLICIT_NEWS_POPUP_RE.search(utterance)):
                 continue
         overlap = len(q_grams & entry.grams)
         score = overlap / max(1.0, len(q_grams))
@@ -516,9 +559,20 @@ def match_registered_intent_local(
         aid, params, label, conf = slot_hit
         if aid == "list.export_csv" and (read_only or not _EXPLICIT_EXPORT_RE.search(raw)):
             return None, candidates
-        if aid == "news.control_broadcast" and (read_only or not cloud_allowed or not _EXPLICIT_TTS_NEWS_RE.search(raw)):
-            return None, candidates
-        # 若命中高置信槽位，核验未与更高分的另一纯视图动作冲突
+        if aid == "news.control_broadcast":
+            if read_only:
+                return None, candidates
+            if "voice_enabled" in params and (not cloud_allowed or not _EXPLICIT_TTS_NEWS_RE.search(raw)):
+                return None, candidates
+            if "popup_enabled" in params and not _EXPLICIT_NEWS_POPUP_RE.search(raw):
+                return None, candidates
+        # 若命中高置信槽位，核验未与更高分的另一纯视图动作冲突（启用 TIER0_5_MIN_MARGIN）
+        other_ui = [c for c in candidates if c.get("kind") == "ui_control" and c.get("id") != aid]
+        if other_ui and candidates and candidates[0].get("id") == other_ui[0].get("id"):
+            top_sc = float(candidates[0].get("score") or 0.0)
+            self_sc = next((float(c.get("score") or 0.0) for c in candidates if c.get("id") == aid), 0.0)
+            if top_sc >= TIER0_5_HIGH_SCORE and (top_sc - self_sc) >= TIER0_5_MIN_MARGIN:
+                return None, candidates
         if conf >= TIER0_5_HIGH_SCORE:
             return (aid, params, label), candidates
     return None, candidates
@@ -572,8 +626,25 @@ def extract_symbol_order_action(
             return frozen_symbol.upper()
         return ""
 
+    def _qualifiers(norm_txt: str) -> dict[str, str]:
+        q: dict[str, str] = {}
+        if "买单" in norm_txt or re.search(r"买\s*(?:的)?\s*(?:挂单|委托|订单|单子|单)", norm_txt):
+            q["expect_side"] = "BUY"
+        elif "卖单" in norm_txt or re.search(r"卖\s*(?:的)?\s*(?:挂单|委托|订单|单子|单)", norm_txt):
+            q["expect_side"] = "SELL"
+        if "止损" in norm_txt:
+            q["expect_type"] = "STP"
+        elif "止盈" in norm_txt:
+            q["expect_type"] = "TP"
+        elif "限价" in norm_txt:
+            q["expect_type"] = "LMT"
+        return q
+
     m_amd = _SYM_AMEND_RE.search(norm)
     if m_amd:
+        # F3：原话出现 >1 个数字（如同时含委托号 801 和价格 186）时禁截取首个数字，交显式单号解析器处理
+        if len(_ORDER_QUAL_NUM_RE.findall(norm)) != 1:
+            return None
         sym = _resolve_sym(m_amd.group(1))
         if sym:
             try:
@@ -581,12 +652,18 @@ def extract_symbol_order_action(
             except ValueError:
                 npx = 0.0
             if npx > 0:
-                return {"op": "amend", "symbol": sym, "new_limit_price": npx}
+                out_a: dict[str, Any] = {"op": "amend", "symbol": sym, "new_limit_price": npx}
+                out_a.update(_qualifiers(norm))
+                return out_a
     m_can = _SYM_CANCEL_RE.search(norm)
     if m_can:
+        if _ORDER_QUAL_NUM_RE.search(norm):
+            return None
         sym = _resolve_sym(m_can.group(1))
         if sym:
-            return {"op": "cancel", "symbol": sym}
+            out_c: dict[str, Any] = {"op": "cancel", "symbol": sym}
+            out_c.update(_qualifiers(norm))
+            return out_c
     return None
 
 
@@ -646,9 +723,10 @@ def _validate_against_frozen_candidates(
     *,
     allowed_ui_ids: set[str],
     allowed_tool_names: set[str],
-    allow_trade_kinds: bool,
+    allowed_trade_kinds: frozenset[str],
+    utterance: str,
 ) -> tuple[bool, str]:
-    """服务端强约束校验模型返回是否在冻结候选集内（Codex P1-2）。"""
+    """服务端强约束校验模型返回是否在冻结候选集内（Codex P1-2 / F5 / F6）。"""
     kind = str(parsed.get("intent_kind") or "unsupported_complex").strip()
     if kind == "unsupported_complex":
         return True, ""
@@ -656,6 +734,10 @@ def _validate_against_frozen_candidates(
         aid = str(parsed.get("ui_action_id") or "").strip()
         if aid not in allowed_ui_ids:
             return False, f"模型返回了超出本轮候选集的界面动作：{aid or '空'}"
+        if aid == "list.export_csv" and not _EXPLICIT_EXPORT_RE.search(utterance):
+            return False, "原话未明确要求导出，已拒绝导出动作"
+        if aid == "news.control_broadcast" and not (_EXPLICIT_TTS_NEWS_RE.search(utterance) or _EXPLICIT_NEWS_POPUP_RE.search(utterance)):
+            return False, "原话未明确要求新闻播报或弹窗，已拒绝该动作"
         return True, ""
     if kind == "readonly_query":
         qt = str(parsed.get("query_tool") or "").strip()
@@ -665,8 +747,13 @@ def _validate_against_frozen_candidates(
     if kind in {"ui_navigate", "range_query", "open_ticket"}:
         return True, ""
     if kind in {"order_create", "order_action", "watchlist_action"}:
-        if not allow_trade_kinds:
-            return False, f"只读或非交易候选轮次禁止模型升级为写意图：{kind}"
+        if kind not in allowed_trade_kinds:
+            return False, f"本轮候选集未授权写意图：{kind}"
+        if kind == "watchlist_action":
+            if not any(w in utterance for w in ("自选", "关注")):
+                return False, "原话未提及自选或关注，已拒绝自选写意图"
+            if str(parsed.get("watchlist_op") or "").strip() == "clear_all" and not any(w in utterance for w in ("清空", "全部移除", "全删")):
+                return False, "原话未明确要求清空自选，已拒绝 clear_all"
         return True, ""
     return False, f"不支持的意图类型：{kind}"
 
@@ -680,7 +767,7 @@ async def call_fast_cloud_intent_router(
     provider: str = "",
     allow_cloud_escalate: bool = False,
     read_only: bool = False,
-    allow_trade_kinds: bool = False,
+    allowed_trade_kinds: frozenset[str] | set[str] = frozenset(),
     timeout_sec: float = 1.8,
 ) -> dict[str, Any]:
     """灰区极轻结构化路由（gemini-3.5-flash-lite + MINIMAL + 零历史 + Top-5 冻结候选目录）。"""
@@ -715,7 +802,7 @@ async def call_fast_cloud_intent_router(
         "utterance": utterance[:400],
         "context": {"page": frozen_ctx.get("page") or "", "symbol": frozen_ctx.get("symbol") or ""},
         "candidates": compact_cands,
-        "allow_trade_kinds": bool(allow_trade_kinds),
+        "allowed_trade_kinds": sorted(allowed_trade_kinds),
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     req_body: dict[str, Any] = {
@@ -755,8 +842,9 @@ async def call_fast_cloud_intent_router(
         parsed,
         allowed_ui_ids=allowed_ui_ids,
         allowed_tool_names=allowed_tool_names,
-        allow_trade_kinds=allow_trade_kinds,
+        allowed_trade_kinds=frozenset(allowed_trade_kinds),
+        utterance=utterance,
     )
     if not ok_cand:
-        return {"ok": False, "error": cand_err}
+        return {"ok": False, "security_block": True, "error": cand_err}
     return {"ok": True, "data": parsed, "tier": "tier1_fast", "model": model}

@@ -448,8 +448,8 @@ def test_fast_cloud_router_auth_gates_forged_oid_top5_and_query_params(engine, f
             provider="gemini-4-hydrogen",
         )
     )
-    assert r_oob["ok"] is False or r_oob["status"] == "escalate_cloud", r_oob
-    assert r_oob["status"] != "confirm_card"
+    assert r_oob["ok"] is False and r_oob["status"] == "rejected" and r_oob.get("safety_block") is True, r_oob
+    assert r_oob["status"] != "confirm_card" and r_oob["status"] != "escalate_cloud"
 
     # 5) 开关 IBKR_VOICE_FAST_ROUTER=0 时零外发
     prev_calls = len(calls)
@@ -493,3 +493,133 @@ def test_text_stream_endpoint_uses_tier0_5_ui_control_without_false_hijack(engin
 
     for must_pass in ("分析英伟达财报毛利率", "看看持仓", "看看 NVDA", "不要打开持仓", "把 NVDA 加入自选"):
         assert match_text_tier0_5_ui_control(must_pass, context={"page": "stock", "symbol": "NVDA"}) is None, must_pass
+
+
+def test_codex_round1_f1_to_f12_adversarial_regressions(engine, fake, monkeypatch):
+    """Codex 写后 Round-1 全部 12 条 P0/P1（F1–F12）对抗回归测试。"""
+    from ibkr_engine import gemini_live, voice_intent_router
+
+    fake.set_quotes(
+        [
+            Quote("AAPL", 265598, last=190.0, bid=189.9, ask=190.1, market_data_type=1),
+            Quote("TSLA", 76792991, last=250.0, bid=249.8, ask=250.2, market_data_type=1),
+        ]
+    )
+    _seed_engine_order(engine, fake, order_id=801, perm_id=9801, symbol="AAPL", con_id=265598, side="BUY", qty=10, price=185.0)
+    _seed_engine_order(engine, fake, order_id=802, perm_id=9802, symbol="TSLA", con_id=76792991, side="BUY", qty=5, price=240.0)
+    _seed_engine_order(engine, fake, order_id=803, perm_id=9803, symbol="TSLA", con_id=76792991, side="SELL", qty=3, price=260.0)
+    engine.order_client = _MockGw()
+    engine.cfg = replace(engine.cfg, trading_enabled=True)
+    engine.start()
+
+    monkeypatch.setattr(gemini_live, "gemini_live_configured", lambda: True)
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "AIzaFakeKeyForTestOnly123456")
+    monkeypatch.setattr(voice_local_intent, "local_intent_status", lambda **kw: {"ready": False})
+    fast_calls: list[dict] = []
+    next_resp: list[dict] = []
+    revoke_during_await = {"on": False}
+
+    class _MockClient:
+        async def post(self, url, **kwargs):
+            fast_calls.append({"url": url, "json": kwargs.get("json")})
+            if revoke_during_await["on"]:
+                monkeypatch.setattr(gemini_live, "gemini_live_configured", lambda: False)
+            data = next_resp.pop(0) if next_resp else {"intent_kind": "unsupported_complex"}
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {"candidates": [{"content": {"parts": [{"text": json.dumps(data, ensure_ascii=False)}]}}]},
+            )
+
+    monkeypatch.setattr(voice_intent_router, "_borrow_fast_router_client", lambda proxy_url: _MockClient())
+    monkeypatch.setattr(voice_intent_router, "_evict_fast_router_client", lambda *a, **kw: None)
+
+    # F1：真实 HTTP /api/voice-order/local-dispatch 缺失 provider 或 local-llm 必须零外发
+    client = TestClient(create_app(engine))
+    csrf = panel_csrf_token(engine)
+    hdrs = {"X-CSRF-Token": csrf, "Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"}
+    for body_p in (
+        {"text": "帮我瞅瞅最近一周哪个时间段最容易赚钱", "allow_cloud_escalate": True},
+        {"text": "帮我瞅瞅最近一周哪个时间段最容易赚钱", "provider": "local-llm", "allow_cloud_escalate": True},
+    ):
+        r_http = client.post("/api/voice-order/local-dispatch", headers=hdrs, json=body_p)
+        assert r_http.status_code == 200
+        assert r_http.json().get("status") != "escalate_cloud"
+    assert len(fast_calls) == 0, f"F1 未阻止外发: {fast_calls}"
+
+    # F2：选单追问拒绝 read_only、否定、疑问、夹带其他交易动作/数量单位
+    r_sel = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="把特斯拉那笔挂单撤了", context={"page": "positions"}, interactive_probe=True, actor="f2-u"
+        )
+    )
+    assert r_sel["status"] == "need_clarify"
+    pid = r_sel["probe_id"]
+    for bad_sel, ro_flag in (("不要撤802", False), ("802吗？", False), ("买802股苹果", False), ("802", True)):
+        rb = asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance=bad_sel, context={"page": "positions"}, interactive_probe=True, probe_id=pid, actor="f2-u", read_only=ro_flag
+            )
+        )
+        assert rb.get("status") != "action_preview", (bad_sel, ro_flag, rb)
+
+    # F3：「把苹果挂单801改到186」严禁把 801 误截成改价金额
+    assert voice_intent_router.extract_symbol_order_action("把苹果挂单801改到186") is None
+
+    # F4：AAPL 仅 1 笔 BUY 挂单，说「把苹果卖单撤了」必须拒绝，绝不反向撤掉 BUY 单
+    r_dir = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="把苹果卖单撤了", context={"page": "positions"}, interactive_probe=True
+        )
+    )
+    assert r_dir["ok"] is False and r_dir["status"] == "rejected" and "方向" in r_dir.get("message", ""), r_dir
+
+    # F5：空候选集交易轮次禁止模型越权返回 watchlist_action/clear_all
+    ok_f5, err_f5 = voice_intent_router._validate_against_frozen_candidates(
+        {"intent_kind": "watchlist_action", "watchlist_op": "clear_all"},
+        allowed_ui_ids=set(),
+        allowed_tool_names=set(),
+        allowed_trade_kinds=frozenset({"order_create"}),
+        utterance="买苹果一百股价格随便挂",
+    )
+    assert ok_f5 is False and err_f5
+
+    # F6：无明确导出词「看看持仓CSV」候选集不含 list.export_csv，且服务端拒绝伪造返回
+    cands_csv = voice_intent_router.recall_registered_intents("看看持仓CSV", context={"page": "positions"}, read_only=False, cloud_allowed=True)
+    assert all(c["id"] != "list.export_csv" for c in cands_csv), cands_csv
+    ok_f6, _ = voice_intent_router._validate_against_frozen_candidates(
+        {"intent_kind": "ui_control", "ui_action_id": "list.export_csv"},
+        allowed_ui_ids={"list.export_csv"},
+        allowed_tool_names=set(),
+        allowed_trade_kinds=frozenset(),
+        utterance="看看持仓CSV",
+    )
+    assert ok_f6 is False
+
+    # F8：await 期间撤销云端授权，返回前重查拦截，严禁返回 escalate_cloud
+    revoke_during_await["on"] = True
+    next_resp.append({"intent_kind": "unsupported_complex"})
+    r_rev = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="帮我瞅瞅最近一周哪个时间段最容易赚钱", context={"page": "positions"},
+            allow_cloud_escalate=True, provider="gemini-4-hydrogen",
+        )
+    )
+    assert r_rev["status"] == "rejected" and r_rev["status"] != "escalate_cloud", r_rev
+    revoke_during_await["on"] = False
+
+    # F9：NVDA 页面说「帮我看看苹果的财务报表」必须绑 AAPL，绝不偷换 NVDA
+    h_f9, _ = voice_intent_router.match_registered_intent_local("帮我看看苹果的财务报表", context={"page": "stock", "symbol": "NVDA"})
+    assert h_f9 is not None and h_f9[0] == "stock.switch_tab" and h_f9[1]["symbol"] == "AAPL", h_f9
+
+    # F10：「帮我打开突发新闻弹窗」仅设 popup_enabled=True，严禁误改 voice_enabled
+    h_f10, _ = voice_intent_router.match_registered_intent_local("帮我打开突发新闻弹窗", context={"page": "news"})
+    assert h_f10 is not None and h_f10[0] == "news.control_broadcast" and h_f10[1] == {"popup_enabled": True}, h_f10
+
+    # F11：positions 页面说「把选股按涨幅排个序」必须排 picks，而非 positions
+    h_f11, _ = voice_intent_router.match_registered_intent_local("把选股按涨幅排个序", context={"page": "positions"})
+    assert h_f11 is not None and h_f11[0] == "list.set_sort" and h_f11[1]["page"] == "picks", h_f11
+
+    # F12：选择句/互斥冲突「把主题换成深色或者暖色」与「把主题换成深色暖色」绝不直通
+    for amb_theme in ("把主题换成深色或者暖色", "把主题换成暖色或者深色", "把主题换成深色暖色"):
+        h_f12, _ = voice_intent_router.match_registered_intent_local(amb_theme, context={"page": "positions"})
+        assert h_f12 is None, (amb_theme, h_f12)

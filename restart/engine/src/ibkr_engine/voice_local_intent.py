@@ -741,10 +741,17 @@ async def dispatch_local_fixed_intent(
             if is_probe_cancel_utterance(text):
                 probe_store.delete(active_draft.probe_id)
                 return {"ok": False, "tier": "safety", "status": "probe_cancelled", "probe_cleared": True, "utterance": text, "placed_to_broker": False, "local_only_tts": True, "message": "好的，已取消本次选单。"}
+            if read_only:
+                return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "placed_to_broker": False, "message": "只读追问窗口禁止执行改撤选单操作"}
+            sel_safe = validate_utterance_safety(text)
+            m_pick = re.fullmatch(r"(?:选|第|委托号?|单号?)?\s*([0-9]{1,9})\s*(?:号|单|笔)?[。!！\s]*", norm)
             cand_ids = [int(x) for x in (active_draft.slots.get("candidate_ids") or []) if str(x).isdigit()]
-            picked = [int(n) for n in re.findall(r"[0-9]{1,9}", norm)]
-            if len(picked) == 1 and picked[0] in cand_ids:
-                sel_act: dict[str, Any] = {"op": str(active_draft.slots.get("op") or "cancel"), "ib_order_id": picked[0], "note": text[:120]}
+            if sel_safe or not m_pick:
+                probe_store.touch(active_draft)
+                return _make_clarify_resp(active_draft, tier="safety", utterance=text, reply=sel_safe or f"请仅报出候选委托号：{' / '.join(str(i) for i in cand_ids)}（或说取消）。")
+            picked_oid = int(m_pick.group(1))
+            if picked_oid in cand_ids:
+                sel_act: dict[str, Any] = {"op": str(active_draft.slots.get("op") or "cancel"), "ib_order_id": picked_oid, "note": text[:120]}
                 if active_draft.slots.get("new_limit_price"):
                     sel_act["new_limit_price"] = float(active_draft.slots["new_limit_price"])
                 probe_store.delete(active_draft.probe_id)
@@ -1059,9 +1066,10 @@ async def dispatch_local_fixed_intent(
             }
 
     has_trade_cue = _has_trade_or_order_cue(text, norm, names=names, frozen_symbol=frozen_symbol)
-    cloud_auth_ok, _cloud_deny_msg = is_cloud_route_authorized(
-        engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only
-    )
+    def _cloud_ok_now() -> bool:
+        return is_cloud_route_authorized(engine, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)[0]
+
+    cloud_auth_ok = _cloud_ok_now()
     llm_is_mocked = _call_local_intent_llm is not _REAL_CALL_LOCAL_INTENT_LLM
     registry_cands: list[dict[str, Any]] = []
 
@@ -1170,11 +1178,13 @@ async def dispatch_local_fixed_intent(
             used_fast_tier = "tier1"
             if llm_is_mocked or httpx.AsyncClient is not _REAL_ASYNC_CLIENT or local_intent_status().get("ready"):
                 llm_non_trade = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=2.5)
-            elif cloud_auth_ok and registry_cands:
+            elif _cloud_ok_now() and registry_cands:
                 llm_non_trade = await call_fast_cloud_intent_router(
                     text, engine=engine, frozen_ctx=frozen_ctx, candidates=registry_cands,
-                    provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allow_trade_kinds=False,
+                    provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allowed_trade_kinds=frozenset(),
                 )
+                if llm_non_trade.get("security_block"):
+                    return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": str(llm_non_trade.get("error") or "模型输出越权，已安全拦截")}
                 if llm_non_trade.get("ok"):
                     used_fast_tier = "tier1_fast"
             if llm_non_trade.get("ok") and isinstance(llm_non_trade.get("data"), dict):
@@ -1229,11 +1239,16 @@ async def dispatch_local_fixed_intent(
                             engine, raw_aid, parsed_ui_params, context=frozen_ctx, channel="voice_18082", seq=1
                         )
                         if ui_res.get("ok") and isinstance(ui_ev, dict):
-                            if not (read_only and ui_res.get("ui_side_effect") in {"export", "tts_network"}):
+                            eff = ui_res.get("ui_side_effect")
+                            if eff == "export" and not re.search(r"导出|下载\s*csv|保存\s*csv", text, re.I):
+                                return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": "原话未明确要求导出，已安全拦截"}
+                            if eff == "tts_network" and (not _cloud_ok_now() or not re.search(r"播报|朗读|念出来|读出来|弹窗", text)):
+                                return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": "未授权或未明确要求播报/弹窗，已安全拦截"}
+                            if not (read_only and eff in {"export", "tts_network"}):
                                 ev_body = {k: v for k, v in ui_ev.items() if k != "type"}
                                 return {
                                     "ok": True,
-                                    "tier": "tier1",
+                                    "tier": used_fast_tier,
                                     "status": "answered",
                                     "utterance": text,
                                     "placed_to_broker": False,
@@ -1308,7 +1323,7 @@ async def dispatch_local_fixed_intent(
                 "utterance": text,
                 "message": "追问窗口仅支持本地只读查询与界面导航，交易或深度问答请重新喊唤醒词",
             }
-        if cloud_auth_ok:
+        if _cloud_ok_now():
             return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": text, "message": "已转入 AI 副驾回答"}
         return {
             "ok": False,
@@ -1364,9 +1379,22 @@ async def dispatch_local_fixed_intent(
     if is_registry_match_enabled():
         sym_act = extract_symbol_order_action(text, names=names, frozen_symbol=frozen_symbol)
         if sym_act is not None:
+            exp_side = str(sym_act.pop("expect_side", "") or "")
+            exp_type = str(sym_act.pop("expect_type", "") or "")
             sym_act["note"] = text[:120]
             pv_res = engine.order_action_preview(sym_act, ai_initiated=True, ai_run_id=eff_run_id)
             if pv_res.get("ok"):
+                if exp_side or exp_type:
+                    pv_oid = int(pv_res.get("ib_order_id") or 0)
+                    ord_hit = next((o for o in (engine.broker.open_orders() or []) if int(getattr(o, "ib_order_id", 0) or 0) == pv_oid), None)
+                    act_side = str(getattr(ord_hit, "side", "") or (pv_res.get("sheet") or {}).get("side") or "").upper()
+                    act_type = str(getattr(ord_hit, "order_type", "") or (pv_res.get("sheet") or {}).get("order_type") or "").upper()
+                    side_bad = bool(exp_side and act_side != exp_side)
+                    type_bad = bool(exp_type and exp_type not in act_type)
+                    if side_bad or type_bad:
+                        try: engine.dismiss_order_action_preview(str(pv_res["preview_id"]), actor=actor)
+                        except Exception: pass
+                        return {"ok": False, "tier": "safety", "status": "rejected", "utterance": text, "message": f"目标挂单与您指定的{'方向' if side_bad else '订单类型'}不符，已安全拒绝，请报出具体委托号"}
                 return _pack_action_preview_resp(pv_res, utterance=text)
             if pv_res.get("ambiguous") and isinstance(pv_res.get("candidates"), list) and pv_res["candidates"]:
                 msg_amb = str(pv_res.get("message") or "")
@@ -1401,13 +1429,7 @@ async def dispatch_local_fixed_intent(
         parsed_clean = parse_voice_order(clean_trade, names=names, default_symbol=frozen_symbol, allow_default_symbol=bool(frozen_symbol), now=engine.clock.now_utc() if hasattr(engine, "clock") else None)
         if parsed_clean.get("ok") or (parsed_clean.get("partial") and not parsed.get("partial")):
             parsed = parsed_clean
-    if (
-        not parsed.get("ok")
-        and _HAS_REALTIME_NOW_PX_RE.search(norm)
-        and isinstance(parsed.get("partial"), dict)
-        and "限价" in str(parsed.get("message") or "")
-        and parsed["partial"].get("limit_price") in (None, "", 0)
-    ):
+    if not parsed.get("ok") and _HAS_REALTIME_NOW_PX_RE.search(norm) and isinstance(parsed.get("partial"), dict) and "限价" in str(parsed.get("message") or "") and parsed["partial"].get("limit_price") in (None, "", 0):
         cand_part = dict(parsed["partial"])
         if cand_part.get("symbol") and (cand_part.get("side") or cand_part.get("intent") == "close") and (
             cand_part.get("qty") or (cand_part.get("intent") == "close" and _CLOSE_ALL_RE.search(text))
@@ -1504,11 +1526,20 @@ async def dispatch_local_fixed_intent(
     llm_res: dict[str, Any] = {"ok": False, "offline": True}
     if llm_is_mocked or httpx.AsyncClient is not _REAL_ASYNC_CLIENT or local_intent_status().get("ready"):
         llm_res = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx)
-    elif cloud_auth_ok and not has_partial_trade:
+    elif _cloud_ok_now() and not has_partial_trade:
+        t_kinds: set[str] = set()
+        if any(w in norm for w in ("买", "卖", "平仓", "清仓", "全平", "做多", "做空", "开仓")):
+            t_kinds.add("order_create")
+        if _ORDER_ACTION_CUE_RE.search(text):
+            t_kinds.add("order_action")
+        if any(w in text for w in ("自选", "关注")):
+            t_kinds.add("watchlist_action")
         llm_res = await call_fast_cloud_intent_router(
             text, engine=engine, frozen_ctx=frozen_ctx, candidates=[],
-            provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allow_trade_kinds=True,
+            provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allowed_trade_kinds=frozenset(t_kinds),
         )
+        if llm_res.get("security_block"):
+            return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": str(llm_res.get("error") or "模型输出越权，已安全拦截")}
     if not llm_res.get("ok"):
         if t0_probe_cand is not None:
             p_kind, p_slots, p_imp = t0_probe_cand
@@ -1524,7 +1555,7 @@ async def dispatch_local_fixed_intent(
                     symbol_was_implicit=p_imp,
                 )
                 return _make_clarify_resp(draft, tier="tier0", utterance=text, reply=format_clarify_prompt(p_kind, p_slots, p_miss))
-        if llm_res.get("offline") and cloud_auth_ok and not has_partial_trade:
+        if llm_res.get("offline") and _cloud_ok_now() and not has_partial_trade:
             return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": text, "message": "已转入 AI 副驾解析"}
         # Tier-1 本地模型未启动/故障：若 Tier-0 已给出了清晰的缺字段说明，返回该提示；绝不把含交易音频失败静默升云
         fallback_msg = parsed.get("message") if has_partial_trade else ""
@@ -1539,7 +1570,7 @@ async def dispatch_local_fixed_intent(
     slots = llm_res["data"]
     kind = str(slots.get("intent_kind") or "unsupported_complex").strip()
     if kind == "unsupported_complex":
-        if cloud_auth_ok and not has_partial_trade:
+        if _cloud_ok_now() and not has_partial_trade:
             return {
                 "ok": True,
                 "tier": "tier2",

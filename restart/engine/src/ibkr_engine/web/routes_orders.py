@@ -777,17 +777,20 @@ def register_orders_routes(
         from ibkr_engine.voice_local_intent import dispatch_local_fixed_intent
 
         context = payload.get("context") if isinstance(payload.get("context"), dict) else {}
+        raw_prov = str(payload.get("provider") or "").strip().lower()
+        is_local_prov = raw_prov in {"local-fast", "local-llm"} or raw_prov.startswith("local:")
+        allow_esc = (payload.get("allow_cloud_escalate") is True) and bool(raw_prov) and not is_local_prov
         return await dispatch_local_fixed_intent(
             engine,
             utterance=str(payload.get("text") or "").strip(),
             context=context,
             ai_run_id=str(payload.get("ai_run_id") or "").strip(),
-            allow_cloud_escalate=payload.get("allow_cloud_escalate") is True,
+            allow_cloud_escalate=allow_esc,
             ai_broker=getattr(request.app.state, "ai_broker", None),
             news_service=getattr(request.app.state, "news", None),
             read_only=payload.get("read_only") is True,
             interactive_probe=payload.get("interactive_probe") is True,
             probe_id=str(payload.get("probe_id") or "").strip(),
             actor=actor_of(request),
-            provider=str(payload.get("provider") or "").strip(),
+            provider=raw_prov or "local-unspecified",
         )
