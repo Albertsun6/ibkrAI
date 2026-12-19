@@ -24,6 +24,7 @@ TS_HEADERS = {TAILSCALE_USER_LOGIN_HEADER: LOGIN}
 def _engine(tmp_path, fake, clock, monkeypatch, *, allowed: str = "", panel_token: str | None = None):
     monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_AUTH", "tailscale")
+    monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_ENABLED", "1")
     monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_TOKEN", "asst-test-token")
     monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_HMAC_SECRET", "hmac-test-secret")
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "paper")
@@ -220,3 +221,34 @@ def test_funnel_detector_and_warning():
     )
     assert "funnel reset" in msg
     assert warn_if_funnel_on(panel_auth="token", runner=lambda _: _P("Funnel on")) == ""
+
+
+def test_yaml_deploy_default_disables_assistant_api_403(tmp_path, fake, clock, monkeypatch, isolate_from_deployment_env):
+    """生产 engine.yaml 默认 assistant.enabled=false，无需助手密钥即可启动，且所有 /assistant/v1/* 返回 403。"""
+    monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "paper")
+    monkeypatch.setenv("IBKR_ENGINE_PANEL_AUTH", "token")
+    monkeypatch.delenv("IBKR_ENGINE_ASSISTANT_ENABLED", raising=False)
+    monkeypatch.delenv("IBKR_ENGINE_ASSISTANT_TOKEN", raising=False)
+    monkeypatch.delenv("IBKR_ENGINE_ASSISTANT_HMAC_SECRET", raising=False)
+    cfg = load_config(data_dir=tmp_path, load_dotenv=False)
+    assert cfg.assistant_enabled is False
+    cfg.require_tokens()
+
+    eng = Engine(
+        replace(cfg, assistant_token="still-configured-token"),
+        EngineStore.open(cfg.sqlite_path, clock),
+        SafeBroker(fake),
+        ExampleYamlStrategy(STRATEGY),
+        WebhookNotifier("", ""),
+        clock,
+    )
+    client = _client(eng)
+    headers = {"Authorization": "Bearer still-configured-token"}
+    r_get = client.get("/assistant/v1/news", headers=headers)
+    r_post = client.post("/assistant/v1/command", json={"cmd": "positions"}, headers=headers)
+    assert r_get.status_code == 403
+    assert r_post.status_code == 403
+    assert r_post.json()["ok"] is False
+    assert "停用" in r_post.json()["error"]
+    actions = {a["action"] for a in eng.store.list_audit()}
+    assert "disabled_block" in actions

@@ -178,6 +178,7 @@ class EngineConfig:
     read_only_required: bool
     config_path: Path
     paper_allow_non_live_quote: bool = False
+    assistant_enabled: bool = True
 
     @property
     def is_paper(self) -> bool:
@@ -207,7 +208,7 @@ class EngineConfig:
         if self.allow_missing_tokens:
             return
         missing: list[str] = []
-        if not self.assistant_token and not self.assistant_hmac_secret:
+        if self.assistant_enabled and not self.assistant_token and not self.assistant_hmac_secret:
             missing.append("IBKR_ENGINE_ASSISTANT_TOKEN 或 IBKR_ENGINE_ASSISTANT_HMAC_SECRET")
         if missing:
             raise ConfigError("缺少密钥，拒绝启动：" + "；".join(missing))
@@ -472,6 +473,11 @@ def load_config(
         login_rate_per_minute=_as_int(_nested(raw, "panel", "login_rate_per_minute"), 20),
         assistant_replay_window_sec=_as_int(_nested(raw, "assistant", "replay_window_sec"), 300),
         assistant_rate_per_minute=_as_int(_nested(raw, "assistant", "rate_per_minute"), 60),
+        assistant_enabled=(
+            _as_bool(os.environ.get("IBKR_ENGINE_ASSISTANT_ENABLED"), False)
+            if (os.environ.get("IBKR_ENGINE_ASSISTANT_ENABLED") or "").strip() != ""
+            else _as_bool(_nested(raw, "assistant", "enabled"), True)
+        ),
         log_retain_days=_as_int(_nested(raw, "logging", "retain_days"), 30),
         heartbeat_sec=_as_float(_nested(raw, "ib", "heartbeat_sec"), 30),
         heartbeat_timeout_sec=_as_float(_nested(raw, "ib", "heartbeat_timeout_sec"), 60),

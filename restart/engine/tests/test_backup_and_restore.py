@@ -487,3 +487,91 @@ def test_backup_rejects_symlink_config_and_enforces_lock_deadline(tmp_path: Path
             blocker.close()
     finally:
         store.conn.close()
+
+
+def test_lock_files_reject_symlinks_without_truncating_db(tmp_path: Path):
+    """R2-P0-NEW-1: engine.lock / .restore.lock 为指向 engine.db 的符号链接时必须拒绝且不截断生产库。"""
+    from ibkr_engine.backup import engine_runtime_lock
+
+    src_dir = tmp_path / "src"
+    store = _seed_store(src_dir)
+    try:
+        snap = create_backup(src_dir, tag="r2p0-1")
+    finally:
+        store.conn.close()
+
+    data_dir = tmp_path / "prod"
+    data_dir.mkdir()
+    db_file = data_dir / "engine.db"
+    db_file.write_bytes(b"PROTECTED-PROD-DB-CONTENT-1234567890")
+    orig_bytes = db_file.read_bytes()
+
+    # 1) engine.lock 指向 engine.db -> 启动锁必须报错且原库字节零损
+    (data_dir / "engine.lock").symlink_to(db_file)
+    with pytest.raises(ValueError, match="符号链接"):
+        with engine_runtime_lock(data_dir):
+            pass
+    assert db_file.read_bytes() == orig_bytes
+    (data_dir / "engine.lock").unlink()
+
+    # 2) .restore.lock 指向 engine.db -> 恢复必须报错且原库字节零损
+    (data_dir / ".restore.lock").symlink_to(db_file)
+    with pytest.raises(ValueError, match="符号链接"):
+        restore_backup(Path(snap["snapshot_dir"]), data_dir, force=True)
+    assert db_file.read_bytes() == orig_bytes
+
+
+def test_interrupted_restore_marker_blocks_startup_and_prevents_stale_wal_mix(tmp_path: Path, monkeypatch):
+    """R2-P0-NEW-2: 切换库前已删除旧 WAL 并写入 .restore_in_progress；中断标记存在时阻断启动与备份。"""
+    import os
+    from ibkr_engine.backup import RESTORE_MARKER_NAME, engine_runtime_lock
+
+    src_data = tmp_path / "src"
+    store = _seed_store(src_data)
+    try:
+        snap = create_backup(src_data, tag="r2p0-2")
+    finally:
+        store.conn.close()
+
+    tgt_data = tmp_path / "tgt"
+    tgt_data.mkdir()
+    old_store = EngineStore.open(tgt_data / "engine.db")
+    old_store.set_meta("old.phase", "before")
+    old_store.conn.close()
+    (tgt_data / "engine.db-wal").write_bytes(b"stale-wal-pages")
+
+    # 1) 验证 os.replace 切换 engine.db 发生瞬间，旧 WAL 已被先行删除且 .restore_in_progress 已落盘
+    real_replace = os.replace
+    observed: dict[str, bool] = {}
+
+    def _spy_replace(src, dst):
+        if Path(dst) == (tgt_data / "engine.db"):
+            observed["wal_exists_during_db_swap"] = (tgt_data / "engine.db-wal").exists()
+            observed["marker_exists_during_db_swap"] = (tgt_data / RESTORE_MARKER_NAME).is_file()
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", _spy_replace)
+    restore_backup(Path(snap["snapshot_dir"]), tgt_data, force=True)
+    monkeypatch.undo()
+
+    assert observed["wal_exists_during_db_swap"] is False
+    assert observed["marker_exists_during_db_swap"] is True
+    assert not (tgt_data / RESTORE_MARKER_NAME).exists()
+
+    # 2) 模拟进程在切换后断电遗留 .restore_in_progress -> 引擎启动与热备均 Fail-Closed 拒绝
+    marker = tgt_data / RESTORE_MARKER_NAME
+    marker.write_text('{"rollback_dir":"/tmp/rb-demo"}', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="恢复中断"):
+        with engine_runtime_lock(tgt_data):
+            pass
+    with pytest.raises(RuntimeError, match="恢复中断"):
+        create_backup(tgt_data, tag="should-fail")
+    with pytest.raises(FileExistsError, match="force=True"):
+        restore_backup(Path(snap["snapshot_dir"]), tgt_data, force=False)
+
+    # 3) 执行完整 restore --force 完成后，标记清除且引擎可正常获取启动锁
+    res = restore_backup(Path(snap["snapshot_dir"]), tgt_data, force=True)
+    assert res["ok"] is True
+    assert not marker.exists()
+    with engine_runtime_lock(tgt_data):
+        assert (tgt_data / "engine.lock").is_file()

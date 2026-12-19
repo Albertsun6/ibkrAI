@@ -7,7 +7,10 @@
 
 ## [Unreleased]
 
-
+### Security & Hardening
+- **公开仓库隐私清理与外部「炒股小助」彻底退役**：删除远端 `origin/claude/reports` 分支并启用 GitHub Ruleset 阻断重建，停用 `spcx open monitor` 工作流；移除 `main` 残留的 4 份 2026-09-11 真实持仓样例/评审文件并脱敏 `order_rules.yaml` / `f5-judge-panel.js` / `tests/实测清单.md`，在 `test_no_secrets.py` 固化公开仓库防回流门禁；`config/engine.yaml` 默认关闭外部助手入口（`assistant.enabled: false`，`/assistant/v1/*` 返回 `403`）。
+- **SQLite WAL 在线热备、隔离恢复演练与自动升级前 Fail-Closed 快照**：新增 `ibkr_engine.backup` 与 `scripts/backup_data.py`（`sqlite3.Connection.backup()` 截止时间受控热备、密钥硬排除、SHA-256 校验、防符号链接 `O_NOFOLLOW` 锁、`.restore_in_progress` 断电恢复保护与每日异步低峰备份）；`AutoUpdater.apply_upgrade` 合并前强制打 `pre-upgrade-*` 快照（Fail-Closed），冷启动回退后保留隔离记录与快照路径并补充隔离子进程冷启动回退兼容测试。
+- **文档版本防漂移与独立依赖锁文件**：将根 `README.md` 版本号纳入 `scripts/release.py check/bump` 自动防漂移校验；新增 `restart/engine/requirements.lock` 与 `requirements-dev.lock` 并在干净虚拟环境验证可重复安装（不改动 `pyproject.toml` 依赖列表，兼容 `ADR-0018` 免 `pip` 自动升级）。
 
 ## [1.31.0] - 2026-12-19
 

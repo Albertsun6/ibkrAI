@@ -57,6 +57,7 @@ def env_tokens(isolate_from_deployment_env, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("IBKR_ENGINE_NEWS_MONITOR_DISABLE", "1")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_AUTH", "token")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_TOKEN", "panel-test-token")
+    monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_ENABLED", "1")
     monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_TOKEN", "asst-test-token")
     monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_HMAC_SECRET", "hmac-test-secret")
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "paper")

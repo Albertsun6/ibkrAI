@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import errno
 import fcntl
 import fnmatch
 import hashlib
@@ -14,6 +15,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import stat
 import tempfile
 import threading
 import time
@@ -27,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 BACKUP_TOOL_ID = "ibkr-engine-backup"
 SCHEMA_VERSION = 1
+RESTORE_MARKER_NAME = ".restore_in_progress"
 
 FORBIDDEN_SECRET_PATTERNS = (
     ".env",
@@ -42,6 +45,7 @@ FORBIDDEN_SECRET_PATTERNS = (
     "upgrade.lock",
     "engine.lock",
     ".restore.lock",
+    RESTORE_MARKER_NAME,
     "*.db-wal",
     "*.db-shm",
     "*.sqlite-wal",
@@ -217,50 +221,142 @@ def _copy_whitelisted_files(src_dir: Path, dst_dir: Path, names: tuple[str, ...]
     return copied
 
 
+def _open_regular_lock_fd(path: Path, *, create: bool) -> int | None:
+    """以 O_NOFOLLOW + S_ISREG 安全打开锁文件，彻底防止符号链接截断生产库。"""
+    if path.is_symlink():
+        raise ValueError(f"锁文件不得为符号链接: {path}")
+    flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    if create:
+        flags |= os.O_CREAT
+    try:
+        fd = os.open(str(path), flags, 0o600)
+    except FileNotFoundError:
+        if not create:
+            return None
+        raise
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise ValueError(f"锁文件不得为符号链接: {path}") from exc
+        raise
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"锁路径不是普通文件: {path}")
+    except Exception:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _check_restore_marker_absent(data_dir: Path, *, action: str) -> None:
+    marker = data_dir / RESTORE_MARKER_NAME
+    if marker.is_symlink() or marker.exists():
+        rb_hint = "（未知）"
+        if marker.is_file() and not marker.is_symlink():
+            try:
+                info = json.loads(marker.read_text(encoding="utf-8"))
+                if isinstance(info, dict) and info.get("rollback_dir"):
+                    rb_hint = str(info["rollback_dir"])
+            except Exception:
+                pass
+        raise RuntimeError(
+            f"检测到上次数据库恢复中断（存在 {marker}），为防旧 WAL 页面混入已拒绝{action}；"
+            f"请核查回退目录 {rb_hint} 或重新执行完整 restore --force"
+        )
+
+
+def _fsync_dir_best_effort(path: Path) -> None:
+    try:
+        dfd = os.open(str(path), os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except OSError:
+        pass
+
+
+def _write_restore_marker(dst_data: Path, *, snapshot_dir: Path, rollback_dir: Path) -> Path:
+    marker = dst_data / RESTORE_MARKER_NAME
+    if marker.is_symlink():
+        raise ValueError(f"恢复标记不得为符号链接: {marker}")
+    payload = json.dumps(
+        {
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "snapshot_dir": str(snapshot_dir),
+            "rollback_dir": str(rollback_dir),
+        },
+        ensure_ascii=False,
+        indent=2,
+        sort_keys=True,
+    ).encode("utf-8")
+    tmp_path = dst_data / f".{RESTORE_MARKER_NAME}.{uuid.uuid4().hex[:8]}"
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(str(tmp_path), flags, 0o600)
+    try:
+        os.write(fd, payload)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp_path, marker)
+    _fsync_dir_best_effort(dst_data)
+    return marker
+
+
 @contextmanager
 def engine_runtime_lock(data_dir: Path) -> Iterator[None]:
-    """引擎进程级互斥锁（供 __main__.py 持有，恢复前检测离线状态）。"""
+    """引擎进程级互斥锁（供 __main__.py 持有，防软链截断并拦截中断恢复态启动）。"""
     d = Path(data_dir)
+    if d.is_symlink():
+        raise ValueError(f"数据目录不得为符号链接: {d}")
     d.mkdir(parents=True, exist_ok=True)
+    _check_restore_marker_absent(d, action="启动引擎")
     lock_path = d / "engine.lock"
-    fh = open(lock_path, "a+", encoding="utf-8")
+    fd = _open_regular_lock_fd(lock_path, create=True)
+    assert fd is not None
+    locked = False
     try:
         try:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locked = True
         except BlockingIOError as exc:
             raise RuntimeError(f"检测到另一个引擎进程正在占用数据目录: {d}") from exc
-        fh.seek(0)
-        fh.truncate()
-        fh.write(str(os.getpid()))
-        fh.flush()
+        _check_restore_marker_absent(d, action="启动引擎")
+        os.ftruncate(fd, 0)
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(fd, str(os.getpid()).encode("utf-8"))
+        os.fsync(fd)
         yield
     finally:
         try:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            if locked:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
-            fh.close()
+            os.close(fd)
 
 
 @contextmanager
 def _try_exclusive_lock(path: Path, busy_msg: str, *, create: bool = True) -> Iterator[None]:
-    if not create and not path.exists():
+    if create:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    fd = _open_regular_lock_fd(path, create=create)
+    if fd is None:
         yield
         return
-    if path.is_symlink():
-        raise ValueError(f"锁文件不得为符号链接: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fh = open(path, "a+", encoding="utf-8")
+    locked = False
     try:
         try:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locked = True
         except BlockingIOError as exc:
             raise RuntimeError(busy_msg) from exc
         yield
     finally:
         try:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            if locked:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
-            fh.close()
+            os.close(fd)
 
 
 def create_backup(
@@ -287,6 +383,7 @@ def create_backup(
     t0 = time.monotonic()
     deadline = t0 + float(timeout_sec)
     data_dir = Path(data_dir)
+    _check_restore_marker_absent(data_dir, action="创建备份")
     src_db = data_dir / "engine.db"
     if src_db.is_symlink() or not src_db.is_file():
         raise FileNotFoundError(f"未找到合法数据库普通文件: {src_db}")
@@ -603,7 +700,8 @@ def verify_restore_backup(snapshot_dir: Path, *, target_dir: Path | None = None)
 def _restore_rollback_entries(
     swapped: list[tuple[Path, Path | None]],
     removed_sidecars: list[tuple[Path, Path]],
-) -> None:
+) -> bool:
+    ok = True
     for dst, backup_copy in reversed(swapped):
         try:
             if backup_copy is not None and backup_copy.is_file():
@@ -613,13 +711,16 @@ def _restore_rollback_entries(
             elif dst.exists():
                 dst.unlink()
         except Exception:
+            ok = False
             logger.exception("恢复回滚失败: %s", dst)
     for orig_sidecar, backup_copy in reversed(removed_sidecars):
         try:
             if backup_copy.is_file():
                 shutil.copy2(backup_copy, orig_sidecar)
         except Exception:
+            ok = False
             logger.exception("回滚 WAL/SHM 失败: %s", orig_sidecar)
+    return ok
 
 
 def restore_backup(
@@ -672,6 +773,12 @@ def restore_backup(
         ),
     ):
         dst_db = dst_data / "engine.db"
+        marker_path = dst_data / RESTORE_MARKER_NAME
+        if marker_path.is_symlink():
+            raise ValueError(f"恢复标记不得为符号链接: {marker_path}")
+        had_prior_marker = marker_path.exists()
+        if had_prior_marker and not force:
+            raise FileExistsError(f"检测到上次恢复未完成标记 {marker_path}，请核查后使用 force=True 重新完整恢复")
         if dst_db.is_symlink():
             raise ValueError(f"目标数据库路径不得为符号链接: {dst_db}")
         if dst_db.exists() and not force:
@@ -749,15 +856,20 @@ def restore_backup(
                     shutil.copy2(sc, sc_copy)
                     sidecar_copies.append((sc, sc_copy))
 
-            # 阶段 3：原子切换所有文件（失败自动全量回滚原库、WAL/SHM 与原配置）
+            # 阶段 3：先写并 fsync 恢复中断标记，再先删旧 WAL/SHM，随后原子切换新库与配置
+            wrote_marker = False
+            _write_restore_marker(dst_data, snapshot_dir=snap, rollback_dir=rollback_dir)
+            wrote_marker = True
+            for sc, sc_copy in sidecar_copies:
+                if sc.exists():
+                    sc.unlink()
+                    removed_sidecars.append((sc, sc_copy))
+            _fsync_dir_best_effort(dst_data)
+
             for rel, tmp_stage, dst in staged:
                 os.replace(tmp_stage, dst)
                 swapped.append((dst, rollback_copies.get(dst)))
-                if rel == "engine.db":
-                    for sc, sc_copy in sidecar_copies:
-                        if sc.exists():
-                            sc.unlink()
-                            removed_sidecars.append((sc, sc_copy))
+            _fsync_dir_best_effort(dst_data)
 
             final_integrity = _integrity_check(dst_db)
             if final_integrity != "ok":
@@ -765,9 +877,18 @@ def restore_backup(
             final_stats, final_gaps = _verify_db_stats_match(dst_db, manifest.get("db_stats") or {})
             if final_gaps:
                 raise RuntimeError(f"恢复后目标数据库统计不一致: {'; '.join(final_gaps)}")
+            marker_path.unlink(missing_ok=True)
+            _fsync_dir_best_effort(dst_data)
         except Exception:
+            rollback_ok = True
             if swapped or removed_sidecars:
-                _restore_rollback_entries(swapped, removed_sidecars)
+                rollback_ok = _restore_rollback_entries(swapped, removed_sidecars)
+            if rollback_ok and not had_prior_marker and locals().get("wrote_marker"):
+                try:
+                    marker_path.unlink(missing_ok=True)
+                    _fsync_dir_best_effort(dst_data)
+                except OSError:
+                    pass
             raise
         finally:
             for _, tmp_stage, _ in staged:
