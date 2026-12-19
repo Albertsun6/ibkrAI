@@ -624,3 +624,62 @@ def test_codex_round1_f1_to_f12_adversarial_regressions(engine, fake, monkeypatc
     for amb_theme in ("把主题换成深色或者暖色", "把主题换成暖色或者深色", "把主题换成深色暖色"):
         h_f12, _ = voice_intent_router.match_registered_intent_local(amb_theme, context={"page": "positions"})
         assert h_f12 is None, (amb_theme, h_f12)
+
+
+def test_fast_router_colloquial_and_typo_stock_navigation(engine, fake, monkeypatch):
+    """回归：口语/同音错字看股经 select_fast_router_candidates 进 Tier-1 Fast Router；未知股票须经 IBKR 核验；否定/分析句零外发。"""
+    from ibkr_engine import gemini_live, voice_intent_router
+
+    fake.connect()
+    fake.set_quotes([Quote("AAPL", 265598, last=220.0, bid=219.9, ask=220.1, market_data_type=1)])
+    fake.search_contracts = lambda _q: {"ok": True, "rows": []}
+    engine.start()
+
+    monkeypatch.setattr(gemini_live, "gemini_live_configured", lambda: True)
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "AIzaFakeKeyForTestOnly123456")
+    monkeypatch.setattr(voice_local_intent, "local_intent_status", lambda **kw: {"ready": False})
+
+    calls: list[dict] = []
+    responses: list[dict] = []
+
+    class _MockClient:
+        async def post(self, url, **kwargs):
+            calls.append({"url": url, "json": kwargs.get("json")})
+            data = responses.pop(0)
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {"candidates": [{"content": {"parts": [{"text": json.dumps(data, ensure_ascii=False)}]}}]},
+            )
+
+    monkeypatch.setattr(voice_intent_router, "_borrow_fast_router_client", lambda _p: _MockClient())
+    monkeypatch.setattr(voice_intent_router, "_evict_fast_router_client", lambda *a, **kw: None)
+
+    # 1) 否定/深度分析句绝不触发极轻路由
+    for blk in ("不要打开苹果", "看看苹果能不能买", "英伟达今天为什么上涨"):
+        asyncio.run(
+            voice_local_intent.dispatch_local_fixed_intent(
+                engine, utterance=blk, context={"page": "positions"}, allow_cloud_escalate=True, provider="gemini-4-hydrogen"
+            )
+        )
+    assert len(calls) == 0, f"否定或深度分析句误触发了极轻路由: {calls}"
+
+    # 2) 同音错字「打开平果」 -> ui_navigate stock AAPL (tier1_fast)
+    responses.append({"intent_kind": "ui_navigate", "page": "stock", "symbol": "AAPL"})
+    r_typo = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开平果", context={"page": "positions"}, allow_cloud_escalate=True, provider="gemini-4-hydrogen"
+        )
+    )
+    assert len(calls) == 1
+    assert r_typo["ok"] is True and r_typo["tier"] == "tier1_fast" and r_typo["panel_action"]["navigate"] == "#stock/AAPL", r_typo
+
+    # 3) 模型幻觉返回未知股票 ZZZZ -> 必须经 IBKR 只读核验并拒绝
+    responses.append({"intent_kind": "ui_navigate", "page": "stock", "symbol": "ZZZZ"})
+    r_unk = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="打开吱吱吱", context={"page": "positions"}, allow_cloud_escalate=True, provider="gemini-4-hydrogen"
+        )
+    )
+    assert len(calls) == 2
+    assert r_unk["ok"] is False and r_unk["tier"] == "tier1_fast" and r_unk["status"] == "rejected", r_unk
+

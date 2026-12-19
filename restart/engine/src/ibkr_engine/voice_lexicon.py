@@ -146,10 +146,18 @@ def build_stock_custom_vocabulary(
     *,
     context: dict[str, Any] | None = None,
     wake_keyword: str = DEFAULT_WAKE_KEYWORD,
-    max_terms: int = 360,
+    max_terms: int | None = None,
 ) -> list[str]:
-    """构造注入 Gemini Transcribe Live 的股票与交易术语词表（仅代码与名称，绝不含数量金额）。"""
-    cap = max(8, min(int(max_terms or 360), 600))
+    """构造注入 Gemini Transcribe Live 的股票与交易术语词表（仅代码与名称，绝不含数量金额；默认 ≤96 词以获最佳声学偏置）。"""
+    if max_terms is None:
+        raw_cap = (os.environ.get("IBKR_VOICE_VOCAB_MAX") or "96").strip()
+        try:
+            eff_cap = int(raw_cap)
+        except ValueError:
+            eff_cap = 96
+    else:
+        eff_cap = int(max_terms or 96)
+    cap = max(8, min(eff_cap, 96))
     hot_only = (os.environ.get("IBKR_VOICE_VOCAB_HOT_ONLY") or "0").strip().lower() in {"1", "true", "yes", "on"}
     names_path = getattr(getattr(engine, "cfg", None), "company_names_path", None)
     names_tbl = cached_company_names(names_path) if names_path else {}
