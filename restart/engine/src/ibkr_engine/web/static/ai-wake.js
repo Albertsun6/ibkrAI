@@ -1,4 +1,4 @@
-/* 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，复用 AudioWorklet + 18081 KWS/ASR，严禁远端回传待机音频）。 */
+/* 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，AudioWorklet + 18081 KWS-only 离线待机唤醒 + 唤醒后流式转写快车道，待机音频不出本机，ADR-0029/0030）。 */
 (function (root) {
   "use strict";
 
