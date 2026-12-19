@@ -381,89 +381,10 @@ def _build_close_round_trips(
     names: dict[str, str],
     merged_fills_by_exec: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """甄别真实平仓（含反手平仓腿与 0 盈亏平仓）并合并展示。"""
-    close_fill_records: list[dict[str, Any]] = []
-    for ef in enriched:
-        pinfo = pairing_map.get(ef["exec_id"]) or {}
-        rpnl = ef["broker_rpnl_usd"]
-        has_nonzero_broker = rpnl is not None and abs(rpnl) > 1e-9
-        cqty_pair = float(pinfo.get("close_qty") or 0.0)
-        oqty_pair = float(pinfo.get("open_qty") or 0.0)
-        unmatched_close = float(pinfo.get("unmatched_close_qty") or 0.0)
-        if cqty_pair <= EPS and not has_nonzero_broker:
-            continue
+    """甄别真实平仓（含人工匹配组、反手平仓腿与 0 盈亏平仓）并合并展示。"""
+    from ibkr_engine.manual_matching import build_close_fill_records
 
-        raw_qty = float(ef["qty"] or 0.0)
-        if raw_qty <= EPS:
-            continue
-
-        is_reversing = cqty_pair > EPS and oqty_pair > EPS
-        leg_qty = cqty_pair if is_reversing else raw_qty
-        leg_ratio = min(1.0, max(0.0, leg_qty / raw_qty)) if raw_qty > EPS else 1.0
-        direction = "long" if ef["side"] == "SLD" else "short"
-        mult = float(ef.get("multiplier") or 1.0)
-        fx = ef["fx_rate"] or 1.0
-        close_comm = float(ef["comm_usd"]) * leg_ratio
-
-        open_comm_alloc = 0.0
-        matched_qty = 0.0
-        open_px_weighted = 0.0
-        spread_usd_sum = 0.0
-        open_eids: list[str] = []
-        for pair in pinfo.get("close_pairings") or ():
-            pq = float(pair.get("qty") or 0.0)
-            if pq <= EPS:
-                continue
-            oid = str(pair["open_exec_id"])
-            open_eids.append(oid)
-            of = by_exec_id.get(oid)
-            matched_qty += pq
-            open_px_weighted += pq * float(pair["open_price"])
-            spread_usd_sum += float(pair.get("spread_pnl") or 0.0) * fx
-            if of is not None and float(of["qty"]) > EPS:
-                open_comm_alloc += float(of["comm_usd"]) * (pq / float(of["qty"]))
-
-        if rpnl is not None and (has_nonzero_broker or cqty_pair > EPS):
-            net_pnl_usd = float(rpnl)
-            if max(0.0, leg_qty - matched_qty) > EPS and has_nonzero_broker:
-                denom = leg_qty * mult * fx
-                if denom > EPS:
-                    implied_all = (
-                        float(ef["price"]) - ((net_pnl_usd + close_comm) / denom)
-                        if direction == "long"
-                        else float(ef["price"]) + ((net_pnl_usd + close_comm) / denom)
-                    )
-                    if implied_all > 0:
-                        open_px_weighted = leg_qty * implied_all
-        else:
-            net_pnl_usd = spread_usd_sum - open_comm_alloc - close_comm
-
-        eff_tid = ef["close_trader_id"]
-        target_kind = "close_leg" if is_reversing else "exec"
-        close_fill_records.append(
-            {
-                "exec_id": ef["exec_id"],
-                "order_key": ef["order_key"],
-                "trade_date": ef["trade_date"],
-                "sort_ts": ef["utc_ts"],
-                "symbol": ef["symbol"],
-                "sec_type": ef["sec_type"],
-                "trader_id": eff_tid,
-                "trader_name": names.get(eff_tid, eff_tid),
-                "direction": direction,
-                "qty": leg_qty,
-                "open_px": (open_px_weighted / leg_qty) if open_px_weighted > EPS else None,
-                "close_px": float(ef["price"]),
-                "comm_usd": close_comm,
-                "net_pnl_usd": net_pnl_usd,
-                "multiplier": mult,
-                "fx_rate": fx,
-                "currency": ef["currency"],
-                "target_kind": target_kind,
-                "open_eids": open_eids,
-                "pairing_flag": "pending_reconcile" if (unmatched_close > EPS or max(0.0, leg_qty - matched_qty) > EPS) else "ok",
-            }
-        )
+    close_fill_records = build_close_fill_records(enriched, by_exec_id, pairing_map, names)
 
     grouped: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for rec in close_fill_records:
@@ -482,45 +403,82 @@ def _build_close_round_trips(
         first, last = items_sorted[0], items_sorted[-1]
         cost_usd = (tot_qty * open_px_avg * first["multiplier"] * first["fx_rate"]) if open_px_avg else 0.0
         eids = [x["exec_id"] for x in items_sorted]
-        sw_targets = [{"kind": x["target_kind"], "id": x["exec_id"]} for x in items_sorted]
+        sw_targets: list[dict[str, str]] = []
+        sw_seen: set[tuple[str, str]] = set()
+        mm_ids: list[str] = []
+        for x in items_sorted:
+            tk = str(x["target_kind"])
+            tg_id = str(x.get("target_id") or x["exec_id"])
+            if (tk, tg_id) not in sw_seen:
+                sw_seen.add((tk, tg_id))
+                sw_targets.append({"kind": tk, "id": tg_id})
+            mid = str(x.get("manual_match_id") or "")
+            if mid and mid not in mm_ids:
+                mm_ids.append(mid)
         has_pending = any(x["pairing_flag"] == "pending_reconcile" for x in items_sorted)
 
-        # 收集非截断完整关联挂单（开仓挂单 + 平仓挂单），并显式标注每个挂单的改属目标与归属（F2）
-        linked_seen: set[tuple[str, str]] = set()
+        # 收集非截断完整关联挂单（开仓挂单 + 平仓挂单），标注人工匹配组与拆单匹配股数
+        linked_seen: dict[tuple[str, str, str], dict[str, Any]] = {}
         linked_orders: list[dict[str, Any]] = []
         for x in items_sorted:
+            mid = str(x.get("manual_match_id") or "")
+            open_qmap = x.get("open_qty_by_eid") or {}
             for oeid in x["open_eids"]:
                 mo = merged_fills_by_exec.get(oeid)
-                key = ("open", mo["order_key"] if mo else oeid)
+                key = ("open", mo["order_key"] if mo else oeid, mid)
+                oq_add = float(open_qmap.get(oeid) or 0.0)
                 if key not in linked_seen and mo is not None:
-                    linked_seen.add(key)
-                    lo_targets = [{"kind": "exec", "id": eid} for eid in (mo.get("exec_ids") or ())]
-                    linked_orders.append(
-                        dict(
-                            mo,
-                            leg_role="open",
-                            leg_role_zh="开仓",
-                            leg_target_kind="exec",
-                            leg_switch_targets=lo_targets,
-                        )
-                    )
-        for x in items_sorted:
-            mo = merged_fills_by_exec.get(x["exec_id"])
-            key = ("close", mo["order_key"] if mo else x["exec_id"])
-            if key not in linked_seen and mo is not None:
-                linked_seen.add(key)
-                lo_targets = [{"kind": x["target_kind"], "id": eid} for eid in (mo.get("exec_ids") or ())]
-                linked_orders.append(
-                    dict(
+                    if mid:
+                        lo_targets = [{"kind": "manual_match", "id": mid}]
+                        leg_tk = "manual_match"
+                        leg_tid = x["trader_id"]
+                        leg_tname = x["trader_name"]
+                    else:
+                        lo_targets = [{"kind": "exec", "id": eid} for eid in (mo.get("exec_ids") or ())]
+                        leg_tk = "exec"
+                        leg_tid = mo.get("trader_id") or ""
+                        leg_tname = mo.get("trader_name") or ""
+                    entry = dict(
                         mo,
-                        leg_role="close",
-                        leg_role_zh="平仓",
-                        leg_target_kind=x["target_kind"],
-                        leg_trader_id=x["trader_id"],
-                        leg_trader_name=x["trader_name"],
+                        leg_role="open",
+                        leg_role_zh="开仓",
+                        leg_target_kind=leg_tk,
+                        leg_trader_id=leg_tid,
+                        leg_trader_name=leg_tname,
                         leg_switch_targets=lo_targets,
+                        manual_match_id=mid,
+                        matched_qty=oq_add if mid else None,
                     )
+                    linked_seen[key] = entry
+                    linked_orders.append(entry)
+                elif key in linked_seen and mid and oq_add > EPS:
+                    linked_seen[key]["matched_qty"] = float(linked_seen[key].get("matched_qty") or 0.0) + oq_add
+        for x in items_sorted:
+            mid = str(x.get("manual_match_id") or "")
+            mo = merged_fills_by_exec.get(x["exec_id"])
+            key = ("close", mo["order_key"] if mo else x["exec_id"], mid)
+            if key not in linked_seen and mo is not None:
+                if mid:
+                    lo_targets = [{"kind": "manual_match", "id": mid}]
+                    leg_tk = "manual_match"
+                else:
+                    lo_targets = [{"kind": x["target_kind"], "id": eid} for eid in (mo.get("exec_ids") or ())]
+                    leg_tk = x["target_kind"]
+                entry = dict(
+                    mo,
+                    leg_role="close",
+                    leg_role_zh="平仓",
+                    leg_target_kind=leg_tk,
+                    leg_trader_id=x["trader_id"],
+                    leg_trader_name=x["trader_name"],
+                    leg_switch_targets=lo_targets,
+                    manual_match_id=mid,
+                    matched_qty=float(x["qty"]) if mid else None,
                 )
+                linked_seen[key] = entry
+                linked_orders.append(entry)
+            elif key in linked_seen and mid:
+                linked_seen[key]["matched_qty"] = float(linked_seen[key].get("matched_qty") or 0.0) + float(x["qty"])
         linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", ""), lo.get("order_key", "")))
 
         rt_id = f"{td}|{sym}|{st}|{direction}|{tid}"
@@ -547,6 +505,8 @@ def _build_close_round_trips(
                 "switch_targets": sw_targets,
                 "linked_orders": linked_orders,
                 "pairing_flag": "pending_reconcile" if has_pending else "ok",
+                "has_manual_match": bool(mm_ids),
+                "manual_match_ids": mm_ids,
                 "currency": first["currency"],
                 "fx_rate": first["fx_rate"],
             }
@@ -738,6 +698,7 @@ def _allocate_flex_dividends(
 def _simulate_intervals_from_store(store: Any) -> dict[str, Any]:
     cached_fn = getattr(store, "cached_observed_executions", None)
     raw_execs = cached_fn() if callable(cached_fn) else [dict(r) for r in store.list_observed_executions()]
+    mm_groups = store.list_manual_match_groups() if hasattr(store, "list_manual_match_groups") else None
     return _simulate_all_subbooks(
         raw_execs,
         store.list_manual_pairings(),
@@ -746,6 +707,7 @@ def _simulate_intervals_from_store(store: Any) -> dict[str, Any]:
         None,
         default_history=store.get_owner_default_history(),
         default_owner=store.get_default_trade_person(),
+        manual_match_groups=mm_groups,
     )
 
 
@@ -951,6 +913,7 @@ def _simulate_all_subbooks(
     people: list[dict[str, Any]] | None = None,
     default_owner: str | None = None,
     flex_dividends: list[dict[str, Any]] | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     if cache_key is not None:
         with _SUBBOOK_CACHE_LOCK:
@@ -979,21 +942,35 @@ def _simulate_all_subbooks(
         default_owner=eff_default_owner,
     )
 
-    manual_by_ck: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    from ibkr_engine.manual_matching import simulate_contract_with_manual_groups
+
+    manual_by_ack: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for rule in manual_pairings or ():
         cid = str(rule.get("close_exec_id") or "").strip()
         cf = by_exec_id.get(cid)
         if cf is not None:
-            manual_by_ck[cf["contract_key"]].append(dict(rule))
+            manual_by_ack[(str(cf.get("account") or "default"), cf["contract_key"])].append(dict(rule))
 
-    by_ck: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    mm_groups_by_ack: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for g in manual_match_groups or ():
+        glegs = g.get("legs") or ()
+        if not glegs:
+            continue
+        f0 = by_exec_id.get(str(glegs[0].get("exec_id") or "").strip())
+        if f0 is not None:
+            mm_groups_by_ack[(str(f0.get("account") or "default"), f0["contract_key"])].append(g)
+
+    by_ack: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for ef in enriched:
-        by_ck[ef["contract_key"]].append(ef)
+        by_ack[(str(ef.get("account") or "default"), ef["contract_key"])].append(ef)
 
     pairing_map: dict[str, dict[str, Any]] = {}
-    for ck, items in by_ck.items():
+    manual_acks: set[tuple[str, str]] = set()
+    for ack, items in by_ack.items():
         ordered = sorted(items, key=lambda x: (x["utc_ts"], x["exec_id"]))
-        res, _err = _simulate_contract(ordered, manual_by_ck.get(ck, []), strict_manual=False)
+        res = simulate_contract_with_manual_groups(ordered, manual_by_ack.get(ack, []), mm_groups_by_ack.get(ack, []))
+        if any(bool(v.get("contract_has_manual")) for v in res.values()):
+            manual_acks.add(ack)
         pairing_map.update(res)
 
     open_lots_all: list[dict[str, Any]] = []
@@ -1004,14 +981,17 @@ def _simulate_all_subbooks(
         rem = float(pinfo.get("remaining_open_qty") or 0.0)
         oqty = float(pinfo.get("open_qty") or 0.0)
         if rem > EPS and oqty > EPS:
+            ef_q = float(ef.get("qty") or 0.0)
             open_lots_all.append(
                 {
                     "exec_id": ef["exec_id"],
+                    "account": str(ef.get("account") or "default"),
                     "contract_key": ef["contract_key"],
                     "con_id": int(ef.get("con_id") or 0),
                     "symbol": ef["symbol"],
                     "sec_type": ef["sec_type"],
                     "currency": ef["currency"],
+                    "fx_rate": float(ef.get("fx_rate") or 1.0),
                     "multiplier": float(ef.get("multiplier") or 1.0),
                     "trader_id": ef["trader_id"],
                     "trader_name": ef["trader_name"],
@@ -1021,6 +1001,7 @@ def _simulate_all_subbooks(
                     "trade_date": ef["trade_date"],
                     "qty": rem,
                     "price": float(ef["price"]),
+                    "open_comm_usd": float(ef.get("comm_usd") or 0.0) * (rem / ef_q) if ef_q > EPS else 0.0,
                 }
             )
             if ef["side"] == "SLD":
@@ -1038,11 +1019,12 @@ def _simulate_all_subbooks(
             if pq <= EPS:
                 continue
             if pair.get("direction") == "short":
+                s_owner = str(pair.get("match_owner_id") or ef["close_trader_id"])
                 short_intervals_by_sym[ef["symbol"]].append(
-                    {"trader_id": ef["close_trader_id"], "open_date": od, "close_date": ef["trade_date"], "qty": pq}
+                    {"trader_id": s_owner, "open_date": od, "close_date": ef["trade_date"], "qty": pq}
                 )
             elif pair.get("direction") == "long":
-                lot_owner = of["trader_id"] if of else ef["close_trader_id"]
+                lot_owner = str(pair.get("match_owner_id") or (of["trader_id"] if of else ef["close_trader_id"]))
                 long_intervals_by_sym[ef["symbol"]].append(
                     {"trader_id": lot_owner, "open_date": od, "close_date": ef["trade_date"], "qty": pq}
                 )
@@ -1085,6 +1067,7 @@ def _simulate_all_subbooks(
         "owner_catalog": catalog,
         "owner_names": names,
         "default_owner": eff_default_owner,
+        "manual_acks": manual_acks,
     }
     if cache_key is not None:
         with _SUBBOOK_CACHE_LOCK:
@@ -1123,6 +1106,7 @@ def build_subbook_report(
     net_liquidation_usd: float | None = None,
     daily_pnl_usd: float | None = None,
     cache_key: tuple | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     cfg = _default_trader_cfg(trader_config)
     coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
@@ -1137,6 +1121,7 @@ def build_subbook_report(
         people=people,
         default_owner=default_owner,
         flex_dividends=flex_dividends,
+        manual_match_groups=manual_match_groups,
     )
 
     catalog: list[dict[str, Any]] = sim["owner_catalog"]
@@ -1299,6 +1284,8 @@ def build_subbook_report(
             ]
         matched_lots = [x for x in ck_lots if x.get("direction") == live_dir]
         lot_qty_sum = sum(float(x["qty"]) for x in matched_lots)
+        manual_acks_set = sim.get("manual_acks") or ()
+        eff_mult = 1.0 if sec_t == "STK" else mult
         slices: list[dict[str, Any]] = []
         if matched_lots and lot_qty_sum > EPS:
             if lot_qty_sum >= live_qty - EPS:
@@ -1306,7 +1293,14 @@ def build_subbook_report(
                 for lot in matched_lots:
                     eff_tid = lot["trader_id"]
                     q_part = float(lot["qty"]) * scale
-                    u_part = live_unreal * (float(lot["qty"]) / lot_qty_sum)
+                    lot_has_manual = (str(lot.get("account") or "default"), ck) in manual_acks_set
+                    if lot_has_manual and live_px > EPS:
+                        lm = 1.0 if sec_t == "STK" else float(lot.get("multiplier") or eff_mult or 1.0)
+                        lfx = float(lot.get("fx_rate") or 1.0)
+                        lcomm = float(lot.get("open_comm_usd") or 0.0) * scale
+                        u_part = ((live_px - float(lot["price"])) if live_dir == "long" else (float(lot["price"]) - live_px)) * q_part * lm * lfx - lcomm
+                    else:
+                        u_part = live_unreal * (float(lot["qty"]) / lot_qty_sum)
                     slices.append(
                         {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"]}
                     )
@@ -1314,7 +1308,14 @@ def build_subbook_report(
                 for lot in matched_lots:
                     eff_tid = lot["trader_id"]
                     q_part = float(lot["qty"])
-                    u_part = live_unreal * (q_part / live_qty)
+                    lot_has_manual = (str(lot.get("account") or "default"), ck) in manual_acks_set
+                    if lot_has_manual and live_px > EPS:
+                        lm = 1.0 if sec_t == "STK" else float(lot.get("multiplier") or eff_mult or 1.0)
+                        lfx = float(lot.get("fx_rate") or 1.0)
+                        lcomm = float(lot.get("open_comm_usd") or 0.0)
+                        u_part = ((live_px - float(lot["price"])) if live_dir == "long" else (float(lot["price"]) - live_px)) * q_part * lm * lfx - lcomm
+                    else:
+                        u_part = live_unreal * (q_part / live_qty)
                     slices.append(
                         {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"]}
                     )

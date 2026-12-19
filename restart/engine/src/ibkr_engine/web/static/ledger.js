@@ -299,14 +299,12 @@
     var selKeys = Object.keys(selMap).filter(function (k) { return selMap[k]; });
     var activePeople = ((d && d.people) || []).filter(function (p) { return p && p.active !== false; });
     if (!selKeys.length || !activePeople.length) return "";
+    var matchAct = (tabKey === "fills" && root.LedgerMatching) ? U.button({ label: "人工匹配", primary: true, attr: 'data-sb-batch-match="1"', tip: "将已选同标的挂单带入人工匹配弹窗" }) : "";
     return '<div class="dui-batch-bar">' +
       "<span>已勾选 " + selKeys.length + " 项，批量改归属为：</span>" +
-      U.select({
-        dataAttr: 'data-sb-batch-sel="1"',
-        value: batchOwnerId,
-        options: activePeople.map(function (p) { return { id: p.id, label: p.name }; })
-      }) +
+      U.select({ dataAttr: 'data-sb-batch-sel="1"', value: batchOwnerId, options: activePeople.map(function (p) { return { id: p.id, label: p.name }; }) }) +
       U.button({ label: "应用改归属", primary: true, attr: 'data-sb-batch-apply="1"' }) +
+      matchAct +
       U.button({ label: "清空选择", attr: 'data-sb-batch-clear="1"' }) +
     "</div>";
   }
@@ -391,7 +389,7 @@
           return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="pnl" data-sb-chk-id="' + U.esc(rt.round_trip_id) + '"' + (selMap[rt.round_trip_id] ? " checked" : "") + ">" };
         }
         if (col.k === "trade_date") return { html: U.esc(rt.trade_date || "--") };
-        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") };
+        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + (rt.has_manual_match ? ' <span class="dui-badge is-ok" data-tip="含人工匹配">人工</span>' : "") + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") };
         if (col.k === "direction_zh") return { html: U.esc(rt.direction_zh || "--") };
         if (col.k === "qty") return { html: U.fmtQty(rt.qty) };
         if (col.k === "open_avg_price") return { html: rt.open_avg_price != null ? Number(rt.open_avg_price).toFixed(2) : "--" };
@@ -578,12 +576,9 @@
       }
       if (item) {
         if (!loading) detailView.fallbackId = "";
-        var modalHtml = modalFill ? root.LedgerDetail.renderFillsModal(modalFill, U, subData.people || []) : "";
-        host.innerHTML = root.LedgerDetail.renderDetailView({
-          kind: detailView.kind,
-          item: item,
-          people: subData.people || []
-        }) + modalHtml;
+        var lmHtml = (root.LedgerMatching && root.LedgerMatching.renderModalHtml) ? root.LedgerMatching.renderModalHtml(U, subData.people || []) : "";
+        var modalHtml = lmHtml || (modalFill ? root.LedgerDetail.renderFillsModal(modalFill, U, subData.people || []) : "");
+        host.innerHTML = root.LedgerDetail.renderDetailView({ kind: detailView.kind, item: item, people: subData.people || [] }) + modalHtml;
         return;
       }
       if (!loading) detailView = null;
@@ -614,7 +609,8 @@
       bodyHtml = renderPnlTable(d, U);
     }
 
-    var modalHtml2 = (modalFill && root.LedgerDetail) ? root.LedgerDetail.renderFillsModal(modalFill, U, d.people || []) : "";
+    var lmHtml2 = (root.LedgerMatching && root.LedgerMatching.renderModalHtml) ? root.LedgerMatching.renderModalHtml(U, d.people || []) : "";
+    var modalHtml2 = lmHtml2 || ((modalFill && root.LedgerDetail) ? root.LedgerDetail.renderFillsModal(modalFill, U, d.people || []) : "");
     host.innerHTML = topHtml + bodyHtml + modalHtml2;
     bindCurrentTable();
     if (activeTab === "best_time" && root.LedgerTimeView && root.LedgerTimeView.afterMount) {
@@ -727,9 +723,23 @@
     host.addEventListener("click", function (ev) {
       var t = ev.target;
       if (!t || !t.closest) return;
+      if (root.LedgerMatching && root.LedgerMatching.handleClick(t, { apiJson: apiJson, toast: toast, paint: paint, onSaved: function () { selectedByTab.fills = {}; loadSubbook(); notifyOtherViews(); } })) return;
       if (t.closest("[data-dui-stop]")) return;
       if (t.hasAttribute && t.hasAttribute("data-dui-mask")) { setModalFill(null); paint(); return; }
       if (t.closest("[data-dui-close]")) { setModalFill(null); paint(); return; }
+      var openMatchBtn = t.closest("[data-ld-open-match]");
+      if (openMatchBtn && root.LedgerMatching) {
+        var curRt = detailView && subData && (subData.round_trips || []).find(function (x) { return x.round_trip_id === detailView.id; });
+        root.LedgerMatching.open({ symbol: openMatchBtn.getAttribute("data-ld-open-match"), tradeDate: (curRt && curRt.trade_date) || "", defaultOwner: (curRt && curRt.trader_id) || "", people: (subData && subData.people) || [], ctx: { apiJson: apiJson, toast: toast, paint: paint, onSaved: function () { loadSubbook(); notifyOtherViews(); } } });
+        return;
+      }
+      if (t.closest("[data-sb-batch-match]") && root.LedgerMatching) {
+        var selF = visibleFills().filter(function (f) { return (selectedByTab.fills || {})[f.order_key]; });
+        var syms = {}; selF.forEach(function (f) { syms[f.symbol] = true; });
+        if (Object.keys(syms).length !== 1) { toast("请勾选同一标的的成交再发起人工匹配", "error"); return; }
+        root.LedgerMatching.open({ symbol: selF[0].symbol, tradeDate: selF[0].trade_date || "", defaultOwner: selF[0].trader_id || "", preselectKeys: selF.map(function (f) { return f.order_key; }), people: (subData && subData.people) || [], ctx: { apiJson: apiJson, toast: toast, paint: paint, onSaved: function () { selectedByTab.fills = {}; loadSubbook(); notifyOtherViews(); } } });
+        return;
+      }
       if (t.closest("[data-sb-retry]")) { loadSubbook(); return; }
       if (t.closest("[data-ld-back]")) { setModalFill(null); setDetailView(null); paint(); return; }
 
@@ -860,6 +870,7 @@
     host.addEventListener("change", function (ev) {
       var t = ev.target;
       if (!t || !t.getAttribute) return;
+      if (root.LedgerMatching && root.LedgerMatching.handleChange(t, { paint: paint })) return;
       if (t.hasAttribute("data-sb-chk-all")) {
         var tab = t.getAttribute("data-sb-chk-all");
         if (tab === "1") tab = "fills";

@@ -65,6 +65,11 @@ def register_trader_routes(
         res = build_subbook_report(
             raw_executions=raw_execs,
             manual_pairings=manual,
+            manual_match_groups=(
+                engine.store.list_manual_match_groups()
+                if hasattr(engine.store, "list_manual_match_groups")
+                else []
+            ),
             assignments=engine.store.list_ledger_owner_assignments(),
             trader_config=engine.store.get_trader_config(),
             settlements=engine.store.list_trader_settlements(),

@@ -84,6 +84,11 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         rep = build_pnl_time_report(
             raw_executions=raw_execs,
             manual_pairings=manual,
+            manual_match_groups=(
+                engine.store.list_manual_match_groups()
+                if hasattr(engine.store, "list_manual_match_groups")
+                else []
+            ),
             assignments=assignments,
             default_trader=default_trader,
             people=people,
@@ -138,6 +143,11 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
     pnl_rep = build_pnl_time_report(
         raw_executions=raw_execs,
         manual_pairings=manual,
+        manual_match_groups=(
+            engine.store.list_manual_match_groups()
+            if hasattr(engine.store, "list_manual_match_groups")
+            else []
+        ),
         assignments=assignments,
         default_trader=default_trader,
         people=people,
@@ -271,6 +281,11 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
     sub = build_subbook_report(
         raw_executions=raw_execs,
         manual_pairings=manual,
+        manual_match_groups=(
+            engine.store.list_manual_match_groups()
+            if hasattr(engine.store, "list_manual_match_groups")
+            else []
+        ),
         assignments=engine.store.list_ledger_owner_assignments(),
         trader_config=engine.store.get_trader_config(),
         settlements=engine.store.list_trader_settlements(),

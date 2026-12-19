@@ -29,6 +29,7 @@ from ibkr_engine.ai_store import EngineAIStoreMixin
 from ibkr_engine.store_executions import EngineExecutionsMixin
 from ibkr_engine.store_flex_vouchers import EngineFlexVouchersMixin
 from ibkr_engine.store_ledger_reports import EngineLedgerReportsMixin
+from ibkr_engine.store_manual_matches import EngineManualMatchesMixin
 from ibkr_engine.store_notices_events import EngineNoticesEventsMixin
 from ibkr_engine.store_owner_ledger import EngineOwnerLedgerMixin
 
@@ -67,6 +68,7 @@ def _row_to_draft(row: sqlite3.Row) -> Draft:
 class EngineStore(
     EngineNoticesEventsMixin,
     EngineLedgerReportsMixin,
+    EngineManualMatchesMixin,
     EngineOwnerLedgerMixin,
     EngineFlexVouchersMixin,
     EngineAIStoreMixin,

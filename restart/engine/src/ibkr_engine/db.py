@@ -223,6 +223,30 @@ CREATE TABLE IF NOT EXISTS manual_lot_pairings (
     UNIQUE (close_exec_id, open_exec_id)
 );
 
+CREATE TABLE IF NOT EXISTS manual_match_groups (
+    match_id TEXT PRIMARY KEY,
+    account_key TEXT NOT NULL,
+    contract_key TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mmg_contract ON manual_match_groups(account_key, contract_key);
+CREATE INDEX IF NOT EXISTS idx_mmg_symbol ON manual_match_groups(symbol);
+
+CREATE TABLE IF NOT EXISTS manual_match_legs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    match_id TEXT NOT NULL,
+    exec_id TEXT NOT NULL,
+    side TEXT NOT NULL,
+    qty REAL NOT NULL,
+    UNIQUE (match_id, exec_id),
+    FOREIGN KEY (match_id) REFERENCES manual_match_groups(match_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_mml_exec ON manual_match_legs(exec_id);
+
 CREATE TABLE IF NOT EXISTS exec_trader_assignments (
     exec_id TEXT PRIMARY KEY,
     trader_id TEXT NOT NULL,

@@ -536,6 +536,7 @@ def build_pnl_time_report(
     now_utc: datetime | None = None,
     default_history: list[dict[str, Any]] | None = None,
     trader_config: dict[str, Any] | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """构造报告页专用「盈利/亏损分开统计 + 美东最佳交易时间分析」（按账户与合约严格隔离配对）。"""
     people_names = {str(p["id"]): str(p["name"]) for p in people if p.get("id")}
@@ -549,7 +550,7 @@ def build_pnl_time_report(
         default_history=default_history,
         trader_config=trader_config,
     )
-    pairing_map = compute_lot_pairings(enriched, manual_pairings)
+    pairing_map = compute_lot_pairings(enriched, manual_pairings, manual_match_groups=manual_match_groups)
 
     all_dates = sorted({ef["date_et"] for ef in enriched if ef["date_et"]})
     now_et_day = (now_utc or datetime.now(timezone.utc)).astimezone(ET).date()
@@ -565,7 +566,7 @@ def build_pnl_time_report(
         earliest_date=earliest,
     )
 
-    # 提取逐笔真实平仓事件（兼容 role=split 反手单与保本平仓，不误判缺历史开仓买单）
+    # 提取逐笔真实平仓事件（兼容人工匹配组、role=split 反手单与保本平仓，不误判缺历史开仓买单）
     closed_events: list[dict[str, Any]] = []
     for ef in enriched:
         pinfo = pairing_map.get(ef["exec_id"]) or {}
@@ -573,24 +574,103 @@ def build_pnl_time_report(
         oqty = float(pinfo.get("open_qty") or 0.0)
         rpnl = ef["broker_rpnl_usd"]
         has_nonzero_broker = rpnl is not None and abs(rpnl) > 1e-9
+        contract_has_manual = bool(pinfo.get("contract_has_manual"))
         if cqty <= EPS and not has_nonzero_broker:
             continue
 
         total_qty = float(ef["qty"] or 0.0)
-        close_qty = cqty if cqty > EPS else total_qty
+        if total_qty <= EPS:
+            continue
+        fx = ef["fx_rate"] or 1.0
+        mult = float(ef.get("multiplier") or 1.0) or 1.0
+        all_pairs = list(pinfo.get("close_pairings") or ())
+        mg_pairs = [p for p in all_pairs if p.get("mode") == "manual_group"]
+        res_pairs = [p for p in all_pairs if p.get("mode") != "manual_group"]
+
+        mg_buckets: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+        mg_qty_sum = 0.0
+        for p in mg_pairs:
+            pq = float(p.get("qty") or 0.0)
+            if pq <= EPS:
+                continue
+            mg_qty_sum += pq
+            mg_buckets[(str(p.get("match_id") or ""), str(p.get("direction") or ""), str(p.get("match_owner_id") or ef["trader_id"]))].append(p)
+        for (_mid, pdir, moid), plist in mg_buckets.items():
+            mq = sum(float(p["qty"]) for p in plist)
+            open_comm = 0.0
+            open_px_w_mg = 0.0
+            first_open_ef: dict[str, Any] | None = None
+            spread_usd = 0.0
+            for p in plist:
+                pq = float(p["qty"])
+                open_px_w_mg += pq * float(p["open_price"])
+                of = by_exec_id.get(str(p["open_exec_id"]))
+                if of is not None:
+                    if first_open_ef is None or str(of.get("utc_ts") or "") < str(first_open_ef.get("utc_ts") or ""):
+                        first_open_ef = of
+                    if float(of["qty"]) > EPS:
+                        open_comm += float(of["comm_usd"]) * (pq / float(of["qty"]))
+                spread_usd += float(p.get("spread_pnl") or 0.0) * fx
+            c_comm = float(ef["comm_usd"]) * (mq / total_qty)
+            mg_net = spread_usd - open_comm - c_comm
+            mg_dir = pdir or ("long" if ef["side"] == "SLD" else "short")
+            mg_entry_has_time = bool(first_open_ef and first_open_ef.get("has_exact_time"))
+            mg_exit_has_time = bool(ef.get("has_exact_time"))
+            mg_hold_sec = None
+            if mg_entry_has_time and mg_exit_has_time and first_open_ef["utc_dt"] and ef["utc_dt"]:
+                d_s = int((ef["utc_dt"] - first_open_ef["utc_dt"]).total_seconds())
+                if d_s >= 0:
+                    mg_hold_sec = d_s
+            closed_events.append(
+                {
+                    "exec_id": ef["exec_id"],
+                    "order_key": ef["order_group_key"],
+                    "date_et": ef["date_et"],
+                    "datetime_et": ef["datetime_et"],
+                    "sort_ts": str(ef.get("utc_ts") or ""),
+                    "symbol": ef["symbol"],
+                    "name_zh": ef["name_zh"],
+                    "currency": ef["currency"],
+                    "direction": mg_dir,
+                    "direction_zh": "多" if mg_dir == "long" else "空",
+                    "qty": mq,
+                    "split_open_qty": 0.0,
+                    "open_px": (open_px_w_mg / mq) if mq > EPS else None,
+                    "close_px": float(ef["price"]),
+                    "comm_usd": c_comm + open_comm,
+                    "net_pnl_usd": mg_net,
+                    "win_usd": mg_net if mg_net > 1e-9 else 0.0,
+                    "loss_usd": mg_net if mg_net < -1e-9 else 0.0,
+                    "trader_id": moid,
+                    "trader_name": people_names.get(moid, moid),
+                    "open_coverage": 1.0,
+                    "entry_has_time": mg_entry_has_time,
+                    "exit_has_time": mg_exit_has_time,
+                    "entry_session": first_open_ef["session"] if mg_entry_has_time and first_open_ef else "",
+                    "exit_session": ef["session"] if mg_exit_has_time else "",
+                    "entry_hour_et": first_open_ef["hour_et"] if mg_entry_has_time and first_open_ef else None,
+                    "exit_hour_et": ef["hour_et"] if mg_exit_has_time else None,
+                    "entry_weekday": first_open_ef["weekday_et"] if first_open_ef else ef["weekday_et"],
+                    "exit_weekday": ef["weekday_et"],
+                    "hold_sec": mg_hold_sec,
+                }
+            )
+
+        res_cqty = max(0.0, cqty - mg_qty_sum)
+        if res_cqty <= EPS and (mg_qty_sum > EPS or not has_nonzero_broker):
+            continue
+        close_qty = res_cqty if res_cqty > EPS else total_qty
         if close_qty <= EPS:
             continue
         direction = "long" if ef["side"] == "SLD" else "short"
-        fx = ef["fx_rate"] or 1.0
-        mult = float(ef.get("multiplier") or 1.0) or 1.0
-        close_comm_share = float(ef["comm_usd"]) * (close_qty / total_qty if total_qty > EPS else 1.0)
+        close_comm_share = float(ef["comm_usd"]) * (close_qty / total_qty)
 
         matched_qty = 0.0
         open_px_w = 0.0
         open_comm_alloc = 0.0
         spread_usd_sum = 0.0
-        first_open_ef: dict[str, Any] | None = None
-        for pair in pinfo.get("close_pairings") or ():
+        first_open_ef = None
+        for pair in res_pairs:
             pq = float(pair.get("qty") or 0.0)
             if pq <= EPS:
                 continue
@@ -606,7 +686,16 @@ def build_pnl_time_report(
             if of is not None and float(of["qty"]) > EPS:
                 open_comm_alloc += float(of["comm_usd"]) * (pq / float(of["qty"]))
 
-        if has_nonzero_broker:
+        orig_gap = float(pinfo.get("orig_unmatched_close_qty") or 0.0)
+        orig_gap_rpnl = pinfo.get("orig_gap_rpnl_native")
+        unmatched_c = float(pinfo.get("unmatched_close_qty") or 0.0)
+        if contract_has_manual and matched_qty >= close_qty - 1e-6 and unmatched_c <= EPS:
+            net_pnl_usd = spread_usd_sum - open_comm_alloc - close_comm_share
+        elif contract_has_manual and unmatched_c > EPS and orig_gap > EPS and orig_gap_rpnl is not None:
+            gap_ratio = min(1.0, unmatched_c / orig_gap)
+            matched_close_comm = close_comm_share * (matched_qty / close_qty) if close_qty > EPS else 0.0
+            net_pnl_usd = (spread_usd_sum - open_comm_alloc - matched_close_comm) + float(orig_gap_rpnl) * fx * gap_ratio
+        elif has_nonzero_broker and not contract_has_manual:
             net_pnl_usd = float(rpnl)
             if max(0.0, close_qty - matched_qty) > EPS:
                 denom = close_qty * mult * fx

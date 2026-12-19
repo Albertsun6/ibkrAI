@@ -324,8 +324,11 @@ def _simulate_contract(
 def compute_lot_pairings(
     fills: list[dict[str, Any]],
     manual_rules: list[dict[str, Any]] | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """对全量历史成交按 (account, contract_key) 分组计算买卖配对。"""
+    """对全量历史成交按 (account, contract_key) 分组计算买卖配对（支持人工匹配组先扣除再跑剩余 FIFO）。"""
+    from ibkr_engine.manual_matching import simulate_contract_with_manual_groups
+
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for f in fills:
         acct = str(f.get("account") or "default")
@@ -343,10 +346,21 @@ def compute_lot_pairings(
         if grp is not None:
             rules_by_group[grp].append(r)
 
+    mm_by_group: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for g in manual_match_groups or []:
+        glegs = g.get("legs") or ()
+        if not glegs:
+            continue
+        grp = fill_group.get(str(glegs[0].get("exec_id") or "").strip())
+        if grp is not None:
+            mm_by_group[grp].append(g)
+
     result: dict[str, dict[str, Any]] = {}
     for key, items in grouped.items():
         ordered = sorted(items, key=lambda x: (str(x.get("utc_ts") or "9999-99-99"), str(x.get("exec_id") or "")))
-        sim, _ = _simulate_contract(ordered, rules_by_group.get(key, []), strict_manual=False)
+        sim = simulate_contract_with_manual_groups(
+            ordered, rules_by_group.get(key, []), mm_by_group.get(key, [])
+        )
         result.update(sim)
     return result
 
@@ -357,6 +371,7 @@ def validate_and_preview_manual_pairing(
     existing_manual_rules: list[dict[str, Any]],
     close_exec_id: str,
     proposed_allocations: list[dict[str, Any]],
+    existing_manual_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """全历史原子防冲突校验与改配前后预览（绝不修改数据库）。"""
     cid = str(close_exec_id or "").strip()
@@ -364,6 +379,28 @@ def validate_and_preview_manual_pairing(
     target = fill_map.get(cid)
     if target is None:
         return {"ok": False, "error": "未找到对应的平仓成交记录"}
+
+    group_used: dict[str, float] = defaultdict(float)
+    for g in existing_manual_groups or ():
+        for lg in g.get("legs") or ():
+            eid = str(lg.get("exec_id") or "").strip()
+            q = float(lg.get("qty") or 0.0)
+            if eid and q > EPS:
+                group_used[eid] += q
+    if group_used:
+        deducted_fills: list[dict[str, Any]] = []
+        for f in fills:
+            eid = str(f["exec_id"])
+            rem = max(0.0, float(f.get("qty") or 0.0) - group_used.get(eid, 0.0))
+            if rem > EPS:
+                fc = dict(f)
+                fc["qty"] = rem
+                deducted_fills.append(fc)
+        fills = deducted_fills
+        fill_map = {f["exec_id"]: f for f in fills}
+        target = fill_map.get(cid)
+        if target is None:
+            return {"ok": False, "error": "该笔成交已全量分配至人工匹配组，请先解除后再改配"}
 
     acct = str(target.get("account") or "default")
     ckey = contract_key_for_fill(target)

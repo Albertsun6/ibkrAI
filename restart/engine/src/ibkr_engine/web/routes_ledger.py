@@ -271,11 +271,13 @@ def register_ledger_routes(
         body = await read_json_dict(request)
         allocs = body.get("allocations") or []
         raw_execs, manual, _ck = _execs_and_cache_key()
+        mm_groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
         res = preview_fill_manual_pairing(
             raw_executions=list(raw_execs),
             manual_pairings=manual,
             close_exec_id=exec_id,
             allocations=allocs,
+            manual_match_groups=mm_groups,
         )
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
@@ -323,6 +325,98 @@ def register_ledger_routes(
             cache_key=cache_key,
         )
         return {"ok": True, "pairing": updated}
+
+    @app.get("/api/reports/manual-matches")
+    def api_reports_manual_matches_get(symbol: str = "", start: str = "", end: str = ""):
+        """查询标的候选挂单（含可配余量与底层拆单）及当前已生效人工匹配组。纯只读。"""
+        from ibkr_engine.manual_matching import build_manual_match_workbench
+
+        raw_execs, _manual, _ck = _execs_and_cache_key()
+        return build_manual_match_workbench(
+            store=engine.store,
+            raw_executions=raw_execs,
+            symbol=symbol,
+            start_str=start,
+            end_str=end,
+        )
+
+    @app.post("/api/reports/manual-matches/preview")
+    async def api_reports_manual_matches_preview(request: Request):
+        """预览人工匹配组（含完整汇率与乘数、校验平衡与余量，不落库）。"""
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
+        if sec is not None:
+            return sec
+        from ibkr_engine.manual_matching import validate_and_preview_manual_match_group
+        from ibkr_engine.pnl_reports import _normalize_all_fills
+        from ibkr_engine.trader_reports import _fx_rate_for_fill
+
+        body = await read_json_dict(request)
+        raw_execs, manual, _ck = _execs_and_cache_key()
+        raw_by_id = {str((r if isinstance(r, dict) else dict(r)).get("exec_id") or ""): (r if isinstance(r, dict) else dict(r)) for r in raw_execs}
+        fills = _normalize_all_fills(list(raw_execs))
+        for f in fills:
+            raw = raw_by_id.get(str(f["exec_id"])) or {}
+            fx = _fx_rate_for_fill({"currency": f["currency"], "fx_rate_to_base": raw.get("fx_rate_to_base")})
+            f["fx_rate"] = fx
+            f["comm_usd"] = (float(f["commission"]) * fx) if f.get("commission") is not None else 0.0
+        groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
+        res = validate_and_preview_manual_match_group(
+            fills=fills,
+            existing_groups=groups,
+            existing_legacy_pairings=manual,
+            owner_id=str(body.get("owner_id") or ""),
+            proposed_legs=list(body.get("legs") or ()),
+            note=str(body.get("note") or ""),
+        )
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    @app.post("/api/reports/manual-matches")
+    async def api_reports_manual_matches_save(request: Request):
+        """原子校验并保存人工匹配组（审计与落库同事务，失败自动回滚）。"""
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
+        if sec is not None:
+            return sec
+        from ibkr_engine.manual_matching import build_manual_match_workbench
+
+        body = await read_json_dict(request)
+        host = request.client.host if getattr(request, "client", None) else ""
+        saved = await asyncio.to_thread(
+            engine.store.save_validated_manual_match_group,
+            owner_id=str(body.get("owner_id") or ""),
+            legs=list(body.get("legs") or ()),
+            note=str(body.get("note") or ""),
+            audit_actor="panel",
+            audit_ip=host,
+        )
+        if not saved.get("ok"):
+            return JSONResponse(saved, status_code=400)
+        sym = str((saved.get("group") or {}).get("symbol") or "")
+        raw_execs2, _m2, _ck2 = _execs_and_cache_key()
+        wb = build_manual_match_workbench(store=engine.store, raw_executions=raw_execs2, symbol=sym)
+        return {"ok": True, "match_id": saved["match_id"], "group": saved["group"], "preview": saved["preview"], "workbench": wb}
+
+    @app.delete("/api/reports/manual-matches/{match_id}")
+    def api_reports_manual_matches_delete(match_id: str, request: Request):
+        """解除单组人工匹配（审计与删除同事务），自动恢复默认 FIFO。"""
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=False)
+        if sec is not None:
+            return sec
+        host = request.client.host if getattr(request, "client", None) else ""
+        ok = engine.store.delete_manual_match_group(match_id, audit_actor="panel", audit_ip=host)
+        return JSONResponse({"ok": ok, "match_id": match_id}, status_code=200 if ok else 404)
+
+    @app.post("/api/reports/manual-matches/reset")
+    async def api_reports_manual_matches_reset(request: Request):
+        """按标的或合约清空全部人工匹配组（审计与清空同事务），恢复默认整户 FIFO。"""
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
+        if sec is not None:
+            return sec
+        body = await read_json_dict(request)
+        sym = str(body.get("symbol") or "").strip().upper()
+        ck = str(body.get("contract_key") or "").strip()
+        host = request.client.host if getattr(request, "client", None) else ""
+        removed = engine.store.reset_manual_match_groups(symbol=sym, contract_key=ck, audit_actor="panel", audit_ip=host)
+        return {"ok": True, "removed": removed}
 
     from ibkr_engine.web.routes_traders import register_trader_routes
 

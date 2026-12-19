@@ -50,11 +50,13 @@
       { label: "成交均价", align: "right" },
       { label: "佣金", align: "right" },
       { label: "对账" },
-      { label: "归属" }
+      { label: "归属" },
+      { label: "匹配", align: "right" }
     ];
     var rows = linked.map(function (lo) {
-      var legKind = lo.leg_target_kind || (lo.leg_role === "close" ? "exec" : "exec");
-      var eids = lo.exec_ids || [];
+      var mid = lo.manual_match_id || "";
+      var legKind = mid ? "manual_match" : (lo.leg_target_kind || "exec");
+      var eids = mid ? [mid] : (lo.exec_ids || []);
       var curTid = lo.leg_trader_id || lo.trader_id || "";
       var curName = lo.leg_trader_name || lo.trader_name || curTid || "--";
       var ownerHtml = eids.length ? U.ownerInlineSelect({
@@ -62,8 +64,17 @@
         value: curTid,
         fallbackName: curName,
         dataAttr: 'data-ld-linked-owner="' + U.esc(eids.join(",")) + '" data-ld-leg-kind="' + U.esc(legKind) + '"',
-        tip: "直接修改本笔挂单归属"
+        tip: mid ? "修改此组人工匹配归属" : "直接修改本笔挂单归属"
       }) : U.esc(curName);
+      var roleHtml = '<span class="dui-badge">' + U.esc(lo.leg_role_zh || "关联") + "</span>" +
+        (mid ? ' <span class="dui-badge is-ok" data-tip="人工匹配组 ' + U.esc(mid) + '">人工</span>' : "");
+      var isSplitQty = mid && lo.matched_qty != null && Math.abs(Number(lo.matched_qty) - Number(lo.qty || 0)) > 1e-6;
+      var qtyHtml = isSplitQty
+        ? (U.fmtQty(lo.matched_qty) + '<span class="dui-muted">/' + U.fmtQty(lo.qty) + "</span>")
+        : U.fmtQty(lo.matched_qty != null ? lo.matched_qty : lo.qty);
+      var matchHtml = mid
+        ? U.button({ label: "解除", attr: 'data-dui-stop="1" data-ld-unbind-match="' + U.esc(mid) + '"', tip: "解除本组人工匹配，恢复默认 FIFO" })
+        : '<span class="dui-muted">自动</span>';
       return {
         rowCls: "is-click",
         rowAttr: 'data-ld-open-order="' + U.esc(lo.order_key || "") + '"',
@@ -71,22 +82,29 @@
         cells: [
           { html: U.esc(lo.trade_date || "--") },
           { html: U.esc(lo.time_hkt || "--") },
-          { html: '<span class="dui-badge">' + U.esc(lo.leg_role_zh || "关联") + "</span>" },
+          { html: roleHtml },
           { html: '<span class="' + (lo.side === "BOT" ? "dui-buy" : "dui-sell") + '">' + U.esc(lo.side_zh || lo.side) + "</span>" },
-          { html: U.fmtQty(lo.qty) },
+          { html: qtyHtml },
           { html: lo.avg_price != null ? Number(lo.avg_price).toFixed(2) : "--" },
           { html: U.fmtNum(-Math.abs(lo.comm_usd || 0), true), cls: "dui-muted" },
           { html: renderReconcileTag(lo.source_kind, U) },
-          { html: ownerHtml }
+          { html: ownerHtml },
+          { html: matchHtml }
         ]
       };
     });
 
+    var matchBtnHtml = isRealized
+      ? U.button({ label: "人工匹配", primary: true, attr: 'data-ld-open-match="' + U.esc(item.symbol || "") + '"', tip: "手动勾选买卖挂单与数量进行人工匹配或解除" })
+      : "";
     var ownerPickHtml =
-      '<span class="dui-stat" data-tip="修改此笔记录归属；反手仅切换平仓腿不影响其余开仓仓位">' +
-        '<span class="dui-stat-lbl">归属</span>' +
-        U.select({ dataAttr: 'data-ld-owner="1"', value: item.trader_id || "", options: ownerOpts }) +
-      "</span>";
+      '<div style="display:flex;align-items:center;gap:8px">' +
+        matchBtnHtml +
+        '<span class="dui-stat" data-tip="修改此笔记录归属；反手仅切换平仓腿不影响其余开仓仓位">' +
+          '<span class="dui-stat-lbl">归属</span>' +
+          U.select({ dataAttr: 'data-ld-owner="1"', value: item.trader_id || "", options: ownerOpts }) +
+        "</span>" +
+      "</div>";
 
     return '<div class="dui-detail-box">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
