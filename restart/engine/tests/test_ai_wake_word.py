@@ -3572,9 +3572,9 @@ win.DeskAI.isLiveOn = () => liveOn;
   assert.strictEqual(EP.isDanglingUtterance("苹果限价"), true);
   assert.strictEqual(EP.isDanglingUtterance("帮我买"), true);
   assert.strictEqual(EP.isDanglingUtterance("英伟达今天为什么上涨"), false);
-  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "苹果限价", draftFresh: true, voicedDurationMs: 600 }), 1650);
-  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "看看苹果", draftFresh: true, voicedDurationMs: 500 }), 620);
-  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "看看苹果", draftFresh: false, voicedDurationMs: 500 }), 850);
+  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "苹果限价", draftFresh: true, voicedDurationMs: 600 }), 2200);
+  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "看看苹果", draftFresh: true, voicedDurationMs: 500 }), 950);
+  assert.strictEqual(EP.computeSilenceThresholdMs({ draftText: "看看苹果", draftFresh: false, voicedDurationMs: 500 }), 1400);
 
   // 2b) 交易指令与补槽态绝不允许跳过完整 WAV 终审转写
   const ep = EP.createTurnController({ AudioMod: AU });
@@ -3784,8 +3784,10 @@ win.DeskAI.isLiveOn = () => liveOn;
   ws0.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: curEpB5 }) });
   await new Promise(r => setTimeout(r, 150));
   wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
-  // 不手点发送，等待 1050ms（大于 850ms 静音断句、远小于 3500ms 无声退场）验证 VAD 自动截断送转写
-  await new Promise(r => setTimeout(r, 1050));
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
+  // 不手点发送，等待 1650ms（大于 1400ms 静音断句、远小于 4500ms 无声退场）验证 VAD 自动截断送转写
+  await new Promise(r => setTimeout(r, 1650));
   assert(transcribeReqs.length > trBeforeB5, "B-F5: reply_enabled=false 时 120-380ms 窗内轻声口令(rms=0.045) 必须置真 captureSpeechSeen 并自动触发转写");
   await W.saveConfig({ reply_enabled: true });
   await new Promise(r => setTimeout(r, 700));
@@ -3800,7 +3802,9 @@ win.DeskAI.isLiveOn = () => liveOn;
   await new Promise(r => setTimeout(r, 110));
   assert.strictEqual(chimeStarts, chimeBeforeDyn, "B-F5: 120ms 等待窗内关闭提示音后绝不得播放耳标音");
   wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
-  await new Promise(r => setTimeout(r, 1050));
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
+  wk0.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(280).buffer, rms: 0.045 } });
+  await new Promise(r => setTimeout(r, 1650));
   assert(transcribeReqs.length > trBeforeDyn, "B-F5: 120ms 内关闭提示音时不得虚设高阈值排除窗口，轻声口令(0.045)必须正常触发转写");
   await W.saveConfig({ reply_enabled: true });
   byId["ai-mask"].hidden = true;
@@ -5111,6 +5115,31 @@ vm.createContext(win);
   for (let i = 0; i < 36; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(humBuf, 0.032); }
   await new Promise(r => setTimeout(r, 160));
   assert.notStrictEqual(win.DeskAIWake.getState(), "listening", "F7: 中等峰值+AGC 0.032 恒定底噪且无字幕时不得卡死在 listening");
+
+  // E) 安静房间说完半截话（"打开"）停顿 1.2s（rms=0.002）绝不能被误判为平稳底噪截断
+  assert.strictEqual(
+    win.DeskAIWakeAudio.isInterimStagnant({
+      hasDraft: true, changedAt: fakeNow - 1200, lastSpeechAt: fakeNow - 1200, now: fakeNow, startAt: fakeNow - 1800,
+      recentRms: new Array(32).fill(0.002), effVad: 0.022, peakRms: 0.12, silMs: 2200,
+    }),
+    false,
+    "安静房间半截话停顿 1.2s 绝不能误触发 steadyNoise 截断"
+  );
+  // E2) 刚唤醒后首 120ms 出现 2 帧尾音毛刺(rms=0.03)，随后安静思考 1.6s，必须保持 listening 等用户开口
+  win.DeskAIWake.syncAvoidance();
+  byId["ai-wake-wave-cancel"].dispatch("click");
+  assert.strictEqual(win.DeskAIWake.getState(), "standby");
+  const lastReset = wkSock.sent.filter(x => typeof x === "string" && x.includes('"type":"reset"')).map(x => JSON.parse(x)).pop();
+  const nextEp = lastReset ? Number(lastReset.epoch) : 3;
+  wkSock.onmessage({ data: JSON.stringify({ type: "reset_ok", epoch: nextEp }) });
+  fakeNow += 1000;
+  win.DeskAIWake._feedTestPcm(new Int16Array(640).buffer, 0.004);
+  wkSock.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", epoch: nextEp, end_sample: 640 }) });
+  assert.strictEqual(win.DeskAIWake.getState(), "listening");
+  for (let i = 0; i < 2; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(medBuf, 0.030); }
+  for (let i = 0; i < 40; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(humBuf, 0.002); }
+  await new Promise(r => setTimeout(r, 160));
+  assert.strictEqual(win.DeskAIWake.getState(), "listening", "唤醒尾音毛刺 + 安静思考 1.6s 不得提前按默认静音窗空指令早退");
   vmDate.now = origNow;
   win.DeskAIWake.stop();
   win.DeskAIVoiceStream.close();

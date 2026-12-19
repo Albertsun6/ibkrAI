@@ -555,13 +555,14 @@
   }
   function isInterimStagnant(opts) {
     var o = opts || {}, win = o.recentRms || [], avg = 0, mn = 1, mx = 0, eff = Number(o.effVad) || 0.022;
-    if (!win.length || (o.now - o.startAt) < 1400) return false;
+    if (!win.length || (o.now - o.startAt) < 1600) return false;
     for (var i = 0; i < win.length; i++) { avg += win[i]; if (win[i] < mn) mn = win[i]; if (win[i] > mx) mx = win[i]; }
     avg /= win.length;
-    var spread = mx - mn, steadyNoise = win.length >= 16 && spread < 0.010 && mx < Math.min(0.042, Math.max(eff * 1.65, (Number(o.peakRms) || 0) * 0.45));
+    var spread = mx - mn, steadyNoise = win.length >= 28 && spread < 0.010 && mn >= eff * 0.85 && mx < Math.min(0.042, Math.max(eff * 1.65, (Number(o.peakRms) || 0) * 0.45));
     if (steadyNoise) return true;
     if (!o.hasDraft || !o.changedAt || (o.now - o.changedAt) < 1650 || (o.now - o.startAt) < 2000) return false;
     if (o.lastSpeechAt && (o.now - o.lastSpeechAt) < 420 && (avg >= eff || spread >= 0.012)) return false;
+    if (mn < eff * 0.85 && (o.now - o.changedAt) < Math.max(2400, (Number(o.silMs) || 1400) + 300)) return false;
     return avg < Math.max(eff * 1.4, (Number(o.peakRms) || 0) * 0.38);
   }
 

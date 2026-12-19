@@ -5,8 +5,7 @@
   var MASTER_CH = "hetian_wake_master", MASTER_LS_KEY = "desk.aiWakeMaster";
   var AudioMod = root.DeskAIWakeAudio || {}, UiMod = root.DeskAIWakeUI || {}, EndpointMod = root.DeskAIWakeEndpoint || null;
   var SAMPLE_RATE = AudioMod.SAMPLE_RATE || 16000, FRAME_SAMPLES = 640, MAX_RING_FRAMES = 95, MAX_LIVE_PRE_FRAMES = 75;
-  var EARCON_DELAY_MS = 120, DEFAULT_SILENCE_MS = (EndpointMod && EndpointMod.DEFAULT_SILENCE_MS) || 850;
-  var NO_SPEECH_TIMEOUT_MS = (EndpointMod && EndpointMod.NO_SPEECH_MS) || 3500, MAX_LISTEN_MS = 12000;
+  var EARCON_DELAY_MS = 120, DEFAULT_SILENCE_MS = (EndpointMod && EndpointMod.DEFAULT_SILENCE_MS) || 1400, NO_SPEECH_TIMEOUT_MS = (EndpointMod && EndpointMod.NO_SPEECH_MS) || 4500, MAX_LISTEN_MS = 12000;
   var EARCON_EXCLUDE_MS = (EndpointMod && EndpointMod.EARCON_EXCLUDE_MS) || 260;
   var COOLDOWN_MS = 650, ECHO_GUARD_MS = 180, VAD_SPEECH_RMS = AudioMod.VAD_SPEECH_RMS || 0.022;
   var DISPATCH_STEP_MS = 15000, DISPATCH_MAX_MS = 120000;
@@ -40,7 +39,7 @@
   var capGraph = { audioCtx: null, micStream: null, micSource: null, captureNode: null, scriptNode: null, zeroGain: null, downsampler: null };
   var localSamplesTotal = 0, kwsSamplesSent = 0, wsEpoch = 0, kwsAckedEpoch = 0, lastResetSentAt = 0, epochDesyncMisses = 0, ringFrames = [], captureFrames = [];
   var captureStartAt = 0, captureSpeechSeen = false, captureLastSpeechAt = 0, captureMuteUntil = 0;
-  var captureVoicedFirstAt = 0, captureLastVoicedSample = 0, earconExcludeUntil = 0;
+  var captureVoicedFirstAt = 0, captureLastVoicedSample = 0, earconExcludeUntil = 0, captureVoicedFrames = 0;
   var noiseFloorRms = 0.008, capturePeakRms = 0, recentRmsWin = [];
   var wakeLocalEndSample = 0, wakeHitArriveSample = 0, listeningFromFollowup = false, frozenCtx = null;
   var cooldownUntil = 0, ttsCooldownUntil = 0, prevTtsPlaying = false, ownTurnSpeaking = false, lastUiTtsPlaying = false;
@@ -443,20 +442,15 @@
     clearTimers(); if (epCtrl) epCtrl.reset(); popTtsEsc(); clearBubbleMeta();
     state = "listening"; listeningFromFollowup = !!fromFollowup;
     captureFrames = Array.isArray(preFrames) ? preFrames.slice() : [];
-    captureStartAt = Date.now(); captureVoicedFirstAt = 0; captureLastVoicedSample = 0; earconExcludeUntil = 0;
-    capturePeakRms = 0; recentRmsWin = [];
-    var initVoiced = false;
-    var baseVad = effectiveVadRms();
+    captureStartAt = Date.now(); captureVoicedFirstAt = 0; captureLastVoicedSample = 0; earconExcludeUntil = 0; captureVoicedFrames = 0; capturePeakRms = 0; recentRmsWin = [];
+    var initVoiced = false, baseVad = effectiveVadRms();
     if (fromFollowup || immediateVoiced) {
       for (var fi = 0; fi < captureFrames.length; fi++) {
         var cf = captureFrames[fi];
         if (cf && cf.rms > capturePeakRms) capturePeakRms = cf.rms;
-        if (cf && cf.rms >= baseVad) {
-          initVoiced = true;
-          if (!captureVoicedFirstAt) captureVoicedFirstAt = captureStartAt;
-          captureLastVoicedSample = Math.max(captureLastVoicedSample, Number(cf.localEnd) || 0);
-        }
+        if (cf && cf.rms >= baseVad) { captureVoicedFrames += 1; if (!captureVoicedFirstAt) captureVoicedFirstAt = captureStartAt; captureLastVoicedSample = Math.max(captureLastVoicedSample, Number(cf.localEnd) || 0); }
       }
+      initVoiced = !!fromFollowup || captureVoicedFrames >= 4;
     }
     captureSpeechSeen = initVoiced; captureLastSpeechAt = captureStartAt; waveLevels = [];
     streamInterimText = ""; streamInterimAt = 0; streamInterimChangedAt = 0;
@@ -496,8 +490,8 @@
           draftFresh: hasStreamDraft ? ((now - streamInterimAt) < 1800) : (epCtrl ? epCtrl.isDraftFresh(captureLastVoicedSample) : false),
           voicedDurationMs: captureVoicedFirstAt ? Math.max(0, captureLastSpeechAt - captureVoicedFirstAt) : 0,
         }) : DEFAULT_SILENCE_MS;
-        if (hasStreamDraft && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isCorrectionCue && root.DeskAIVoiceStream.isCorrectionCue(streamInterimText)) silMs = Math.max(silMs, (EndpointMod && EndpointMod.DANGLING_SILENCE_MS) || 1650);
-        var stagnant = !!(AudioMod.isInterimStagnant && AudioMod.isInterimStagnant({ hasDraft: hasStreamDraft, changedAt: streamInterimChangedAt, lastSpeechAt: captureLastSpeechAt, now: now, startAt: captureStartAt, recentRms: recentRmsWin, effVad: effectiveVadRms(), peakRms: capturePeakRms }));
+        if (hasStreamDraft && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isCorrectionCue && root.DeskAIVoiceStream.isCorrectionCue(streamInterimText)) silMs = Math.max(silMs, (EndpointMod && EndpointMod.DANGLING_SILENCE_MS) || 2200);
+        var stagnant = !!(AudioMod.isInterimStagnant && AudioMod.isInterimStagnant({ hasDraft: hasStreamDraft, changedAt: streamInterimChangedAt, lastSpeechAt: captureLastSpeechAt, now: now, startAt: captureStartAt, recentRms: recentRmsWin, effVad: effectiveVadRms(), peakRms: capturePeakRms, silMs: silMs }));
         if ((now - captureLastSpeechAt) >= silMs || stagnant || (now - captureStartAt) >= MAX_LISTEN_MS) { transcribeAndDispatch(myTurnGen); return; }
       }
     }, 120);
@@ -852,11 +846,11 @@
       captureFrames.push(frame);
       if (activeStreamTurn && activeStreamTurn.isAlive()) activeStreamTurn.pushPcm(frame.int16);
       waveLevels.push(frame.rms); if (waveLevels.length > 60) waveLevels.shift();
-      recentRmsWin.push(frame.rms); if (recentRmsWin.length > 16) recentRmsWin.shift();
+      recentRmsWin.push(frame.rms); if (recentRmsWin.length > 32) recentRmsWin.shift();
       if (frame.rms > capturePeakRms) capturePeakRms = frame.rms;
       var now = Date.now(), dynVad = AudioMod.computeDynamicVadRms ? AudioMod.computeDynamicVadRms(VAD_SPEECH_RMS, noiseFloorRms, capturePeakRms) : effectiveVadRms();
       var voiced = EndpointMod ? EndpointMod.isFrameVoiced(frame.rms, now, earconExcludeUntil, dynVad) : (frame.rms >= dynVad);
-      if (voiced) { if (!captureSpeechSeen) captureVoicedFirstAt = now; captureSpeechSeen = true; captureLastSpeechAt = now; captureLastVoicedSample = frame.localEnd; }
+      if (voiced) { captureVoicedFrames += 1; if (!captureVoicedFirstAt) captureVoicedFirstAt = now; if (listeningFromFollowup || captureVoicedFrames >= 3 || (now - captureStartAt) >= 220) captureSpeechSeen = true; captureLastSpeechAt = now; captureLastVoicedSample = frame.localEnd; }
     }
   }
 

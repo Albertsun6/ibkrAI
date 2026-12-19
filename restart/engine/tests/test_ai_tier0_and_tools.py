@@ -1116,5 +1116,37 @@ def test_voice_open_stock_symbol_variants_and_ibkr_validation(engine, fake, monk
     assert r_disc["ok"] is False and r_disc["status"] == "rejected", r_disc
 
 
+def test_colloquial_voice_stock_nav_and_safety_boundaries(engine, fake, monkeypatch):
+    """回归：口语犹豫/礼貌前后缀看股在 Tier-0 本地秒命；敏感否定/分析与补槽裸代号严禁误截胡；STT 词表默认 <=96 词。"""
+    from ibkr_engine import ai_tier0, voice_lexicon
+    from ibkr_engine.company_names import load_company_names
+
+    names_tbl = load_company_names(Path(engine.cfg.company_names_path))
+    for raw, exp in (
+        ("嗯帮我切到苹果看看走势吧", "#stock/AAPL"),
+        ("我想看一下苹果那只票", "#stock/AAPL"),
+        ("帮我翻到苹果页面", "#stock/AAPL"),
+        ("嗯，我想想，打开英伟达的K线吧", "#stock/NVDA"),
+        ("打开，嗯，英伟达的K线吧", "#stock/NVDA"),
+    ):
+        m = ai_tier0.match_tier0_command(raw, company_names=names_tbl, allow_natural_quote=True)
+        assert m is not None and m.kind == "nav" and m.target == exp, f"{raw!r} -> {m!r}"
+        # 严格文本模式(allow_natural_quote=False)保持原样不误截胡
+        assert ai_tier0.match_tier0_command(raw, company_names=names_tbl, allow_natural_quote=False) is None
+
+    for blocked in ("英伟达今天为什么上涨", "看看苹果能不能买", "不要打开苹果", "不要买苹果，打开持仓", "打开苹果，顺便看看英伟达"):
+        assert ai_tier0.match_tier0_command(blocked, company_names=names_tbl, allow_natural_quote=True) is None, blocked
+
+    for probe_tok in ("NVDA", "股票 NVDA"):
+        assert ai_tier0.match_tier0_command(probe_tok, company_names=names_tbl, allow_natural_quote=True, allow_bare_stock_nav=False) is None
+
+    # 精简专有词表：默认上限 96（<=100 官方最佳声学偏置区间）
+    monkeypatch.delenv("IBKR_VOICE_VOCAB_MAX", raising=False)
+    vocab_default = voice_lexicon.build_stock_custom_vocabulary(engine, context={"page": "stock", "symbol": "AAPL"})
+    assert 0 < len(vocab_default) <= 96
+    assert "AAPL" in vocab_default
+
+
+
 
 

@@ -107,11 +107,27 @@ INTENT_JSON_SCHEMA: dict[str, Any] = {
 
 # 去噪正则（绝不触碰否定词/疑问词/选择词/市价词）
 _LEADING_FILLER_RE = re.compile(
-    r"^(?:[嗯呃啊哦诶哈嘿那个这个就是然后那个啥嘛呀呢啦吧\s,，。.]+|"
-    r"(?:麻烦(?:你)?|请(?:你)?|你?帮我|给我|我想(?:要)?|我要|想(?:下)?|下个单|来个单|帮个忙|劳驾|稍微|赶紧|现在|立刻|马上)\s*[,，\s]*)+",
+    r"^(?:[嗯呃啊哦诶哈嘿嘛呀呢啦吧\s,，。.]+|"
+    r"(?:那个啥?|这个|就是|然后|我想一下|我想想|让我想想|稍等(?:一下)?|等一下|等下|"
+    r"麻烦(?:你)?|请(?:你)?|你?帮我|给我|我想(?:要)?|我要|想(?:下)?|下个单|来个单|帮个忙|劳驾|稍微|赶紧|现在|立刻|马上)\s*[,，\s]*)+",
+)
+_MID_HESITATION_RE = re.compile(
+    r"[,，\s]+(?:嗯+|呃+|啊+|哦+|那个啥?|我想一下|我想想|让我想想|稍等(?:一下)?|等一下|等下)[,，\s]+"
 )
 _TRAILING_FILLER_RE = re.compile(r"[吧啊呀嘛呢哈咯啦哦额嗯\s。!！~～]+$")
 _TRADE_INTRO_FILLER_RE = re.compile(r"(?:下个单|开个单|挂个单|来个单|搞个单|整个单)[,，\s]*")
+_NAV_MULTI_OR_BLOCK_RE = re.compile(
+    r"(?:不要|不用|别|不是|没有|没必要|别去|勿|吗|呢|能不能|行不行|可不可以|是不是|值得|怎么|怎样|如何|为什么|多少|"
+    r"分析|建议|策略|对比|比较|复盘|研判|评估|支撑|阻力|压力|预测|机会|风险|估值|财报|利好|利空|评级|目标价|"
+    r"买|卖|下单|撤单|撤销|撤|改单|改价|修改|调整|取消|删除|清空|平仓|开仓|建仓|止盈|止损|草稿|预览|配对|滚|展期|期权|行权|指派|备兑|价差|"
+    r"然后|顺便|顺手|接着|并且|同时|另外|以及|或者|还是|二选一|和|跟|再|"
+    r"(?<!\w)(?:not|no|never|don't|dont|buy|sell|call|put|option|cancel|amend|limit|stop|vs|and|then|why|how)(?!\w))",
+    re.IGNORECASE,
+)
+_NAV_SYNONYM_VERB_RE = re.compile(r"^(?:看一下|看一眼|瞅一眼|瞅瞅|瞧瞧|瞧一眼|翻到|切去|转到|帮我翻到|调出来)\s*")
+_NAV_TAIL_NOISE_RE = re.compile(
+    r"\s*(?:那只票|这只票|那支票|这支票|那个票|这个票|那张图|这张图|看看走势|看下行情|看看行情|看下走势|看一下走势|看一下行情|看看图|看下图|看一下|看一眼|瞅一眼)$"
+)
 
 # 深度投研 / 主观问答拦截词（严禁 Tier-0.5 纯本地误截胡）
 _DEEP_ANALYSIS_RE = re.compile(
@@ -261,10 +277,11 @@ def is_cloud_route_authorized(
 
 
 def clean_colloquial_utterance(raw_text: str) -> str:
-    """剥离口语填充词、礼貌前缀及停顿逗号；严禁改动否定、疑问、选择与市价敏感词。"""
+    """剥离口语填充词、句中犹豫插词、礼貌前缀及停顿逗号；严禁改动否定、疑问、选择与市价敏感词。"""
     s = str(raw_text or "").strip()
     if not s:
         return ""
+    s = _MID_HESITATION_RE.sub(" ", s).strip()
     prev = None
     while prev != s:
         prev = s
@@ -272,6 +289,25 @@ def clean_colloquial_utterance(raw_text: str) -> str:
         s = _TRADE_INTRO_FILLER_RE.sub("", s, count=1).strip() if not _NEG_OR_QUES_RE.search(s) else s
     s = _TRAILING_FILLER_RE.sub("", s).strip()
     return s
+
+
+def normalize_spoken_nav_query(raw_text: str) -> str:
+    """语音导航专用口语去噪（绝不改写否定/疑问/交易/分析/多动作句，供 Tier-0 allow_natural_quote 复用）。"""
+    s = re.sub(r"\s+", " ", str(raw_text or "").strip())
+    if not s or _NAV_MULTI_OR_BLOCK_RE.search(s) or re.search(r"[？?；;]", s):
+        return s
+    cleaned = _MID_HESITATION_RE.sub(" ", s)
+    prev = None
+    while prev != cleaned:
+        prev = cleaned
+        cleaned = _LEADING_FILLER_RE.sub("", cleaned).strip()
+    cleaned = _TRAILING_FILLER_RE.sub("", cleaned).strip()
+    cleaned = re.sub(r"\s*[，,]\s*", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = _NAV_TAIL_NOISE_RE.sub("", cleaned).strip()
+    cleaned = _TRAILING_FILLER_RE.sub("", cleaned).strip()
+    cleaned = _NAV_SYNONYM_VERB_RE.sub("打开 ", cleaned).strip()
+    return cleaned or s
 
 
 def _char_bigrams(text: str) -> frozenset[str]:
@@ -325,6 +361,19 @@ def _build_registry_entries() -> tuple[_RegistryEntry, ...]:
                     grams=_char_bigrams(bag),
                 )
             )
+        nav_bag = "ui navigate 切换页面 打开股票 个股详情 看看 翻到 切去 转到 持仓 挂单 选股 新闻 报告 记账 风控 状态 K线 走势"
+        entries.append(
+            _RegistryEntry(
+                kind="ui_navigate",
+                target_id="ui_navigate",
+                scope="global",
+                target_pages=("all",),
+                ui_side_effect=None,
+                title="切换页面或打开个股详情",
+                bag_text=nav_bag.lower(),
+                grams=_char_bigrams(nav_bag),
+            )
+        )
         _CACHED_ENTRIES = tuple(entries)
         return _CACHED_ENTRIES
 
@@ -608,6 +657,25 @@ def match_registered_intent_local(
     return None, candidates
 
 
+def select_fast_router_candidates(utterance: str, registry_cands: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """为非否定、非深度投研的口语指令保底附带 ui_navigate 候选，避免口语看股或同音错字漏穿极轻路由。"""
+    raw = str(utterance or "").strip()
+    base = list((registry_cands or [])[:5])
+    if not raw or len(raw) > 80 or _NEG_OR_QUES_RE.search(raw) or _DEEP_ANALYSIS_RE.search(raw):
+        return base
+    if any(c.get("kind") == "ui_navigate" for c in base):
+        return base
+    nav_cand = {
+        "kind": "ui_navigate",
+        "id": "ui_navigate",
+        "title": "切换页面或打开个股详情",
+        "scope": "global",
+        "ui_side_effect": None,
+        "score": 0.45,
+    }
+    return base[:4] + [nav_cand]
+
+
 def match_text_tier0_5_ui_control(
     prompt: str,
     *,
@@ -824,8 +892,11 @@ async def call_fast_cloud_intent_router(
     ]
     sys_txt = (
         "你是合天证券终端极轻意图路由器。只返回严格 JSON，不聊天。"
-        "你只能从 candidates 列表内选择匹配的 ui_action_id 或 query_tool；若都不匹配或属于深度分析/主观投研，设 intent_kind='unsupported_complex'。"
-        "严禁编造原话中未出现的数字或股票代码；禁止凭空输出 ib_order_id。"
+        "你只能从 candidates 列表内选择匹配的 ui_action_id 或 query_tool；"
+        "当用户明确要切换页面或打开/查看某只股票（含口语表述及明显已知股名同音错字，如「平果」→AAPL）时，"
+        "可设 intent_kind='ui_navigate'，填合法 page（如 'stock'/'positions'/'orders'/'picks'/'news'/'returns'/'bookkeeping'/'risk'/'status'）与 symbol；"
+        "若都不匹配或属于深度分析/主观投研，设 intent_kind='unsupported_complex'。"
+        "严禁编造原话中未出现的数字、订单号或虚构股票代码；禁止凭空输出 ib_order_id。"
         "当 query_tool 为 trades_and_time_analytics 且询问最佳时段/最易赚钱时间时，在 query_params_json 填入 '{\"mode\":\"best_time\",\"preset\":\"7d\"}'。"
     )
     user_payload = {

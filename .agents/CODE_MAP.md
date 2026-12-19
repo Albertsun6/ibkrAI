@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`189` 个业务模块（共 `95687` 行） · 前端静态 JS：`73` 个文件（共 `50935` 行）
+- 后端 Python：`189` 个业务模块（共 `95769` 行） · 前端静态 JS：`73` 个文件（共 `50930` 行）
 - HTTP/WS 路由：`149` 条 · SQLite 表：`32` 张 · 自动化测试：`168` 个文件 · 架构 ADR：`33` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -197,7 +197,7 @@
 - `restart/engine/src/ibkr_engine/ai_prompt_catalog.py` (454L) — AI 副驾「指令库」单一真源注册表（能力 ID 1:1 绑定 mcp_readonly.TOOLS 与 ai_tier0.TIER0_KIND…
 - `restart/engine/src/ibkr_engine/ai_router.py` (389L) — AI 副驾确定性本地优先智能路由器（ADR-0022：按业务域动态裁剪 4–9 个受控工具防小模型幻觉，深度投研与多模态锁定云端）。
 - `restart/engine/src/ibkr_engine/ai_store.py` (611L) — AI 副驾会话记忆与受控动作无敏审计持久化模块（复用 SerializedConnection 短事务）。
-- `restart/engine/src/ibkr_engine/ai_tier0.py` (1093L) — AI 副驾 Tier-0 零模型确定性快车道。
+- `restart/engine/src/ibkr_engine/ai_tier0.py` (1095L) — AI 副驾 Tier-0 零模型确定性快车道。
 - `restart/engine/src/ibkr_engine/ai_tools_core.py` (1101L) — 合天 AI 副驾单源受控工具内核、统一 System Prompt 与界面上下文防注入清洗模块。
 - `restart/engine/src/ibkr_engine/ai_tts.py` (331L) — AI 副驾自然女声朗读合成器（首选 Gemini 3.8 Flash-Lite TTS `Aoede` 同源女声，失败回退 `edge-tts…
 - `restart/engine/src/ibkr_engine/ai_ui_catalog.py` (1071L) — 合天全站非下单界面操作单一真源注册表与统一校验网关（ADR-0025）。
@@ -208,9 +208,9 @@
 - `restart/engine/src/ibkr_engine/local_llm.py` (307L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
 - `restart/engine/src/ibkr_engine/local_stt.py` (367L) — 本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
 - `restart/engine/src/ibkr_engine/mcp_readonly.py` (839L) — 本机合天全功能受控 MCP 服务（JSON-RPC 2.0 over stdio，供 Codex CLI 按需调用）。
-- `restart/engine/src/ibkr_engine/voice_intent_router.py` (937L) — 注册表驱动两级极速意图路由（Tier-0.5 纯本地语义/槽位召回 + Tier-1 灰区极轻云端结构化路由，ADR-0031）。
-- `restart/engine/src/ibkr_engine/voice_lexicon.py` (503L) — 云端原生音频股票词典注入、流式听写回显信封与 Gemini 快速转写（ADR-0029）。
-- `restart/engine/src/ibkr_engine/voice_live_stt.py` (921L) — 流式股票专有词转写（Gemini 3.5 Transcribe Live）与本地 <5ms 确定性快车道桥接（ADR-0030）。
+- `restart/engine/src/ibkr_engine/voice_intent_router.py` (1008L) — 注册表驱动两级极速意图路由（Tier-0.5 纯本地语义/槽位召回 + Tier-1 灰区极轻云端结构化路由，ADR-0031）。
+- `restart/engine/src/ibkr_engine/voice_lexicon.py` (511L) — 云端原生音频股票词典注入、流式听写回显信封与 Gemini 快速转写（ADR-0029）。
+- `restart/engine/src/ibkr_engine/voice_live_stt.py` (922L) — 流式股票专有词转写（Gemini 3.5 Transcribe Live）与本地 <5ms 确定性快车道桥接（ADR-0030）。
 - `restart/engine/src/ibkr_engine/voice_local_intent.py` (1871L) — 本地语音固定指令三级漏斗与安全拦截门（Tier-0 规则 -> Tier-1 18082 Qwen3.5-4B -> Tier-2 云端显式提…
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (134L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (755L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
@@ -250,10 +250,10 @@
 - `restart/engine/src/ibkr_engine/web/static/ai-tts.js` (624L) [`BroadcastChannel, DeskAITts`] — 合天全局统一自然女声朗读播放器（首选服务端 Gemini Aoede / edge-tts 晓晓神经女声，支持自动 CSRF、跨标签原子认领、…
 - `restart/engine/src/ibkr_engine/web/static/ai-ui-handlers.js` (447L) [`_sTab`] — 合天全站 9 大业务域（20 项幂等纯视图动作）声明式处理器注册（ADR-0025 一二期全量）。
 - `restart/engine/src/ibkr_engine/web/static/ai-ui-registry.js` (493L) [`DeskAIUIRegistry`] — 合天全站非下单纯视图声明式注册总线（window.DeskAIUIRegistry，ADR-0025）。
-- `restart/engine/src/ibkr_engine/web/static/ai-wake-audio.js` (594L) [`AbortController, DeskAIWakeAudio`] — 合天 AI 语音唤醒音频管线与纯口令工具模块（window.DeskAIWakeAudio，ADR-0023）。
+- `restart/engine/src/ibkr_engine/web/static/ai-wake-audio.js` (595L) [`AbortController, DeskAIWakeAudio`] — 合天 AI 语音唤醒音频管线与纯口令工具模块（window.DeskAIWakeAudio，ADR-0023）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-endpoint.js` (193L) [`DeskAIWakeEndpoint`] — 合天 AI 语音唤醒实时字幕快照与三档语义动态断句控制器（window.DeskAIWakeEndpoint，ADR-0027）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-ui.js` (674L) [`getComputedStyle, DeskAIWakeUI`] — 合天 AI 语音唤醒 DOM 挂载、旺财悬浮宠与声波视图模块（window.DeskAIWakeUI，ADR-0023）。
-- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1349L) [`isSecureContext, cancelAnimationFrame, requestAnimationFrame`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，AudioWorklet + 18081 KWS-only 离线待机唤醒 + 唤醒后…
+- `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1343L) [`isSecureContext, cancelAnimationFrame, requestAnimationFrame`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，AudioWorklet + 18081 KWS-only 离线待机唤醒 + 唤醒后…
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (436L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
 - `restart/engine/src/ibkr_engine/web/static/bookkeeping.js` (742L) [`BookkeepingPage`] — 统一记账总账与明细账（#bookkeeping，ADR-0024 v11）：总账默认纯只读折叠汇总，明细账支持 + 记一笔弹窗与批量改归属。
 - `restart/engine/src/ibkr_engine/web/static/dashboard.js` (488L) [`PanelPages`]

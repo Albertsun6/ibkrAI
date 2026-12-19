@@ -26,6 +26,7 @@ from ibkr_engine.picks_manual import load_members, manual_path
 from ibkr_engine.picks_market import cached_bar_close, cached_last_close, cached_last_close_with_date
 from ibkr_engine.stock_detail import normalize_symbol
 from ibkr_engine.stock_picks import load_stock_picks
+from ibkr_engine.voice_intent_router import normalize_spoken_nav_query
 from ibkr_engine.voice_order.parser import _COMMON_ZH
 
 _MAX_TIER0_LEN = 36
@@ -132,7 +133,7 @@ _DIRECT_HASH_PAGE_RE = re.compile(
 )
 _DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", re.IGNORECASE)
 _NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去)\s*(.+)$")
-_VOICE_NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|跳到|跳转到|进入|去|看看|看下|查看|调出|显示)\s*(.+)$")
+_VOICE_NAV_VERB_RE = re.compile(r"^(?:打开|切到|切换到|切去|转到|翻到|跳到|跳转到|进入|去|看看|看下|查看|调出|显示)\s*(.+)$")
 _NAV_SUFFIX_RE = re.compile(r"(?:页|页面|看板|面板|列表)$")
 _STOCK_LEAD_PREFIX_RE = re.compile(r"^(?:(?:股票|个股)\s*(?:代码|代号)?|(?:代码|代号))\s*(.+)$")
 _STOCK_TAIL_SUFFIX_RE = r"(?:\s*(?:的)?\s*(?:股票|行情|走势|图表|盘口|个股|详情|K线|k线|页面?))?$"
@@ -347,7 +348,7 @@ def match_tier0_command(
     """严格整句白名单匹配极简只读/跳页口令；不借用当前页面上下文猜测缺省标的。"""
     del context  # 安全起见绝不用 context["symbol"] 补位未指名股票
     clean = re.sub(r"\s+", " ", str(prompt or "").strip())
-    if not clean or len(clean) > _MAX_TIER0_LEN:
+    if not clean or len(clean) > (64 if allow_natural_quote else _MAX_TIER0_LEN):
         return None
     if allow_natural_quote:
         clean = _SPELLED_TICKER_RE.sub(lambda m: re.sub(r"[\s.·-]+", "", m.group(1)).upper(), clean)
@@ -365,9 +366,10 @@ def match_tier0_command(
                         symbol=sym,
                     )
     if allow_natural_quote:
+        clean = normalize_spoken_nav_query(clean)
         clean = re.sub(r"^(?:请|帮我|给我|麻烦)\s*", "", clean).strip()
         clean = re.sub(r"[。.!！?？~～吧啊呀嘛呢哈]+$", "", clean).strip()
-        if not clean:
+        if not clean or len(clean) > _MAX_TIER0_LEN:
             return None
     if _BLOCK_PUNCT_RE.search(clean):
         return None

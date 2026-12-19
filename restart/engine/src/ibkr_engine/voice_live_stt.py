@@ -288,6 +288,7 @@ async def _open_upstream_transcribe_ws(
             "setup": {
                 "model": model_name,
                 "generationConfig": {"responseModalities": ["TEXT"]},
+                # 保持默认 VERBATIM 模式：官方 SMART 模式默认启用 Voice Editing，会把「取消/清空」口令当成清空缓冲区并改写原话否定安全门
                 "inputAudioTranscription": {"languageCodes": [], "customVocabulary": list(vocab)},
             }
         }

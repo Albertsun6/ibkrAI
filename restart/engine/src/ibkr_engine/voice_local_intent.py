@@ -44,6 +44,7 @@ from ibkr_engine.voice_intent_router import (
     match_registered_intent_local,
     resolve_voice_stock_nav_fallback,
     sanitize_readonly_tool_params,
+    select_fast_router_candidates,
 )
 from ibkr_engine.voice_order.normalize import normalize_spoken_text
 from ibkr_engine.voice_order.parser import _COMMON_ZH, _SKIP_TICKERS, parse_range_voice_query, parse_voice_order
@@ -1170,11 +1171,13 @@ async def dispatch_local_fixed_intent(
             used_fast_tier = "tier1"
             if llm_is_mocked or httpx.AsyncClient is not _REAL_ASYNC_CLIENT or local_intent_status().get("ready"):
                 llm_non_trade = await _call_local_intent_llm(text, frozen_ctx=frozen_ctx, timeout_sec=2.5)
-            elif _cloud_ok_now() and registry_cands:
-                llm_non_trade = await call_fast_cloud_intent_router(
-                    text, engine=engine, frozen_ctx=frozen_ctx, candidates=registry_cands,
-                    provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allowed_trade_kinds=frozenset(),
-                )
+            elif _cloud_ok_now():
+                fast_cands = select_fast_router_candidates(text, registry_cands)
+                if fast_cands:
+                    llm_non_trade = await call_fast_cloud_intent_router(
+                        text, engine=engine, frozen_ctx=frozen_ctx, candidates=fast_cands,
+                        provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only, allowed_trade_kinds=frozenset(),
+                    )
                 if llm_non_trade.get("security_block"):
                     return {"ok": False, "tier": "safety", "status": "rejected", "safety_block": True, "utterance": text, "message": str(llm_non_trade.get("error") or "模型输出越权，已安全拦截")}
                 if llm_non_trade.get("ok"):
@@ -1184,20 +1187,17 @@ async def dispatch_local_fixed_intent(
                 nt_kind = str(nt_slots.get("intent_kind") or "").strip()
                 if nt_kind == "ui_navigate":
                     from ibkr_engine.ai_actions import validate_ui_route
+                    from ibkr_engine.ai_tier0 import _resolve_quote_symbol, _valid_ticker
 
-                    target_hash, nav_err = validate_ui_route(
-                        str(nt_slots.get("page") or ""), symbol=str(nt_slots.get("symbol") or "")
-                    )
+                    nav_page, raw_sym = str(nt_slots.get("page") or "").strip().lower(), str(nt_slots.get("symbol") or "").strip()
+                    sym_nav = (_resolve_quote_symbol(raw_sym, company_names=names) or _valid_ticker(raw_sym)) if raw_sym else ""
+                    if nav_page == "stock" and sym_nav and not is_locally_known_symbol(engine, sym_nav):
+                        nav_fb = await resolve_voice_stock_nav_fallback(engine, symbol=sym_nav, utterance=text)
+                        if used_fast_tier != "tier1": nav_fb["tier"] = used_fast_tier
+                        return nav_fb
+                    target_hash, nav_err = validate_ui_route(nav_page, symbol=sym_nav)
                     if not nav_err and target_hash:
-                        return {
-                            "ok": True,
-                            "tier": "tier1",
-                            "status": "answered",
-                            "utterance": text,
-                            "placed_to_broker": False,
-                            "reply": f"已切至 `{target_hash}`。",
-                            "panel_action": {"navigate": target_hash},
-                        }
+                        return {"ok": True, "tier": used_fast_tier, "status": "answered", "utterance": text, "placed_to_broker": False, "reply": f"已切至 `{target_hash}`。", "panel_action": {"navigate": target_hash}}
                 elif nt_kind == "ui_control":
                     from ibkr_engine import ai_ui_catalog
 
