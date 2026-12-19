@@ -38,13 +38,15 @@ from ibkr_engine.voice_wake import DEFAULT_WAKE_KEYWORD, load_wake_config
 
 log = logging.getLogger("ibkr_engine.voice_live_stt")
 
-TRANSCRIBE_LIVE_MODEL = "models/gemini-3.5-transcribe-live"
+TRANSCRIBE_LIVE_MODEL = "models/gemini-transcribe-live-1"
+TRANSCRIBE_LIVE_FALLBACK_MODEL = "models/gemini-3.5-transcribe-live"
 TRANSCRIBE_HTTP_MODEL = "gemini-3.5-transcribe"
 WARM_IDLE_TTL_SEC = 75.0
 WARM_MAX_AGE_SEC = 480.0
 WARM_MAX_GLOBAL = 2
 UPSTREAM_SETUP_TIMEOUT_SEC = 3.5
 UPSTREAM_FINAL_TIMEOUT_SEC = 2.2
+UPSTREAM_PREFINAL_GRACE_SEC = 0.35
 MAX_TURN_PCM_BYTES = 640_000  # 20s @ 16kHz 16-bit mono
 MAX_PCM_FRAME_BYTES = 32_768
 MAX_CTRL_FRAME_BYTES = 16_384
@@ -148,7 +150,7 @@ class _WarmTranscribePool:
             ent = self._idle.pop(actor, None)
             if ent is not None:
                 sym_ok = (not context_symbol) or (context_symbol.lower() in ent.vocab_set)
-                if ent.vocab_hash == vocab_hash and sym_ok and ent.model == TRANSCRIBE_LIVE_MODEL:
+                if ent.vocab_hash == vocab_hash and sym_ok and ent.model in {TRANSCRIBE_LIVE_MODEL, TRANSCRIBE_LIVE_FALLBACK_MODEL}:
                     chosen = ent
                 else:
                     to_close.append(ent.ws)
@@ -263,39 +265,57 @@ async def _open_upstream_transcribe_ws(
     from ibkr_engine import gemini_live as _gl
 
     ws_url = f"{_gl.GEMINI_WS_BASE}?key={api_key}"
-    connect_kw: dict[str, Any] = {"max_size": 4 * 1024 * 1024, "open_timeout": UPSTREAM_SETUP_TIMEOUT_SEC}
-    if proxy_url:
-        connect_kw["proxy"] = proxy_url
-    try:
-        ws = await websockets.connect(ws_url, **connect_kw)
-    except TypeError:
-        connect_kw.pop("proxy", None)
-        ws = await websockets.connect(ws_url, **connect_kw)
+    models_to_try = [TRANSCRIBE_LIVE_MODEL]
+    if TRANSCRIBE_LIVE_FALLBACK_MODEL and TRANSCRIBE_LIVE_FALLBACK_MODEL != TRANSCRIBE_LIVE_MODEL:
+        models_to_try.append(TRANSCRIBE_LIVE_FALLBACK_MODEL)
 
-    setup_msg = {
-        "setup": {
-            "model": TRANSCRIBE_LIVE_MODEL,
-            "generationConfig": {"responseModalities": ["TEXT"]},
-            "inputAudioTranscription": {"languageCodes": [], "customVocabulary": list(vocab)},
+    last_exc: BaseException | None = None
+    for idx, model_name in enumerate(models_to_try):
+        connect_kw: dict[str, Any] = {"max_size": 4 * 1024 * 1024, "open_timeout": UPSTREAM_SETUP_TIMEOUT_SEC}
+        if proxy_url:
+            connect_kw["proxy"] = proxy_url
+        try:
+            try:
+                ws = await websockets.connect(ws_url, **connect_kw)
+            except TypeError:
+                connect_kw.pop("proxy", None)
+                ws = await websockets.connect(ws_url, **connect_kw)
+        except Exception as exc:
+            last_exc = exc
+            break
+
+        setup_msg = {
+            "setup": {
+                "model": model_name,
+                "generationConfig": {"responseModalities": ["TEXT"]},
+                "inputAudioTranscription": {"languageCodes": [], "customVocabulary": list(vocab)},
+            }
         }
-    }
-    try:
-        await asyncio.wait_for(ws.send(json.dumps(setup_msg, ensure_ascii=False)), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
-        await asyncio.wait_for(ws.recv(), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
-    except BaseException:
-        with contextlib.suppress(Exception):
-            await ws.close()
-        raise
-    now = time.monotonic()
-    return _WarmEntry(
-        ws=ws,
-        actor=actor,
-        vocab_hash=_vocab_hash(vocab),
-        vocab_set=frozenset(t.lower() for t in vocab),
-        model=TRANSCRIBE_LIVE_MODEL,
-        created_at=now,
-        last_used_at=now,
-    )
+        try:
+            await asyncio.wait_for(ws.send(json.dumps(setup_msg, ensure_ascii=False)), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
+            await asyncio.wait_for(ws.recv(), timeout=UPSTREAM_SETUP_TIMEOUT_SEC)
+            now = time.monotonic()
+            return _WarmEntry(
+                ws=ws,
+                actor=actor,
+                vocab_hash=_vocab_hash(vocab),
+                vocab_set=frozenset(t.lower() for t in vocab),
+                model=model_name,
+                created_at=now,
+                last_used_at=now,
+            )
+        except BaseException as exc:
+            with contextlib.suppress(Exception):
+                await ws.close()
+            if isinstance(exc, asyncio.CancelledError):
+                raise
+            last_exc = exc
+            if idx + 1 < len(models_to_try):
+                log.debug("主转写模型 %s 建连失败，回退兼容模型: %s", model_name, _gl._redact_live_err(exc, api_key)[:100])
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
 
 
 async def transcribe_pcm_fast_fallback(
@@ -391,6 +411,11 @@ class _ActiveTurn:
     upstream_closed: bool = False
     dirty: bool = False
     committed: bool = False
+    audio_stream_ended: bool = False
+    in_voice_activity: bool = False
+    saw_segment_complete: bool = False
+    sent_audio_bytes: int = 0
+    last_complete_sent_bytes: int = -1
     user_cancelled: bool = False
     corrupted_reason: str = ""
     finals: list[str] = field(default_factory=list)
@@ -491,6 +516,13 @@ async def run_voice_transcribe_ws(
                     turn.final_ready.set()
                     return
                 sc = msg.get("serverContent") or {}
+                va = msg.get("voiceActivity") or {}
+                va_type = str(va.get("type") or "").strip().upper() if isinstance(va, dict) else ""
+                if va_type == "ACTIVITY_START":
+                    turn.in_voice_activity = True
+                    turn.saw_segment_complete = False
+                elif va_type == "ACTIVITY_END":
+                    turn.in_voice_activity = False
                 inter = sc.get("interimInputTranscription")
                 if isinstance(inter, dict) and inter.get("text"):
                     clean_i = normalize_voice_transcript(str(inter["text"]), turn.wake_keyword)
@@ -500,9 +532,13 @@ async def run_voice_transcribe_ws(
                 fin = sc.get("inputTranscription")
                 if isinstance(fin, dict) and fin.get("text"):
                     turn.finals.append(str(fin["text"]))
-                # B-F2 / C-F2：仅在 commit 之后且上游明确返回 turnComplete 或 finished 才结束收片
+                # 区分语音活动结束(ACTIVITY_END)与转写生成完结(generationComplete/turnComplete/finished)，防止 ACTIVITY_END 先于最终文本到达时早退截断
                 fin_done = bool(isinstance(fin, dict) and fin.get("finished") is True)
-                if turn.committed and (sc.get("turnComplete") or fin_done):
+                seg_done = bool(sc.get("turnComplete") or sc.get("generationComplete") or fin_done)
+                if seg_done and turn.finals:
+                    turn.saw_segment_complete = True
+                    turn.last_complete_sent_bytes = turn.sent_audio_bytes
+                if turn.audio_stream_ended and seg_done:
                     turn.final_ready.set()
                     return
         except asyncio.CancelledError:
@@ -551,6 +587,8 @@ async def run_voice_transcribe_ws(
                         return
                     ch = turn.pending_chunks.pop(0)
                     turn.dirty = True
+                    turn.sent_audio_bytes += len(ch)
+                    turn.saw_segment_complete = False
                     b64 = base64.b64encode(ch).decode("ascii")
                     await ent.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))
                 turn.upstream = ent
@@ -632,14 +670,33 @@ async def run_voice_transcribe_ws(
 
             if not turn.user_cancelled and not turn.upstream_failed and turn.upstream is not None:
                 try:
+                    flushed_tail = False
                     async with turn.send_lock:
+                        if turn.pending_chunks:
+                            flushed_tail = True
+                            turn.saw_segment_complete = False
                         while turn.pending_chunks:
                             ch = turn.pending_chunks.pop(0)
                             turn.dirty = True
+                            turn.sent_audio_bytes += len(ch)
                             b64 = base64.b64encode(ch).decode("ascii")
                             await turn.upstream.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))
+                        turn.audio_stream_ended = True
                         await turn.upstream.ws.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
-                    await asyncio.wait_for(turn.final_ready.wait(), timeout=UPSTREAM_FINAL_TIMEOUT_SEC)
+                    prefinalized = bool(
+                        turn.finals
+                        and turn.saw_segment_complete
+                        and not turn.in_voice_activity
+                        and not flushed_tail
+                        and turn.last_complete_sent_bytes == turn.sent_audio_bytes
+                    )
+                    wait_sec = UPSTREAM_PREFINAL_GRACE_SEC if prefinalized else UPSTREAM_FINAL_TIMEOUT_SEC
+                    try:
+                        await asyncio.wait_for(turn.final_ready.wait(), timeout=wait_sec)
+                    except asyncio.TimeoutError:
+                        # 仅当 commit 前已完结且覆盖全部已发送音频字节时保留 turn.finals；否则回退完整录音 HTTP 转写防半句截断
+                        if not (prefinalized and not turn.in_voice_activity and turn.last_complete_sent_bytes == turn.sent_audio_bytes):
+                            turn.upstream_failed = True
                     if turn.finals and not turn.upstream_failed:
                         raw_final = "".join(turn.finals).strip()
                         used_ws = True
@@ -777,6 +834,8 @@ async def run_voice_transcribe_ws(
                     async with active.send_lock:
                         if active.upstream is not None and not active.upstream_failed:
                             active.dirty = True
+                            active.sent_audio_bytes += len(raw_bytes)
+                            active.saw_segment_complete = False
                             b64 = base64.b64encode(raw_bytes).decode("ascii")
                             try:
                                 await active.upstream.ws.send(json.dumps({"realtimeInput": {"audio": {"mimeType": "audio/pcm;rate=16000", "data": b64}}}))

@@ -37,6 +37,14 @@ _HOMOPHONE_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"斯佩斯\s*[Xx×]"), "SpaceX"),
     (re.compile(r"\bSpace\s+X\b", re.IGNORECASE), "SpaceX"),
 )
+_SPELLED_TICKER_RE = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z](?:[\s.·-]+[A-Za-z]){1,4})(?![A-Za-z0-9])")
+
+
+def collapse_spelled_tickers(text: str) -> str:
+    """将口语逐字母拼读转写（如 '打开 N V D A' / 'S.P.C.X'）合并为连续大写代码（如 '打开 NVDA'）。"""
+    if not text:
+        return ""
+    return _SPELLED_TICKER_RE.sub(lambda m: re.sub(r"[\s.·-]+", "", m.group(1)).upper(), text)
 
 _OPEN_LIVE_NEG_RE = re.compile(r"(?:不要|不用|别|勿|没|关|退|停|挂|结束)")
 _OPEN_LIVE_PHRASE_RE = re.compile(
@@ -138,10 +146,10 @@ def build_stock_custom_vocabulary(
     *,
     context: dict[str, Any] | None = None,
     wake_keyword: str = DEFAULT_WAKE_KEYWORD,
-    max_terms: int = 96,
+    max_terms: int = 360,
 ) -> list[str]:
-    """构造注入 Gemini 3.5 Transcribe Live 的精简股票与交易术语词表（仅代码与名称，绝不含数量金额）。"""
-    cap = max(8, min(int(max_terms or 96), 200))
+    """构造注入 Gemini Transcribe Live 的股票与交易术语词表（仅代码与名称，绝不含数量金额）。"""
+    cap = max(8, min(int(max_terms or 360), 600))
     hot_only = (os.environ.get("IBKR_VOICE_VOCAB_HOT_ONLY") or "0").strip().lower() in {"1", "true", "yes", "on"}
     names_path = getattr(getattr(engine, "cfg", None), "company_names_path", None)
     names_tbl = cached_company_names(names_path) if names_path else {}
@@ -197,6 +205,7 @@ def normalize_voice_transcript(raw_text: str, wake_keyword: str = DEFAULT_WAKE_K
     clean = strip_leading_wake_phrase(raw.strip().strip('"').strip("“”"), wake_keyword)
     for pat, repl in _HOMOPHONE_FIXES:
         clean = pat.sub(repl, clean)
+    clean = collapse_spelled_tickers(clean)
     return clean.strip()
 
 

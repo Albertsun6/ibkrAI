@@ -64,8 +64,8 @@ MAX_WAKE_PCM_BYTES = 65536
 MAX_WAKE_TEXT_BYTES = 4096
 WAKE_PCM_BYTES_PER_SEC = 65536.0
 WAKE_PCM_BURST_BYTES = 131072.0
-WAKE_CTRL_RATE_PER_SEC = 10.0
-WAKE_CTRL_BURST = 20.0
+WAKE_CTRL_RATE_PER_SEC = 20.0
+WAKE_CTRL_BURST = 40.0
 
 DEFAULT_INSTALL_KWS_CMD = "bash restart/engine/scripts/local_ai_stack.sh install-kws"
 
@@ -649,9 +649,15 @@ async def run_wake_ws_proxy(
                             ev = json.loads(raw_text)
                         except Exception:
                             continue
-                        if not isinstance(ev, dict) or not ctrl_bucket.allow(1.0):
+                        if not isinstance(ev, dict):
                             continue
                         etype = str(ev.get("type") or "").strip().lower()
+                        if not ctrl_bucket.allow(1.0):
+                            if etype in {"reset", "config"}:
+                                # 严禁静默丢弃 reset/config 导致前后端 epoch 永久错位，触发 4429 干净重连
+                                await websocket.close(code=4429)
+                                return
+                            continue
                         if etype in {"reset", "ping"}:
                             out_ev: dict[str, Any] = {"type": etype}
                             if etype == "reset" and isinstance(ev.get("epoch"), int):

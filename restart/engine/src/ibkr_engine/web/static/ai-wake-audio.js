@@ -545,9 +545,30 @@
     };
   }
 
+  function updateNoiseFloor(floor, rms) {
+    var f = Number(floor) > 0 ? Number(floor) : 0.008, r = Number(rms) || 0;
+    return (r > 0 && r < 0.08) ? (f * 0.94 + r * 0.06) : f;
+  }
+  function computeDynamicVadRms(baseVad, noiseFloor, peakRms) {
+    var base = Math.max(Number(baseVad) || 0.022, Math.min(0.065, (Number(noiseFloor) || 0.008) * 2.35)), pk = Number(peakRms) || 0;
+    return pk > 0.06 ? Math.max(base, Math.min(0.065, pk * 0.25)) : base;
+  }
+  function isInterimStagnant(opts) {
+    var o = opts || {}, win = o.recentRms || [], avg = 0, mn = 1, mx = 0, eff = Number(o.effVad) || 0.022;
+    if (!win.length || (o.now - o.startAt) < 1400) return false;
+    for (var i = 0; i < win.length; i++) { avg += win[i]; if (win[i] < mn) mn = win[i]; if (win[i] > mx) mx = win[i]; }
+    avg /= win.length;
+    var spread = mx - mn, steadyNoise = win.length >= 16 && spread < 0.010 && mx < Math.min(0.042, Math.max(eff * 1.65, (Number(o.peakRms) || 0) * 0.45));
+    if (steadyNoise) return true;
+    if (!o.hasDraft || !o.changedAt || (o.now - o.changedAt) < 1650 || (o.now - o.startAt) < 2000) return false;
+    if (o.lastSpeechAt && (o.now - o.lastSpeechAt) < 420 && (avg >= eff || spread >= 0.012)) return false;
+    return avg < Math.max(eff * 1.4, (Number(o.peakRms) || 0) * 0.38);
+  }
+
   root.DeskAIWakeAudio = {
     SAMPLE_RATE: SAMPLE_RATE,
     VAD_SPEECH_RMS: VAD_SPEECH_RMS,
+    updateNoiseFloor: updateNoiseFloor, computeDynamicVadRms: computeDynamicVadRms, isInterimStagnant: isInterimStagnant,
     isTradeUtteranceBlockedInFollowup: isTradeUtteranceBlockedInFollowup,
     hasTradeUtteranceCue: function (text) { return TRADE_FOLLOWUP_RE.test(String(text || "").trim()); },
     escapeRegExp: escapeRegExp,

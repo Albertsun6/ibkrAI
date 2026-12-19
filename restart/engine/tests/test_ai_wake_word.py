@@ -4795,6 +4795,334 @@ def test_adr0030_dual_review_fixes_regression(engine, monkeypatch):
         assert ev_b.get("type") == "error" and ev_b.get("fatal_only") is True
 
 
+def test_transcribe_live_generation_complete_and_wake_recovery_regression(engine, monkeypatch):
+    """回归覆盖：1) Gemini Transcribe Live 真实 generationComplete/ACTIVITY_END 协议与 commit 前已完结竞态零超时直通；
+    2) 前端 commit_timeout 发 cancel+重臂空闲回收、点报错气泡不退出宠物模式、AGC 底噪防 12s 假聆听失聪、KWS epoch 自愈。
+    """
+    import asyncio
+    from fastapi.testclient import TestClient
+    from ibkr_engine import gemini_live, voice_lexicon, voice_live_stt
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.voice_wake import save_wake_config
+    from ibkr_engine.web.app import create_app
+
+    # 1) 真实 Gemini Transcribe Live 报文（无 turnComplete / 无 finished:true，仅 generationComplete + ACTIVITY_END）
+    #    与 commit 到达前上游 VAD 已提前发完转写的竞态，均须零超时、零 HTTP 回退直接返回 fast_done -> #stock/NVDA
+    app = create_app(engine)
+    client = TestClient(app)
+    csrf = panel_csrf_token(engine)
+    monkeypatch.setattr(gemini_live, "get_gemini_api_key", lambda: "AIzaFakeKeyGenComplete")
+    save_wake_config(Path(engine.cfg.data_dir), {"cloud_direct_audio": True})
+    asyncio.run(voice_live_stt._WARM_POOL.clear_all())
+    asyncio.run(voice_live_stt._TURN_DEDUP.clear())
+
+    fallback_called = {"n": 0}
+
+    async def _forbid_http_fb(*_a, **_kw):
+        fallback_called["n"] += 1
+        return {"ok": False, "text": "", "error": "should_not_fallback"}
+
+    monkeypatch.setattr(voice_live_stt, "transcribe_pcm_fast_fallback", _forbid_http_fb)
+    monkeypatch.setattr(voice_live_stt, "UPSTREAM_FINAL_TIMEOUT_SEC", 1.2)
+
+    mode_seq = ["after_end", "before_commit", "activity_end_first", "two_seg_direct_pcm"]
+
+    class _RealWireTranscribeWs:
+        def __init__(self, mode: str):
+            self.mode = mode
+            self.closed = False
+            self._q: asyncio.Queue = asyncio.Queue()
+            self._audio_cnt = 0
+
+        async def send(self, data: str):
+            obj = json.loads(data)
+            if "setup" in obj:
+                await self._q.put(json.dumps({"setupComplete": {}}))
+            elif (obj.get("realtimeInput") or {}).get("audio"):
+                self._audio_cnt += 1
+                if self.mode in {"before_commit", "two_seg_direct_pcm"} and self._audio_cnt == 1:
+                    await self._q.put(json.dumps({"serverContent": {}, "voiceActivity": {"type": "ACTIVITY_START"}}))
+                    await self._q.put(json.dumps({"serverContent": {"inputTranscription": {"text": "打开股票 N V D A 。"}}}))
+                    await self._q.put(json.dumps({"serverContent": {"generationComplete": True}}))
+                    await self._q.put(json.dumps({"serverContent": {}, "voiceActivity": {"type": "ACTIVITY_END"}}))
+            elif (obj.get("realtimeInput") or {}).get("audioStreamEnd"):
+                if self.mode == "after_end":
+                    await self._q.put(json.dumps({"serverContent": {"inputTranscription": {"text": "打开 N V D A 。"}}}))
+                    await self._q.put(json.dumps({"serverContent": {"generationComplete": True}}))
+                    await self._q.put(json.dumps({"serverContent": {}, "voiceActivity": {"type": "ACTIVITY_END"}}))
+                elif self.mode == "activity_end_first":
+                    # F2 回归：ACTIVITY_END 先于最终 inputTranscription + generationComplete 到达，不得早退
+                    await self._q.put(json.dumps({"serverContent": {}, "voiceActivity": {"type": "ACTIVITY_END"}}))
+                    await self._q.put(json.dumps({"serverContent": {"inputTranscription": {"text": "打开 S P C X 。"}}}))
+                    await self._q.put(json.dumps({"serverContent": {"generationComplete": True}}))
+                # two_seg_direct_pcm：二段音频直发后上游卡死无响应，不得复用旧段，须回退 HTTP 完整录音
+
+        async def recv(self):
+            return await self._q.get()
+
+        async def close(self):
+            self.closed = True
+            await self._q.put(None)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            item = await self._q.get()
+            if item is None:
+                raise StopAsyncIteration
+            return item
+
+    async def _wire_ws_connect(_url, **_kw):
+        m = mode_seq.pop(0) if mode_seq else "after_end"
+        return _RealWireTranscribeWs(m)
+
+    monkeypatch.setattr(voice_live_stt.websockets, "connect", _wire_ws_connect)
+    # 词表默认容量升级，且逐字母拼读合并生效
+    assert voice_lexicon.normalize_voice_transcript("打开 N V D A 。", "旺财旺财") == "打开 NVDA 。"
+    assert voice_lexicon.normalize_voice_transcript("打开 S P C X", "旺财旺财") == "打开 SPCX"
+
+    tk = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/transcribe-ws?ticket={tk}", headers={"Origin": "http://testserver"}) as ws_c:
+        # 1a) audioStreamEnd 后收到 generationComplete + ACTIVITY_END（无 turnComplete）
+        ws_c.send_json({"type": "start", "turn_id": "t_gc_1", "mode": "dispatch", "context": {"page": "positions", "symbol": ""}})
+        ws_c.send_bytes(b"\x01\x02" * 640)
+        ws_c.send_json({"type": "commit", "turn_id": "t_gc_1", "context": {"page": "positions", "symbol": ""}})
+        got_1 = None
+        for _ in range(8):
+            ev = ws_c.receive_json()
+            if ev.get("type") == "fast_done":
+                got_1 = ev
+                break
+        assert got_1 is not None and got_1["result"]["ok"] is True
+        assert got_1["result"]["panel_action"]["navigate"] == "#stock/NVDA"
+
+        # 1b) commit 到达前上游 VAD 已提前发完 inputTranscription + generationComplete + ACTIVITY_END
+        ws_c.send_json({"type": "start", "turn_id": "t_gc_2", "mode": "dispatch", "context": {"page": "positions", "symbol": ""}})
+        ws_c.send_bytes(b"\x03\x04" * 640)
+        import time as _t
+        _t.sleep(0.08)
+        ws_c.send_json({"type": "commit", "turn_id": "t_gc_2", "context": {"page": "positions", "symbol": ""}})
+        got_2 = None
+        for _ in range(8):
+            ev = ws_c.receive_json()
+            if ev.get("type") == "fast_done":
+                got_2 = ev
+                break
+        assert got_2 is not None and got_2["result"]["ok"] is True
+        assert got_2["result"]["panel_action"]["navigate"] == "#stock/NVDA"
+
+        # 1c) F2 回归：ACTIVITY_END 先于最终 inputTranscription 到达，不得早退截断，须收到 SPCX
+        ws_c.send_json({"type": "start", "turn_id": "t_gc_3", "mode": "dispatch", "context": {"page": "positions", "symbol": ""}})
+        ws_c.send_bytes(b"\x01\x02" * 640)
+        ws_c.send_json({"type": "commit", "turn_id": "t_gc_3", "context": {"page": "positions", "symbol": ""}})
+        got_3 = None
+        for _ in range(8):
+            ev = ws_c.receive_json()
+            if ev.get("type") == "fast_done":
+                got_3 = ev
+                break
+        assert got_3 is not None and got_3["result"]["ok"] is True
+        assert got_3["result"]["panel_action"]["navigate"] == "#stock/SPCX"
+    assert fallback_called["n"] == 0, f"真实流式转写不应回退 HTTP，实测回退次数={fallback_called['n']}"
+
+    # 1d) F3 回归：前段完结后用户继续直发二段 PCM，二段未完结即 commit 且上游卡死 -> 必须回退完整录音 HTTP（绝不截断只发第一段）
+    monkeypatch.setattr(voice_live_stt, "UPSTREAM_FINAL_TIMEOUT_SEC", 0.25)
+    async def _ok_two_seg_fb(*_a, **_kw):
+        fallback_called["n"] += 1
+        return {"ok": True, "text": "打开 AAPL", "model": "gemini-3.5-transcribe", "fallback": True}
+    monkeypatch.setattr(voice_live_stt, "transcribe_pcm_fast_fallback", _ok_two_seg_fb)
+    tk2 = client.post("/api/ai/live-ticket", json={}, headers={"Origin": "http://testserver", "X-CSRF-Token": csrf}).json()["ticket"]
+    with client.websocket_connect(f"/api/ai/transcribe-ws?ticket={tk2}", headers={"Origin": "http://testserver"}) as ws_c2:
+        ws_c2.send_json({"type": "start", "turn_id": "t_gc_4", "mode": "dispatch", "context": {"page": "positions", "symbol": ""}})
+        ws_c2.send_bytes(b"\x01\x02" * 640)
+        import time as _t2
+        _t2.sleep(0.06)
+        # 第二段 PCM 直发至已建连上游后立即 commit，且上游不再回 seg_done
+        ws_c2.send_bytes(b"\x05\x06" * 640)
+        ws_c2.send_json({"type": "commit", "turn_id": "t_gc_4", "context": {"page": "positions", "symbol": ""}})
+        got_4 = None
+        for _ in range(8):
+            ev = ws_c2.receive_json()
+            if ev.get("type") == "fast_done":
+                got_4 = ev
+                break
+        assert got_4 is not None and got_4["result"]["panel_action"]["navigate"] == "#stock/AAPL"
+    assert fallback_called["n"] == 1, "二段直发音频未完结时必须回退 HTTP 转写完整录音"
+
+    # 2) Node VM 前端回归：commit_timeout 发 cancel、点报错气泡不退宠物模式、AGC 底噪防 12s 卡死、epoch 失步自愈
+    node = shutil.which("node")
+    assert node
+    js = r"""
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const staticDir = process.argv[1];
+const byId = {};
+function makeEl(id, tag) {
+  const el = {
+    id, tagName: tag || "DIV", hidden: false, disabled: false, value: "", textContent: "", _inner: "",
+    checked: false, style: {}, children: [], parentNode: null, attrs: {}, listeners: {},
+    classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, toggle(c, f) { if (f === undefined) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } else if (f) this._s.add(c); else this._s.delete(c); }, contains(c) { return this._s.has(c); } },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] || ""; },
+    removeAttribute(k) { delete this.attrs[k]; }, addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+    dispatch(t, ev) { (this.listeners[t] || []).forEach(fn => fn(ev || {})); },
+    appendChild(c) { c.parentNode = el; el.children.push(c); return c; }, removeChild(c) { el.children = el.children.filter(x => x !== c); return c; },
+    closest() { return null; }, querySelector(sel) { const k = "_q_" + sel; if (!el[k]) el[k] = makeEl("", "DIV"); return el[k]; },
+    querySelectorAll() { return []; }, remove() {}, focus() {}, getBoundingClientRect() { return { left: 0, top: 0, right: 56, bottom: 56, width: 56, height: 56 }; },
+  };
+  Object.defineProperty(el, "innerHTML", {
+    get() { return el._inner; },
+    set(v) {
+      el._inner = String(v || "");
+      const re = /id="([^"]+)"/g;
+      let m;
+      while ((m = re.exec(el._inner))) { if (!byId[m[1]]) byId[m[1]] = makeEl(m[1], "DIV"); }
+    },
+  });
+  return el;
+}
+["ai-mask", "ai-drawer", "ai-sheet", "ai-log", "ai-q", "ai-send", "ai-live-bar", "ai-composer-shell", "ai-dock", "otMask"].forEach(id => { byId[id] = makeEl(id, "DIV"); });
+byId["ai-mask"].hidden = true;
+const sockets = [];
+class FakeWS {
+  constructor(u) { this.url = u; this.readyState = 1; this.sent = []; sockets.push(this); setTimeout(() => { if (this.onopen) this.onopen(); }, 2); }
+  send(d) { this.sent.push(d); }
+  close() { this.readyState = 3; }
+}
+let petCollapsedCalls = [];
+const win = {
+  location: { hostname: "127.0.0.1", host: "127.0.0.1:8787", protocol: "http:", hash: "#positions" },
+  isSecureContext: true, innerWidth: 1440, innerHeight: 900,
+  localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); }, removeItem(k) { delete this._m[k]; } },
+  WebSocket: FakeWS,
+  AudioContext: class { constructor() { this.state = "running"; this.sampleRate = 16000; this.currentTime = 0; } resume() { return Promise.resolve(); } close() { return Promise.resolve(); } createMediaStreamSource() { return { connect() {}, disconnect() {} }; } createGain() { return { gain: { value: 0 }, connect() {}, disconnect() {} }; } createScriptProcessor() { return { connect() {}, disconnect() {}, onaudioprocess: null }; } },
+  navigator: { mediaDevices: { getUserMedia: () => Promise.resolve({ getAudioTracks: () => [{ onended: null, stop() {} }], getTracks: () => [{ stop() {} }] }) }, permissions: { query: () => Promise.resolve({ state: "granted" }) } },
+  AbortController: global.AbortController, TextDecoder: global.TextDecoder, Buffer: global.Buffer,
+  Float32Array, Int16Array, Uint8Array, ArrayBuffer, DataView, Blob: global.Blob, console,
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  DeskCore: { esc: s => String(s == null ? "" : s), csrfToken: () => "tok", pushEsc() {}, popEsc() {}, toast() {} },
+  DeskAI: {
+    getActiveProvider: () => "auto",
+    canUseCloudDirectAudio: () => true,
+    currentContext: () => ({ page: "positions", symbol: "" }),
+    setPetCollapsed: (c, o) => petCollapsedCalls.push([c, o]),
+    applyFastVoiceDispatch: () => {},
+    sendPrompt: () => {},
+    sendVoiceAudio: () => {},
+    sendVoiceCommand: () => {},
+    isBusy: () => false,
+    isLiveOn: () => false,
+    hasPendingConfirm: () => false,
+    clearVoiceProbe: () => {},
+  },
+  DeskAILiveAudio: { _dsp: { StatefulDownsampler: class { push() { return []; } } } },
+  DeskAITts: { isPlaying: () => false, stop() {} },
+  fetch: (url) => {
+    if (String(url).includes("/api/ai/wake-config")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "旺财旺财", sensitivity: "mid", mode: "smart", reply_enabled: false, followup_enabled: false, cloud_direct_audio: true, auto_start: false }, kws_status: { ok: true, ready: true } }) });
+    if (String(url).includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_vm_1" }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "tk_vm_1" }) });
+  },
+  addEventListener() {}, removeEventListener() {},
+  document: {
+    readyState: "complete", hidden: false, body: byId["ai-drawer"],
+    getElementById: id => byId[id] || null,
+    querySelector: () => null, querySelectorAll: () => [],
+    createElement: tag => makeEl("", tag),
+    addEventListener() {}, removeEventListener() {},
+  },
+};
+win.window = win; win.globalThis = win;
+vm.createContext(win);
+["voice-stream-stt.js", "ai-wake-endpoint.js", "ai-wake-audio.js", "ai-wake-ui.js", "ai-wake.js"].forEach(f => {
+  const code = fs.readFileSync(path.join(staticDir, f), "utf8");
+  vm.runInContext(code.replace("var COMMIT_TIMEOUT_MS = 8500;", "var COMMIT_TIMEOUT_MS = 80;"), win);
+});
+
+(async () => {
+  // A) DeskAIVoiceStream commit_timeout 必须发 cancel 并透传 heard
+  const turn = win.DeskAIVoiceStream.beginTurn({ mode: "dispatch", context: { page: "positions", symbol: "" } });
+  await new Promise(r => setTimeout(r, 15));
+  const stSock = sockets[sockets.length - 1];
+  stSock.onmessage({ data: JSON.stringify({ type: "interim", turn_id: turn.turnId, text: "打开 NVDA" }) });
+  const cRes = await turn.commit({ context: { page: "positions", symbol: "" } });
+  assert.strictEqual(cRes.viaWs, false);
+  assert.strictEqual(cRes.commitSent, true);
+  assert.strictEqual(cRes.heard, "打开 NVDA");
+  assert(stSock.sent.some(x => typeof x === "string" && x.includes('"type":"cancel"') && x.includes(turn.turnId)), "commit_timeout 必须向后端发送 cancel");
+  win.DeskAIVoiceStream.close();
+
+  // B) 点击报错气泡不退出宠物模式（保持 petMode === true）
+  await win.DeskAIWake.init({ autoStart: false });
+  await win.DeskAIWake.start();
+  const wkSock = sockets[sockets.length - 1];
+  wkSock.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  win.DeskAIWake.enterPetMode("旺财待命中", 0);
+  win.DeskAIWake.showPetBubble("语音识别响应超时，请重说", 4800, true);
+  assert.strictEqual(win.DeskAIWake.isPetMode(), true);
+  byId["ai-wake-pet-bub"].dispatch("click");
+  assert.strictEqual(win.DeskAIWake.isPetMode(), true, "点击报错气泡绝不能隐藏旺财退出宠物模式");
+  assert.strictEqual(win.DeskAIWake.getState(), "standby");
+
+  // C) F4 回归：KWS epoch 严格单调——过期旧代 wake 绝不触发误唤醒或回退 wsEpoch，超时未收 reset_ok 时重发 reset 同步，收到 reset_ok 后新代正常唤醒
+  const vmDate = vm.runInContext("Date", win);
+  const origNow = vmDate.now;
+  let fakeNow = origNow();
+  vmDate.now = () => fakeNow;
+  win.DeskAIWake.syncAvoidance();
+  win.DeskAIWake._feedTestPcm(new Int16Array(640).buffer, 0.01);
+  wkSock.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", epoch: 0, end_sample: 640 }) });
+  assert.strictEqual(win.DeskAIWake.getState(), "listening");
+  byId["ai-wake-wave-cancel"].dispatch("click");
+  assert.strictEqual(win.DeskAIWake.getState(), "standby");
+  const sentBefore = wkSock.sent.length;
+  fakeNow += 2000;
+  // 迟到的旧代 epoch=0 wake 必须被丢弃，同时触发单调递增的 reset(epoch=2)
+  wkSock.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", epoch: 0, end_sample: 640 }) });
+  assert.strictEqual(win.DeskAIWake.getState(), "standby", "过期旧代 wake 绝不能触发误唤醒");
+  assert(wkSock.sent.slice(sentBefore).some(x => typeof x === "string" && x.includes('"type":"reset"') && x.includes('"epoch":2')), "epoch 失步超时应重发单调递增 reset");
+  // 收到 reset_ok(epoch=2) 后，新代 wake(epoch=2) 正常进入 listening
+  wkSock.onmessage({ data: JSON.stringify({ type: "reset_ok", epoch: 2 }) });
+  wkSock.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", epoch: 2, end_sample: 640 }) });
+  assert.strictEqual(win.DeskAIWake.getState(), "listening", "reset_ok 对齐后新代 wake 应正常进入 listening");
+
+  // D) F5 & F7 回归：
+  // D1) F5：前段峰值 0.18，后续用户仍以低音量(含起伏 0.035~0.062 或平稳 0.050 >= dynVad 0.045)连续拼读且字幕停滞 -> 绝不误切
+  assert.strictEqual(
+    win.DeskAIWakeAudio.isInterimStagnant({
+      hasDraft: true, changedAt: fakeNow - 1800, lastSpeechAt: fakeNow - 100, now: fakeNow, startAt: fakeNow - 2400,
+      recentRms: [0.035, 0.058, 0.042, 0.062, 0.038, 0.055, 0.044, 0.060, 0.036, 0.057, 0.041, 0.059, 0.039, 0.054, 0.045, 0.058],
+      effVad: 0.045, peakRms: 0.18,
+    }),
+    false,
+    "F5: 低音量起伏续说拼读期间不得被误切"
+  );
+  assert.strictEqual(
+    win.DeskAIWakeAudio.isInterimStagnant({
+      hasDraft: true, changedAt: fakeNow - 1800, lastSpeechAt: fakeNow - 80, now: fakeNow, startAt: fakeNow - 2400,
+      recentRms: new Array(16).fill(0.05),
+      effVad: 0.045, peakRms: 0.18,
+    }),
+    false,
+    "F5: 平稳 0.050 持续有效语音拼读期间不得被误切"
+  );
+  // D2) F7：中等语音峰值(0.10) + AGC 抬升恒定底噪(0.032) + 无 interim 字幕 -> 仍应在 <2s 内识别稳定底噪并断句，不卡 12s
+  const medBuf = new Int16Array(640).buffer;
+  const humBuf = new Int16Array(640).buffer;
+  for (let i = 0; i < 10; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(medBuf, 0.10); }
+  for (let i = 0; i < 36; i++) { fakeNow += 40; win.DeskAIWake._feedTestPcm(humBuf, 0.032); }
+  await new Promise(r => setTimeout(r, 160));
+  assert.notStrictEqual(win.DeskAIWake.getState(), "listening", "F7: 中等峰值+AGC 0.032 恒定底噪且无字幕时不得卡死在 listening");
+  vmDate.now = origNow;
+  win.DeskAIWake.stop();
+  win.DeskAIVoiceStream.close();
+  console.log("WAKE_RECOVERY_VM_OK");
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    proc = subprocess.run([node, "-e", js, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "WAKE_RECOVERY_VM_OK" in proc.stdout
+
+
+
 
 
 

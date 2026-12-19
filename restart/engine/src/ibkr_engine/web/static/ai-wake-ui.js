@@ -600,7 +600,7 @@
     if (petOrb) bindPetDrag(petOrb, cbs.posHolder, cbs.onPetClick);
     var petBub = $("ai-wake-pet-bub");
     if (petBub) {
-      petBub.addEventListener("click", cbs.onPetClick);
+      petBub.addEventListener("click", function () { if (cbs.onBubbleClick) cbs.onBubbleClick(); else if (cbs.onPetClick) cbs.onPetClick(); });
       petBub.addEventListener("mouseenter", function () { if (cbs.onBubbleHover) cbs.onBubbleHover(true); });
       petBub.addEventListener("mouseleave", function () { if (cbs.onBubbleHover) cbs.onBubbleHover(false); });
     }
