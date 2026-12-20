@@ -335,3 +335,42 @@ def test_four_ledger_trade_date_parity_and_daily_maint_fast_reconnect(engine):
     engine.tick()
     assert disconnected == [True]
     assert engine._backoff <= 5.0
+
+
+def test_api_health_gateway_behind_sdk_handshake_drift_and_auto_clear(tmp_path):
+    tracker = ApiHealthTracker(tmp_path)
+
+    # 1) 极旧 Gateway (<189，v188) -> 第 0 秒告警且明确提示 DAY 与 GTC 均不可用
+    tracker.note_handshake(188, ibapi_version="1054.1")
+    drifts_188 = [d for d in tracker.snapshot()["drifts"] if d["code"] == "GATEWAY_BEHIND_IBAPI_SDK"]
+    assert len(drifts_188) == 1
+    assert drifts_188[0]["severity"] == "alarm"
+    assert "DAY 与 GTC 均不可用" in drifts_188[0]["message"]
+    assert "取消勾选 24/7" in drifts_188[0]["message"]
+
+    # 2) 中间旧 Gateway (189..227，v189/v226) -> 提示仅 GTC 将降级拒单，DAY 不受影响
+    for sv in (189, 226):
+        tracker.note_handshake(sv, ibapi_version="1054.1")
+        snap_old = tracker.snapshot()
+        drifts_old = [d for d in snap_old["drifts"] if d["code"] == "GATEWAY_BEHIND_IBAPI_SDK"]
+        assert len(drifts_old) == 1
+        assert drifts_old[0]["severity"] == "alarm"
+        assert "DAY / 23×5 盘外不受影响" in drifts_old[0]["message"]
+        assert tracker.summary()["status"] == "degraded"
+        assert any(
+            a["key"] == "api-drift:GATEWAY_BEHIND_IBAPI_SDK" and a["kind"] == "alarm"
+            for a in tracker.alarm_items()
+        )
+
+    # 3) 升级 Gateway 至 10.54 (sv=228) 重连握手 -> 自动消警并恢复正常态
+    tracker.note_handshake(228, ibapi_version="1054.1")
+    snap_new = tracker.snapshot()
+    assert not any(d["code"] == "GATEWAY_BEHIND_IBAPI_SDK" for d in snap_new["drifts"])
+    assert not any(a["key"] == "api-drift:GATEWAY_BEHIND_IBAPI_SDK" for a in tracker.alarm_items())
+    assert tracker.summary()["status"] == "ok"
+
+    # 4) #10052 正确归类为 exchange_rule_reject，不计入 unknown_code_count
+    rec = tracker.record_ib_error(10052, "Invalid time in force: GTC", symbol="ANT")
+    assert rec["category"] == "exchange_rule_reject"
+    assert tracker.summary()["unknown_code_count"] == 0
+

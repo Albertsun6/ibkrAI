@@ -261,3 +261,30 @@ def test_codex_review_f1_to_f9_regressions():
     assert view["market_value"] == 1490.0
     assert "ext_text" not in view
 
+
+def test_legacy_gateway_precheck_blocks_24x7_gtc_only():
+    now = datetime(2026, 12, 19, 14, 0, tzinfo=ET)
+    base = {"symbol": "ANT", "side": "BUY", "qty": 10, "order_type": "LMT", "limit_price": 150.56, "outside_rth": True, "include_early": True}
+
+    # 1) 极旧网关 (<189，v188) -> 24/7 下 DAY 与 GTC 均拦截，提示取消 24/7 或升级 10.54
+    mkt_188 = TicketMarket(name="ANT", sec_type="STK", last=150.56, bid=150.5, ask=150.6, gateway_server_version=188)
+    for tif_v in ("DAY", "GTC"):
+        t_188, err_188 = prepare_ticket({**base, "tif": tif_v}, mkt_188, now=now)
+        assert t_188 is None and "v189" in err_188 and "取消勾选 24/7" in err_188
+
+    # 2) 中间旧网关 (189..227，v189 与 v226) -> GTC 拦截，DAY 放行
+    for sv_mid in (189, 226):
+        mkt_mid = TicketMarket(name="ANT", sec_type="STK", last=150.56, bid=150.5, ask=150.6, gateway_server_version=sv_mid)
+        t_blk, err_blk = prepare_ticket({**base, "tif": "GTC"}, mkt_mid, now=now)
+        assert t_blk is None
+        assert "10.54" in err_blk and "GTC" in err_blk
+        t_day, err_day = prepare_ticket({**base, "tif": "DAY"}, mkt_mid, now=now)
+        assert err_day == "" and t_day is not None and t_day.include_early is True
+
+    # 3) 新网关 (>=228) 及默认未握手 (0) + 24/7 + GTC -> 正常放行
+    for sv in (228, 0):
+        mkt_ok = TicketMarket(name="ANT", sec_type="STK", last=150.56, bid=150.5, ask=150.6, gateway_server_version=sv)
+        t_ok, err_ok = prepare_ticket({**base, "tif": "GTC"}, mkt_ok, now=now)
+        assert err_ok == "" and t_ok is not None and t_ok.include_early is True
+
+

@@ -295,6 +295,7 @@ class TicketMarket:
     volume: float | None = None
     oi: float | None = None
     md_type: int = 0
+    gateway_server_version: int = 0
 
 
 def available_close_qty_from_orders(
@@ -763,6 +764,19 @@ def prepare_ticket(
             return None, "24/7 周末时段仅支持美股限价单（LMT）"
         if tif not in {"DAY", "GTC"}:
             return None, "24/7 周末时段有效期仅支持 DAY 或 GTC"
+        gw_sv = int(getattr(market, "gateway_server_version", 0) or 0)
+        if 0 < gw_sv < 189:
+            return (
+                None,
+                f"当前 IB Gateway 协议版本过旧（v{gw_sv} < v189），不支持 24/7 / includeOvernight（含 DAY 与 GTC）；"
+                "请取消勾选 24/7，或升级 IB Gateway 至 10.54+",
+            )
+        if tif == "GTC" and 0 < gw_sv < 228:
+            return (
+                None,
+                f"当前 IB Gateway 协议版本过旧（v{gw_sv} < v228 / 10.54），旧协议降级下 24/7 含周末不支持撤前有效（GTC）；"
+                "请改选当日（DAY）、取消勾选 24/7，或升级 IB Gateway 至 10.54+",
+            )
     if tif == "IOC" and outside:
         return None, _pmsg("ticket.ioc_no_ext")
     if tif == "IOC" and intent == "oca_tp_sl":

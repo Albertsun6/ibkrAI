@@ -724,3 +724,31 @@ console.log("TRAIL_OK");
     assert "TRAIL_OK" in proc_b.stdout
 
 
+def test_ibkr_10052_gtc_zh_and_modal_close_btn_selector():
+    # 1) #10052 中文与英文原文均转译为清晰升级/改选指引，并遵守 bare 开关
+    for raw in ("10052 无效的“有效时间”:GTC", "10052 Invalid time in force: GTC"):
+        kind, full_zh = translate_ibkr_error(raw, bare=False)
+        assert kind == "other"
+        assert full_zh.startswith("委托被券商拒绝（")
+        assert "10.54+" in full_zh and "GTC" in full_zh and "[#10052]" in full_zh
+
+        _, bare_zh = translate_ibkr_error(raw, bare=True)
+        assert not bare_zh.startswith("委托被券商拒绝")
+        assert "10.54+" in bare_zh and "[#10052]" in bare_zh
+
+    # 2) 高优先级自定义规则（priority=True）必须优先覆盖内置 #10052 英文与中文指引
+    import ibkr_engine.trading.ib_error_zh as err_mod
+    from unittest.mock import patch
+
+    with patch.object(err_mod, "match_custom_ibkr_rule", return_value=("other", "自定义高优10052")):
+        for raw in ("10052 无效的“有效时间”:GTC", "10052 Invalid time in force: GTC"):
+            _, custom_zh = translate_ibkr_error(raw, bare=False)
+            assert custom_zh == "自定义高优10052 [#10052]"
+
+    # 3) order-modal.js 拒单分支只能改底部 .otcancel[data-m='no']，绝不误改右上角 .dlg-close × 按钮
+    modal_js = (STATIC / "order-modal.js").read_text(encoding="utf-8")
+    assert 'm.querySelector(".otcancel[data-m=\'no\']")' in modal_js
+    assert 'm.querySelector("[data-m=\'no\']")' not in modal_js
+
+
+
