@@ -327,9 +327,12 @@ class OrderPreviewStore:
         ai_run_id: str = "",
         draft_id: str = "",
         extra_sheet: dict[str, Any] | None = None,
+        replace_ai_run: bool = False,
+        replace_preview_id: str = "",
     ) -> dict[str, Any]:
-        """生成受摘要约束的单次预览记录。AI 单轮只允许 1 个有效未消费预览。"""
+        """生成受摘要约束的单次预览记录。AI 单轮只允许 1 个有效未消费预览；显式替换时原子作废旧预览。"""
         run_key = str(ai_run_id or "").strip()
+        rep_pid = str(replace_preview_id or "").strip()
         frozen = frozen_payload_from_prepared(raw_input, prepared)
         if draft_id and not frozen.get("draft_id"):
             frozen["draft_id"] = str(draft_id).strip()
@@ -342,13 +345,27 @@ class OrderPreviewStore:
         sheet = dict(extra_sheet if extra_sheet is not None else getattr(prepared, "sheet", {}) or {})
         now_mono = self._now_mono()
 
+        superseded_pid = ""
         with self._lock:
             self._prune_locked(now_mono)
             if ai_initiated and run_key:
                 prev_pid = self._ai_runs.get(run_key, "")
                 prev = self._records.get(prev_pid) if prev_pid else None
                 if prev is not None and not prev.get("used") and now_mono <= float(prev["expires_mono"]):
-                    raise ValueError("本轮 AI 对话已有待确认的下单预览，请先在弹窗中确认或取消")
+                    if replace_ai_run or (rep_pid and prev_pid == rep_pid):
+                        prev["used"] = True
+                        self._ai_runs.pop(run_key, None)
+                        superseded_pid = prev_pid
+                    else:
+                        raise ValueError("本轮 AI 对话已有待确认的下单预览，请先在弹窗中确认或取消")
+            if rep_pid and rep_pid != superseded_pid:
+                rep_rec = self._records.get(rep_pid)
+                if rep_rec is not None and rep_rec.get("ai_initiated") and not rep_rec.get("used") and now_mono <= float(rep_rec["expires_mono"]):
+                    rep_rec["used"] = True
+                    rep_rk = rep_rec.get("ai_run_id") or ""
+                    if rep_rk and self._ai_runs.get(rep_rk) == rep_pid:
+                        self._ai_runs.pop(rep_rk, None)
+                    superseded_pid = rep_pid
 
             pid = f"prv_{secrets.token_urlsafe(18)}"
             rec = {
@@ -376,6 +393,7 @@ class OrderPreviewStore:
                 self._ai_runs[run_key] = pid
         return {
             "preview_id": pid,
+            "superseded_preview_id": superseded_pid,
             "expires_at": rec["expires_at"],
             "expires_in_sec": rec["expires_in_sec"],
             "source": rec["source"],
@@ -443,6 +461,74 @@ class OrderPreviewStore:
             if run_key and self._ai_runs.get(run_key) == pid:
                 self._ai_runs.pop(run_key, None)
             return True
+
+    def get_latest_active_ai_preview(self, preview_id: str = "", *, ai_run_id: str = "") -> dict[str, Any] | None:
+        """严格按显式 preview_id 或当前 run_id 唯一匹配活跃 AI 下单预览（显式 ID 未命中/非 AI 绝不回退）。"""
+        want_pid = str(preview_id or "").strip()
+        want_rk = str(ai_run_id or "").strip()
+        now_mono = self._now_mono()
+        with self._lock:
+            self._prune_locked(now_mono)
+            rec = None
+            if want_pid:
+                if not want_pid.startswith("prv_"):
+                    return None
+                cand = self._records.get(want_pid)
+                if cand is None or not cand.get("ai_initiated") or cand.get("used") or now_mono > float(cand["expires_mono"]):
+                    return None
+                rec = cand
+            elif want_rk:
+                rk_pid = self._ai_runs.get(want_rk, "")
+                cand = self._records.get(rk_pid) if rk_pid else None
+                if cand is not None and cand.get("ai_initiated") and not cand.get("used") and now_mono <= float(cand["expires_mono"]):
+                    rec = cand
+            if rec is None and not want_pid:
+                cands = [
+                    r for r in self._records.values()
+                    if r.get("ai_initiated") and not r.get("used") and now_mono <= float(r["expires_mono"])
+                ]
+                if len(cands) == 1:
+                    rec = cands[0]
+            if rec is None:
+                return None
+            return {
+                "preview_id": rec["preview_id"],
+                "ai_run_id": rec.get("ai_run_id") or "",
+                "canonical_payload": dict(rec["canonical_payload"]),
+                "sheet": dict(rec["sheet"]),
+            }
+
+    def dismiss_active_ai_previews(self, *, ai_run_id: str = "", preview_id: str = "") -> list[str]:
+        """作废严格匹配 preview_id 或 ai_run_id（或全局唯一活跃项）的 AI 预览并释放 ai_run_id 锁。"""
+        rk = str(ai_run_id or "").strip()
+        pid_want = str(preview_id or "").strip()
+        if pid_want and not pid_want.startswith("prv_"):
+            return []
+        now_mono = self._now_mono()
+        dismissed: list[str] = []
+        with self._lock:
+            self._prune_locked(now_mono)
+            targets = []
+            for pid, rec in self._records.items():
+                if rec.get("used") or now_mono > float(rec["expires_mono"]) or not rec.get("ai_initiated"):
+                    continue
+                if pid_want:
+                    if pid == pid_want:
+                        targets.append((pid, rec))
+                elif rk:
+                    if str(rec.get("ai_run_id") or "") == rk:
+                        targets.append((pid, rec))
+                else:
+                    targets.append((pid, rec))
+            if not pid_want and not rk and len(targets) > 1:
+                return []
+            for pid, rec in targets:
+                rec["used"] = True
+                rec_rk = rec.get("ai_run_id") or ""
+                if rec_rk and self._ai_runs.get(rec_rk) == pid:
+                    self._ai_runs.pop(rec_rk, None)
+                dismissed.append(pid)
+        return dismissed
 
     MIN_AI_PREVIEW_DWELL_SEC = 1.0
 
@@ -619,3 +705,343 @@ def csrf_headers_error(
             )
             return _err(msg, 403)
     return None
+
+
+def apply_ai_stk_session_defaults(engine: Any, clean_req: dict[str, Any]) -> None:
+    """为 AI 正股预览按账户下单预设与当前美股时段补齐默认 TIF 与 7x24/盘外开关（不覆盖显式传参）。"""
+    if str(clean_req.get("sec_type") or "STK").strip().upper() != "STK":
+        return
+    from ibkr_engine.order_presets import DEFAULT_ORDER_PRESETS, load_order_presets
+    from ibkr_engine.us_session import session_status
+
+    stk_preset: dict[str, Any] = dict(DEFAULT_ORDER_PRESETS["STK"])
+    data_dir = getattr(getattr(engine, "cfg", None), "data_dir", None)
+    if data_dir:
+        try:
+            loaded = load_order_presets(data_dir)
+            if isinstance(loaded, dict) and isinstance(loaded.get("STK"), dict):
+                stk_preset = dict(loaded["STK"])
+        except Exception:
+            pass
+
+    sess_kind = ""
+    in_ext = False
+    clock = getattr(engine, "clock", None)
+    if clock is not None and callable(getattr(clock, "now_et", None)):
+        try:
+            st = session_status(clock.now_et())
+            sess_kind = str(st.get("kind") or "")
+            in_ext = bool(st.get("extended"))
+        except Exception:
+            pass
+
+    gw_sv = 0
+    try:
+        from ibkr_engine.engine_order_ticket import _gateway_server_version
+
+        gw_sv = int(_gateway_server_version(engine) or 0)
+    except Exception:
+        gw_sv = 0
+
+    has_explicit_tif = clean_req.get("tif") not in (None, "")
+    if not has_explicit_tif:
+        preset_tif = str(stk_preset.get("tif") or "GTC").strip().upper()
+        clean_req["tif"] = preset_tif if preset_tif in {"DAY", "GTC"} else "GTC"
+
+    has_explicit_sess = any(
+        clean_req.get(k) not in (None, "") for k in ("trading_session", "outside_rth", "include_early")
+    )
+    if has_explicit_sess:
+        return
+
+    want_rth = bool(stk_preset.get("outside_rth", True))
+    want_early = bool(stk_preset.get("include_early", True))
+    if sess_kind in {"weekend_24_7", "early"}:
+        want_rth = True
+        want_early = True
+    elif sess_kind in {"pre", "post", "overnight"}:
+        want_rth = True
+
+    sym_u = str(clean_req.get("symbol") or "").strip().upper()
+    intent_u = str(clean_req.get("intent") or "open").strip().lower()
+    otype_u = str(clean_req.get("order_type") or ("OCA" if intent_u == "oca_tp_sl" else "LMT")).strip().upper()
+    tif_u = str(clean_req.get("tif") or "GTC").strip().upper()
+
+    if tif_u in {"IOC", "OPG"} or otype_u not in {"LMT", "STP LMT", "OCA"}:
+        want_rth = False
+        want_early = False
+    if sym_u == "VWRA" or otype_u != "LMT" or intent_u == "oca_tp_sl" or tif_u not in {"DAY", "GTC"}:
+        want_early = False
+
+    if want_early and 0 < gw_sv < 189:
+        want_early = False
+    elif want_early and tif_u == "GTC" and 0 < gw_sv < 228:
+        if not has_explicit_tif:
+            clean_req["tif"] = "DAY"
+            tif_u = "DAY"
+        else:
+            want_early = False
+
+    if want_rth and not in_ext:
+        q = None
+        quote_fn = getattr(engine, "_book_quote", None)
+        if callable(quote_fn) and sym_u:
+            try:
+                q = quote_fn(sym_u)
+            except Exception:
+                q = None
+        if clean_req.get("price_mode") and clean_req.get("limit_price") in (None, "", 0):
+            q_bid = float(getattr(q, "bid", 0) or 0) if q is not None else 0.0
+            q_ask = float(getattr(q, "ask", 0) or 0) if q is not None else 0.0
+            mid = (q_bid + q_ask) / 2.0 if (q_bid > 0 and q_ask > q_bid) else 0.0
+            if mid <= 0 or (q_ask - q_bid) / mid > 0.01:
+                want_rth = False
+                want_early = False
+        elif clean_req.get("limit_price") not in (None, "", 0) and q is not None:
+            try:
+                lmt_f = float(clean_req["limit_price"])
+            except (TypeError, ValueError):
+                lmt_f = 0.0
+            q_last = float(getattr(q, "last", 0) or 0)
+            q_bid = float(getattr(q, "bid", 0) or 0)
+            q_ask = float(getattr(q, "ask", 0) or 0)
+            ref_px = q_last if q_last > 0 else ((q_bid + q_ask) / 2.0 if (q_bid > 0 and q_ask > 0) else 0.0)
+            if lmt_f > 0 and ref_px > 0 and abs(lmt_f - ref_px) / ref_px > 0.20:
+                want_rth = False
+                want_early = False
+
+    clean_req["outside_rth"] = bool(want_rth or want_early)
+    clean_req["include_early"] = bool(want_early)
+
+
+def supersede_live_run_previews(engine: Any, run_id: str) -> list[str]:
+    """跨轮实时对话新发预览前，释放同一 persistent run_id 上一轮未消费的预览锁。"""
+    rk = str(run_id or "").strip()
+    if not rk:
+        return []
+    dismissed: list[str] = []
+    pstore = getattr(engine, "_order_previews", None)
+    if pstore is not None and callable(getattr(pstore, "dismiss_active_ai_previews", None)):
+        dismissed.extend(pstore.dismiss_active_ai_previews(ai_run_id=rk))
+    astore = getattr(engine, "_order_action_previews", None)
+    if astore is not None and callable(getattr(astore, "dismiss_active_ai_previews", None)):
+        dismissed.extend(astore.dismiss_active_ai_previews(ai_run_id=rk))
+    return dismissed
+
+
+def dismiss_all_active_ai_previews(engine: Any, *, preview_id: str = "", ai_run_id: str = "") -> tuple[list[str], bool]:
+    """按前缀/run_id 精准作废待核对 AI 预览（未知前缀拒绝；存在提交中改撤返回 committing=True）。"""
+    pid = str(preview_id or "").strip()
+    rk = str(ai_run_id or "").strip()
+    pstore = getattr(engine, "_order_previews", None)
+    astore = getattr(engine, "_order_action_previews", None)
+    committing = False
+    if astore is not None and callable(getattr(astore, "has_committing_ai_preview", None)):
+        committing = bool(astore.has_committing_ai_preview(ai_run_id=rk, preview_id=pid))
+    if pid:
+        if pid.startswith("prv_"):
+            ids = pstore.dismiss_active_ai_previews(preview_id=pid) if (pstore is not None and callable(getattr(pstore, "dismiss_active_ai_previews", None))) else []
+            return ids, False
+        if pid.startswith("apv_"):
+            ids = astore.dismiss_active_ai_previews(preview_id=pid) if (astore is not None and callable(getattr(astore, "dismiss_active_ai_previews", None))) else []
+            return ids, committing
+        return [], False
+    dismissed: list[str] = []
+    if rk:
+        if pstore is not None and callable(getattr(pstore, "dismiss_active_ai_previews", None)):
+            dismissed.extend(pstore.dismiss_active_ai_previews(ai_run_id=rk))
+        if astore is not None and callable(getattr(astore, "dismiss_active_ai_previews", None)):
+            dismissed.extend(astore.dismiss_active_ai_previews(ai_run_id=rk))
+        if dismissed or committing:
+            return dismissed, committing
+    # 无显式 ID 且当前 run 未命中时，仅在两仓合计恰好只有 1 张活跃 AI 预览时作废，严禁跨会话批量清空
+    p_cands = pstore.dismiss_active_ai_previews() if (pstore is not None and callable(getattr(pstore, "dismiss_active_ai_previews", None)) and not (astore is not None and callable(getattr(astore, "has_active_ai_preview", None)) and astore.has_active_ai_preview())) else []
+    if p_cands:
+        dismissed.extend(p_cands)
+    elif astore is not None and callable(getattr(astore, "dismiss_active_ai_previews", None)):
+        if not (pstore is not None and callable(getattr(pstore, "has_active", None)) and pstore.has_active()):
+            dismissed.extend(astore.dismiss_active_ai_previews())
+    return dismissed, committing
+
+
+def handle_ai_manage_draft_preview(
+    engine: Any,
+    op: str,
+    a: dict[str, Any],
+    *,
+    run_id: str = "",
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """统一处理 manage_draft 面向无草稿活动 AI 预览的 dismiss_preview / veto / revise（原子先校验后替换）。"""
+    did = str(a.get("draft_id") or "").strip()
+    if op in {"dismiss_preview", "veto"}:
+        dismissed, is_committing = dismiss_all_active_ai_previews(engine, preview_id=did, ai_run_id=run_id)
+        if is_committing and not dismissed:
+            return {"ok": False, "error": "当前改撤核对弹窗正在提交中，无法关闭或作废，请等待提交结果"}, None
+        if not dismissed:
+            return {"ok": False, "dismissed_preview": False, "error": "未找到可作废的待核对预览（若已提交请前往订单页核对）"}, None
+        return (
+            {"ok": True, "dismissed_preview": True, "dismissed_ids": dismissed, "message": "已关闭并作废当前待核对的交易预览弹窗。"},
+            {"type": "ui_action", "close_order_preview": {"dismiss": True, "close_ticket": True, "preview_ids": dismissed}},
+        )
+
+    pstore = getattr(engine, "_order_previews", None)
+    active_pv = (
+        pstore.get_latest_active_ai_preview(did, ai_run_id=run_id)
+        if (pstore is not None and callable(getattr(pstore, "get_latest_active_ai_preview", None)))
+        else None
+    )
+    if active_pv is None:
+        return {"ok": False, "error": "未找到可修改的待确认预览或草稿，请重新发起下单预览"}, None
+
+    merged_req = dict(active_pv["canonical_payload"])
+    for k_src, k_dst in (
+        ("symbol", "symbol"), ("side", "side"), ("qty", "qty"), ("limit_price", "limit_price"),
+        ("tif", "tif"), ("trading_session", "trading_session"), ("outside_rth", "outside_rth"),
+        ("include_early", "include_early"), ("take_profit", "take_profit_price"),
+        ("stop_loss", "stop_loss_price"), ("note", "note"),
+    ):
+        if a.get(k_src) not in (None, ""):
+            merged_req[k_dst] = a[k_src]
+    if a.get("trading_session") in ("24_7", "extended", "rth"):
+        merged_req.pop("outside_rth", None)
+        merged_req.pop("include_early", None)
+    from ibkr_engine.ai_actions import build_ai_order_preview
+
+    return build_ai_order_preview(
+        engine,
+        merged_req,
+        run_id=run_id,
+        replace_preview_id=active_pv["preview_id"],
+    )
+
+
+_OPEN_MODAL_CLOSE_RE = re.compile(
+    r"^(?:(?:请|帮我|麻烦|把|将|先|直接|赶紧|给我)?\s*)*(?:(?:这个|当前|那个)?(?:确认|核对|下单|预览|交易)?(?:弹窗|窗口|预览|单子)?\s*(?:给\s*)?(?:关掉|关闭|关了|取消掉|取消|作废|撤掉)|(?:关掉|关闭|关了|取消掉|取消|作废)(?:这个|当前|那个)?(?:确认|核对|下单|预览|交易)?(?:弹窗|窗口|预览|下单)|算了(?:不要了|不买了|不卖了|不用了|取消吧?)?|不要了|不买了|不卖了)[吧啦呀啊了\s,，。.!！]*$",
+    re.I,
+)
+_OPEN_MODAL_NEG_OR_HYP_RE = re.compile(
+    r"(?:不要|别|勿|先别|暂不|不用|不是要)\s*(?:改|调|换|关|取消|撤|作废)|(?:如果|假如|要是|万一|会怎样|怎么样|行不行|可不可以|[吗呢]\s*[?？]?$|[?？])"
+)
+_OPEN_MODAL_REVISE_QTY_RE = re.compile(r"(?:(?:数量|股数|张数)\s*(?:改成|改为|调成|调到|调为|换成|改|到|为)?\s*(\d+(?:\.\d+)?)|(?:改成|改为|调成|调到|换成)\s*(\d+(?:\.\d+)?)\s*(?:股|张))")
+_OPEN_MODAL_REVISE_PX_RE = re.compile(r"(?:(?:限价|价格|价位|报价)\s*(?:改成|改为|调成|调到|调为|换成|改|到|为)?\s*(\d+(?:\.\d+)?)|(?:改成|改为|调成|调到|换成)\s*(\d+(?:\.\d+)?)\s*(?:块|美元|刀|元))")
+_OPEN_MODAL_ORDER_ID_RE = re.compile(r"(?:#|第|单号|委托号)\s*\d+")
+_OPEN_MODAL_NO_WEEKEND_RE = re.compile(r"不含周末|不要周末|不交易周末|关闭周末|非周末|去掉周末|不要全天候|不用全天候|不要\s*7\s*[*xX×]\s*24|不要\s*24\s*/\s*7|仅盘外|仅23|23\s*[*xX×]\s*5", re.I)
+_OPEN_MODAL_RTH_ONLY_RE = re.compile(r"仅盘中|只限盘中|不含盘外|不要盘外|只交易盘中")
+_OPEN_MODAL_247_RE = re.compile(r"7\s*[*xX×]\s*24|24\s*/\s*7|全天候|含周末", re.I)
+
+
+def try_dispatch_open_preview_voice_intent(
+    engine: Any,
+    text: str,
+    context: dict[str, Any] | None,
+    *,
+    run_id: str = "",
+) -> dict[str, Any] | None:
+    """当屏幕正打开待核对交易弹窗时，经语义安全门后在 Tier-0 承接「关闭弹窗」与「改价/改量/改时段」口令。"""
+    clean = str(text or "").strip()
+    if not clean or _OPEN_MODAL_ORDER_ID_RE.search(clean):
+        return None
+    ctx = context if isinstance(context, dict) else {}
+    modal_open = bool(ctx.get("order_modal_open"))
+    active_pid = str(ctx.get("active_preview_id") or "").strip()
+    if not modal_open and not active_pid:
+        return None
+
+    from ibkr_engine.voice_order.safety import validate_utterance_safety
+
+    if validate_utterance_safety(clean) or _OPEN_MODAL_NEG_OR_HYP_RE.search(clean):
+        return None
+
+    if _OPEN_MODAL_CLOSE_RE.match(clean):
+        dismissed, is_committing = dismiss_all_active_ai_previews(engine, preview_id=active_pid, ai_run_id=run_id)
+        if is_committing and not dismissed:
+            return {"ok": False, "tier": "safety", "status": "rejected", "utterance": clean, "placed_to_broker": False, "message": "当前改撤正在提交中，无法关闭弹窗"}
+        if not dismissed:
+            return None
+        return {
+            "ok": True,
+            "tier": "tier0",
+            "status": "ok",
+            "utterance": clean,
+            "placed_to_broker": False,
+            "local_only_tts": True,
+            "ui_action": {"type": "ui_action", "close_order_preview": {"dismiss": True, "close_ticket": True, "preview_ids": dismissed}},
+            "message": "好的，已关闭并作废当前核对弹窗。",
+        }
+
+    pstore = getattr(engine, "_order_previews", None)
+    if pstore is None or not callable(getattr(pstore, "get_latest_active_ai_preview", None)):
+        return None
+    active_pv = pstore.get_latest_active_ai_preview(active_pid, ai_run_id=run_id)
+    if active_pv is None:
+        return None
+
+    qm = _OPEN_MODAL_REVISE_QTY_RE.search(clean)
+    pm = _OPEN_MODAL_REVISE_PX_RE.search(clean)
+    want_rth = bool(_OPEN_MODAL_RTH_ONLY_RE.search(clean))
+    want_ext = bool(_OPEN_MODAL_NO_WEEKEND_RE.search(clean))
+    want_247 = bool(_OPEN_MODAL_247_RE.search(clean)) and not want_ext and not want_rth
+    want_tif = "GTC" if re.search(r"\bGTC\b|撤前有效|撤销前有效", clean, re.I) else ("DAY" if re.search(r"\bDAY\b|当日有效|当日单", clean, re.I) else "")
+    if want_rth and want_ext:
+        return {"ok": False, "tier": "safety", "status": "rejected", "utterance": clean, "placed_to_broker": False, "message": "交易时段指令存在冲突，请明确仅盘中、仅盘外或 7x24"}
+    if not (qm or pm or want_247 or want_rth or want_ext or want_tif):
+        return None
+
+    merged = dict(active_pv["canonical_payload"])
+    if qm:
+        q_raw = qm.group(1) or qm.group(2)
+        try:
+            q_f = float(q_raw)
+        except (TypeError, ValueError):
+            return {"ok": False, "tier": "safety", "status": "rejected", "utterance": clean, "placed_to_broker": False, "message": "数量格式无效，请说出正整数股数或张数"}
+        if q_f <= 0 or abs(q_f - round(q_f)) > 1e-9:
+            return {"ok": False, "tier": "safety", "status": "rejected", "utterance": clean, "placed_to_broker": False, "message": "数量必须为正整数，不支持小数修改"}
+        merged["qty"] = int(round(q_f))
+    if pm:
+        p_raw = pm.group(1) or pm.group(2)
+        merged["limit_price"] = float(p_raw)
+        merged.pop("price_mode", None)
+    if want_rth:
+        merged["trading_session"] = "rth"
+        merged.pop("outside_rth", None)
+        merged.pop("include_early", None)
+    elif want_ext:
+        merged["trading_session"] = "extended"
+        merged.pop("outside_rth", None)
+        merged.pop("include_early", None)
+    elif want_247:
+        merged["trading_session"] = "24_7"
+        merged.pop("outside_rth", None)
+        merged.pop("include_early", None)
+    if want_tif:
+        merged["tif"] = want_tif
+    merged["utterance"] = clean[:120]
+
+    from ibkr_engine.ai_actions import build_ai_order_preview
+
+    prev_out, action_ev = build_ai_order_preview(
+        engine,
+        merged,
+        run_id=run_id,
+        replace_preview_id=active_pv["preview_id"],
+    )
+    if not prev_out.get("ok"):
+        return {
+            "ok": False,
+            "tier": "tier0",
+            "status": "rejected",
+            "utterance": clean,
+            "placed_to_broker": False,
+            "message": str(prev_out.get("error") or "无法更新预览弹窗"),
+        }
+    return {
+        "ok": True,
+        "tier": "tier0",
+        "status": "preview_ready",
+        "utterance": clean,
+        "placed_to_broker": False,
+        "preview_id": prev_out.get("preview_id") or "",
+        "sheet": prev_out.get("sheet") or {},
+        "ui_action": action_ev,
+        "message": "已按新参数刷新核对弹窗，请核对后手工点击确认提交。",
+    }

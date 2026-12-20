@@ -933,6 +933,8 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
         ai_run_id: str = "",
         draft_id: str = "",
         require_realtime_bbo: bool = False,
+        replace_ai_run: bool = False,
+        replace_preview_id: str = "",
     ) -> dict:
         from ibkr_engine import engine_order_ticket as _eot
         return _eot.order_ticket_preview(
@@ -942,6 +944,8 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
             ai_run_id=ai_run_id,
             draft_id=draft_id,
             require_realtime_bbo=require_realtime_bbo,
+            replace_ai_run=replace_ai_run,
+            replace_preview_id=replace_preview_id,
         )
 
     def order_preview_public(self, preview_id: str) -> dict | None:

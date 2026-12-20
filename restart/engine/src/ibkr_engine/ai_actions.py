@@ -270,8 +270,17 @@ class AIActionBroker:
                 "events": queue.Queue(),
                 "session_id": str(session_id or ""),
                 "provider": str(provider or ""),
+                "active_preview_id": "",
             }
         return rid, tok
+
+    def set_run_active_preview(self, run_id: str, preview_id: str) -> None:
+        pid = str(preview_id or "").strip()
+        if pid and not re.fullmatch(r"(?:prv|apv)_[A-Za-z0-9_-]{4,64}", pid):
+            pid = ""
+        with self._lock:
+            if (r := self._runs.get(run_id)) is not None:
+                r["active_preview_id"] = pid
 
     def get_run_meta(self, run_id: str) -> dict[str, str]:
         with self._lock:
@@ -717,7 +726,8 @@ class AIActionBroker:
             }
 
         if tool == "prepare_order_preview":
-            out, action_ev = build_ai_order_preview(engine, a, run_id=run_id)
+            ctx_pid = str((self._runs.get(run_id) or {}).get("active_preview_id") or "")
+            out, action_ev = build_ai_order_preview(engine, a, run_id=run_id, replace_ai_run=bool(a.get("_live_replace_run")), replace_preview_id=ctx_pid)
             if action_ev is not None:
                 self.push_event(run_id, action_ev)
             return out
@@ -744,13 +754,23 @@ class AIActionBroker:
                 if out.get("ok"):
                     out["message"] = "已收口为服务端下单预览（不落库草稿），请您核对要素后在弹窗中点击「确认提交」。"
                 return out
+            if op == "dismiss_preview":
+                from ibkr_engine.order_preview import handle_ai_manage_draft_preview
+
+                out, action_ev = handle_ai_manage_draft_preview(engine, op, a, run_id=run_id)
+                if action_ev is not None:
+                    self.push_event(run_id, action_ev)
+                return out
             if op == "revise":
                 did = str(a.get("draft_id") or "").strip()
-                if not did:
-                    return {"ok": False, "error": "当前已统一为无草稿预览模式，如需调整参数请重新调用 create 生成新预览"}
-                draft = engine.store.get_draft(did)
+                draft = engine.store.get_draft(did) if did else None
                 if draft is None or draft.state.value not in {"PENDING_CONFIRM", "PENDING", "DRAFT"}:
-                    return {"ok": False, "error": "未找到可修改的待确认草稿，请改用预览下单弹窗调整参数"}
+                    from ibkr_engine.order_preview import handle_ai_manage_draft_preview
+
+                    out, action_ev = handle_ai_manage_draft_preview(engine, op, a, run_id=run_id)
+                    if action_ev is not None:
+                        self.push_event(run_id, action_ev)
+                    return out
                 updates: dict[str, str] = {}
                 if a.get("qty") not in (None, ""):
                     updates["parent.qty"] = str(a["qty"])
@@ -767,11 +787,14 @@ class AIActionBroker:
                 return {"ok": True, "draft_id": did, "message": msg}
             if op == "veto":
                 did = str(a.get("draft_id") or "").strip()
-                if not did:
-                    return {"ok": False, "error": "缺少 draft_id"}
-                draft = engine.store.get_draft(did)
+                draft = engine.store.get_draft(did) if did else None
                 if draft is None:
-                    return {"ok": False, "error": "未找到该草稿（无草稿预览模式下关闭弹窗即可作废）"}
+                    from ibkr_engine.order_preview import handle_ai_manage_draft_preview
+
+                    out, action_ev = handle_ai_manage_draft_preview(engine, op, a, run_id=run_id)
+                    if action_ev is not None:
+                        self.push_event(run_id, action_ev)
+                    return out
                 if draft.state.value not in {"PENDING_CONFIRM", "PENDING"}:
                     return {"ok": False, "error": f"仅允许作废待确认草稿（当前状态：{draft.state.value}），真实委托请由人工处理"}
                 if force_confirm:
@@ -879,6 +902,8 @@ class AIActionBroker:
             for k in ("ib_order_id", "draft_id", "perm_id", "symbol", "leg", "new_limit_price", "stop_price"):
                 if a.get(k) not in (None, ""):
                     raw_act[k] = a.get(k)
+            if a.get("_live_replace_run"):
+                raw_act["_replace_ai_run"] = True
             preview = engine.order_action_preview(raw_act, ai_initiated=True, ai_run_id=run_id)
             if not preview.get("ok"):
                 err_out: dict[str, Any] = {
@@ -901,6 +926,8 @@ class AIActionBroker:
                     "open_order_action_preview": {
                         "preview_id": preview["preview_id"],
                         "ai_initiated": True,
+                        "replace_open": bool(preview.get("superseded_preview_id")),
+                        "supersedes_preview_id": str(preview.get("superseded_preview_id") or ""),
                         "op": preview["op"],
                         "symbol": str((preview.get("sheet") or {}).get("symbol") or ""),
                         "ib_order_id": preview["ib_order_id"],
@@ -934,6 +961,8 @@ def build_ai_order_preview(
     *,
     run_id: str = "",
     require_realtime_bbo: bool = False,
+    replace_ai_run: bool = False,
+    replace_preview_id: str = "",
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """公共 AI/语音下单预览构建器：统一委托 engine.order_ticket_preview 单源预检管道，绝不触发实际报单。"""
     if a.get("plan_id") and a.get("candidate_id"):
@@ -949,15 +978,8 @@ def build_ai_order_preview(
         canon = preview.get("canonical_payload") or {}
         pid = str(preview["preview_id"])
         pref = f"{pid[:8]}...{pid[-4:]}" if len(pid) > 14 else pid
-        action_ev = {
-            "type": "ui_action",
-            "open_order_preview": {
-                "preview_id": pid,
-                "ai_initiated": True,
-                "symbol": canon.get("symbol") or a.get("symbol") or "",
-                "sec_type": canon.get("sec_type") or "OPT",
-            },
-        }
+        sup_r = str(preview.get("superseded_preview_id") or "")
+        action_ev = {"type": "ui_action", "open_order_preview": {"preview_id": pid, "ai_initiated": True, "replace_open": bool(sup_r), "supersedes_preview_id": sup_r, "symbol": canon.get("symbol") or a.get("symbol") or "", "sec_type": canon.get("sec_type") or "OPT"}}
         return {
             "ok": True,
             "placed_to_broker": False,
@@ -979,11 +1001,16 @@ def build_ai_order_preview(
         "conditions", "underlying_trigger", "planned_take_profit_price", "note", "utterance",
     )
     clean_req = {k: a[k] for k in _ALLOWED_AI_ORDER_FIELDS if k in (a or {})}
+    from ibkr_engine.order_preview import apply_ai_stk_session_defaults
+
+    apply_ai_stk_session_defaults(engine, clean_req)
     preview = engine.order_ticket_preview(
         clean_req,
         ai_initiated=True,
         ai_run_id=run_id,
         require_realtime_bbo=require_realtime_bbo,
+        replace_ai_run=replace_ai_run,
+        replace_preview_id=replace_preview_id,
     )
     if not preview.get("ok"):
         err_out: dict[str, Any] = {"ok": False, "error": str(preview.get("message") or "无法生成下单预览")}
@@ -1012,15 +1039,8 @@ def build_ai_order_preview(
                 attached_parts.append(
                     f"止损触发 {float(leg.get('stop_price') or 0):g}/限价 {float(leg.get('limit_price') or 0):g}"
                 )
-    action_ev = {
-        "type": "ui_action",
-        "open_order_preview": {
-            "preview_id": pid,
-            "ai_initiated": True,
-            "symbol": sym,
-            "sec_type": sec_type,
-        },
-    }
+    sup_pid = str(preview.get("superseded_preview_id") or "")
+    action_ev = {"type": "ui_action", "open_order_preview": {"preview_id": pid, "ai_initiated": True, "replace_open": bool(sup_pid), "supersedes_preview_id": sup_pid, "symbol": sym, "sec_type": sec_type}}
     return {
         "ok": True,
         "placed_to_broker": False,

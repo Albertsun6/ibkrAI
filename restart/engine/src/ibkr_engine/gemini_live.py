@@ -767,6 +767,8 @@ async def run_gemini_live_ws(
                                 {"realtimeInput": {"text": msg["text"][:4000]}},
                             )
                     elif mtype == "context":
+                        if ai_broker is not None and run_id and callable(getattr(ai_broker, "set_run_active_preview", None)):
+                            ai_broker.set_run_active_preview(run_id, str(msg.get("active_preview_id") or ""))
                         banner = format_context_banner(msg)
                         if banner and banner != last_ctx_banner and ctrl_bucket.allow(1.0):
                             last_ctx_banner = banner
@@ -848,6 +850,7 @@ async def run_gemini_live_ws(
 
                     tc = ev.get("toolCall")
                     if isinstance(tc, dict) and tc.get("functionCalls"):
+                        batch_replaced = False
                         for idx_fc, fc in enumerate(tc["functionCalls"]):
                             if not isinstance(fc, dict):
                                 continue
@@ -856,7 +859,10 @@ async def run_gemini_live_ws(
                             call_key = str(fid if fid is not None else f"anon_{idx_fc}_{time.monotonic_ns()}")
                             if call_key in tool_tasks:
                                 continue
-                            fargs = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+                            fargs = dict(fc.get("args")) if isinstance(fc.get("args"), dict) else {}
+                            if not batch_replaced and fname in {"prepare_order_preview", "prepare_order_action_preview"}:
+                                fargs["_live_replace_run"] = True
+                                batch_replaced = True
                             tool_tasks[call_key] = asyncio.create_task(
                                 _run_tool_call(gws, call_key, fname, fid, fargs)
                             )

@@ -151,6 +151,8 @@
     if (root.SiteTheme && typeof root.SiteTheme.readPalette === "function") ctx.palette = String(root.SiteTheme.readPalette() || "");
     if (root.DeskInspector && typeof root.DeskInspector.isSideHidden === "function") ctx.inspector_open = !root.DeskInspector.isSideHidden();
     if (root.BookkeepingPage && root.BookkeepingPage._state && root.BookkeepingPage._state.tab) ctx.bookkeeping_tab = String(root.BookkeepingPage._state.tab);
+    var mSt = root.OrderModal && typeof root.OrderModal.activeState === "function" ? root.OrderModal.activeState() : null;
+    if (mSt) { ctx.order_modal_open = !!mSt.open; if (mSt.open && (mSt.previewId || mSt.actionPreviewId)) ctx.active_preview_id = String(mSt.previewId || mSt.actionPreviewId); }
     return ctx;
   }
 
@@ -437,17 +439,18 @@
     if (!isLiveReadyWs()) return;
     var ctx = currentContext();
     try {
-      liveSession.ws.send(JSON.stringify({ type: "context", page: ctx.page, symbol: ctx.symbol }));
+      liveSession.ws.send(JSON.stringify({ type: "context", page: ctx.page, symbol: ctx.symbol, order_modal_open: !!ctx.order_modal_open, active_preview_id: ctx.active_preview_id || "" }));
     } catch (_e) {}
   }
 
-  var LIVE_GOODBYE_GUARD_RE = /(?:如果|假如|要是|万一|怎么说|怎么讲|英文|英语|翻译|什么意思|意思是|会不会|你会|为什么|为啥|[吗呢]\s*[?？]?$|止损|止盈|挂单|委托|订单|单子|仓位|持仓|平仓|清仓|股票|期权|合约|自选|提醒|通知|告警|引擎|策略|草稿|弹窗|侧边栏|边栏|图表|表格|报告|日报|记录|菜单|设置|历史|提示词|搜索|朗读|播报|(?:不要|别|勿|先别|暂不|不用|不是要)\s*(?:关|退|挂|结束|退出|切|回|停))/i;
+  var LIVE_GOODBYE_GUARD_RE = /(?:如果|假如|要是|万一|怎么说|怎么讲|英文|英语|翻译|什么意思|意思是|会不会|你会|为什么|为啥|[吗呢]\s*[?？]?$|取消|作废|止损|止盈|挂单|委托|订单|单子|仓位|持仓|平仓|清仓|股票|期权|合约|自选|提醒|通知|告警|引擎|策略|草稿|弹窗|侧边栏|边栏|图表|表格|报告|日报|记录|菜单|设置|历史|提示词|搜索|朗读|播报|(?:不要|别|勿|先别|暂不|不用|不是要)\s*(?:关|退|挂|结束|退出|切|回|停))/i;
   var LIVE_GOODBYE_RE = /^(?:(?:嗯+|噢+|哦+|好(?:的|吧|嘞|呀|啦|了)?|行(?:吧|了)?|可以(?:了|吧)?|那(?:就|先)?|先这样(?:吧|了)?|就先这样(?:吧|了)?|没事(?:了|儿了)?|不用了|聊完了|操作完了|看完了|查完了|谢谢(?:你|啦|旺财|小金)?|多谢|辛苦(?:了|啦)?|旺财(?:旺财)?)[\s,，、。.!！?？~～\-]*)*(?:拜拜|掰掰|白白|再见|bye(?:\s*[-\s]\s*bye)?|goodbye|(?:请|帮我|麻烦)?(?:把)?(?:这个|当前)?(?:实时(?:语音)?(?:对话|通话|聊天|模式)?|语音(?:对话|通话|助手)?|通话|对话)\s*(?:给\s*)?(?:关掉|关闭|关了|挂断|挂掉|挂了|结束|退出|停掉|停止)|(?:请|帮我|麻烦)?(?:关掉|关闭|关了|挂断|挂掉|挂了|结束|退出|停掉)(?:当前|这个)?(?:实时(?:语音)?(?:对话|通话|聊天|模式)?|语音(?:对话|通话)?|通话|对话)?|退下|去休息|休息去|回待命|退回待命|(?:切(?:换)?|退|转|回)(?:回|成|到|去)?\s*(?:(?:旺财|小金)(?:\s*(?:待命|等待|standby|状态))?|(?:待命|standby)(?:\s*状态)?))[吧啦呀啊嘛呢哈咯噢哦了\s,，、。.!！?？~～\-]*$/i;
 
   function isLiveGoodbyeTranscript(raw) {
     var clean = String(raw || "").trim();
     if (!clean || clean.length > 36) return false;
     if (LIVE_GOODBYE_GUARD_RE.test(clean)) return false;
+    if (root.DeskAILiveAudio && typeof root.DeskAILiveAudio.shouldSuppressGoodbyeWhenModalOpen === "function" && root.DeskAILiveAudio.shouldSuppressGoodbyeWhenModalOpen(clean)) return false;
     return LIVE_GOODBYE_RE.test(clean);
   }
 
@@ -1910,7 +1913,7 @@
     sendPrompt: sendPrompt, sendVoiceCommand: sendVoiceCommand, applyFastVoiceDispatch: applyFastVoiceDispatch, sendVoiceAudio: sendVoiceAudio, canUseCloudDirectAudio: canUseCloudDirectAudio, appendNotice: appendSysNotice,
     resizeComposerInput: resizeComposerInput, currentContext: currentContext, refreshCsrfToken: refreshCsrfToken,
     stopSpeaking: stopSpeaking, stopGeminiLive: stopGeminiLive, isLiveOn: isLiveOn,
-    isLiveGoodbyeTranscript: isLiveGoodbyeTranscript, resetChat: resetChat, applyUiAction: applyUiAction,
+    isLiveGoodbyeTranscript: isLiveGoodbyeTranscript, resetChat: resetChat, applyUiAction: applyUiAction, onOrderModalStateChange: pushLiveContext,
     startGeminiLive: startGeminiLive, isBusy: function () { return busy; },
     getActiveProvider: function () { return activeProvider; }, setPetCollapsed: setPetCollapsed,
     clearVoiceProbe: function () { pendingVoiceProbeId = ""; },

@@ -636,6 +636,8 @@ def order_ticket_preview(
     ai_run_id: str = "",
     draft_id: str = "",
     require_realtime_bbo: bool = False,
+    replace_ai_run: bool = False,
+    replace_preview_id: str = "",
 ) -> dict:
     from ibkr_engine.order_ticket_unifier import (
         check_restricted_order_guards,
@@ -678,20 +680,26 @@ def order_ticket_preview(
     issue_src = "ai_preview" if ai_initiated else (str(norm_ticket.get("source") or prepared.source or "ticket"))
     issue_raw = norm_ticket if (ai_initiated or require_realtime_bbo) else (raw or {})
     resolved_draft_id = draft_id if ai_initiated else (draft_id or str(norm_ticket.get("draft_id") or ""))
+    superseded_action_pid = ""
     if ai_initiated and ai_run_id:
         from ibkr_engine.order_action_preview import _CROSS_STORE_LOCK
 
         with _CROSS_STORE_LOCK:
             action_store = getattr(rt, "_order_action_previews", None)
             if action_store is not None and action_store.has_active_ai_run(ai_run_id):
-                return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": "本轮对话已有一张未消费的改撤核对弹窗，请先处理当前核对窗后再发起下一条预览"}
+                if replace_ai_run and not action_store.has_committing_ai_preview(ai_run_id=ai_run_id):
+                    d_act = action_store.dismiss_active_ai_previews(ai_run_id=ai_run_id)
+                    if d_act:
+                        superseded_action_pid = d_act[-1]
+                if action_store.has_active_ai_run(ai_run_id):
+                    return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": "本轮对话已有一张未消费的改撤核对弹窗，请先处理当前核对窗后再发起下一条预览"}
             try:
-                issued = _previews_store(rt).issue(issue_raw, prepared, source=issue_src, ai_initiated=ai_initiated, ai_run_id=ai_run_id, draft_id=resolved_draft_id, extra_sheet=prepared.sheet)
+                issued = _previews_store(rt).issue(issue_raw, prepared, source=issue_src, ai_initiated=ai_initiated, ai_run_id=ai_run_id, draft_id=resolved_draft_id, extra_sheet=prepared.sheet, replace_ai_run=replace_ai_run, replace_preview_id=replace_preview_id)
             except ValueError as exc:
                 return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": str(exc)}
     else:
         try:
-            issued = _previews_store(rt).issue(issue_raw, prepared, source=issue_src, ai_initiated=ai_initiated, ai_run_id=ai_run_id, draft_id=resolved_draft_id, extra_sheet=prepared.sheet)
+            issued = _previews_store(rt).issue(issue_raw, prepared, source=issue_src, ai_initiated=ai_initiated, ai_run_id=ai_run_id, draft_id=resolved_draft_id, extra_sheet=prepared.sheet, replace_ai_run=replace_ai_run, replace_preview_id=replace_preview_id)
         except ValueError as exc:
             return {"ok": False, "placed": False, "confirmation_waived": False, "draft_id": "", "message": str(exc)}
     return {
@@ -700,6 +708,7 @@ def order_ticket_preview(
         "confirmation_waived": False,
         "draft_id": issued.get("draft_id") or "",
         "preview_id": issued["preview_id"],
+        "superseded_preview_id": issued.get("superseded_preview_id") or superseded_action_pid,
         "expires_at": issued["expires_at"],
         "expires_in_sec": issued["expires_in_sec"],
         "ai_initiated": bool(issued["ai_initiated"]),

@@ -224,6 +224,29 @@ class OrderActionPreviewStore:
                 and now_mono <= float(rec["expires_mono"])
             )
 
+    def has_committing_ai_preview(self, *, ai_run_id: str = "", preview_id: str = "") -> bool:
+        rk, wp, now = str(ai_run_id or "").strip(), str(preview_id or "").strip(), self._now_mono()
+        with self._lock:
+            return any(r.get("status") == "committing" and now <= float(r["expires_mono"]) and r.get("ai_initiated") and (not wp or p == wp) and (not rk or str(r.get("ai_run_id") or "") == rk) for p, r in self._records.items())
+
+    def has_active_ai_preview(self) -> bool:
+        now = self._now_mono()
+        with self._lock:
+            return any(r.get("status") in {"pending", "committing"} and r.get("ai_initiated") and now <= float(r["expires_mono"]) for r in self._records.values())
+
+    def dismiss_active_ai_previews(self, *, ai_run_id: str = "", preview_id: str = "") -> list[str]:
+        rk, wp, now = str(ai_run_id or "").strip(), str(preview_id or "").strip(), self._now_mono()
+        if wp and not wp.startswith("apv_"): return []
+        with self._lock:
+            tgs = [(p, r) for p, r in self._records.items() if r.get("status") == "pending" and now <= float(r["expires_mono"]) and r.get("ai_initiated") and ((p == wp) if wp else ((str(r.get("ai_run_id") or "") == rk) if rk else True))]
+            if not wp and not rk and len(tgs) > 1: return []
+            out = []
+            for p, r in tgs:
+                r["status"] = "dismissed"
+                if (rrk := r.get("ai_run_id") or "") and self._ai_runs.get(rrk) == p: self._ai_runs.pop(rrk, None)
+                out.append(p)
+        return out
+
     def create(
         self,
         *,
@@ -1231,10 +1254,15 @@ def create_order_action_preview(
             "state_digest": frozen["state_digest"],
         }
 
-    # 跨 Store 独占占位：同一 ai_run_id 至多允许一张待确认预览（下单或改撤）
+    # 跨 Store 独占占位：同一 ai_run_id 至多允许一张待确认预览（下单或改撤）；显式 Live 跨轮替换时仅在校验通过后原子作废旧 pending 预览
+    replace_ai_run, superseded_pid = bool(raw.get("_replace_ai_run")), ""
     with _CROSS_STORE_LOCK:
         if ai_initiated and rk:
             ticket_store = _ticket_preview_store_if_exists(rt)
+            if replace_ai_run and not store.has_committing_ai_preview(ai_run_id=rk):
+                d_t = ticket_store.dismiss_active_ai_previews(ai_run_id=rk) if ticket_store is not None else []
+                d_a = store.dismiss_active_ai_previews(ai_run_id=rk)
+                superseded_pid = (d_a[-1] if d_a else (d_t[-1] if d_t else ""))
             if (ticket_store is not None and ticket_store.has_active_ai_run(rk)) or store.has_active_ai_run(rk):
                 return _err(
                     "active_preview_exists",
@@ -1265,6 +1293,7 @@ def create_order_action_preview(
     return {
         "ok": True,
         "preview_id": issued["preview_id"],
+        "superseded_preview_id": superseded_pid,
         "preview_ref": issued["preview_ref"],
         "expires_at": issued["expires_at"],
         "expires_in_sec": issued["expires_in_sec"],

@@ -587,6 +587,12 @@ def sanitize_extended_ui_context(raw_context: dict[str, Any] | None) -> dict[str
     if raw_bt in BOOKKEEPING_TAB_CHOICES:
         out["bookkeeping_tab"] = raw_bt
 
+    if isinstance(ctx.get("order_modal_open"), bool):
+        out["order_modal_open"] = ctx["order_modal_open"]
+    raw_apid = str(ctx.get("active_preview_id") or "").strip()
+    if re.fullmatch(r"(?:prv|apv)_[A-Za-z0-9_-]{4,64}", raw_apid):
+        out["active_preview_id"] = raw_apid
+
     return out
 
 
@@ -619,6 +625,8 @@ def format_extended_context_bits(raw_context: dict[str, Any] | None) -> list[str
         bits.append(f"报告页签={ext['returns_tab']}")
     if ext.get("bookkeeping_tab"):
         bits.append(f"记账页签={ext['bookkeeping_tab']}")
+    if ext.get("order_modal_open") is True:
+        bits.append("待核对交易弹窗=打开")
     return bits
 
 

@@ -33,6 +33,7 @@
     "open_order_ticket",
     "open_order_action_preview",
     "open_order_modal",
+    "close_order_preview",
     "range_strategy",
   ];
   var SAFE_HASH_RE = /^#[a-z0-9_/?=&.%:-]{1,120}$/i;

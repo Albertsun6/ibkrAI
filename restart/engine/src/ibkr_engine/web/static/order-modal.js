@@ -87,11 +87,19 @@
 
   function clearTimers() { if (cooldownTimer) { clearTimeout(cooldownTimer); cooldownTimer = null; } }
   function isModalOpen(m) { return !!(m && m.classList && m.classList.contains("on")); }
+  function _notifyModalState() { if (root.DeskAI && typeof root.DeskAI.onOrderModalStateChange === "function") root.DeskAI.onOrderModalStateChange(); }
+  function _canReplaceOpen(m, opts) { var ds = m && m.dataset; var cur = ds && (ds.aiPreviewId || ds.aiActionPreviewId || ""); var sup = String((opts && opts.supersedesPreviewId) || ""); return !!(opts && opts.replaceOpen && m && !m._busy && !m._commitStarted && cur && (!sup || cur === sup)); }
+  function _guardOrReplaceOpen(m, opts, doDismiss) {
+    if (!opts || !opts.aiInitiated || !isModalOpen(m)) return true;
+    if (_canReplaceOpen(m, opts)) { if (doDismiss) dismissPendingPreview(m); return true; }
+    toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
+    return false;
+  }
 
   function dismissPendingPreview(m) {
     if (!m || !m.dataset) return;
     var pid = m.dataset.previewId || "", apid = m.dataset.actionPreviewId || "", commitStarted = !!m._commitStarted;
-    delete m.dataset.previewId; delete m.dataset.aiPreviewId; delete m.dataset.actionPreviewId;
+    delete m.dataset.previewId; delete m.dataset.aiPreviewId; delete m.dataset.actionPreviewId; delete m.dataset.aiActionPreviewId;
     if (pid) reqJson("/api/order-ticket/preview-record/" + encodeURIComponent(pid) + "/dismiss", { method: "POST", json: {} }).catch(function () {});
     if (apid && !commitStarted) reqJson("/api/order-ticket/action-preview/" + encodeURIComponent(apid) + "/dismiss", { method: "POST", json: {} }).catch(function () {});
   }
@@ -101,9 +109,12 @@
     if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
     var m = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
     if (!m) return;
-    if (opts && opts.dismissPreview) dismissPendingPreview(m);
-    else if (m.dataset) { delete m.dataset.previewId; delete m.dataset.aiPreviewId; delete m.dataset.actionPreviewId; }
+    var dismissed = !!(opts && opts.dismissPreview);
+    if (dismissed) dismissPendingPreview(m);
+    else if (m.dataset) { delete m.dataset.previewId; delete m.dataset.aiPreviewId; delete m.dataset.actionPreviewId; delete m.dataset.aiActionPreviewId; }
     m.classList.remove("on"); m.onclick = null; m._busy = false; m._commitStarted = false;
+    if (dismissed && root.OrderHub && typeof root.OrderHub.onModalDismissed === "function") root.OrderHub.onModalDismissed();
+    _notifyModalState();
   }
 
   function pushEsc(onCancel) {
@@ -156,15 +167,12 @@
   function openPreview(opts) {
     var options = opts || {};
     var existingMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
-    if (options.aiInitiated && isModalOpen(existingMask)) {
-      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
-      return false;
-    }
+    if (!_guardOrReplaceOpen(existingMask, options, false)) return false;
     if (!options.sheet && options.previewId) {
       var loadEpoch = modalEpoch;
       reqJson("/api/order-ticket/preview-record/" + encodeURIComponent(options.previewId)).then(function (rec) {
         var curMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
-        if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask))) return;
+        if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask) && !_canReplaceOpen(curMask, options))) return;
         if (!rec || !rec.ok || !rec.sheet) {
           toast((rec && rec.message) || _m("modal.preview_expired", "预览不存在或已过期"), "error");
           return;
@@ -175,6 +183,7 @@
           payload: Object.assign({}, rec.canonical_payload || {}, { preview_id: rec.preview_id, ai_initiated: !!rec.ai_initiated, source: rec.source || (rec.ai_initiated ? "ai_preview" : "ticket") }),
           previewId: rec.preview_id,
           aiInitiated: !!rec.ai_initiated,
+          replaceOpen: !!options.replaceOpen, supersedesPreviewId: options.supersedesPreviewId || "",
           readonly: !!(rec.readonly || rec.can_transmit === false),
           accountMode: rec.account_mode || "",
           accountModeZh: rec.account_mode_zh || "",
@@ -191,10 +200,7 @@
     if (!sheet) return;
     var m = ensureMask();
     if (!m) return;
-    if (options.aiInitiated && isModalOpen(m)) {
-      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
-      return false;
-    }
+    if (!_guardOrReplaceOpen(m, options, true)) return false;
     var myEpoch = ++modalEpoch;
     clearTimers();
 
@@ -282,6 +288,7 @@
     m._busy = false;
     m.classList.add("on");
     pushEsc(function () { close({ dismissPreview: true }); });
+    _notifyModalState();
 
     var okBtnInit = m.querySelector(".otok");
     var cancelBtnInit = m.querySelector(".otcancel");
@@ -547,15 +554,12 @@
   function openActionPreview(opts) {
     var options = opts || {};
     var existingMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
-    if (options.aiInitiated && isModalOpen(existingMask)) {
-      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
-      return false;
-    }
+    if (!_guardOrReplaceOpen(existingMask, options, false)) return false;
     if (!options.sheet && options.previewId) {
       var loadEpoch = modalEpoch;
       reqJson("/api/order-ticket/action-preview/" + encodeURIComponent(options.previewId)).then(function (rec) {
         var curMask = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null;
-        if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask))) return;
+        if (loadEpoch !== modalEpoch || (options.aiInitiated && isModalOpen(curMask) && !_canReplaceOpen(curMask, options))) return;
         if (!rec || !rec.ok || !rec.sheet) {
           toast((rec && rec.message) || _m("modal.action_expired", "改撤预览不存在或已过期"), "error");
           return;
@@ -565,6 +569,7 @@
           sheet: rec.sheet,
           previewId: rec.preview_id,
           aiInitiated: !!rec.ai_initiated,
+          replaceOpen: !!options.replaceOpen, supersedesPreviewId: options.supersedesPreviewId || "",
           readonly: !!rec.readonly,
           onDone: options.onDone,
         });
@@ -576,10 +581,7 @@
     if (!sheet) return false;
     var m = ensureMask();
     if (!m) return false;
-    if (options.aiInitiated && isModalOpen(m)) {
-      toast(_m("modal.busy_open", "请先处理当前待核对弹窗"), "warn");
-      return false;
-    }
+    if (!_guardOrReplaceOpen(m, options, true)) return false;
 
     var myEpoch = ++modalEpoch;
     clearTimers();
@@ -588,8 +590,8 @@
     if (m.dataset) {
       delete m.dataset.previewId;
       delete m.dataset.aiPreviewId;
-      if (pid) m.dataset.actionPreviewId = pid;
-      else delete m.dataset.actionPreviewId;
+      if (pid) m.dataset.actionPreviewId = pid; else delete m.dataset.actionPreviewId;
+      if (aiMode && pid) m.dataset.aiActionPreviewId = pid; else delete m.dataset.aiActionPreviewId;
     }
 
     var isBuy = String(sheet.side || "BUY").toUpperCase() === "BUY";
@@ -634,6 +636,7 @@
     m._commitStarted = false;
     m.classList.add("on");
     pushEsc(function () { close({ dismissPreview: !m._commitStarted }); });
+    _notifyModalState();
 
     var okBtn = m.querySelector('[data-apv="ok"]');
     var cancelBtn = m.querySelector('[data-apv="no"]');
@@ -748,6 +751,8 @@
     openGlobalCancel: openGlobalCancel,
     openRuleDraftConfirm: openRuleDraftConfirm,
     isOpen: function () { return isModalOpen(typeof document !== "undefined" ? document.getElementById(MASK_ID) : null); },
+    isBusy: function () { var m = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null; return !!(m && (m._busy || m._commitStarted)); },
+    activeState: function () { var m = typeof document !== "undefined" ? document.getElementById(MASK_ID) : null; var ds = (m && m.dataset) || {}; return { open: isModalOpen(m), busy: !!(m && (m._busy || m._commitStarted)), previewId: ds.previewId || "", aiPreviewId: ds.aiPreviewId || "", actionPreviewId: ds.actionPreviewId || "", aiActionPreviewId: ds.aiActionPreviewId || "" }; },
     close: close,
   };
 })(typeof window !== "undefined" ? window : globalThis);
