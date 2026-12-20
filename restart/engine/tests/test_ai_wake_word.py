@@ -1365,9 +1365,16 @@ async function run() {
   assert.strictEqual(W.isOpenLivePhrase("关闭实时对话"), false);
   let liveStartedCount = 0;
   let liveIsOnFlag = false;
+  mockProv = "auto";
   window.DeskAI.startGeminiLive = () => { liveStartedCount += 1; liveIsOnFlag = true; };
   window.DeskAI.isLiveOn = () => liveIsOnFlag;
-  await W.saveConfig({ mode: "smart", keyword: "旺财旺财" });
+  window.fetch = (url, init) => {
+    if (String(url).includes("wake-config") && init && init.method === "PUT") {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: JSON.parse(init.body || "{}") }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.saveConfig({ mode: "smart", keyword: "旺财旺财", cloud_direct_audio: true });
   W.enterPetMode("旺财待命中", 2000);
   window.fetch = (url) => {
     if (String(url).includes("local-transcribe")) {
@@ -1969,7 +1976,7 @@ async function run() {
         ok: true, status: 200,
         json: () => Promise.resolve({
           ok: true, loopback_ok: true,
-          config: { keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "live", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true, live_idle_timeout_sec: 90 },
+          config: { keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "live", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: true, cloud_direct_audio: true, auto_start: true, live_idle_timeout_sec: 90 },
           kws_status: { ready: true, model: "kws-3.3M", error: "" },
         }),
       });
@@ -2167,7 +2174,7 @@ async function run() {
         putSmartCalls += 1;
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: JSON.parse(init.body || "{}") }) });
       }
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "旺财旺财", mode: "live", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: false, auto_start: true }, kws_status: { ready: true, model: "kws-3.3M", error: "" } }) });
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { keyword: "旺财旺财", mode: "live", sensitivity: "mid", reply_enabled: true, followup_enabled: true, followup_sec: 8, allow_cloud_escalate: true, cloud_direct_audio: true, auto_start: true }, kws_status: { ready: true, model: "kws-3.3M", error: "" } }) });
     }
     if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_h4_" + sockets.length }) });
     if (u.includes("local-transcribe")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: nextWakeAsrText }) });
@@ -3865,11 +3872,20 @@ win.DeskAI.isLiveOn = () => liveOn;
   byId["ai-mask"].hidden = true;
   W.enterPetMode("", 0);
 
-  // 6) 说「打开即时聊天」显式开启 Live；挂断回气泡 standby
+  // 6) F2: cloud_direct_audio=false 时说「打开即时聊天」必须拒绝并保留提示；开启后再允许拉起 Live 且挂断回气泡 standby
   nextAsrFinal = "打开即时聊天";
   await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
-  await new Promise(r => setTimeout(r, 20));
-  assert.strictEqual(liveStarted, 2, "口令「打开即时聊天」必须拉起 Gemini Live");
+  await new Promise(r => setTimeout(r, 25));
+  assert.strictEqual(liveStarted, 1, "F2: cloud_direct_audio=false 时口令「打开即时聊天」绝不可拉起 Live");
+  assert.strictEqual(W.getState(), "standby", "F2: 拒绝后必须恢复待命");
+  assert(byId["ai-wake-bar-text"].textContent.includes("关闭云端原声") || byId["ai-wake-pet-txt"].textContent.includes("关闭云端原声"), "F2: 拒绝时必须明确提示用户");
+  await W.saveConfig({ cloud_direct_audio: true });
+  const origSva6 = win.DeskAI.sendVoiceAudio;
+  delete win.DeskAI.sendVoiceAudio;
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
+  await new Promise(r => setTimeout(r, 30));
+  win.DeskAI.sendVoiceAudio = origSva6;
+  assert.strictEqual(liveStarted, 2, "口令「打开即时聊天」在授权开启后必须拉起 Gemini Live");
   assert.strictEqual(byId["ai-mask"].hidden, false, "进入即时聊天时应展开副驾面板");
   liveOn = false;
   W.resumeFromLive({ manualHangup: true, cooldownMs: 10 });
@@ -3877,6 +3893,116 @@ win.DeskAI.isLiveOn = () => liveOn;
   sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
   assert.strictEqual(W.getState(), "standby");
   assert.strictEqual(W.isPetMode(), true);
+
+  // 6b) F1 + F2(local-fast) + F3 + F4 专项回归
+  // F1: GET wake-config 延迟与失败期间点击模式切换仅提交 patch，绝不覆写服务端 cloud_direct_audio=false；且加载前/失败后禁止语音开启 Live
+  W._resetForTest();
+  let getDelayResolve = null;
+  const f1Puts = [];
+  let f1LiveCalls = 0;
+  const origStartLiveF1 = win.DeskAI.startGeminiLive;
+  win.DeskAI.startGeminiLive = () => { f1LiveCalls += 1; liveOn = true; };
+  win.fetch = (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config") && init && init.method === "PUT") {
+      const b = JSON.parse(init.body || "{}"); f1Puts.push(b);
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: Object.assign({ keyword: "旺财旺财", mode: "smart", sensitivity: "mid", allow_cloud_escalate: false, cloud_direct_audio: false }, b) }) });
+    }
+    if (u.includes("/api/ai/wake-config")) {
+      return new Promise(res => { getDelayResolve = () => res({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { config_version: 4, keyword: "旺财旺财", mode: "smart", sensitivity: "mid", allow_cloud_escalate: false, cloud_direct_audio: false, auto_start: false }, kws_status: { ok: true, ready: true } }) }); });
+    }
+    if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_f1" }) });
+    if (u.includes("local-transcribe")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "打开即时聊天" }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  const initDelayP = W.init({ autoStart: false });
+  assert.strictEqual(W.handoffToGeminiLive({ fromVoicePhrase: true }), false, "F1: GET 未完成前语音交接 Live 必须 fail-closed 拦截");
+  await W.saveConfig({ mode: "live" });
+  assert(!Object.prototype.hasOwnProperty.call(f1Puts[0], "cloud_direct_audio"), "F1: saveConfig 不得夹带默认 cloud_direct_audio 覆盖服务端隐私配置");
+  assert(!Object.prototype.hasOwnProperty.call(f1Puts[0], "allow_cloud_escalate"), "F1: saveConfig 不得夹带默认 allow_cloud_escalate");
+  assert.strictEqual(W.getConfig().cloud_direct_audio, false);
+  getDelayResolve();
+  await initDelayP;
+  // GET 失败场景同样 fail-closed
+  W._resetForTest();
+  win.fetch = (url) => String(url).includes("/api/ai/wake-config")
+    ? Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ ok: false }) })
+    : Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  await W.init({ autoStart: false });
+  assert.strictEqual(W.handoffToGeminiLive({ fromWakeHit: true }), false, "F1: GET 失败后语音唤醒 Live 必须 fail-closed 拦截");
+  assert.strictEqual(f1LiveCalls, 0);
+
+  // F2 (local-fast): local-fast 提供商下直接唤醒与「打开即时聊天」口令均须拦截
+  W._resetForTest();
+  const origGetProvF2 = win.DeskAI.getActiveProvider;
+  win.DeskAI.getActiveProvider = () => "local-fast";
+  win.fetch = (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { config_version: 4, keyword: "旺财旺财", mode: "live", sensitivity: "mid", cloud_direct_audio: true, allow_cloud_escalate: true, auto_start: false }, kws_status: { ok: true, ready: true } }) });
+    if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_f2" }) });
+    if (u.includes("local-transcribe")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, text: "打开即时聊天" }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.init({ autoStart: false });
+  await W.start();
+  const wsF2 = sockets[sockets.length - 1], wkF2 = worklets[worklets.length - 1];
+  wsF2.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  wkF2.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wsF2.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: 0 }) });
+  assert.strictEqual(f1LiveCalls, 0, "F2: local-fast 下 wake_hit 不得启动 Live");
+  assert.strictEqual(W.getState(), "listening");
+  await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "NVDA" }, false);
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(f1LiveCalls, 0, "F2: local-fast 下「打开即时聊天」口令不得启动 Live");
+  assert.strictEqual(W.getState(), "standby");
+  win.DeskAI.getActiveProvider = origGetProvF2;
+
+  // F3: 唤醒词后仅有 2 帧有声（不足 4 帧会播放提示音）+ 提示音期间抢话 1 帧，preBuffer 必须完整保留 [551,552,553]
+  W._resetForTest();
+  liveOn = false;
+  win.fetch = (url) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: { config_version: 4, keyword: "旺财旺财", mode: "live", sensitivity: "mid", reply_enabled: true, cloud_direct_audio: true, allow_cloud_escalate: true, auto_start: false }, kws_status: { ok: true, ready: true } }) });
+    if (u.includes("/api/ai/wake-ticket")) return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, ticket: "wk_f3" }) });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) });
+  };
+  await W.init({ autoStart: false });
+  await W.start();
+  const wsF3 = sockets[sockets.length - 1], wkF3 = worklets[worklets.length - 1];
+  wsF3.onmessage({ data: JSON.stringify({ type: "ready", keyword: "旺财旺财", sensitivity: "mid" }) });
+  wkF3.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(500).buffer, rms: 0.2 } });
+  wkF3.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(551).buffer, rms: 0.24 } });
+  wkF3.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(552).buffer, rms: 0.24 } });
+  wsF3.onmessage({ data: JSON.stringify({ type: "wake", keyword: "旺财旺财", end_sample: 640, epoch: 0 }) });
+  assert.strictEqual(W.getState(), "live_handoff");
+  wkF3.port.onmessage({ data: { type: "pcm", buffer: new Int16Array(640).fill(553).buffer, rms: 0.23 } });
+  const preF3 = W.consumeLivePreBuffer().map(b => new Int16Array(b)[0]);
+  assert.strictEqual(JSON.stringify(preF3), "[551,552,553]", "F3: 1-3 个前置有声帧与提示音期间抢话帧不得被 220ms 静音丢弃: " + JSON.stringify(preF3));
+  win.DeskAI.startGeminiLive = origStartLiveF1;
+
+  // F4: 连续并发调用 saveConfig({ mode: "smart" }) 与 saveConfig({ sensitivity: "high" }) 严格串行补丁提交，绝不互相覆盖
+  let serverF4 = { config_version: 4, keyword: "旺财旺财", mode: "live", sensitivity: "mid", cloud_direct_audio: true, allow_cloud_escalate: true };
+  const f4PutPayloads = [];
+  win.fetch = (url, init) => {
+    const u = String(url);
+    if (u.includes("/api/ai/wake-config") && init && init.method === "PUT") {
+      const patch = JSON.parse(init.body || "{}");
+      f4PutPayloads.push(patch);
+      const delayMs = patch.mode ? 40 : 5;
+      return new Promise(res => setTimeout(() => {
+        serverF4 = Object.assign({}, serverF4, patch);
+        res({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, config: Object.assign({}, serverF4) }) });
+      }, delayMs));
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, loopback_ok: true, config: Object.assign({}, serverF4), kws_status: { ok: true, ready: true } }) });
+  };
+  await W.init({ autoStart: false });
+  await Promise.all([W.saveConfig({ mode: "smart" }), W.saveConfig({ sensitivity: "high" })]);
+  assert.strictEqual(JSON.stringify(f4PutPayloads), JSON.stringify([{ mode: "smart" }, { sensitivity: "high" }]), "F4: saveConfig 必须仅提交 patch 并串行发送");
+  assert.strictEqual(serverF4.mode, "smart", "F4: 服务端 mode=smart 不得被后续 sensitivity 修改覆盖");
+  assert.strictEqual(serverF4.sensitivity, "high");
+  assert.strictEqual(W.getConfig().mode, "smart");
+  assert.strictEqual(W.getConfig().sensitivity, "high");
 
   // 7) 验证 startGeminiLive 遇 /api/ai/live-ticket 403 自动刷新 CSRF 重试（及刷新为空时正确报错不建连）
   W.stop();

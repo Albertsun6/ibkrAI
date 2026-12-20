@@ -21,9 +21,10 @@
   var sessionGen = 0, turnGen = 0;
   var config = {
     keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "live", sensitivity: "mid",
-    reply_enabled: true, followup_enabled: false, followup_sec: 8, allow_cloud_escalate: true,
-    cloud_direct_audio: true, auto_start: true, live_idle_timeout_sec: 90,
+    reply_enabled: true, followup_enabled: false, followup_sec: 8, allow_cloud_escalate: false,
+    cloud_direct_audio: false, auto_start: true, live_idle_timeout_sec: 90,
   };
+  var configLoaded = false, saveSeq = 0, appliedSaveSeq = 0, saveQueue = Promise.resolve(true);
   var kwsStatus = { ok: false, ready: false, model: "", error: "" };
   var installCmd = "bash restart/engine/scripts/local_ai_stack.sh install-kws";
   var loopbackOk = true, loopbackReason = "", popoverOpen = false, escPushed = false, ttsEscPushed = false, peerPreempted = false, lastClaimTs = 0;
@@ -402,17 +403,12 @@
     if (wasPet) showPetBubble("未收到补充，已返回待命", 2600, false);
   }
 
-  function useCloudDirectAudio() {
-    if (config.cloud_direct_audio !== true) return false;
-    if (root.DeskAI && typeof root.DeskAI.canUseCloudDirectAudio === "function") return root.DeskAI.canUseCloudDirectAudio(true);
+  function denyVoiceLive() { var m = "当前已关闭云端原声或为纯本地模式，无法语音开启实时通话"; resumeStandby({ preserveBubble: true }); renderUi(m, "warn"); if (petMode) showPetBubble(m, 3200, true); }
+  function useCloudDirectAudio(forLive) {
+    if (forLive ? (!configLoaded || config.cloud_direct_audio !== true) : config.cloud_direct_audio !== true) return false;
     var p = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
-    return p !== "local-fast" && p !== "local-llm" && p.indexOf("local:") !== 0;
-  }
-  function canWakeHandoffToLive() {
-    if (config.mode !== "live" || config.cloud_direct_audio === false) return false;
-    if (root.DeskAI && typeof root.DeskAI.canUseCloudDirectAudio === "function") return root.DeskAI.canUseCloudDirectAudio(true);
-    var p = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
-    return p !== "local-fast" && p !== "local-llm" && p.indexOf("local:") !== 0;
+    if (p === "local-fast" || p === "local-llm" || p.indexOf("local:") === 0) return false;
+    return !(root.DeskAI && typeof root.DeskAI.canUseCloudDirectAudio === "function" && !root.DeskAI.canUseCloudDirectAudio(true));
   }
 
   function enterFollowup(myTurnGen, forceForProbe) {
@@ -556,7 +552,7 @@
           if (wsRes.heard) { petHeardText = wsRes.heard; renderUi(); }
           if (wsRes.voice_ctrl === "empty") { finishCloudTurn({ voiceCtrl: "empty" }); return; }
           if (wsRes.voice_ctrl === "stop") { finishCloudTurn({ voiceCtrl: "stop" }); return; }
-          if (wsRes.ui_action && wsRes.ui_action.live_dialog === "start") { handoffToGeminiLive(); return; }
+          if (wsRes.ui_action && wsRes.ui_action.live_dialog === "start") { if (!useCloudDirectAudio(true)) denyVoiceLive(); else handoffToGeminiLive({ fromVoicePhrase: true }); return; }
           state = "dispatching"; ownTurnSpeaking = true; lastUiTtsPlaying = false; renderUi();
           if (wsRes.type === "escalate_cloud" && wsRes.text && typeof root.DeskAI.sendPrompt === "function") {
             root.DeskAI.sendPrompt(wsRes.text, true, { bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, quietBubble: !!petMode, context: snapCtx, onStreamDelta: function (md) { if (myTurnGen === turnGen && petMode && md) showPetBubble(md, 0, false, { keepHeard: true, replyCard: true }); }, onTurnDone: finishCloudTurn });
@@ -615,7 +611,8 @@
               noticeTimer = setTimeout(function () { noticeTimer = null; if (myTurnGen === turnGen) resumeStandby(); }, 2000);
               return;
             }
-            handoffToGeminiLive();
+            if (!useCloudDirectAudio(true)) { denyVoiceLive(); return; }
+            if (!handoffToGeminiLive({ fromVoicePhrase: true })) resumeStandby({ preserveBubble: !!petMode });
             return;
           }
           var isProbing = !!activeProbeId;
@@ -689,26 +686,19 @@
     if (!root.DeskAI || typeof root.DeskAI.startGeminiLive !== "function") return false;
     if (typeof root.DeskAI.isLiveOn === "function" && root.DeskAI.isLiveOn()) return true;
     var o = opts || {};
+    if ((o.fromWakeHit || o.fromVoicePhrase) && !useCloudDirectAudio(true)) {
+      var blkMsg = "当前已关闭云端原声或为纯本地模式，无法语音开启实时通话";
+      renderUi(blkMsg, "warn"); if (petMode) showPetBubble(blkMsg, 3200, true); return false;
+    }
     var keepCapture = !!(o.fromWakeHit && (capGraph.micStream || capGraph.captureNode || capGraph.scriptNode));
     var prevCaptureGen = sessionGen;
-    clearProbeState();
-    restorePetAfterLive = true;
-    sessionGen += 1; turnGen += 1; ownTurnSpeaking = false;
-    clearTimers();
-    if (liveResumeTimer) { clearTimeout(liveResumeTimer); liveResumeTimer = null; }
-    abortInFlight();
+    clearProbeState(); restorePetAfterLive = true; sessionGen += 1; turnGen += 1; ownTurnSpeaking = false;
+    clearTimers(); if (liveResumeTimer) { clearTimeout(liveResumeTimer); liveResumeTimer = null; } abortInFlight();
     if (keepCapture) {
-      closeWakeWsOnly();
-      var seed = o.skipWakeChime ? (Array.isArray(o.preFrames) ? o.preFrames : []) : null;
-      if (o.skipWakeChime) captureMuteUntil = 0;
-      else {
-        if (AudioMod.playChime) AudioMod.playChime("wake", capGraph.audioCtx);
-        captureMuteUntil = Date.now() + 220;
-      }
-      var myPreGen = sessionGen;
-      livePreBuf.startCapture(prevCaptureGen, seed, function () {
-        if (myPreGen === sessionGen && livePreBuf.isCapturing()) releaseAudioOnly();
-      });
+      closeWakeWsOnly(); captureMuteUntil = 0;
+      if (!o.skipWakeChime && AudioMod.playChime) AudioMod.playChime("wake", capGraph.audioCtx);
+      var myPreGen = sessionGen, seed = Array.isArray(o.preFrames) ? o.preFrames : [];
+      livePreBuf.startCapture(prevCaptureGen, seed, function () { if (myPreGen === sessionGen && livePreBuf.isCapturing()) releaseAudioOnly(); });
     } else {
       if (o.fromWakeHit && !o.skipWakeChime && AudioMod.playChime) AudioMod.playChime("wake", capGraph.audioCtx);
       livePreBuf.clear(true);
@@ -802,7 +792,7 @@
 
     var postRes = AudioMod.collectPostWakeFrames ? AudioMod.collectPostWakeFrames(wakeLocalEndSample, ringFrames) : { frames: [], peak: 0 };
     var hasImmediate = hasPostWakeCommandSpeech(postRes.frames, Math.max(wakeLocalEndSample, wakeHitArriveSample));
-    if (canWakeHandoffToLive()) {
+    if (config.mode === "live" && useCloudDirectAudio(true)) {
       if (handoffToGeminiLive({ fromWakeHit: true, preFrames: postRes.frames, skipWakeChime: hasImmediate })) return;
     }
 
@@ -1198,7 +1188,10 @@
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (data) {
         if (!data || !data.ok) return data;
-        if (data.config) config = Object.assign({}, config, data.config);
+        if (data.config) {
+          config = appliedSaveSeq === 0 ? Object.assign({}, config, data.config) : Object.assign({}, data.config, config);
+          configLoaded = Object.prototype.hasOwnProperty.call(data.config, "cloud_direct_audio");
+        }
         if (data.kws_status) kwsStatus = Object.assign({}, kwsStatus, data.kws_status);
         if (data.install_cmd) installCmd = String(data.install_cmd);
         loopbackOk = data.loopback_ok !== false;
@@ -1221,37 +1214,23 @@
   }
 
   function saveConfig(updates, retried) {
-    var payload = Object.assign({}, config, updates || {});
-    var errEl = $("ai-wake-err");
+    var patch = Object.assign({}, updates || {}), mySeq = ++saveSeq, errEl = $("ai-wake-err");
     if (errEl) errEl.hidden = true;
-    return AudioMod.fetchJsonWithCsrf("/api/ai/wake-config", {
-      method: "PUT",
-      getCsrf: csrfToken,
-      refreshCsrf: retried ? null : refreshCsrf,
-      body: JSON.stringify(payload),
-    })
-      .then(function (r) {
-        return r.json().catch(function () { return { ok: false, error: "保存失败" }; });
-      })
-      .then(function (res) {
-        if (!res || !res.ok || !res.config) {
-          if (errEl) {
-            errEl.textContent = (res && res.error) || "配置保存失败";
-            errEl.hidden = false;
-          }
-          return false;
-        }
-        config = Object.assign({}, config, res.config);
-        var inp = $("ai-wake-word");
-        if (inp) inp.value = config.keyword;
+    function runSave() {
+      return AudioMod.fetchJsonWithCsrf("/api/ai/wake-config", {
+        method: "PUT", getCsrf: csrfToken, refreshCsrf: retried ? null : refreshCsrf, body: JSON.stringify(patch),
+      }).then(function (r) { return r.json().catch(function () { return { ok: false, error: "保存失败" }; }); }).then(function (res) {
+        if (!res || !res.ok || !res.config) { if (errEl) { errEl.textContent = (res && res.error) || "配置保存失败"; errEl.hidden = false; } return false; }
+        if (mySeq < appliedSaveSeq) return true;
+        appliedSaveSeq = mySeq; config = Object.assign({}, config, res.config);
+        if (Object.prototype.hasOwnProperty.call(res.config, "cloud_direct_audio")) configLoaded = true;
+        var inp = $("ai-wake-word"); if (inp) inp.value = config.keyword;
         if (config.reply_enabled) replyPlayer.prewarm(false);
-        if (ws && ws.readyState === 1) {
-          wsEpoch += 1; kwsSamplesSent = 0; ringFrames = [];
-          try { ws.send(JSON.stringify({ type: "config", keyword: config.keyword, sensitivity: config.sensitivity, epoch: wsEpoch })); } catch (_e) {}
-        }
-        renderUi();
-        return true;
+        if (ws && ws.readyState === 1) { wsEpoch += 1; kwsSamplesSent = 0; ringFrames = []; try { ws.send(JSON.stringify({ type: "config", keyword: config.keyword, sensitivity: config.sensitivity, epoch: wsEpoch })); } catch (_e) {} }
+        renderUi(); return true;
       });
+    }
+    var next = saveQueue.then(runSave, runSave); saveQueue = next; return next;
   }
 
   function closePopover() { popoverOpen = false; if (escPushed && root.DeskCore && root.DeskCore.popEsc) { escPushed = false; root.DeskCore.popEsc("ai-wake-pop"); } renderUi(); }
@@ -1334,6 +1313,7 @@
       userStoppedManually = false; petDormantReady = false; startPromise = null; currentStartIsAuto = false; wsReadyReceived = false; wsConfigAligning = false;
       audioUnlock.unbind(); localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0; kwsAckedEpoch = 0; lastResetSentAt = 0; epochDesyncMisses = 0;
       noiseFloorRms = 0.008; capturePeakRms = 0; recentRmsWin = []; streamInterimChangedAt = 0;
+      configLoaded = false; config.allow_cloud_escalate = false; config.cloud_direct_audio = false; saveSeq = 0; appliedSaveSeq = 0; saveQueue = Promise.resolve(true);
       ringFrames = []; captureFrames = []; cooldownUntil = 0; ttsCooldownUntil = 0; captureVoicedFirstAt = 0; captureLastVoicedSample = 0; earconExcludeUntil = 0; clearProbeState();
     },
     _triggerTestProbeSilenceTimeout: function () { return handleProbeSilenceOrEmpty(turnGen); },
