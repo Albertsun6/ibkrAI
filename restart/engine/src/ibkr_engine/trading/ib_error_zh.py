@@ -114,7 +114,7 @@ def translate_ibkr_error(
                 ck, czh = hi_cjk
                 return (ck, f"{czh}{code_tag}" if (code_tag and f"[#{code}]" not in czh) else czh)
             if code == 10052 and "gtc" in stripped.lower():
-                detail_zh = "24/7 旧网关协议不支持撤前有效（GTC），请改选当日（DAY）或升级 IB Gateway 至 10.54+"
+                detail_zh = "IBKR 24/7 含周末时段（EARLY）仅支持当日有效（DAY），不支持撤前有效（GTC）；请改选当日（DAY）或取消勾选 24/7 改用 23×5 盘外"
                 return ("other", f"{detail_zh}{code_tag}" if bare else msg("ibkr.reject_detail", body=detail_zh, tag=code_tag))
             zh_body = stripped
             if code is not None and f"[#{code}]" not in zh_body:
@@ -130,7 +130,7 @@ def translate_ibkr_error(
             return (ck, f"{czh}{code_tag}" if (code_tag and f"[#{code}]" not in czh) else czh)
 
         if code == 10052 and "gtc" in stripped.lower():
-            detail_zh = "24/7 旧网关协议不支持撤前有效（GTC），请改选当日（DAY）或升级 IB Gateway 至 10.54+"
+            detail_zh = "IBKR 24/7 含周末时段（EARLY）仅支持当日有效（DAY），不支持撤前有效（GTC）；请改选当日（DAY）或取消勾选 24/7 改用 23×5 盘外"
             return ("other", f"{detail_zh}{code_tag}" if bare else msg("ibkr.reject_detail", body=detail_zh, tag=code_tag))
 
         # 1. 初始 / 维持保证金不足（带金额精确提取）

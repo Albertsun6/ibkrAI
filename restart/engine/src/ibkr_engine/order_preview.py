@@ -755,10 +755,12 @@ def apply_ai_stk_session_defaults(engine: Any, clean_req: dict[str, Any]) -> Non
         return
 
     want_rth = bool(stk_preset.get("outside_rth", True))
-    want_early = bool(stk_preset.get("include_early", True))
+    want_early = bool(stk_preset.get("include_early", False))
     if sess_kind in {"weekend_24_7", "early"}:
         want_rth = True
         want_early = True
+        if not has_explicit_tif:
+            clean_req["tif"] = "DAY"
     elif sess_kind in {"pre", "post", "overnight"}:
         want_rth = True
 
@@ -770,17 +772,11 @@ def apply_ai_stk_session_defaults(engine: Any, clean_req: dict[str, Any]) -> Non
     if tif_u in {"IOC", "OPG"} or otype_u not in {"LMT", "STP LMT", "OCA"}:
         want_rth = False
         want_early = False
-    if sym_u == "VWRA" or otype_u != "LMT" or intent_u == "oca_tp_sl" or tif_u not in {"DAY", "GTC"}:
+    if sym_u == "VWRA" or otype_u != "LMT" or intent_u == "oca_tp_sl" or tif_u != "DAY":
         want_early = False
 
     if want_early and 0 < gw_sv < 189:
         want_early = False
-    elif want_early and tif_u == "GTC" and 0 < gw_sv < 228:
-        if not has_explicit_tif:
-            clean_req["tif"] = "DAY"
-            tif_u = "DAY"
-        else:
-            want_early = False
 
     if want_rth and not in_ext:
         q = None
@@ -1013,8 +1009,14 @@ def try_dispatch_open_preview_voice_intent(
         merged["trading_session"] = "24_7"
         merged.pop("outside_rth", None)
         merged.pop("include_early", None)
+        if not want_tif:
+            merged["tif"] = "DAY"
     if want_tif:
         merged["tif"] = want_tif
+        if want_tif != "DAY" and not want_247:
+            merged["trading_session"] = "rth" if want_rth else "extended"
+            merged.pop("outside_rth", None)
+            merged.pop("include_early", None)
     merged["utterance"] = clean[:120]
 
     from ibkr_engine.ai_actions import build_ai_order_preview

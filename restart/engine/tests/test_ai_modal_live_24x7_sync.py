@@ -55,7 +55,8 @@ def test_ai_stk_defaults_24x7_weekend_and_old_gateway_graceful_downgrade(engine,
         run_id="live-247-1",
     )
     assert res["ok"] is True, res
-    assert res["sheet"]["tif"] == "GTC"
+    # ADR-0035：24/7 周末时段默认自适应为合法的 DAY + include_early=True（不再发出必拒的 GTC+24/7）
+    assert res["sheet"]["tif"] == "DAY"
     assert res["sheet"]["outside_rth"] is True
     assert res["sheet"]["include_early"] is True
     assert ev is not None and ev["open_order_preview"]["replace_open"] is False and ev["open_order_preview"]["supersedes_preview_id"] == ""

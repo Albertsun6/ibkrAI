@@ -230,7 +230,7 @@ def apply_order_policy(
     if tif == "OPG" and (sec_type != "STK" or order_type != "LMT"):
         errors.append("策略层 OPG 仅支持美股限价单")
 
-    # 4. 默认不勾盘前盘后。勾了只允许 LMT 或 STP LMT；24/7 仅限正股 LMT + DAY/GTC。
+    # 4. 默认不勾盘前盘后。勾了只允许 LMT 或 STP LMT；24/7 仅限正股 LMT + DAY（ADR-0035）。
     if not spec.get("outside_rth") and not include_early:
         outside = False
     if include_early:
@@ -238,8 +238,8 @@ def apply_order_policy(
             errors.append("VWRA 不支持美股 24/7 周末交易")
         if order_type != "LMT":
             errors.append("24/7 周末交易仅允许限价单（LMT）")
-        if tif not in {"DAY", "GTC"}:
-            errors.append("24/7 周末交易有效期仅允许 DAY 或 GTC")
+        if tif != "DAY":
+            errors.append("24/7 周末交易有效期仅允许当日（DAY）")
     if outside and tif == "OPG":
         errors.append("开盘竞价（OPG）不允许勾选盘前盘后")
     if outside and order_type not in {"LMT", "STP LMT"}:

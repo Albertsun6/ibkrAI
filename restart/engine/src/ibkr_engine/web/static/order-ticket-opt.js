@@ -386,7 +386,7 @@
       lmt_price_offset: state.type === "TRAIL LIMIT" ? state.lmtOffset : null,
       tif: state.tif, good_till_date: state.tif === "GTD" ? state.gtd : "",
       outside_rth: state.secType === "STK" && state.algoStrategy !== "Adaptive" && state.rth,
-      include_early: state.secType === "STK" && String(state.symbol || "").toUpperCase() !== "VWRA" && state.algoStrategy !== "Adaptive" && !isOca && state.type === "LMT" && (state.tif === "DAY" || state.tif === "GTC") && !!state.rth && !!state.early,
+      include_early: state.secType === "STK" && String(state.symbol || "").toUpperCase() !== "VWRA" && state.algoStrategy !== "Adaptive" && !isOca && state.type === "LMT" && state.tif === "DAY" && !!state.rth && !!state.early,
       child_outside_rth: state.secType === "STK" && !isOca && !!(canChild && (state.tp || state.sl)) && !!state.childRth,
       use_price_mgmt_algo: state.algoStrategy === "Adaptive" ? null : !!state.pma,
       algo_strategy: state.algoStrategy || "",
@@ -395,6 +395,7 @@
       stop_loss: isOca ? !!state.ocaSl : (canChild && state.sl), stop_loss_price: state.slPx, stop_loss_limit: state.slLmt || state.slPx,
       conditions: isOca ? [] : state.conds.map(function (row) { return { k: row.k, op: row.op || "ge", v: row.v, conj: row.conj || "and" }; }),
       conditions_cancel_order: isOca ? false : state.condCancel, conditions_ignore_rth: isOca ? false : state.condIgnoreRth,
+      conditions_include_early: false,
       source: state.voiceSource, utterance: state.utterance
     };
     if (isOca && state.secType === "OPT" && state.position && Number(state.position.qty) > 0 && state.ocaUndOn) {
@@ -413,6 +414,7 @@
       if (state.optConId > 0) out.con_id = state.optConId;
       if (!isOca && state.undTrigOn && state.undTrigPx > 0) out.underlying_trigger = { op: state.undTrigOp, price: state.undTrigPx };
     }
+    out.conditions_include_early = !isOca && !!(out.include_early && state.condIgnoreRth);
     return out;
   }
 
@@ -440,6 +442,7 @@
     else if (p.trail_amount != null) { state.trailMode = "amt"; state.trailVal = Number(p.trail_amount); }
     if (p.lmt_price_offset != null) state.lmtOffset = Number(p.lmt_price_offset);
     if (p.tif) state.tif = String(p.tif).toUpperCase();
+    if (String(state.tif || "").toUpperCase() !== "DAY") state.early = false;
     if (p.good_till_date != null) state.gtd = String(p.good_till_date || "");
     if (p.take_profit_price != null) state.tpPx = r2(p.take_profit_price);
     if (p.stop_loss_price != null) state.slPx = r2(p.stop_loss_price);
@@ -481,7 +484,8 @@
         : '<div class="ostep"><button type="button" data-o="cdec" data-i="' + i + '">−</button><input class="num" data-f="cv" data-i="' + i + '" value="' + _escOpt(row.k === "vol" ? String(Math.max(0, Math.round(Number(row.v) || 0))) : f2(row.v)) + '" inputmode="decimal" autocomplete="off"><button type="button" data-o="cinc" data-i="' + i + '">+</button></div>' + ((row.k === "pct" || row.k === "margin") ? '<span class="otunit">%</span>' : "");
       return '<div class="otcondrow">' + conjSel + kindSel + opSel + valHtml + '<button type="button" class="otcrm" data-o="rmcond" data-i="' + i + '">删除</button></div>';
     }).join("");
-    var opts = !condDis && state.conds.length ? '<div class="otcondopts"><label class="ock"><input type="checkbox" data-f="condCancel"' + (state.condCancel ? " checked" : "") + '>满足撤单</label><label class="ock"><input type="checkbox" data-f="condRth"' + (state.condIgnoreRth ? " checked" : "") + ">含盘外</label></div>" : "";
+    var condRthLbl = (state.secType === "STK" && state.early && state.tif === "DAY") ? "含 24/7 盘外" : "含盘外";
+    var opts = !condDis && state.conds.length ? '<div class="otcondopts"><label class="ock"><input type="checkbox" data-f="condCancel"' + (state.condCancel ? " checked" : "") + '>满足撤单</label><label class="ock"><input type="checkbox" data-f="condRth"' + (state.condIgnoreRth ? " checked" : "") + ">" + condRthLbl + "</label></div>" : "";
     return '<div class="otconds">' + rows + opts + '<button type="button" class="oadd" data-o="addcond"' + (condDis ? " disabled" : "") + ">＋ 添加</button></div>";
   }
 
@@ -523,7 +527,14 @@
     var stkP = (state.presets && state.presets.STK) || {};
     var keepRth = state.secType === "STK" && stkP.outside_rth !== false;
     var nextTif = (state.tif === "IOC" || state.tif === "OPG") ? "DAY" : (state.tif || "DAY");
-    var keepEarly = keepRth && stkP.include_early !== false && (nextTif === "DAY" || nextTif === "GTC") && String(state.symbol || "").toUpperCase() !== "VWRA";
+    var notVwra = String(state.symbol || "").toUpperCase() !== "VWRA";
+    var keepEarly = false;
+    if (state.secType === "STK" && keepRth && state.is24x7Window && notVwra) {
+      nextTif = "DAY";
+      keepEarly = true;
+    } else {
+      keepEarly = state.secType === "STK" && keepRth && stkP.include_early === true && nextTif === "DAY" && notVwra;
+    }
     Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, early: keepEarly, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
     if (state.position && state.position.qty) {
       state.side = state.position.qty > 0 ? "sell" : "buy";
@@ -532,6 +543,26 @@
     var natStk = !asRoll && state.secType === "STK" ? (state.side === "sell" ? (state.bid || state.last) : (state.ask || state.last)) : 0;
     var base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (natStk || state.last || state.lmt));
     if (base > 0) state.lmt = base;
+  }
+
+  function apply24x7WindowDefault(state, canApply) {
+    if (!canApply || !state || !state.is24x7Window || state.secType !== "STK" || state.type !== "LMT" || !state.rth) return false;
+    if (String(state.symbol || "").toUpperCase() === "VWRA") return false;
+    state.tif = "DAY";
+    state.early = true;
+    return true;
+  }
+
+  function syncEarlyToggle(state, checked, toastFn) {
+    state.early = !!checked;
+    if (!state.early) return;
+    state.rth = true;
+    state.tif = "DAY";
+    if (state.algoStrategy === "Adaptive") state.algoStrategy = "";
+    if (state.tp || state.sl) {
+      Object.assign(state, { tp: false, sl: false, tpslOpen: false, slLmtEdit: false });
+      if (typeof toastFn === "function") toastFn("24/7 含周末仅支持当日单，已关闭附加止盈止损避免跨日保护失效", "info");
+    }
   }
 
   function groupOpenOrders(list) {
@@ -560,6 +591,8 @@
     optionBoxHtml: optionBoxHtml,
     buildOrderPayload: buildOrderPayload,
     applyParsedPayload: applyParsedPayload,
+    apply24x7WindowDefault: apply24x7WindowDefault,
+    syncEarlyToggle: syncEarlyToggle,
     condHtml: condHtml,
     headerHtml: headerHtml,
     seedOcaPrices: seedOcaPrices,
