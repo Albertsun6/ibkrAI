@@ -167,6 +167,16 @@ class Engine(EngineChatDraftMixin, EngineFlexMixin, EngineWatchlistMixin, Engine
         setter = getattr(self.broker, "set_order_observer", None)
         if callable(setter):
             setter(self._on_broker_order_event)
+        provider_setter = getattr(self.broker, "set_order_id_floor_provider", None)
+        if callable(provider_setter) and hasattr(self.store, "max_known_order_id"):
+            def _floor_for(cand: int) -> int:
+                used = int(self.store.max_known_order_id(start_id=cand, max_jump=10000) or 0)
+                return used + 1 if used > 0 else 0
+            provider_setter(_floor_for)
+        elif callable(floor_setter := getattr(self.broker, "set_order_id_floor", None)) and hasattr(self.store, "max_known_order_id"):
+            local_max = int(self.store.max_known_order_id() or 0)
+            if local_max > 0:
+                floor_setter(local_max + 1)
 
     @classmethod
     def from_config(

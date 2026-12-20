@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`189` 个业务模块（共 `96669` 行） · 前端静态 JS：`73` 个文件（共 `51098` 行）
-- HTTP/WS 路由：`149` 条 · SQLite 表：`32` 张 · 自动化测试：`169` 个文件 · 架构 ADR：`35` 篇
+- 后端 Python：`189` 个业务模块（共 `96921` 行） · 前端静态 JS：`73` 个文件（共 `51098` 行）
+- HTTP/WS 路由：`149` 条 · SQLite 表：`32` 张 · 自动化测试：`170` 个文件 · 架构 ADR：`35` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -87,11 +87,11 @@
 - `restart/engine/src/ibkr_engine/prompts_store.py` (395L) — 全局提示词与 IBKR 拒单自定义翻译运行时热存储（按 data_dir 隔离 + 原子写入 + 脱敏未译收件箱）。
 - `restart/engine/src/ibkr_engine/quote_display.py` (454L) — 持仓页现价来源、盘外第二行、休市变灰、周末当日盈亏缓存。
 - `restart/engine/src/ibkr_engine/risk.py` (55L) — 风险检查。金额、股数、当天亏损上限已按峰哥 2026-10-04 的决定取消，不换新数字。
-- `restart/engine/src/ibkr_engine/runtime.py` (1751L) — 合天主引擎运行时：连接守护、风控状态机、快照与下单安全编排。
+- `restart/engine/src/ibkr_engine/runtime.py` (1761L) — 合天主引擎运行时：连接守护、风控状态机、快照与下单安全编排。
 - `restart/engine/src/ibkr_engine/sec_edgar_dossier.py` (827L) — SEC EDGAR 半自动投研档案（stock_dossiers.json）拉取与无损合并工具。
 - `restart/engine/src/ibkr_engine/secrets.py` (112L) — 从环境变量和 macOS 钥匙串读密钥。仓库里不放真实值。
 - `restart/engine/src/ibkr_engine/session_bands.py` (308L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
-- `restart/engine/src/ibkr_engine/state_machine.py` (825L) — 草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。
+- `restart/engine/src/ibkr_engine/state_machine.py` (838L) — 草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。
 - `restart/engine/src/ibkr_engine/stock_detail.py` (968L) — 个股详情页（#52 第一版，#81 走势图，#96 四时段）的数据拼装。只读：不发单、不改单、不撤单。
 - `restart/engine/src/ibkr_engine/stock_detail_live.py` (346L) — 个股详情实时分时/K 线合入与 SSE event: stock 增量推送拼装（只读，从 stock_detail.py 拆出）。
 - `restart/engine/src/ibkr_engine/stock_dossier.py` (664L) — 个股双层分析拼装：第一层自动定量估值/区间表现/同行对比 + 第二层 SEC 结构化投研档案。
@@ -141,7 +141,7 @@
 - `restart/engine/src/ibkr_engine/trading/locks.py` (25L) — 按合约维度的进程内串行互斥锁（叶子模块，零业务依赖，用于打破循环依赖）。
 - `restart/engine/src/ibkr_engine/trading/manual_amend.py` (475L) — ADR-0016：TWS 手动单（clientId=0）单笔受控绑定改价的一次性令牌与参数校验模块。
 - `restart/engine/src/ibkr_engine/trading/order_ack.py` (543L) — 订单回执分类、纸盘账号实名防呆与无锁状态确认。
-- `restart/engine/src/ibkr_engine/trading/order_checks.py` (976L) — 共享的委托归属证明、挂单快照 fail-closed 读取、并发锁、统一取整与出站核对（严禁包含报单/撤单调用）。
+- `restart/engine/src/ibkr_engine/trading/order_checks.py` (1156L) — 共享的委托归属证明、挂单快照 fail-closed 读取、并发锁、统一取整与出站核对（严禁包含报单/撤单调用）。
 - `restart/engine/src/ibkr_engine/trading/reconcile.py` (628L) — 未知发送结果自动对账、预写记录原子清理与未决手动改单防重锁（严禁包含报单/撤单调用）。
 - `restart/engine/src/ibkr_engine/trading/submit.py` (1926L) — 双通道确认后的唯一报单入口。
 
@@ -159,8 +159,8 @@
 - `restart/engine/src/ibkr_engine/ib/ibapi_orders_execs.py` (701L) — IbapiBroker 委托观察、成交回报与对账 Mixin（只读回调，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_portfolio.py` (1385L) — IbapiBroker 账户盈亏、净值摘要、Tick/夜盘行情与持仓重估 Mixin（只读，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_scanner.py` (336L) — IBKR 原生 Scanner 只读快拍 Mixin（ADR-0014）。
-- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1222L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
-- `restart/engine/src/ibkr_engine/ib/ibapi_whatif_contracts.py` (462L) — IbapiBroker What-If 保证金预览、订单号分配与合约查询 Mixin。
+- `restart/engine/src/ibkr_engine/ib/ibapi_session.py` (1225L) — 官方 ibapi 会话：流式订阅一次，几十秒对账一次。placeOrder 已被封死。
+- `restart/engine/src/ibkr_engine/ib/ibapi_whatif_contracts.py` (508L) — IbapiBroker What-If 保证金预览、订单号分配与合约查询 Mixin。
 - `restart/engine/src/ibkr_engine/ib/maintenance.py` (63L) — IBKR 北美日切 / 周末维护窗。时区 America/New_York。
 - `restart/engine/src/ibkr_engine/ib/option_catalog.py` (179L) — 期权合约目录归并、ATM 向外成对排序与美股期权常规交易时段辅助模块（ADR-0013）。
 - `restart/engine/src/ibkr_engine/ib/pacing.py` (308L) — 出站节奏：官方合计 50 条/秒，本引擎默认 40/秒硬顶 + 360/分钟新开行情保险丝（退订与心跳不占分钟新开预算）。

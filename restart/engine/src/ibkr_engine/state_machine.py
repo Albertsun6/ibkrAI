@@ -131,19 +131,23 @@ class EngineStore(
         return _row_to_draft(row) if row else None
 
     def drafts_by_order_id(self, order_id: int) -> list[Draft]:
-        """主单号、止盈号、止损号都能对上这张草稿。同一行只算一次。"""
+        """主单号、止盈号、止损号都能对上这张草稿。同一行只算一次，按最新倒序排列。"""
         try:
             rows = self.conn.execute(
                 """
                 SELECT * FROM drafts
                 WHERE ib_order_id = ? OR parent_order_id = ?
                    OR take_profit_order_id = ? OR stop_loss_order_id = ?
+                ORDER BY created_at DESC, rowid DESC
                 """,
                 (order_id, order_id, order_id, order_id),
             ).fetchall()
-        except sqlite3.OperationalError:
+        except sqlite3.OperationalError as exc:
+            if "no such column" not in str(exc).lower():
+                raise
             rows = self.conn.execute(
-                "SELECT * FROM drafts WHERE ib_order_id = ?", (order_id,)
+                "SELECT * FROM drafts WHERE ib_order_id = ? ORDER BY created_at DESC, rowid DESC",
+                (order_id,),
             ).fetchall()
         found: list[Draft] = []
         seen: set[str] = set()
@@ -153,6 +157,11 @@ class EngineStore(
             seen.add(row["id"])
             found.append(_row_to_draft(row))
         return found
+
+    def max_known_order_id(self, *, start_id: int = 1, max_jump: int | None = None) -> int:
+        from ibkr_engine.trading.order_checks import max_used_order_id_in_range
+
+        return max_used_order_id_in_range(self.conn, start_id=start_id, max_jump=max_jump)
 
     def get_by_idempotency(self, key: str) -> Draft | None:
         row = self.conn.execute("SELECT * FROM drafts WHERE idempotency_key = ?", (key,)).fetchone()
@@ -435,7 +444,11 @@ class EngineStore(
         if order.ib_order_id:
             matched = self.drafts_by_order_id(int(order.ib_order_id))
             if matched:
-                return matched[0]
+                from ibkr_engine.trading.order_checks import select_unique_draft_by_order
+
+                return select_unique_draft_by_order(
+                    self.conn, matched, int(order.ib_order_id), int(order.perm_id or 0)
+                )
         observed_at = now or self.clock.now_utc()
         if int(order.con_id or 0) <= 0:
             return None

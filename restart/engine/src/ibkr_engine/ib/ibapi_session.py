@@ -259,6 +259,9 @@ class IbapiBroker(
         self._chat_contracts: dict[int, dict[str, Any]] = {}
         self._symbol_search: dict[int, dict[str, Any]] = {}
         self._next_order_id: int | None = None
+        self._order_id_floor: int = 0
+        self._order_id_floor_fn: Any = None
+        self._order_id_floor_failed: bool = False
         self._whatif_done: dict[int, dict[str, Any]] = {}
         self._whatif_events: dict[int, threading.Event] = {}
         self._whatif_warnings: dict[int, list[str]] = {}
