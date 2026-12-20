@@ -1363,3 +1363,71 @@ def test_live_intraday_bar_num_compat_with_bool_input():
     assert bar["close"] == 1.0
     assert bar["low"] == 1.0
     assert bar["append"] is False
+
+
+def test_weekend_24x7_live_meta_unified_without_forging_cross_day_bars(tmp_path):
+    """周六 24/7·周末实时价 153.60 叠在周五盘后 153.91 上：HTTP 首屏与推送同源透传标签且不伪造跨日柱。"""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+
+    from ibkr_engine.stock_detail import build_stock_detail
+    from ibkr_engine.stock_detail_live import build_stock_push, resolve_chart_live_meta
+
+    et = ZoneInfo("America/New_York")
+    sat_et = datetime(2026, 12, 19, 22, 23, tzinfo=et)
+    sat_ts = int(datetime(2026, 12, 19, 22, 20, tzinfo=et).timestamp())
+    fri_post_bars = [
+        {"date": "2026-12-18", "time": "19:58", "ts": "2026-12-18 19:58", "open": 153.76, "high": 153.80, "low": 153.71, "close": 153.78, "volume": 19720, "session": "post", "session_zh": "盘后", "session_date": "2026-12-18"},
+        {"date": "2026-12-18", "time": "19:59", "ts": "2026-12-18 19:59", "open": 153.87, "high": 153.93, "low": 153.80, "close": 153.91, "volume": 14302, "session": "post", "session_zh": "盘后", "session_date": "2026-12-18"},
+    ]
+    fake_state = {
+        "symbol": "ANT",
+        "bars": [{"date": "2026-12-18", "open": 137.66, "high": 155.99, "low": 136.09, "close": 155.07, "volume": 1000}],
+        "bars_fresh": True,
+        "quote": {"last": 153.60, "last_ts": sat_ts, "close": 155.07},
+        "md_type": 1,
+        "chart_view": "1min",
+        "chart_use_rth": 0,
+        "chart_bars": list(fri_post_bars),
+        "chart_fresh": True,
+    }
+    eng = SimpleNamespace(
+        clock=SimpleNamespace(now_et=lambda: sat_et),
+        cfg=SimpleNamespace(stock_picks_path=tmp_path / "picks.json", company_names_path=None, data_dir=tmp_path),
+        snapshot=lambda: {"status": {"connected": True}, "positions": [], "orders": [], "fills": []},
+        broker=SimpleNamespace(detail_want=lambda *a, **k: None, detail_state=lambda _s, *a, **k: dict(fake_state), quotes=lambda: []),
+        unified_display_quote=lambda _s: {
+            "last": 153.60, "last_ts": sat_ts, "prev": 155.07, "price_source": "session",
+            "price_date": "2026-12-19", "label": "24/7·周末", "display_label": "24/7·周末",
+            "quote_ts": 1797737038928, "stale": False,
+        },
+    )
+    det = build_stock_detail(eng, "ANT", chart="1min", use_rth=0)
+    assert det["chart"]["live_price"] == 153.60
+    assert det["chart"]["live_price_label"] == "24/7·周末"
+    assert det["chart"]["live_price_session"] == "weekend_24_7"
+    assert det["chart"]["quote_ts"] == 1797737038928
+    assert det["chart"]["bars"][-1]["date"] == "2026-12-18" and det["chart"]["bars"][-1]["close"] == 153.91
+
+    push = build_stock_push(eng, "ANT", chart="1min", use_rth=0)
+    assert push is not None
+    assert push["chart"]["live_price"] == 153.60
+    assert push["chart"]["live_price_label"] == "24/7·周末"
+    assert push["chart"]["live_price_session"] == "weekend_24_7"
+    assert push["live_bar"] is None
+    assert push["chart"]["bars"][-1]["date"] == "2026-12-18"
+
+    stale_meta = resolve_chart_live_meta({"last": 153.60, "stale": True, "price_source": "stale_cache"}, sat_et, "1min", require_same_session=False)
+    assert stale_meta["live_price"] is None and stale_meta["live_price_label"] == ""
+    assert resolve_chart_live_meta({"last": 153.60, "price_source": "none"}, sat_et, "1min", require_same_session=False)["live_price"] is None
+    # F1: 历史收盘来源（bar_close / ib_close）首屏与推送统一拒绝冒充当前实时价与周末徽标
+    for hist_src in ("bar_close", "ib_close"):
+        hm = resolve_chart_live_meta({"last": 155.07, "price_source": hist_src, "display_label": "收盘"}, sat_et, "1min", require_same_session=False)
+        assert hm["live_price"] is None and hm["live_price_label"] == "" and hm["live_price_session"] == ""
+    # F3: 跨日旧成交（last_ts 在周五盘后且无 display_label/ext_session_zh）首屏必须从 q_sess 同步派生机器时段与展示标签
+    fri_post_ts = int(datetime(2026, 12, 18, 19, 55, tzinfo=et).timestamp())
+    old_meta = resolve_chart_live_meta({"last": 153.91, "last_ts": fri_post_ts, "price_source": "session", "session_label": "24/7·周末"}, sat_et, "1min", require_same_session=False)
+    assert old_meta["live_price"] == 153.91
+    assert old_meta["live_price_session"] == "post"
+    assert old_meta["live_price_label"] == "盘后"

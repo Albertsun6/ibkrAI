@@ -843,7 +843,13 @@ def build_stock_detail(
     chart = _chart_block(state, connected, view, rth, full=full)
     quote = _quote_block(state, connected, holdings["stocks"], main_quote, bars, _quote_ext_from_chart(chart, state))
     _merge_unified_quote(quote, engine, sym, connected)
-    chart["live_price"] = None if quote.get("price_note") else _num(quote.get("last"))
+    now_et = _engine_now_et(engine)
+    live_meta = resolve_chart_live_meta(quote, now_et, view, require_same_session=False)
+    chart["live_price"] = live_meta["live_price"]
+    chart["live_price_label"] = live_meta["live_price_label"]
+    chart["live_price_session"] = live_meta["live_price_session"]
+    if live_meta["quote_ts"] is not None:
+        chart["quote_ts"] = live_meta["quote_ts"]
     # 今日 ±1σ 只叠在分时上。其他周期不带这组价格，避免把日 K 的纵轴撑开。
     chart["bands"] = chart_bands(quote.get("expected_range")) if view == "intraday" else None
 
@@ -855,7 +861,6 @@ def build_stock_detail(
             raw_quotes = list(broker.quotes() or [])
         except Exception:
             raw_quotes = []
-    now_et = _engine_now_et(engine)
     lasts_map = quote_lasts(raw_quotes)
     qfacts_map = quote_facts_map(raw_quotes, now_et=now_et)
     live_px = _num(quote.get("last"))
@@ -943,4 +948,5 @@ from ibkr_engine.stock_detail_live import (  # noqa: E402,F401
     build_stock_push,
     live_chart_bar,
     live_intraday_bar,
+    resolve_chart_live_meta,
 )
