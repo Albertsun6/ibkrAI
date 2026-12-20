@@ -163,6 +163,8 @@ def stream_gemini_ask(
 
     sys_guide = build_system_prompt("text")
     run_id, _ = _gl._start_broker_run(action_broker, session_id=tid, provider=primary_mid)
+    if action_broker is not None and run_id and isinstance(context, dict) and callable(getattr(action_broker, "set_run_active_preview", None)):
+        action_broker.set_run_active_preview(run_id, str(context.get("active_preview_id") or ""))
     decls = _gl.build_gemini_function_declarations(for_live=False)
     if read_only:
         decls = [d for d in decls if str(d.get("name") or "") not in ACTION_TOOL_NAMES]
@@ -332,7 +334,7 @@ def stream_gemini_ask(
                     yield _sse_json({"type": "tool_done", "tool": fname, "label": zh})
                     if action_broker is not None and run_id:
                         for ui_ev in action_broker.drain_events(run_id):
-                            if ui_ev.get("type") == "confirm_card" or any(ui_ev.get(k) for k in ("open_order_modal", "open_order_action_preview", "open_order_ticket")):
+                            if ui_ev.get("type") == "confirm_card" or any(ui_ev.get(k) for k in ("open_order_modal", "open_order_preview", "open_order_action_preview", "open_order_ticket", "close_order_preview")):
                                 saw_write_or_modal = True
                                 saw_term_ui = True
                             elif ui_ev.get("type") == "ui_action" and any(ui_ev.get(k) for k in ("navigate", "ui_control")):

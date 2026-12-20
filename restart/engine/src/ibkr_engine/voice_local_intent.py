@@ -723,6 +723,10 @@ async def dispatch_local_fixed_intent(
     now_utc = engine.clock.now_utc() if hasattr(engine, "clock") else None
     probe_store = get_probe_store(engine)
     clean_pid = str(probe_id or "").strip()
+    if not clean_pid and not read_only and text:
+        from ibkr_engine.order_preview import try_dispatch_open_preview_voice_intent
+        if (pv_resp := try_dispatch_open_preview_voice_intent(engine, text, context, run_id=eff_run_id)) is not None:
+            return pv_resp
 
     # 0) 多轮缺参追问续轮分支（允许单字答复如「5」「买」，严控 TTL/actor 隔离、语义安全门与并发版本锁）
     if clean_pid:

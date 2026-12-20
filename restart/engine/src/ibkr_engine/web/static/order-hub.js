@@ -7,6 +7,7 @@
   var DRAWER_MASK_ID = "global-order-drawer-mask";
   var ESC_ID = "order-hub-drawer";
   var hubEpoch = 0;
+  var autoMirroredTicket = false;
 
   function esc(v) {
     if (root.DeskCore && root.DeskCore.esc) return root.DeskCore.esc(v);
@@ -134,6 +135,7 @@
 
   function closeGlobalDrawer() {
     hubEpoch += 1;
+    autoMirroredTicket = false;
     if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
     if (root.DeskInspector && root.DeskInspector.closeDockedTicket) root.DeskInspector.closeDockedTicket();
     if (typeof document === "undefined") return;
@@ -232,12 +234,14 @@
   }
 
   function openTicket(spec) {
+    autoMirroredTicket = false;
     return openGlobalDrawer(Object.assign({}, spec || {}));
   }
 
   function openTicketFromPreview(payload, opts) {
     var p = Object.assign({}, payload || {});
     var o = opts || {};
+    autoMirroredTicket = !!o._autoMirrored;
     delete p.preview_id;
     var sym = cleanSym(p.symbol || currentDetailSymbol() || "AAPL") || "AAPL";
     return openGlobalDrawer({
@@ -246,6 +250,12 @@
       previewPayload: p,
       previewOpts: Object.assign({ aiInitiated: !!p.ai_initiated }, o),
     });
+  }
+
+  function closeAutoMirroredTicket() {
+    if (!autoMirroredTicket) return false;
+    closeGlobalDrawer();
+    return true;
   }
 
   function toggleQuickDrawer() {
@@ -269,14 +279,23 @@
     return false;
   }
 
-  function openPreviewFromServer(rec) {
+  function openPreviewFromServer(rec, opts) {
     if (!rec || !rec.sheet) return false;
+    var o = opts || {};
     var isAi = !!rec.ai_initiated;
-    var modalBusy = !!(isAi && root.OrderModal && root.OrderModal.isOpen && root.OrderModal.isOpen());
+    var replaceOpen = !!o.replaceOpen;
+    var supersedesPreviewId = String(o.supersedesPreviewId || "");
+    var modalIsOpen = !!(root.OrderModal && root.OrderModal.isOpen && root.OrderModal.isOpen());
+    var modalIsBusy = !!(root.OrderModal && root.OrderModal.isBusy && root.OrderModal.isBusy());
+    var mSt = root.OrderModal && typeof root.OrderModal.activeState === "function" ? root.OrderModal.activeState() : null;
+    var curAiPid = mSt ? (mSt.aiPreviewId || mSt.aiActionPreviewId || "") : "";
+    var canReplace = !!(replaceOpen && !modalIsBusy && curAiPid && (!supersedesPreviewId || curAiPid === supersedesPreviewId));
+    var modalBusy = !!(isAi && modalIsOpen && !canReplace);
     if (!modalBusy && rec.canonical_payload && typeof rec.canonical_payload === "object" && root.IbkrOrderTicket) {
       openTicketFromPreview(rec.canonical_payload, {
         aiInitiated: isAi,
         skipEsc: true,
+        _autoMirrored: true,
         utterance: (rec.sheet && rec.sheet.utterance) || rec.canonical_payload.utterance || "",
       });
     }
@@ -284,6 +303,8 @@
       sheet: rec.sheet,
       previewId: rec.preview_id || "",
       aiInitiated: isAi,
+      replaceOpen: replaceOpen,
+      supersedesPreviewId: supersedesPreviewId,
       readonly: !!(rec.readonly || rec.can_transmit === false),
       accountMode: rec.account_mode || "",
       accountModeZh: rec.account_mode_zh || "",
@@ -519,6 +540,8 @@
     openTicketFromPreview: openTicketFromPreview,
     openGlobalDrawer: openGlobalDrawer,
     closeGlobalDrawer: closeGlobalDrawer,
+    closeAutoMirroredTicket: closeAutoMirroredTicket,
+    onModalDismissed: closeAutoMirroredTicket,
     toggleQuickDrawer: toggleQuickDrawer,
     openPreview: openPreview,
     openPreviewFromServer: openPreviewFromServer,

@@ -5,6 +5,7 @@
  */
 (function (root) {
   "use strict";
+  var previewOpSeq = 0;
 
   function hasActiveTicketInDom() {
     if (root.DeskInspector && typeof root.DeskInspector.isTicketMode === "function" && root.DeskInspector.isTicketMode()) {
@@ -128,20 +129,47 @@
       if (targetCards) root.DeskRangePricer.appendToAiTurn(targetCards, act.range_strategy);
     }
 
+    if (act.close_order_preview) {
+      handled = true;
+      previewOpSeq += 1;
+      if (root.OrderModal && typeof root.OrderModal.isBusy === "function" && root.OrderModal.isBusy()) {
+        return handled;
+      }
+      var cOpts = typeof act.close_order_preview === "object" ? act.close_order_preview : {};
+      var mSt = root.OrderModal && typeof root.OrderModal.activeState === "function" ? root.OrderModal.activeState() : null;
+      var curAiPid = mSt ? String(mSt.aiPreviewId || mSt.aiActionPreviewId || "") : "";
+      var targetIds = Array.isArray(cOpts.preview_ids) ? cOpts.preview_ids.filter(Boolean) : [];
+      if (mSt && mSt.open) {
+        if (!curAiPid) return handled;
+        if (targetIds.length > 0 && targetIds.indexOf(curAiPid) < 0) return handled;
+      }
+      if (root.OrderModal && typeof root.OrderModal.close === "function") {
+        root.OrderModal.close({ dismissPreview: cOpts.dismiss !== false });
+      }
+      if (cOpts.close_ticket !== false && root.OrderHub && typeof root.OrderHub.closeAutoMirroredTicket === "function") {
+        root.OrderHub.closeAutoMirroredTicket();
+      }
+    }
+
     if (act.open_order_preview && act.open_order_preview.preview_id) {
       handled = true;
+      var mySeq = ++previewOpSeq;
       var previewId = act.open_order_preview.preview_id;
+      var replaceOpen = !!act.open_order_preview.replace_open;
+      var supersedesPreviewId = String(act.open_order_preview.supersedes_preview_id || "");
       fetch("/api/order-ticket/preview-record/" + encodeURIComponent(previewId), { credentials: "same-origin" })
         .then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (rec) {
-          if (!rec || !rec.ok) return;
+          if (mySeq !== previewOpSeq || !rec || !rec.ok) return;
           if (root.OrderHub && root.OrderHub.openPreviewFromServer) {
-            root.OrderHub.openPreviewFromServer(rec);
+            root.OrderHub.openPreviewFromServer(rec, { replaceOpen: replaceOpen, supersedesPreviewId: supersedesPreviewId });
           } else if (root.OrderModal && root.OrderModal.openPreview) {
             root.OrderModal.openPreview({
               sheet: rec.sheet,
               previewId: rec.preview_id,
               aiInitiated: !!rec.ai_initiated,
+              replaceOpen: replaceOpen,
+              supersedesPreviewId: supersedesPreviewId,
               payload: rec.canonical_payload,
             });
           }
@@ -155,11 +183,14 @@
     }
     if (act.open_order_action_preview && act.open_order_action_preview.preview_id) {
       handled = true;
+      previewOpSeq += 1;
       var actionPreviewId = act.open_order_action_preview.preview_id;
+      var replaceAction = !!act.open_order_action_preview.replace_open;
+      var supersedesActionId = String(act.open_order_action_preview.supersedes_preview_id || "");
       if (root.OrderHub && root.OrderHub.openActionPreview) {
-        root.OrderHub.openActionPreview({ previewId: actionPreviewId, aiInitiated: true });
+        root.OrderHub.openActionPreview({ previewId: actionPreviewId, aiInitiated: true, replaceOpen: replaceAction, supersedesPreviewId: supersedesActionId });
       } else if (root.OrderModal && root.OrderModal.openActionPreview) {
-        root.OrderModal.openActionPreview({ previewId: actionPreviewId, aiInitiated: true });
+        root.OrderModal.openActionPreview({ previewId: actionPreviewId, aiInitiated: true, replaceOpen: replaceAction, supersedesPreviewId: supersedesActionId });
       }
     }
     return handled;

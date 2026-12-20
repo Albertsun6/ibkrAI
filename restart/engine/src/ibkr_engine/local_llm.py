@@ -195,6 +195,8 @@ def stream_local_llm_ask(
             run_id, _ = action_broker.start_run(provider="local", require_confirm_for_writes=True)
         except TypeError:
             run_id, _ = action_broker.start_run()
+        if run_id and isinstance(context, dict) and callable(getattr(action_broker, "set_run_active_preview", None)):
+            action_broker.set_run_active_preview(run_id, str(context.get("active_preview_id") or ""))
 
     tools_payload = build_openai_tools(
         allowed_tools=effective_allowed if restricted_mode else None,

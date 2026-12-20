@@ -674,6 +674,10 @@
     return !EXPLICIT_LIVE_EXIT_TARGET_RE.test(clean);
   }
 
+  function shouldSuppressGoodbyeWhenModalOpen(raw) {
+    return isOrderModalOpen() && isAmbiguousBareCloseTranscript(raw);
+  }
+
   function purgePrePcm(sess) {
     if (!sess) return;
     if (sess.preDrainTimer && typeof clearInterval === "function") {
@@ -900,6 +904,7 @@
     updateMeters: updateMeters,
     playReadyChime: playReadyChime,
     isAmbiguousBareCloseTranscript: isAmbiguousBareCloseTranscript,
+    shouldSuppressGoodbyeWhenModalOpen: shouldSuppressGoodbyeWhenModalOpen,
     purgePrePcm: purgePrePcm,
     sendPcmFrame: sendPcmFrame,
     startPrePcmDrain: startPrePcmDrain,
