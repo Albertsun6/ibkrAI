@@ -1381,3 +1381,170 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
     proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_detached_live_price_tag_and_xhair_yaxis_occlusion():
+    """跨时段现价脱离徽标、OHLC 末根时段展示，以及十字线 .xhair-px 贴轴与邻近 .sd-axis 动态避让。"""
+    node = shutil.which("node")
+    assert node, "需要 node"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+function fail(msg) { console.error(msg); process.exit(1); }
+
+function makeClassList(el) {
+  const set = new Set();
+  return {
+    add(c) { set.add(c); el.className = Array.from(set).join(" "); },
+    remove(c) { set.delete(c); el.className = Array.from(set).join(" "); },
+    contains(c) { return set.has(c); },
+    toggle(c, f) { const on = f === undefined ? !set.has(c) : !!f; if (on) set.add(c); else set.delete(c); el.className = Array.from(set).join(" "); return on; },
+  };
+}
+const listeners = {};
+const byId = {};
+function makeEl(id, tag) {
+  const el = {
+    id, tagName: tag || "DIV", style: {}, children: [], _ls: {}, _attrs: {}, innerHTML: "", textContent: "",
+    clientWidth: 1000, clientHeight: 500, offsetWidth: 160, offsetHeight: 140,
+    getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500 }; },
+    addEventListener(t, fn) { (this._ls[t] = this._ls[t] || []).push(fn); },
+    removeEventListener(t, fn) { this._ls[t] = (this._ls[t] || []).filter((x) => x !== fn); },
+    dispatch(t, ev) { (this._ls[t] || []).slice().forEach((fn) => fn(ev || {})); },
+    setAttribute(k, v) { this._attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this._attrs, k) ? this._attrs[k] : null; },
+    appendChild(ch) { this.children.push(ch); ch.parentNode = this; return ch; },
+    remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((x) => x !== this); },
+    closest() { return null; },
+    querySelector(sel) {
+      if (sel.startsWith(".")) return this.children.find((c) => (c.className || "").split(/\s+/).includes(sel.slice(1))) || null;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel === ".sd-axis[data-y]") return this._axisNodes || [];
+      return [];
+    },
+    contains(n) { return n === this || this.children.includes(n); },
+  };
+  el.classList = makeClassList(el);
+  if (id) byId[id] = el;
+  return el;
+}
+
+const big = makeEl("big-chart", "DIV");
+const sInfo = makeEl("s-info", "DIV");
+makeEl("vStock", "DIV").classList.add("on");
+global.window = global;
+global._sTab = "图表";
+global.addEventListener = (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); };
+global.removeEventListener = () => {};
+global.requestAnimationFrame = (fn) => { fn(); return 1; };
+global.cancelAnimationFrame = () => {};
+global.ResizeObserver = class { observe() {} disconnect() {} };
+global.localStorage = { getItem: () => null, setItem: () => {} };
+global.sessionStorage = { getItem: () => null, setItem: () => {} };
+global.location = { hash: "#stock/ANT" };
+global.document = {
+  readyState: "complete", hidden: false, activeElement: big,
+  body: makeEl("body", "BODY"), documentElement: makeEl("html", "HTML"),
+  addEventListener() {}, removeEventListener() {},
+  createElement(t) { return makeEl("", t); },
+  getElementById(id) { return byId[id] || null; },
+};
+
+vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CFG_JS, "utf8"), { filename: "desk-chart-config.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_CHART_JS, "utf8"), { filename: "stock-detail-chart.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
+vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
+
+const bars = [];
+for (let i = 0; i < 60; i++) {
+  const mm = String(i).padStart(2, "0");
+  const px = 153.5 + Math.sin(i / 6) * 1.1;
+  bars.push({ date: "2026-12-18", time: "19:" + mm, ts: "2026-12-18 19:" + mm, open: px - 0.1, high: px + 0.3, low: px - 0.3, close: i === 59 ? 153.91 : px, volume: 12000, session: "post", session_zh: "盘后" });
+}
+const detachedSvg = global.StockDetail.chartSvg(bars, { view: "1min", style: "line", prev_close: 155.07, live_price: 153.60, live_price_label: "24/7·周末", live_price_session: "weekend_24_7" }, 0, { w: 1000, h: 500, chartStyle: "area" });
+if (!detachedSvg.includes('data-tip="') || !detachedSvg.includes("sd-last-tag") || !detachedSvg.includes("24/7·周末") || !detachedSvg.includes("IB 历史分钟线暂不含 24/7 周末/ATS 成交")) {
+  fail("跨时段脱离场景缺少 .sd-last-tag、data-tip 或完整 <title> 口径: " + detachedSvg.slice(-600));
+}
+if (detachedSvg.indexOf("sd-last-tag") <= detachedSvg.indexOf('id="sd-hit"')) {
+  fail(".sd-last-tag 必须渲染在 #sd-hit 之上，否则会被透明事件层遮挡无法触发悬停提示");
+}
+if (!/class="sd-axis" data-y="[0-9.]+"/.test(detachedSvg)) {
+  fail("纵轴刻度缺少 data-y 属性");
+}
+const sameSvg = global.StockDetail.chartSvg(bars, { view: "1min", style: "line", prev_close: 155.07, live_price: 153.91, live_price_label: "盘后", live_price_session: "post" }, 0, { w: 1000, h: 500, chartStyle: "area" });
+if (sameSvg.includes("sd-last-tag")) {
+  fail("同价常规尾端不应渲染脱离徽标 .sd-last-tag");
+}
+// F2 反例回归：盘后同段异价、盘前同段异价绝不误显示脱离徽标；真正跨时段异价（盘后 vs 盘中）必须显示
+const samePostDiffPx = global.StockDetail.chartSvg(bars, { view: "1min", style: "line", prev_close: 155.07, live_price: 154.25, live_price_label: "盘后", live_price_session: "post" }, 0, { w: 1000, h: 500, chartStyle: "area" });
+if (samePostDiffPx.includes("sd-last-tag")) fail("盘后同段异价误显示跨时段徽标");
+const samePostLabelOnly = global.StockDetail.chartSvg(bars, { view: "1min", style: "line", prev_close: 155.07, live_price: 154.25, live_price_label: "盘后" }, 0, { w: 1000, h: 500, chartStyle: "area" });
+if (samePostLabelOnly.includes("sd-last-tag")) fail("缺 session 字段时盘后同标签异价误显示跨时段徽标");
+const preBars = bars.map((b) => Object.assign({}, b, { session: "pre", session_zh: "盘前" }));
+const samePreDiffPx = global.StockDetail.chartSvg(preBars, { view: "1min", style: "line", prev_close: 155.07, live_price: 154.25, live_price_label: "盘前", live_price_session: "pre" }, 0, { w: 1000, h: 500, chartStyle: "area" });
+if (samePreDiffPx.includes("sd-last-tag")) fail("盘前同段异价误显示跨时段徽标");
+const rthBars = bars.map((b) => Object.assign({}, b, { session: "rth", session_zh: "盘中" }));
+const crossPostVsRth = global.StockDetail.chartSvg(rthBars, { view: "1min", style: "line", prev_close: 155.07, live_price: 154.25, live_price_label: "盘后", live_price_session: "post" }, 0, { w: 1000, h: 500, chartStyle: "area" });
+if (!crossPostVsRth.includes("sd-last-tag")) fail("盘后价叠在盘中尾端时应显示跨时段徽标");
+
+// 绑定真实 SVG 指标与模拟 .sd-axis 节点，核验 .xhair-px 对齐纵轴列宽与动态避让
+const svgMatch = detachedSvg.match(/<svg[^>]*>/)[0];
+const attrMap = {};
+svgMatch.replace(/data-([a-z0-9-]+)="([^"]*)"/g, (_, k, v) => { attrMap["data-" + k] = v; });
+const axisYs = [];
+detachedSvg.replace(/class="sd-axis" data-y="([0-9.]+)"/g, (_, y) => { axisYs.push(Number(y)); });
+if (axisYs.length < 3) fail("未提取到足够 .sd-axis[data-y] 节点");
+const nearY = axisYs[Math.floor(axisYs.length / 2)];
+const farY = axisYs[0];
+const mockAxisNodes = axisYs.map((y) => {
+  const n = makeEl("", "TEXT");
+  n.classList.add("sd-axis");
+  n.setAttribute("data-y", String(y));
+  return n;
+});
+big._axisNodes = mockAxisNodes;
+const origQS = big.querySelector.bind(big);
+big.querySelector = (sel) => {
+  if (sel === "svg.sd-chart" || sel === "#sd-chart") return { getAttribute: (k) => attrMap[k] ?? null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500 }) };
+  return origQS(sel);
+};
+big._symbol = "ANT";
+big._view = "1min";
+global.DeskChart.drawChart(big, bars, { view: "1min", style: "line", prev_close: 155.07, live_price: 153.60, live_price_label: "24/7·周末" }, { w: 1000, h: 500 });
+if (!sInfo.innerHTML.includes("2026-12-18 19:59 · 盘后")) {
+  fail("OHLC 栏未展示末根时段: " + sInfo.innerHTML);
+}
+big._axisNodes = mockAxisNodes;
+big.dispatch("mousemove", { clientX: 500, clientY: nearY + 2 });
+const pxTag = big.children.find((c) => c.className === "xhair-px");
+if (!pxTag || !pxTag.style.left || !pxTag.style.minWidth) fail(".xhair-px 未按纵轴列宽精确定位");
+const plotR = Number(attrMap["data-plotr"]);
+if (pxTag.style.left !== (plotR + 3).toFixed(1) + "px") fail(".xhair-px left 偏移不对: " + pxTag.style.left + " vs " + (plotR + 3).toFixed(1) + "px");
+const nearNode = mockAxisNodes.find((n) => Number(n.getAttribute("data-y")) === nearY);
+const farNode = mockAxisNodes.find((n) => Number(n.getAttribute("data-y")) === farY);
+if (!nearNode.classList.contains("sd-axis-occluded")) fail("距离 < 18px 的邻近刻度未隐藏");
+if (Math.abs(farY - (nearY + 2)) >= 18 && farNode.classList.contains("sd-axis-occluded")) fail("远处刻度被误隐藏");
+
+// 移出主图区（如副图）与 mouseleave 后必须清除避让
+big.dispatch("mousemove", { clientX: 500, clientY: 465 });
+if (mockAxisNodes.some((n) => n.classList.contains("sd-axis-occluded"))) fail("移出主图后未恢复纵轴刻度");
+big.dispatch("mousemove", { clientX: 500, clientY: nearY + 1 });
+big.dispatch("mouseleave", {});
+if (mockAxisNodes.some((n) => n.classList.contains("sd-axis-occluded"))) fail("mouseleave 后未恢复纵轴刻度");
+
+console.log(JSON.stringify({ ok: true }));
+"""
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:" + str(Path(node).parent),
+        "LIFE_JS": str(WEB / "static" / "page-lifecycle.js"),
+        "CFG_JS": str(WEB / "static" / "desk-chart-config.js"),
+        "STOCK_DETAIL_CHART_JS": str(WEB / "static" / "stock-detail-chart.js"),
+        "STOCK_DETAIL_JS": str(WEB / "static" / "stock-detail.js"),
+        "CHART_JS": str(WEB / "static" / "desk-chart.js"),
+    }
+    proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert json.loads(proc.stdout.strip())["ok"] is True

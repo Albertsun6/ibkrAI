@@ -285,6 +285,9 @@
     var outBot = lastPx !== null && lastPx < lo;
     var tailInView = !(box && box.tailInView === false);
     var dotIdx = (tailInView && !outTop && !outBot && barLastIdx >= 0 && lastPx !== null && barLastPx !== null && Math.abs(lastPx - barLastPx) <= 1e-4) ? barLastIdx : -1;
+    var barLast = barLastIdx >= 0 ? bars[barLastIdx] : null;
+    var liveLabel = String((box && box.liveLabel) || (chart && chart.live_price_label) || "").trim();
+    var liveSession = String((box && box.liveSession) || (chart && chart.live_price_session) || "").trim();
     var base = num(chart.prev_close);
     var liveBase = (base !== null && base !== 0 && box && num(box.liveBase) !== null && num(box.liveBase) > 0) ? num(box.liveBase) : base;
     var showPct = base !== null && base !== 0 && lastPx !== null;
@@ -428,7 +431,7 @@
       );
       if (hideTick) continue;
       parts.push(
-        '<text class="sd-axis" text-anchor="start" x="' + (plotR + 6).toFixed(1) + '" y="' + (yy + 4).toFixed(1) + '">' + esc(money(pv)) + "</text>"
+        '<text class="sd-axis" data-y="' + yy.toFixed(1) + '" text-anchor="start" x="' + (plotR + 6).toFixed(1) + '" y="' + (yy + 4).toFixed(1) + '">' + esc(money(pv)) + "</text>"
       );
     }
     var labelPx = isLineLike ? 78 : 64;
@@ -740,10 +743,13 @@
       markExtreme(parts, bars, xAt, yPrice, isLineLike ? "close" : "high", true, plotL, plotR, PH, topInset, prevLabelY);
       markExtreme(parts, bars, xAt, yPrice, isLineLike ? "close" : "low", false, plotL, plotR, PH, topInset, prevLabelY);
     }
-    pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, liveBase, plotL, plotR, xAt, PH, W);
+    var lastTagHtml = pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, liveBase, plotL, plotR, xAt, PH, W, {
+      compact: compact, tailInView: tailInView, barLastPx: barLastPx, barLast: barLast, liveLabel: liveLabel, liveSession: liveSession
+    });
     parts.push('<line class="sd-cross" id="sd-cross" x1="' + plotL + '" x2="' + plotL + '" y1="0" y2="' + (subTop + SH) + '" visibility="hidden"/>');
     parts.push('<line class="sd-cross sd-cross-y" id="sd-cross-y" x1="' + plotL + '" x2="' + plotR + '" y1="0" y2="0" visibility="hidden"/>');
     parts.push('<rect class="sd-hit" id="sd-hit" x="' + plotL + '" y="0" width="' + plotW + '" height="' + (subTop + SH) + '"/>');
+    if (lastTagHtml) parts.push(lastTagHtml);
     if (!compact && box && Array.isArray(box.barFills) && box.barFills.length && typeof window !== "undefined" && window.DeskChartTrading && window.DeskChartTrading.renderBarFillsSvg) {
       window.DeskChartTrading.renderBarFillsSvg(parts, box.barFills, bars, { plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, xAt: xAt, yPrice: yPrice });
     }
@@ -756,7 +762,7 @@
   }
 
   /* 横虚线始终指示实时现价，左侧药丸显示该价格（超出当前视口纵轴时贴顶/贴底吸附带箭头，不压扁历史 K 线）。整段共用昨收时，右侧同高放涨跌幅。 */
-  function pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, base, plotL, plotR, xAt, priceH, svgW) {
+  function pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, base, plotL, plotR, xAt, priceH, svgW, meta) {
     if (lastPx === null || yLast === null || !isFinite(yLast)) return;
     var minLineY = Math.max(1, topInset || 1);
     var maxLineY = Math.max(minLineY, priceH - Math.max(1, botInset || 1));
@@ -775,8 +781,38 @@
         '<circle class="sd-last-dot" cx="' + cx.toFixed(1) + '" cy="' + yLast.toFixed(1) + '" r="3.2"/>'
       );
     }
+    var m = meta || {};
+    var barLast = m.barLast || null;
+    var liveLabel = String(m.liveLabel || "").trim();
+    var liveSession = String(m.liveSession || "").trim();
+    var barSessCode = barLast && barLast.session ? String(barLast.session).trim() : "";
+    var barSessZh = barLast && barLast.session_zh ? String(barLast.session_zh).trim() : "";
+    var isCrossSession = (liveSession && barSessCode)
+      ? (liveSession !== barSessCode)
+      : (barSessZh ? (liveLabel !== barSessZh) : (liveLabel !== "盘中"));
+    var showDetachedTag = !m.compact && m.tailInView !== false && dotIdx < 0
+      && m.barLastPx !== null && m.barLastPx !== undefined && Math.abs(lastPx - m.barLastPx) > 1e-4
+      && !!liveLabel && isCrossSession;
+    var tagHtml = "";
+    if (showDetachedTag && plotR - plotL >= 180) {
+      var tagTw = 0;
+      for (var ti = 0; ti < liveLabel.length; ti++) tagTw += liveLabel.charCodeAt(ti) > 127 ? 12 : 7.4;
+      var tagW = Math.ceil(tagTw) + 12;
+      var tagH = 16;
+      var tagX = Math.max(plotL + 84, plotR - tagW - 6);
+      var tagY = Math.max((topInset || 0) + 1, Math.min(priceH - (botInset || 0) - tagH - 1, yLine - tagH / 2));
+      var barStamp = barLast ? [barLast.date || "", barLast.time || ""].filter(Boolean).join(" ") : "";
+      var barSess = barLast && barLast.session_zh ? String(barLast.session_zh) : "";
+      var tipTxt = liveLabel.indexOf("24/7") >= 0
+        ? (liveLabel + " 实时价 " + money(lastPx) + "；历史走势截至 " + barStamp + (barSess ? " " + barSess : "") + " " + money(m.barLastPx) + "（IB 历史分钟线暂不含 24/7 周末/ATS 成交）")
+        : (liveLabel + " 实时价 " + money(lastPx) + "；当前走势截至 " + barStamp + (barSess ? " " + barSess : "") + " " + money(m.barLastPx));
+      tagHtml = '<g class="sd-last-tag" data-tip="' + esc(tipTxt) + '"><title>' + esc(tipTxt) + '</title>' +
+        '<rect class="sd-last-tag-bg" x="' + tagX.toFixed(1) + '" y="' + tagY.toFixed(1) + '" width="' + tagW.toFixed(1) + '" height="' + tagH + '" rx="4"/>' +
+        '<text class="sd-last-tag-t" text-anchor="middle" dominant-baseline="middle" x="' + (tagX + tagW / 2).toFixed(1) + '" y="' + (tagY + tagH / 2).toFixed(1) + '">' + esc(liveLabel) + "</text></g>";
+    }
     var prefix = outTop ? "↑ " : (outBot ? "↓ " : "");
     parts.push(lastPill(plotR + 4, yPill, prefix + money(lastPx), "right", svgW));
+    return tagHtml;
   }
 
   function lastPill(edge, y, label, side, svgW) {

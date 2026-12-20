@@ -91,6 +91,7 @@ html[data-theme="light"] .stock-detail {
 .sd-chart { width: 100%; height: 100%; box-sizing: border-box; display: block; background: var(--chart-bg); border: 1px solid var(--line); border-radius: 8px; }
 .sd-chart .sd-grid, .sd-chart .sd-guide { stroke: var(--chart-grid); stroke-width: 1; }
 .sd-chart .sd-axis, .sd-chart .sd-mark { fill: var(--chart-axis); font-size: 13px; font-family: var(--mono); }
+.sd-chart .sd-axis.sd-axis-occluded { opacity: 0; }
 .sd-chart .sd-mark { fill: var(--chart-mark); }
 .sd-chart line.sd-up { stroke: var(--chart-up, var(--c-up)); stroke-width: 1; }
 .sd-chart line.sd-down { stroke: var(--chart-down, var(--c-down)); stroke-width: 1; }
@@ -125,6 +126,9 @@ html[data-theme="light"] .stock-detail {
 .sd-chart .sd-last-dot,
 .sd-chart .sd-last-pill,
 .sd-chart .sd-last-pill-t { pointer-events: none; }
+.sd-chart .sd-last-tag { cursor: help; pointer-events: auto; }
+.sd-chart .sd-last-tag-bg { fill: var(--c-bg, #ffffff); fill-opacity: 0.92; stroke: var(--chart-last-pill, #1565c0); stroke-width: 1; }
+.sd-chart .sd-last-tag-t { fill: var(--chart-last-pill, #1565c0); font-size: 13px; font-weight: 600; pointer-events: none; }
 /* 四时段背景区分：夜盘（暮靛蓝）、盘前（晨琥珀）、盘中（聚光主底）、盘后（暮青蓝），随 html[data-theme/data-palette] 联动。 */
 .sd-chart .sd-band-rth { fill: var(--chart-band-rth, transparent); }
 .sd-chart .sd-band-ext { fill: var(--chart-band-ext); }

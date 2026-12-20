@@ -117,10 +117,7 @@
     return (n > 0 ? "+" : "") + n.toFixed(2) + "%";
   }
 
-  function normSym(symbol) {
-    return String(symbol || "").trim().toUpperCase().replace(/ /g, ".");
-  }
-
+  function normSym(symbol) { return String(symbol || "").trim().toUpperCase().replace(/ /g, "."); }
   function savePrefs() { CFG.save(); }
   function resolvedStyle(view) { return CFG.resolvedStyle(view); }
 
@@ -162,14 +159,10 @@
     } catch (err) {}
   }
 
-  function isBig(el) {
-    return !!(el && el.id === "big-chart");
-  }
-
+  function isBig(el) { return !!(el && el.id === "big-chart"); }
   function barKey(bar) {
     if (!bar) return "";
-    var d = String(bar.date || "");
-    var t = String(bar.time || "");
+    var d = String(bar.date || ""), t = String(bar.time || "");
     return t ? (d + " " + t) : d;
   }
 
@@ -322,6 +315,7 @@
     var when = barField(bar, ["time", "date", "t"]);
     var date = barField(bar, ["date"]);
     var stamp = (date && when && date !== when) ? (date + " " + when) : when;
+    if (stamp && bar && bar.session_zh) stamp += " · " + String(bar.session_zh);
     var open = barField(bar, ["open", "o"]);
     var high = barField(bar, ["high", "h"]);
     var low = barField(bar, ["low", "l"]);
@@ -694,10 +688,12 @@
     var base = q && q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null;
     if (px === null && !qIsBlocked && !hasEmptyMeta && chart && chart.live_price != null && isFinite(Number(chart.live_price)) && Number(chart.live_price) > 0) px = Number(chart.live_price);
     var suppress = (px === null) && (qIsBlocked || hasEmptyMeta);
+    var lbl = (!qIsBlocked && !metaBlocksQ && q && (q.label || q.display_label)) ? String(q.label || q.display_label) : ((chart && chart.live_price_label) ? String(chart.live_price_label) : "");
+    var sessCode = (!qIsBlocked && !metaBlocksQ && q && q.session_kind) ? String(q.session_kind) : ((chart && chart.live_price_session) ? String(chart.live_price_session) : "");
     if (px === null && !suppress && el && el._fullBars && el._fullBars.length) {
       for (var fi = el._fullBars.length - 1; fi >= 0; fi--) { var fc = Number(el._fullBars[fi] && el._fullBars[fi].close); if (isFinite(fc) && fc > 0) { px = fc; break; } }
     }
-    return { price: px, base: base, suppress: suppress };
+    return { price: px, base: base, suppress: suppress, label: lbl, session: sessCode };
   }
 
   function drawChart(el, bars, chart, box, isSubView) {
@@ -759,6 +755,8 @@
     if (liveInfo.price !== null) renderBox.livePrice = liveInfo.price;
     if (liveInfo.suppress) renderBox.suppressLivePrice = true;
     if (liveInfo.base !== null) renderBox.liveBase = liveInfo.base;
+    if (liveInfo.label) renderBox.liveLabel = liveInfo.label;
+    if (liveInfo.session) renderBox.liveSession = liveInfo.session;
     el._drawnLivePx = liveInfo.price;
     var trd = trading();
     // 主图与多图宫格统一套用 DeskChartConfig 渲染偏好（指标/图型/对数/波动带/持仓参考线）
@@ -1036,7 +1034,7 @@
       var rawPx = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
       var px = qNoOverlay ? null : (isFinite(rawPx) && rawPx > 0 ? rawPx : null);
       if (qNoOverlay || px !== null) {
-        el._liveQuote = { symbol: normSym(sym), last: px, prev: q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null, stale: !!q.stale, price_source: String(q.price_source || ""), quote_ts: Number(q.quote_ts || 0) };
+        el._liveQuote = { symbol: normSym(sym), last: px, prev: q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null, stale: !!q.stale, price_source: String(q.price_source || ""), label: String(q.label || q.display_label || (sess && sess.label) || ""), session_kind: String(q.session_kind || (sess && sess.kind) || ""), quote_ts: Number(q.quote_ts || 0) };
         if (px !== null && isLiveCandleQuote(q, sess, kind) && sess && !sess.closed && !(el._rth === 1 && kind && kind !== "rth") && !(DAILY_VIEWS[view] && view !== "day") && !(view === "day" && kind !== "rth")) {
           var last = el._fullBars[el._fullBars.length - 1];
           var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String((last && (last.session_date || last.date)) || "").slice(0, 10), bSess = String((last && last.session) || "");
@@ -1057,21 +1055,19 @@
     return syncChartSize(el, !!force || pxChanged);
   }
 
+  function syncAxisOcclude(el, my, scaleY) {
+    if (!el || !el.querySelectorAll) return;
+    el.querySelectorAll(".sd-axis[data-y]").forEach(function (n) { if (n && n.classList && n.classList.toggle) n.classList.toggle("sd-axis-occluded", my != null && Math.abs(Number(n.getAttribute("data-y")) * (scaleY || 1) - my) < 18); });
+  }
   function clearCrosshair(el) {
     if (!el) return;
-    [".xhair", ".xhair-y", ".xhair-px", ".xhair-pct", ".xhair-tm"].forEach(function (sel) {
-      var node = el.querySelector(sel);
-      if (node) node.remove();
-    });
+    syncAxisOcclude(el, null, 1);
+    [".xhair", ".xhair-y", ".xhair-px", ".xhair-pct", ".xhair-tm"].forEach(function (sel) { var node = el.querySelector(sel); if (node) node.remove(); });
   }
 
   function ensureOverlay(el, cls) {
     var node = el.querySelector("." + cls);
-    if (!node) {
-      node = document.createElement("div");
-      node.className = cls;
-      el.appendChild(node);
-    }
+    if (!node) { node = document.createElement("div"); node.className = cls; el.appendChild(node); }
     return node;
   }
 
@@ -1452,10 +1448,12 @@
         var hLine = ensureOverlay(el, "xhair-y");
         hLine.style.top = my.toFixed(1) + "px"; hLine.style.left = plotLeftPx.toFixed(1) + "px"; hLine.style.width = Math.max(0, plotRightPx - plotLeftPx).toFixed(1) + "px";
         var pxTag = ensureOverlay(el, "xhair-px");
-        pxTag.textContent = fmtNum(cursorPx, 2); pxTag.style.top = my.toFixed(1) + "px";
+        pxTag.textContent = fmtNum(cursorPx, 2); pxTag.style.top = my.toFixed(1) + "px"; pxTag.style.left = (plotRightPx + 3).toFixed(1) + "px"; pxTag.style.minWidth = Math.max(44, Math.floor(m.rect.width - plotRightPx - 5)) + "px";
+        syncAxisOcclude(el, my, m.scaleY);
         if (trdMove && trdMove.positionXhairPlus) trdMove.positionXhairPlus(el, m, my, cursorPx);
         var oldPct = el.querySelector(".xhair-pct"); if (oldPct) oldPct.remove();
       } else {
+        syncAxisOcclude(el, null, 1);
         if (trdMove && trdMove.hideXhairPlus) trdMove.hideXhairPlus();
         [".xhair-y", ".xhair-px", ".xhair-pct"].forEach(function (sel) { var node = el.querySelector(sel); if (node) node.remove(); });
       }
@@ -1555,18 +1553,17 @@
     if (!el._fullBars || !el._fullBars.length || (el._ordDragState && el._ordDragState.active)) return false;
     var kind = String((sess && sess.kind) || ""), view = el._view, rth = el._rth;
     var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
-    var prevLive = el._liveQuote, qTs = Number(q.quote_ts || 0), prevTs = (prevLive && Number(prevLive.quote_ts || 0)) || 0;
+    var prevLive = el._liveQuote, qTs = Number(q.quote_ts || 0), prevTs = (prevLive && Number(prevLive.quote_ts || 0)) || 0, nextLbl = String(q.label || q.display_label || (sess && sess.label) || ""), nextSk = String(q.session_kind || kind || "");
     if (!(qTs > 0 && prevTs > 0 && qTs < prevTs)) {
       if (isStaleOrNoneQuote(q) || q.last == null || !(isFinite(px) && px > 0)) {
         var nextNullPrev = q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : (prevLive ? prevLive.prev : null);
-        el._liveQuote = { symbol: sym, last: null, stale: !!q.stale, price_source: String(q.price_source || "none"), prev: nextNullPrev, quote_ts: qTs || prevTs };
+        el._liveQuote = { symbol: sym, last: null, stale: !!q.stale, price_source: String(q.price_source || "none"), label: nextLbl, session_kind: nextSk, prev: nextNullPrev, quote_ts: qTs || prevTs };
         if (el._chartMeta) el._chartMeta.live_price = null;
         if (el._drawnLivePx !== null) scheduleLiveRedraw(el, sym, view, rth);
       } else {
-        var nextPrev = q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : (prevLive ? prevLive.prev : null);
-        var nextSrc = String(q.price_source || "");
-        var overlayChanged = !prevLive || prevLive.last !== px || prevLive.prev !== nextPrev || Boolean(prevLive.stale) || String(prevLive.price_source || "") !== nextSrc || el._drawnLivePx !== px;
-        el._liveQuote = { symbol: sym, last: px, prev: nextPrev, stale: false, price_source: nextSrc, quote_ts: qTs || prevTs };
+        var nextPrev = q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : (prevLive ? prevLive.prev : null), nextSrc = String(q.price_source || "");
+        var overlayChanged = !prevLive || prevLive.last !== px || prevLive.prev !== nextPrev || Boolean(prevLive.stale) || String(prevLive.price_source || "") !== nextSrc || String(prevLive.label || "") !== nextLbl || String(prevLive.session_kind || "") !== nextSk || el._drawnLivePx !== px;
+        el._liveQuote = { symbol: sym, last: px, prev: nextPrev, stale: false, price_source: nextSrc, label: nextLbl, session_kind: nextSk, quote_ts: qTs || prevTs };
         if (overlayChanged) scheduleLiveRedraw(el, sym, view, rth);
       }
     }

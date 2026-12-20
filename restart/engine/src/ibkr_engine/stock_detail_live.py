@@ -210,6 +210,45 @@ def live_chart_bar(
     return _with_chg(bar, px)
 
 
+def resolve_chart_live_meta(
+    quote: dict[str, Any],
+    now_et: datetime,
+    view: str,
+    *,
+    require_same_session: bool = True,
+    unpaired_raw: bool = False,
+) -> dict[str, Any]:
+    """统一解析图表实时现价、来源时段标签与时间戳，供 HTTP 首屏与 WS/SSE 推送同源使用。"""
+    et_moment = now_et.astimezone(ET) if now_et.tzinfo else now_et.replace(tzinfo=ET)
+    sess = session_status(et_moment)
+    kind, sess_lbl, trade_day = str(sess.get("kind") or ""), str(sess.get("label") or ""), str(sess.get("trade_date") or "")
+    p_src = str(quote.get("price_source") or "")
+    bad_src = bool(quote.get("price_note") or quote.get("stale") or p_src in {"stale_cache", "stale_quote", "none"})
+    prior_close_src = p_src in {"bar_close", "ib_close", "stale_cache", "stale_quote", "none"}
+    q_ts, q_day = int(quote.get("last_ts") or 0), str(quote.get("price_date") or "")[:10]
+    q_lbl = str(quote.get("display_label") or quote.get("label") or "")
+    q_sess = session_status(datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET)) if q_ts > 0 else None
+    same_sess = (not bad_src and not prior_close_src and not unpaired_raw) and (
+        (str(q_sess.get("trade_date") or "") == trade_day and (str(q_sess.get("kind") or "") == kind or (view == "day" and str(q_sess.get("kind") or "") == "rth")))
+        if q_sess else ((not q_day or q_day == trade_day) and (not q_lbl or q_lbl == sess_lbl))
+    )
+    px = _num(quote.get("last"))
+    px = px if (px is not None and px > 0) else None
+    live_price = px if (not bad_src and not prior_close_src and (same_sess if require_same_session else True)) else None
+    live_sess = str(q_sess.get("kind") or "") if q_sess else kind
+    fallback_lbl = str(q_sess.get("label") or "") if q_sess else sess_lbl
+    live_label = ""
+    if live_price is not None:
+        cands = (quote.get("display_label"), quote.get("ext_session_zh"), quote.get("session_label"), fallback_lbl) if not q_sess else (quote.get("display_label"), quote.get("ext_session_zh"), fallback_lbl)
+        live_label = next((t for t in (str(c or "").strip() for c in cands) if t and not t.endswith("收盘")), "")
+    return {
+        "live_price": live_price, "live_price_label": live_label,
+        "live_price_session": live_sess if live_price is not None else "",
+        "quote_ts": quote.get("quote_ts"), "same_sess": same_sess,
+        "sess": sess, "kind": kind, "sess_lbl": sess_lbl, "trade_day": trade_day, "q_day": q_day,
+    }
+
+
 def build_stock_push(
     engine: Any,
     raw_symbol: Any,
@@ -261,21 +300,20 @@ def build_stock_push(
     )
     _sd._merge_unified_quote(quote, engine, sym, connected)
     now_et = _engine_now_et(engine)
-    sess = session_status(now_et)
-    quote["session_kind"], quote["session_label"] = (kind := str(sess.get("kind") or "")), (sess_lbl := str(sess.get("label") or ""))
-    quote["session_extended"] = bool(sess.get("extended") and not sess.get("closed"))
-    bad_src = bool(quote.get("price_note") or quote.get("stale") or str(quote.get("price_source") or "") in {"stale_cache", "stale_quote", "none"})
-    prior_close_src = str(quote.get("price_source") or "") in {"bar_close", "ib_close", "stale_cache", "stale_quote", "none"}
     unpaired_raw = bool((state.get("quote") or {}).get("_unpaired") and str(quote.get("price_source") or "") not in {"session", "verified_last"})
-    trade_day, q_ts, q_day, q_lbl = str(sess.get("trade_date") or ""), int(quote.get("last_ts") or 0), str(quote.get("price_date") or "")[:10], str(quote.get("display_label") or quote.get("label") or "")
-    q_sess = session_status(datetime.fromtimestamp(q_ts, tz=timezone.utc).astimezone(ET)) if q_ts > 0 else None
-    same_sess = (not bad_src and not prior_close_src and not unpaired_raw) and ((str(q_sess.get("trade_date") or "") == trade_day and (str(q_sess.get("kind") or "") == kind or (view == "day" and str(q_sess.get("kind") or "") == "rth"))) if q_sess else ((not q_day or q_day == trade_day) and (not q_lbl or q_lbl == sess_lbl)))
-    chart_block["live_price"] = _num(quote.get("last")) if same_sess else None
-    if quote.get("quote_ts") is not None:
-        chart_block["quote_ts"] = quote.get("quote_ts")
+    live_meta = resolve_chart_live_meta(quote, now_et, view, require_same_session=True, unpaired_raw=unpaired_raw)
+    sess, kind, sess_lbl = live_meta["sess"], live_meta["kind"], live_meta["sess_lbl"]
+    trade_day, q_day, same_sess = live_meta["trade_day"], live_meta["q_day"], live_meta["same_sess"]
+    quote["session_kind"], quote["session_label"] = kind, sess_lbl
+    quote["session_extended"] = bool(sess.get("extended") and not sess.get("closed"))
+    chart_block["live_price"] = live_meta["live_price"]
+    chart_block["live_price_label"] = live_meta["live_price_label"]
+    chart_block["live_price_session"] = live_meta["live_price_session"]
+    if live_meta["quote_ts"] is not None:
+        chart_block["quote_ts"] = live_meta["quote_ts"]
     if view == "intraday":
         chart_block["bands"] = chart_bands(quote.get("expected_range"))
-    live_px = quote.get("last") if same_sess else None
+    live_px = live_meta["live_price"]
     if live_px is None and rth == 0 and quote["session_extended"] and str(quote.get("ext_session") or "") == kind:
         ext_px, ext_day, bars_now = _num(quote.get("ext_last")), str(quote.get("ext_date") or "")[:10], chart_block.get("bars") or []
         if ext_px and bars_now and (not ext_day or ext_day == trade_day) and (not q_day or q_day == trade_day) and str(bars_now[-1].get("session_date") or bars_now[-1].get("date") or "")[:10] == trade_day and str(bars_now[-1].get("session") or "") == kind:
