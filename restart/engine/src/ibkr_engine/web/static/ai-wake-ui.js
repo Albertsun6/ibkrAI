@@ -85,11 +85,11 @@
           "</div>" +
           '<div class="ai-wake-err" id="ai-wake-err" hidden></div>' +
         "</div>" +
-        '<div class="ai-wake-row" hidden>' +
-          '<span title="智能指令：一句连说或停顿后走本地+云端路由；Live 通话：直连 Gemini 4 Live">唤醒后</span>' +
+        '<div class="ai-wake-row">' +
+          '<span title="Live 通话：喊唤醒词直连全双工实时语音对话；智能指令：单句流式转写快车道">唤醒后</span>' +
           '<div class="ai-wake-seg" id="ai-wake-mode-seg">' +
-            '<button type="button" data-wake-mode="smart">智能指令</button>' +
             '<button type="button" data-wake-mode="live">Live 通话</button>' +
+            '<button type="button" data-wake-mode="smart">智能指令</button>' +
           "</div>" +
         "</div>" +
         '<div class="ai-wake-row">' +

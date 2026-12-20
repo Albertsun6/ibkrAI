@@ -32,11 +32,11 @@ log = logging.getLogger("ibkr_voice_wake")
 
 DEFAULT_WAKE_KEYWORD = "旺财旺财"
 DEFAULT_WAKE_PINYIN = "w àng c ái w àng c ái"
-DEFAULT_WAKE_MODE = "smart"
+DEFAULT_WAKE_MODE = "live"
 DEFAULT_WAKE_SENSITIVITY = "mid"
 DEFAULT_FOLLOWUP_SEC = 8
 DEFAULT_LIVE_IDLE_TIMEOUT_SEC = 90
-WAKE_CONFIG_VERSION = 3
+WAKE_CONFIG_VERSION = 4
 
 WAKE_MODES = frozenset({"smart", "live"})
 WAKE_SENSITIVITIES = frozenset({"low", "mid", "high"})
@@ -109,10 +109,6 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
         cfg["pinyin"] = py
     elif cfg["keyword"] != DEFAULT_WAKE_KEYWORD:
         cfg["pinyin"] = ""
-    mode = str(raw.get("mode") or "").strip().lower()
-    if mode in WAKE_MODES:
-        # 历史 v1 默认/遗留 mode=live 升级时归一为单事 smart
-        cfg["mode"] = "smart" if (raw_ver < 2 and mode == "live") else mode
     sens = str(raw.get("sensitivity") or "").strip().lower()
     if sens in WAKE_SENSITIVITIES:
         cfg["sensitivity"] = sens
@@ -125,10 +121,16 @@ def _normalize_loaded_config(raw: Any) -> dict[str, Any]:
         cfg["followup_sec"] = max(3, min(15, fsec))
     except (TypeError, ValueError):
         pass
-    if "allow_cloud_escalate" in raw and raw_ver >= WAKE_CONFIG_VERSION:
+    if "allow_cloud_escalate" in raw and raw_ver >= 3:
         cfg["allow_cloud_escalate"] = bool(raw.get("allow_cloud_escalate"))
-    if "cloud_direct_audio" in raw and raw_ver >= WAKE_CONFIG_VERSION:
+    if "cloud_direct_audio" in raw and raw_ver >= 3:
         cfg["cloud_direct_audio"] = bool(raw.get("cloud_direct_audio"))
+    mode = str(raw.get("mode") or "").strip().lower()
+    if raw_ver < WAKE_CONFIG_VERSION:
+        # v1-v3 期间 UI 隐藏了 mode 切换且前端自启强改 smart；升级 v4 时除显式锁死离线隐私的 v3 配置外统一迁为 live
+        cfg["mode"] = "live" if (cfg["allow_cloud_escalate"] and cfg["cloud_direct_audio"]) else "smart"
+    elif mode in WAKE_MODES:
+        cfg["mode"] = mode
     if "auto_start" in raw:
         cfg["auto_start"] = bool(raw.get("auto_start"))
     if "live_idle_timeout_sec" in raw:

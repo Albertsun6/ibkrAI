@@ -613,20 +613,15 @@
     syncVoiceButtons();
     renderLiveBar(sess.statusText);
 
-    fetch("/api/ai/live-ticket", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: csrfHeaders(),
-      body: "{}",
-    })
-      .then(function (r) {
+    (function reqLiveTicket(retried) {
+      return fetch("/api/ai/live-ticket", { method: "POST", credentials: "same-origin", headers: csrfHeaders(), body: "{}" }).then(function (r) {
+        if (r && r.status === 403 && !retried) return refreshCsrfToken().then(function (tok) { if (tok) return reqLiveTicket(true); throw new Error("会话已过期，请刷新页面重试"); });
         return r.json().catch(function () { return null; }).then(function (d) {
-          if (!r.ok || !d || !d.ok || !d.ticket) {
-            throw new Error((d && d.error) || "获取实时语音票据失败");
-          }
+          if (!r.ok || !d || !d.ok || !d.ticket) throw new Error((d && d.error) || "获取实时语音票据失败");
           return d.ticket;
         });
-      })
+      });
+    })(false)
       .then(function (ticket) {
         if (liveSession !== sess || sess.state === "stopped") return;
         var proto = location.protocol === "https:" ? "wss:" : "ws:";

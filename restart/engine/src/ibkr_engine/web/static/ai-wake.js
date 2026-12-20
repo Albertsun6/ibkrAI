@@ -20,9 +20,9 @@
   var state = "off"; // off | starting | standby | paused | awake | listening | transcribing | dispatching | followup | live_handoff
   var sessionGen = 0, turnGen = 0;
   var config = {
-    keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "smart", sensitivity: "mid",
-    reply_enabled: true, followup_enabled: false, followup_sec: 8, allow_cloud_escalate: false,
-    auto_start: true, live_idle_timeout_sec: 90,
+    keyword: "旺财旺财", pinyin: "w àng c ái w àng c ái", mode: "live", sensitivity: "mid",
+    reply_enabled: true, followup_enabled: false, followup_sec: 8, allow_cloud_escalate: true,
+    cloud_direct_audio: true, auto_start: true, live_idle_timeout_sec: 90,
   };
   var kwsStatus = { ok: false, ready: false, model: "", error: "" };
   var installCmd = "bash restart/engine/scripts/local_ai_stack.sh install-kws";
@@ -215,7 +215,6 @@
 
   function enterPetMode(welcomeMsg, ms) {
     if (state === "off") return false;
-    if (config.mode === "live") config.mode = "smart";
     if (typeof UiMod.ensureMountedDom === "function") UiMod.ensureMountedDom();
     closePopover(); petDormantReady = false; petMode = true;
     if (root.DeskAI && typeof root.DeskAI.setPetCollapsed === "function") root.DeskAI.setPetCollapsed(true, false);
@@ -243,7 +242,6 @@
       root.DeskAI.stopGeminiLive(null, { switchToWake: true });
       return true;
     }
-    if (config.mode === "live") config.mode = "smart";
     clearBarNotice(); closePopover(); userStoppedManually = false; autoStartDeferred = false;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; reconnecting = false; reconnectCount = 0; }
     if (typeof UiMod.ensureMountedDom === "function") UiMod.ensureMountedDom();
@@ -406,6 +404,12 @@
 
   function useCloudDirectAudio() {
     if (config.cloud_direct_audio !== true) return false;
+    if (root.DeskAI && typeof root.DeskAI.canUseCloudDirectAudio === "function") return root.DeskAI.canUseCloudDirectAudio(true);
+    var p = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
+    return p !== "local-fast" && p !== "local-llm" && p.indexOf("local:") !== 0;
+  }
+  function canWakeHandoffToLive() {
+    if (config.mode !== "live" || config.cloud_direct_audio === false) return false;
     if (root.DeskAI && typeof root.DeskAI.canUseCloudDirectAudio === "function") return root.DeskAI.canUseCloudDirectAudio(true);
     var p = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
     return p !== "local-fast" && p !== "local-llm" && p.indexOf("local:") !== 0;
@@ -798,7 +802,7 @@
 
     var postRes = AudioMod.collectPostWakeFrames ? AudioMod.collectPostWakeFrames(wakeLocalEndSample, ringFrames) : { frames: [], peak: 0 };
     var hasImmediate = hasPostWakeCommandSpeech(postRes.frames, Math.max(wakeLocalEndSample, wakeHitArriveSample));
-    if (config.mode === "live" && !petMode) {
+    if (canWakeHandoffToLive()) {
       if (handoffToGeminiLive({ fromWakeHit: true, preFrames: postRes.frames, skipWakeChime: hasImmediate })) return;
     }
 
@@ -1195,7 +1199,6 @@
       .then(function (data) {
         if (!data || !data.ok) return data;
         if (data.config) config = Object.assign({}, config, data.config);
-        if (opts && opts.autoStart && config.mode === "live") { config.mode = "smart"; saveConfig({ mode: "smart" }); }
         if (data.kws_status) kwsStatus = Object.assign({}, kwsStatus, data.kws_status);
         if (data.install_cmd) installCmd = String(data.install_cmd);
         loopbackOk = data.loopback_ok !== false;
