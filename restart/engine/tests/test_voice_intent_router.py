@@ -187,6 +187,15 @@ def test_colloquial_cleaning_and_tier0_5_local_ui_and_readonly_recall(engine, fa
     )
     assert res_reg_off["ok"] is False
 
+    # 7) 追问窗旁人日常闲聊（使用真实生产参数 read_only=True, allow_cloud_escalate=False）必须静默返回 voice_ctrl="empty"
+    monkeypatch.delenv("IBKR_VOICE_REGISTRY_MATCH", raising=False)
+    res_chatter = asyncio.run(
+        voice_local_intent.dispatch_local_fixed_intent(
+            engine, utterance="我自己睡一觉冷啊你接着睡", context={"page": "positions"}, read_only=True, allow_cloud_escalate=False
+        )
+    )
+    assert res_chatter["ok"] is True and res_chatter["status"] == "ignored" and res_chatter["voice_ctrl"] == "empty"
+
 
 def test_mixed_safety_priority_and_colloquial_trade_and_symbol_cancel_amend(engine, fake, monkeypatch):
     from ibkr_engine import gemini_live

@@ -503,7 +503,7 @@
       }
     }
     var minBtn = $("ai-wake-pet-min");
-    if (minBtn) minBtn.hidden = true;
+    if (minBtn) minBtn.hidden = !(!ctx.petMode && !remoteBlocked && (state !== "off" || kwsStatus.ready));
     renderPetUi(ctx, barMsg);
   }
 

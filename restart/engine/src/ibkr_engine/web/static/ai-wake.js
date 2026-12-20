@@ -541,7 +541,7 @@
     }
     if (useCloudDirectAudio() && root.DeskAI && typeof root.DeskAI.sendVoiceAudio === "function" && typeof AudioMod.pcmFramesToWavAudio === "function") {
       if (stTurn && stTurn.isAlive()) {
-        return stTurn.commit({ context: snapCtx, readOnly: !!(wasFollowup && !activeProbeId && !cloudClarifyActive), probeId: activeProbeId, allowCloudEscalate: true }).then(function (wsRes) {
+        return stTurn.commit({ context: snapCtx, readOnly: !!(wasFollowup && !activeProbeId && !cloudClarifyActive), probeId: activeProbeId, allowCloudEscalate: !(wasFollowup && !activeProbeId && !cloudClarifyActive) }).then(function (wsRes) {
           if (myTurnGen !== turnGen || isAvoidanceActive()) return;
           if (!wsRes || !wsRes.viaWs) {
             if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) finishCloudTurn({ ok: false, error: "云端语音授权已关闭，已中止本次上传" }); return; }
@@ -1286,7 +1286,7 @@
       UiMod.bindUiControls({
         posHolder: petPosHolder, onVisibility: syncAvoidance, isPopoverOpen: function () { return popoverOpen; }, onClosePopover: closePopover,
         onToggleClick: function () { if (state === "off" || (state === "paused" && !ws)) reclaimOrStart(); else manualStop(); },
-        onPetMin: function () { enterPetMode("旺财已缩至右下角 · 点我随时展开", 2400); }, onFollowupExit: resumeStandby,
+        onPetMin: function () { if (state === "off") summonPetStandby(); else enterPetMode("旺财已缩至右下角 · 点我随时展开", 2400); }, onFollowupExit: resumeStandby,
         onPetClick: function () { if ((state === "off" && petDormantReady) || (state === "paused" && !ws && peerPreempted)) { reclaimOrStart(); return; } exitPetMode(true); },
         onBubbleClick: function () { if (petBubbleIsErr) { clearBubbleMeta(); if (state !== "standby" && state !== "off") resumeStandby(); else renderUi(); if (petMode && state === "standby") showPetBubble("旺财待命中 · 喊「" + config.keyword + "」", 1800, false); return; } if ((state === "off" && petDormantReady) || (state === "paused" && !ws && peerPreempted)) { reclaimOrStart(); return; } exitPetMode(true); },
         onStopTts: stopBubbleTts,

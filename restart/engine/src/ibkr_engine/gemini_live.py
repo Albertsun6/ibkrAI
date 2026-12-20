@@ -276,6 +276,13 @@ class _TokenBucket:
         return False
 
 
+def _is_proactivity_or_vad_unsupported(err: Any, close_code: int | None = None) -> bool:
+    low = str(err or "").lower()
+    if any(t in low for t in ("contextwindowcompression", "slidingwindow", "compression")):
+        return False
+    return close_code == 1007 or any(t in low for t in ("proactivity", "proactiveaudio", "proactive_audio", "realtimeinputconfig", "automaticactivitydetection", "startofspeechsensitivity", "endofspeechsensitivity"))
+
+
 def _is_compression_unsupported(err: Any, close_code: int | None = None) -> bool:
     if close_code == 1007:
         return True
@@ -504,28 +511,25 @@ async def run_gemini_live_ws(
             "proxy": proxy_url,
         }
 
-        def _setup_payload(model_name: str, *, enable_compression: bool) -> dict[str, Any]:
+        def _setup_payload(model_name: str, *, enable_compression: bool, enable_proactivity_vad: bool = True) -> dict[str, Any]:
             setup_obj: dict[str, Any] = {
                 "model": model_name,
-                "generationConfig": {
-                    "responseModalities": ["AUDIO"],
-                    "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}},
-                },
-                "inputAudioTranscription": {},
-                "outputAudioTranscription": {},
+                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}}},
+                "inputAudioTranscription": {}, "outputAudioTranscription": {},
                 "systemInstruction": {"parts": [{"text": sys_text}]},
                 "tools": [{"functionDeclarations": declarations}],
             }
+            if enable_proactivity_vad:
+                setup_obj["proactivity"] = {"proactiveAudio": True}
+                setup_obj["realtimeInputConfig"] = {"automaticActivityDetection": {"disabled": False, "startOfSpeechSensitivity": "START_SENSITIVITY_LOW", "endOfSpeechSensitivity": "END_SENSITIVITY_LOW", "prefixPaddingMs": 40, "silenceDurationMs": 500}}
             if enable_compression:
                 setup_obj["contextWindowCompression"] = {"slidingWindow": {}}
             return {"setup": setup_obj}
 
-        async def _try_handshake(model_name: str, *, enable_compression: bool, timeout_sec: float) -> Any:
+        async def _try_handshake(model_name: str, *, enable_compression: bool, enable_proactivity_vad: bool, timeout_sec: float) -> Any:
             gws = await websockets.connect(GEMINI_WS_BASE, **connect_kwargs)
             try:
-                await gws.send(
-                    json.dumps(_setup_payload(model_name, enable_compression=enable_compression), ensure_ascii=False)
-                )
+                await gws.send(json.dumps(_setup_payload(model_name, enable_compression=enable_compression, enable_proactivity_vad=enable_proactivity_vad), ensure_ascii=False))
                 first_raw = await asyncio.wait_for(gws.recv(), timeout=timeout_sec)
                 first_txt = first_raw.decode("utf-8") if isinstance(first_raw, (bytes, bytearray)) else str(first_raw)
                 first_ev = json.loads(first_txt)
@@ -534,10 +538,8 @@ async def run_gemini_live_ws(
                     raise RuntimeError(f"setup 未确认({err_info})")
                 return gws
             except Exception:
-                try:
-                    await gws.close()
-                except Exception:
-                    pass
+                try: await gws.close()
+                except Exception: pass
                 raise
 
         active_gws = None
@@ -550,20 +552,14 @@ async def run_gemini_live_ws(
         for idx, cand_model in enumerate(candidate_models):
             if time.monotonic() >= deadline:
                 break
-            comp_flags = (True, False)
-            for c_idx, use_comp in enumerate(comp_flags):
+            for use_comp, use_proact in ((True, True), (False, True), (True, False), (False, False)):
                 rem = deadline - time.monotonic()
                 if rem <= 0.5:
                     break
                 try:
-                    last_stage = f"{cand_model}/comp={'on' if use_comp else 'off'}"
-                    active_gws = await _try_handshake(
-                        cand_model,
-                        enable_compression=use_comp,
-                        timeout_sec=min(8.0, max(1.0, rem)),
-                    )
-                    active_model = cand_model
-                    active_compression = use_comp
+                    last_stage = f"{cand_model}/comp={'on' if use_comp else 'off'}/proact={'on' if use_proact else 'off'}"
+                    active_gws = await _try_handshake(cand_model, enable_compression=use_comp, enable_proactivity_vad=use_proact, timeout_sec=min(8.0, max(1.0, rem)))
+                    active_model, active_compression = cand_model, use_comp
                     if idx > 0:
                         global _CACHED_LIVE_MODEL
                         _CACHED_LIVE_MODEL = cand_model
@@ -571,13 +567,12 @@ async def run_gemini_live_ws(
                 except Exception as exc:
                     last_exc = exc
                     close_code = getattr(exc, "code", None)
-                    close_reason = getattr(exc, "reason", "")
-                    err_detail = f"{exc} {close_reason}".strip()
+                    err_detail = f"{exc} {getattr(exc, 'reason', '')}".strip()
                     log.warning("Gemini Live 握手 %s 失败：%s", last_stage, _redact_live_err(err_detail))
-                    if _is_fatal_auth_error(err_detail):
-                        break
-                    if c_idx == 0 and _is_compression_unsupported(err_detail, close_code=close_code):
-                        continue
+                    if _is_fatal_auth_error(err_detail): break
+                    comp_err = _is_compression_unsupported(err_detail, close_code=close_code)
+                    proact_err = _is_proactivity_or_vad_unsupported(err_detail, close_code=close_code)
+                    if comp_err or proact_err: continue
                     break
             if active_gws is not None or (last_exc and _is_fatal_auth_error(last_exc)):
                 break

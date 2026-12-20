@@ -629,7 +629,7 @@ async def run_voice_transcribe_ws(
             await _send_json({"type": "error", "turn_id": turn.turn_id, "error": "禁止在提交阶段放宽只读追问权限", "fatal_only": True})
             return
         read_only = bool(turn.read_only or msg.get("read_only"))
-        allow_esc = bool(turn.allow_cloud_escalate and (msg.get("allow_cloud_escalate", True) is not False))
+        allow_esc = bool(turn.allow_cloud_escalate and not read_only and (msg.get("allow_cloud_escalate", True) is not False))
         mode = turn.mode
         prov = turn.provider
         ctx = turn.context
@@ -778,6 +778,9 @@ async def run_voice_transcribe_ws(
             if turn.user_cancelled:
                 await _TURN_DEDUP.finish(actor, turn.turn_id, None)
                 return
+            if res.get("status") == "ignored" and res.get("voice_ctrl") == "empty":
+                await _emit_terminal({"type": "fast_done", "turn_id": turn.turn_id, "voice_ctrl": "empty", "heard": clean_text})
+                return
             if res.get("status") == "escalate_cloud" and allow_esc and not read_only:
                 await _emit_terminal({"type": "escalate_cloud", "turn_id": turn.turn_id, "text": clean_text})
                 return
@@ -881,7 +884,7 @@ async def run_voice_transcribe_ws(
                     context=sanitize_ui_context(msg.get("context") if isinstance(msg.get("context"), dict) else {}),
                     read_only=bool(msg.get("read_only")),
                     probe_id=str(msg.get("probe_id") or "").strip(),
-                    allow_cloud_escalate=msg.get("allow_cloud_escalate", True) is not False,
+                    allow_cloud_escalate=bool(msg.get("allow_cloud_escalate", True) is not False and not msg.get("read_only")),
                     provider=prov,
                     session_id=str(msg.get("session_id") or "").strip(),
                     wake_keyword=wake_kw,

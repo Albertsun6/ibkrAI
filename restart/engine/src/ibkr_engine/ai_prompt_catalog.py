@@ -17,6 +17,7 @@ PROMPT_CATEGORIES: tuple[dict[str, str], ...] = (
     {"id": "order", "label": "下单·改撤"},
     {"id": "acct", "label": "账户·风控"},
     {"id": "ledger", "label": "复盘·记账"},
+    {"id": "ui", "label": "界面操控"},
 )
 
 AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
@@ -446,9 +447,97 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
 )
 
 
+_UI_ACTION_BADGE_MAP: dict[str, str] = {
+    "global": "全局界面",
+    "list": "列表视图",
+    "stock_chart": "个股图表",
+    "options": "期权筛选",
+    "ledger_news": "复盘/新闻",
+    "orders_view": "挂单视图",
+    "returns_deep": "报告下钻",
+    "bookkeeping_modal": "弹窗预填",
+    "status_cards": "设置卡片",
+}
+
+
+def _synthesize_ui_control_entries(*, ui_ctrl_live: bool) -> tuple[dict[str, str], ...]:
+    """从 ai_ui_catalog.UI_CONTROL_CATALOG 单一真源自动派生全部纯视图操控条目（与总开关及 active_tools 同源）。"""
+    from ibkr_engine.ai_ui_catalog import UI_CONTROL_CATALOG
+
+    if not ui_ctrl_live:
+        return ()
+    out: list[dict[str, str]] = []
+    for spec in UI_CONTROL_CATALOG:
+        aid = str(spec.get("action_id") or "").strip()
+        if not aid:
+            continue
+        scope = str(spec.get("scope") or "").strip()
+        title = str(spec.get("doc_title") or aid).strip()
+        out.append(
+            {
+                "id": f"uictrl_{aid.replace('.', '_')}",
+                "category": "ui",
+                "template": title,
+                "action_mode": "fill",
+                "capability_type": "ui_control",
+                "capability_id": aid,
+                "badge": _UI_ACTION_BADGE_MAP.get(scope, scope or "界面操控"),
+                "local_tier": "0ms",
+                "channel_tag": "界面纯视图",
+                "live_supported": "1",
+            }
+        )
+    return tuple(out)
+
+
+def _enrich_capability_item(raw: dict[str, str], *, mutating_actions: frozenset[str], live_tools: frozenset[str]) -> dict[str, str]:
+    item = dict(raw)
+    ctype = str(item.get("capability_type") or "")
+    cid = str(item.get("capability_id") or "")
+    if ctype == "tool" and cid in mutating_actions:
+        item["action_mode"] = "fill"
+        item.setdefault(
+            "channel_tag",
+            "核对窗保护" if cid in {"prepare_order_preview", "prepare_order_action_preview"} else "确认卡保护",
+        )
+    elif ctype == "tier0":
+        item.setdefault("channel_tag", "0ms 快车道")
+    elif ctype == "tool":
+        item.setdefault("channel_tag", "Live/导航" if cid == "ui_navigate" else "Live/只读")
+    item.setdefault("live_supported", "1" if (ctype == "tier0" or cid in live_tools) else "0")
+    return item
+
+
 def get_ai_prompt_catalog_payload() -> dict[str, Any]:
-    """返回前端指令库消费的不可变拷贝载荷。"""
+    """单一真源动态合成前端能力与指令库载荷（严格对齐 active_tools() 与界面操控总开关）。"""
+    from ibkr_engine.ai_tier0 import TIER0_KINDS
+    from ibkr_engine.ai_ui_catalog import UI_CONTROL_CATALOG, is_ui_control_enabled
+    from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, PURE_UI_TOOL_NAMES, active_tools
+
+    cur_tools = active_tools()
+    mutating = frozenset(set(ACTION_TOOL_NAMES) - set(PURE_UI_TOOL_NAMES))
+    live_tools = frozenset(str(t["name"]) for t in cur_tools if t.get("name"))
+    ui_ctrl_live = bool(is_ui_control_enabled() and "ui_control" in live_tools)
+    merged = [
+        _enrich_capability_item(it, mutating_actions=mutating, live_tools=live_tools)
+        for it in AI_PROMPT_CATALOG
+        if not (it.get("capability_type") == "tool" and str(it.get("capability_id") or "") == "ui_control" and not ui_ctrl_live)
+    ]
+    ui_entries = _synthesize_ui_control_entries(ui_ctrl_live=ui_ctrl_live)
+    merged.extend(ui_entries)
+    ui_count = len(UI_CONTROL_CATALOG) if ui_ctrl_live else 0
     return {
-        "categories": [dict(c) for c in PROMPT_CATEGORIES],
-        "items": [dict(item) for item in AI_PROMPT_CATALOG],
+        "categories": [dict(c) for c in PROMPT_CATEGORIES if c["id"] != "ui" or ui_ctrl_live],
+        "items": merged,
+        "summary": {
+            "total": len(merged),
+            "unique_capabilities": len(TIER0_KINDS) + len(cur_tools) + ui_count,
+            "tier0_count": len(TIER0_KINDS),
+            "tools_count": len(cur_tools),
+            "readonly_tools_count": len(live_tools - mutating),
+            "mutating_tools_count": len(live_tools & mutating),
+            "ui_control_count": ui_count,
+            "auto_registered": True,
+            "protocol": "function_calling",
+        },
     }

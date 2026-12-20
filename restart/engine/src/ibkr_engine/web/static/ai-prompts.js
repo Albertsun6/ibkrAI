@@ -26,6 +26,8 @@
   var localOnly = false;
   var searchText = "";
   var opened = false;
+  var catalogSummary = null;
+  var petReturnTimer = null;
   var hooks = {
     getContext: function () { return { page: "", symbol: "" }; },
     onSend: function () {},
@@ -55,11 +57,15 @@
   }
 
   function syncBtn() {
+    var cnt = items.length;
     var btn = $("ai-prompts-btn");
-    if (!btn) return;
-    if (btn.classList) btn.classList.toggle("is-on", opened);
-    btn.textContent = opened ? "指令库 ▴" : "指令库 ▾";
-    if (btn.setAttribute) btn.setAttribute("aria-expanded", opened ? "true" : "false");
+    if (btn) {
+      if (btn.classList) btn.classList.toggle("is-on", opened);
+      btn.textContent = opened ? "能力库 ▴" : ("能力库 " + cnt + " ▾");
+      if (btn.setAttribute) btn.setAttribute("aria-expanded", opened ? "true" : "false");
+    }
+    var dockBtn = $("ai-dock-prompts");
+    if (dockBtn && dockBtn.classList) dockBtn.classList.toggle("on", opened);
   }
 
   function filteredItems() {
@@ -71,7 +77,7 @@
       var it = items[i];
       if (!it || !it.template) continue;
       if (activeCat !== "all" && it.category !== activeCat) continue;
-      if (localOnly && it.local_tier === "cloud") continue;
+      if (localOnly && it.local_tier === "cloud" && it.live_supported !== "1") continue;
       var text = resolveTemplate(it.template);
       if (q) {
         var hay = (text + " " + (it.badge || "") + " " + (it.capability_id || "")).toLowerCase();
@@ -107,24 +113,26 @@
       var it = row.item;
       var mode = it.action_mode === "fill" ? "fill" : "send";
       var actTxt = mode === "fill" ? "填入 ✎" : "直发 ↵";
-      var locTag = it.local_tier === "0ms" ? "本机0ms" : (it.local_tier === "local" ? "本机" : "");
+      var chanTag = it.local_tier === "0ms" ? (it.channel_tag === "界面纯视图" ? "界面纯视图" : "本机0ms") : (it.channel_tag || (it.local_tier === "local" ? "本机" : ""));
       return (
         '<button type="button" class="ai-prow" data-ai-pmode="' + esc(mode) + '" data-ai-ptext="' + esc(row.text) + '" data-ai-pcap="' + esc(it.capability_id || "") + '">' +
           '<span class="ai-ptext">' + esc(row.text) + "</span>" +
           '<span class="ai-pmeta">' +
-            (locTag ? '<span class="ai-pbadge">' + esc(locTag) + "</span>" : "") +
+            (chanTag ? '<span class="ai-pbadge">' + esc(chanTag) + "</span>" : "") +
             (it.badge ? '<span class="ai-pbadge">' + esc(it.badge) + "</span>" : "") +
             '<span class="ai-pact' + (mode === "fill" ? " is-fill" : "") + '">' + esc(actTxt) + "</span>" +
           "</span>" +
         "</button>"
       );
     }
-    var listHtml = rows.length ? rows.map(rowHtml).join("") : '<div class="ai-pempty">无匹配指令</div>';
+    var listHtml = rows.length ? rows.map(rowHtml).join("") : '<div class="ai-pempty">无匹配能力</div>';
 
+    var capSummary = catalogSummary ? ("共 " + Number(catalogSummary.unique_capabilities || rows.length) + " 项 · 自动注册同源") : ("共 " + items.length + " 项");
     panel.innerHTML =
       '<div class="ai-pbar">' +
         '<div class="ai-ptabs">' + tabsHtml + "</div>" +
-        '<button type="button" class="ai-ptab' + (localOnly ? " on" : "") + '" style="flex:0 0 auto" data-ai-plocal="1" title="仅显示可直接在本地执行的语音与文字指令">🎙 本机可说</button>' +
+        '<button type="button" class="ai-ptab' + (localOnly ? " on" : "") + '" style="flex:0 0 auto" data-ai-plocal="1" title="仅显示本机与实时语音直达能力">🎙 语音/Live</button>' +
+        '<span class="ai-pbadge" style="flex:0 0 auto">' + esc(capSummary) + "</span>" +
         '<input type="text" class="ai-psearch" id="ai-prompts-q" value="' + esc(searchText) + '" placeholder="筛选" autocomplete="off" spellcheck="false">' +
       "</div>" +
       '<div class="ai-plist">' + listHtml + "</div>";
@@ -133,7 +141,7 @@
   function toggle(force) {
     var next = force == null ? !opened : !!force;
     opened = next;
-    if (opened && hooks.onShowSheet) hooks.onShowSheet(true);
+    if (opened) { cancelPetReturn(); if (hooks.onShowSheet) hooks.onShowSheet(true); }
     if (!opened) searchText = "";
     render();
     if (opened && root.DeskCore && root.DeskCore.pushEsc) {
@@ -152,7 +160,24 @@
     if (Array.isArray(payload.items) && payload.items.length) {
       items = payload.items.slice();
     }
+    if (payload.summary && typeof payload.summary === "object") {
+      catalogSummary = payload.summary;
+    }
+    syncBtn();
     if (opened) render();
+  }
+
+  function schedulePetReturn(cb, delayMs) {
+    if (petReturnTimer) { clearTimeout(petReturnTimer); petReturnTimer = null; }
+    if (typeof cb !== "function") return;
+    petReturnTimer = setTimeout(function () {
+      petReturnTimer = null;
+      cb();
+    }, delayMs == null ? 900 : Number(delayMs));
+  }
+
+  function cancelPetReturn() {
+    if (petReturnTimer) { clearTimeout(petReturnTimer); petReturnTimer = null; }
   }
 
   function handleComposerInput(val) {
@@ -248,6 +273,9 @@
     handleComposerInput: handleComposerInput,
     handlePanelClick: handlePanelClick,
     handlePanelInput: handlePanelInput,
+    schedulePetReturn: schedulePetReturn,
+    cancelPetReturn: cancelPetReturn,
     getItems: function () { return items.slice(); },
+    getSummary: function () { return catalogSummary ? Object.assign({}, catalogSummary) : null; },
   };
 })(typeof window !== "undefined" ? window : globalThis);
