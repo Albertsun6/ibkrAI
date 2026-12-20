@@ -1312,6 +1312,8 @@ async def dispatch_local_fixed_intent(
                                 "panel_action": {},
                             }
         if read_only:
+            if not registry_cands and not _DEEP_ANALYSIS_CUE_RE.search(text) and not any(w in text for w in ("导出", "播报", "朗读")):
+                return {"ok": True, "tier": "tier0", "status": "ignored", "voice_ctrl": "empty", "utterance": text, "placed_to_broker": False, "reply": "", "message": ""}
             return {
                 "ok": False,
                 "tier": "safety",

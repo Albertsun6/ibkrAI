@@ -92,9 +92,10 @@
   } catch (_e) {}
 
   var ACTION_TOOLS = {
-    ui_navigate: 1, ui_control: 1, manage_watchlist: 1, manage_op_report: 1, manage_lot_pairing: 1, manage_draft: 1,
+    manage_watchlist: 1, manage_op_report: 1, manage_lot_pairing: 1, manage_draft: 1,
     prepare_order_preview: 1, prepare_order_action_preview: 1, manage_notices_and_sync: 1, engine_control: 1,
   };
+  var PURE_UI_TOOLS = { ui_navigate: 1, ui_control: 1 };
 
   function $(id) {
     return document.getElementById(id);
@@ -1102,13 +1103,14 @@
   function onOpen() {
     refreshStatusMenu();
     refreshHistoryMenu();
+    if (root.DeskAIPrompts && root.DeskAIPrompts.cancelPetReturn) root.DeskAIPrompts.cancelPetReturn();
     if (root.DeskAIWake && root.DeskAIWake.onPanelOpened) root.DeskAIWake.onPanelOpened();
     if (root.DeskAIDrag && root.DeskAIDrag.sync) root.DeskAIDrag.sync();
   }
   function setPetCollapsed(collapsed, openSheet) {
     var mask = $("ai-mask"), btn = $("btn-ai"), navAi = document.querySelector('.sidenav .nv[data-nav="ai"]');
     if (mask) mask.hidden = !!collapsed;
-    if (collapsed) { escalatedFromPet = false; showSheet(false); if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-dock"); }
+    if (collapsed) { escalatedFromPet = false; if (root.DeskAIPrompts && root.DeskAIPrompts.cancelPetReturn) root.DeskAIPrompts.cancelPetReturn(); showSheet(false); if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-dock"); }
     else { if (root.DeskCore && root.DeskCore.pushEsc) root.DeskCore.pushEsc("ai-dock", function () { setPetCollapsed(true, false); if (root.DeskAIWake && root.DeskAIWake.isActive && root.DeskAIWake.isActive()) root.DeskAIWake.enterPetMode(); }); if (openSheet) showSheet(true); onOpen(); }
     if (btn) btn.classList.toggle("on", !collapsed); if (navAi) navAi.classList.toggle("on", !collapsed);
     try { localStorage.setItem("desk.aiOpen", collapsed ? "0" : "1"); } catch (_e) {}
@@ -1125,6 +1127,10 @@
       return;
     }
     if (res && res.ok) {
+      if (res.status === "ignored" && res.voice_ctrl === "empty") {
+        pendingVoiceProbeId = ""; if (els.turnEl && els.turnEl.parentNode) els.turnEl.parentNode.removeChild(els.turnEl);
+        fireDone({ ok: true, voiceCtrl: "empty", reply: "" }); return;
+      }
       var isClarify = res.status === "need_clarify" && !!res.probe_id;
       pendingVoiceProbeId = isClarify ? String(res.probe_id) : "";
       var tierTag = res.tier ? '<div class="ai-route-pill" data-target="local">' + esc(res.tier === "tier0" ? "极速快车道" : "本地语义") + "</div>" : "";
@@ -1292,6 +1298,7 @@
     var reqProv = opts.providerOverride ? String(opts.providerOverride) : activeProvider;
     var threadKey = opts.threadKey ? String(opts.threadKey) : reqProv;
     var isAutoReq = reqProv === "auto";
+    if (root.DeskAIPrompts && root.DeskAIPrompts.cancelPetReturn) root.DeskAIPrompts.cancelPetReturn();
     streamReqSeq += 1;
     var mySeq = streamReqSeq;
 
@@ -1440,6 +1447,7 @@
             if (opts.onTurnDone) opts.onTurnDone(donePayload);
           } else if (forceClarifyTts || shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true, bypassAiAuto: forceClarifyTts });
           else if (opts.onTurnDone) opts.onTurnDone(donePayload);
+          if (escalatedFromPet && !hasModal && !hasPendingConfirm() && root.DeskAIPrompts && root.DeskAIPrompts.schedulePetReturn) root.DeskAIPrompts.schedulePetReturn(function () { var q = $("ai-q"); if (mySeq === streamReqSeq && !busy && !(q && String(q.value || "").trim()) && escalatedFromPet && !hasPendingConfirm()) { escalatedFromPet = false; setPetCollapsed(true, false); if (root.DeskAIWake && root.DeskAIWake.enterPetMode) root.DeskAIWake.enterPetMode("已完成 · 旺财待命中", 2000); } });
         }
 
         function handleEvent(ev) {
@@ -1487,8 +1495,7 @@
               if (ACTION_TOOLS[ev.tool]) revealFromBubble();
             }
             if (toolsEl && ev.label) {
-              var tag = document.createElement("span");
-              var isAct = !!ACTION_TOOLS[ev.tool || ""];
+              var tag = document.createElement("span"), isAct = !!(ACTION_TOOLS[ev.tool || ""] || PURE_UI_TOOLS[ev.tool || ""]);
               tag.className = "ai-tbadge" + (isAct ? " is-act" : "");
               tag.textContent = (isAct ? "⚡ 已执行 " : "✓ 已读取 ") + ev.label;
               toolsEl.appendChild(tag);
@@ -1683,11 +1690,11 @@
         }
         return;
       }
-      if (ev.target.closest("#ai-prompts-btn")) { setHistMenu(false); if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); return; }
+      if (ev.target.closest("#ai-prompts-btn") || ev.target.closest("#ai-dock-prompts")) { setHistMenu(false); if (root.DeskAIPrompts && root.DeskAIPrompts.toggle) root.DeskAIPrompts.toggle(); return; }
       if (ev.target.closest("#ai-tts-btn")) { if (root.DeskAITts && root.DeskAITts.toggleAuto) root.DeskAITts.toggleAuto(); return; }
       if (ev.target.closest("#ai-prompts-panel") && root.DeskAIPrompts && root.DeskAIPrompts.handlePanelClick && root.DeskAIPrompts.handlePanelClick(ev.target)) return;
       if (ev.target.closest("#ai-wide")) { toggleWide(); return; }
-      if (ev.target.closest("#ai-close")) {
+      if (ev.target.closest("#ai-close") || ev.target.closest("#ai-dock-close")) {
         stopSpeaking();
         if (root.VoicePTT && root.VoicePTT.isActive && root.VoicePTT.isActive()) root.VoicePTT.finish("cancel");
         if (isLiveOn()) stopGeminiLive();
@@ -1821,6 +1828,7 @@
             if (card) card.innerHTML = '<div class="lg-up">✓ ' + esc(data.message || "已确认执行") + "</div>";
             syncWakeAvoid();
             if (data.ui_action) applyUiAction(data.ui_action);
+            if (escalatedFromPet && !hasPendingConfirm() && root.DeskAIPrompts && root.DeskAIPrompts.schedulePetReturn) { var okSeq = streamReqSeq; root.DeskAIPrompts.schedulePetReturn(function () { var q = $("ai-q"); if (okSeq === streamReqSeq && !busy && !(q && String(q.value || "").trim()) && escalatedFromPet && !hasPendingConfirm()) { escalatedFromPet = false; setPetCollapsed(true, false); if (root.DeskAIWake && root.DeskAIWake.enterPetMode) root.DeskAIWake.enterPetMode("已执行 · 旺财待命中", 2200); } }); }
           })
           .catch(function () { if (card) card.innerHTML = '<div class="lg-down">网络异常，确认失败</div>'; syncWakeAvoid(); });
         return;
@@ -1830,6 +1838,7 @@
         var cCard = cancelBtn.closest(".ai-ccard");
         if (cCard) cCard.innerHTML = '<div class="lg-hdim">已取消该操作</div>';
         syncWakeAvoid();
+        if (escalatedFromPet && !hasPendingConfirm() && root.DeskAIPrompts && root.DeskAIPrompts.schedulePetReturn) { var ccSeq = streamReqSeq; root.DeskAIPrompts.schedulePetReturn(function () { var q = $("ai-q"); if (ccSeq === streamReqSeq && !busy && !(q && String(q.value || "").trim()) && escalatedFromPet && !hasPendingConfirm()) { escalatedFromPet = false; setPetCollapsed(true, false); if (root.DeskAIWake && root.DeskAIWake.enterPetMode) root.DeskAIWake.enterPetMode("已取消 · 旺财待命中", 2000); } }); }
         return;
       }
     });
@@ -1852,6 +1861,7 @@
     var inp = $("ai-q");
     if (inp) {
       inp.addEventListener("input", function () {
+        if (root.DeskAIPrompts && root.DeskAIPrompts.cancelPetReturn) root.DeskAIPrompts.cancelPetReturn();
         if (!String(inp.value || "").trim()) {
           inp._fromVoicePtt = false;
           inp._voiceCtxSnap = null;

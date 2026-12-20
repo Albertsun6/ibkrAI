@@ -963,6 +963,8 @@ def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
         elif ctype == "tier0":
             assert cid in real_tier0, f"反向防僵尸门禁拦截：指令库引用了不存在的 Tier-0 类型 {cid!r}"
             covered_tier0.add(cid)
+        elif ctype == "ui_control":
+            assert it["action_mode"] == "fill", f"自动派生界面操控条目 {cid!r} 必须强制 action_mode='fill'"
         else:
             raise AssertionError(f"非法 capability_type: {ctype!r}")
 
@@ -982,17 +984,66 @@ def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
     )
     assert audit_proc.returncode == 0, f"AI-UI 控件覆盖门禁失败:\n{audit_proc.stdout}\n{audit_proc.stderr}"
 
-    # /api/ai/status 必须下发同源 prompt_catalog 且静态模板不含旧 #ai-quick
+    # /api/ai/status 必须下发同源 prompt_catalog（含 20 项 UI_CONTROL_CATALOG 自动派生）且静态模板含新控件
     engine.start()
     client = TestClient(create_app(engine))
     st = client.get("/api/ai/status").json()
     assert isinstance(st.get("prompt_catalog"), dict)
-    assert len(st["prompt_catalog"]["items"]) == len(items)
+    from ibkr_engine import ai_ui_catalog
+
+    api_items = st["prompt_catalog"]["items"]
+    ui_items = [it for it in api_items if it.get("capability_type") == "ui_control"]
+    exported_ui_ids = {it["capability_id"] for it in ui_items}
+    expected_ui_ids = set(ai_ui_catalog.ALL_ACTION_IDS)
+    assert exported_ui_ids == expected_ui_ids, f"UI_CONTROL_CATALOG 自动派生不一致: 缺失={expected_ui_ids - exported_ui_ids} 多余={exported_ui_ids - expected_ui_ids}"
+    assert all(it.get("action_mode") == "fill" for it in ui_items), "ui_control 派生条目标题非自然语句，必须强制 fill"
+    assert len(api_items) == len(items)
+    summary = st["prompt_catalog"].get("summary") or {}
+    assert summary.get("auto_registered") is True
+    assert summary.get("protocol") == "function_calling"
+    assert summary.get("unique_capabilities") == len(real_tools) + len(real_tier0) + len(expected_ui_ids)
     tpl_html = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
     assert 'id="ai-quick"' not in tpl_html
     assert 'id="ai-prompts-btn"' in tpl_html
+    assert 'id="ai-dock-prompts"' in tpl_html
+    assert 'id="ai-dock-close"' in tpl_html
     assert 'id="ai-prompts-panel"' in tpl_html
     assert 'id="ai-tts-btn"' in tpl_html
+    # 5) 定向语音静默（Proactive Audio + 低敏 VAD）与纯界面免强弹回归门禁
+    from ibkr_engine.ai_tools_core import build_system_prompt
+    from ibkr_engine.gemini_live import _is_proactivity_or_vad_unsupported
+
+    live_sys = build_system_prompt("live")
+    assert "Proactive Audio" in live_sys and "保持完全沉默" in live_sys
+    assert _is_proactivity_or_vad_unsupported("Unknown name 'proactivity' at 'setup'") is True
+    assert _is_proactivity_or_vad_unsupported("api key invalid") is False
+    gl_src = (SRC / "gemini_live.py").read_text(encoding="utf-8")
+    assert '"proactiveAudio": True' in gl_src and '"START_SENSITIVITY_LOW"' in gl_src and '"END_SENSITIVITY_LOW"' in gl_src
+    chat_src = (WEB / "static" / "ai-chat.js").read_text(encoding="utf-8")
+    assert "var PURE_UI_TOOLS = { ui_navigate: 1, ui_control: 1 };" in chat_src
+    assert 'ev.target.closest("#ai-dock-close")' in chat_src
+    assert 'ev.target.closest("#ai-dock-prompts")' in chat_src
+    assert "schedulePetReturn" in chat_src
+    wake_ui_src = (WEB / "static" / "ai-wake-ui.js").read_text(encoding="utf-8")
+    assert "if (minBtn) minBtn.hidden = true;" not in wake_ui_src
+    # 6) F4 回归：关闭 IBKR_AI_UI_CONTROL_ENABLED 后，能力库同步隐藏 ui 分类且统计对齐 active_tools()
+    import os as _os
+    prev_uc = _os.environ.get("IBKR_AI_UI_CONTROL_ENABLED")
+    try:
+        _os.environ["IBKR_AI_UI_CONTROL_ENABLED"] = "0"
+        off_payload = ai_prompt_catalog.get_ai_prompt_catalog_payload()
+        assert not any(c["id"] == "ui" for c in off_payload["categories"])
+        assert not any(it.get("capability_type") == "ui_control" or it.get("capability_id") == "ui_control" for it in off_payload["items"])
+        assert off_payload["summary"]["ui_control_count"] == 0
+    finally:
+        if prev_uc is None: _os.environ.pop("IBKR_AI_UI_CONTROL_ENABLED", None)
+        else: _os.environ["IBKR_AI_UI_CONTROL_ENABLED"] = prev_uc
+    # 7) F3/F5/F6 回归：跨轮次回收校验、1007 压缩降级保留 Proactive Audio、off 态 minBtn 可见且走 summonPetStandby
+    wake_src = (WEB / "static" / "ai-wake.js").read_text(encoding="utf-8")
+    assert 'if (state === "off") summonPetStandby();' in wake_src
+    assert "okSeq === streamReqSeq" in chat_src and "ccSeq === streamReqSeq" in chat_src
+    assert "((True, True), (False, True), (True, False), (False, False))" in gl_src
+    assert "if (res.status === \"ignored\" && res.voice_ctrl === \"empty\")" in chat_src
 
 
 def test_docs_html_single_source_and_no_obsolete_board(tmp_path: Path):
