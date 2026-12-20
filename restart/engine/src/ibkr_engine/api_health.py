@@ -44,6 +44,7 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     413: ("deprecated_or_invalid_param", "warn", "whatIf 预览参数校验失败，核查 transmit 与合约字段"),
     148: ("deprecated_or_invalid_param", "warn", "条件单与当前订单类型不兼容（IB Error 148）"),
     321: ("deprecated_or_invalid_param", "alarm", "IB API 请求参数校验失败（可能为上游接口字段变更或只读模式拒收）"),
+    399: ("order_attribute_notice", "hint", "委托单排队或时段提示消息（如休市期间暂存至开盘报出），属正常回执"),
     2109: ("order_attribute_notice", "hint", "盘外交易属性（Outside RTH）在当前委托上被忽略"),
     2137: ("order_attribute_notice", "hint", "同标的反向挂单交叉提示（Cross Side Warning）"),
     2148: ("margin_notice", "warn", "账户维持保证金合规，但保证金缓冲（Margin Cushion）低于要求上方 10%"),
@@ -76,7 +77,7 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     2157: ("connectivity", "warn", "合约定义农场（secdef）短暂断开，恢复（2158）前暂停写入合约负缓存"),
     10106: ("deprecated_or_invalid_param", "hint", "新版 IB Gateway/TWS 不支持登录态设置 readonly，请以网关 UI Read-Only API 勾选为准"),
     10326: ("exchange_rule_reject", "warn", "IBKR 不允许直接修改已有挂单的 OCA 分组属性，请保持原 OCA 组号或撤单重挂"),
-    10052: ("exchange_rule_reject", "warn", "委托有效期（TIF）与当前时段或网关协议不兼容（旧版 Gateway < 10.54 下 24/7 不支持 GTC），请核对有效期或升级 IB Gateway 至 10.54+"),
+    10052: ("exchange_rule_reject", "warn", "委托有效期（TIF）与当前时段或路由不兼容（如 24/7 含周末仅支持当日 DAY，不支持 GTC），请核对有效期与时段组合"),
 }
 
 _SPAN_RE = re.compile(r"(\d{8}):(\d{4})-(?:(\d{8}):)?(\d{4})")
@@ -414,8 +415,8 @@ class ApiHealthTracker:
                 else:
                     msg_old = (
                         f"当前 IB Gateway 协议版本过旧（serverVersion={sv} < {GATEWAY_23X5_SERVER_VER} / 10.54），"
-                        f"落后于本机引擎（ibapi={sdk_ver or '1054.1'}）；24/7 含周末 + GTC 将降级拒单，"
-                        "看盘与 DAY / 23×5 盘外不受影响，请尽快升级 IB Gateway 至 10.54+"
+                        f"落后于本机引擎（ibapi={sdk_ver or '1054.1'}）；24/7 含周末将降级走旧版 includeOvernight 协议，"
+                        "看盘与标准 23×5 盘外不受影响，请尽快升级 IB Gateway 至 10.54+"
                     )
                 self._drifts["GATEWAY_BEHIND_IBAPI_SDK"] = {
                     "code": "GATEWAY_BEHIND_IBAPI_SDK",

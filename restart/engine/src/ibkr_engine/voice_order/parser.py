@@ -596,13 +596,13 @@ def parse_voice_order(
 
     eff_early = include_early
     eff_rth = outside_rth
-    if not eff_early and not explicit_rth_only and not explicit_no_weekend and order_type == "LMT" and tif in {"DAY", "GTC"} and now is not None:
+    if not eff_early and not explicit_rth_only and not explicit_no_weekend and order_type == "LMT" and tif == "DAY" and now is not None:
         from ibkr_engine.us_session import session_status
 
         if str(session_status(now).get("kind") or "") in {"weekend_24_7", "early"}:
             eff_early = True
             eff_rth = True
-    if order_type != "LMT" or tif not in {"DAY", "GTC"}:
+    if order_type != "LMT" or tif != "DAY":
         eff_early = False
     payload = {
         "symbol": symbol,

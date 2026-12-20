@@ -348,14 +348,15 @@ def test_api_health_gateway_behind_sdk_handshake_drift_and_auto_clear(tmp_path):
     assert "DAY 与 GTC 均不可用" in drifts_188[0]["message"]
     assert "取消勾选 24/7" in drifts_188[0]["message"]
 
-    # 2) 中间旧 Gateway (189..227，v189/v226) -> 提示仅 GTC 将降级拒单，DAY 不受影响
+    # 2) 中间旧 Gateway (189..227，v189/v226) -> 提示降级走旧版 includeOvernight，23×5 盘外不受影响
     for sv in (189, 226):
         tracker.note_handshake(sv, ibapi_version="1054.1")
         snap_old = tracker.snapshot()
         drifts_old = [d for d in snap_old["drifts"] if d["code"] == "GATEWAY_BEHIND_IBAPI_SDK"]
         assert len(drifts_old) == 1
         assert drifts_old[0]["severity"] == "alarm"
-        assert "DAY / 23×5 盘外不受影响" in drifts_old[0]["message"]
+        assert "includeOvernight" in drifts_old[0]["message"]
+        assert "23×5 盘外不受影响" in drifts_old[0]["message"]
         assert tracker.summary()["status"] == "degraded"
         assert any(
             a["key"] == "api-drift:GATEWAY_BEHIND_IBAPI_SDK" and a["kind"] == "alarm"
@@ -369,8 +370,10 @@ def test_api_health_gateway_behind_sdk_handshake_drift_and_auto_clear(tmp_path):
     assert not any(a["key"] == "api-drift:GATEWAY_BEHIND_IBAPI_SDK" for a in tracker.alarm_items())
     assert tracker.summary()["status"] == "ok"
 
-    # 4) #10052 正确归类为 exchange_rule_reject，不计入 unknown_code_count
+    # 4) #10052 与 #399 正确归类，unknown_code_count 清零
     rec = tracker.record_ib_error(10052, "Invalid time in force: GTC", symbol="ANT")
     assert rec["category"] == "exchange_rule_reject"
+    rec399 = tracker.record_ib_error(399, "警告：您的委托单在2026-12-20 21:00:00 美国/东部前不会被下达交易所。", symbol="CRWV")
+    assert rec399["category"] == "order_attribute_notice" and rec399["severity"] == "hint"
     assert tracker.summary()["unknown_code_count"] == 0
 

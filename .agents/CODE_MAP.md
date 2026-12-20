@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`189` 个业务模块（共 `96660` 行） · 前端静态 JS：`73` 个文件（共 `51037` 行）
-- HTTP/WS 路由：`149` 条 · SQLite 表：`32` 张 · 自动化测试：`169` 个文件 · 架构 ADR：`34` 篇
+- 后端 Python：`189` 个业务模块（共 `96669` 行） · 前端静态 JS：`73` 个文件（共 `51098` 行）
+- HTTP/WS 路由：`149` 条 · SQLite 表：`32` 张 · 自动化测试：`169` 个文件 · 架构 ADR：`35` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -42,7 +42,7 @@
 - `restart/engine/src/ibkr_engine/account_cards.py` (300L) — 账户概览上可勾选的卡片。
 - `restart/engine/src/ibkr_engine/alarm_notices.py` (130L) — 面板告警消息。和成交消息进同一个右上角列表。
 - `restart/engine/src/ibkr_engine/analytics.py` (344L) — 自存每日净值上的百分比、回撤、夏普。不访问 IBKR。
-- `restart/engine/src/ibkr_engine/api_health.py` (741L) — API 协议契约漂移与异常跟踪自愈模块（ADR-0010，纯只读追踪与安全自愈，绝不触碰报单边界）。
+- `restart/engine/src/ibkr_engine/api_health.py` (742L) — API 协议契约漂移与异常跟踪自愈模块（ADR-0010，纯只读追踪与安全自愈，绝不触碰报单边界）。
 - `restart/engine/src/ibkr_engine/assistant_reads.py` (237L) — 助手只读：新闻短文、合并关注、缓存日 K。
 - `restart/engine/src/ibkr_engine/atomic_json.py` (99L) — 统一 JSON 原子持久化与 CSV 安全转义基础设施。
 - `restart/engine/src/ibkr_engine/auto_updater.py` (914L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
@@ -61,7 +61,7 @@
 - `restart/engine/src/ibkr_engine/engine_flex.py` (472L) — Engine Flex 同步与调度协作模块（纯只读历史净值/出入金/成交拉取，不触发任何报单动作）。
 - `restart/engine/src/ibkr_engine/engine_snapshot.py` (1006L) — Engine 状态快照、持仓/成交/挂单/草稿视图拼装与增量缓存协作模块（纯只读序列化，绝不报单）。
 - `restart/engine/src/ibkr_engine/engine_snapshot_views.py` (207L) — 引擎快照只读视图序列化纯函数（从 engine_snapshot.py 抽离，零循环导入）。
-- `restart/engine/src/ibkr_engine/engine_ticket_queries.py` (196L) — 下单票据只读状态、持仓查询、可平数量与单腿期权快拍查询（叶子模块，从 engine_order_ticket.py 拆出）。
+- `restart/engine/src/ibkr_engine/engine_ticket_queries.py` (202L) — 下单票据只读状态、持仓查询、可平数量与单腿期权快拍查询（叶子模块，从 engine_order_ticket.py 拆出）。
 - `restart/engine/src/ibkr_engine/engine_watchlist.py` (701L) — Engine 关注列表、桌面行情线预算与选股报价协作模块（只读行情与本地待确认草稿，绝不报单）。
 - `restart/engine/src/ibkr_engine/fill_notices.py` (97L) — 成交消息。一条消息对应一笔成交（按 execId 家族去重）。
 - `restart/engine/src/ibkr_engine/fills.py` (291L) — 成交页用的字段。
@@ -126,9 +126,9 @@
 - `restart/engine/src/ibkr_engine/order_history_store.py` (1078L) — 订单变更追溯存储与聚合查询（回调差分记录、改单计数、4 源时间线与历史归档）。
 - `restart/engine/src/ibkr_engine/order_page.py` (169L) — 下单页和紧凑草稿表。
 - `restart/engine/src/ibkr_engine/order_policy.py` (353L) — 峰哥确认的 9 条挂单默认规则。只校验草稿，不下单。
-- `restart/engine/src/ibkr_engine/order_presets.py` (220L) — 按资产类别（正股 STK / 期权 OPT）存储与校验默认下单预设参数。
-- `restart/engine/src/ibkr_engine/order_preview.py` (1047L) — 服务端下单预览绑定与面板 CSRF 安全守卫（preview_id / digest / 同源 + CSRF token）。
-- `restart/engine/src/ibkr_engine/order_ticket.py` (1686L) — 面板下单区核心校验与核对单组装（二期：直连 API · 全系条件单 · 持仓 OCA · 单腿期权与正股触发）。
+- `restart/engine/src/ibkr_engine/order_presets.py` (222L) — 按资产类别（正股 STK / 期权 OPT）存储与校验默认下单预设参数。
+- `restart/engine/src/ibkr_engine/order_preview.py` (1049L) — 服务端下单预览绑定与面板 CSRF 安全守卫（preview_id / digest / 同源 + CSRF token）。
+- `restart/engine/src/ibkr_engine/order_ticket.py` (1684L) — 面板下单区核心校验与核对单组装（二期：直连 API · 全系条件单 · 持仓 OCA · 单腿期权与正股触发）。
 - `restart/engine/src/ibkr_engine/order_ticket_unifier.py` (371L) — 单源下单预检与载荷归一化模块（ADR-0022）。
 - `restart/engine/src/ibkr_engine/position_protection.py` (206L) — 持仓保护覆盖率纯计算模块（只读，不含任何报单逻辑）。
 - `restart/engine/src/ibkr_engine/signal/order_rules.py` (433L) — 峰哥挂单规则（YAML）。没有 owner_confirmed_at 或未启用的规则不生效。
@@ -297,15 +297,15 @@
 - `restart/engine/src/ibkr_engine/web/static/order-modal-views.js` (623L) [`OrderModalViews`] — 订单核对弹窗视图拼装与非预览类确认弹窗（window.OrderModalViews，从 order-ticket-v7.js 与 order…
 - `restart/engine/src/ibkr_engine/web/static/order-modal.js` (758L) [`OrderModal`] — 合天全站统一订单核对与风控确认弹窗（window.OrderModal）。
 - `restart/engine/src/ibkr_engine/web/static/order-ticket-form.js` (214L) [`IbkrTicketForm`] — 交易票据表单模板拼装、实时金额/止盈止损 DOM 刷新与语音解析（window.IbkrTicketForm，从 order-ticket.j…
-- `restart/engine/src/ibkr_engine/web/static/order-ticket-opt.js` (570L) [`IbkrOptionTicket`]
+- `restart/engine/src/ibkr_engine/web/static/order-ticket-opt.js` (603L) [`IbkrOptionTicket`]
 - `restart/engine/src/ibkr_engine/web/static/order-ticket-v7.js` (495L) [`IbkrTicketV7`] — v7 股票交易票据精简视图、分离式有效期/盘外、内嵌挂单与高醒目弹窗辅助模块（window.IbkrTicketV7）。
-- `restart/engine/src/ibkr_engine/web/static/order-ticket.js` (954L) [`_orderTicket, IbkrOrderTicket`] — 详情栏与滑出式全局下单抽屉统一交易票据（去草稿化：强制 preview → OrderModal 核对提交）。
+- `restart/engine/src/ibkr_engine/web/static/order-ticket.js` (951L) [`_orderTicket, IbkrOrderTicket`] — 详情栏与滑出式全局下单抽屉统一交易票据（去草稿化：强制 preview → OrderModal 核对提交）。
 - `restart/engine/src/ibkr_engine/web/static/owner-settings.js` (389L) [`OwnerSettings`] — 设置页 -> 归属管理与对账配置面板（#owner-settings-box，ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/static/page-lifecycle.js` (378L) — 页面数据生命周期（C-13）。切页、关掉详情栏 / 多图 / 个股主页时释放这一页的数据。
 - `restart/engine/src/ibkr_engine/web/static/panel-live.js` (463L) — 面板数据订阅：WebSocket 长连接主通道（/api/ws/panel） + SSE/快照兜底。
 - `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1070L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
 - `restart/engine/src/ibkr_engine/web/static/prompts-admin.js` (371L) [`PromptsAdmin`] — 系统状态页：全局提示词热覆写与 IBKR 拒单自定义翻译管理面板（#prompts-admin-box）。
-- `restart/engine/src/ibkr_engine/web/static/status-audit.js` (686L)
+- `restart/engine/src/ibkr_engine/web/static/status-audit.js` (717L)
 - `restart/engine/src/ibkr_engine/web/static/stock-detail-chart.js` (986L) [`StockDetailChart`] — 个股详情与工作台共用 SVG K 线/分时图表引擎（从 stock-detail.js 拆离）。纯渲染，不发请求。
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (1318L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
 - `restart/engine/src/ibkr_engine/web/static/theme.js` (228L) [`SiteTheme`] — 全站日间 / 夜间及多配色方案。挂在 <html data-theme="light|dark" data-palette="..."> 上，…
@@ -401,5 +401,6 @@
 - `docs/adr/0032-us-equity-24x7-weekend-trading-and-ibapi-1054.md` [Accepted] — ADR-0032：美股 24/7 周末全天候交易协议、`ibapi 1054.01` 升级与时段状态机重构
 - `docs/adr/0033-reports-manual-lot-matching-and-residual-fifo.md` [Accepted] — ADR-0033：报告页挂单级人工匹配、预扣除剩余 FIFO 与多归属盈亏守恒核算架构
 - `docs/adr/0034-24x7-early-readonly-historical-bars.md` [Accepted] — ADR-0034：24/7 只读历史 K 线 `exchange="EARLY"` 双轨补盲与时间桶续画架构
+- `docs/adr/0035-us-equity-24x7-early-session-day-only-tif.md` [Accepted] — ADR-0035：美股 24/7 周末时段（`includeEarly`）实盘契约收敛为仅限 `DAY` 与前端双向互斥联动
 
 <!-- AUTO-GENERATED:END -->

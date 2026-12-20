@@ -331,7 +331,7 @@
           }).join("") +
         "</select></label>"
       : "";
-    var curSess = cur.trading_session || (cur.outside_rth === false ? "rth" : (cur.include_early === false ? "extended" : "24_7"));
+    var curSess = cur.trading_session || (cur.outside_rth === false ? "rth" : (cur.include_early === true && cur.tif === "DAY" ? "24_7" : "extended"));
     var rthRow = !isOpt
       ? '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认时段</span><select data-preset-sec="STK" data-preset-f="trading_session" style="min-width:130px">' +
           [["24_7", "24/7 含周末"], ["extended", "23×5 盘外"], ["rth", "仅盘中"]].map(function (kv) {
@@ -354,12 +354,43 @@
 
   function renderPresets(presets) {
     _bindPresetControls();
+    _bindPresetFormLinkage();
     _presetsData = presets || _presetsData;
     var form = $("order-presets-form");
     if (!form || !_presetsData) return;
-    var stk = _presetsData.STK || { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, include_early: true, trading_session: "24_7", use_price_mgmt_algo: true };
+    var stk = _presetsData.STK || { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, include_early: false, trading_session: "extended", use_price_mgmt_algo: true };
     var opt = _presetsData.OPT || { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, include_early: false, trading_session: "rth", price_mode: "mid", use_price_mgmt_algo: true };
     form.innerHTML = _renderPresetCard("STK", stk) + _renderPresetCard("OPT", opt);
+  }
+
+  function _bindPresetFormLinkage() {
+    var form = $("order-presets-form");
+    if (!form || form._presetLinkBound) return;
+    form._presetLinkBound = true;
+    form.addEventListener("change", function (ev) {
+      var t = ev && ev.target;
+      if (!t || t.getAttribute("data-preset-sec") !== "STK") return;
+      var f = t.getAttribute("data-preset-f");
+      var otypeEl = form.querySelector('[data-preset-sec="STK"][data-preset-f="order_type"]');
+      var tifEl = form.querySelector('[data-preset-sec="STK"][data-preset-f="tif"]');
+      var sessEl = form.querySelector('[data-preset-sec="STK"][data-preset-f="trading_session"]');
+      if (!otypeEl || !tifEl || !sessEl) return;
+      if (f === "trading_session" && sessEl.value === "24_7") {
+        otypeEl.value = "LMT";
+        tifEl.value = "DAY";
+      } else if (f === "tif" && (tifEl.value === "GTC" || tifEl.value === "GTD") && sessEl.value === "24_7") {
+        sessEl.value = "extended";
+      } else if (f === "order_type") {
+        if (otypeEl.value === "LOC") {
+          tifEl.value = "DAY";
+          sessEl.value = "rth";
+        } else if (otypeEl.value === "STP LMT" && sessEl.value === "24_7") {
+          sessEl.value = "extended";
+        } else if (otypeEl.value !== "LMT" && otypeEl.value !== "STP LMT") {
+          sessEl.value = "rth";
+        }
+      }
+    });
   }
 
   function _readPresetsPayload() {

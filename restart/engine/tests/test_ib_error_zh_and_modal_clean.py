@@ -725,16 +725,16 @@ console.log("TRAIL_OK");
 
 
 def test_ibkr_10052_gtc_zh_and_modal_close_btn_selector():
-    # 1) #10052 中文与英文原文均转译为清晰升级/改选指引，并遵守 bare 开关
+    # 1) #10052 中文与英文原文均转译为清晰 EARLY+DAY / 23×5 指引，并遵守 bare 开关
     for raw in ("10052 无效的“有效时间”:GTC", "10052 Invalid time in force: GTC"):
         kind, full_zh = translate_ibkr_error(raw, bare=False)
         assert kind == "other"
         assert full_zh.startswith("委托被券商拒绝（")
-        assert "10.54+" in full_zh and "GTC" in full_zh and "[#10052]" in full_zh
+        assert "EARLY" in full_zh and "DAY" in full_zh and "GTC" in full_zh and "23×5" in full_zh and "[#10052]" in full_zh
 
         _, bare_zh = translate_ibkr_error(raw, bare=True)
         assert not bare_zh.startswith("委托被券商拒绝")
-        assert "10.54+" in bare_zh and "[#10052]" in bare_zh
+        assert "EARLY" in bare_zh and "[#10052]" in bare_zh
 
     # 2) 高优先级自定义规则（priority=True）必须优先覆盖内置 #10052 英文与中文指引
     import ibkr_engine.trading.ib_error_zh as err_mod

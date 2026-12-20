@@ -28,6 +28,10 @@ def order_ticket_status(rt: Any) -> dict:
     af = extra.get("AvailableFunds")
     body = catalog()
     from ibkr_engine.prompts import get_frontend_prompt_overrides
+    from ibkr_engine.us_session import session_status
+
+    _sess = session_status(rt.clock.now_utc()) if getattr(rt, "clock", None) is not None else {}
+    _sess_kind = str(_sess.get("kind") or "")
 
     body.update(
         {
@@ -35,6 +39,8 @@ def order_ticket_status(rt: Any) -> dict:
             "trading_enabled": enabled,
             "readonly": readonly,
             "can_transmit": enabled and not readonly and not bool(paper_err),
+            "market_session_kind": _sess_kind,
+            "is_ats_24x7_window": _sess_kind in {"weekend_24_7", "early"},
             "account_mode": str(getattr(rt.cfg, "account_mode", "paper") or "paper"),
             "account_mode_zh": str(
                 getattr(rt.cfg, "account_mode_zh", "")

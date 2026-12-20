@@ -25,8 +25,8 @@ DEFAULT_ORDER_PRESETS: dict[str, dict[str, Any]] = {
         "order_type": "LMT",
         "tif": "GTC",
         "outside_rth": True,
-        "include_early": True,
-        "trading_session": "24_7",
+        "include_early": False,
+        "trading_session": "extended",
         "use_price_mgmt_algo": True,
     },
     "OPT": {
@@ -111,6 +111,8 @@ def validate_asset_preset(asset: str, raw: Any) -> dict[str, Any]:
             if raw_sess == "24_7":
                 outside_rth = True
                 include_early = True
+                if not has_tif and otype == "LMT":
+                    tif = "DAY"
             elif raw_sess == "extended":
                 outside_rth = True
                 include_early = False
@@ -124,12 +126,12 @@ def validate_asset_preset(asset: str, raw: Any) -> dict[str, Any]:
                 if include_early:
                     outside_rth = True
             else:
-                # 兼容旧磁盘自动迁移：原 outside_rth=True 且无显式 trading_session/include_early 时升级为 24/7
-                include_early = outside_rth and otype == "LMT" and tif in {"DAY", "GTC"}
+                # 兼容旧磁盘自动迁移：仅 LMT + DAY 的 outside_rth=True 自动迁移为 24/7；GTC 保持 23×5 盘外
+                include_early = outside_rth and otype == "LMT" and tif == "DAY"
         if otype not in {"LMT", "STP LMT"}:
             outside_rth = False
             include_early = False
-        elif otype != "LMT" or tif not in {"DAY", "GTC"}:
+        elif otype != "LMT" or tif != "DAY":
             include_early = False
         trading_session = "24_7" if (outside_rth and include_early) else ("extended" if outside_rth else "rth")
 

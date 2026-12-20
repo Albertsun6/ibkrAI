@@ -90,7 +90,7 @@
       last: 0, bid: 0, ask: 0, chg: null, pct: null, position: null, openOrders: [], types: [], tifs: [],
       open: defaultOpen, side: "buy", intent: "open", qty: 100, maxActive: false, maxBusy: false, maxHint: "", maxCache: null,
       type: "LMT", lmt: 0, stp: 0, trailMode: "pct", trailVal: 2, lmtOffset: 0.05,
-      tif: "GTC", gtd: "", rth: true, early: true, childRth: true, pma: true, algoStrategy: "", adaptivePriority: "Normal", adv: false, tpslOpen: false, slLmtEdit: false,
+      tif: "GTC", gtd: "", rth: true, early: false, is24x7Window: false, childRth: true, pma: true, algoStrategy: "", adaptivePriority: "Normal", adv: false, tpslOpen: false, slLmtEdit: false,
       tp: false, tpPx: 0, sl: false, slPx: 0, slLmt: 0, slLmtTouched: false,
       ocaTp: true, ocaSl: true, ocaUndOn: false, ocaTpUndPx: 0, ocaSlUndPx: 0, ocaSlType: "STP LMT",
       conds: [], condCancel: false, condIgnoreRth: false,
@@ -106,7 +106,7 @@
       voiceOpen: false, voiceText: "", voiceMsg: "", voiceSource: "ticket", utterance: "", voiceRecState: "idle",
       rangeOpen: false, rangeDraft: null, rangeResult: null,
       presets: cachedPresets ? JSON.parse(JSON.stringify(cachedPresets)) : {
-        STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, include_early: true, trading_session: "24_7", use_price_mgmt_algo: true },
+        STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, include_early: false, trading_session: "extended", use_price_mgmt_algo: true },
         OPT: { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, include_early: false, trading_session: "rth", price_mode: "mid", use_price_mgmt_algo: true },
       },
       roll: null, busy: false,
@@ -172,7 +172,7 @@
 
     const defaultTifForSec = (sec) => String((state.presets && state.presets[sec] && state.presets[sec].tif) || "GTC").toUpperCase();
     const defaultRthForSec = (sec) => sec === "STK" && !(state.presets && state.presets.STK && state.presets.STK.outside_rth === false);
-    const defaultEarlyForSec = (sec) => sec === "STK" && defaultRthForSec(sec) && !(state.presets && state.presets.STK && state.presets.STK.include_early === false);
+    const defaultEarlyForSec = (sec) => sec === "STK" && defaultRthForSec(sec) && !!(state.presets && state.presets.STK && state.presets.STK.include_early === true);
     const defaultPmaForSec = (sec) => !(state.presets && state.presets[sec] && state.presets[sec].use_price_mgmt_algo === false);
     function applyPresetForSec(sec, force) {
       const p = state.presets && state.presets[sec];
@@ -182,7 +182,8 @@
       state.tif = (state.type === "MOC" || state.type === "LOC") ? "DAY" : defaultTifForSec(sec);
       state.algoStrategy = ""; state.adaptivePriority = "Normal"; state.pma = defaultPmaForSec(sec);
       state.rth = defaultRthForSec(sec) && state.tif !== "IOC" && state.tif !== "OPG" && ["LMT", "STP LMT", "OCA"].includes(state.type);
-      state.early = state.rth && defaultEarlyForSec(sec) && state.type === "LMT" && ["DAY", "GTC"].includes(state.tif) && state.symbol !== "VWRA";
+      state.early = state.rth && defaultEarlyForSec(sec) && state.type === "LMT" && state.tif === "DAY" && state.symbol !== "VWRA";
+      if (optHelper() && optHelper().apply24x7WindowDefault) optHelper().apply24x7WindowDefault(state, true);
     }
     function loadPresets() {
       if (cachedPresets) { state.presets = JSON.parse(JSON.stringify(cachedPresets)); if (!presetTouched && state.intent === "open") applyPresetForSec(state.secType, true); return; }
@@ -408,6 +409,10 @@
         if (body.trading_enabled !== undefined) state.tradingEnabled = !!body.trading_enabled;
         if (body.readonly !== undefined) state.readonly = !!body.readonly;
         if (body.can_transmit !== undefined) state.canTransmit = !!body.can_transmit;
+        if (body.is_ats_24x7_window !== undefined) {
+          const prevWin = !!state.is24x7Window; state.is24x7Window = !!body.is_ats_24x7_window;
+          if (!prevWin && optHelper() && optHelper().apply24x7WindowDefault) optHelper().apply24x7WindowDefault(state, !presetTouched && state.intent === "open");
+        }
         if (body.account_mode) state.accountMode = String(body.account_mode);
         if (body.account_mode_zh) state.accountModeZh = String(body.account_mode_zh);
         state.paperAccountError = String(body.paper_account_error || "");
@@ -728,7 +733,8 @@
           if (wasFlat) state.qty = Number((state.presets[state.secType] && state.presets[state.secType].default_qty) || (state.secType === "OPT" ? 1 : 100));
           state.tif = (state.type === "MOC" || state.type === "LOC") ? "DAY" : defaultTifForSec(state.secType);
           state.pma = defaultPmaForSec(state.secType); state.rth = defaultRthForSec(state.secType) && state.tif !== "IOC" && state.tif !== "OPG" && ["LMT", "STP LMT", "OCA"].includes(state.type);
-          state.early = state.rth && defaultEarlyForSec(state.secType) && state.type === "LMT" && ["DAY", "GTC"].includes(state.tif) && state.symbol !== "VWRA";
+          state.early = state.rth && defaultEarlyForSec(state.secType) && state.type === "LMT" && state.tif === "DAY" && state.symbol !== "VWRA";
+          if (optHelper() && optHelper().apply24x7WindowDefault) optHelper().apply24x7WindowDefault(state, true);
         }
         const sr = state.secType === "OPT" ? (optMid() || state.lmt || 0) : (state.last || state.lmt || 0);
         if (sr > 0) state.stp = Math.max(activeStepSize("stp", sr), r2(sr * (state.side === "buy" ? 1.02 : 0.98)));
@@ -761,6 +767,7 @@
         else {
           const on = !(state.tpslOpen || state.tp || state.sl);
           Object.assign(state, { tpslOpen: on, tp: on, sl: on });
+          if (on && state.early) { state.early = false; toast("附加止盈止损已切换为 23×5 盘外（不含 24/7 周末）", "info"); }
           if (!on) state.slLmtEdit = false;
           else {
             if (state.tif === "IOC" || state.tif === "OPG") state.tif = defaultTifForSec(state.secType);
@@ -854,19 +861,14 @@
       if (f === "condCancel") { state.condCancel = t.checked; return; }
       if (f === "condRth") { state.condIgnoreRth = t.checked; return; }
       if (f === "childRth") { state.childRth = t.checked; return; }
-      if (f === "tif") {
-        presetTouched = true; state.tif = String(t.value || defaultTifForSec(state.secType)).toUpperCase();
-        if (state.tif === "IOC" || state.tif === "OPG") Object.assign(state, { rth: false, early: false, tp: false, sl: false, tpslOpen: false });
-        else if (state.tif === "GTD") { state.early = false; if (!state.gtd) state.gtd = defaultTime(); }
-        render(); return;
-      }
+      if (f === "tif") { presetTouched = true; state.tif = String(t.value || defaultTifForSec(state.secType)).toUpperCase(); if (state.tif === "IOC" || state.tif === "OPG") Object.assign(state, { rth: false, early: false, tp: false, sl: false, tpslOpen: false }); else if (state.tif === "GTD") { state.early = false; if (!state.gtd) state.gtd = defaultTime(); } else if (state.tif !== "DAY") state.early = false; render(); return; }
       if (f === "rth") { presetTouched = true; state.rth = !!t.checked; if (!state.rth) state.early = false; if (state.rth && state.algoStrategy === "Adaptive") state.algoStrategy = ""; render(); return; }
-      if (f === "early") { presetTouched = true; state.early = !!t.checked; if (state.early) { state.rth = true; if (state.algoStrategy === "Adaptive") state.algoStrategy = ""; } render(); return; }
+      if (f === "early") { presetTouched = true; if (optHelper() && optHelper().syncEarlyToggle) optHelper().syncEarlyToggle(state, t.checked, toast); else { state.early = !!t.checked; if (state.early) { state.rth = true; state.tif = "DAY"; } } render(); return; }
       if (f === "pma") { presetTouched = true; state.pma = !!t.checked; render(); return; }
       if (f === "tifSession") {
         presetTouched = true; const [nextTif, nextSess] = String(t.value || "GTC_EXT").split("_");
         state.tif = nextTif || defaultTifForSec(state.secType); state.rth = state.tif !== "IOC" && nextSess === "EXT" && state.secType === "STK";
-        if (!state.rth || !["DAY", "GTC"].includes(state.tif)) state.early = false;
+        if (!state.rth || state.tif !== "DAY") state.early = false;
         if (state.tif === "GTD" && !state.gtd) state.gtd = defaultTime();
         render(); return;
       }
@@ -883,17 +885,12 @@
         if (state.type === "MOC" || state.type === "LOC") state.tif = "DAY";
         else if (wasCloseOnly || (["STP", "STP LMT", "LIT", "MIT", "TRAIL", "TRAIL LIMIT"].includes(state.type) && (state.tif === "IOC" || state.tif === "OPG"))) state.tif = defaultTifForSec(state.secType);
         if (state.secType !== "STK" || !["LMT", "STP LMT"].includes(state.type)) { state.rth = false; state.early = false; }
-        else { if (!wasRthCapable && state.tif !== "IOC" && state.tif !== "OPG") state.rth = defaultRthForSec(state.secType); if (state.type !== "LMT" || !["DAY", "GTC"].includes(state.tif)) state.early = false; else if (!wasEarlyCapable && state.rth) state.early = defaultEarlyForSec(state.secType) && state.symbol !== "VWRA"; }
+        else { if (!wasRthCapable && state.tif !== "IOC" && state.tif !== "OPG") state.rth = defaultRthForSec(state.secType); if (state.type !== "LMT" || state.tif !== "DAY") state.early = false; else if (!wasEarlyCapable && state.rth) state.early = defaultEarlyForSec(state.secType) && state.symbol !== "VWRA"; }
         if (state.type === "STP LMT") { if (state.side === "buy" && state.lmt < state.stp) state.lmt = state.stp; if (state.side === "sell" && state.lmt > state.stp) state.lmt = state.stp; }
         render(); return;
       }
       if (f === "sl") state.slLmtTouched = false;
-      if (f === "tp" || f === "sl") {
-        state[f] = t.checked;
-        if (t.checked && (state.tif === "IOC" || state.tif === "OPG")) state.tif = defaultTifForSec(state.secType);
-        if (t.checked) seedTpSlField(f);
-        render(); return;
-      }
+      if (f === "tp" || f === "sl") { state[f] = t.checked; if (t.checked && (state.tif === "IOC" || state.tif === "OPG")) state.tif = defaultTifForSec(state.secType); if (t.checked && state.early) { state.early = false; toast("附加止盈止损已切换为 23×5 盘外（不含 24/7 周末）", "info"); } if (t.checked) seedTpSlField(f); render(); return; }
       if (f === "cconj") { const row = state.conds[Number(t.dataset.i)]; if (row) row.conj = t.value === "or" ? "or" : "and"; return; }
       if (f === "ck" || f === "cop") {
         const row = state.conds[Number(t.dataset.i)]; if (!row) return;

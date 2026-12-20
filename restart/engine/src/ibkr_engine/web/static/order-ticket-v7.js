@@ -24,7 +24,7 @@
     if (String(state.symbol || "").toUpperCase() === "VWRA") return false;
     if (state.algoStrategy === "Adaptive" || isOca) return false;
     if (state.type !== "LMT") return false;
-    return state.tif === "DAY" || state.tif === "GTC";
+    return state.tif !== "IOC" && state.tif !== "OPG";
   }
 
   function adaptiveAllowedFor(state, isOca, isBracket) {
@@ -102,8 +102,8 @@
     var rthChk = '<label class="ock rth-chk' + (rthOn ? " on" : "") + (rthOk ? "" : " dis") + '" title="IBKR Outside RTH：覆盖盘前/盘后/夜盘 23×5"><input type="checkbox" data-f="rth"' +
       (rthOn ? " checked" : "") + (rthOk ? "" : " disabled") + ">盘外</label>";
     var earlyOk = earlyAllowedFor(state, isOca);
-    var earlyOn = earlyOk && rthOn && !!state.early;
-    var earlyChk = '<label class="ock rth-chk' + (earlyOn ? " on" : "") + (earlyOk ? "" : " dis") + '" title="IBKR 24/7（includeEarly）：覆盖周末与 20:00–21:00 ET，仅限美股整股限价单"><input type="checkbox" data-f="early"' +
+    var earlyOn = earlyOk && rthOn && state.tif === "DAY" && !!state.early;
+    var earlyChk = '<label class="ock rth-chk' + (earlyOn ? " on" : "") + (earlyOk ? "" : " dis") + '" title="IBKR 24/7 含周末（EARLY + DAY）：覆盖周末与 20:00–21:00 ET，仅限美股整股限价当日单；勾选后自动切换为当日（DAY）"><input type="checkbox" data-f="early"' +
       (earlyOn ? " checked" : "") + (earlyOk ? "" : " disabled") + ">24/7</label>";
     return rowFn("有效期", '<div class="tif-row">' + sel + rthChk + earlyChk + "</div>");
   }

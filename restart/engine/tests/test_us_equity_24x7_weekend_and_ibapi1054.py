@@ -142,13 +142,23 @@ def test_saturday_bars_never_pollute_rth_session_bucket():
 
 
 def test_presets_ticket_policy_and_digest_for_24x7(tmp_path):
-    assert DEFAULT_ORDER_PRESETS["STK"]["include_early"] is True
-    assert DEFAULT_ORDER_PRESETS["STK"]["trading_session"] == "24_7"
+    # ADR-0035：IBKR 24/7（EARLY）原生仅支持 DAY，STK 默认收敛为合法的 GTC + extended
+    assert DEFAULT_ORDER_PRESETS["STK"]["tif"] == "GTC"
+    assert DEFAULT_ORDER_PRESETS["STK"]["outside_rth"] is True
+    assert DEFAULT_ORDER_PRESETS["STK"]["include_early"] is False
+    assert DEFAULT_ORDER_PRESETS["STK"]["trading_session"] == "extended"
     assert DEFAULT_ORDER_PRESETS["OPT"]["include_early"] is False
 
-    # 旧磁盘自动迁移
-    migrated = validate_asset_preset("STK", {"default_qty": 50, "order_type": "LMT", "tif": "GTC", "outside_rth": True})
-    assert migrated["include_early"] is True and migrated["trading_session"] == "24_7"
+    # 旧磁盘自动迁移：GTC 保持 23×5 extended；DAY 自动迁移为 24_7
+    migrated_gtc = validate_asset_preset("STK", {"default_qty": 50, "order_type": "LMT", "tif": "GTC", "outside_rth": True})
+    assert migrated_gtc["include_early"] is False and migrated_gtc["trading_session"] == "extended"
+    migrated_day = validate_asset_preset("STK", {"default_qty": 50, "order_type": "LMT", "tif": "DAY", "outside_rth": True})
+    assert migrated_day["include_early"] is True and migrated_day["trading_session"] == "24_7"
+    # 显式保存 24_7 未传 tif -> 自动设为 DAY；若显式同时传 GTC + 24_7 -> 安全降级 extended
+    saved_247 = validate_asset_preset("STK", {"trading_session": "24_7"})
+    assert saved_247["tif"] == "DAY" and saved_247["include_early"] is True
+    saved_conflict = validate_asset_preset("STK", {"trading_session": "24_7", "tif": "GTC"})
+    assert saved_conflict["tif"] == "GTC" and saved_conflict["include_early"] is False and saved_conflict["trading_session"] == "extended"
 
     # 显式保存 extended / outside_rth=False 保留不覆盖
     saved = save_order_presets(tmp_path, {"STK": {"trading_session": "extended"}})
@@ -266,25 +276,160 @@ def test_legacy_gateway_precheck_blocks_24x7_gtc_only():
     now = datetime(2026, 12, 19, 14, 0, tzinfo=ET)
     base = {"symbol": "ANT", "side": "BUY", "qty": 10, "order_type": "LMT", "limit_price": 150.56, "outside_rth": True, "include_early": True}
 
-    # 1) 极旧网关 (<189，v188) -> 24/7 下 DAY 与 GTC 均拦截，提示取消 24/7 或升级 10.54
+    # 1) ADR-0035：任何网关版本（含 v228 与未握手 0）下 24/7 + GTC 均被预检与策略层硬拦截
+    for sv in (188, 189, 226, 228, 0):
+        mkt_any = TicketMarket(name="ANT", sec_type="STK", last=150.56, bid=150.5, ask=150.6, gateway_server_version=sv)
+        t_gtc, err_gtc = prepare_ticket({**base, "tif": "GTC"}, mkt_any, now=now)
+        assert t_gtc is None
+        assert "DAY" in err_gtc and "GTC" in err_gtc
+    pol_gtc = apply_order_policy({**base, "sec_type": "STK", "tif": "GTC"}, qty=10, raw_limit=150.56, now=now)
+    assert pol_gtc.ok is False and any("DAY" in e for e in pol_gtc.errors)
+
+    # 2) 极旧网关 (<189，v188) 下 24/7 + DAY 仍被拦截
     mkt_188 = TicketMarket(name="ANT", sec_type="STK", last=150.56, bid=150.5, ask=150.6, gateway_server_version=188)
-    for tif_v in ("DAY", "GTC"):
-        t_188, err_188 = prepare_ticket({**base, "tif": tif_v}, mkt_188, now=now)
-        assert t_188 is None and "v189" in err_188 and "取消勾选 24/7" in err_188
+    t_188, err_188 = prepare_ticket({**base, "tif": "DAY"}, mkt_188, now=now)
+    assert t_188 is None and "v189" in err_188 and "取消勾选 24/7" in err_188
 
-    # 2) 中间旧网关 (189..227，v189 与 v226) -> GTC 拦截，DAY 放行
-    for sv_mid in (189, 226):
-        mkt_mid = TicketMarket(name="ANT", sec_type="STK", last=150.56, bid=150.5, ask=150.6, gateway_server_version=sv_mid)
-        t_blk, err_blk = prepare_ticket({**base, "tif": "GTC"}, mkt_mid, now=now)
-        assert t_blk is None
-        assert "10.54" in err_blk and "GTC" in err_blk
-        t_day, err_day = prepare_ticket({**base, "tif": "DAY"}, mkt_mid, now=now)
-        assert err_day == "" and t_day is not None and t_day.include_early is True
-
-    # 3) 新网关 (>=228) 及默认未握手 (0) + 24/7 + GTC -> 正常放行
-    for sv in (228, 0):
+    # 3) >=189（v189/v226/v228/0）+ 24/7 + DAY -> 正常放行
+    for sv in (189, 226, 228, 0):
         mkt_ok = TicketMarket(name="ANT", sec_type="STK", last=150.56, bid=150.5, ask=150.6, gateway_server_version=sv)
-        t_ok, err_ok = prepare_ticket({**base, "tif": "GTC"}, mkt_ok, now=now)
+        t_ok, err_ok = prepare_ticket({**base, "tif": "DAY"}, mkt_ok, now=now)
         assert err_ok == "" and t_ok is not None and t_ok.include_early is True
+
+
+def test_adr0035_frontend_24x7_day_mutual_exclusion_and_preset_linkage(tmp_path):
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    assert node, "node is required for frontend ticket linkage test"
+    static_dir = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static"
+    bundle = "\n".join(
+        (static_dir / name).read_text(encoding="utf-8")
+        for name in ("desk-core.js", "order-ticket-v7.js", "order-ticket-opt.js", "order-ticket.js", "status-audit.js")
+    )
+    js = r"""
+class El {
+  constructor(tag = "div") {
+    this.tagName = tag.toUpperCase();
+    this.dataset = {};
+    this.attrs = {};
+    this.children = [];
+    this.listeners = {};
+    this.style = {};
+    this.value = "";
+    this.checked = false;
+    this.disabled = false;
+    this.type = "";
+    this._innerHTML = "";
+    this.classList = {
+      _set: new Set(),
+      add: (c) => this.classList._set.add(c),
+      remove: (c) => this.classList._set.delete(c),
+      toggle: (c, f) => (f === undefined ? (this.classList._set.has(c) ? this.classList._set.delete(c) : this.classList._set.add(c)) : (f ? this.classList._set.add(c) : this.classList._set.delete(c))),
+      contains: (c) => this.classList._set.has(c),
+    };
+  }
+  get innerHTML() { return this._innerHTML; }
+  set innerHTML(v) { this._innerHTML = String(v || ""); }
+  setAttribute(k, v) { this.attrs[k] = String(v); if (k.startsWith("data-")) this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : (k.startsWith("data-") ? this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] || null : null); }
+  appendChild(c) { this.children.push(c); return c; }
+  removeChild() {}
+  addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  removeEventListener() {}
+  dispatchEvent(ev) {
+    ev.target = ev.target || this;
+    (this.listeners[ev.type] || []).forEach((fn) => fn(ev));
+  }
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  scrollIntoView() {}
+}
+const globalEls = {};
+global.window = global;
+global.self = global;
+global.document = {
+  getElementById: (id) => (globalEls[id] = globalEls[id] || new El("div")),
+  createElement: (tag) => new El(tag),
+  addEventListener: () => {},
+  querySelector: () => null,
+  querySelectorAll: () => [],
+};
+global.location = { hash: "" };
+global.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+""" + bundle + r"""
+(async () => {
+  // 1) order-ticket-v7: GTC 下 24/7 可点但不会显示为 checked；DAY 下才亮
+  const sGtc = { secType: "STK", symbol: "CRWV", type: "LMT", tif: "GTC", rth: true, early: true, algoStrategy: "" };
+  const htmlGtc = window.IbkrTicketV7.tifRthRowHtml(sGtc, (l, b) => l + ":" + b, false, false);
+  const gtcEarlyDisabled = /data-f="early"[^>]*disabled/.test(htmlGtc);
+  const gtcEarlyChecked = /data-f="early"[^>]*checked/.test(htmlGtc);
+
+  // 2) order-ticket-opt: buildOrderPayload 在 GTC 下绝不发 include_early=true；周末平仓自动切 DAY+24/7
+  const pGtc = window.IbkrOptionTicket.buildOrderPayload(
+    { symbol: "CRWV", secType: "STK", side: "sell", intent: "open", qty: 5, type: "LMT", lmt: 55.95, tif: "GTC", rth: true, early: true, conds: [], condIgnoreRth: true, algoStrategy: "" },
+    false
+  );
+  const pDay = window.IbkrOptionTicket.buildOrderPayload(
+    { symbol: "CRWV", secType: "STK", side: "sell", intent: "open", qty: 5, type: "LMT", lmt: 55.95, tif: "DAY", rth: true, early: true, conds: [{ k: "px", op: "ge", v: 55 }], condIgnoreRth: true, algoStrategy: "" },
+    false
+  );
+  const wkFlatState = { symbol: "CRWV", secType: "STK", side: "buy", tif: "GTC", rth: true, early: false, is24x7Window: true, last: 55.9, bid: 55.8, ask: 56.0, position: { qty: 10 }, presets: { STK: { outside_rth: true, include_early: false } } };
+  window.IbkrOptionTicket.enterCloseMode(wkFlatState, 0, false, (n) => Math.round(n * 100) / 100, () => 0, () => 10);
+
+  // 3) status-audit: 设置页表单联动 24_7 <-> GTC / LOC / STP
+  const form = document.getElementById("order-presets-form");
+  const otypeEl = new El("select"); otypeEl.setAttribute("data-preset-sec", "STK"); otypeEl.setAttribute("data-preset-f", "order_type"); otypeEl.value = "LMT";
+  const tifEl = new El("select"); tifEl.setAttribute("data-preset-sec", "STK"); tifEl.setAttribute("data-preset-f", "tif"); tifEl.value = "GTC";
+  const sessEl = new El("select"); sessEl.setAttribute("data-preset-sec", "STK"); sessEl.setAttribute("data-preset-f", "trading_session"); sessEl.value = "extended";
+  form.querySelector = (sel) => {
+    if (sel.includes('"order_type"')) return otypeEl;
+    if (sel.includes('"tif"')) return tifEl;
+    if (sel.includes('"trading_session"')) return sessEl;
+    return null;
+  };
+  window.StatusAudit.renderPresets({
+    STK: { default_qty: 100, order_type: "LMT", tif: "GTC", outside_rth: true, include_early: false, trading_session: "extended", use_price_mgmt_algo: true },
+    OPT: { default_qty: 1, order_type: "LMT", tif: "GTC", outside_rth: false, include_early: false, trading_session: "rth", price_mode: "mid", use_price_mgmt_algo: true },
+  });
+  sessEl.value = "24_7"; form.dispatchEvent({ type: "change", target: sessEl });
+  const after247 = [otypeEl.value, tifEl.value, sessEl.value];
+  tifEl.value = "GTC"; form.dispatchEvent({ type: "change", target: tifEl });
+  const afterGtc = [otypeEl.value, tifEl.value, sessEl.value];
+  otypeEl.value = "LOC"; form.dispatchEvent({ type: "change", target: otypeEl });
+  const afterLoc = [otypeEl.value, tifEl.value, sessEl.value];
+  otypeEl.value = "STP"; form.dispatchEvent({ type: "change", target: otypeEl });
+  const afterStp = [otypeEl.value, tifEl.value, sessEl.value];
+
+  // 4) 条件单文案在 24/7 + DAY 下显示「含 24/7 盘外」
+  const condHtml247 = window.IbkrOptionTicket.condHtml({ secType: "STK", type: "LMT", tif: "DAY", early: true, conds: [{ k: "px", op: "ge", v: 55 }], condCancel: false, condIgnoreRth: true }, [["px", "股价"]], [["ge", "≥"]], (n) => String(n));
+
+  process.stdout.write(JSON.stringify({
+    gtcEarlyDisabled, gtcEarlyChecked,
+    pGtcEarly: pGtc.include_early, pGtcCondEarly: pGtc.conditions_include_early,
+    pDayEarly: pDay.include_early, pDayCondEarly: pDay.conditions_include_early,
+    wkFlatTif: wkFlatState.tif, wkFlatEarly: wkFlatState.early,
+    after247, afterGtc, afterLoc, afterStp,
+    condHas247Lbl: condHtml247.includes("含 24/7 盘外"),
+  }));
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+    script = tmp_path / "adr0035_linkage.js"
+    script.write_text(js, encoding="utf-8")
+    proc = subprocess.run([node, str(script)], capture_output=True, text=True, timeout=15, check=False)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    res = json.loads(proc.stdout)
+    assert res["gtcEarlyDisabled"] is False and res["gtcEarlyChecked"] is False
+    assert res["pGtcEarly"] is False and res["pGtcCondEarly"] is False
+    assert res["pDayEarly"] is True and res["pDayCondEarly"] is True
+    assert res["wkFlatTif"] == "DAY" and res["wkFlatEarly"] is True
+    assert res["after247"] == ["LMT", "DAY", "24_7"]
+    assert res["afterGtc"] == ["LMT", "GTC", "extended"]
+    assert res["afterLoc"] == ["LOC", "DAY", "rth"]
+    assert res["afterStp"] == ["STP", "DAY", "rth"]
+    assert res["condHas247Lbl"] is True
 
 
