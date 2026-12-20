@@ -140,6 +140,35 @@ def order_form_public(rt: Any, draft_id: str, draft_view_fn: Any) -> dict | None
     }
 
 
+def _gateway_server_version(rt: Any) -> int:
+    """只读获取当前 IB Gateway 握手协议版本（未握手或测试桩返回 0）。"""
+    tracker = getattr(rt, "api_health", None)
+    if tracker is not None:
+        fn_sum = getattr(tracker, "summary", None)
+        if callable(fn_sum):
+            try:
+                sv = int((fn_sum() or {}).get("gateway_server_version") or 0)
+                if sv > 0:
+                    return sv
+            except Exception:
+                pass
+    broker = getattr(rt, "broker", None)
+    inner = getattr(broker, "_inner", None) if broker is not None else None
+    sess = getattr(inner or broker, "_session", None)
+    for obj in (broker, inner, sess, getattr(sess, "_inner", None)):
+        if obj is None:
+            continue
+        fn = getattr(obj, "serverVersion", None)
+        if callable(fn):
+            try:
+                sv = int(fn() or 0)
+                if sv > 0:
+                    return sv
+            except Exception:
+                pass
+    return 0
+
+
 def prepare_order_ticket(rt: Any, raw: dict, *, resolved_opt: dict[str, Any] | None = None):
     from ibkr_engine.order_ticket import TicketMarket, clean_symbol, prepare_ticket
 
@@ -309,6 +338,7 @@ def prepare_order_ticket(rt: Any, raw: dict, *, resolved_opt: dict[str, Any] | N
             con_id=stk_con_id,
             underlying_con_id=stk_con_id,
             underlying_last=last,
+            gateway_server_version=_gateway_server_version(rt),
         ),
         now=rt.clock.now_utc(),
         resolve_stock_con_id=rt._resolve_stock_con_id_for_cond,

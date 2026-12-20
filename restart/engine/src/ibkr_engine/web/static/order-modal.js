@@ -442,7 +442,7 @@
             editBtn.setAttribute("data-m", "editfail");
             editBtn.textContent = "回票据修改";
           }
-          var closeBtn = m.querySelector("[data-m='no']");
+          var closeBtn = m.querySelector(".otcancel[data-m='no']");
           if (closeBtn) closeBtn.textContent = "关闭";
           toast((out && (out.toast || out.message)) || "提交未成功", "error");
           afterDone(options, Object.assign({}, out || {}, { frozenBody: frozenBody }));

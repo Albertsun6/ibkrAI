@@ -22,6 +22,7 @@ from ibkr_engine.atomic_json import atomic_write_json, read_json_safe
 # 2026-12-06 21:00 ET（美股 23×5 正式切换 UTC 时间戳：2026-12-07T02:00:00Z）
 CUTOVER_23X5_EPOCH = 1796608800.0
 # IB Gateway 10.53+ 引入 23×5 EARLY 协议（includeEarly）的服务端最低版本号
+GATEWAY_INCLUDE_OVERNIGHT_SERVER_VER = 189
 GATEWAY_23X5_SERVER_VER = 228
 MAX_ANOMALIES = 100
 TRANSIENT_ALARM_ACTIVE_TTL_SEC = 1800.0
@@ -75,6 +76,7 @@ _CODE_TAXONOMY: dict[int, tuple[str, str, str]] = {
     2157: ("connectivity", "warn", "合约定义农场（secdef）短暂断开，恢复（2158）前暂停写入合约负缓存"),
     10106: ("deprecated_or_invalid_param", "hint", "新版 IB Gateway/TWS 不支持登录态设置 readonly，请以网关 UI Read-Only API 勾选为准"),
     10326: ("exchange_rule_reject", "warn", "IBKR 不允许直接修改已有挂单的 OCA 分组属性，请保持原 OCA 组号或撤单重挂"),
+    10052: ("exchange_rule_reject", "warn", "委托有效期（TIF）与当前时段或网关协议不兼容（旧版 Gateway < 10.54 下 24/7 不支持 GTC），请核对有效期或升级 IB Gateway 至 10.54+"),
 }
 
 _SPAN_RE = re.compile(r"(\d{8}):(\d{4})-(?:(\d{8}):)?(\d{4})")
@@ -402,6 +404,29 @@ class ApiHealthTracker:
                 }
             else:
                 self._drifts.pop("IBAPI_SDK_BEHIND_GATEWAY", None)
+            if 0 < sv < GATEWAY_23X5_SERVER_VER and caps.get("includeEarly"):
+                if sv < GATEWAY_INCLUDE_OVERNIGHT_SERVER_VER:
+                    msg_old = (
+                        f"当前 IB Gateway 协议版本过旧（serverVersion={sv} < {GATEWAY_INCLUDE_OVERNIGHT_SERVER_VER}），"
+                        f"落后于本机引擎（ibapi={sdk_ver or '1054.1'}）；不支持 24/7 / includeOvernight（含 DAY 与 GTC 均不可用），"
+                        "看盘与标准 23×5 盘外不受影响，请取消勾选 24/7 或尽快升级 IB Gateway 至 10.54+"
+                    )
+                else:
+                    msg_old = (
+                        f"当前 IB Gateway 协议版本过旧（serverVersion={sv} < {GATEWAY_23X5_SERVER_VER} / 10.54），"
+                        f"落后于本机引擎（ibapi={sdk_ver or '1054.1'}）；24/7 含周末 + GTC 将降级拒单，"
+                        "看盘与 DAY / 23×5 盘外不受影响，请尽快升级 IB Gateway 至 10.54+"
+                    )
+                self._drifts["GATEWAY_BEHIND_IBAPI_SDK"] = {
+                    "code": "GATEWAY_BEHIND_IBAPI_SDK",
+                    "kind": "protocol_drift",
+                    "severity": "alarm",
+                    "detected_at": now,
+                    "message": msg_old,
+                    "remediation_zh": "请安装并切换至 IB Gateway 10.54+，重连握手达 v228 后告警将自动解除",
+                }
+            else:
+                self._drifts.pop("GATEWAY_BEHIND_IBAPI_SDK", None)
             self._save_disk_locked()
             return dict(self._handshake)
 
