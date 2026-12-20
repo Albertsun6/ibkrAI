@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
@@ -14,17 +15,62 @@ from ibkr_engine.trading.order_ack import (
     classify_order_error,
 )
 
+log = logging.getLogger("ibkr_engine.ib")
+ORDER_ID_FLOOR_MAX_JUMP = 10000
+
 
 class IbapiWhatIfContractsMixin:
-    def note_next_valid_id(self, order_id: int) -> None:
-        """只往大了调。重连时 Gateway 给了更大的号才覆盖。"""
+    def set_order_id_floor(self, floor_id: int) -> None:
+        """设置本地已用订单号下限，绝不在 Gateway 给出 nextValidId 前凭空赋号。"""
+        val = int(floor_id or 0)
+        if val <= 0:
+            return
         with self._lock:
-            if self._next_order_id is None or int(order_id) > self._next_order_id:
-                self._next_order_id = int(order_id)
+            cur_floor = int(getattr(self, "_order_id_floor", 0) or 0)
+            if val > cur_floor:
+                self._order_id_floor = val
+                cur_floor = val
+            if (
+                self._next_order_id is not None
+                and 0 < cur_floor - self._next_order_id <= ORDER_ID_FLOOR_MAX_JUMP
+            ):
+                self._next_order_id = cur_floor
+
+    def set_order_id_floor_provider(self, provider: Any) -> None:
+        """注册按 Gateway 候选号查询正常区间内本地已用单号下限的回调（免疫远端孤号污染）。"""
+        with self._lock:
+            self._order_id_floor_fn = provider
+            current = self._next_order_id
+        if current is not None and callable(provider):
+            self.note_next_valid_id(current)
+
+    def note_next_valid_id(self, order_id: int) -> None:
+        """只往大了调；水位回调异常时 fail-closed 拒发未对齐订单号。"""
+        candidate = int(order_id)
+        with self._lock:
+            floor_fn = getattr(self, "_order_id_floor_fn", None)
+        provider_floor = 0
+        if callable(floor_fn):
+            try:
+                provider_floor = int(floor_fn(candidate) or 0)
+            except Exception as exc:
+                log.error("读取本地订单号水位失败，拒绝推进 nextValidId=%s: %s", candidate, exc)
+                with self._lock:
+                    self._order_id_floor_failed = True
+                return
+        with self._lock:
+            self._order_id_floor_failed = False
+            if 0 < provider_floor - candidate <= ORDER_ID_FLOOR_MAX_JUMP + 1:
+                candidate = provider_floor
+            floor = int(getattr(self, "_order_id_floor", 0) or 0)
+            if 0 < floor - candidate <= ORDER_ID_FLOOR_MAX_JUMP:
+                candidate = floor
+            if self._next_order_id is None or candidate > self._next_order_id:
+                self._next_order_id = candidate
 
     def take_order_id(self) -> int | None:
         with self._lock:
-            if self._next_order_id is None:
+            if getattr(self, "_order_id_floor_failed", False) or self._next_order_id is None:
                 return None
             current = self._next_order_id
             self._next_order_id += 1

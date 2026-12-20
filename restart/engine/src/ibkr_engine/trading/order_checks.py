@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import sqlite3
 import threading
 
 log = logging.getLogger("ibkr_engine")
@@ -318,6 +319,122 @@ def preview_price_deviation_reason(preview_last: float, quote: Any, cfg: Any, no
     return ""
 
 
+def _is_missing_schema_error(exc: sqlite3.OperationalError) -> bool:
+    msg = str(exc or "").lower()
+    return "no such column" in msg or "no such table" in msg
+
+
+def max_used_order_id_in_range(
+    conn: Any,
+    *,
+    start_id: int = 1,
+    max_jump: int | None = None,
+) -> int:
+    """查询本地 drafts 与 submit_log 在 [start_id, start_id + max_jump] 内的最大已用订单号。
+
+    仅对旧版 schema 缺列/缺表降级；锁超时等其他数据库错误必须显式抛出。
+    """
+    lo = max(1, int(start_id or 1))
+    hi = lo + int(max_jump) if max_jump is not None and int(max_jump) >= 0 else None
+    draft_cols = ("ib_order_id", "parent_order_id", "take_profit_order_id", "stop_loss_order_id")
+    best = 0
+
+    def _query_col(table: str, col: str) -> int:
+        if hi is not None:
+            row = conn.execute(
+                f"SELECT MAX({col}) FROM {table} WHERE {col} >= ? AND {col} <= ?",
+                (lo, hi),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                f"SELECT MAX({col}) FROM {table} WHERE {col} >= ?",
+                (lo,),
+            ).fetchone()
+        return int(row[0]) if row and row[0] else 0
+
+    for col in draft_cols:
+        try:
+            best = max(best, _query_col("drafts", col))
+        except sqlite3.OperationalError as exc:
+            if col != "ib_order_id" and _is_missing_schema_error(exc):
+                continue
+            raise
+
+    try:
+        best = max(best, _query_col("submit_log", "ib_order_id"))
+    except sqlite3.OperationalError as exc:
+        if not _is_missing_schema_error(exc):
+            raise
+    return best
+
+
+def _leg_oid_and_perm(conn: Any, draft: Any, oid: int) -> tuple[str, int, int, str]:
+    """返回匹配 oid 的单腿信息 (role, leg_oid, leg_perm_id, leg_status)；严格同腿核对。"""
+    record = read_record(conn, draft) if conn is not None else record_from_draft(draft)
+    if _draft_is_multi(draft, record):
+        if isinstance(record, dict):
+            for role in ("parent", "take_profit", "stop_loss"):
+                slot = record.get(role) or {}
+                slot_oid = int(slot.get("order_id") or 0)
+                if slot_oid == oid:
+                    return (
+                        role,
+                        slot_oid,
+                        int(slot.get("perm_id") or 0),
+                        str(slot.get("status") or "").strip().lower(),
+                    )
+        return "", 0, 0, ""
+    d_oid = int(getattr(draft, "ib_order_id", 0) or 0)
+    if d_oid != oid:
+        return "", 0, 0, ""
+    parent_perm = int(((record or {}).get("parent") or {}).get("perm_id") or 0)
+    if parent_perm <= 0:
+        extra = dict(getattr(draft, "extra", None) or {})
+        parent_perm = int(extra.get("perm_id") or 0)
+    return "parent", d_oid, parent_perm, ""
+
+
+def _draft_matches_oid_and_perm(conn: Any, draft: Any, oid: int, perm_id: int) -> bool:
+    """要求 oid 与 perm_id 必须在同一条腿上匹配（perm_id 冲突时返回 False）。"""
+    role, _leg_oid, leg_perm, _leg_st = _leg_oid_and_perm(conn, draft, oid)
+    if not role:
+        return False
+    if perm_id <= 0:
+        return True
+    return leg_perm == perm_id
+
+
+def _has_perm_conflict(conn: Any, draft: Any, oid: int, perm_id: int) -> bool:
+    if perm_id <= 0:
+        return False
+    role, _leg_oid, leg_perm, _leg_st = _leg_oid_and_perm(conn, draft, oid)
+    return bool(role and leg_perm > 0 and leg_perm != perm_id)
+
+
+def select_unique_draft_by_order(conn: Any, matched: list[Any], oid: int, perm_id: int) -> Any | None:
+    """match_open_order 同号回退消歧：按同腿 (oid, perm_id) 唯一匹配，双活冲突返回 None。"""
+    if not matched:
+        return None
+    if len(matched) == 1:
+        return None if _has_perm_conflict(conn, matched[0], oid, perm_id) else matched[0]
+    if perm_id > 0:
+        exact_hits = [d for d in matched if _draft_matches_oid_and_perm(conn, d, oid, perm_id)]
+        if len(exact_hits) == 1:
+            return exact_hits[0]
+        if len(exact_hits) > 1:
+            live_exact = [d for d in exact_hits if _is_live_operable_draft(conn, d, oid)]
+            return live_exact[0] if len(live_exact) == 1 else None
+    live_states = {DraftState.SUBMITTING, DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.PENDING_CONFIRM}
+    live = [
+        d
+        for d in matched
+        if d.state in live_states and not _has_perm_conflict(conn, d, oid, perm_id)
+    ]
+    if len(live) == 1:
+        return live[0]
+    return None
+
+
 def _draft_ids_from_extra(draft: Any) -> set[int]:
     extra = getattr(draft, "extra", None) or {}
     ids: set[int] = set()
@@ -343,6 +460,56 @@ def _draft_ids_from_extra(draft: Any) -> set[int]:
     return ids
 
 
+def _draft_is_multi(draft: Any, record: dict[str, Any] | None) -> bool:
+    extra = dict(getattr(draft, "extra", None) or {})
+    return bool(
+        extra.get("oca_pair")
+        or is_bracket_draft(draft)
+        or (
+            record is not None
+            and sum(
+                1
+                for r in ("parent", "take_profit", "stop_loss")
+                if int((record.get(r) or {}).get("order_id") or 0) > 0
+            )
+            > 1
+        )
+    )
+
+
+def _is_live_operable_draft(conn: Any, draft: Any, oid: int) -> bool:
+    record = read_record(conn, draft) if conn is not None else record_from_draft(draft)
+    if _draft_is_multi(draft, record):
+        if draft.state not in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
+            return False
+        if draft.state == DraftState.FILLED and record is not None:
+            role = role_of_order_id(conn, draft, oid) if conn is not None else ""
+            if role in {"parent", "take_profit", "stop_loss"}:
+                leg_st = str((record.get(role) or {}).get("status") or "").strip().lower()
+                if leg_st in DONE_ORDER_STATUS:
+                    return False
+        return True
+    return draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL}
+
+
+def _record_matches_perm_id(conn: Any, draft: Any, oid: int, perm_id: int) -> bool:
+    return _draft_matches_oid_and_perm(conn, draft, oid, perm_id)
+
+
+def _drafts_by_order_id_all(store: Any, oid: int) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    if hasattr(store, "drafts_by_order_id"):
+        for d in store.drafts_by_order_id(oid) or []:
+            found[d.id] = d
+    if hasattr(store, "list_drafts"):
+        for d in store.list_drafts() or []:
+            if d.id in found:
+                continue
+            if oid in _draft_ids_from_extra(d):
+                found[d.id] = d
+    return found
+
+
 def prove_engine_order_draft(
     store: Any,
     order: Any,
@@ -357,9 +524,12 @@ def prove_engine_order_draft(
         return None, "", "外部手工单或零号单不可操作"
 
     ref = str(getattr(order, "order_ref", "") or "").strip()
-    by_id: dict[str, Any] = {}
     conn = getattr(store, "conn", None)
+    draft: Any | None = None
+
     if ref:
+        # 委托携带明确 orderRef 时严格以 orderRef 定锚，禁止混入撞号的历史草稿。
+        ref_hits: dict[str, Any] = {}
         if conn is not None:
             rows = conn.execute(
                 "SELECT id FROM drafts WHERE id = ? OR idempotency_key = ?",
@@ -368,29 +538,41 @@ def prove_engine_order_draft(
             for r in rows:
                 d = store.get_draft(str(r["id"]))
                 if d is not None:
-                    by_id[d.id] = d
+                    ref_hits[d.id] = d
         else:
             d = store.get_draft(ref)
+            if d is None and hasattr(store, "get_by_idempotency"):
+                d = store.get_by_idempotency(ref)
             if d is not None:
-                by_id[d.id] = d
+                ref_hits[d.id] = d
+        if len(ref_hits) > 1:
+            return None, "", "该活动委托同时命中多张本地草稿，拒绝自动推断"
+        if len(ref_hits) == 1:
+            draft = next(iter(ref_hits.values()))
+        else:
+            if _drafts_by_order_id_all(store, oid):
+                return None, "", "委托 orderRef 与本地草稿号不一致，拒绝操作"
+            return None, "", "该活动委托缺少本地草稿/腿记录，无法正向证明引擎归属"
+    else:
+        by_id = _drafts_by_order_id_all(store, oid)
+        if not by_id:
+            return None, "", "该活动委托缺少本地草稿/腿记录，无法正向证明引擎归属"
+        if len(by_id) == 1:
+            draft = next(iter(by_id.values()))
+        else:
+            perm_id = int(getattr(order, "perm_id", 0) or 0)
+            active = [d for d in by_id.values() if _is_live_operable_draft(conn, d, oid)]
+            if len(active) > 1 and perm_id > 0:
+                perm_hits = [d for d in active if _record_matches_perm_id(conn, d, oid, perm_id)]
+                if len(perm_hits) == 1:
+                    active = perm_hits
+            if len(active) == 1:
+                draft = active[0]
+            elif len(active) > 1:
+                return None, "", "该活动委托同时命中多张本地草稿，拒绝自动推断"
+            else:
+                return None, "", "该活动委托命中的本地草稿均已终结，不可操作"
 
-    if hasattr(store, "drafts_by_order_id"):
-        for d in store.drafts_by_order_id(oid) or []:
-            by_id[d.id] = d
-
-    if hasattr(store, "list_drafts"):
-        for d in store.list_drafts() or []:
-            if d.id in by_id:
-                continue
-            if oid in _draft_ids_from_extra(d):
-                by_id[d.id] = d
-
-    if not by_id:
-        return None, "", "该活动委托缺少本地草稿/腿记录，无法正向证明引擎归属"
-    if len(by_id) > 1:
-        return None, "", "该活动委托同时命中多张本地草稿，拒绝自动推断"
-
-    draft = next(iter(by_id.values()))
     extra = dict(getattr(draft, "extra", None) or {})
     if ref and ref not in {draft.id, getattr(draft, "idempotency_key", "")}:
         return None, "", "委托 orderRef 与本地草稿号不一致，拒绝操作"
@@ -401,20 +583,9 @@ def prove_engine_order_draft(
     ):
         return None, "", "该组合单存在部分腿未送出，已锁定防重发，请到订单页核对处理"
 
+    perm_id = int(getattr(order, "perm_id", 0) or 0)
     record = read_record(conn, draft) if conn is not None else record_from_draft(draft)
-    is_multi = bool(
-        extra.get("oca_pair")
-        or is_bracket_draft(draft)
-        or (
-            record is not None
-            and sum(
-                1
-                for r in ("parent", "take_profit", "stop_loss")
-                if int((record.get(r) or {}).get("order_id") or 0) > 0
-            )
-            > 1
-        )
-    )
+    is_multi = _draft_is_multi(draft, record)
 
     if is_multi:
         role = classify(record, draft, order)
@@ -422,15 +593,24 @@ def prove_engine_order_draft(
             role = role_of_order_id(conn, draft, oid) if conn is not None else ""
         if role not in {"parent", "take_profit", "stop_loss"}:
             return None, "", "无法唯一确认该组合单子腿角色，拒绝操作"
-        leg_oid = int(((record or {}).get(role) or {}).get("order_id") or 0)
+        slot = (record or {}).get(role) or {}
+        leg_oid = int(slot.get("order_id") or 0)
         if leg_oid > 0 and leg_oid != oid:
             return None, "", f"该委托单号 {oid} 与草稿记录的 {role} 腿单号 {leg_oid} 不一致"
+        leg_perm = int(slot.get("perm_id") or 0)
+        if perm_id > 0 and leg_perm > 0 and leg_perm != perm_id:
+            return None, "", f"该委托 permId({perm_id}) 与草稿记录的 {role} 腿 permId({leg_perm}) 不一致"
+        leg_st = str(slot.get("status") or "").strip().lower()
         if draft.state not in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
             return None, "", f"草稿当前处于 {draft.state_zh}，不可操作"
+        if draft.state == DraftState.FILLED and leg_st in DONE_ORDER_STATUS:
+            return None, "", f"该组合单 {role} 腿已处于终态（{leg_st}），不可操作"
         return draft, role, ""
 
     if int(getattr(draft, "ib_order_id", 0) or 0) != oid:
         return None, "", "单腿委托单号与本地草稿记录不一致，拒绝操作"
+    if _has_perm_conflict(conn, draft, oid, perm_id):
+        return None, "", f"该委托 permId({perm_id}) 与本地草稿记录不一致，拒绝操作"
     if draft.state not in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL}:
         return None, "", f"草稿当前处于 {draft.state_zh}，不可操作"
     return draft, "parent", ""
