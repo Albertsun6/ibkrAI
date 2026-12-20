@@ -166,13 +166,9 @@ def live_chart_bar(
     if not step:
         return None
     now_hm = et_moment.strftime("%H:%M")
-    if int(use_rth) == 1 and not ("09:30" <= now_hm < "16:00"):
+    if int(use_rth) == 1 and ((not sess.get("closed") and kind != "rth") or not ("09:30" <= now_hm < "16:00")):
         return None
-    same_session = (
-        bar_sdate == trade_day
-        or (view == "d5" and kind in {"overnight", "weekend_24_7", "early"})
-        or ((sess.get("closed") or kind == "weekend_24_7") and today in (bar_date, bar_sdate))
-    )
+    same_session = (bar_sdate == trade_day) or (view == "d5" and kind == "overnight") or (bool(sess.get("closed")) and today in (bar_date, bar_sdate))
     if not same_session:
         return None
     total_min = et_moment.hour * 60 + et_moment.minute
@@ -345,6 +341,6 @@ def build_stock_push(
     return {
         "symbol": sym, "chart_view": view, "use_rth": rth, "quote": quote,
         "holdings": holdings_block,
-        "bars_rev": chart_block.get("fetched_at") or "", "chart_status": chart_block.get("status") or "",
+        "bars_rev": chart_block.get("bars_rev") or chart_block.get("fetched_at") or "", "chart_status": chart_block.get("status") or "",
         "live_bar": live, "chart": chart_block, "technical": push_tech,
     }

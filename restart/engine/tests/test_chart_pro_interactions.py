@@ -1490,6 +1490,25 @@ const rthBars = bars.map((b) => Object.assign({}, b, { session: "rth", session_z
 const crossPostVsRth = global.StockDetail.chartSvg(rthBars, { view: "1min", style: "line", prev_close: 155.07, live_price: 154.25, live_price_label: "盘后", live_price_session: "post" }, 0, { w: 1000, h: 500, chartStyle: "area" });
 if (!crossPostVsRth.includes("sd-last-tag")) fail("盘后价叠在盘中尾端时应显示跨时段徽标");
 
+// ADR-0034：合入 EARLY 24/7·周末柱后，顶部应拆出独立 24/7·周末 区块标签且同段不误挂脱离徽标；跨分钟桶不篡改旧柱
+const mixedEarlyBars = bars.slice(-10).concat([
+  { date: "2026-12-19", time: "22:20", ts: "2026-12-19 22:20", open: 153.8, high: 153.9, low: 153.7, close: 153.75, volume: 120, session: "overnight", session_zh: "24/7·周末", session_date: "2026-12-21" },
+  { date: "2026-12-19", time: "22:21", ts: "2026-12-19 22:21", open: 153.75, high: 153.8, low: 153.6, close: 153.65, volume: 80, session: "overnight", session_zh: "24/7·周末", session_date: "2026-12-21" },
+]);
+const earlyMergedSvg = global.StockDetail.chartSvg(mixedEarlyBars, { view: "1min", style: "line", prev_close: 155.07, live_price: 153.60, live_price_label: "24/7·周末", live_price_session: "weekend_24_7" }, 0, { w: 1000, h: 500, chartStyle: "area" });
+if (earlyMergedSvg.includes("sd-last-tag")) fail("已含 24/7·周末 EARLY 柱且同段时不应误挂脱离徽标");
+if (!earlyMergedSvg.includes("sd-band-label-ovn") || !earlyMergedSvg.includes(">24/7·周末<")) fail("缺少 24/7·周末 顶部时段区块标签");
+
+big._symbol = "ANT";
+big._view = "1min";
+big._rth = 0;
+global.DeskChart.drawChart(big, JSON.parse(JSON.stringify(mixedEarlyBars)), { view: "1min", style: "line", prev_close: 155.07 }, { w: 1000, h: 500 });
+const satNextMinTs = Math.floor(new Date("2026-12-20T03:22:00Z").getTime() / 1000); // 2026-12-19 22:22 ET
+const appOk = global.DeskChart.ingestLiveQuote("ANT", { symbol: "ANT", last: 153.10, night: 153.10, last_ts: satNextMinTs, price_source: "session", price_date: "2026-12-19", label: "24/7·周末", quote_ts: 9999 }, { kind: "weekend_24_7", label: "24/7·周末", closed: false, trade_date: "2026-12-21" });
+if (!appOk || big._fullBars.length !== mixedEarlyBars.length + 1) fail("跨分钟桶应追加临时柱而非篡改旧柱");
+if (big._fullBars[mixedEarlyBars.length - 1].close !== 153.65) fail("上一分钟桶 22:21 旧柱被 22:22 成交篡改");
+if (big._fullBars[big._fullBars.length - 1].time !== "22:22" || big._fullBars[big._fullBars.length - 1].close !== 153.10) fail("追加临时柱桶时间或价格错误");
+
 // 绑定真实 SVG 指标与模拟 .sd-axis 节点，核验 .xhair-px 对齐纵轴列宽与动态避让
 const svgMatch = detachedSvg.match(/<svg[^>]*>/)[0];
 const attrMap = {};

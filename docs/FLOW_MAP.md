@@ -1,6 +1,6 @@
 # 合天核心主干调用链活地图（FLOW_MAP）
 
-- **基线版本**：`v1.32.0` · **ADR 水位上限**：`ADR-0033` · **更新日期**：2026-12-19
+- **基线版本**：`v1.32.1` · **ADR 水位上限**：`ADR-0034` · **更新日期**：2026-12-20
 - **定位与分工**：本页为跨模块主干调用链的 **L0 首读活地图**，仅记录「前端入口 -> 路由 -> 核心分发函数（`路径::符号`）-> 终态安全边界」与生效 ADR；严禁抄写具体阈值、超时或正则实现细节。单文件零件索引见 `.agents/CODE_MAP.md`，运行拓扑见 `docs/现行架构.md`，架构取舍见 `docs/adr/README.md`。
 - **防漂移门禁**：`python3 scripts/code_index.py check-flows`（已接入 CI 单测，校验总行数 `<= 200`、全部 `路径::符号`/文件/路由真实存在，及本文与 `docs/现行架构.md` 的 ADR 水位上限等于 `docs/adr/` 最大编号）。
 
@@ -57,7 +57,7 @@
 
 ## 3. 行情订阅与面板 WS/SSE 推送
 
-> 生效 ADR：`ADR-0001` · `ADR-0010` · `ADR-0011` · `ADR-0012` · `ADR-0013` · `ADR-0032`
+> 生效 ADR：`ADR-0001` · `ADR-0010` · `ADR-0011` · `ADR-0012` · `ADR-0013` · `ADR-0032` · `ADR-0034`
 
 ### 3.1 前端订阅与视口租约生命周期
 - **面板只读 WS 主通道**：`restart/engine/src/ibkr_engine/web/static/panel-live.js::connect` -> `WEBSOCKET /api/ws/panel`（上行同步标签页可见性、桌面股票池、个股详情与期权视口租约） -> 渲染层 `restart/engine/src/ibkr_engine/web/static/panel-render.js` / `restart/engine/src/ibkr_engine/web/static/desk-options.js::window.DeskOptions`

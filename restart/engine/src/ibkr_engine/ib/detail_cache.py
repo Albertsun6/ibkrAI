@@ -69,6 +69,7 @@ def _contract_row(details: Any) -> dict[str, Any]:
         "stock_type": str(getattr(details, "stockType", "") or ""),
         "time_zone": str(getattr(details, "timeZoneId", "") or ""),
         "trading_hours": str(getattr(details, "tradingHours", "") or ""),
+        "valid_exchanges": str(getattr(details, "validExchanges", "") or ""),
         "min_tick": _num_val(getattr(details, "minTick", None)),
     }
 
@@ -103,7 +104,7 @@ def load_symbol_disk_cache(
     extras = raw.get("extras")
     if isinstance(extras, dict):
         for key, item in extras.items():
-            if not isinstance(item, dict) or key in st.extras and st.extras[key].bars:
+            if not isinstance(item, dict) or str(key).endswith("|ovn") or key in st.extras and st.extras[key].bars:
                 continue
             if not keep_cached_extra(item, stamp_rev):
                 continue

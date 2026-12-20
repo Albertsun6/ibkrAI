@@ -550,35 +550,100 @@ if (chart.bars[1].append) throw new Error("flag leaked");
 
 
 def test_extended_chart_requests_smart_then_overnight(tmp_path):
-    """四时段：SMART useRTH=0 与 OVERNIGHT 各一条，都计入频率；夜盘失败不清 SMART。"""
-    wall = {"t": 1_700_000_000.0}
+    """ADR-0034 四时段：SMART 完成后按 validExchanges 串行补拉只读 EARLY 历史轨；绝不发 EARLY 合约/实时流/OVERNIGHT。"""
+    wall = {"t": 1_797_747_000.0}  # 2026-12-20 周日（24/7·周末）
     rec = _Rec()
     feed = DetailFeed(tmp_path, wall=lambda: wall["t"])
-    feed.want("NVDA", con_id=4815747, now=0.0, chart="intraday", use_rth=0)
+    feed.want("ANT", con_id=943990769, now=0.0, chart="1min", use_rth=0)
     feed.pump(rec.send, rec.next_req, rec.contract, now=0.0)
     hist = rec.hist_calls()
     assert len(hist) == 1
-    assert hist[0][3:8] == ("1 D", "1 min", "TRADES", 0, FORMAT_DATE_INTRADAY)
+    assert hist[0][3:8] == ("5 D", "1 min", "TRADES", 0, FORMAT_DATE_INTRADAY)
     assert hist[0][1].exchange == "SMART"
     smart_req = hist[0][0]
     contract_req = next(c[1][0] for c in rec.calls if c[0] == "reqContractDetails")
     details = SimpleNamespace(
-        contract=SimpleNamespace(conId=4815747, symbol="NVDA", currency="USD", primaryExchange="NASDAQ", exchange="SMART"),
-        longName="NVIDIA", industry="", category="", subcategory="", stockType="COMMON",
-        timeZoneId="US/Eastern", minTick=0.01, tradingHours="",
+        contract=SimpleNamespace(conId=943990769, symbol="ANT", currency="USD", primaryExchange="NASDAQ", exchange="SMART"),
+        longName="Anthropic", industry="", category="", subcategory="", stockType="COMMON",
+        timeZoneId="US/Eastern", minTick=0.01, tradingHours="", validExchanges="SMART,NASDAQ,EARLY",
     )
     feed.on_contract_details(contract_req, details)
     feed.on_contract_end(contract_req)
-    # 23×5 SMART 单轨已覆盖夜盘+盘前+盘中+盘后，不再发起废弃的 OVERNIGHT 合约/历史第二请求（ADR-0010）。
-    feed.pump(rec.send, rec.next_req, rec.contract, now=1.0)
-    assert len(rec.hist_calls()) == 1
-    assert all(c[1][1].exchange == "SMART" for c in rec.calls if c[0] == "reqContractDetails")
-    feed.on_hist_bar(smart_req, SimpleNamespace(date="20261005  09:30:00", open=100, high=101, low=99, close=100.5, volume=10, average=100.2))
+    feed.on_hist_bar(smart_req, SimpleNamespace(date="1797641940", open=153.8, high=154.0, low=153.7, close=153.91, volume=14302, average=153.85))
     feed.on_hist_end(smart_req)
-    st = feed.state("NVDA", now=26.0)
-    assert st["chart_bars"] and st["chart_bars"][0]["close"] == 100.5
-    assert st["chart_error"] == ""
-    assert st["chart_overnight_loading"] is False
+    # 跨轨间隔 < 1s 时不并发发 EARLY，满 1s 后串行补拉 EARLY；且绝不发 reqContractDetails(EARLY)/reqMktData(EARLY)/OVERNIGHT
+    feed.pump(rec.send, rec.next_req, rec.contract, now=0.5)
+    assert len(rec.hist_calls()) == 1
+    feed.pump(rec.send, rec.next_req, rec.contract, now=1.2)
+    hist2 = rec.hist_calls()
+    assert len(hist2) == 2 and hist2[1][1].exchange == "EARLY"
+    assert hist2[1][1].primaryExchange == "NASDAQ" and hist2[1][1].conId == 943990769
+    assert all(c[1][1].exchange == "SMART" for c in rec.calls if c[0] == "reqContractDetails")
+    assert all(c[1][1].exchange == "SMART" for c in rec.calls if c[0] == "reqMktData")
+    early_req = hist2[1][0]
+    feed.on_hist_bar(early_req, SimpleNamespace(date="1797747420", open=153.0, high=153.1, low=152.9, close=153.0, volume=395, average=153.0))
+    feed.on_hist_end(early_req)
+    st = feed.state("ANT", now=2.0)
+    assert st["chart_bars"] and st["chart_bars"][0]["close"] == 153.91
+    assert st["chart_overnight_bars"] and st["chart_overnight_bars"][0]["close"] == 153.0
+    assert st["chart_overnight_source"] == "early" and st["chart_overnight_fetched_at"]
+    assert st["chart_error"] == "" and st["chart_overnight_error"] == "" and st["chart_overnight_loading"] is False
+
+
+def test_early_rail_filters_guards_empty_clear_and_benign_hints(tmp_path):
+    """validExchanges 过滤、200/162 无数据隔离不污染 SMART、空回包清旧柱、配额预留与结构化 hint/alarm 区分。"""
+    from ibkr_engine.ib.detail_feed import HIST_EARLY_RESERVE, HIST_WINDOW_MAX, is_early_benign_detail_error
+
+    wall = {"t": 1_797_747_000.0}
+    rec = _Rec()
+    feed = DetailFeed(tmp_path, wall=lambda: wall["t"])
+    # 1) 不含 EARLY 的标的（VWRA）跳过 EARLY
+    feed.want("VWRA", con_id=101, now=0.0, chart="1min", use_rth=0)
+    feed.pump(rec.send, rec.next_req, rec.contract, now=0.0)
+    c_req = next(c[1][0] for c in rec.calls if c[0] == "reqContractDetails")
+    feed.on_contract_details(c_req, SimpleNamespace(contract=SimpleNamespace(conId=101, symbol="VWRA", currency="USD", primaryExchange="LSEETF", exchange="SMART"), longName="VWRA", industry="", category="", subcategory="", stockType="ETF", timeZoneId="US/Eastern", minTick=0.01, tradingHours="", validExchanges="SMART,LSEETF"))
+    feed.on_contract_end(c_req)
+    smart_r = rec.hist_calls()[0][0]
+    feed.on_hist_bar(smart_r, SimpleNamespace(date="1797641940", open=10, high=10, low=10, close=10, volume=100))
+    feed.on_hist_end(smart_r)
+    feed.pump(rec.send, rec.next_req, rec.contract, now=5.0)
+    assert len(rec.hist_calls()) == 1
+
+    # 2) KO 返回 162 无数据 / 200 时仅清空/退避 |early，绝不污染 SMART 与 no_sec_def_at
+    feed.want("KO", con_id=202, now=10.0, chart="1min", use_rth=0)
+    feed.pump(rec.send, rec.next_req, rec.contract, now=10.0)
+    ko_smart = rec.hist_calls()[-1][0]
+    feed.on_hist_bar(ko_smart, SimpleNamespace(date="1797641940", open=60, high=60, low=60, close=60, volume=50))
+    feed.on_hist_end(ko_smart)
+    feed.pump(rec.send, rec.next_req, rec.contract, now=12.0)
+    ko_early = rec.hist_calls()[-1][0]
+    assert rec.hist_calls()[-1][1].exchange == "EARLY"
+    # 先喂一根旧柱再模拟 162 无数据 -> 必须清空旧 |early 柱且不写 no_sec_def_at
+    st_ko = feed._syms["KO"]
+    st_ko.extras["1 min|5 D|0|early"].bars = [{"date": "2026-12-19", "time": "10:00", "ts": "2026-12-19 10:00", "close": 61.0}]
+    handled, lbl = feed.on_error_with_label(ko_early, 162, "历史市场数据查询未返回数据：KO@EARLY Trades")
+    assert handled and is_early_benign_detail_error(lbl, 162, "历史市场数据查询未返回数据：KO@EARLY Trades") is True
+    assert is_early_benign_detail_error(lbl, 162, "no market data permissions") is False
+    assert is_early_benign_detail_error(lbl, 162, "pacing violation") is False
+    assert st_ko.extras["1 min|5 D|0|early"].bars == [] and st_ko.no_sec_def_at == 0.0 and st_ko.bars_retry_at == 0.0
+    # 空回包同样清空残留旧 |early 柱
+    st_ko.extras["1 min|5 D|0|early"].bars = [{"date": "2026-12-19", "time": "10:01", "ts": "2026-12-19 10:01", "close": 62.0}]
+    st_ko.extras["1 min|5 D|0|early"].retry_at = 0.0
+    st_ko.extras["1 min|5 D|0|early"].bars_at = 0.0
+    feed.pump(rec.send, rec.next_req, rec.contract, now=40.0)
+    ko_early2 = rec.hist_calls()[-1][0]
+    feed.on_hist_end(ko_early2)
+    assert st_ko.extras["1 min|5 D|0|early"].bars == [] and st_ko.extras["1 min|5 D|0|early"].error == ""
+
+    # 3) _symbol_hist_busy 覆盖 iv_bars_req 且全局历史配额预留 HIST_EARLY_RESERVE 给主轨
+    st_ko.iv_bars_req = 999
+    assert feed._symbol_hist_busy(st_ko) is True
+    st_ko.iv_bars_req = None
+    feed._hist_sent.clear()
+    for _ in range(HIST_WINDOW_MAX - HIST_EARLY_RESERVE):
+        feed._hist_sent.append(45.0)
+    assert feed._extra_wait_locked(st_ko, st_ko.extras["1 min|5 D|0|early"], 70.0) > 0
+    assert feed._extra_wait_locked(st_ko, st_ko.extras["1 min|5 D|0"], 70.0) == 0
 
 
 def test_old_minute_cache_without_stamp_rev_is_dropped(tmp_path, monkeypatch):
@@ -618,6 +683,14 @@ def test_old_minute_cache_without_stamp_rev_is_dropped(tmp_path, monkeypatch):
                 "use_rth": 0,
                 "label": "分时夜盘",
             },
+            "1 min|1 D|0|early": {
+                "bars": [{**dirty, "close": 12}],
+                "bars_at": wall,
+                "bar_size": "1 min",
+                "duration": "1 D",
+                "use_rth": 0,
+                "label": "分时24/7",
+            },
             "1 week|2 Y|1": {
                 "bars": [{"date": "2026-10-02", "open": 8, "high": 8, "low": 8, "close": 8, "volume": 1}],
                 "bars_at": wall,
@@ -643,4 +716,15 @@ def test_old_minute_cache_without_stamp_rev_is_dropped(tmp_path, monkeypatch):
     feed.want("AAPL", con_id=1, now=1.0, chart="week")
     week = feed.state("AAPL", now=1.0)
     assert week["chart_bars"][0]["close"] == 8
+    # 新版 stamp_rev 下旧 |ovn 仍必须丢弃，SMART 与新 |early 保留
+    payload_rev3 = {**payload, "intraday_stamp_rev": 3}
+    (tmp_path / "TSLA.json").write_text(json.dumps({**payload_rev3, "symbol": "TSLA"}), encoding="utf-8")
+    feed2 = DetailFeed(tmp_path, wall=lambda: wall + 10)
+    feed2.want("TSLA", con_id=2, now=0.0, chart="intraday", use_rth=0)
+    st_tsla = feed2.state("TSLA", now=1.0)
+    feed2._load_disk_locked(feed2._get("TSLA"))
+    st_tsla = feed2.state("TSLA", now=1.0)
+    assert len(st_tsla["chart_bars"]) == 1
+    assert len(st_tsla["chart_overnight_bars"]) == 1 and st_tsla["chart_overnight_bars"][0]["close"] == 12
+    assert "1 min|1 D|0|ovn" not in feed2._get("TSLA").extras
     assert week["chart_fresh"] is True

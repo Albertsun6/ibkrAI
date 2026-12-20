@@ -787,8 +787,9 @@
     var liveSession = String(m.liveSession || "").trim();
     var barSessCode = barLast && barLast.session ? String(barLast.session).trim() : "";
     var barSessZh = barLast && barLast.session_zh ? String(barLast.session_zh).trim() : "";
-    var isCrossSession = (liveSession && barSessCode)
-      ? (liveSession !== barSessCode)
+    var normLiveSess = (liveSession === "weekend_24_7" || liveSession === "early") ? "overnight" : liveSession;
+    var isCrossSession = (normLiveSess && barSessCode)
+      ? (normLiveSess !== barSessCode || ((liveSession === "weekend_24_7" || liveSession === "early") && !!barSessZh && barSessZh !== liveLabel))
       : (barSessZh ? (liveLabel !== barSessZh) : (liveLabel !== "盘中"));
     var showDetachedTag = !m.compact && m.tailInView !== false && dotIdx < 0
       && m.barLastPx !== null && m.barLastPx !== undefined && Math.abs(lastPx - m.barLastPx) > 1e-4
@@ -837,7 +838,7 @@
       var s = b.session || "";
       if (!s) return;
       var last = runs[runs.length - 1];
-      if (!last || last.session !== s) runs.push({ session: s, zh: b.session_zh || "", i0: i, i1: i });
+      if (!last || last.session !== s || (last.zh || "") !== (b.session_zh || "")) runs.push({ session: s, zh: b.session_zh || "", i0: i, i1: i });
       else last.i1 = i;
     });
     runs.forEach(function (run, idx) {

@@ -55,7 +55,7 @@ from ibkr_engine.ib.detail_cache import (
     save_symbol_disk_cache,
 )
 from ibkr_engine.ib_time import parse_quote_at_epoch, parse_unix_ts_sec
-from ibkr_engine.us_session import is_us_equity_extended_open, last_us_equity_session
+from ibkr_engine.us_session import is_us_equity_extended_open, last_us_equity_session, session_status
 
 log = logging.getLogger("ibkr_engine.ib.detail")
 
@@ -65,6 +65,8 @@ ET = ZoneInfo("America/New_York")
 MAX_STREAMS = 3
 WANT_TTL_SEC = 90.0
 HIST_SAME_SYMBOL_GAP_SEC = 20.0
+HIST_CROSS_RAIL_GAP_SEC = 1.0
+HIST_EARLY_RESERVE = 10
 HIST_WINDOW_SEC = 600.0
 HIST_WINDOW_MAX = 50
 HIST_MAX_IN_FLIGHT = 2
@@ -202,6 +204,7 @@ class _Extra:
         self.label = label
         self.bars: list[dict[str, Any]] = []
         self.bars_at = 0.0
+        self.last_sent = -1e18
         self.req, self.sent, self.error, self.retry_at = None, 0.0, "", 0.0
 
 
@@ -291,6 +294,40 @@ def _format_req_label(sym: str, kind: str, extra_key: str = "") -> str:
     return f"{sym}({kind})"
 
 
+def _is_early_key(key: Any) -> bool:
+    return str(key or "").endswith("|early")
+
+
+def _is_ext_rail_key(key: Any) -> bool:
+    s = str(key or "")
+    return s.endswith("|early") or s.endswith("|ovn")
+
+
+def _is_early_no_data_162(code: int, message: str) -> bool:
+    if int(code) != 162:
+        return False
+    msg = str(message or "")
+    low = msg.lower()
+    if _is_pacing_error(msg) or any(tok in low for tok in ("permission", "subscription", "not subscribed", "no market data")) or "权限" in msg or "订阅" in msg:
+        return False
+    return "returned no data" in low or "未返回数据" in msg
+
+
+def is_early_benign_detail_error(label: str, code: int, message: str) -> bool:
+    """结构化判断 |early / |ovn 只读历史补盲轨的良性回报（200/10375/162 无数据 -> hint，不拉响红灯）。"""
+    lbl = str(label or "")
+    if not ("|early)" in lbl or "|ovn)" in lbl):
+        return False
+    return int(code) in (200, 10375) or _is_early_no_data_162(code, message)
+
+
+def _early_ttl(bar_size: str, wall: float, slow_ttl: float) -> float:
+    moment = datetime.fromtimestamp(wall, tz=timezone.utc)
+    if session_status(moment).get("kind") in {"weekend_24_7", "early"}:
+        return series_ttl(bar_size, True, slow_ttl)
+    return slow_ttl
+
+
 def _rth_value(raw: Any, default: int = 1) -> int:
     """0 是合法的 useRTH。不能写成 `int(raw or 1)`，否则盘前盘后缓存会被读成常规时段。"""
     if raw is None or raw == "":
@@ -319,6 +356,7 @@ class _Sym:
         self.bars_req: int | None = None
         self.bars_sent = 0.0
         self.bars_last_sent = -1e18
+        self.hist_last_sent = -1e18
         self.bars_buf: list[dict[str, Any]] = []
         self.bars_error = ""
         self.bars_retry_at = 0.0
@@ -416,9 +454,9 @@ class DetailFeed:
             if key != DAY_SERIES_KEY and key not in st.extras:
                 st.extras[key] = _Extra(key, spec.bar_size, spec.duration, rth, spec.label)
             if st.want_overnight:
-                ovn_key = f"{key}|ovn"
-                if ovn_key not in st.extras:
-                    st.extras[ovn_key] = _Extra(ovn_key, spec.bar_size, spec.duration, 0, f"{spec.label}夜盘")
+                early_key = f"{key}|early"
+                if early_key not in st.extras:
+                    st.extras[early_key] = _Extra(early_key, spec.bar_size, spec.duration, 0, f"{spec.label}24/7")
 
     def queue_daily_bars(self, symbols: list[str]) -> None:
         """把还缺日 K 的代码排进回填。已在队列里的不重复。不订行情。"""
@@ -475,7 +513,7 @@ class DetailFeed:
             st = self._get(sym)
             hist_wait = self._hist_wait_locked(st, t)
             extra = st.extras.get(st.active_key) if st.active_key != DAY_SERIES_KEY else None
-            ovn = st.extras.get(f"{st.active_key}|ovn") if st.want_overnight else None
+            ovn = st.extras.get(f"{st.active_key}|early") if st.want_overnight else None
             if extra is None:
                 chart_bars: list[dict[str, Any]] = []
                 chart_at = ""
@@ -494,18 +532,18 @@ class DetailFeed:
                 chart_wait = self._extra_wait_locked(st, extra, t)
             if ovn is None:
                 ovn_bars: list[dict[str, Any]] = []
+                ovn_at = ""
                 ovn_loading = False
                 ovn_error = ""
                 ovn_fresh = False
             else:
                 ovn_bars = list(ovn.bars)
+                ovn_at = _iso(ovn.bars_at)
                 slow = bars_ttl(wall)
-                ovn_ttl = series_ttl(ovn.bar_size, us_session_open(datetime.fromtimestamp(wall, tz=timezone.utc)), slow)
+                ovn_ttl = _early_ttl(ovn.bar_size, wall, slow)
                 ovn_fresh = bool(ovn.bars_at and wall - ovn.bars_at < ovn_ttl)
-                ovn_error = ovn.error or st.ovn_contract_error
-                in_flight = ovn.req is not None or st.ovn_contract_req is not None
-                # 23×5 SMART 单轨下不再单独发 OVERNIGHT 合约/历史请求，仅在显式在途时标 loading。
-                ovn_loading = in_flight
+                ovn_error = ovn.error or ""
+                ovn_loading = ovn.req is not None
             ext_smart, ext_ovn = self._quote_extended_locked(st)
             return {
                 "symbol": sym,
@@ -531,6 +569,8 @@ class DetailFeed:
                 "chart_error": chart_error,
                 "chart_wait_sec": chart_wait,
                 "chart_overnight_bars": ovn_bars,
+                "chart_overnight_fetched_at": ovn_at,
+                "chart_overnight_source": "early",
                 "chart_overnight_loading": ovn_loading,
                 "chart_overnight_error": ovn_error,
                 "chart_overnight_fresh": ovn_fresh,
@@ -737,7 +777,7 @@ class DetailFeed:
                 ex.retry_at = max(ex.retry_at, retry_at)
 
     def _clear_smart_backoff_locked(self, st: _Sym) -> None:
-        """SMART 合约身份/主交易所更新时解锁非夜盘请求退避；绝不解冻夜盘与自身无定义夜盘。"""
+        """SMART 合约身份/主交易所更新时解锁非扩展轨退避；绝不解冻扩展轨。"""
         st.bars_retry_at = 0.0
         st.iv_bars_retry_at = 0.0
         st.stream_retry_at = 0.0
@@ -745,7 +785,7 @@ class DetailFeed:
             st.no_sec_def_at = 0.0
             st.no_sec_def_con_id = 0
         for key, ex in st.extras.items():
-            if not str(key).endswith("|ovn"):
+            if not _is_ext_rail_key(key):
                 ex.retry_at = 0.0
 
     def _maybe_persist_no_sec_def_locked(self, st: _Sym, code: int, message: str) -> None:
@@ -783,7 +823,7 @@ class DetailFeed:
 
     def _clear_ovn_backoff_locked(self, st: _Sym) -> None:
         for key, ex in st.extras.items():
-            if str(key).endswith("|ovn"):
+            if _is_ext_rail_key(key):
                 ex.retry_at = 0.0
 
     # ---- ibapi 回调 ----
@@ -965,6 +1005,11 @@ class DetailFeed:
                     extra.bars_at = self._wall()
                     extra.error = ""
                     self._save_disk_locked(st)
+                elif _is_early_key(extra.key):
+                    extra.bars = []
+                    extra.bars_at = self._wall()
+                    extra.error = ""
+                    self._save_disk_locked(st)
                 else:
                     extra.error = f"IB 没有返回{extra.label}"
                     extra.retry_at = self._clock() + BACKOFF_HIST_OTHER_SEC
@@ -1122,12 +1167,23 @@ class DetailFeed:
                     extra.req = None
                     extra.buf = []
                     extra.error = text
-                    if _is_no_security_def(code, message):
-                        if str(extra_key).endswith("|ovn"):
+                    if _is_ext_rail_key(extra_key):
+                        if _is_no_security_def(code, message) or int(code) == 10375:
                             extra.retry_at = t + BACKOFF_CONTRACT_SEC
+                        elif _is_early_no_data_162(code, message):
+                            extra.bars = []
+                            extra.bars_at = self._wall()
+                            extra.error = ""
+                            extra.retry_at = t + BACKOFF_HIST_OTHER_SEC
+                            self._save_disk_locked(st)
                         else:
-                            self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
-                            self._maybe_persist_no_sec_def_locked(st, code, message)
+                            retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_OTHER_SEC)
+                            extra.retry_at = retry_at
+                            if is_pacing:
+                                st.pacing_until = retry_at
+                    elif _is_no_security_def(code, message):
+                        self._apply_smart_backoff_locked(st, t + BACKOFF_CONTRACT_SEC)
+                        self._maybe_persist_no_sec_def_locked(st, code, message)
                     else:
                         retry_at, is_pacing = _classify_hist_backoff(code, message, t, default_sec=BACKOFF_HIST_OTHER_SEC)
                         extra.retry_at = retry_at
@@ -1179,6 +1235,7 @@ class DetailFeed:
         waits.append(st.bars_retry_at - t)
         waits.append(st.pacing_until - t)
         waits.append(st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC - t)
+        waits.append(st.hist_last_sent + HIST_CROSS_RAIL_GAP_SEC - t)
         if len(self._hist_sent) >= HIST_WINDOW_MAX:
             waits.append(self._hist_sent[0] + HIST_WINDOW_SEC - t)
         in_flight = self._hist_inflight_locked()
@@ -1188,8 +1245,11 @@ class DetailFeed:
 
     def _extra_wait_locked(self, st: _Sym, extra: _Extra, t: float) -> int:
         self._prune_hist(t)
-        waits = [0.0, extra.retry_at - t, st.pacing_until - t, st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC - t]
-        if len(self._hist_sent) >= HIST_WINDOW_MAX:
+        is_early = _is_early_key(extra.key)
+        same_gap = (extra.last_sent if is_early else st.bars_last_sent) + HIST_SAME_SYMBOL_GAP_SEC - t
+        win_cap = max(1, HIST_WINDOW_MAX - HIST_EARLY_RESERVE) if is_early else HIST_WINDOW_MAX
+        waits = [0.0, extra.retry_at - t, st.pacing_until - t, same_gap, st.hist_last_sent + HIST_CROSS_RAIL_GAP_SEC - t]
+        if len(self._hist_sent) >= win_cap:
             waits.append(self._hist_sent[0] + HIST_WINDOW_SEC - t)
         if self._hist_inflight_locked() >= HIST_MAX_IN_FLIGHT and extra.req is None:
             waits.append(1.0)
@@ -1211,7 +1271,7 @@ class DetailFeed:
         return any(ex.req is not None for ex in st.extras.values())
 
     def _symbol_hist_busy(self, st: _Sym) -> bool:
-        return st.bars_req is not None or self._extra_busy(st)
+        return st.bars_req is not None or st.iv_bars_req is not None or self._extra_busy(st)
 
     def _hist_room_locked(self, t: float) -> bool:
         """这一拍还能再发一条历史请求。窗口和在途名额跟详情页共用。"""
@@ -1275,15 +1335,16 @@ class DetailFeed:
                 continue
             if t < st.iv_bars_retry_at or t < st.pacing_until:
                 continue
-            if t < st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC:
+            if t < st.bars_last_sent + HIST_SAME_SYMBOL_GAP_SEC or t < st.hist_last_sent + HIST_CROSS_RAIL_GAP_SEC:
                 continue
             con_id = st.con_id or int(st.contract.get("con_id") or 0)
             req = next_req()
             entry = (st.symbol, "ivbars")
-            prev_last_sent = st.bars_last_sent
+            prev_last_sent, prev_hist_sent = st.bars_last_sent, st.hist_last_sent
             st.iv_bars_req = req
             st.iv_bars_sent = t
             st.bars_last_sent = t
+            st.hist_last_sent = t
             st.iv_bars_buf = []
             self._by_req[req] = entry
             ok = False
@@ -1311,6 +1372,7 @@ class DetailFeed:
                         st.iv_bars_req = None
                         st.iv_bars_sent = 0.0
                     st.bars_last_sent = prev_last_sent
+                    st.hist_last_sent = prev_hist_sent
             if ok:
                 self._hist_sent.append(t)
                 issued = True
@@ -1320,10 +1382,11 @@ class DetailFeed:
         con_id = st.con_id or int(st.contract.get("con_id") or 0)
         req = next_req()
         entry = (st.symbol, "bars")
-        prev_last_sent = st.bars_last_sent
+        prev_last_sent, prev_hist_sent = st.bars_last_sent, st.hist_last_sent
         st.bars_req = req
         st.bars_sent = t
         st.bars_last_sent = t
+        st.hist_last_sent = t
         st.bars_buf = []
         st.bars_error = ""
         self._by_req[req] = entry
@@ -1352,6 +1415,7 @@ class DetailFeed:
                     st.bars_req = None
                     st.bars_sent = 0.0
                 st.bars_last_sent = prev_last_sent
+                st.hist_last_sent = prev_hist_sent
         if not ok:
             return False
         self._hist_sent.append(t)
@@ -1360,7 +1424,7 @@ class DetailFeed:
     def _quote_extended_locked(self, st: _Sym) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """给行情区用的最近一段扩展 K 线。当前周期优先，否则用缓存里的 1 分钟。"""
         keys: list[str] = []
-        if st.want_overnight and st.active_key and not st.active_key.endswith("|ovn"):
+        if st.want_overnight and st.active_key and not _is_ext_rail_key(st.active_key):
             keys.append(st.active_key)
         keys.append("1 min|1 D|0")
         seen: set[str] = set()
@@ -1369,22 +1433,61 @@ class DetailFeed:
                 continue
             seen.add(key)
             smart = st.extras.get(key)
-            ovn = st.extras.get(f"{key}|ovn")
+            ovn = st.extras.get(f"{key}|early")
             smart_bars = list(smart.bars) if smart and smart.bars else []
             ovn_bars = list(ovn.bars) if ovn and ovn.bars else []
             if smart_bars or ovn_bars:
                 return smart_bars, ovn_bars
         return [], []
 
+    def _supports_early_locked(self, st: _Sym) -> bool:
+        curr = str(st.contract.get("currency") or "").upper()
+        if curr and curr != "USD":
+            return False
+        raw_valid = str(st.contract.get("valid_exchanges") or "").strip()
+        if raw_valid:
+            return "EARLY" in {tok.strip().upper() for tok in raw_valid.split(",") if tok.strip()}
+        return True
+
     def _maybe_overnight_contract_locked(self, st: _Sym, send, next_req, make_contract, t: float, wall: float) -> None:
-        # 23×5 SMART 单轨已覆盖 21:00–20:00 ET 全时段，退役独立 OVERNIGHT 合约查询（ADR-0010）。
+        # 24/7 只读历史轨复用 SMART 合约 validExchanges 与 conId/primaryExchange，不再单独发 OVERNIGHT/EARLY 合约查询。
         del st, send, next_req, make_contract, t, wall
         return
 
     def _maybe_overnight_hist_locked(self, st: _Sym, send, next_req, make_contract, t: float, wall: float) -> None:
-        # 23×5 SMART useRTH=0 已直接返回夜盘+盘前+盘中+盘后四时段分钟 K，退役独立 OVERNIGHT 历史请求。
-        del st, send, next_req, make_contract, t, wall
-        return
+        """ADR-0034：仅在只读 reqHistoricalData 中补拉 exchange='EARLY'（24/7 周末与工作日 20:00–21:00）。"""
+        if not st.want_overnight or st.active_key == DAY_SERIES_KEY or not self._supports_early_locked(st):
+            return
+        if self._symbol_hist_busy(st):
+            return
+        early_key = f"{st.active_key}|early"
+        extra = st.extras.get(early_key)
+        if extra is None:
+            return
+        slow = bars_ttl(wall)
+        ttl = _early_ttl(extra.bar_size, wall, slow)
+        if extra.bars_at and wall - extra.bars_at < ttl:
+            return
+        if self._extra_wait_locked(st, extra, t) != 0:
+            return
+        con_id = st.con_id or int(st.contract.get("con_id") or 0)
+        primary = str(st.contract.get("primary_exchange") or "")
+        req = next_req()
+        entry = (st.symbol, "xbar", extra.key)
+        prev_last_sent, prev_hist_sent = extra.last_sent, st.hist_last_sent
+        extra.req, extra.sent, extra.last_sent, st.hist_last_sent = req, t, t, t
+        extra.buf, extra.error = [], ""
+        self._by_req[req] = entry
+        ok = False
+        try:
+            contract = _call_contract(make_contract, st.symbol, con_id, exchange="EARLY", primary_exchange=primary)
+            ok = bool(send("reqHistoricalData", req, contract, "", extra.duration, extra.bar_size, WHAT_TO_SHOW, 0, FORMAT_DATE_INTRADAY, False, [], now=t))
+        finally:
+            if not ok and self._by_req.get(req) == entry:
+                self._by_req.pop(req, None)
+                if extra.req == req:
+                    extra.req, extra.sent = None, 0.0
+                extra.last_sent, st.hist_last_sent = prev_last_sent, prev_hist_sent
         if ok:
             self._hist_sent.append(t)
 
@@ -1426,12 +1529,14 @@ class DetailFeed:
             return
         req = next_req()
         entry = (st.symbol, "xbar", extra.key)
-        prev_last_sent = st.bars_last_sent
+        prev_last_sent, prev_hist_sent, prev_ex_sent = st.bars_last_sent, st.hist_last_sent, extra.last_sent
         extra.req = req
         extra.sent = t
+        extra.last_sent = t
         extra.buf = []
         extra.error = ""
         st.bars_last_sent = t
+        st.hist_last_sent = t
         self._by_req[req] = entry
         ok = False
         try:
@@ -1458,6 +1563,8 @@ class DetailFeed:
                     extra.req = None
                     extra.sent = 0.0
                 st.bars_last_sent = prev_last_sent
+                st.hist_last_sent = prev_hist_sent
+                extra.last_sent = prev_ex_sent
         if ok:
             self._hist_sent.append(t)
 

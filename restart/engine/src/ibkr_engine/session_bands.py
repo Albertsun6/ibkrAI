@@ -158,7 +158,16 @@ def _put(chosen: dict[str, dict], row: dict, source: str, windows: list[tuple[da
     item = dict(row)
     item["source"] = source
     item["session"] = session
-    item["session_zh"] = SESSION_ZH.get(session, "")
+    sess_zh = SESSION_ZH.get(session, "")
+    if session == "overnight" and not windows and stamp is not None:
+        from ibkr_engine.us_session import session_status
+
+        sk = str(session_status(stamp).get("kind") or "")
+        if sk == "weekend_24_7":
+            sess_zh = "24/7·周末"
+        elif sk == "early":
+            sess_zh = "24/7·夜盘"
+    item["session_zh"] = sess_zh
     if stamp is not None:
         item["ts"] = stamp.strftime("%Y-%m-%d %H:%M")
         item["session_date"] = _trading_day(stamp, session, windows)
