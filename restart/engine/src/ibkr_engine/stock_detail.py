@@ -460,7 +460,7 @@ def _chart_block(
         "overnight_note": "",
     }
     extended = rth == 0 and not spec.volume_lot
-    ovn_note = ""
+    ovn_note, smart_fetched, ovn_fetched, ovn_count, ovn_err = "", "", "", 0, ""
     if spec.id == "day":
         raw = daily
         series = prepare_series(
@@ -490,20 +490,26 @@ def _chart_block(
             wait = int(state.get("chart_wait_sec") or 0)
         else:
             raw = list(state.get("chart_bars") or [])
+            ovn_source = str(state.get("chart_overnight_source") or "")
             if extended:
-                windows = parse_trading_hours(
+                windows = None if ovn_source == "early" else parse_trading_hours(
                     str(state.get("overnight_trading_hours") or ""),
                     str(state.get("overnight_time_zone") or ""),
                 )
                 raw = merge_session_bars(raw, state.get("chart_overnight_bars") or [], windows)
                 ovn_count = sum(1 for row in raw if row.get("session") == "overnight")
+                ovn_err = str(state.get("chart_overnight_error") or "")
                 ovn_note = overnight_note(
                     loading=bool(state.get("chart_overnight_loading")),
-                    error=str(state.get("chart_overnight_error") or ""),
+                    error=ovn_err,
                     overnight_count=ovn_count,
                 )
+                if ovn_source == "early" and not ovn_err and ovn_count == 0 and not state.get("chart_overnight_loading"):
+                    ovn_note = ""
             series = prepare_series(raw, spec, prev_map=prev_map, fallback_prev=fallback_prev)
-            fetched = state.get("chart_fetched_at") or ""
+            smart_fetched = str(state.get("chart_fetched_at") or "")
+            ovn_fetched = str(state.get("chart_overnight_fetched_at") or "")
+            fetched = max(smart_fetched, ovn_fetched) if extended else smart_fetched
             fresh = bool(state.get("chart_fresh"))
             loading = bool(state.get("chart_loading"))
             error = state.get("chart_error") or ""
@@ -535,7 +541,7 @@ def _chart_block(
             message = f"正在向 IB 取{label}…"
     common["overnight_note"] = ovn_note
     if extended:
-        rth_zh = "盘前、盘中、盘后（SMART，useRTH=0）和夜盘（OVERNIGHT，useRTH=0）"
+        rth_zh = "常规夜盘、盘前、盘中、盘后（SMART，useRTH=0）与 24/7 周末/早夜盘（EARLY，useRTH=0）"
     else:
         rth_zh = "常规交易时段"
     lot_zh = (
@@ -559,6 +565,7 @@ def _chart_block(
         "prev_close": prev_close_line(series),
         "range_zh": range_zh,
         "fetched_at": fetched,
+        "bars_rev": f"{spec.id}|{rth}|{smart_fetched if spec.id != 'day' else fetched}|{ovn_fetched if spec.id != 'day' and extended else ''}|{len(series)}|{status}|{ovn_count if spec.id != 'day' and extended else 0}|{int(bool(ovn_err))}",
         "error": error,
         "source_zh": (
             f"IB reqHistoricalData（TRADES，{spec.duration} / {spec.bar_size}，{rth_zh}）。"
@@ -850,6 +857,15 @@ def build_stock_detail(
     chart["live_price_session"] = live_meta["live_price_session"]
     if live_meta["quote_ts"] is not None:
         chart["quote_ts"] = live_meta["quote_ts"]
+    raw_bars_before_live = list(chart.get("bars") or [])
+    if view in _MIN_VIEW_STEP and live_meta["same_sess"] and live_meta["live_price"] is not None and chart.get("bars"):
+        cur_bar = live_chart_bar(chart["bars"], live_meta["live_price"], now_et, view=view, use_rth=rth)
+        if cur_bar is not None:
+            row = {k: v for k, v in cur_bar.items() if k != "append"}
+            if cur_bar.get("append"):
+                chart["bars"].append(row)
+            else:
+                chart["bars"][-1] = row
     # 今日 ±1σ 只叠在分时上。其他周期不带这组价格，避免把日 K 的纵轴撑开。
     chart["bands"] = chart_bands(quote.get("expected_range")) if view == "intraday" else None
 
@@ -895,7 +911,7 @@ def build_stock_detail(
         disk_cached = _read_disk(cache_dir_for(cfg.data_dir), sym)
         daily_bars = disk_cached.get("completed_bars") or disk_cached.get("bars") or []
         bars_at = resolve_bars_at(disk_cached)
-    ta_chart_bars = chart.get("bars")
+    ta_chart_bars = raw_bars_before_live
     if view in _MIN_VIEW_STEP and isinstance(ta_chart_bars, list) and ta_chart_bars and live_px and live_px > 0:
         if extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote) is not None:
             live_min = live_chart_bar(ta_chart_bars, live_px, now_et, view=view, use_rth=rth)

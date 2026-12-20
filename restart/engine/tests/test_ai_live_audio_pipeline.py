@@ -210,15 +210,15 @@ def test_detail_feed_200_bilingual_all_branches_and_contract_unlock_isolation():
     feed.pump(rec.send, rec.next_req, rec.contract, now=now_box[0])
     assert len([c for c in rec.calls[prev_calls:] if c[0] in {"reqMktData", "reqHistoricalData"}]) == 0
 
-    # 为夜盘构造独立 200 退避，并验证 SMART 纠正 con_id 只解锁 SMART、不解冻夜盘
+    # 为 EARLY 扩展轨构造独立 200 退避，并验证 SMART 纠正 con_id 只解锁 SMART、不解冻扩展轨
     st = feed._get("AES")
-    ovn_extra = st.extras[f"{st.active_key}|ovn"]
+    ovn_extra = st.extras[f"{st.active_key}|early"]
     ovn_extra.retry_at = now_box[0] + BACKOFF_CONTRACT_SEC
 
     feed.want("AES", con_id=222, now=now_box[0], chart="5m", use_rth=0)
     assert st.stream_retry_at == 0.0
     assert st.extras[st.active_key].retry_at == 0.0
-    assert ovn_extra.retry_at > now_box[0]  # 夜盘退避不受影响
+    assert ovn_extra.retry_at > now_box[0]  # 扩展轨退避不受影响
 
     # 断线重连 reset_requests 不清空 *_retry_at
     st.bars_retry_at = now_box[0] + BACKOFF_CONTRACT_SEC

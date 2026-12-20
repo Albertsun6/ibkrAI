@@ -124,7 +124,8 @@ class IbapiErrorsAlarmsMixin:
             handled, label = self.detail.on_error_with_label(req_id, code, message)
             if handled:
                 tag = label or f"req={req_id}"
-                is_bg_200 = int(code) in (200, 478)
+                from ibkr_engine.ib.detail_feed import is_early_benign_detail_error
+                is_bg_200 = int(code) in (200, 478) or is_early_benign_detail_error(label, code, message)
                 self.monitor.note_error(code, key=f"detail-{code}", message=f"详情页请求 {tag} req={req_id}：{message}", kind="hint" if is_bg_200 else "alarm", detail_label=label)
                 log.info("详情页请求 %s req=%s code=%s %s", label or "-", req_id, code, message)
                 return

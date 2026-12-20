@@ -1431,3 +1431,29 @@ def test_weekend_24x7_live_meta_unified_without_forging_cross_day_bars(tmp_path)
     assert old_meta["live_price"] == 153.91
     assert old_meta["live_price_session"] == "post"
     assert old_meta["live_price_label"] == "盘后"
+
+    # ADR-0034：合入 EARLY 周末柱后，bars_rev 随 EARLY 时间戳与根数变化，首屏合入实时价且周六 use_rth=1 / 无 EARLY 的 d5 严禁跨日伪造柱
+    from ibkr_engine.stock_detail_live import live_chart_bar
+    early_bars = [
+        {"date": "2026-12-18", "time": "20:30", "ts": "2026-12-18 20:30", "open": 154.0, "high": 154.0, "low": 153.8, "close": 153.85, "volume": 100},
+        {"date": "2026-12-19", "time": "22:23", "ts": "2026-12-19 22:23", "open": 153.7, "high": 153.7, "low": 153.55, "close": 153.65, "volume": 50},
+    ]
+    rev_no_early = det["chart"]["bars_rev"]
+    fake_state_early = {
+        **fake_state,
+        "chart_fetched_at": "2026-12-20T03:00:00+00:00",
+        "chart_overnight_bars": early_bars,
+        "chart_overnight_fetched_at": "2026-12-20T03:20:00+00:00",
+        "chart_overnight_source": "early",
+        "chart_overnight_error": "",
+    }
+    eng_early = SimpleNamespace(**{**eng.__dict__, "broker": SimpleNamespace(detail_want=lambda *a, **k: None, detail_state=lambda _s, *a, **k: dict(fake_state_early), quotes=lambda: [])})
+    det_early = build_stock_detail(eng_early, "ANT", chart="1min", use_rth=0)
+    assert det_early["chart"]["bars_rev"] != rev_no_early
+    assert det_early["chart"]["bars"][-1]["session"] == "overnight"
+    assert det_early["chart"]["bars"][-1]["session_zh"] == "24/7·周末"
+    assert det_early["chart"]["bars"][-1]["close"] == 153.60
+    assert det_early["chart"]["overnight_note"] == ""
+    sat_daytime = datetime(2026, 12, 19, 10, 30, tzinfo=et)
+    assert live_chart_bar(fri_post_bars, 153.60, sat_daytime, view="1min", use_rth=1) is None
+    assert live_chart_bar(fri_post_bars, 153.60, sat_et, view="d5", use_rth=0) is None

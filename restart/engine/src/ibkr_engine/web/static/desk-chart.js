@@ -1011,6 +1011,27 @@
     } catch (_e) { return ""; }
   }
   function nextCalDay(s) { if (!s || s.length < 10) return ""; var dt = new Date(s.slice(0, 10) + "T12:00:00Z"); if (isNaN(dt.getTime())) return ""; dt.setUTCDate(dt.getUTCDate() + 1); return dt.toISOString().slice(0, 10); }
+  function barSessOf(k) { return (k === "weekend_24_7" || k === "early") ? "overnight" : k; }
+  function etBucketFromSec(sec, view) {
+    var n = Number(sec || 0), step = { intraday: 1, d5: 5, "1min": 1, "2min": 2, "3min": 3, "5min": 5, "10min": 10, "15min": 15, "30min": 30, "60min": 60 }[view] || 0;
+    if (!step || !isFinite(n) || n <= 0) return null;
+    try {
+      var p = {}; new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(n * 1000)).forEach(function (it) { p[it.type] = it.value; });
+      var bm = Math.floor((((Number(p.hour || 0) % 24) * 60) + Number(p.minute || 0)) / step) * step;
+      return { date: p.year + "-" + p.month + "-" + p.day, hm: String(Math.floor(bm / 60)).padStart(2, "0") + ":" + String(bm % 60).padStart(2, "0") };
+    } catch (_e) { return null; }
+  }
+  function applyLiveBucket(bars, last, view, px, q, sess, kind) {
+    var tDate = String((sess && sess.trade_date) || "").slice(0, 10), bSdate = String(last.session_date || last.date || "").slice(0, 10), bSess = String(last.session || ""), barKind = barSessOf(kind), sessZh = String((sess && sess.label) || "");
+    if ((tDate && bSdate && bSdate !== tDate) || (bSess && barKind && bSess !== barKind)) return null;
+    var patch = function (b) { if (Number(b.close) === px) return null; b.close = px; if (b.high == null || px > Number(b.high)) b.high = px; if (b.low == null || px < Number(b.low)) b.low = px; return b; };
+    if (view === "day") return kind === "rth" ? patch(last) : null;
+    var cur = etBucketFromSec(q.last_ts, view); if (!cur) return (barKind !== "overnight" && (!last.session_zh || !sessZh || last.session_zh === sessZh)) ? patch(last) : null;
+    var lk = String(last.date || "").slice(0, 10) + " " + String(last.time || "").slice(0, 5), ck = cur.date + " " + cur.hm;
+    if (lk === ck && (!last.session_zh || !sessZh || last.session_zh === sessZh)) return patch(last);
+    if (lk < ck && tDate && bSdate === tDate) { var nb = { date: cur.date, time: cur.hm, ts: ck, open: px, high: px, low: px, close: px, volume: 0, avg: last.avg, ref: last.ref, session: barKind, session_zh: sessZh, session_date: tDate }; bars.push(nb); return nb; }
+    return null;
+  }
   function isStaleOrNoneQuote(q) { return !!(q && (q.stale || q.price_source === "none" || q.price_source === "stale_cache" || q.price_source === "stale_quote")); }
   function isLiveCandleQuote(q, sess, kind) {
     if (!q || isStaleOrNoneQuote(q) || q.price_note) return false;
@@ -1018,9 +1039,9 @@
     var tDate = String((sess && sess.trade_date) || "").slice(0, 10), qTd = Number(q.last_ts || 0) > 0 ? etTradeDateFromSec(q.last_ts) : "";
     if (qTd && tDate && qTd !== tDate) return false;
     if (!qTd && q.price_date && tDate) { var pd = String(q.price_date).slice(0, 10); if (kind === "overnight" ? (pd !== tDate && nextCalDay(pd) !== tDate) : (pd !== tDate)) return false; }
-    if (!((kind === "post" && q.post != null) || (kind === "pre" && q.pre != null) || (kind === "overnight" && q.night != null))) {
+    if (!((kind === "post" && q.post != null) || (kind === "pre" && q.pre != null) || (barSessOf(kind) === "overnight" && q.night != null))) {
       var dl = String(q.display_label || q.label || "");
-      if (dl && (/收盘$/.test(dl) || (kind === "rth" && dl !== "盘中") || (kind === "post" && dl !== "盘后") || (kind === "pre" && dl !== "盘前") || (kind === "overnight" && dl !== "夜盘"))) return false;
+      if (dl && (/收盘$/.test(dl) || (kind === "rth" && dl !== "盘中") || (kind === "post" && dl !== "盘后") || (kind === "pre" && dl !== "盘前") || (kind === "overnight" && dl !== "夜盘") || (kind === "weekend_24_7" && dl !== "24/7·周末") || (kind === "early" && dl !== "24/7·夜盘"))) return false;
     }
     return true;
   }
@@ -1031,19 +1052,13 @@
     if (q && el._fullBars && el._fullBars.length) {
       var kind = String((sess && sess.kind) || ""), view = el._view;
       var qNoOverlay = isStaleOrNoneQuote(q);
-      var rawPx = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
+      var rawPx = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : barSessOf(kind) === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
       var px = qNoOverlay ? null : (isFinite(rawPx) && rawPx > 0 ? rawPx : null);
       if (qNoOverlay || px !== null) {
         el._liveQuote = { symbol: normSym(sym), last: px, prev: q.prev != null && isFinite(Number(q.prev)) && Number(q.prev) > 0 ? Number(q.prev) : null, stale: !!q.stale, price_source: String(q.price_source || ""), label: String(q.label || q.display_label || (sess && sess.label) || ""), session_kind: String(q.session_kind || (sess && sess.kind) || ""), quote_ts: Number(q.quote_ts || 0) };
         if (px !== null && isLiveCandleQuote(q, sess, kind) && sess && !sess.closed && !(el._rth === 1 && kind && kind !== "rth") && !(DAILY_VIEWS[view] && view !== "day") && !(view === "day" && kind !== "rth")) {
           var last = el._fullBars[el._fullBars.length - 1];
-          var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String((last && (last.session_date || last.date)) || "").slice(0, 10), bSess = String((last && last.session) || "");
-          if (last && (!tDate || !bSdate || bSdate === tDate) && (!bSess || !kind || bSess === kind) && Number(last.close) !== px) {
-            last.close = px;
-            if (last.high == null || px > Number(last.high)) last.high = px;
-            if (last.low == null || px < Number(last.low)) last.low = px;
-            mutated = true;
-          }
+          if (last && applyLiveBucket(el._fullBars, last, view, px, q, sess, kind)) mutated = true;
         }
       } else if (q.price_source === "none") {
         el._liveQuote = { symbol: normSym(sym), last: null, price_source: "none", quote_ts: Number(q.quote_ts || 0) };
@@ -1149,35 +1164,13 @@
     var wheelYAccum = 0;
     var wheelScheduled = false;
 
-    function isOnYAxis(clientX, m) {
-      var sx = (clientX - m.rect.left) / Math.max(0.001, m.scaleX);
-      return sx < m.plotL || sx > m.plotL + m.plotW;
-    }
-
+    function isOnYAxis(clientX, m) { var sx = (clientX - m.rect.left) / Math.max(0.001, m.scaleX); return sx < m.plotL || sx > m.plotL + m.plotW; }
     function flushWheel() {
       wheelScheduled = false;
-      if (!el._fullBars || !el._fullBars.length) {
-        wheelZoomAccum = 0;
-        wheelPanAccum = 0;
-        wheelYAccum = 0;
-        return;
-      }
-      if (Math.abs(wheelPanAccum) > 0.02) {
-        var dp = wheelPanAccum;
-        wheelPanAccum = 0;
-        panChart(el, dp);
-      }
-      if (Math.abs(wheelZoomAccum) > 0.5) {
-        var coeff = el._lastWheelPinch ? 0.0028 : 0.0012;
-        var factor = Math.exp(wheelZoomAccum * coeff);
-        wheelZoomAccum = 0;
-        zoomChart(el, factor, wheelZoomRatio);
-      }
-      if (Math.abs(wheelYAccum) > 0.5) {
-        var yf = Math.exp(-wheelYAccum * 0.0012);
-        wheelYAccum = 0;
-        scaleChartY(el, yf);
-      }
+      if (!el._fullBars || !el._fullBars.length) { wheelZoomAccum = wheelPanAccum = wheelYAccum = 0; return; }
+      if (Math.abs(wheelPanAccum) > 0.02) { var dp = wheelPanAccum; wheelPanAccum = 0; panChart(el, dp); }
+      if (Math.abs(wheelZoomAccum) > 0.5) { var f = Math.exp(wheelZoomAccum * (el._lastWheelPinch ? 0.0028 : 0.0012)); wheelZoomAccum = 0; zoomChart(el, f, wheelZoomRatio); }
+      if (Math.abs(wheelYAccum) > 0.5) { var yf = Math.exp(-wheelYAccum * 0.0012); wheelYAccum = 0; scaleChartY(el, yf); }
     }
 
     if (isBig(el)) {
@@ -1552,7 +1545,7 @@
     syncRthTip(el);
     if (!el._fullBars || !el._fullBars.length || (el._ordDragState && el._ordDragState.active)) return false;
     var kind = String((sess && sess.kind) || ""), view = el._view, rth = el._rth;
-    var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : kind === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
+    var px = Number(kind === "post" ? (q.post != null ? q.post : q.last) : kind === "pre" ? (q.pre != null ? q.pre : q.last) : barSessOf(kind) === "overnight" ? (q.night != null ? q.night : q.last) : q.last);
     var prevLive = el._liveQuote, qTs = Number(q.quote_ts || 0), prevTs = (prevLive && Number(prevLive.quote_ts || 0)) || 0, nextLbl = String(q.label || q.display_label || (sess && sess.label) || ""), nextSk = String(q.session_kind || kind || "");
     if (!(qTs > 0 && prevTs > 0 && qTs < prevTs)) {
       if (isStaleOrNoneQuote(q) || q.last == null || !(isFinite(px) && px > 0)) {
@@ -1570,16 +1563,12 @@
     if (!sess || sess.closed || (el._rth === 1 && kind && kind !== "rth") || (DAILY_VIEWS[view] && view !== "day") || (view === "day" && kind !== "rth") || !isFinite(px) || px <= 0 || !isLiveCandleQuote(q, sess, kind)) return false;
     var last = el._fullBars[el._fullBars.length - 1];
     if (!last) return false;
-    var tDate = String(sess.trade_date || "").slice(0, 10), bSdate = String(last.session_date || last.date || "").slice(0, 10), bSess = String(last.session || "");
-    if ((tDate && bSdate && bSdate !== tDate) || (bSess && kind && bSess !== kind)) return false;
-    var fp = sym + "|" + view + "|" + rth + "|" + barKey(last) + "|" + px.toFixed(4);
-    if (el._lastLiveFp === fp && Number(last.close) === px) return false;
-    el._lastLiveFp = fp;
-    last.close = px;
-    if (last.high == null || px > Number(last.high)) last.high = px;
-    if (last.low == null || px < Number(last.low)) last.low = px;
-    var ref = Number(last.ref || (el._chartMeta && el._chartMeta.prev_close) || 0);
-    if (ref > 0) { last.chg = Number((px - ref).toFixed(4)); last.chg_pct = (px - ref) / ref; }
+    var oldLen = el._fullBars.length, target = applyLiveBucket(el._fullBars, last, view, px, q, sess, kind);
+    if (!target) return false;
+    var ref = Number(target.ref || (el._chartMeta && el._chartMeta.prev_close) || 0);
+    if (ref > 0) { target.chg = Number((px - ref).toFixed(4)); target.chg_pct = (px - ref) / ref; }
+    if (el._fullBars.length > oldLen && el._pinnedRight && el._winF) { el._winF.end = el._fullBars.length; el._win = deriveWin(el._winF, el._fullBars.length); el._bars = el._fullBars.slice(el._win.start, el._win.end); }
+    el._lastLiveFp = sym + "|" + view + "|" + rth + "|" + barKey(target) + "|" + px.toFixed(4);
     scheduleLiveRedraw(el, sym, view, rth);
     return true;
   }

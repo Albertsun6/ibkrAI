@@ -271,6 +271,24 @@ def test_hkt_wall_clock_hides_overnight_epoch_keeps_it():
     assert all(row["session"] != "overnight" for row in missed["bars"])
 
 
+def test_merge_session_bars_labels_weekend_24x7_and_early_without_legacy_windows():
+    smart = [_bar("2026-12-18", "19:59", 153.91, volume=14302)]
+    early = [
+        _bar("2026-12-18", "20:30", 154.0, volume=100),
+        _bar("2026-12-19", "14:00", 153.6, volume=200),
+        _bar("2026-12-20", "01:15", 153.0, volume=395),
+    ]
+    merged = merge_session_bars(smart, early, None)
+    by_ts = {r["ts"]: r for r in merged}
+    assert by_ts["2026-12-18 19:59"]["session"] == "post" and by_ts["2026-12-18 19:59"]["session_zh"] == "盘后"
+    for ts in ("2026-12-18 20:30", "2026-12-19 14:00", "2026-12-20 01:15"):
+        assert by_ts[ts]["session"] == "overnight"
+        assert by_ts[ts]["session_zh"] == "24/7·周末"
+    # 工作日 20:30 ET -> 24/7·夜盘
+    wk_early = merge_session_bars([], [_bar("2026-12-16", "20:30", 150.0, volume=50)], None)
+    assert wk_early[0]["session"] == "overnight" and wk_early[0]["session_zh"] == "24/7·夜盘"
+
+
 def test_rth_only_switch_defaults_off():
     from pathlib import Path
 

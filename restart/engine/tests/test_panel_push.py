@@ -336,16 +336,22 @@ def test_live_js_is_data_layer_only():
 
 def test_stock_push_shares_holdings_stream(engine, fake):
     """分时末笔和持仓走同一条 SSE。历史 K 线缓存没变时，不再附带整段 bars。"""
+    from datetime import datetime, timezone
+
+    from ibkr_engine.clock import FrozenClock
+
+    # 固定在美东周五盘中（2026-10-02 12:00 ET），避免撞上周六 24/7 时段对 use_rth=1 的拦截
+    engine.clock = FrozenClock(datetime(2026, 10, 2, 16, 0, tzinfo=timezone.utc))
     fake.set_detail(
         "AAPL",
         chart_view="intraday",
         chart_use_rth=1,
         chart_fresh=True,
-        chart_fetched_at="2026-10-03T16:00:00+00:00",
+        chart_fetched_at="2026-10-02T16:00:00+00:00",
         chart_loading=False,
         chart_bars=[
             {
-                "date": "2026-10-03",
+                "date": "2026-10-02",
                 "time": "12:00",
                 "open": 100,
                 "high": 102,
@@ -364,11 +370,11 @@ def test_stock_push_shares_holdings_stream(engine, fake):
             "low": 99,
             "volume": 5000,
         },
-        quote_at="2026-10-03T16:00:00+00:00",
+        quote_at="2026-10-02T16:00:00+00:00",
         md_type=1,
-        bars=[{"date": "2026-10-02", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 10}],
+        bars=[{"date": "2026-10-01", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 10}],
         bars_fresh=True,
-        bars_fetched_at="2026-10-03T15:00:00+00:00",
+        bars_fetched_at="2026-10-02T15:00:00+00:00",
     )
     engine.start()
     from ibkr_engine.order_preview import panel_csrf_token
