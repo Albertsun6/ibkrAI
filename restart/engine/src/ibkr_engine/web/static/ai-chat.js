@@ -502,7 +502,8 @@
     renderLiveBar("");
     syncVoiceButtons();
     if (root.DeskAIWake && typeof root.DeskAIWake.resumeFromLive === "function") {
-      var cdMs = opts && typeof opts.cooldownMs === "number" ? opts.cooldownMs : (hadAudio ? 200 : 0);
+      var defCd = (root.DeskAILiveAudio && root.DeskAILiveAudio.LIVE_RESUME_COOLDOWN_MS) || 450;
+      var cdMs = opts && typeof opts.cooldownMs === "number" ? opts.cooldownMs : (hadAudio ? defCd : 0);
       root.DeskAIWake.resumeFromLive({ switchToWake: !!(opts && opts.switchToWake), manualHangup: !!(opts && opts.manualHangup), cooldownMs: cdMs, reason: (opts && opts.reason) || "" });
     }
   }
@@ -535,6 +536,9 @@
       byePending: false, deferredBareBye: false, byeBotResponded: false, byeTurnComplete: false, endingMuted: false,
       streamEndSentOnBye: false, endSwitchToWake: false, prePcmQueue: [], preDrainTimer: null, preConsumed: false,
       lastActivityAt: Date.now(), idleTimer: null, idleWarnSec: 0, activeTools: 0, hadAudioStarted: false,
+      echoGuard: (root.DeskAILiveAudio && root.DeskAILiveAudio.createEchoGuard) ? root.DeskAILiveAudio.createEchoGuard() : null,
+      playTurnId: 1,
+      nextTurnOnAudio: false,
     };
     liveSession = sess;
 
@@ -550,7 +554,7 @@
           root.DeskAILiveAudio.startPrePcmDrain(sess, liveLoopCb.isCurrent, LIVE_WS_BACKPRESSURE_BYTES, updateLiveMeters);
         }
       } else if (root.DeskAILiveAudio && root.DeskAILiveAudio.playReadyChime) {
-        root.DeskAILiveAudio.playReadyChime();
+        if (root.DeskAILiveAudio.playReadyChime() && sess.echoGuard) sess.echoGuard.markChime();
       }
     }
 
@@ -565,21 +569,27 @@
       onCaptureLevel: function (rms) {
         if (liveSession !== sess || sess.state === "stopped") return;
         sess.capRms = rms;
-        if (!sess.muted && !sess.endingMuted && rms >= 0.022) touchLiveActivity(sess);
+        if (!sess.muted && !sess.endingMuted && rms >= 0.022 && !(sess.echoGuard && sess.echoGuard.isGuarding())) touchLiveActivity(sess);
         updateLiveMeters();
       },
       onPlaybackLevel: function (info) {
         if (liveSession !== sess || sess.state === "stopped") return;
         sess.playActive = !!(info && info.active);
         sess.playRms = info ? info.rms : 0;
+        if (sess.echoGuard) sess.echoGuard.updatePlayback(info);
         if (sess.playActive) {
           touchLiveActivity(sess);
           if (sess.byePending && root.DeskAILiveAudio && root.DeskAILiveAudio.markByeBotResponded) root.DeskAILiveAudio.markByeBotResponded(sess, liveLoopCb);
         }
         updateLiveMeters();
       },
-      onPcmChunk: function (buf) {
+      onPcmChunk: function (buf, rms) {
         if (liveSession !== sess || sess.state !== "active" || sess.muted || sess.endingMuted) return;
+        if (sess.echoGuard) {
+          var gate = sess.echoGuard.evaluateCapture(rms);
+          if (!gate.allow) return;
+          if (gate.bargeTriggered) touchLiveActivity(sess);
+        }
         if (sess.prePcmQueue && sess.prePcmQueue.length > 0) {
           if (sess.prePcmQueue.length < 150) sess.prePcmQueue.push(buf);
           return;
@@ -642,7 +652,8 @@
           if (ev.data instanceof ArrayBuffer || (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView && ArrayBuffer.isView(ev.data))) {
             touchLiveActivity(sess);
             if (sess.byePending && root.DeskAILiveAudio && root.DeskAILiveAudio.markByeBotResponded) root.DeskAILiveAudio.markByeBotResponded(sess, liveLoopCb);
-            audio.enqueuePcm24k(ev.data);
+            if (sess.nextTurnOnAudio) { sess.playTurnId = (sess.playTurnId || 1) + 1; sess.nextTurnOnAudio = false; }
+            audio.enqueuePcm24k(ev.data, undefined, sess.playTurnId);
             return;
           }
           var msg;
@@ -672,12 +683,15 @@
           } else if (msg.type === "audio" && msg.data) {
             touchLiveActivity(sess);
             if (sess.byePending && root.DeskAILiveAudio && root.DeskAILiveAudio.markByeBotResponded) root.DeskAILiveAudio.markByeBotResponded(sess, liveLoopCb);
-            audio.enqueuePcm24k(msg.data, msg.sample_rate);
+            if (sess.nextTurnOnAudio) { sess.playTurnId = (sess.playTurnId || 1) + 1; sess.nextTurnOnAudio = false; }
+            audio.enqueuePcm24k(msg.data, msg.sample_rate, sess.playTurnId);
           } else if (msg.type === "session_end") {
             if (root.DeskAILiveAudio && root.DeskAILiveAudio.scheduleGracefulEnd) {
               root.DeskAILiveAudio.scheduleGracefulEnd(sess, { switchToWake: msg.switch_to_wake !== false, maxWaitMs: 2200 }, liveLoopCb);
             }
           } else if (msg.type === "interrupted") {
+            if (sess.echoGuard) sess.echoGuard.markInterrupted();
+            sess.nextTurnOnAudio = true;
             audio.clearPlayback();
             liveBotTurn = null;
             liveBotBuf = "";
@@ -759,6 +773,7 @@
               root.DeskAILiveAudio.scheduleGracefulEnd(sess, { switchToWake: true, maxWaitMs: 2200 }, liveLoopCb);
             }
             sess.deferredBareBye = false;
+            sess.nextTurnOnAudio = true;
             audio.drainPlayback();
             liveUserTurn = null;
             liveUserBuf = "";
@@ -798,106 +813,12 @@
       });
   }
 
-  /* ---------------- Markdown（含表格与可点击标的胶囊） ---------------- */
-  function highlightTickersHtml(escapedLine, knownSet) {
-    var segs = String(escapedLine || "").split(/(<[^>]+>)/g);
-    for (var i = 0; i < segs.length; i++) {
-      var seg = segs[i];
-      if (!seg || seg.charAt(0) === "<") continue;
-      seg = seg.replace(/(\$?)([A-Z][A-Z0-9.]{0,14})\b/g, function (full, dollar, sym) {
-        if (!dollar) {
-          if (sym.length < 2 || sym.length > 6 || !knownSet[sym] || NON_TICKERS[sym]) return full;
-        } else if (NON_TICKERS[sym]) {
-          return full;
-        }
-        return '<button type="button" class="ai-sym" data-ai-sym="' + sym + '">' + full + "</button>";
-      });
-      segs[i] = seg;
-    }
-    return segs.join("");
-  }
-
-  function formatInlineMd(escapedText, knownSet) {
-    var out = String(escapedText || "");
-    out = out.replace(/`([^`\n]+)`/g, '<code class="ai-code">$1</code>');
-    out = out.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
-    return highlightTickersHtml(out, knownSet);
-  }
-
-  function splitTableCells(line) {
-    var s = String(line || "").trim();
-    if (s.charAt(0) === "|") s = s.slice(1);
-    if (s.charAt(s.length - 1) === "|") s = s.slice(0, -1);
-    return s.split("|").map(function (c) { return c.trim(); });
-  }
-
-  function isTableSep(line) {
-    var s = String(line || "").trim();
-    return /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(s);
-  }
-
+  /* ---------------- Markdown（委托 ai-prompts.js） ---------------- */
   function renderMarkdown(text) {
-    var knownSet = collectKnownTickers();
-    var codeBlocks = [];
-    var rawWithTokens = String(text || "").replace(/```([\s\S]*?)```/g, function (_m, code) {
-      var idx = codeBlocks.length;
-      codeBlocks.push('<pre class="ai-pre"><code>' + esc(code.trim()) + "</code></pre>");
-      return "\u0000CODE_" + idx + "\u0000";
-    });
-    var safe = esc(rawWithTokens);
-    var lines = safe.split(/\r?\n/);
-    var out = [];
-    var inList = false;
-
-    for (var i = 0; i < lines.length; i++) {
-      var ln = lines[i];
-      var tokMatch = ln.match(/^\u0000CODE_(\d+)\u0000$/);
-      if (tokMatch) {
-        if (inList) { out.push("</ul>"); inList = false; }
-        out.push(codeBlocks[Number(tokMatch[1])] || "");
-        continue;
-      }
-      if (ln.indexOf("|") >= 0 && i + 1 < lines.length && isTableSep(lines[i + 1])) {
-        if (inList) { out.push("</ul>"); inList = false; }
-        var hdrs = splitTableCells(ln);
-        var rowsHtml = [];
-        i += 2;
-        while (i < lines.length && lines[i].indexOf("|") >= 0 && lines[i].trim() !== "") {
-          var cells = splitTableCells(lines[i]);
-          rowsHtml.push(
-            "<tr>" +
-              cells.map(function (c) { return "<td>" + formatInlineMd(c, knownSet) + "</td>"; }).join("") +
-            "</tr>"
-          );
-          i++;
-        }
-        i -= 1;
-        out.push(
-          '<table class="ai-tbl"><thead><tr>' +
-            hdrs.map(function (h) { return "<th>" + formatInlineMd(h, knownSet) + "</th>"; }).join("") +
-          "</tr></thead><tbody>" + rowsHtml.join("") + "</tbody></table>"
-        );
-        continue;
-      }
-      if (/^#{1,4}\s+/.test(ln)) {
-        if (inList) { out.push("</ul>"); inList = false; }
-        out.push('<div class="ai-mh">' + formatInlineMd(ln.replace(/^#{1,4}\s+/, ""), knownSet) + "</div>");
-      } else if (/^\s*[-*]\s+/.test(ln)) {
-        if (!inList) { out.push('<ul class="ai-ul">'); inList = true; }
-        out.push("<li>" + formatInlineMd(ln.replace(/^\s*[-*]\s+/, ""), knownSet) + "</li>");
-      } else if (/^\s*\d+\.\s+/.test(ln)) {
-        if (!inList) { out.push('<ul class="ai-ul">'); inList = true; }
-        out.push("<li>" + formatInlineMd(ln, knownSet) + "</li>");
-      } else if (!ln.trim()) {
-        if (inList) { out.push("</ul>"); inList = false; }
-        out.push('<div class="ai-gap"></div>');
-      } else {
-        if (inList) { out.push("</ul>"); inList = false; }
-        out.push("<div>" + formatInlineMd(ln, knownSet) + "</div>");
-      }
+    if (root.DeskAIPrompts && typeof root.DeskAIPrompts.renderMarkdown === "function") {
+      return root.DeskAIPrompts.renderMarkdown(text, collectKnownTickers(), NON_TICKERS, esc);
     }
-    if (inList) out.push("</ul>");
-    return out.join("");
+    return "<div>" + esc(text).replace(/\r?\n/g, "<br>") + "</div>";
   }
 
   function renderQuickBar() {
@@ -1768,6 +1689,7 @@
       if (ev.target.closest("#ai-live-mute")) {
         if (liveSession) {
           liveSession.muted = !liveSession.muted;
+          if (liveSession.echoGuard && liveSession.echoGuard.resetCapture) liveSession.echoGuard.resetCapture();
           if (liveSession.muted && root.DeskAILiveAudio && root.DeskAILiveAudio.purgePrePcm) root.DeskAILiveAudio.purgePrePcm(liveSession);
           if (liveSession.audio) liveSession.audio.setMuted(liveSession.muted);
           renderLiveBar();

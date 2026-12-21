@@ -243,22 +243,19 @@
   }
 
   function deskBridge() {
+    var sPeriodGet = function () { return (window.DeskChartConfig && DeskChartConfig.getPeriod) ? DeskChartConfig.getPeriod() : sPeriod; };
+    var sPeriodSet = function (v) { sPeriod = gridPeriod = v; if (window.DeskChartConfig) DeskChartConfig.setPeriod(v); else saveJSON("desk.gPeriod", v); };
     return {
       PERIODS: PERIODS, REPORTS: REPORTS, METRIC_KEYS: METRIC_KEYS,
-      getBoot: function () { return boot; }, getRows: function () { return rows; },
-      getPositions: getPositions,
-      getQuotes: function () { return quotes; }, getMetrics: function () { return metrics; },
-      setMetrics: function (v) { metrics = v; }, getStockDetails: function () { return stockDetails; },
-      getGroup: function () { return group; }, setGroup: function (v) { group = v; },
-      getQuery: function () { return query; }, setQuery: function (v) { query = v || ""; },
-      getSort: function () { return sort; }, getSelected: function () { return selected; },
-      setSelected: function (v) { selected = v || ""; }, getFollowState: function () { return followState; },
-      getFollowSymbols: function () { return followState.symbols; }, getWatch: function () { return watch; },
-      getRecent: function () { return recent; }, setRecent: function (v) { recent = v; },
-      getCmd: function () { return cmd; }, getCmdPick: function () { return cmdPick; },
-      setCmdPick: function (v) { cmdPick = v; }, getDTab: function () { return dTab; },
-      setDTab: function (v) { dTab = v; }, setBook: function (v) { book = v; },
-      getSharedDetailSym: function () { return sharedDetailSym; }, setSharedDetailSym: function (v) { sharedDetailSym = v || ""; },
+      getBoot: function () { return boot; }, getRows: function () { return rows; }, getPositions: getPositions,
+      getQuotes: function () { return quotes; }, getMetrics: function () { return metrics; }, setMetrics: function (v) { metrics = v; },
+      getStockDetails: function () { return stockDetails; }, getGroup: function () { return group; }, setGroup: function (v) { group = v; },
+      getQuery: function () { return query; }, setQuery: function (v) { query = v || ""; }, getSort: function () { return sort; },
+      getSelected: function () { return selected; }, setSelected: function (v) { selected = v || ""; },
+      getFollowState: function () { return followState; }, getFollowSymbols: function () { return followState.symbols; }, getWatch: function () { return watch; },
+      getRecent: function () { return recent; }, setRecent: function (v) { recent = v; }, getCmd: function () { return cmd; },
+      getCmdPick: function () { return cmdPick; }, setCmdPick: function (v) { cmdPick = v; }, getDTab: function () { return dTab; }, setDTab: function (v) { dTab = v; },
+      setBook: function (v) { book = v; }, getSharedDetailSym: function () { return sharedDetailSym; }, setSharedDetailSym: function (v) { sharedDetailSym = v || ""; },
       getSharedDetailRow: function () { return sharedDetailRow; }, setSharedDetailRow: function (v) { sharedDetailRow = v || null; },
       getDetailHome: function () { return detailHome; }, setDetailHome: function (v) { detailHome = v; },
       getDetailOpenSymbol: function () { return detailOpenSymbol; }, setDetailOpenSymbol: function (v) { detailOpenSymbol = v; },
@@ -268,52 +265,41 @@
       getAnalysisCtrl: function () { return analysisCtrl; }, setAnalysisCtrl: function (v) { analysisCtrl = v; },
       getStockSimple: function () { return stockSimple; }, getStockSideHidden: function () { return narrowDetailMuted || (!narrowForceSideOpen && inspHidden()); },
       setStockSideHidden: function (v) { narrowDetailMuted = !!v; }, getStockDetailW: function () { return inspWidth(); },
-      getSPeriod: function () { return (window.DeskChartConfig && DeskChartConfig.getPeriod) ? DeskChartConfig.getPeriod() : sPeriod; }, setSPeriod: function (v) { sPeriod = gridPeriod = v; if (window.DeskChartConfig) DeskChartConfig.setPeriod(v); else saveJSON("desk.gPeriod", v); },
+      getSPeriod: sPeriodGet, setSPeriod: sPeriodSet,
       getActiveStockScope: function () { return activeStockScope; }, setActiveStockScope: function (v) { activeStockScope = v; },
       getListScope: function () { return listScope; }, setListScope: function (v) { listScope = v; },
       getViewKey: function () { return viewKey; }, setViewKey: function (v) { viewKey = v; },
-      getOriginHash: function () { return lastOriginHash || "picks"; },
-      setOriginHash: function (v) { if (v && v !== "stock") lastOriginHash = v; },
+      getOriginHash: function () { return lastOriginHash || "picks"; }, setOriginHash: function (v) { if (v && v !== "stock") lastOriginHash = v; },
       getRowClickTimer: function () { return rowClickTimer; },
-      getGridOn: function () { return gridOn; }, getGridSrc: function () { return gridSrc; },
-      setGridSrc: function (v) { gridSrc = v; }, getGridCells: function () { return gridCells; },
-      setGridCells: function (v) { gridCells = v; }, getGridLay: function () { return gridLay; },
-      getGridPage: function () { return gridPage; }, setGridPage: function (v) { gridPage = v; },
+      getGridOn: function () { return gridOn; }, getGridSrc: function () { return gridSrc; }, setGridSrc: function (v) { gridSrc = v; },
+      getGridCells: function () { return gridCells; }, setGridCells: function (v) { gridCells = v; },
+      getGridLay: function () { return gridLay; }, getGridPage: function () { return gridPage; }, setGridPage: function (v) { gridPage = v; },
       getScrState: function () { return scrState; }, setScrState: function (v) { scrState = v; },
       getScreeningCfg: function () { return screeningCfg; }, setScreeningCfg: function (v) { screeningCfg = v; },
-      getUniverseDoc: function () { return universeDoc; },
-      isUniverseBusy: function () { return universeBusy; },
-      isUniverseRadarBusy: function () { return universeRadarBusy; },
-      getUniverseWatchMsg: function () { return universeWatchMsg; },
-      fetchUniverse: fetchUniverse, runUniverseRadarScan: runUniverseRadarScan,
-      isScanBusy: function () { return scanBusy; }, setScanBusy: function (v) { scanBusy = !!v; },
+      getUniverseDoc: function () { return universeDoc; }, isUniverseBusy: function () { return universeBusy; },
+      isUniverseRadarBusy: function () { return universeRadarBusy; }, getUniverseWatchMsg: function () { return universeWatchMsg; },
+      fetchUniverse: fetchUniverse, runUniverseRadarScan: runUniverseRadarScan, isScanBusy: function () { return scanBusy; }, setScanBusy: function (v) { scanBusy = !!v; },
       getNarrowDetailMuted: function () { return narrowDetailMuted; }, setNarrowDetailMuted: function (v) { narrowDetailMuted = !!v; },
       setGridSideOpen: function (v) { gridSideOpen = !!v; },
       isNarrowViewport: isNarrowViewport, isFloatingAI: isFloatingAI, effectiveListSideHidden: effectiveListSideHidden,
       isListHash: isListHash, isBooksHash: isBooksHash, hashPage: hashPage, stockSymbol: stockSymbol,
       followDisplayList: followDisplayList, passFilter: passFilter, rowInGroup: rowInGroup, sortValue: sortValue,
       picksState: picksState, visCols: visCols, colWidth: colWidth, colStyle: colStyle, cellText: cellText, cellClass: cellClass,
-      priceTone: priceTone, logoHtml: logoHtml, fmtNum: fmtNum, fmtChg: fmtChg, fmtPct: fmtPct, fVol: fVol,
-      chHtml: chHtml, chInner: chInner, sessionLine: sessionLine, saveJSON: saveJSON, lifecycle: lifecycle,
-      visibleRows: visibleRows, gridUniverse: gridUniverse, renderList: renderList, renderBody: renderBody,
-      renderDetail: renderDetail, renderGrid: renderGrid, renderScreener: renderScreener, renderStatus: renderStatus,
-      renderStock: renderStock, paintDetailFacts: paintDetailFacts, openDetail: openDetail, closeDetail: closeDetail,
-      paintTabs: paintTabs, paintTabInto: paintTabInto,
-      detailCtx: detailCtx, detailModuleCtx: detailModuleCtx, detailStill: detailStill, fillStockPane: fillStockPane, fillStockSide: fillStockSide,
-      paintTopQuick: paintTopQuick, paintBook: paintBook, syncSide: syncSide, clampDetailPaneW: clampDetailPaneW,
-      applyStockWatch: applyStockWatch, abortDetailFetch: abortDetailFetch, releaseDetailWatch: releaseDetailWatch,
-      abortBottomFetch: abortBottomFetch, pullQuotes: pullQuotes, paintOhlc: paintOhlc, loadChart: loadChart,
-      redrawZoomedChart: redrawZoomedChart, scheduleChartResize: scheduleChartResize, paintBottom: paintBottom,
-      loadMetrics: loadMetrics, loadStockAnalysis: loadStockAnalysis, syncPresence: syncPresence, rememberListScroll: rememberListScroll,
-      restoreListScroll: restoreListScroll, clearDeskCaches: clearDeskCaches, select: select,
-      openListedStock: openListedStock, toggleAI: toggleAI, toggleWatch: toggleWatch,
-      toCustomGrid: toCustomGrid, renderTabs: renderTabs, toggleStockWatch: toggleStockWatch,
-      toggleSide: toggleSide, setBookOpenPref: function (v) { bookOpenPref = !!v; },
-      switchStockTab: switchStockTab, toggleBTab: function (v) { bTab = bTab === v ? "" : v; },
-      handleBottomAction: handleBottomAction, loadTodayNews: loadTodayNews,
-      setTodayNewsFilter: function (v) { todayNewsFilter = v; },
-      moveFollowSymbol: moveFollowSymbol, toggleFollowSymbol: toggleFollowSymbol,
-      clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
+      priceTone: priceTone, logoHtml: logoHtml, fmtNum: fmtNum, fmtChg: fmtChg, fmtPct: fmtPct, fVol: fVol, chHtml: chHtml, chInner: chInner,
+      sessionLine: sessionLine, saveJSON: saveJSON, lifecycle: lifecycle, visibleRows: visibleRows, gridUniverse: gridUniverse,
+      renderList: renderList, renderBody: renderBody, renderDetail: renderDetail, renderGrid: renderGrid, renderScreener: renderScreener,
+      renderStatus: renderStatus, renderStock: renderStock, paintDetailFacts: paintDetailFacts, openDetail: openDetail, closeDetail: closeDetail,
+      paintTabs: paintTabs, paintTabInto: paintTabInto, detailCtx: detailCtx, detailModuleCtx: detailModuleCtx, detailStill: detailStill,
+      fillStockPane: fillStockPane, fillStockSide: fillStockSide, paintTopQuick: paintTopQuick, paintBook: paintBook, syncSide: syncSide,
+      clampDetailPaneW: clampDetailPaneW, applyStockWatch: applyStockWatch, abortDetailFetch: abortDetailFetch, releaseDetailWatch: releaseDetailWatch,
+      abortBottomFetch: abortBottomFetch, pullQuotes: pullQuotes, paintOhlc: paintOhlc, loadChart: loadChart, redrawZoomedChart: redrawZoomedChart,
+      scheduleChartResize: scheduleChartResize, paintBottom: paintBottom, loadMetrics: loadMetrics, loadStockAnalysis: loadStockAnalysis,
+      syncPresence: syncPresence, rememberListScroll: rememberListScroll, restoreListScroll: restoreListScroll, clearDeskCaches: clearDeskCaches,
+      select: select, openListedStock: openListedStock, toggleAI: toggleAI, toggleWatch: toggleWatch, toCustomGrid: toCustomGrid,
+      renderTabs: renderTabs, toggleStockWatch: toggleStockWatch, toggleSide: toggleSide, setBookOpenPref: function (v) { bookOpenPref = !!v; },
+      switchStockTab: switchStockTab, toggleBTab: function (v) { bTab = bTab === v ? "" : v; }, handleBottomAction: handleBottomAction,
+      loadTodayNews: loadTodayNews, setTodayNewsFilter: function (v) { todayNewsFilter = v; }, moveFollowSymbol: moveFollowSymbol,
+      toggleFollowSymbol: toggleFollowSymbol, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
       openCmd: openCmd, replaceGridCell: replaceGridCell, bindGridDrag: bindGridDrag, rowForSymbol: rowForSymbol
     };
   }
@@ -506,19 +492,12 @@
   }
 
   function syncDetailWidths() {
-    var w = inspWidth();
-    var dEl = $("detail");
-    if (sharedDetailSym && $("books-side") && $("books-side").classList && $("books-side").classList.contains("on")) {
-      var bSide = $("books-side");
+    var w = inspWidth(), dEl = $("detail"), bSide = $("books-side"), sEl = $("s-detail");
+    if (sharedDetailSym && bSide && bSide.classList && bSide.classList.contains("on")) {
       if (bSide.style) bSide.style.width = clampDetailPaneW(w, bSide, 320) + "px";
       if (dEl && dEl.style) dEl.style.width = "100%";
-    } else if (dEl && dEl.classList && dEl.classList.contains("on") && dEl.style) {
-      dEl.style.width = clampDetailPaneW(w, dEl, 320) + "px";
-    }
-    var sEl = $("s-detail");
-    if (sEl && sEl.classList && sEl.classList.contains("on") && sEl.style) {
-      sEl.style.width = clampDetailPaneW(w, sEl, 300) + "px";
-    }
+    } else if (dEl && dEl.classList && dEl.classList.contains("on") && dEl.style) dEl.style.width = clampDetailPaneW(w, dEl, 320) + "px";
+    if (sEl && sEl.classList && sEl.classList.contains("on") && sEl.style) sEl.style.width = clampDetailPaneW(w, sEl, 300) + "px";
   }
 
   var detailHome = null;
@@ -653,45 +632,26 @@
 
   function detailModuleCtx() {
     return {
-      watchDetailSymbol: function (symbol) {
-        if (detailWatched && detailWatched !== symbol) releaseDetailWatch();
-        detailWatched = symbol;
-      },
-      beginDetailFetch: beginDetailFetch,
-      detailStill: detailStill,
-      getDTab: function () { return dTab; },
-      getRows: function () { return rows; },
-      getQuotes: function () { return quotes; },
-      getMetrics: function () { return metrics; },
-      getStockDetails: function () { return stockDetails; },
+      watchDetailSymbol: function (symbol) { if (detailWatched && detailWatched !== symbol) releaseDetailWatch(); detailWatched = symbol; },
+      beginDetailFetch: beginDetailFetch, detailStill: detailStill,
+      getDTab: function () { return dTab; }, getRows: function () { return rows; }, getQuotes: function () { return quotes; },
+      getMetrics: function () { return metrics; }, getStockDetails: function () { return stockDetails; },
       onStockMerged: function (sym) {
         if (window.DeskTable && DeskTable.ingestQuotes && quotes[sym]) DeskTable.ingestQuotes({ quote_ts: Number(quotes[sym].quote_ts || 0), rows: [quotes[sym]] }, quotes);
         if (stockSymbol() === sym) {
           paintStockHead(sym);
           var row = rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym };
           paintDetailFacts(row);
-          var side = $("s-detail");
-          if (side) {
-            var sBody = $("s-detail-body");
-            if (sBody && dTab === "行情") paintTabInto(row, sBody);
-          }
+          if ($("s-detail") && $("s-detail-body") && dTab === "行情") paintTabInto(row, $("s-detail-body"));
           if (window._sTab && window._sTab !== "图表" && window._sTab !== "期权链") fillStockPane(sym);
-        } else if (sym === sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) {
-          paintSharedDetailQuote();
-        } else if (sym === selected && isListHash(hashPage()) && !stockSymbol() && !effectiveListSideHidden()) {
+        } else if (sym === sharedDetailSym && isBooksHash(hashPage()) && !stockSymbol()) paintSharedDetailQuote();
+        else if (sym === selected && isListHash(hashPage()) && !stockSymbol() && !effectiveListSideHidden()) {
           var lRow = rowForSymbol(sym);
-          if (lRow) {
-            paintDetailFacts(lRow);
-            if (dTab === "行情") paintTabInto(lRow, $("desk-detail-body"));
-          }
+          if (lRow) { paintDetailFacts(lRow); if (dTab === "行情") paintTabInto(lRow, $("desk-detail-body")); }
         }
         if (gridOn) {
           var gSpan = document.querySelector('#grid .gc[data-symbol="' + sym + '"] [data-gp]');
-          if (gSpan) {
-            var gq = quotes[sym] || {};
-            gSpan.textContent = gq.last == null ? "--" : fmtNum(gq.last, 2) + " (" + fmtPct(gq.pct) + ")";
-            gSpan.className = "num " + priceTone(gq);
-          }
+          if (gSpan) { var gq = quotes[sym] || {}; gSpan.textContent = gq.last == null ? "--" : fmtNum(gq.last, 2) + " (" + fmtPct(gq.pct) + ")"; gSpan.className = "num " + priceTone(gq); }
         }
       }
     };
@@ -1106,44 +1066,20 @@
   function gridCtx() {
     var picksCfg = (typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.PAGE_CONFIGS) ? window.DeskWorkbench.PAGE_CONFIGS.picks : null;
     return {
-      dom: picksCfg ? picksCfg.dom : undefined,
-      storage: picksCfg ? picksCfg.storage : undefined,
-      rows: rows,
-      quotes: quotes,
-      metrics: metrics,
+      dom: picksCfg ? picksCfg.dom : undefined, storage: picksCfg ? picksCfg.storage : undefined,
+      rows: rows, quotes: quotes, metrics: metrics,
       getGridOn: function () { return gridOn && (!(window.DeskWorkbench && DeskWorkbench.PAGE_CONFIGS && DeskWorkbench.PAGE_CONFIGS.picks) || DeskWorkbench.PAGE_CONFIGS.picks.features.multiChart !== false); },
-      getGridLay: function () { return gridLay; },
+      getGridLay: function () { return gridLay; }, getGridPage: function () { return gridPage; }, getSelected: function () { return selected; },
       getGridPeriod: function () { return (window.DeskChartConfig && DeskChartConfig.getPeriod) ? DeskChartConfig.getPeriod() : gridPeriod; },
-      getGridPage: function () { return gridPage; },
-      getSelected: function () { return selected; },
-      getListScope: function () { return listScope; },
-      getScrState: function () { return scrState; },
-      getScreeningCfg: function () { return screeningCfg; },
-      isScanBusy: function () { return scanBusy; },
-      getUniverseDoc: function () { return universeDoc; },
-      isUniverseBusy: function () { return universeBusy; },
-      isUniverseRadarBusy: function () { return universeRadarBusy; },
+      getListScope: function () { return listScope; }, getScrState: function () { return scrState; }, getScreeningCfg: function () { return screeningCfg; },
+      isScanBusy: function () { return scanBusy; }, getUniverseDoc: function () { return universeDoc; },
+      isUniverseBusy: function () { return universeBusy; }, isUniverseRadarBusy: function () { return universeRadarBusy; },
       getUniverseWatchMsg: function () { return universeWatchMsg; },
-      fetchUniverse: fetchUniverse,
-      runUniverseRadarScan: runUniverseRadarScan,
-      gridPageList: gridPageList,
-      gridSourceName: gridSourceName,
-      priceTone: priceTone,
-      fmtNum: fmtNum,
-      fmtPct: fmtPct,
-      fVol: fVol,
-      derived: derived,
-      loadChart: loadChart,
-      saveJSON: saveJSON,
+      fetchUniverse: fetchUniverse, runUniverseRadarScan: runUniverseRadarScan, gridPageList: gridPageList, gridSourceName: gridSourceName,
+      priceTone: priceTone, fmtNum: fmtNum, fmtPct: fmtPct, fVol: fVol, derived: derived, loadChart: loadChart, saveJSON: saveJSON,
       swapGridCells: function (fromIdx, toIdx) {
-        toCustomGrid();
-        var list = (gridCells || []).slice();
-        var tmp = list[fromIdx];
-        list[fromIdx] = list[toIdx];
-        list[toIdx] = tmp;
-        gridCells = list;
-        saveJSON("desk.gCells", gridCells);
-        renderGrid();
+        toCustomGrid(); var list = (gridCells || []).slice(), tmp = list[fromIdx]; list[fromIdx] = list[toIdx]; list[toIdx] = tmp;
+        gridCells = list; saveJSON("desk.gCells", gridCells); renderGrid();
       }
     };
   }
@@ -1217,70 +1153,53 @@
   }
 
   function navCtx() {
+    var setPeriod = function (p) { sPeriod = gridPeriod = p; if (window.DeskChartConfig) DeskChartConfig.setPeriod(p); else saveJSON("desk.gPeriod", p); };
+    var getPeriod = function () { return (window.DeskChartConfig && DeskChartConfig.getPeriod) ? DeskChartConfig.getPeriod() : sPeriod; };
     return {
-      picksSchema: PICKS_SCHEMA,
-      getNavCollapsed: function () { return navCollapsed; },
-      showTip: showTip,
-      hideTip: hideTip,
-      typing: typing,
-      getCmd: function () { return cmd; },
-      openCmd: openCmd, closeCmd: closeCmd, renderCmd: renderCmd, chooseCmd: chooseCmd,
-      chooseCmdByIndex: function (i) { chooseCmd(cmd.list[i]); },
-      clearRecentCmd: function () { recent = []; saveJSON("desk.recent", recent); renderCmd(); },
+      picksSchema: PICKS_SCHEMA, getNavCollapsed: function () { return navCollapsed; }, showTip: showTip, hideTip: hideTip, typing: typing,
+      getCmd: function () { return cmd; }, openCmd: openCmd, closeCmd: closeCmd, renderCmd: renderCmd, chooseCmd: chooseCmd,
+      chooseCmdByIndex: function (i) { chooseCmd(cmd.list[i]); }, clearRecentCmd: function () { recent = []; saveJSON("desk.recent", recent); renderCmd(); },
       onCmdInput: function () { cmd.idx = 0; renderCmd(); }, toggleAI: toggleAI, cmdSeedChar: cmdSeedChar,
-      stockSymbol: stockSymbol, visibleRows: visibleRows, getSelected: function () { return selected; },
-      setSelected: function (sym) { selected = sym || ""; }, select: select, openListedStock: openListedStock,
-      hashPage: hashPage, getOriginHash: function () { return lastOriginHash || "picks"; }, renderBody: renderBody, renderDetail: renderDetail, visCols: visCols, cellText: cellText,
+      stockSymbol: stockSymbol, visibleRows: visibleRows, getSelected: function () { return selected; }, setSelected: function (sym) { selected = sym || ""; },
+      select: select, openListedStock: openListedStock, hashPage: hashPage, getOriginHash: function () { return lastOriginHash || "picks"; },
+      renderBody: renderBody, renderDetail: renderDetail, visCols: visCols, cellText: cellText,
       setDetailW: function (w) { setInspWidth(w, false); }, setStockDetailW: function (w) { setInspWidth(w, false); },
-      clampDetailPaneW: clampDetailPaneW,
-      saveWidth: function () { setInspWidth(detailW, true); },
+      clampDetailPaneW: clampDetailPaneW, saveWidth: function () { setInspWidth(detailW, true); },
       scheduleChartResize: scheduleChartResize, resizeStockChart: resizeStockChart,
       toggleGridMode: function () { gridOn = !gridOn; if (gridOn && !window.__DESK_TEST) gridSideOpen = false; renderList(); renderDetail(); syncPresence(); scheduleChartResize(); },
       cycleGridLayout: function () {
         var seq = [1, 2, 4, 6, 9]; gridLay = seq[(seq.indexOf(gridLay) + 1) % seq.length];
-        var gLay = $("g-lay"); if (gLay) gLay.textContent = String(gridLay);
-        saveJSON("desk.gLay", gridLay); renderGrid(); syncPresence();
+        var gLay = $("g-lay"); if (gLay) gLay.textContent = String(gridLay); saveJSON("desk.gLay", gridLay); renderGrid(); syncPresence();
       },
       stepGridPage: function (d) { gridPage = Math.max(0, gridPage + d); renderGrid(); syncPresence(); },
-      replaceGridCell: replaceGridCell, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; },
-      bindGridDrag: bindGridDrag, getSPeriod: function () { return (window.DeskChartConfig && DeskChartConfig.getPeriod) ? DeskChartConfig.getPeriod() : sPeriod; }, setSPeriod: function (p) { sPeriod = gridPeriod = p; if (window.DeskChartConfig) DeskChartConfig.setPeriod(p); else saveJSON("desk.gPeriod", p); },
+      replaceGridCell: replaceGridCell, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; }, bindGridDrag: bindGridDrag,
+      getSPeriod: getPeriod, setSPeriod: setPeriod, getGridPeriod: getPeriod, setGridPeriod: function (gp) { setPeriod(gp); renderGrid(); },
       renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleFollowSymbol: toggleFollowSymbol,
       getDTab: function () { return dTab; }, setDTab: function (t) { dTab = t; },
       activeDetailRow: function () {
         var activeSym = sharedDetailSym || selected;
         return rows.filter(function (item) { return item.symbol === activeSym; })[0] || (sharedDetailSym ? sharedDetailRow : null) || (activeSym ? { symbol: activeSym, name: activeSym } : null);
       },
-      paintTabs: paintTabs,
-      stockDetailRow: function (sym) { return rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym }; },
+      paintTabs: paintTabs, stockDetailRow: function (sym) { return rows.filter(function (item) { return item.symbol === sym; })[0] || { symbol: sym, name: sym }; },
       paintTabInto: paintTabInto, openFollowTab: openFollowTab,
       onSortHeader: function (key, useDeskTable) {
-        var col = COLS.filter(function (c) { return c.k === key; })[0];
-        var firstDir = (col && col.l) ? 1 : -1;
+        var col = COLS.filter(function (c) { return c.k === key; })[0], firstDir = (col && col.l) ? 1 : -1;
         if (useDeskTable && window.DeskTable) sort = DeskTable.nextSortState(sort, key, { allowAbs: !!(col && col.absSort), allowReset: true, firstDir: firstDir });
         else { if (sort.key !== key) sort = { key: key, dir: firstDir, mode: "val" }; else sort.dir = sort.dir === firstDir ? -firstDir : (sort.dir === -firstDir ? 0 : firstDir); if (!sort.dir) sort.key = ""; }
         renderHead(); renderBody();
       },
       toggleNav: toggleNav, refreshCurrentPage: refreshCurrentPage,
       onTooltipOver: function (event) {
-        var el = event.target.closest("[data-tip]"); if (el === tipFor) return;
-        hideTip(); if (!el) return; tipFor = el;
-        tipTimer = (el.classList && el.classList.contains("trunc-num"))
-          ? setTimeout(function () { showTip(el); }, 60)
-          : setTimeout(function () { showTip(el); }, 150);
+        var el = event.target.closest("[data-tip]"); if (el === tipFor) return; hideTip(); if (!el) return; tipFor = el;
+        tipTimer = (el.classList && el.classList.contains("trunc-num")) ? setTimeout(function () { showTip(el); }, 60) : setTimeout(function () { showTip(el); }, 150);
       },
       onTooltipDown: hideTip, syncChrome: syncChrome, toggleWatch: toggleWatch,
-      getGridPeriod: function () { return (window.DeskChartConfig && DeskChartConfig.getPeriod) ? DeskChartConfig.getPeriod() : gridPeriod; }, setGridPeriod: function (gp) { gridPeriod = sPeriod = gp; if (window.DeskChartConfig) DeskChartConfig.setPeriod(gp); else saveJSON("desk.gPeriod", gp); renderGrid(); },
       toggleGridSourceMenu: function (gSrc) { if (window.DeskGrid) DeskGrid.toggleGridSourceMenu(gSrc, deskBridge()); },
       onDocumentClick: function (event) { if (window.DeskNav && DeskNav.handleDocumentClick) DeskNav.handleDocumentClick(event, deskBridge()); },
       screenerCtx: function () {
         var b = deskBridge();
-        b.setScrState = function (next) { scrState = next; };
-        b.setScreeningCfg = function (next) { screeningCfg = next; };
-        b.setScanBusy = function (v) { scanBusy = !!v; };
-        b.syncWatchSymbols = syncWatchSymbols;
-        b.getWatch = function () { return watch; };
-        b.setMetrics = function (next) { metrics = next || {}; };
-        b.METRIC_KEYS = METRIC_KEYS;
+        b.setScrState = function (next) { scrState = next; }; b.setScreeningCfg = function (next) { screeningCfg = next; }; b.setScanBusy = function (v) { scanBusy = !!v; };
+        b.syncWatchSymbols = syncWatchSymbols; b.getWatch = function () { return watch; }; b.setMetrics = function (next) { metrics = next || {}; }; b.METRIC_KEYS = METRIC_KEYS;
         return window.DeskGrid ? DeskGrid.createScreenerCtx(b) : {};
       },
       onResize: function () { enforceNarrowSplit(true); syncDetailWidths(); scheduleChartResize(); },

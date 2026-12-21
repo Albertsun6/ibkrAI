@@ -263,6 +263,110 @@
     syncBtn();
   }
 
+  /* ---------------- Markdown（含表格与可点击标的胶囊，从 ai-chat.js 抽离） ---------------- */
+  function highlightTickersHtml(escapedLine, knownSet, nonTickers) {
+    var known = knownSet || {};
+    var skip = nonTickers || {};
+    var segs = String(escapedLine || "").split(/(<[^>]+>)/g);
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i];
+      if (!seg || seg.charAt(0) === "<") continue;
+      seg = seg.replace(/(\$?)([A-Z][A-Z0-9.]{0,14})\b/g, function (full, dollar, sym) {
+        if (!dollar) {
+          if (sym.length < 2 || sym.length > 6 || !known[sym] || skip[sym]) return full;
+        } else if (skip[sym]) {
+          return full;
+        }
+        return '<button type="button" class="ai-sym" data-ai-sym="' + sym + '">' + full + "</button>";
+      });
+      segs[i] = seg;
+    }
+    return segs.join("");
+  }
+
+  function formatInlineMd(escapedText, knownSet, nonTickers) {
+    var out = String(escapedText || "");
+    out = out.replace(/`([^`\n]+)`/g, '<code class="ai-code">$1</code>');
+    out = out.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    return highlightTickersHtml(out, knownSet, nonTickers);
+  }
+
+  function splitTableCells(line) {
+    var s = String(line || "").trim();
+    if (s.charAt(0) === "|") s = s.slice(1);
+    if (s.charAt(s.length - 1) === "|") s = s.slice(0, -1);
+    return s.split("|").map(function (c) { return c.trim(); });
+  }
+
+  function isTableSep(line) {
+    var s = String(line || "").trim();
+    return /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(s);
+  }
+
+  function renderMarkdown(text, knownSet, nonTickers, escFn) {
+    var escapeIt = typeof escFn === "function" ? escFn : esc;
+    var codeBlocks = [];
+    var rawWithTokens = String(text || "").replace(/```([\s\S]*?)```/g, function (_m, code) {
+      var idx = codeBlocks.length;
+      codeBlocks.push('<pre class="ai-pre"><code>' + escapeIt(code.trim()) + "</code></pre>");
+      return "\u0000CODE_" + idx + "\u0000";
+    });
+    var safe = escapeIt(rawWithTokens);
+    var lines = safe.split(/\r?\n/);
+    var out = [];
+    var inList = false;
+
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      var tokMatch = ln.match(/^\u0000CODE_(\d+)\u0000$/);
+      if (tokMatch) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        out.push(codeBlocks[Number(tokMatch[1])] || "");
+        continue;
+      }
+      if (ln.indexOf("|") >= 0 && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        var hdrs = splitTableCells(ln);
+        var rowsHtml = [];
+        i += 2;
+        while (i < lines.length && lines[i].indexOf("|") >= 0 && lines[i].trim() !== "") {
+          var cells = splitTableCells(lines[i]);
+          rowsHtml.push(
+            "<tr>" +
+              cells.map(function (c) { return "<td>" + formatInlineMd(c, knownSet, nonTickers) + "</td>"; }).join("") +
+            "</tr>"
+          );
+          i++;
+        }
+        i -= 1;
+        out.push(
+          '<table class="ai-tbl"><thead><tr>' +
+            hdrs.map(function (h) { return "<th>" + formatInlineMd(h, knownSet, nonTickers) + "</th>"; }).join("") +
+          "</tr></thead><tbody>" + rowsHtml.join("") + "</tbody></table>"
+        );
+        continue;
+      }
+      if (/^#{1,4}\s+/.test(ln)) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        out.push('<div class="ai-mh">' + formatInlineMd(ln.replace(/^#{1,4}\s+/, ""), knownSet, nonTickers) + "</div>");
+      } else if (/^\s*[-*]\s+/.test(ln)) {
+        if (!inList) { out.push('<ul class="ai-ul">'); inList = true; }
+        out.push("<li>" + formatInlineMd(ln.replace(/^\s*[-*]\s+/, ""), knownSet, nonTickers) + "</li>");
+      } else if (/^\s*\d+\.\s+/.test(ln)) {
+        if (!inList) { out.push('<ul class="ai-ul">'); inList = true; }
+        out.push("<li>" + formatInlineMd(ln, knownSet, nonTickers) + "</li>");
+      } else if (!ln.trim()) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        out.push('<div class="ai-gap"></div>');
+      } else {
+        if (inList) { out.push("</ul>"); inList = false; }
+        out.push("<div>" + formatInlineMd(ln, knownSet, nonTickers) + "</div>");
+      }
+    }
+    if (inList) out.push("</ul>");
+    return out.join("");
+  }
+
   root.DeskAIPrompts = {
     init: init,
     setCatalog: setCatalog,
@@ -270,6 +374,7 @@
     close: function () { return toggle(false); },
     isOpen: function () { return !!opened; },
     render: render,
+    renderMarkdown: renderMarkdown,
     handleComposerInput: handleComposerInput,
     handlePanelClick: handlePanelClick,
     handlePanelInput: handlePanelInput,

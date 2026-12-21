@@ -998,3 +998,275 @@ def test_live_ws_end_live_session_tool_interception(engine, monkeypatch):
     assert fr0["id"] == "fc_end_1"
     assert fr0["name"] == "end_live_session"
     assert fr0["response"]["result"]["ending_session"] is True
+
+
+def test_live_echo_guard_and_barge_in_suppression():
+    node = shutil.which("node")
+    assert node
+    audio_js = STATIC / "ai-live-audio.js"
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const assert = require("assert");
+
+let nowMs = 1000;
+const window = {
+  AudioContext: function () {
+    this.state = "running";
+    this.close = () => {};
+  },
+};
+window.window = window;
+vm.createContext(window);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+
+const liveAudio = window.DeskAILiveAudio;
+assert.strictEqual(liveAudio.LIVE_RESUME_COOLDOWN_MS, 450, "待命冷却常数应为 450ms");
+// 无 createOscillator 的降级 AudioContext 不触发遮罩
+assert.strictEqual(liveAudio.playReadyChime(), false);
+
+const g = liveAudio.createEchoGuard({ nowFn: () => nowMs });
+assert.strictEqual(g.isGuarding(), false);
+
+// 1) chime 遮罩期 (0..359ms) 拦帧，>=360ms 放行
+g.markChime();
+assert.strictEqual(g.isGuarding(), true);
+assert.deepStrictEqual(g.evaluateCapture(0.3).reason, "chime");
+nowMs += 359;
+assert.strictEqual(g.evaluateCapture(0.3).allow, false);
+nowMs += 1;
+assert.strictEqual(g.isGuarding(), false);
+assert.strictEqual(g.evaluateCapture(0.02).allow, true);
+
+// 2) 外放期间 (playActive=true, rms=0.25) 拦截低/中能量回声与 1~2 帧瞬态尖峰
+g.updatePlayback({ active: true, rms: 0.25 });
+assert.strictEqual(g.isGuarding(), true);
+const rEcho = g.evaluateCapture(0.10);
+assert.strictEqual(rEcho.allow, false);
+assert.strictEqual(rEcho.reason, "echo_guard");
+assert(rEcho.threshold >= 0.13, "动态打断阈值应高于 0.25*0.55");
+// 连续 2 帧高能量仍拦截（滤除瞬态尖峰）
+assert.strictEqual(g.evaluateCapture(0.20).allow, false);
+assert.strictEqual(g.evaluateCapture(0.20).allow, false);
+// 回落清零 streak
+assert.strictEqual(g.evaluateCapture(0.04).allow, false);
+assert.strictEqual(g.evaluateCapture(0.20).allow, false);
+assert.strictEqual(g.evaluateCapture(0.20).allow, false);
+
+// 3) 第 3 帧连续高能量触发真实打断并保持 bargeHoldMs (900ms)
+const rBarge = g.evaluateCapture(0.20);
+assert.strictEqual(rBarge.allow, true);
+assert.strictEqual(rBarge.reason, "barge_triggered");
+assert.strictEqual(rBarge.bargeTriggered, true);
+assert.strictEqual(g.isGuarding(), false);
+nowMs += 500;
+const rKeep = g.evaluateCapture(0.04); // >= 0.055 * 0.6 = 0.033 自动顺延
+assert.strictEqual(rKeep.allow, true);
+assert.strictEqual(rKeep.reason, "barge_active");
+
+// 4) 播后残响尾窗 (0..279ms) 拦截回声，>=280ms 恢复全双工
+nowMs += 1000;
+g.updatePlayback({ active: false, rms: 0 });
+assert.strictEqual(g.isGuarding(), true);
+const rTail = g.evaluateCapture(0.03);
+assert.strictEqual(rTail.allow, false);
+assert.strictEqual(rTail.reason, "echo_guard");
+nowMs += 279;
+assert.strictEqual(g.evaluateCapture(0.03).allow, false);
+nowMs += 1;
+assert.strictEqual(g.isGuarding(), false);
+assert.strictEqual(g.evaluateCapture(0.03).allow, true);
+
+// 5) 服务端 interrupted 立即打开打断放行窗口并清除尾窗；新回复开始播放立即重建门控 (F3)
+g.updatePlayback({ active: true, rms: 0.2 });
+g.updatePlayback({ active: false, rms: 0 });
+g.markInterrupted();
+assert.strictEqual(g.isGuarding(), false);
+assert.strictEqual(g.evaluateCapture(0.02).allow, true);
+// 新一轮回复在 900ms 放行窗口内立即开始播放 -> 必须重建门控，拦截低能量回声 (F3)
+nowMs += 100;
+g.updatePlayback({ active: true, rms: 0.25 });
+assert.strictEqual(g.isGuarding(), true, "interrupted 后新一轮回复开始必须立刻重建门控 (F3)");
+assert.strictEqual(g.evaluateCapture(0.04).allow, false, "新回复低能量回声必须被拦截 (F3)");
+
+// 6) F3 防无限续期：主动打断放行窗口内弱回声 (0.04 < 动态阈值) 不得无限延长 bargeUntil
+const gExp = liveAudio.createEchoGuard({ nowFn: () => nowMs });
+gExp.updatePlayback({ active: true, rms: 0.25 });
+assert.strictEqual(gExp.evaluateCapture(0.20).allow, false);
+assert.strictEqual(gExp.evaluateCapture(0.20).allow, false);
+assert.strictEqual(gExp.evaluateCapture(0.20).reason, "barge_triggered");
+nowMs += 500;
+assert.strictEqual(gExp.evaluateCapture(0.04).reason, "barge_active");
+nowMs += 400; // 已满 900ms，若被 0.04 弱回声续期则会误放行
+assert.strictEqual(gExp.evaluateCapture(0.04).allow, false, "低于动态阈值的回声不得延长打断窗口 (F3)");
+// 本地打断开启放行窗口 -> 回复结束 (markTurnEnd) -> 窗口内新一轮回复立即开始播放 -> 必须立刻重建门控
+assert.strictEqual(gExp.evaluateCapture(0.20).allow, false);
+assert.strictEqual(gExp.evaluateCapture(0.20).allow, false);
+assert.strictEqual(gExp.evaluateCapture(0.20).reason, "barge_triggered");
+gExp.updatePlayback({ active: false, rms: 0 });
+gExp.markTurnEnd();
+nowMs += 100;
+gExp.updatePlayback({ active: true, rms: 0.25 });
+assert.strictEqual(gExp.isGuarding(), true, "本地打断后新一轮回复开始必须立刻重建门控");
+assert.strictEqual(gExp.evaluateCapture(0.04).allow, false, "本地打断后的新回复低能量回声必须被拦截");
+
+// 6b) 同轮欠载恢复 (true -> false -> true，无 markTurnEnd/interrupted) 不得清零 bargeStreak 与已放行窗口
+const gUnder = liveAudio.createEchoGuard({ nowFn: () => nowMs });
+gUnder.updatePlayback({ active: true, rms: 0.25 });
+assert.strictEqual(gUnder.evaluateCapture(0.20).allow, false);
+assert.strictEqual(gUnder.evaluateCapture(0.20).allow, false);
+// 欠载抖动
+gUnder.updatePlayback({ active: false, rms: 0 });
+nowMs += 40;
+gUnder.updatePlayback({ active: true, rms: 0.25 });
+assert.strictEqual(gUnder.evaluateCapture(0.20).reason, "barge_triggered", "同轮欠载恢复后第 3 帧必须立即触发打断");
+// 已进入 900ms 放行窗口期间再次欠载恢复，不得截断放行
+gUnder.updatePlayback({ active: false, rms: 0 });
+nowMs += 40;
+gUnder.updatePlayback({ active: true, rms: 0.25 });
+assert.strictEqual(gUnder.evaluateCapture(0.04).reason, "barge_active", "同轮欠载恢复不得截断已打开的放行窗口");
+
+// 6c) 样本级 turnId 代际追踪：turn_complete 到达后本轮尾巴周期心跳/欠载恢复不误重置，无缝跨入新 turnId 首量子立刻重建门控
+const gTurn = liveAudio.createEchoGuard({ nowFn: () => nowMs });
+gTurn.updatePlayback({ active: true, rms: 0.25, turnId: 1 });
+assert.strictEqual(gTurn.evaluateCapture(0.20).allow, false);
+assert.strictEqual(gTurn.evaluateCapture(0.20).allow, false);
+// 本轮尾巴持续 80ms 心跳及欠载恢复均带 turnId=1 -> 保留 streak 并在第 3 帧触发打断
+gTurn.updatePlayback({ active: true, rms: 0.25, turnId: 1 });
+gTurn.updatePlayback({ active: false, rms: 0, turnId: 1 });
+nowMs += 30;
+gTurn.updatePlayback({ active: true, rms: 0.25, turnId: 1 });
+assert.strictEqual(gTurn.evaluateCapture(0.20).reason, "barge_triggered");
+assert.strictEqual(gTurn.evaluateCapture(0.04).reason, "barge_active");
+// 无缝切入新一轮 turnId=2（无 active=false 空隙）-> 立即重建门控拦截弱回声
+gTurn.updatePlayback({ active: true, rms: 0.25, turnId: 2 });
+assert.strictEqual(gTurn.isGuarding(), true, "跨入新 turnId=2 必须立即重建门控");
+assert.strictEqual(gTurn.evaluateCapture(0.04).allow, false, "新 turnId=2 弱回声必须被拦截");
+
+// 7) F5 跨静音重置：连续 2 帧高能量后静音/解除静音，清零 bargeStreak 与放行窗口但保留播放态
+gExp.resetCapture();
+assert.strictEqual(gExp.isGuarding(), true, "resetCapture 必须保留当前播放门控态 (F5)");
+assert.strictEqual(gExp.evaluateCapture(0.20).allow, false);
+assert.strictEqual(gExp.evaluateCapture(0.20).allow, false);
+gExp.resetCapture();
+assert.strictEqual(gExp.evaluateCapture(0.20).allow, false, "静音重置后单帧高能量瞬态不得误触发打断 (F5)");
+
+// 8) F4 Worklet 播放状态边沿瞬发上报（含单量子极短音频与 clear 边沿）
+const workletEvents = [];
+let capturedProcessors = {};
+const wCtx = {
+  sampleRate: 48000,
+  AudioWorkletProcessor: class { constructor() { this.port = { onmessage: null, postMessage: (m) => workletEvents.push(m) }; } },
+  registerProcessor: (name, cls) => { capturedProcessors[name] = cls; },
+};
+vm.createContext(wCtx);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), wCtx);
+const pb = new capturedProcessors["hetian-playback-processor"]({ processorOptions: { outputSampleRate: 48000, inputSampleRate: 24000 } });
+const shortPcm = new Int16Array(64).fill(12000).buffer; // 极短帧 (< 3ms)
+pb.port.onmessage({ data: { type: "pcm16", buffer: shortPcm } });
+pb.port.onmessage({ data: { type: "drain" } });
+pb.process([], [[new Float32Array(128)]]);
+assert(workletEvents.length >= 2, "单量子极短播放必须同时瞬发 active=true 与 active=false (F4): " + JSON.stringify(workletEvents));
+assert.strictEqual(workletEvents[0].active, true);
+assert.strictEqual(workletEvents[1].active, false);
+
+workletEvents.length = 0;
+const preRollShortPcm = new Int16Array(640).fill(12000).buffer; // ~26ms < 60ms 预缓冲阈值，未 drain
+pb.port.onmessage({ data: { type: "pcm16", buffer: preRollShortPcm } });
+for (let q = 0; q < 40; q++) pb.process([], [[new Float32Array(128)]]);
+assert(workletEvents.every(e => !e.active), "未达预缓冲阈值且未 drain 时不得提前上报 active=true: " + JSON.stringify(workletEvents));
+pb.port.onmessage({ data: { type: "drain" } });
+pb.process([], [[new Float32Array(128)]]);
+assert(workletEvents.some(e => e.active === true), "收到 drain 真正出声后才上报 active=true");
+pb.port.onmessage({ data: { type: "clear" } });
+
+// 8b) 降级播放模式按 AudioContext.currentTime 调度上报当前块 RMS，不被未来排队块污染
+let fakeTime = 1.0;
+const scheduledSrcs = [];
+const fbLevels = [];
+const fbWin = {
+  navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } },
+  setInterval: () => 1,
+  clearInterval: () => {},
+  AudioContext: function () {
+    this.state = "running";
+    this.sampleRate = 24000;
+    Object.defineProperty(this, "currentTime", { get: () => fakeTime });
+    this.resume = async () => {};
+    this.close = () => {};
+    this.createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+    this.createScriptProcessor = () => ({ connect() {}, disconnect() {}, onaudioprocess: null });
+    this.createGain = () => ({ gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {}, disconnect() {} });
+    this.createBuffer = (ch, len, rate) => {
+      const data = new Float32Array(len);
+      return { duration: len / rate, getChannelData: () => data };
+    };
+    this.createBufferSource = () => {
+      const src = { buffer: null, onended: null, connect() {}, disconnect() {}, start(t) { src._startAt = t; }, stop() {} };
+      scheduledSrcs.push(src);
+      return src;
+    };
+    this.destination = {};
+  },
+};
+fbWin.window = fbWin;
+vm.createContext(fbWin);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), fbWin);
+const fbPipe = fbWin.DeskAILiveAudio.createSession({ onPlaybackLevel: (ev) => fbLevels.push(ev) });
+(async () => {
+  await fbPipe.start();
+  const quietPcm = new Int16Array(12000).fill(1600); // 0.5s, rms ~0.049
+  const loudPcm = new Int16Array(12000).fill(16000); // 0.5s, rms ~0.488
+  fbPipe.enqueuePcm24k(quietPcm, 24000);
+  fakeTime = 1.05;
+  fbPipe.enqueuePcm24k(loudPcm, 24000);
+  const lastWhileQuiet = fbLevels[fbLevels.length - 1];
+  assert(lastWhileQuiet && lastWhileQuiet.active && lastWhileQuiet.rms < 0.12, "低音量块播放期间不得被未来高音量块 RMS 污染: " + JSON.stringify(lastWhileQuiet));
+  fakeTime = 1.60;
+  scheduledSrcs[0].onended();
+  const lastWhileLoud = fbLevels[fbLevels.length - 1];
+  assert(lastWhileLoud && lastWhileLoud.active && lastWhileLoud.rms > 0.40, "切入高音量块区间后应上报高音量 RMS: " + JSON.stringify(lastWhileLoud));
+  fbPipe.stop();
+  console.log("ok_fb");
+})().catch(e => { console.error(e); process.exit(1); });
+
+workletEvents.length = 0;
+const longPcm = new Int16Array(2400).fill(12000).buffer; // 100ms
+pb.port.onmessage({ data: { type: "pcm16", buffer: longPcm } });
+pb.process([], [[new Float32Array(128)]]); // 仅 ~2.6ms，远未到 80ms 周期上报
+assert(workletEvents.length === 1 && workletEvents[0].active === true, "播放启动首量子必须立刻上报 active=true (F4)");
+pb.port.onmessage({ data: { type: "clear" } });
+assert(workletEvents.length === 2 && workletEvents[1].active === false, "clear 必须立刻上报 active=false (F4)");
+
+// 8c) Worklet 无缝跨轮拼接 (turnId=1 后紧接 turnId=2，无停播空隙) 消费越界瞬间必须立即上报新 turnId=2
+workletEvents.length = 0;
+const t1Pcm = new Int16Array(1500).fill(10000).buffer; // 62.5ms @ 24kHz (> 60ms 预缓冲)
+const t2Pcm = new Int16Array(1500).fill(12000).buffer;
+pb.port.onmessage({ data: { type: "pcm16", buffer: t1Pcm, turnId: 1 } });
+pb.port.onmessage({ data: { type: "pcm16", buffer: t2Pcm, turnId: 2 } });
+for (let q = 0; q < 30; q++) pb.process([], [[new Float32Array(128)]]); // ~80ms @ 48kHz -> 跨过 62.5ms 边界进入 turnId=2
+const turnIds = workletEvents.filter(e => e.active).map(e => e.turnId);
+assert(turnIds[0] === 1 && turnIds.includes(2), "Worklet 无缝跨轮拼接必须在越界瞬间上报 turnId=2: " + JSON.stringify(turnIds));
+pb.port.onmessage({ data: { type: "clear" } });
+
+// 9) F1 & F2 静态结构守门 + F2 背压重叠验证
+const wakeSrc = fs.readFileSync(process.argv[3], "utf8");
+assert(wakeSrc.includes('AudioMod.playChime("wake", capGraph.audioCtx)) liveChimeExcludeUntil = Date.now() + 360;'), "唤醒交接播放提示音必须同步开启 360ms 提示音高门限过滤 (F1)");
+assert(wakeSrc.includes("nowPre < liveChimeExcludeUntil && frame.rms < Math.max(0.14"), "提示音窗内必须过滤低能量回声并放行近场抢话 (F1)");
+const chatSrc = fs.readFileSync(process.argv[4], "utf8");
+const onPcmBlock = chatSrc.slice(chatSrc.indexOf("onPcmChunk:"), chatSrc.indexOf("onStreamEnd:"));
+assert(onPcmBlock.indexOf("evaluateCapture") > 0 && onPcmBlock.indexOf("evaluateCapture") < onPcmBlock.indexOf("prePcmQueue.push"), "F2: onPcmChunk 必须先过回声门控再入 prePcmQueue");
+assert(chatSrc.includes("liveSession.echoGuard.resetCapture"), "F5: 静音切换必须调用 echoGuard.resetCapture()");
+
+const st = g.stats();
+assert.strictEqual(st.bargeCount, 1);
+assert(st.suppressedFrames >= 10, "统计应记录所有被拦截回声/提示音帧");
+console.log("ok");
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(audio_js), str(STATIC / "ai-live-worklet.js"), str(STATIC / "ai-wake.js"), str(STATIC / "ai-chat.js")],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "ok" in proc.stdout and "ok_fb" in proc.stdout

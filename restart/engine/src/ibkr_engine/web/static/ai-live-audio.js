@@ -174,6 +174,8 @@
     var scriptNode = null;
     var playGain = null;
     var playNodes = [];
+    var playSchedule = [];
+    var fallbackMeterTimer = null;
     var playNextTime = 0;
     var playSampleRate = DEFAULT_OUTPUT_RATE;
     var pendingChunks = [];
@@ -207,10 +209,31 @@
       micSource = null;
     }
 
+    function emitFallbackLevel() {
+      if (stopped || typeof opts.onPlaybackLevel !== "function") return;
+      var t = audioCtx ? audioCtx.currentTime : 0;
+      while (playSchedule.length && playSchedule[0].endAt <= t) playSchedule.shift();
+      if (!playSchedule.length) {
+        if (fallbackMeterTimer) { clearInterval(fallbackMeterTimer); fallbackMeterTimer = null; }
+        return;
+      }
+      var cur = null;
+      for (var i = 0; i < playSchedule.length; i++) {
+        if (playSchedule[i].startAt <= t && t < playSchedule[i].endAt) { cur = playSchedule[i]; break; }
+      }
+      if (!cur && playSchedule[0].startAt <= t + 0.025) cur = playSchedule[0];
+      if (cur) {
+        var remainMs = Math.max(0, Math.round((playSchedule[playSchedule.length - 1].endAt - t) * 1000));
+        opts.onPlaybackLevel({ active: true, rms: cur.rms, queuedMs: remainMs, overflowDropped: 0, turnId: cur.turnId });
+      }
+    }
+
     function clearFallbackPlayback(fade) {
       var oldGain = playGain;
       var oldNodes = playNodes;
       playNodes = [];
+      playSchedule = [];
+      if (fallbackMeterTimer) { clearInterval(fallbackMeterTimer); fallbackMeterTimer = null; }
       if (audioCtx) playNextTime = audioCtx.currentTime;
       if (fade && oldGain && audioCtx && oldNodes.length) {
         try {
@@ -333,6 +356,7 @@
             rms: clampUnit(msg.rms),
             queuedMs: Number(msg.queuedMs) || 0,
             overflowDropped: Number(msg.overflowDropped) || 0,
+            turnId: msg.turnId != null ? msg.turnId : null,
           });
         }
       };
@@ -358,7 +382,7 @@
       var q = pendingChunks;
       pendingChunks = [];
       for (var i = 0; i < q.length; i++) {
-        enqueuePcm24k(q[i].buf, q[i].rate);
+        enqueuePcm24k(q[i].buf, q[i].rate, q[i].turnId);
       }
     }
 
@@ -481,7 +505,7 @@
       return true;
     }
 
-    function enqueuePcm24k(dataOrB64, sampleRate) {
+    function enqueuePcm24k(dataOrB64, sampleRate, turnId) {
       if (stopped || !audioCtx || !dataOrB64) return;
       if (typeof sampleRate === "number" && isFinite(sampleRate) && sampleRate >= 8000 && sampleRate <= 96000) {
         setOutputSampleRate(sampleRate);
@@ -492,13 +516,13 @@
       if (!buf || buf.byteLength < 2) return;
 
       if (mode === "pending") {
-        if (pendingChunks.length < 32) pendingChunks.push({ buf: buf, rate: playSampleRate });
+        if (pendingChunks.length < 32) pendingChunks.push({ buf: buf, rate: playSampleRate, turnId: turnId });
         return;
       }
 
       if (mode === "worklet" && playbackNode && playbackNode.port) {
         try {
-          playbackNode.port.postMessage({ type: "pcm16", buffer: buf }, [buf]);
+          playbackNode.port.postMessage({ type: "pcm16", buffer: buf, turnId: turnId }, [buf]);
         } catch (_e) {}
         return;
       }
@@ -518,21 +542,33 @@
           src.buffer = ab;
           src.connect(playGain);
           var startAt = Math.max(now + 0.015, playNextTime);
+          var endAt = startAt + ab.duration;
+          var s2 = 0;
+          for (var k = 0; k < f32.length; k++) s2 += f32[k] * f32[k];
+          var chunkRms = clampUnit(Math.sqrt(s2 / f32.length));
+          var schedItem = { startAt: startAt, endAt: endAt, rms: chunkRms, src: src, turnId: turnId != null ? turnId : null };
           src.start(startAt);
-          playNextTime = startAt + ab.duration;
+          playNextTime = endAt;
           playNodes.push(src);
+          playSchedule.push(schedItem);
           src.onended = function () {
             var idx = playNodes.indexOf(src);
             if (idx >= 0) playNodes.splice(idx, 1);
-            if (playNodes.length === 0 && !stopped && typeof opts.onPlaybackLevel === "function") {
-              opts.onPlaybackLevel({ active: false, rms: 0, queuedMs: 0, overflowDropped: 0 });
+            var sIdx = playSchedule.indexOf(schedItem);
+            if (sIdx >= 0) playSchedule.splice(sIdx, 1);
+            if (playNodes.length === 0) {
+              if (fallbackMeterTimer) { clearInterval(fallbackMeterTimer); fallbackMeterTimer = null; }
+              if (!stopped && typeof opts.onPlaybackLevel === "function") {
+                opts.onPlaybackLevel({ active: false, rms: 0, queuedMs: 0, overflowDropped: 0 });
+              }
+            } else {
+              emitFallbackLevel();
             }
           };
-          if (typeof opts.onPlaybackLevel === "function") {
-            var s2 = 0;
-            for (var k = 0; k < f32.length; k++) s2 += f32[k] * f32[k];
-            opts.onPlaybackLevel({ active: true, rms: clampUnit(Math.sqrt(s2 / f32.length)), queuedMs: 0, overflowDropped: 0 });
+          if (!fallbackMeterTimer && typeof setInterval === "function") {
+            fallbackMeterTimer = setInterval(emitFallbackLevel, 60);
           }
+          emitFallbackLevel();
         } catch (_e) {}
       }
     }
@@ -620,8 +656,12 @@
   function playReadyChime() {
     try {
       var AC = root.AudioContext || root.webkitAudioContext;
-      if (!AC) return;
+      if (!AC) return false;
       var ctx = new AC();
+      if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") {
+        try { if (ctx && typeof ctx.close === "function") ctx.close(); } catch (_ec) {}
+        return false;
+      }
       if (ctx.state === "suspended" && typeof ctx.resume === "function") ctx.resume().catch(function () {});
       var now = ctx.currentTime || 0;
       var freqs = [523.25, 659.25];
@@ -643,7 +683,10 @@
       if (typeof setTimeout === "function") {
         setTimeout(function () { try { ctx.close(); } catch (_e) {} }, 260);
       }
-    } catch (_e2) {}
+      return true;
+    } catch (_e2) {
+      return false;
+    }
   }
 
   function resolveIdleTimeoutMs() {
@@ -665,7 +708,152 @@
     return !!(m && m.classList && m.classList.contains("on"));
   }
 
-  var LIVE_RESUME_COOLDOWN_MS = 200;
+  var LIVE_RESUME_COOLDOWN_MS = 450;
+
+  /* 外放回声门控与防自打断控制器：拦截提示音自拾取、扬声器外放期间回声及播后混响残余，保留近场连续高能量人声打断通道。 */
+  function createEchoGuard(options) {
+    var o = options || {};
+    var nowFn = typeof o.nowFn === "function" ? o.nowFn : function () { return Date.now(); };
+    var tailHoldMs = o.tailHoldMs != null ? Math.max(0, Number(o.tailHoldMs) || 0) : 280;
+    var chimeHoldMs = o.chimeHoldMs != null ? Math.max(0, Number(o.chimeHoldMs) || 0) : 360;
+    var bargeMinRms = o.bargeMinRms != null ? Math.max(0.01, Number(o.bargeMinRms) || 0.055) : 0.055;
+    var bargePlayRatio = o.bargePlayRatio != null ? Math.max(0.1, Number(o.bargePlayRatio) || 0.55) : 0.55;
+    var bargeConfirmFrames = Math.max(1, Math.round(Number(o.bargeConfirmFrames) || 3));
+    var bargeHoldMs = o.bargeHoldMs != null ? Math.max(0, Number(o.bargeHoldMs) || 0) : 900;
+
+    var playActive = false;
+    var effectivePlayRms = 0;
+    var tailUntil = 0;
+    var chimeUntil = 0;
+    var bargeUntil = 0;
+    var bargeStreak = 0;
+    var newTurnPending = false;
+    var lastTurnId = null;
+    var suppressedFrames = 0;
+    var bargeCount = 0;
+    var lastReason = "open";
+
+    function resolveNow(ts) {
+      return typeof ts === "number" && isFinite(ts) ? ts : nowFn();
+    }
+
+    function updatePlayback(info, nowMs) {
+      var now = resolveNow(nowMs);
+      var active = !!(info && info.active);
+      var rms = clampUnit(info && info.rms);
+      var hasTurnId = !!(info && info.turnId != null);
+      if (active) {
+        effectivePlayRms = Math.max(rms, effectivePlayRms * 0.7);
+        var isNewTurn = false;
+        if (hasTurnId) {
+          if (lastTurnId !== null && info.turnId !== lastTurnId) {
+            isNewTurn = true;
+          } else if (lastTurnId === null && newTurnPending) {
+            isNewTurn = true;
+          }
+          lastTurnId = info.turnId;
+          if (isNewTurn) newTurnPending = false;
+        } else if (!playActive && newTurnPending) {
+          // 无 turnId 的降级/直调路径：仅在停播后重新开播的上升沿消费 newTurnPending，绝不在同轮周期心跳中误消费
+          isNewTurn = true;
+          newTurnPending = false;
+        }
+        if (isNewTurn) {
+          bargeUntil = 0;
+          bargeStreak = 0;
+        }
+      } else {
+        effectivePlayRms *= 0.5;
+        if (playActive) tailUntil = Math.max(tailUntil, now + tailHoldMs);
+      }
+      playActive = active;
+    }
+
+    function markChime(holdMs, nowMs) {
+      var now = resolveNow(nowMs);
+      var dur = holdMs != null ? Math.max(0, Number(holdMs) || 0) : chimeHoldMs;
+      if (dur > 0) chimeUntil = Math.max(chimeUntil, now + dur);
+    }
+
+    function markTurnEnd() {
+      newTurnPending = true;
+    }
+
+    function markInterrupted(nowMs) {
+      var now = resolveNow(nowMs);
+      bargeUntil = Math.max(bargeUntil, now + bargeHoldMs);
+      tailUntil = 0;
+      bargeStreak = 0;
+      newTurnPending = true;
+    }
+
+    function resetCapture() {
+      bargeStreak = 0;
+      bargeUntil = 0;
+    }
+
+    function isGuarding(nowMs) {
+      var now = resolveNow(nowMs);
+      if (now < chimeUntil) return true;
+      if (now < bargeUntil) return false;
+      return playActive || now < tailUntil;
+    }
+
+    function evaluateCapture(rms, nowMs) {
+      var now = resolveNow(nowMs);
+      var r = clampUnit(rms);
+      if (now < chimeUntil) {
+        suppressedFrames += 1;
+        lastReason = "chime";
+        return { allow: false, reason: "chime", bargeTriggered: false, threshold: 1 };
+      }
+      if (!playActive && now >= tailUntil) {
+        bargeStreak = 0;
+        effectivePlayRms = 0;
+        lastReason = "open";
+        return { allow: true, reason: "open", bargeTriggered: false, threshold: 0 };
+      }
+      var threshold = Math.max(bargeMinRms, effectivePlayRms * bargePlayRatio);
+      if (now < bargeUntil) {
+        var keepThr = playActive ? threshold : bargeMinRms * 0.6;
+        if (r >= keepThr) bargeUntil = Math.max(bargeUntil, now + bargeHoldMs);
+        lastReason = "barge_active";
+        return { allow: true, reason: "barge_active", bargeTriggered: false, threshold: keepThr };
+      }
+      if (r >= threshold) {
+        bargeStreak += 1;
+        if (bargeStreak >= bargeConfirmFrames) {
+          bargeStreak = 0;
+          bargeCount += 1;
+          bargeUntil = Math.max(bargeUntil, now + bargeHoldMs);
+          lastReason = "barge_triggered";
+          return { allow: true, reason: "barge_triggered", bargeTriggered: true, threshold: threshold };
+        }
+        suppressedFrames += 1;
+        lastReason = "echo_guard";
+        return { allow: false, reason: "echo_guard", bargeTriggered: false, threshold: threshold };
+      }
+      bargeStreak = 0;
+      suppressedFrames += 1;
+      lastReason = "echo_guard";
+      return { allow: false, reason: "echo_guard", bargeTriggered: false, threshold: threshold };
+    }
+
+    function stats() {
+      return { suppressedFrames: suppressedFrames, bargeCount: bargeCount, lastReason: lastReason };
+    }
+
+    return {
+      updatePlayback: updatePlayback,
+      markChime: markChime,
+      markTurnEnd: markTurnEnd,
+      markInterrupted: markInterrupted,
+      resetCapture: resetCapture,
+      isGuarding: isGuarding,
+      evaluateCapture: evaluateCapture,
+      stats: stats,
+    };
+  }
   var EXPLICIT_LIVE_EXIT_TARGET_RE = /(?:拜拜|掰掰|白白|再见|bye(?:\s*[-\s]\s*bye)?|goodbye|实时|语音对话|语音通话|语音聊天|语音助手|通话|挂断|挂掉|挂了|退下|去休息|休息去|旺财|小金|待命|standby)/i;
 
   function isAmbiguousBareCloseTranscript(raw) {
@@ -899,7 +1087,9 @@
   }
 
   root.DeskAILiveAudio = {
+    LIVE_RESUME_COOLDOWN_MS: LIVE_RESUME_COOLDOWN_MS,
     createSession: createSession,
+    createEchoGuard: createEchoGuard,
     ensureBarDom: ensureBarDom,
     updateMeters: updateMeters,
     playReadyChime: playReadyChime,

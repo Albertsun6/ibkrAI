@@ -450,6 +450,7 @@ def test_live_ticket_tailscale_identity_binding_and_concurrency(tmp_path, fake, 
 def test_frontend_floating_dock_tables_ticker_pills_and_esc_vm():
     node = shutil.which("node")
     assert node
+    ai_prompts_js = WEB / "static" / "ai-prompts.js"
     ai_js = WEB / "static" / "ai-chat.js"
     tpl = (WEB / "templates" / "dashboard.html").read_text(encoding="utf-8")
     assert 'data-ai-layout="floating"' in tpl
@@ -587,6 +588,7 @@ const window = {
 window.window = window;
 vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
 
 async function run() {
   assert.strictEqual(byId["ai-model-main"].textContent, "智能路由");
@@ -622,7 +624,7 @@ async function run() {
 }
 run().catch(e => { console.error(e); process.exit(1); });
 """
-    proc = subprocess.run([node, "-e", script, str(ai_js)], capture_output=True, text=True)
+    proc = subprocess.run([node, "-e", script, str(ai_prompts_js), str(ai_js)], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "ok" in proc.stdout
 
@@ -744,7 +746,7 @@ async function run() {
   assert.strictEqual(window.DeskAI.isLiveOn(), false, "告别语音播完后必须立即挂断");
   assert.strictEqual(resumeCalls.length, 1);
   assert.strictEqual(resumeCalls[0].switchToWake, true);
-  assert.strictEqual(resumeCalls[0].cooldownMs, 200);
+  assert.strictEqual(resumeCalls[0].cooldownMs, 450);
 
   // 2) 静音超时保护：下单确认窗打开期间绝不误挂，关闭后超时自动切回旺财
   window.DeskAI.startGeminiLive();
@@ -823,7 +825,7 @@ async function run() {
   await new Promise(r => setTimeout(r, 100));
   assert.strictEqual(window.DeskAI.isLiveOn(), false, "播完告别尾音后应立即挂断 (F4)");
   assert.strictEqual(resumeCalls.length, resumeBeforeF4 + 1);
-  assert(resumeCalls[resumeCalls.length - 1].cooldownMs >= 200, "挂断回待命冷却必须满 200ms (F4)");
+  assert(resumeCalls[resumeCalls.length - 1].cooldownMs >= 450, "挂断回待命冷却必须满 450ms (F4)");
 
   // 6) F7 回归：ready 后新采集节点延迟挂载期间，跨 ready 的连续编号样本 1..6 必须无缺口、无重复
   let delayedFrames = [new Int16Array(640).fill(1).buffer, new Int16Array(640).fill(2).buffer];
