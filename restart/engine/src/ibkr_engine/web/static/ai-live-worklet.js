@@ -216,9 +216,13 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
     this._playing = false;
     this._draining = false;
     this._stopped = false;
+    this._lastActive = false;
     this._overflowDropped = 0;
     this._meterSamples = 0;
     this._meterInterval = Math.max(1, Math.round(this._outRate * 0.08));
+    this._turnSpans = [];
+    this._lastTurnId = null;
+    this._reportedTurnId = null;
 
     var self = this;
     this.port.onmessage = function (ev) {
@@ -246,14 +250,15 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
         return;
       }
       if (msg.type === "pcm16" && msg.buffer) {
-        self._enqueuePcm16(msg.buffer);
+        self._enqueuePcm16(msg.buffer, msg.turnId);
       } else if (msg.type === "f32" && msg.samples) {
-        self._enqueueFloat32(msg.samples);
+        self._enqueueFloat32(msg.samples, msg.turnId);
       }
     };
   }
 
   _clearImmediate(fade) {
+    var wasActive = this._lastActive;
     this._fadeTail = fade ? this._lastOut : 0;
     this._readPos = 0;
     this._writePos = 0;
@@ -262,6 +267,41 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
     this._playing = false;
     this._draining = false;
     this._fadeInPos = 0;
+    this._lastActive = false;
+    this._turnSpans = [];
+    this._reportedTurnId = null;
+    if (wasActive && !this._stopped && this.port) {
+      this.port.postMessage({ type: "playback", active: false, rms: 0, queuedMs: 0, overflowDropped: this._overflowDropped, turnId: this._lastTurnId });
+    }
+  }
+
+  _appendTurnSpan(samples, turnId) {
+    if (samples <= 0) return;
+    var tid = turnId != null ? turnId : null;
+    var n = this._turnSpans.length;
+    if (n > 0 && this._turnSpans[n - 1].turnId === tid) {
+      this._turnSpans[n - 1].samples += samples;
+    } else {
+      this._turnSpans.push({ turnId: tid, samples: samples });
+    }
+    if (this._lastTurnId === null && tid !== null) this._lastTurnId = tid;
+  }
+
+  _consumeTurnSpans(samples) {
+    var rem = samples;
+    while (rem > 0 && this._turnSpans.length > 0) {
+      var head = this._turnSpans[0];
+      if (head.samples <= rem) {
+        rem -= head.samples;
+        this._lastTurnId = head.turnId;
+        this._turnSpans.shift();
+      } else {
+        head.samples -= rem;
+        this._lastTurnId = head.turnId;
+        rem = 0;
+      }
+    }
+    if (this._turnSpans.length > 0) this._lastTurnId = this._turnSpans[0].turnId;
   }
 
   _pushSample(s) {
@@ -281,6 +321,7 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
       this._count = 0;
       this._srcPos = 0;
       this._fadeInPos = 0;
+      this._turnSpans = [];
       return incomingLen - this._capacity;
     }
     var excess = this._count + incomingLen - this._capacity;
@@ -289,11 +330,12 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
       this._readPos = (this._readPos + excess) % this._capacity;
       this._count -= excess;
       this._srcPos = Math.max(0, this._srcPos - excess);
+      this._consumeTurnSpans(excess);
     }
     return 0;
   }
 
-  _enqueuePcm16(buffer) {
+  _enqueuePcm16(buffer, turnId) {
     var view = new Uint8Array(buffer);
     var totalSamples = view.length >> 1;
     if (totalSamples <= 0) return;
@@ -305,15 +347,17 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
       if (s >= 0x8000) s -= 0x10000;
       this._pushSample(s / 32768);
     }
+    this._appendTurnSpan(totalSamples - start, turnId);
   }
 
-  _enqueueFloat32(samples) {
+  _enqueueFloat32(samples, turnId) {
     var totalSamples = samples.length || 0;
     if (totalSamples <= 0) return;
     var start = this._prepareRoom(totalSamples);
     for (var i = start; i < totalSamples; i++) {
       this._pushSample(samples[i]);
     }
+    this._appendTurnSpan(totalSamples - start, turnId);
   }
 
   process(_inputs, outputs) {
@@ -327,10 +371,13 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
     var cap = this._capacity;
     var rmsSum = 0;
 
+    var quantumTurnId = this._turnSpans.length > 0 ? this._turnSpans[0].turnId : this._lastTurnId;
+    var startedThisQuantum = false;
     if (!this._playing) {
       if (this._count >= this._preRollSamples || (this._draining && this._count > 0)) {
         this._playing = true;
         this._fadeInPos = 0;
+        startedThisQuantum = true;
       }
     }
 
@@ -358,6 +405,7 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
           this._srcPos = 0;
           this._playing = false;
           this._draining = false;
+          this._turnSpans = [];
           if (Math.abs(hadTail) > 1e-5) {
             this._fadeTail = hadTail;
           }
@@ -387,10 +435,12 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
           this._srcPos = 0;
           this._playing = false;
           this._draining = false;
+          this._turnSpans = [];
         } else {
           this._readPos = (this._readPos + consumed) % cap;
           this._count -= consumed;
           this._srcPos -= consumed;
+          this._consumeTurnSpans(consumed);
         }
       }
     }
@@ -400,15 +450,32 @@ class HetianPlaybackProcessor extends AudioWorkletProcessor {
       if (output[chIdx]) output[chIdx].set(out);
     }
 
+    // 仅在真正处于播放输出态时标记 activeNow；预缓冲等待期间扬声器尚未出声，不得提前开启回声门控或刷新空闲计时
+    var activeNow = this._playing;
+    var effectiveTurnId = (this._playing && this._turnSpans.length > 0) ? this._turnSpans[0].turnId : quantumTurnId;
+    var qRms = Math.sqrt(rmsSum / n);
+    var qMs = Math.round((this._count / this._inRate) * 1000);
+    if (startedThisQuantum && !activeNow) {
+      this.port.postMessage({ type: "playback", active: true, rms: qRms, queuedMs: qMs, overflowDropped: this._overflowDropped, turnId: quantumTurnId });
+      this._lastActive = false;
+      this._reportedTurnId = null;
+      this._meterSamples = 0;
+      this.port.postMessage({ type: "playback", active: false, rms: 0, queuedMs: 0, overflowDropped: this._overflowDropped, turnId: quantumTurnId });
+      return true;
+    }
     this._meterSamples += n;
-    if (this._meterSamples >= this._meterInterval) {
+    var turnCrossed = activeNow && effectiveTurnId !== null && effectiveTurnId !== this._reportedTurnId;
+    if (activeNow !== this._lastActive || turnCrossed || this._meterSamples >= this._meterInterval) {
+      this._lastActive = activeNow;
+      this._reportedTurnId = activeNow ? effectiveTurnId : null;
       this._meterSamples = 0;
       this.port.postMessage({
         type: "playback",
-        active: this._playing || this._count > 0,
-        rms: Math.sqrt(rmsSum / n),
-        queuedMs: Math.round((this._count / this._inRate) * 1000),
+        active: activeNow,
+        rms: qRms,
+        queuedMs: qMs,
         overflowDropped: this._overflowDropped,
+        turnId: effectiveTurnId,
       });
     }
     return true;

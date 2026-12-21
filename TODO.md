@@ -1,6 +1,6 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-17 · 基线版本：`v1.30.0`（覆盖 PR `#2`–`#120` 与 `ADR-0001`–`ADR-0030`；GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2026-12-21 · 基线版本：`v1.33.0`（覆盖 PR `#2`–`#135` 与 `ADR-0001`–`ADR-0035`；GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
@@ -68,7 +68,7 @@
 
 ## 7. 已完成里程碑索引（单一真源指针，不再重复流水账）
 
-- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.30.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
-- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0030`）：见 [docs/adr/README.md](docs/adr/README.md)
+- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.33.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
+- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0035`）：见 [docs/adr/README.md](docs/adr/README.md)
 - **全系统 8 模块 + AI 横切 L1–L4 功能规格**：见 [docs/合天功能规格_WBS.md](docs/合天功能规格_WBS.md)
 - **操作规程 SOP、离线网页全规程与架构图**：见 [docs/合天操作手册.md](docs/合天操作手册.md) · [docs/hetian-manual.html](docs/hetian-manual.html) · [docs/hetian-business-archimate.html](docs/hetian-business-archimate.html)

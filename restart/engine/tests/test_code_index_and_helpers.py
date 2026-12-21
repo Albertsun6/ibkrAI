@@ -81,7 +81,7 @@ def test_code_index_locate_outline_impact_and_sync_speed():
     # 4) Codex 审计回归：from ibkr_engine import submod 展开、api_route、动态路由前端、JS 嵌套函数大纲、越界路径拦截、ADR 状态
     p_imp_opt = _run_index("impact", "restart/engine/src/ibkr_engine/engine_options_range.py")
     assert p_imp_opt.returncode == 0
-    assert "runtime.py" in p_imp_opt.stdout
+    assert "engine_ticket_facade.py" in p_imp_opt.stdout
 
     p_imp_desk = _run_index("impact", "restart/engine/src/ibkr_engine/web/routes_desk.py")
     assert p_imp_desk.returncode == 0

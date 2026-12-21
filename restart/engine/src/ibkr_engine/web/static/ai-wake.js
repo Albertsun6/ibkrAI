@@ -40,7 +40,7 @@
   var capGraph = { audioCtx: null, micStream: null, micSource: null, captureNode: null, scriptNode: null, zeroGain: null, downsampler: null };
   var localSamplesTotal = 0, kwsSamplesSent = 0, wsEpoch = 0, kwsAckedEpoch = 0, lastResetSentAt = 0, epochDesyncMisses = 0, ringFrames = [], captureFrames = [];
   var captureStartAt = 0, captureSpeechSeen = false, captureLastSpeechAt = 0, captureMuteUntil = 0;
-  var captureVoicedFirstAt = 0, captureLastVoicedSample = 0, earconExcludeUntil = 0, captureVoicedFrames = 0;
+  var captureVoicedFirstAt = 0, captureLastVoicedSample = 0, earconExcludeUntil = 0, liveChimeExcludeUntil = 0, captureVoicedFrames = 0;
   var noiseFloorRms = 0.008, capturePeakRms = 0, recentRmsWin = [];
   var wakeLocalEndSample = 0, wakeHitArriveSample = 0, listeningFromFollowup = false, frozenCtx = null;
   var cooldownUntil = 0, ttsCooldownUntil = 0, prevTtsPlaying = false, ownTurnSpeaking = false, lastUiTtsPlaying = false;
@@ -695,8 +695,8 @@
     clearProbeState(); restorePetAfterLive = true; sessionGen += 1; turnGen += 1; ownTurnSpeaking = false;
     clearTimers(); if (liveResumeTimer) { clearTimeout(liveResumeTimer); liveResumeTimer = null; } abortInFlight();
     if (keepCapture) {
-      closeWakeWsOnly(); captureMuteUntil = 0;
-      if (!o.skipWakeChime && AudioMod.playChime) AudioMod.playChime("wake", capGraph.audioCtx);
+      closeWakeWsOnly(); captureMuteUntil = 0; liveChimeExcludeUntil = 0;
+      if (!o.skipWakeChime && AudioMod.playChime && AudioMod.playChime("wake", capGraph.audioCtx)) liveChimeExcludeUntil = Date.now() + 360;
       var myPreGen = sessionGen, seed = Array.isArray(o.preFrames) ? o.preFrames : [];
       livePreBuf.startCapture(prevCaptureGen, seed, function () { if (myPreGen === sessionGen && livePreBuf.isCapturing()) releaseAudioOnly(); });
     } else {
@@ -731,7 +731,7 @@
     if (liveWatchTimer) { clearInterval(liveWatchTimer); liveWatchTimer = null; }
     if (liveResumeTimer) { clearTimeout(liveResumeTimer); liveResumeTimer = null; }
     livePreBuf.clear(state === "live_handoff");
-    cooldownUntil = Date.now() + 900; captureMuteUntil = Date.now() + 450;
+    cooldownUntil = Date.now() + 900; captureMuteUntil = Date.now() + Math.max(450, delayMs + 250);
 
     function launchWakeStart() {
       if (delayMs > 0) {
@@ -820,7 +820,9 @@
     if (ringFrames.length > MAX_RING_FRAMES) ringFrames.shift();
 
     if (state === "live_handoff" && livePreBuf.isActive() && livePreBuf.isCapturing()) {
-      if (Date.now() < captureMuteUntil) return;
+      var nowPre = Date.now();
+      if (nowPre < captureMuteUntil) return;
+      if (nowPre < liveChimeExcludeUntil && frame.rms < Math.max(0.14, effectiveVadRms() * 3)) return;
       livePreBuf.push(frame.int16, frame.rms);
       return;
     }
@@ -1314,7 +1316,7 @@
       audioUnlock.unbind(); localSamplesTotal = 0; kwsSamplesSent = 0; wakeLocalEndSample = 0; wakeHitArriveSample = 0; wsEpoch = 0; kwsAckedEpoch = 0; lastResetSentAt = 0; epochDesyncMisses = 0;
       noiseFloorRms = 0.008; capturePeakRms = 0; recentRmsWin = []; streamInterimChangedAt = 0;
       configLoaded = false; config.allow_cloud_escalate = false; config.cloud_direct_audio = false; saveSeq = 0; appliedSaveSeq = 0; saveQueue = Promise.resolve(true);
-      ringFrames = []; captureFrames = []; cooldownUntil = 0; ttsCooldownUntil = 0; captureVoicedFirstAt = 0; captureLastVoicedSample = 0; earconExcludeUntil = 0; clearProbeState();
+      ringFrames = []; captureFrames = []; cooldownUntil = 0; ttsCooldownUntil = 0; captureVoicedFirstAt = 0; captureLastVoicedSample = 0; earconExcludeUntil = 0; liveChimeExcludeUntil = 0; clearProbeState();
     },
     _triggerTestProbeSilenceTimeout: function () { return handleProbeSilenceOrEmpty(turnGen); },
     _triggerTestTranscribeWithFrozenCtx: function (ctx, fromFollowup) {

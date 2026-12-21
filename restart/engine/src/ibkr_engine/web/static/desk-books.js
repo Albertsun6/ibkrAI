@@ -687,41 +687,22 @@
         k: k, t: t, group: "共享行情与波动", w: w, defaultHidden: true, absSort: opts.absSort ? 1 : 0,
         sort: function (row) { return sharedCell(row, k).sortVal; },
         csv: function (row) { var c = sharedCell(row, k); return c.text === MISSING ? "" : c.text; },
-        html: function (row) {
-          var c = sharedCell(row, k);
-          return c.cls ? '<span class="num ' + c.cls + '">' + esc(c.text) + "</span>" : esc(c.text);
-        }
+        html: function (row) { var c = sharedCell(row, k); return c.cls ? '<span class="num ' + c.cls + '">' + esc(c.text) + "</span>" : esc(c.text); }
       };
     }
-    function moveShown(row, key) {
-      var quote = quoteOf(row);
-      if (!quote || quote[key] == null || quote[key] === "") return null;
-      return quote[key];
-    }
-    function toneSpan(value, innerHtml) {
-      var cls = tone(value);
-      return '<span class="num' + (cls ? " " + cls : "") + '">' + innerHtml + "</span>";
-    }
+    function moveShown(row, key) { var quote = quoteOf(row); return (!quote || quote[key] == null || quote[key] === "") ? null : quote[key]; }
+    function toneSpan(value, innerHtml) { var cls = tone(value); return '<span class="num' + (cls ? " " + cls : "") + '">' + innerHtml + "</span>"; }
     function rangeText(row) {
       if (!row || row.is_total || row._isGroup) return MISSING;
-      var q = quoteOf(row);
-      var lo = q && q.low != null && q.low !== "" ? q.low : row.day_range_low;
-      var hi = q && q.high != null && q.high !== "" ? q.high : row.day_range_high;
-      if (lo == null || hi == null || !isFinite(Number(lo)) || !isFinite(Number(hi))) return MISSING;
-      return Number(lo).toFixed(2) + " – " + Number(hi).toFixed(2);
+      var q = quoteOf(row), lo = q && q.low != null && q.low !== "" ? q.low : row.day_range_low, hi = q && q.high != null && q.high !== "" ? q.high : row.day_range_high;
+      return (lo == null || hi == null || !isFinite(Number(lo)) || !isFinite(Number(hi))) ? MISSING : (Number(lo).toFixed(2) + " – " + Number(hi).toFixed(2));
     }
+    var PROT_LABELS = { over_covered: "超额挂单", full: "全保护", sl_only: "仅止损", tp_only: "仅止盈", partial: "部分保护", none: "未保护", unknown: "未知" };
     function protectHtml(row) {
-      if (!row || row.is_total || row._isGroup) return MISSING;
-      var pr = row.protection || null;
+      var pr = (!row || row.is_total || row._isGroup) ? null : row.protection;
       if (!pr || !pr.status) return MISSING;
-      var st = String(pr.status);
-      var labels = { over_covered: "超额挂单", full: "全保护", sl_only: "仅止损", tp_only: "仅止盈", partial: "部分保护", none: "未保护", unknown: "未知" };
-      var txt = labels[st] || st;
-      var tip = st === "unknown"
-        ? "IB 离线，保护状态未知"
-        : (st === "over_covered"
-          ? "在途平仓挂单超额 " + qtyText(pr.over_covered_qty) + "，请前往订单页清理"
-          : "止盈覆盖 " + qtyText(pr.tp_covered_qty) + " / 止损覆盖 " + qtyText(pr.sl_covered_qty) + " / 剩余可平 " + qtyText(pr.available_close_qty));
+      var st = String(pr.status), txt = PROT_LABELS[st] || st;
+      var tip = st === "unknown" ? "IB 离线，保护状态未知" : (st === "over_covered" ? "在途平仓挂单超额 " + qtyText(pr.over_covered_qty) + "，请前往订单页清理" : "止盈覆盖 " + qtyText(pr.tp_covered_qty) + " / 止损覆盖 " + qtyText(pr.sl_covered_qty) + " / 剩余可平 " + qtyText(pr.available_close_qty));
       if (st === "unknown") return '<span class="prot-badge prot-unk" title="' + esc(tip) + '">' + esc(txt) + "</span>";
       if (st === "over_covered") return '<a class="prot-badge prot-over" href="#orders" title="' + esc(tip) + '">' + esc(txt) + "</a>";
       var clsMap = { full: "prot-full", sl_only: "prot-warn", tp_only: "prot-warn", partial: "prot-warn", none: "prot-none" };
@@ -732,208 +713,60 @@
       var map = { over_covered: 0, none: 1, partial: 2, tp_only: 3, sl_only: 4, full: 5, unknown: 6 };
       return map[row.protection.status] != null ? map[row.protection.status] : 9;
     }
-    function protectCsv(row) {
-      if (!row || row.is_total || row._isGroup || !row.protection) return "";
-      var labels = { over_covered: "超额挂单", full: "全保护", sl_only: "仅止损", tp_only: "仅止盈", partial: "部分保护", none: "未保护", unknown: "未知" };
-      return labels[row.protection.status] || String(row.protection.status || "");
+    function protectCsv(row) { return (!row || row.is_total || row._isGroup || !row.protection) ? "" : (PROT_LABELS[row.protection.status] || String(row.protection.status || "")); }
+    function greekCol(k, t) {
+      return { k: k, t: t, group: "期权与衍生品", w: 82, defaultHidden: true, sort: function (r) { return isOption(r) && r[k] != null ? Number(r[k]) : null; }, html: function (r) { return isOption(r) ? esc(greekText(r[k])) : MISSING; } };
     }
-
     return [
-      {
-        k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 96,
-        sort: function (row) { return row.symbol || ""; },
-        csv: function (row) { return row.symbol || ""; },
+      { k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 96, sort: function (r) { return r.symbol || ""; }, csv: function (r) { return r.symbol || ""; },
         html: function (row) {
           if (row.is_total) return "合计";
-          if (row._isGroup) {
-            var folded = !!collapsedGroups[row.symbol];
-            return '<button type="button" class="grp-tgl" data-grp-tgl="' + esc(row.symbol) + '">' + (folded ? "▸" : "▾") + "</button>"
-              + '<span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
-          }
+          if (row._isGroup) return '<button type="button" class="grp-tgl" data-grp-tgl="' + esc(row.symbol) + '">' + (collapsedGroups[row.symbol] ? "▸" : "▾") + '</button><span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
           var sym = cleanSymbol(row.symbol);
-          return '<span class="sym-cell"><a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>"
-            + (isOption(row) ? '<span class="opt-tag">OPT</span>' : "") + "</span>";
+          return '<span class="sym-cell"><a class="stock-link" href="#stock/' + esc(sym || row.symbol || "") + '">' + esc(row.symbol || MISSING) + "</a>" + (isOption(row) ? '<span class="opt-tag">OPT</span>' : "") + "</span>";
         }
       },
-      {
-        k: "name", t: "名称", group: "核心持仓", l: 1, w: 128,
-        sort: function (row) { return row.is_total ? "" : optionName(row); },
-        csv: function (row) { return row.is_total ? "" : optionName(row); },
+      { k: "name", t: "名称", group: "核心持仓", l: 1, w: 128, sort: function (r) { return r.is_total ? "" : optionName(r); }, csv: function (r) { return r.is_total ? "" : optionName(r); },
         html: function (row) {
           if (row.is_total) return "";
           var shortFn = window.DeskCore && DeskCore.shortName ? DeskCore.shortName : function (s) { return s; };
-          if (row._isGroup) {
-            var gFull = row.display_name || row.symbol || "";
-            return '<span class="nmc" title="' + esc(gFull) + '">' + logoOf(row) + '<span class="t">' + esc(shortFn(gFull, row.symbol) || row.symbol) + "</span></span>";
-          }
-          var fullNm = optionName(row) || MISSING;
-          var shownNm = isOption(row) ? fullNm : (shortFn(fullNm, row.symbol) || fullNm);
+          if (row._isGroup) { var gFull = row.display_name || row.symbol || ""; return '<span class="nmc" title="' + esc(gFull) + '">' + logoOf(row) + '<span class="t">' + esc(shortFn(gFull, row.symbol) || row.symbol) + "</span></span>"; }
+          var fullNm = optionName(row) || MISSING, shownNm = isOption(row) ? fullNm : (shortFn(fullNm, row.symbol) || fullNm);
           return '<span class="nmc" title="' + esc(fullNm) + '">' + (isOption(row) ? "" : logoOf(row)) + '<span class="t">' + esc(shownNm) + "</span></span>";
         }
       },
-      {
-        k: "secType", t: "类型", group: "核心持仓", l: 1, w: 72, defaultHidden: true,
-        sort: function (row) { return row.is_total || row._isGroup ? "" : (isOption(row) ? "期权" : "正股"); },
+      { k: "secType", t: "类型", group: "核心持仓", l: 1, w: 72, defaultHidden: true, sort: function (r) { return r.is_total || r._isGroup ? "" : (isOption(r) ? "期权" : "正股"); }, html: function (r) { return r.is_total ? "" : (r._isGroup ? "组合" : (isOption(r) ? "期权" : "正股")); } },
+      { k: "qty", t: "持仓", group: "核心持仓", w: 88, absSort: 1, sort: function (r) { return Number(r.qty); }, csv: function (r) { return r.qty == null ? "" : qtyText(r.qty); }, html: function (r) { return r._isGroup ? MISSING : (r.is_total ? fmtQtyCell(r.qty, false) : toneSpan(r.qty, fmtQtyCell(r.qty, false))); } },
+      { k: "avg", t: "均价", group: "核心持仓", w: 94, sort: avgValue, csv: function (r) { var v = avgValue(r); return v == null ? "" : v.toFixed(2); }, html: function (r) { return r.is_total || r._isGroup ? MISSING : esc(money(avgValue(r))); } },
+      { k: "cost", t: "总成本", group: "核心持仓", w: 108, defaultHidden: true, sort: costOf, csv: function (r) { var v = costOf(r); return v == null ? "" : v.toFixed(2); }, html: function (r) { return fmtMoneyCell(costOf(r), truncInt, false); } },
+      { k: "last", t: "最新价", group: "核心持仓", w: 124, sort: function (r) { var v = lastShown(r); return v == null ? null : Number(v); }, csv: function (r) { var v = lastShown(r); return v == null ? "" : priceText(v); },
         html: function (row) {
-          if (row.is_total) return "";
-          if (row._isGroup) return "组合";
-          return isOption(row) ? "期权" : "正股";
-        }
-      },
-      {
-        k: "qty", t: "持仓", group: "核心持仓", w: 88, absSort: 1,
-        sort: function (row) { return Number(row.qty); },
-        csv: function (row) { return row.qty == null ? "" : qtyText(row.qty); },
-        html: function (row) {
-          if (row._isGroup) return MISSING;
-          if (row.is_total) return fmtQtyCell(row.qty, false);
-          return toneSpan(row.qty, fmtQtyCell(row.qty, false));
-        }
-      },
-      {
-        k: "avg", t: "均价", group: "核心持仓", w: 94,
-        sort: function (row) { return avgValue(row); },
-        csv: function (row) { var v = avgValue(row); return v == null ? "" : v.toFixed(2); },
-        html: function (row) { return row.is_total || row._isGroup ? MISSING : esc(money(avgValue(row))); }
-      },
-      {
-        k: "cost", t: "总成本", group: "核心持仓", w: 108, defaultHidden: true,
-        sort: function (row) { return costOf(row); },
-        csv: function (row) { var v = costOf(row); return v == null ? "" : v.toFixed(2); },
-        html: function (row) { return fmtMoneyCell(costOf(row), truncInt, false); }
-      },
-      {
-        k: "last", t: "最新价", group: "核心持仓", w: 124,
-        sort: function (row) { var v = lastShown(row); return v == null ? null : Number(v); },
-        csv: function (row) { var v = lastShown(row); return v == null ? "" : priceText(v); },
-        html: function (row) {
-          var q = quoteOf(row);
-          var tip = (!isOption(row) && dt() && dt().cells && dt().cells.quotePriceTip) ? dt().cells.quotePriceTip(q) : "";
+          var q = quoteOf(row), tip = (!isOption(row) && dt() && dt().cells && dt().cells.quotePriceTip) ? dt().cells.quotePriceTip(q) : "";
           return '<span class="num ' + lastTone(row) + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + esc(lastCellText(row)) + "</span>";
         }
       },
-      {
-        k: "chg", t: "涨跌额", group: "盈亏表现", w: 90, absSort: 1,
-        sort: function (row) { var v = moveShown(row, "chg"); return v == null ? null : Number(v); },
-        csv: function (row) { var v = moveShown(row, "chg"); return v == null ? "" : chgText(v); },
+      { k: "chg", t: "涨跌额", group: "盈亏表现", w: 90, absSort: 1, sort: function (r) { var v = moveShown(r, "chg"); return v == null ? null : Number(v); }, csv: function (r) { var v = moveShown(r, "chg"); return v == null ? "" : chgText(v); }, html: function (r) { return '<span class="num ' + moveClass(quoteOf(r)) + '">' + esc(chgText(moveShown(r, "chg"))) + "</span>"; } },
+      { k: "pct", t: "涨跌幅", group: "盈亏表现", w: 92, absSort: 1, sort: function (r) { var v = moveShown(r, "pct"); return v == null ? null : Number(v); }, csv: function (r) { var v = moveShown(r, "pct"); return v == null ? "" : pctPointsText(v); }, html: function (r) { return '<span class="num ' + moveClass(quoteOf(r)) + '">' + esc(pctPointsText(moveShown(r, "pct"))) + "</span>"; } },
+      { k: "mv", t: "市值", group: "核心持仓", w: 112, absSort: 1, sort: function (r) { return r.market_value == null ? null : Number(r.market_value); }, csv: function (r) { return r.market_value == null ? "" : Number(r.market_value).toFixed(2); }, html: function (r) { return fmtMoneyCell(r.market_value, truncInt, false); } },
+      { k: "pnl", t: "未实现盈亏", group: "盈亏表现", w: 118, absSort: 1, sort: function (r) { return r.unrealized_pnl == null ? null : Number(r.unrealized_pnl); }, csv: function (r) { return r.unrealized_pnl == null ? "" : Number(r.unrealized_pnl).toFixed(2); }, html: function (r) { return fmtMoneyCell(r.unrealized_pnl, truncInt, true, { cls: "num", autoTone: true }); } },
+      { k: "pnlPct", t: "盈亏%", group: "盈亏表现", w: 94, absSort: 1, sort: function (r) { return r.unrealized_pnl_pct == null ? null : Number(r.unrealized_pnl_pct); }, csv: function (r) { return r.unrealized_pnl_pct == null ? "" : pct(r.unrealized_pnl_pct); }, html: function (r) { return toneSpan(r.unrealized_pnl_pct, esc(pct(r.unrealized_pnl_pct))); } },
+      { k: "day", t: "当日盈亏", group: "盈亏表现", w: 112, absSort: 1, sort: function (r) { return r.daily_pnl == null ? null : Number(r.daily_pnl); }, csv: function (r) { return r.daily_pnl == null ? "" : Number(r.daily_pnl).toFixed(2); },
         html: function (row) {
-          return '<span class="num ' + moveClass(quoteOf(row)) + '">' + esc(chgText(moveShown(row, "chg"))) + "</span>";
-        }
-      },
-      {
-        k: "pct", t: "涨跌幅", group: "盈亏表现", w: 92, absSort: 1,
-        sort: function (row) { var v = moveShown(row, "pct"); return v == null ? null : Number(v); },
-        csv: function (row) { var v = moveShown(row, "pct"); return v == null ? "" : pctPointsText(v); },
-        html: function (row) {
-          return '<span class="num ' + moveClass(quoteOf(row)) + '">' + esc(pctPointsText(moveShown(row, "pct"))) + "</span>";
-        }
-      },
-      {
-        k: "mv", t: "市值", group: "核心持仓", w: 112, absSort: 1,
-        sort: function (row) { return row.market_value == null ? null : Number(row.market_value); },
-        csv: function (row) { return row.market_value == null ? "" : Number(row.market_value).toFixed(2); },
-        html: function (row) { return fmtMoneyCell(row.market_value, truncInt, false); }
-      },
-      {
-        k: "pnl", t: "未实现盈亏", group: "盈亏表现", w: 118, absSort: 1,
-        sort: function (row) { return row.unrealized_pnl == null ? null : Number(row.unrealized_pnl); },
-        csv: function (row) { return row.unrealized_pnl == null ? "" : Number(row.unrealized_pnl).toFixed(2); },
-        html: function (row) { return fmtMoneyCell(row.unrealized_pnl, truncInt, true, { cls: "num", autoTone: true }); }
-      },
-      {
-        k: "pnlPct", t: "盈亏%", group: "盈亏表现", w: 94, absSort: 1,
-        sort: function (row) { return row.unrealized_pnl_pct == null ? null : Number(row.unrealized_pnl_pct); },
-        csv: function (row) { return row.unrealized_pnl_pct == null ? "" : pct(row.unrealized_pnl_pct); },
-        html: function (row) { return toneSpan(row.unrealized_pnl_pct, esc(pct(row.unrealized_pnl_pct))); }
-      },
-      {
-        k: "day", t: "当日盈亏", group: "盈亏表现", w: 112, absSort: 1,
-        sort: function (row) { return row.daily_pnl == null ? null : Number(row.daily_pnl); },
-        csv: function (row) { return row.daily_pnl == null ? "" : Number(row.daily_pnl).toFixed(2); },
-        html: function (row) {
-          var extra = row && row.is_total
-            ? " · 当前在仓标的当日盈亏合计（账户顶部当日盈亏另含已平仓盈亏）"
-            : ((row && row.daily_pnl_stale && row.stale_hint) ? " · " + String(row.stale_hint) : "");
+          var extra = row && row.is_total ? " · 当前在仓标的当日盈亏合计（账户顶部当日盈亏另含已平仓盈亏）" : ((row && row.daily_pnl_stale && row.stale_hint) ? " · " + String(row.stale_hint) : "");
           return fmtMoneyCell(row.daily_pnl, truncInt, true, { cls: "num", autoTone: true, tipSuffix: extra, alwaysTip: !!((row && row.is_total) || (row && row.daily_pnl_stale && row.stale_hint)) });
         }
       },
-      {
-        k: "weight", t: "占净值", group: "核心持仓", w: 118,
-        sort: function (row) { return row.weight_pct == null ? null : Number(row.weight_pct); },
-        csv: function (row) { return row.weight_pct == null ? "" : pct(row.weight_pct); },
-        html: function (row) {
-          var engine = dt();
-          if (engine && !row.is_total) return engine.fmtWeightBar(row.weight_pct);
-          return esc(pct(row.weight_pct));
-        }
+      { k: "weight", t: "占净值", group: "核心持仓", w: 118, sort: function (r) { return r.weight_pct == null ? null : Number(r.weight_pct); }, csv: function (r) { return r.weight_pct == null ? "" : pct(r.weight_pct); }, html: function (r) { var engine = dt(); return (engine && !r.is_total) ? engine.fmtWeightBar(r.weight_pct) : esc(pct(r.weight_pct)); } },
+      { k: "protect", t: "保护", group: "风控与波动", l: 1, w: 108, sort: protectRank, csv: protectCsv, html: protectHtml },
+      { k: "dayRange", t: "今日范围", group: "风控与波动", w: 136, defaultHidden: true, sort: function (r) { var q = quoteOf(r); return q && q.high != null ? Number(q.high) : (r.day_range_high != null ? Number(r.day_range_high) : null); }, csv: rangeText, html: function (r) { return '<span class="num">' + esc(rangeText(r)) + "</span>"; } },
+      { k: "portDelta", t: "组合 Delta", group: "风控与波动", w: 102, defaultHidden: true, absSort: 1, sort: portDeltaOf, csv: function (r) { var v = portDeltaOf(r); return v == null ? "" : v.toFixed(2); }, html: function (r) { var v = portDeltaOf(r); return v == null ? MISSING : esc(v.toLocaleString("en-US", { maximumFractionDigits: 2 })); } },
+      { k: "currency", t: "币种", group: "风控与波动", l: 1, w: 68, defaultHidden: true, sort: function (r) { return r.is_total ? "" : (r.currency || "USD"); }, html: function (r) { return r.is_total ? "" : esc(r.currency || "USD"); } },
+      { k: "dte", t: gT("position.dte", "DTE"), group: "期权与衍生品", w: 96, defaultHidden: true, sort: function (r) { return isOption(r) && r.days_to_expiry != null ? Number(r.days_to_expiry) : null; }, csv: function (r) { return isOption(r) && r.days_to_expiry != null ? String(r.days_to_expiry) : ""; },
+        html: function (row) { if (!isOption(row) || row.days_to_expiry == null) return MISSING; var n = Number(row.days_to_expiry); return '<span class="num' + (isFinite(n) && n <= 7 ? " down" : "") + '">' + esc(String(n)) + "d</span>"; }
       },
-      {
-        k: "protect", t: "保护", group: "风控与波动", l: 1, w: 108,
-        sort: protectRank,
-        csv: protectCsv,
-        html: protectHtml
-      },
-      {
-        k: "dayRange", t: "今日范围", group: "风控与波动", w: 136, defaultHidden: true,
-        sort: function (row) { var q = quoteOf(row); return q && q.high != null ? Number(q.high) : (row.day_range_high != null ? Number(row.day_range_high) : null); },
-        csv: rangeText,
-        html: function (row) { return '<span class="num">' + esc(rangeText(row)) + "</span>"; }
-      },
-      {
-        k: "portDelta", t: "组合 Delta", group: "风控与波动", w: 102, defaultHidden: true, absSort: 1,
-        sort: function (row) { return portDeltaOf(row); },
-        csv: function (row) { var v = portDeltaOf(row); return v == null ? "" : v.toFixed(2); },
-        html: function (row) {
-          var v = portDeltaOf(row);
-          return v == null ? MISSING : esc(v.toLocaleString("en-US", { maximumFractionDigits: 2 }));
-        }
-      },
-      {
-        k: "currency", t: "币种", group: "风控与波动", l: 1, w: 68, defaultHidden: true,
-        sort: function (row) { return row.is_total ? "" : (row.currency || "USD"); },
-        html: function (row) { return row.is_total ? "" : esc(row.currency || "USD"); }
-      },
-      {
-        k: "dte", t: gT("position.dte", "DTE"), group: "期权与衍生品", w: 96, defaultHidden: true,
-        sort: function (row) { return isOption(row) && row.days_to_expiry != null ? Number(row.days_to_expiry) : null; },
-        csv: function (row) { return isOption(row) && row.days_to_expiry != null ? String(row.days_to_expiry) : ""; },
-        html: function (row) {
-          if (!isOption(row) || row.days_to_expiry == null) return MISSING;
-          var n = Number(row.days_to_expiry);
-          var warn = isFinite(n) && n <= 7 ? " down" : "";
-          return '<span class="num' + warn + '">' + esc(String(n)) + "d</span>";
-        }
-      },
-      {
-        k: "contract", t: "合约", group: "期权与衍生品", l: 1, w: 126, defaultHidden: true,
-        sort: function (row) { return contractText(row); },
-        html: function (row) { return esc(contractText(row)); }
-      },
-      {
-        k: "delta", t: "Delta", group: "期权与衍生品", w: 82, defaultHidden: true,
-        sort: function (row) { return isOption(row) && row.delta != null ? Number(row.delta) : null; },
-        html: function (row) { return isOption(row) ? esc(greekText(row.delta)) : MISSING; }
-      },
-      {
-        k: "gamma", t: "Gamma", group: "期权与衍生品", w: 82, defaultHidden: true,
-        sort: function (row) { return isOption(row) && row.gamma != null ? Number(row.gamma) : null; },
-        html: function (row) { return isOption(row) ? esc(greekText(row.gamma)) : MISSING; }
-      },
-      {
-        k: "theta", t: "Theta", group: "期权与衍生品", w: 82, defaultHidden: true,
-        sort: function (row) { return isOption(row) && row.theta != null ? Number(row.theta) : null; },
-        html: function (row) { return isOption(row) ? esc(greekText(row.theta)) : MISSING; }
-      },
-      {
-        k: "vega", t: "Vega", group: "期权与衍生品", w: 82, defaultHidden: true,
-        sort: function (row) { return isOption(row) && row.vega != null ? Number(row.vega) : null; },
-        html: function (row) { return isOption(row) ? esc(greekText(row.vega)) : MISSING; }
-      },
-      {
-        k: "mult", t: "乘数", group: "期权与衍生品", w: 70, defaultHidden: true,
-        sort: function (row) { return isOption(row) && row.multiplier != null ? Number(row.multiplier) : null; },
-        html: function (row) { return isOption(row) && row.multiplier != null ? esc(String(row.multiplier)) : MISSING; }
-      }
+      { k: "contract", t: "合约", group: "期权与衍生品", l: 1, w: 126, defaultHidden: true, sort: contractText, html: function (r) { return esc(contractText(r)); } },
+      greekCol("delta", "Delta"), greekCol("gamma", "Gamma"), greekCol("theta", "Theta"), greekCol("vega", "Vega"),
+      { k: "mult", t: "乘数", group: "期权与衍生品", w: 70, defaultHidden: true, sort: function (r) { return isOption(r) && r.multiplier != null ? Number(r.multiplier) : null; }, html: function (r) { return isOption(r) && r.multiplier != null ? esc(String(r.multiplier)) : MISSING; } }
     ].concat(wb() && wb().buildPositionSharedCols ? wb().buildPositionSharedCols({ quoteOf: quoteOf, isOption: isOption }) : [
       makeSharedCol("vol", "成交量", 100, { absSort: 1 }), makeSharedCol("turn", "换手率", 96), makeSharedCol("vr", "量比", 84),
       makeSharedCol("open", "今开", 96), makeSharedCol("prev", "昨收", 96), makeSharedCol("pre", "盘前价", 96),
