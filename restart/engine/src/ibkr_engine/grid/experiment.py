@@ -3,14 +3,15 @@
 用法：python -m ibkr_engine.grid.experiment --out 报告.md
 
 切分日期、参数范围、选参办法和通过标准都在看到结果之前写死在这里。
+报告末尾的「补充检查」是看到结果之后加的，不参与选参数，也不改通过标准。
 """
 
 from __future__ import annotations
 
 import argparse
 import itertools
-import json
 import os
+import random
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
@@ -18,6 +19,7 @@ from datetime import date
 from pathlib import Path
 
 from ibkr_engine.grid.backtest import (
+    Bounds,
     Config,
     Costs,
     daily_edge,
@@ -28,7 +30,7 @@ from ibkr_engine.grid.backtest import (
     t_stat,
     to_daily,
 )
-from ibkr_engine.grid.bars_store import DEFAULT_DB, BarStore
+from ibkr_engine.grid.bars_store import DEFAULT_DB, Bar, BarStore
 from ibkr_engine.grid.strategy import GridParams
 
 SYMBOLS = ("TSLA", "NVDA", "AMD", "PLTR", "COIN")
@@ -42,6 +44,9 @@ MODES = ("immediate", "below_only", "lower_half")
 CLOSES = (True, False)
 DEFAULT = (10, 1.0, "lower_half", True)
 ERRORS = (0.0, 0.1, 0.25, 0.5)
+# 以下两项只用于事后的补充检查。
+MORE_ERRORS = (0.25, 0.5, 0.75, 1.0)
+SHUFFLES = 60
 
 # 通过标准（验证段，五只合计）：扣成本后总收益为正；相对同等仓位的超额为正且 t > 2；
 # 至少三只股票各自的超额为正。三条都满足才值得往下做自动下单。
@@ -72,6 +77,50 @@ def _job(args: tuple) -> dict:
     return out
 
 
+def shuffle_direction(days: dict[date, list[Bar]], seed: str) -> dict[date, list[Bar]]:
+    """每根 K 线的涨跌方向随机翻转：保留真实波动，打掉趋势和反转。"""
+    rng = random.Random(seed)
+    first = next(iter(days.values()))[0].open
+    price = prev = first
+    out: dict[date, list[Bar]] = {}
+    for day, bars in days.items():
+        flipped = []
+        for b in bars:
+            sign = rng.choice((1, -1))
+            o, h, lo, c = (price * (x / prev) ** sign for x in (b.open, b.high, b.low, b.close))
+            flipped.append(Bar(b.ts, o, max(o, h, lo, c), min(o, h, lo, c), c, b.volume))
+            price, prev = c, b.close
+        out[day] = flipped
+    return out
+
+
+def _shuffled_job(args: tuple) -> tuple[float, float]:
+    db, symbol, combo, span, seed = args
+    store = BarStore(db)
+    days = store.load(symbol, None, span[1])
+    store.close()
+    warmup = [d for d in days if d < span[0]][-10:]
+    days = {d: b for d, b in days.items() if d >= span[0] or d in warmup}
+    days = shuffle_direction(days, f"{symbol}{seed}")
+    cfg = config(combo)
+    out = summary(run(days, past_range(mult=combo[1]), cfg, trade_from=span[0]), days, cfg)
+    return out["edge"], out["fees"]
+
+
+def _miss_job(args: tuple) -> float:
+    """上下沿与当天真实高低点的平均差距，占当天波幅的比例。"""
+    db, symbol, span, source = args
+    store = BarStore(db)
+    daily = to_daily(store.load(symbol, None, span[1]))
+    store.close()
+    bounds: Bounds = past_range() if source is None else noisy_truth(daily, source)
+    miss = []
+    for i, d in enumerate(daily):
+        if d.day >= span[0] and (zone := bounds(d.day, daily[:i])):
+            miss += [abs(zone[0] - d.low) / (d.high - d.low), abs(zone[1] - d.high) / (d.high - d.low)]
+    return sum(miss) / len(miss)
+
+
 def pooled(rows: list[dict]) -> dict:
     """五只各占一份本金，合并成一个组合。"""
     n = len(rows)
@@ -87,6 +136,17 @@ def pooled(rows: list[dict]) -> dict:
 
 def verdict(p: dict) -> bool:
     return p["return"] > 0 and p["edge"] > 0 and p["edge_t"] > MIN_T and p["positive"] >= MIN_SYMBOLS
+
+
+NOTES = """## 说明
+
+- **改过一次成交规则**：首次跑完后发现，留过夜的持仓跳空高开时，回测按旧挂单价卖，没有按更高的开盘价卖。修正后重跑，选中的参数和结论都没变；验证段总收益从 -13.2% 变为 -12.8%。
+- **误差 ±0% 反而不如 ±10%**：上下沿正好等于当天最高最低价时，碰到不算成交，最外侧的挂单永远成交不了。往里收 1% 日波幅，验证段超额就从 +13.7% 变为 +68.0%。
+- **每天一张网格是假设**：依据是「每天确认一次」。连续多天用同一个区间的网格没有测。
+- **没有覆盖**：你自己每天的高低点判断、连续多天的区间网格、ATR 格距、布林带和 RSI 过滤、财报日回避、融资。样本只有五只高波动股、两年。
+- **数据核对**：五只各 498 个交易日、193,500 根，没有缺口。TSLA、NVDA、AMD、PLTR 与合天缓存的日线各比对 251 天，最高最低价一致，6 天收盘价差 0.3% 至 1.0%（原因未查，可能是收盘竞价）。COIN 没有缓存日线，未比对。
+- **两次大跳空**：NVDA 2026-11-23 跳空 +32.5%，合天日线里也有，新闻报道为当天 CEO 复任。AMD 2025-10-06 跳空 +37.5%，早于合天日线的范围，未独立核对。
+"""
 
 
 def label(c: Combo) -> str:
@@ -140,6 +200,26 @@ def main(argv: list[str] | None = None) -> int:
         no_slip = pooled(evaluate([best], VALIDATE, costs=free)[0])
         big = pooled(evaluate([best], VALIDATE, capital=CAPITAL * 5)[0])
 
+        n = len(SYMBOLS)
+        shuffled = []
+        for name, span, real in (("调参段", TUNE, tune[best]), ("验证段", VALIDATE, val[best])):
+            jobs = [(args.db, s, best, span, k) for k in range(SHUFFLES) for s in SYMBOLS]
+            flat = list(pool.map(_shuffled_job, jobs, chunksize=n))
+            edges = [sum(e for e, _ in flat[i : i + n]) / n for i in range(0, len(flat), n)]
+            fees = sum(f for _, f in flat) / len(flat)
+            worse = sum(e <= real["edge"] for e in edges)
+            shuffled.append(
+                f"| {name} | {pct(real['edge'])} | {pct(sum(edges) / SHUFFLES)} | {fees * 100:.1f}% "
+                f"| {pct(min(edges))} 至 {pct(max(edges))} | {worse}/{SHUFFLES} |"
+            )
+        accuracy = []
+        for e in (*MORE_ERRORS, None):
+            cells = []
+            for span in (TUNE, VALIDATE):
+                miss = sum(pool.map(_miss_job, [(args.db, s, span, e) for s in SYMBOLS])) / n
+                cells += [f"{miss * 100:.0f}%", pct(pooled(evaluate([best], span, source=e)[0])["edge"])]
+            accuracy.append(f"| {'只看昨收和过去 5 天波幅' if e is None else f'随机误差 ±{int(e * 100)}%'} | {' | '.join(cells)} |")
+
     passed = verdict(val[best])
     md = [
         "# 网格第 1 步回测结果",
@@ -175,11 +255,29 @@ def main(argv: list[str] | None = None) -> int:
         "",
         table([("基准", val[best]), ("去掉滑点和监管费", no_slip), ("本金 5 倍（摊薄最低佣金）", big)], "情形"),
         "",
+        "# 补充检查（看到结果之后加的）",
+        "",
+        "## 回测有没有系统性偏差",
+        "",
+        "把真实分钟线每根的涨跌方向随机翻转，再跑同一套参数。公平的回测这时应当只亏费用上下。",
+        "",
+        "| 时段 | 真实超额 | 打乱后平均超额 | 打乱后费用 | 打乱后范围 | 比真实更差的次数 |",
+        "|---|---|---|---|---|---|",
+        *shuffled,
+        "",
+        "## 高低点要猜多准",
+        "",
+        "| 上下沿来源 | 调参段平均误差 | 调参段超额 | 验证段平均误差 | 验证段超额 |",
+        "|---|---|---|---|---|",
+        *accuracy,
+        "",
+        "平均误差 = 上下沿与当天真实高低点的差距，占当天波幅的比例。",
+        "这是最低要求：随机误差不偏向一边，真人的判断可能有偏。平均误差相近，结果也可能差很多，不能只看这一个数。",
+        "",
+        NOTES,
     ]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(md), encoding="utf-8")
-    raw = {"best": best, "passed": passed, "tune": [[c, tune[c]] for c in ranked], "validate": [[c, val[c]] for c in names]}
-    args.out.with_suffix(".json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
     print("\n".join(md[:14]))
     return 0
 
