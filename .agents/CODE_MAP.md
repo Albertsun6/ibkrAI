@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`191` 个业务模块（共 `96946` 行） · 前端静态 JS：`73` 个文件（共 `51136` 行）
-- HTTP/WS 路由：`149` 条 · SQLite 表：`32` 张 · 自动化测试：`170` 个文件 · 架构 ADR：`35` 篇
+- 后端 Python：`196` 个业务模块（共 `97912` 行） · 前端静态 JS：`73` 个文件（共 `51136` 行）
+- HTTP/WS 路由：`149` 条 · SQLite 表：`32` 张 · 自动化测试：`172` 个文件 · 架构 ADR：`35` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -68,6 +68,11 @@
 - `restart/engine/src/ibkr_engine/fills.py` (291L) — 成交页用的字段。
 - `restart/engine/src/ibkr_engine/flex.py` (770L) — H01 Flex Web Service v3：SendRequest → 轮询 GetStatement → 解析按日净值。
 - `restart/engine/src/ibkr_engine/glossary.py` (234L) — 全局统一精简名词库（SSOT Glossary）只读加载器与映射查询接口。
+- `restart/engine/src/ibkr_engine/grid/backtest.py` (215L) — 用 1 分钟 K 线回放单日网格。
+- `restart/engine/src/ibkr_engine/grid/bars_store.py` (120L) — 1 分钟 K 线的本地库。独立于 engine.db，删掉可以重新下载。
+- `restart/engine/src/ibkr_engine/grid/download.py` (310L) — 从本机 IB Gateway 只读下载 1 分钟 K 线（TRADES，常规时段）。
+- `restart/engine/src/ibkr_engine/grid/experiment.py` (188L) — 网格第 1 步的回测实验：前段选参数，后段只验证一次。
+- `restart/engine/src/ibkr_engine/grid/strategy.py` (129L) — 单日网格的策略内核：纯状态机，不碰行情来源，也不下单。
 - `restart/engine/src/ibkr_engine/grokbot.py` (221L) — Grok Bot 提醒。向可配置的 HTTPS webhook POST JSON。
 - `restart/engine/src/ibkr_engine/ib_time.py` (133L) — 把 IB 回报里的时间字符串收成 UTC。
 - `restart/engine/src/ibkr_engine/ledger.py` (229L) — 每日交易账本与绩效归因统计（纯只读聚合，不下单、不访问 IBKR）。
