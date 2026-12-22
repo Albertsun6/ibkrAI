@@ -62,6 +62,14 @@ def test_touch_is_not_a_fill_and_no_same_bar_round_trip():
     assert [(t.side, t.kind) for t in res.trades] == [("BUY", "grid"), ("SELL", "exit")]
 
 
+def test_gap_through_the_limit_fills_at_the_open():
+    # 第一天在 110 买到 100 股留过夜；第二天跳空开在 130，高于最高卖价 121，应按 130 卖
+    cfg = Config(GridParams(levels=2, start_mode="below_only"), capital=22_000, flat_at_close=False, costs=FREE)
+    days = {D[0]: [bar(0, 115, 115, 109, 112)], D[1]: [bar(100, 130, 131, 129, 130)]}
+    res = run(days, fixed(100, 121), cfg)
+    assert [(t.side, t.price) for t in res.trades] == [("BUY", 110), ("SELL", 130)]
+
+
 def test_breakouts():
     p = GridParams(levels=2, start_mode="immediate", breakout_bars=2)
     up = GridDay(100, 121, 22_000, p)

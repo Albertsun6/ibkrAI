@@ -1,7 +1,7 @@
 """用 1 分钟 K 线回放单日网格。
 
 成交口径（FreeMoney ADR-0009）：最低价严格低于买单价才算买到，最高价严格高于卖单价
-才算卖出，都按挂单价成交。挂单在每根 K 线开始前就定好，所以同一根里不会先买后卖同一格。
+才算卖出，都按挂单价成交；开盘就已越过挂单价时按开盘价成交（限价单只会更优）。挂单在每根 K 线开始前就定好，所以同一根里不会先买后卖同一格。
 """
 
 from __future__ import annotations
@@ -143,9 +143,9 @@ def run(days: dict[date, list[Bar]], bounds: Bounds, cfg: Config, trade_from: da
                     if o.side == "BUY" and bar.low < o.price:
                         if res.cash < o.shares * o.price * 1.001 + 1:
                             continue  # 隔夜持仓占用了现金，买不起就跳过
-                        book(bar.ts, "BUY", "grid", o.price, o.shares)
+                        book(bar.ts, "BUY", "grid", min(o.price, bar.open), o.shares)
                     elif o.side == "SELL" and bar.high > o.price:
-                        book(bar.ts, "SELL", "grid", o.price, o.shares)
+                        book(bar.ts, "SELL", "grid", max(o.price, bar.open), o.shares)
                         res.round_trips += 1
                     else:
                         continue
