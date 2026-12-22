@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "theme_boot.html" %}
+  <title>高低点预测</title>
+  <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
+  <style>
+    .gf-form { display: grid; gap: 12px; }
+    .gf-row { display: grid; grid-template-columns: 5.5rem 1fr 1fr; gap: 10px; align-items: end; }
+    .gf-row label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    .gf-row input { width: 100%; min-height: 44px; box-sizing: border-box; font-size: 16px; font-variant-numeric: tabular-nums; }
+    .gf-row small, .gf-note { color: var(--muted); }
+    .gf-row small { display: block; font-variant-numeric: tabular-nums; }
+    .gf-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; }
+    .gf-actions .btn { min-height: 44px; }
+    .gf-scroll { overflow-x: auto; }
+    .gf-scroll table { width: 100%; font-variant-numeric: tabular-nums; }
+    .gf-scroll th, .gf-scroll td { text-align: right; white-space: nowrap; }
+    .gf-scroll th:nth-child(-n+2), .gf-scroll td:nth-child(-n+2) { text-align: left; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <strong>高低点预测</strong>
+      <span>只记录和打分，不下单</span>
+    </div>
+    <div class="row-actions"><a class="btn" href="/">返回面板</a></div>
+  </header>
+  <main class="wrap">
+    <section class="panel">
+      <h2>{{ day.month }} 月 {{ day.day }} 日（美东）的预测</h2>
+      <p class="gf-note">填当天常规时段的最高价和最低价。开盘前可以反复改，<span id="gf-open"></span>开盘后锁定。不想猜的留空。</p>
+      <form id="gf-form" data-day="{{ day.isoformat() }}" data-open="{{ opens_ts }}" data-csrf="{{ csrf }}">
+        <div class="gf-form">
+          {% for f in form %}
+          <div class="gf-row" data-symbol="{{ f.symbol }}">
+            <div><strong>{{ f.symbol }}</strong><small>{% if f.last %}{{ f.last.day.month }}/{{ f.last.day.day }} 收 {{ "%.2f"|format(f.last.close) }}{% else %}暂无收盘价{% endif %}</small></div>
+            <label>最低<input name="low" type="number" inputmode="decimal" step="0.01" min="0.01" autocomplete="off" value="{{ '%.2f'|format(f.zone[0]) if f.zone else '' }}"></label>
+            <label>最高<input name="high" type="number" inputmode="decimal" step="0.01" min="0.01" autocomplete="off" value="{{ '%.2f'|format(f.zone[1]) if f.zone else '' }}"></label>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="gf-actions">
+          <button class="btn primary" type="submit">保存预测</button>
+          <span id="gf-msg" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>成绩</h2>
+      {% if total.count %}
+      <p>已打分 <strong>{{ total.days }}</strong> / {{ target_days }} 个交易日，共 {{ total.count }} 条。
+        你的平均误差 <strong>{{ "%.0f"|format(total.miss * 100) }}%</strong>，目标是 {{ "%.0f"|format(target_miss * 100) }}% 以内{% if total.reference is not none %}；只看过去 5 天波幅的误差是 {{ "%.0f"|format(total.reference * 100) }}%{% endif %}。</p>
+      <p class="gf-note">最低价平均报{{ "高" if total.low_bias > 0 else "低" }}了 {{ "%.0f"|format(total.low_bias|abs * 100) }}%，最高价平均报{{ "高" if total.high_bias > 0 else "低" }}了 {{ "%.0f"|format(total.high_bias|abs * 100) }}%。误差都按当天波幅计算。</p>
+      {% else %}
+      <p class="gf-note">还没有成绩。</p>
+      {% endif %}
+      <p class="gf-note">日线补齐后自动打分，通常是次日，偶尔再晚一天。</p>
+      {% if rows %}
+      <div class="gf-scroll">
+        <table>
+          <thead><tr><th>日期</th><th>股票</th><th>误差</th><th>过去波幅</th><th>你的最低</th><th>实际最低</th><th>你的最高</th><th>实际最高</th></tr></thead>
+          <tbody>
+            {% for r in rows[:100] %}
+            <tr>
+              <td>{{ r.day.isoformat() }}</td><td>{{ r.symbol }}</td>
+              <td>{{ "%.0f%%"|format(r.size * 100) if r.actual else "—" }}</td>
+              <td>{{ "%.0f%%"|format(r.reference * 100) if r.actual and r.reference is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(r.low) }}</td><td>{{ "%.2f"|format(r.actual.low) if r.actual else "等日线" }}</td>
+              <td>{{ "%.2f"|format(r.high) }}</td><td>{{ "%.2f"|format(r.actual.high) if r.actual else "等日线" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </section>
+  </main>
+  <script>
+    (function () {
+      var form = document.getElementById("gf-form"), msg = document.getElementById("gf-msg");
+      var opens = new Date(Number(form.dataset.open) * 1000);
+      document.getElementById("gf-open").textContent =
+        "你当地时间 " + opens.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " ";
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var items = [], half = "";
+        form.querySelectorAll(".gf-row").forEach(function (row) {
+          var low = row.querySelector("[name=low]").value, high = row.querySelector("[name=high]").value;
+          if (!low && !high) return;
+          if (!low || !high) { half = row.dataset.symbol; return; }
+          items.push({ symbol: row.dataset.symbol, low: low, high: high });
+        });
+        if (half) { msg.textContent = half + " 的最低和最高要一起填"; return; }
+        var btn = form.querySelector("button");
+        btn.disabled = true;
+        msg.textContent = "正在保存…";
+        fetch("/api/grid/forecasts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": form.dataset.csrf },
+          body: JSON.stringify({ day: form.dataset.day, items: items })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          msg.textContent = res.ok ? "已保存 " + res.saved + " 只，开盘前还能改" : "没有保存：" + (res.error || "未知错误");
+        }).catch(function () {
+          msg.textContent = "没有保存：连不上合天，请重试";
+        }).then(function () { btn.disabled = false; });
+      });
+    })();
+  </script>
+</body>
+</html>

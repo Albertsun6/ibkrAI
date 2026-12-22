@@ -340,6 +340,17 @@ CREATE TABLE IF NOT EXISTS bookkeeping_entries (
     updated_at TEXT NOT NULL
 );
 
+-- 网格：每天开盘前的高低点预测。只追加，同一天同一只取最后一条。
+CREATE TABLE IF NOT EXISTS grid_forecasts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    low REAL NOT NULL,
+    high REAL NOT NULL,
+    created_at TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
     target_kind TEXT NOT NULL,
     target_id TEXT NOT NULL,
