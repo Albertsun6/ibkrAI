@@ -348,7 +348,16 @@ CREATE TABLE IF NOT EXISTS grid_forecasts (
     low REAL NOT NULL,
     high REAL NOT NULL,
     created_at TEXT NOT NULL,
-    actor TEXT NOT NULL DEFAULT ''
+    actor TEXT NOT NULL DEFAULT '',
+    first TEXT NOT NULL DEFAULT ''  -- 猜先到哪个：low / high，空为没猜
+);
+
+-- 收盘后用 5 分钟线算出的实际先后：low / high / same（同一根里都到了，分不清）。
+CREATE TABLE IF NOT EXISTS grid_day_order (
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    first TEXT NOT NULL,
+    PRIMARY KEY (day, symbol)
 );
 
 CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
@@ -764,6 +773,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_bk_idemp ON bookkeeping_entries(idempotency_key) WHERE idempotency_key != ''"
     )
+
+    if "first" not in {row[1] for row in conn.execute("PRAGMA table_info(grid_forecasts)")}:
+        conn.execute("ALTER TABLE grid_forecasts ADD COLUMN first TEXT NOT NULL DEFAULT ''")
 
     bf_cols = {row[1] for row in conn.execute("PRAGMA table_info(flex_borrow_fees)")}
     if "account_masked" not in bf_cols:

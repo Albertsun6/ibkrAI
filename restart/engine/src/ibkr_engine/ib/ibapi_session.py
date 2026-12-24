@@ -1115,6 +1115,10 @@ class IbapiBroker(
         """选股、关注、持仓缺的日 K。pump 里按历史数据节奏发，不订行情。"""
         self.detail.queue_daily_bars(symbols)
 
+    def queue_minute_bars(self, symbols: list[str]) -> None:
+        """高低点预测核对先后顺序要的 5 分钟线。节奏同上，不订行情。"""
+        self.detail.queue_minute_bars(symbols)
+
     def _is_symbol_held(self, symbol: str) -> bool:
         sym = str(symbol or "").strip().upper()
         with self._lock:

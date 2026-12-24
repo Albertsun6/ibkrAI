@@ -417,6 +417,7 @@ class DetailFeed:
         # 名单日 K 回填。不设 wanted_at，因此不会订行情。
         self._daily_wanted: list[str] = []
         self._iv_wanted: list[str] = []
+        self._minute_wanted: list[str] = []
 
     # ---- 页面调用 ----
     def want(
@@ -468,6 +469,14 @@ class DetailFeed:
                     continue
                 self._daily_wanted.append(sym)
                 have.add(sym)
+
+    def queue_minute_bars(self, symbols: list[str]) -> None:
+        """排队取常规时段的 5 分钟线（近一周）。6 小时内取过的不再取。不订行情。"""
+        with self._lock:
+            for raw in symbols:
+                sym = ib_symbol(raw)
+                if SYMBOL_RE.match(sym) and sym not in self._minute_wanted:
+                    self._minute_wanted.append(sym)
 
     def queue_iv_bars(self, symbols: list[str]) -> None:
         """把需要回填 1 年期权 IV 序列的代码排进低优队列（仅在人工手动扫描时触发，不自动后台乱跑）。"""
@@ -1286,7 +1295,7 @@ class DetailFeed:
         已经盖住上一个交易日的从队列拿掉。
         刚取回来仍然不够新的，6 小时内不再要，避免空转把预算打满。
         """
-        if not self._daily_wanted and not self._iv_wanted:
+        if not self._daily_wanted and not self._iv_wanted and not self._minute_wanted:
             return
         as_of = last_us_equity_session(datetime.fromtimestamp(wall, tz=timezone.utc))
         room = self._hist_room_locked(t)
@@ -1313,8 +1322,29 @@ class DetailFeed:
             if self._issue_daily_locked(st, send, next_req, make_contract, t):
                 issued = True
         self._daily_wanted = kept
+        if not issued and room:
+            issued = self._pump_minutes_locked(send, next_req, make_contract, t, wall)
         if not issued and room and self._iv_wanted:
             self._pump_iv_locked(send, next_req, make_contract, t, wall, as_of)
+
+    def _pump_minutes_locked(self, send, next_req, make_contract, t: float, wall: float) -> bool:
+        """每拍最多一条 5 分钟线。日 K 本拍没发时才轮到。"""
+        spec = spec_for("5min")
+        key = spec.key(1)
+        for sym in list(self._minute_wanted):
+            st = self._get(sym)
+            self._load_disk_locked(st)
+            extra = st.extras.get(key)
+            if self._is_persisted_no_sec_def_locked(st, wall) or (extra and wall - extra.bars_at < BARS_TTL_OFF_SEC):
+                self._minute_wanted.remove(sym)
+                continue
+            if extra is None:
+                extra = st.extras[key] = _Extra(key, spec.bar_size, spec.duration, 1, spec.label)
+            con_id = st.con_id or int(st.contract.get("con_id") or 0)
+            self._maybe_extra_locked(st, send, next_req, make_contract, t, wall, con_id, key)
+            if extra.sent == t and extra.req is not None:
+                return True
+        return False
 
     def _pump_iv_locked(self, send, next_req, make_contract, t: float, wall: float, as_of: date) -> None:
         """低优回填 1 年期权 IV 日序列（OPTION_IMPLIED_VOLATILITY）。仅在日 K 队列本拍空闲且有余量时每拍至多 1 条。"""
@@ -1513,10 +1543,11 @@ class DetailFeed:
         self._save_disk_locked(st)
         return True
 
-    def _maybe_extra_locked(self, st, send, next_req, make_contract, t: float, wall: float, con_id: int) -> None:
-        if st.active_key == DAY_SERIES_KEY:
+    def _maybe_extra_locked(self, st, send, next_req, make_contract, t: float, wall: float, con_id: int, key: str = "") -> None:
+        key = key or st.active_key
+        if key == DAY_SERIES_KEY:
             return
-        extra = st.extras.get(st.active_key)
+        extra = st.extras.get(key)
         if extra is None:
             return
         slow = bars_ttl(wall)
