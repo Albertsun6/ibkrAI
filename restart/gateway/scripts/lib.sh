@@ -251,6 +251,20 @@ launchd_unload() {
   launchctl bootout "gui/$(id -u)/${IBC_LAUNCHD_LABEL}" 2>/dev/null || true
 }
 
+refuse_ephemeral_worktree_root() {
+  local root="$1"
+  if [[ "${IBC_ALLOW_WORKTREE_PLIST:-0}" == "1" ]]; then
+    return 0
+  fi
+  case "$root" in
+    *"/.gemini/antigravity/worktrees/"*|*"/.claude/worktrees/"*)
+      echo "拒绝将临时工作树路径注册到 launchd：${root}" >&2
+      echo "请先合入并同步主仓库后，在常驻目录 ~/code/ibkrAI/restart/gateway 执行。" >&2
+      return 1
+      ;;
+  esac
+}
+
 file_mode() {
   local path="$1"
   if stat -c '%a' "$path" >/dev/null 2>&1; then

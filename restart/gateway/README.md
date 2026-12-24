@@ -14,19 +14,29 @@
 
 ## 第一步：MacBook 调试
 
-用户必须是 **operator**，家目录 `/Users/operator`。合天在 `/Users/operator/ibkr-engine`，这一步连本机 `127.0.0.1:4001`。Mac mini 上的 Gateway 自启保持关闭；若还没装，就先不要在那边 `on`。
+自动按当前登录的 macOS 用户展开路径，不再写死旧用户名。合天连本机 `127.0.0.1:4001`。Mac mini 上的 Gateway 自启保持关闭；若还没装，就先不要在那边 `on`。
 
-### 安装
+### 一键激活（推荐）
 
-IB Gateway 用 IBKR 的离线版，装到 `/Users/operator/Applications`。脚本不下载 Gateway。
+合入并同步主仓库后，在常驻目录执行：
 
 ```bash
-cd /path/to/ibkrAI/restart/gateway
+bash ~/code/ibkrAI/restart/gateway/scripts/activate-local.sh
+```
+
+该脚本会自动完成 IBC 安装、机器配置写入、交互式钥匙串凭据录入（密文不回显，不进历史记录）、清除历史 `hold` 标记、优雅退出手动打开的旧 Gateway 进程、启动前自愈校准 `~/Jts/jts.ini`（英文界面 + 清除内置代理），并加载 `launchd` 守护。
+
+> **手机扫码 Passkey 说明**：IB Gateway 10.54 若账号启用了 Passkey 二维码验证，首次冷启动及每周日 `15:00` 冷重启需在弹出窗口用手机扫一次二维码确认；周一至周六 `01:35 PM`（香港时间 13:35）的每日自动重启走会话令牌热重启，无需再次扫码。默认 `IBC_2FA_EXIT_INTERVAL_SECONDS=180` 留足扫码窗口，避免 60 秒误退已登录会话。
+
+### 分步安装（手动排查用）
+
+IB Gateway 用 IBKR 的离线版，装到 `~/Applications`。脚本不下载 Gateway，且启动时自动探测 `~/Applications` 中最高主版本（当前 `10.54`）并刷新支持目录缓存。
+
+```bash
+cd ~/code/ibkrAI/restart/gateway
 bash scripts/install.sh
 bash scripts/use-machine.sh macbook
 ```
-
-用户不是 operator，或家目录不是 `/Users/operator`，`use-machine.sh macbook` 会退出，不写配置。
 
 ### 存凭据
 
@@ -44,13 +54,13 @@ bash scripts/autostart.sh on --confirm-other-off
 bash scripts/status.sh
 ```
 
-`install-launchd.sh` 不加确认时只放 plist，不登录。`on` 不带 `--confirm-other-off` 会直接拒绝。plist 在 `/Users/operator/Library/LaunchAgents/com.fengge.ibkr-gateway.plist`。
+`install-launchd.sh` 不加确认时只放 plist，不登录。`on` 不带 `--confirm-other-off` 会直接拒绝。`install-launchd.sh` 与 `activate-local.sh` 会拦截临时 worktree 路径，防止工作树清理后 `launchd` 失效。plist 在 `~/Library/LaunchAgents/com.fengge.ibkr-gateway.plist`。
 
 ### 手机 2FA
 
 完整登录要峰哥在 IBKR App 上确认。看屏幕上的 Gateway，也看：
 
-`/Users/operator/Library/Application Support/ibkr-ibc/status/needs-2fa`
+`~/Library/Application Support/ibkr-ibc/status/needs-2fa`
 
 这个文件在的时候就是在等手机。确认成功后它会被删掉。每日自动重启通常不用再确认。周日冷重启要再确认。
 
@@ -74,7 +84,7 @@ curl -sS http://127.0.0.1:8787/healthz
 
 ### 验收清单
 
-- `use-machine.sh macbook` 成功，`status.sh` 里的机器是 macbook、用户是 operator。
+- `use-machine.sh macbook` 成功，`status.sh` 里的机器是 macbook。
 - `status.sh` 显示钥匙串用户名和密码都已设置，终端里没有打出密码。
 - `autostart.sh status` 显示本机自启为开；Mac mini 上是关，或那边还没安装。
 - 手机 2FA 点过，`needs-2fa` 文件已经不在。
@@ -142,7 +152,8 @@ bash scripts/status.sh
 | Read-Only API | 默认空，不改现有勾选 |
 | ReadOnlyLogin | 固定 `no`。这是「要不要以免 2FA 的只读方式登录」，不是 API 那个勾选。固定 no，所以仍然要手机确认 |
 | 受信任地址 | 见下一节 |
-| 每日自动重启 | 默认本机时间 `12:15 PM`（`IBC_AUTO_RESTART_TIME`）。香港这时大约是美东夏令时 00:15，落在合天维护窗里 |
+| 每日自动重启 | 默认本机时间 `01:35 PM`（`IBC_AUTO_RESTART_TIME`），冬夏令时全年落在合天每日维护窗（美东 00:15–01:45）内 |
+| 启动前 `jts.ini` 校准 | `sanitize_jts_ini.py` 自动将 `[Logon] Locale` 校准为 `en`（IBC 3.24.2 仅识别英文按钮，不影响合天中文面板），并清除 `[Communication]` 中写死的 `HttpProxyHost`/`HttpProxyPort` 避免双层代理中断 SSL 握手（首次变更自动留存权限 `600` 的 `jts.ini.bak`） |
 | 周日冷重启 | 默认本机 `15:00`（`IBC_COLD_RESTART_TIME`）。香港 15:00 始终晚于美东 01:00。这会完整退出再登录，需要 2FA |
 | 自动登出 | 留空。IBC 规定两项都写时只保留自动重启 |
 | 设置目录 | `~/Jts`。用 Gateway 原来的目录，避免丢掉已经保存的勾选 |

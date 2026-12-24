@@ -38,13 +38,16 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   rm -f "${HOME}/Library/LaunchAgents/${IBC_LAUNCHD_LABEL}.plist"
   echo "已卸掉 ${IBC_LAUNCHD_LABEL}。"
   apps="${IBC_TWS_PATH:-${HOME}/Applications}"
-  major="${IBC_TWS_MAJOR_VERSION:-}"
-  if [[ -z "$major" && -f "$(support_dir)/tws-major-version" ]]; then
-    major="$(tr -d '[:space:]' < "$(support_dir)/tws-major-version")"
-  fi
-  if [[ -n "$major" ]]; then
-    restore_renamed_gateway_app "$apps" "$major"
-  fi
+  shopt -s nullglob
+  for dir in "$apps"/IB\ Gateway\ *; do
+    [[ -d "$dir" ]] || continue
+    ver="${dir##*/}"
+    ver="${ver#IB Gateway }"
+    if [[ "$ver" =~ ^[0-9]+\.[0-9]+$ ]]; then
+      restore_renamed_gateway_app "$apps" "$ver"
+    fi
+  done
+  shopt -u nullglob
 else
   echo "不是 macOS，跳过 launchctl。"
 fi

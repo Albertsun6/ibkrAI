@@ -88,6 +88,11 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+if ! refuse_ephemeral_worktree_root "$ROOT"; then
+  rm -f "$tmp"
+  exit 1
+fi
+
 if ! keychain_has "$IBC_KEYCHAIN_USER_ACCOUNT" || ! keychain_has "$IBC_KEYCHAIN_PASSWORD_ACCOUNT"; then
   rm -f "$tmp"
   echo "钥匙串里还没有 ${IBC_KEYCHAIN_SERVICE} 的用户名和密码。先运行 bash scripts/set-credentials.sh" >&2
