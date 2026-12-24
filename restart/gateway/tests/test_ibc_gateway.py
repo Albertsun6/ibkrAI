@@ -500,6 +500,88 @@ def test_sanitize_jts_ini(tmp_path: Path) -> None:
     assert proc2.returncode == 0, proc2.stdout + proc2.stderr
     assert ini.read_bytes() == updated_bytes
 
+    # F5: 二次实际变更不覆盖首次 .bak
+    ini.write_bytes(
+        updated.replace("Locale=en\r\n", "Locale=zh_CN\r\n").encode("utf-8")
+    )
+    proc_again = _run(
+        [
+            "python3",
+            str(script),
+            "--jts-ini",
+            str(ini),
+            "--enforce-english",
+            "yes",
+            "--clear-proxy",
+            "yes",
+        ]
+    )
+    assert proc_again.returncode == 0, proc_again.stdout + proc_again.stderr
+    assert bak.read_bytes() == original.encode("utf-8")
+
+    # F5: .bak 为符号链接时拒绝覆写且目标完好
+    sym_dir = tmp_path / "symcase"
+    sym_dir.mkdir()
+    victim = sym_dir / "victim.txt"
+    victim.write_text("KEEP-ME\n", encoding="utf-8")
+    sym_ini = sym_dir / "jts.ini"
+    sym_ini.write_text("[Logon]\nLocale=zh_CN\n", encoding="utf-8")
+    (sym_dir / "jts.ini.bak").symlink_to(victim)
+    proc_sym = _run(
+        [
+            "python3",
+            str(script),
+            "--jts-ini",
+            str(sym_ini),
+            "--enforce-english",
+            "yes",
+            "--clear-proxy",
+            "yes",
+        ]
+    )
+    assert proc_sym.returncode != 0
+    assert victim.read_text(encoding="utf-8") == "KEEP-ME\n"
+    assert "Locale=zh_CN" in sym_ini.read_text(encoding="utf-8")
+
+    # F5: 目标 jts.ini 本身为符号链接时拒绝
+    real_target = sym_dir / "real.ini"
+    real_target.write_text("[Logon]\nLocale=zh_CN\n", encoding="utf-8")
+    link_ini = sym_dir / "link.ini"
+    link_ini.symlink_to(real_target)
+    proc_link_target = _run(
+        [
+            "python3",
+            str(script),
+            "--jts-ini",
+            str(link_ini),
+            "--enforce-english",
+            "yes",
+            "--clear-proxy",
+            "yes",
+        ]
+    )
+    assert proc_link_target.returncode != 0
+    assert "Locale=zh_CN" in real_target.read_text(encoding="utf-8")
+
+    # F11: 缺少 [Logon] 节时自动追加并保留原换行风格
+    no_logon = tmp_path / "nologon.ini"
+    no_logon.write_bytes(b"[Communication]\r\nPeer=hdc1.ibllc.com:4001\r\n")
+    proc_nl = _run(
+        [
+            "python3",
+            str(script),
+            "--jts-ini",
+            str(no_logon),
+            "--enforce-english",
+            "yes",
+            "--clear-proxy",
+            "yes",
+        ]
+    )
+    assert proc_nl.returncode == 0, proc_nl.stdout + proc_nl.stderr
+    nl_text = no_logon.read_bytes().decode("utf-8")
+    assert "[Logon]\r\nLocale=en\r\n" in nl_text
+
     # 文件不存在时安全退出 0
     missing = tmp_path / "missing.ini"
     proc3 = _run(
@@ -515,6 +597,42 @@ def test_sanitize_jts_ini(tmp_path: Path) -> None:
         ]
     )
     assert proc3.returncode == 0, proc3.stdout + proc3.stderr
+
+
+def test_sanitize_jts_ini_short_write_handling(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("sanitize_jts_ini", SCRIPTS / "sanitize_jts_ini.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # 验证分片短写仍可完整写入
+    ini = tmp_path / "jts.ini"
+    orig = b"[Logon]\r\nLocale=zh_CN\r\n[Communication]\r\nHttpProxyHost=127.0.0.1\r\n"
+    ini.write_bytes(orig)
+    real_write = os.write
+
+    def chunked_write(fd: int, data: memoryview | bytes) -> int:
+        return real_write(fd, bytes(data)[:5])
+
+    monkeypatch.setattr(os, "write", chunked_write)
+    mod.sanitize_file(ini, enforce_english=True, clear_proxy=True)
+    assert b"Locale=en\r\n" in ini.read_bytes()
+    assert (tmp_path / "jts.ini.bak").read_bytes() == orig
+
+    # 验证写入返回 0 时中止替换并保留原文件、不留半成品备份
+    ini2 = tmp_path / "jts2.ini"
+    ini2.write_bytes(orig)
+
+    def zero_write(_fd: int, _data: memoryview | bytes) -> int:
+        return 0
+
+    monkeypatch.setattr(os, "write", zero_write)
+    with pytest.raises(OSError):
+        mod.sanitize_file(ini2, enforce_english=True, clear_proxy=True)
+    assert ini2.read_bytes() == orig
+    assert not (tmp_path / "jts2.ini.bak").exists()
 
 
 def test_dynamic_gateway_version_upgrade(tmp_path: Path) -> None:
@@ -603,7 +721,7 @@ def test_use_machine_macbook_writes_local_profile_and_matcher_still_enforces(tmp
 
 
 def test_install_launchd_refuses_ephemeral_worktree_path(tmp_path: Path) -> None:
-    for marker in (".gemini/antigravity/worktrees", ".claude/worktrees"):
+    for marker in (".gemini/antigravity/worktrees", ".claude/worktrees", ".codex/worktrees"):
         fake_root = tmp_path / marker / "feat-demo" / "restart" / "gateway"
         fake_scripts = fake_root / "scripts"
         fake_scripts.mkdir(parents=True)
@@ -618,13 +736,108 @@ def test_install_launchd_refuses_ephemeral_worktree_path(tmp_path: Path) -> None
             ROOT / "launchd" / "com.fengge.ibkr-gateway.plist.template",
             fake_root / "launchd" / "com.fengge.ibkr-gateway.plist.template",
         )
+        # F10: 同时覆盖通过符号链接入口调用临时工作树的场景
+        sym_link = tmp_path / f"link-{marker.replace('/', '_')}"
+        sym_link.symlink_to(fake_root)
         env = {"HOME": str(tmp_path), "IBKR_IBC_SUPPORT": str(tmp_path / "support")}
-        for entry in ("install-launchd.sh", "activate-local.sh"):
-            target = fake_scripts / entry
-            assert target.is_file(), f"缺少 {entry}"
-            proc = _run(["bash", str(target)], env=env)
-            assert proc.returncode != 0
-            assert "code/ibkrAI/restart/gateway" in proc.stdout + proc.stderr
+        for root_dir in (fake_root, sym_link):
+            for entry in ("install-launchd.sh", "activate-local.sh"):
+                target = root_dir / "scripts" / entry
+                assert target.is_file(), f"缺少 {entry}"
+                proc = _run(["bash", str(target)], env=env)
+                assert proc.returncode != 0
+                assert "code/ibkrAI/restart/gateway" in proc.stdout + proc.stderr
+
+    # F10: 验证任意路径名下的真实 git linked worktree 也被拦截
+    main_repo = tmp_path / "main-repo"
+    main_repo.mkdir()
+    assert _run(["git", "init", str(main_repo)]).returncode == 0
+    _run(["git", "-C", str(main_repo), "config", "user.email", "test@example.com"])
+    _run(["git", "-C", str(main_repo), "config", "user.name", "Test"])
+    (main_repo / "README").write_text("ok\n", encoding="utf-8")
+    assert _run(["git", "-C", str(main_repo), "add", "README"]).returncode == 0
+    assert _run(["git", "-C", str(main_repo), "commit", "-m", "init"]).returncode == 0
+    linked_wt = tmp_path / "plain-wt-name"
+    assert _run(["git", "-C", str(main_repo), "worktree", "add", "-b", "wt-branch", str(linked_wt)]).returncode == 0
+    wt_proc = _run(
+        ["bash", "-c", 'source "$1"; refuse_ephemeral_worktree_root "$2"', "bash", str(SCRIPTS / "lib.sh"), str(linked_wt)]
+    )
+    assert wt_proc.returncode != 0
+    assert "code/ibkrAI/restart/gateway" in wt_proc.stderr
+
+
+def test_activate_local_guards_secrets_hold_process_and_timeout(tmp_path: Path) -> None:
+    # F4: 错误参数不回显敏感哨兵
+    for bad_args in ([CANARY], [f"--password={CANARY}"], ["--machine", CANARY], [f"--machine={CANARY}"]):
+        proc = _run(["bash", str(SCRIPTS / "activate-local.sh"), *bad_args], env={"HOME": str(tmp_path)})
+        assert proc.returncode == 2
+        blob = proc.stdout + proc.stderr
+        assert CANARY not in blob
+        assert "CanarySecret" not in blob
+
+    # F1: 严格核验进程归属与 IB Gateway 身份，拒绝裸匹配 java
+    lib = str(SCRIPTS / "lib.sh")
+    assert _run(["bash", "-c", 'source "$1"; is_ib_gateway_process 501 501 "java" "java -jar app.jar"', "bash", lib]).returncode != 0
+    assert _run(["bash", "-c", 'source "$1"; is_ib_gateway_process 501 502 "JavaApplicationStub" "/opt/IB Gateway 10.54/IB Gateway 10.54.app/Contents/MacOS/JavaApplicationStub"', "bash", lib]).returncode != 0
+    assert _run(["bash", "-c", 'source "$1"; is_ib_gateway_process 501 501 "JavaApplicationStub" "/opt/IB Gateway 10.54/IB Gateway 10.54.app/Contents/MacOS/JavaApplicationStub"', "bash", lib]).returncode == 0
+    assert _run(["bash", "-c", 'source "$1"; is_ib_gateway_process 501 501 "java" "java -cp IBC.jar ibcalpha.ibc.IbcGateway config.ini"', "bash", lib]).returncode == 0
+
+    # 构造隔离常驻目录与桩命令验证 F2/F3/F8（不触碰真实系统与钥匙串）
+    fake_gw = tmp_path / "perm-repo" / "restart" / "gateway"
+    shutil.copytree(ROOT, fake_gw, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "uname").write_text("#!/usr/bin/env bash\necho Darwin\n", encoding="utf-8")
+    (fake_bin / "security").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_bin / "launchctl").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    (fake_bin / "lsof").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    (fake_bin / "curl").write_text("#!/usr/bin/env bash\nexit 7\n", encoding="utf-8")
+    for f in fake_bin.iterdir():
+        os.chmod(f, 0o755)
+    # 替换子脚本为轻量成功桩，仅验证 activate-local.sh 编排守卫与退出码
+    (fake_gw / "scripts" / "install.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_gw / "scripts" / "use-machine.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_gw / "scripts" / "autostart.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_gw / "scripts" / "status.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_gw / "scripts" / "watch_2fa.py").write_text("import sys\nsys.exit(1)\n", encoding="utf-8")
+    for name in ("install.sh", "use-machine.sh", "autostart.sh", "status.sh"):
+        os.chmod(fake_gw / "scripts" / name, 0o755)
+
+    support = tmp_path / "support"
+    (support / "status").mkdir(parents=True)
+    (support / "machine.env").write_text("IBC_MACHINE_ID=macbook\n", encoding="utf-8")
+    base_env = {
+        "HOME": str(tmp_path),
+        "IBKR_IBC_SUPPORT": str(support),
+        "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
+        "IBC_ALLOW_WORKTREE_PLIST": "1",
+        "IBC_ACTIVATE_WAIT_SEC": "1",
+    }
+
+    # F2: 非交互且未传 --confirm-other-off 必须拒绝
+    no_confirm = _run(["bash", str(fake_gw / "scripts" / "activate-local.sh")], env=base_env, input="")
+    assert no_confirm.returncode == 2
+    assert "confirm-other-off" in no_confirm.stderr
+
+    # F3: 存在 hold 时未传 --reset-credentials/--clear-hold 必须拒绝且保留 hold 文件
+    hold_file = support / "status" / "hold"
+    hold_file.write_text("hook=login-hold\n", encoding="utf-8")
+    blocked_hold = _run(
+        ["bash", str(fake_gw / "scripts" / "activate-local.sh"), "--confirm-other-off"],
+        env=base_env,
+    )
+    assert blocked_hold.returncode == 1
+    assert hold_file.is_file()
+    assert "hold" in blocked_hold.stderr
+
+    # F8: 清除 hold 后若端口超时仍未就绪，即使 status.sh 返回 0，activate-local.sh 也必须返回非零
+    hold_file.unlink()
+    timeout_proc = _run(
+        ["bash", str(fake_gw / "scripts" / "activate-local.sh"), "--confirm-other-off"],
+        env=base_env,
+    )
+    assert timeout_proc.returncode == 1
+    assert "Gateway 就绪状态" in timeout_proc.stderr
 
 
 def test_use_machine_mac_mini_writes_local_profile(tmp_path: Path) -> None:

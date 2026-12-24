@@ -252,17 +252,45 @@ launchd_unload() {
 }
 
 refuse_ephemeral_worktree_root() {
-  local root="$1"
+  local root="$1" real_root="" git_dir="" common_dir=""
   if [[ "${IBC_ALLOW_WORKTREE_PLIST:-0}" == "1" ]]; then
     return 0
   fi
-  case "$root" in
-    *"/.gemini/antigravity/worktrees/"*|*"/.claude/worktrees/"*)
-      echo "拒绝将临时工作树路径注册到 launchd：${root}" >&2
+  real_root="$(cd "$root" 2>/dev/null && pwd -P)" || real_root="$root"
+  case "$real_root" in
+    *"/.gemini/antigravity/worktrees/"*|*"/.claude/worktrees/"*|*"/.codex/worktrees/"*|*"/worktrees/"*)
+      echo "拒绝将临时工作树路径注册到 launchd。" >&2
       echo "请先合入并同步主仓库后，在常驻目录 ~/code/ibkrAI/restart/gateway 执行。" >&2
       return 1
       ;;
   esac
+  if command -v git >/dev/null 2>&1; then
+    git_dir="$(git -C "$real_root" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+    common_dir="$(git -C "$real_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    if [[ -n "$git_dir" && -n "$common_dir" && "$git_dir" != "$common_dir" ]]; then
+      echo "拒绝将 Git linked worktree 路径注册到 launchd。" >&2
+      echo "请先合入并同步主仓库后，在常驻目录 ~/code/ibkrAI/restart/gateway 执行。" >&2
+      return 1
+    fi
+  fi
+}
+
+is_ib_gateway_process() {
+  local expected_uid="$1" pid_uid="$2" comm="$3" args="$4"
+  [[ -n "$expected_uid" && "$pid_uid" == "$expected_uid" ]] || return 1
+  local comm_lc args_lc
+  comm_lc="$(printf '%s' "$comm" | tr '[:upper:]' '[:lower:]')"
+  args_lc="$(printf '%s' "$args" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$args_lc" == *"ib gateway "* && ( "$comm_lc" == *"javaapplicationstub"* || "$args_lc" == *"javaapplicationstub"* ) ]]; then
+    return 0
+  fi
+  if [[ "$args_lc" == *"ibcalpha.ibc.ibcgateway"* && "$args_lc" == *"ibc.jar"* ]]; then
+    return 0
+  fi
+  if [[ "$args_lc" == *"ib gateway "* && "$args_lc" == *"jts4launch"* ]]; then
+    return 0
+  fi
+  return 1
 }
 
 file_mode() {

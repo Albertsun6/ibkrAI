@@ -18,13 +18,13 @@
 
 ### 一键激活（推荐）
 
-合入并同步主仓库后，在常驻目录执行：
+合入并同步主仓库后，确认另一台机器未同时开启同账户自启，然后在常驻目录执行：
 
 ```bash
-bash ~/code/ibkrAI/restart/gateway/scripts/activate-local.sh
+bash ~/code/ibkrAI/restart/gateway/scripts/activate-local.sh --confirm-other-off
 ```
 
-该脚本会自动完成 IBC 安装、机器配置写入、交互式钥匙串凭据录入（密文不回显，不进历史记录）、清除历史 `hold` 标记、优雅退出手动打开的旧 Gateway 进程、启动前自愈校准 `~/Jts/jts.ini`（英文界面 + 清除内置代理），并加载 `launchd` 守护。
+该脚本会先核验双机互斥确认与 `hold` 暂停状态，再自动完成 IBC 安装、机器配置写入、交互式钥匙串凭据录入（密文不回显，不进历史记录）、严格核验并优雅退出手动打开的旧 Gateway 进程（等待进程完全退出且端口释放）、启动前自愈校准 `~/Jts/jts.ini`（英文界面 + 清除内置代理），最后加载 `launchd` 守护并返回真实就绪退出码。如遇 `hold` 暂停，需重新录入凭据（加 `--reset-credentials`）或确认排查后加 `--clear-hold`。
 
 > **手机扫码 Passkey 说明**：IB Gateway 10.54 若账号启用了 Passkey 二维码验证，首次冷启动及每周日 `15:00` 冷重启需在弹出窗口用手机扫一次二维码确认；周一至周六 `01:35 PM`（香港时间 13:35）的每日自动重启走会话令牌热重启，无需再次扫码。默认 `IBC_2FA_EXIT_INTERVAL_SECONDS=180` 留足扫码窗口，避免 60 秒误退已登录会话。
 
