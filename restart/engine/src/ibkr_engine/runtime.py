@@ -1180,6 +1180,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
         from ibkr_engine.daily_backfill import symbols_missing_bars
         from ibkr_engine.grid.download import SAMPLES
+        from ibkr_engine.grid.forecasts import settle_order
         from ibkr_engine.us_session import last_us_equity_session
 
         # 高低点预测要用日线打分，这几只即使没关注也要补。
@@ -1198,6 +1199,15 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 queue(missing)
             except Exception:
                 log.exception("日 K 回填排队失败")
+        # 猜过「先低还是先高」的股票，收盘后补 5 分钟线来核对。
+        queue_minutes = getattr(self.broker, "queue_minute_bars", None)
+        if queue_minutes is not None:
+            try:
+                need = settle_order(self.store.conn, self.cfg.data_dir, self.clock.now_utc())
+                if need:
+                    queue_minutes(need)
+            except Exception:
+                log.exception("核对高低点先后失败")
 
     def _panel_url(self) -> str:
         base = (self.cfg.panel_public_url or f"http://{self.cfg.panel_host}:{self.cfg.panel_port}").rstrip("/")

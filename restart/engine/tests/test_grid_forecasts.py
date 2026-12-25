@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from ibkr_engine.clock import UTC, FrozenClock
 from ibkr_engine.db import init_db
 from ibkr_engine.grid.bars_store import session_close, sessions_between
-from ibkr_engine.grid.forecasts import ForecastError, overall, page_data, save, scored, target_day
+from ibkr_engine.grid.forecasts import MINUTE_KEY, ForecastError, actual_first, overall, page_data, save, scored, settle_order, target_day
 from ibkr_engine.grid.download import SAMPLES
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.web.app import create_app
@@ -34,8 +34,18 @@ def conn(tmp_path):
     return init_db(tmp_path / "engine.db")
 
 
-def item(low=94, high=106, symbol="TSLA"):
-    return {"symbol": symbol, "low": low, "high": high}
+def write_minutes(data_dir, symbol, day, fetched, *, low_at, high_at, count=78):
+    """5 分钟线：第 low_at 根碰最低，第 high_at 根碰最高。"""
+    bars = [{"date": day.isoformat(), "time": "x", "low": 98.0, "high": 102.0} for _ in range(count)]
+    bars[low_at]["low"], bars[high_at]["high"] = 95.0, 105.0
+    path = data_dir / "market_cache" / f"{symbol}.json"
+    path.parent.mkdir(exist_ok=True)
+    raw = json.loads(path.read_text()) if path.exists() else {}
+    path.write_text(json.dumps({**raw, "extras": {MINUTE_KEY: {"bars": bars, "bars_at": fetched.timestamp()}}}))
+
+
+def item(low=94, high=106, symbol="TSLA", first=""):
+    return {"symbol": symbol, "low": low, "high": high, "first": first}
 
 
 def test_target_day_rolls_at_the_open_and_skips_holidays():
@@ -62,7 +72,7 @@ def test_edit_before_open_keeps_history(conn, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "bad", [item(106, 94), item("x", 1), item(float("nan"), 1), item(-1, 5), item(symbol="AAPL"), item(9.4, 10.6)]
+    "bad", [item(106, 94), item("x", 1), item(float("nan"), 1), item(-1, 5), item(symbol="AAPL"), item(9.4, 10.6), item(first="up")]
 )
 def test_bad_input_saves_nothing(conn, tmp_path, bad):
     write_bars(tmp_path, "TSLA", date(2026, 12, 21), session_close(date(2026, 12, 21)) + timedelta(hours=1))
@@ -125,3 +135,83 @@ def test_all_forecast_symbols_get_daily_bars_even_if_not_watched(engine):
     assert "COIN" not in engine.list_bar_symbols()
     engine._queue_daily_bars()
     assert set(SAMPLES) <= set(queued)
+
+
+AFTER = session_close(TUE) + timedelta(hours=1)
+
+
+@pytest.mark.parametrize("low_at, high_at, want", [(3, 40, "low"), (40, 3, "high"), (5, 5, "same")])
+def test_actual_order_from_minutes(tmp_path, low_at, high_at, want):
+    write_minutes(tmp_path, "TSLA", TUE, AFTER, low_at=low_at, high_at=high_at)
+    assert actual_first(tmp_path, "TSLA", TUE) == want
+
+
+def test_order_waits_for_a_complete_day(tmp_path):
+    assert actual_first(tmp_path, "TSLA", TUE) is None
+    write_minutes(tmp_path, "TSLA", TUE, OPEN + timedelta(hours=6), low_at=3, high_at=40)
+    assert actual_first(tmp_path, "TSLA", TUE) is None
+    write_minutes(tmp_path, "TSLA", TUE, AFTER, low_at=3, high_at=40, count=60)
+    assert actual_first(tmp_path, "TSLA", TUE) is None
+
+
+def test_order_is_settled_once_and_scored(conn, tmp_path):
+    save(conn, tmp_path, BEFORE, "2026-12-22", [item(first="low"), item(symbol="AMD", first="low"), item(symbol="NVDA")])
+    assert settle_order(conn, tmp_path, OPEN) == []  # 没收盘不催
+    assert settle_order(conn, tmp_path, AFTER) == ["AMD", "TSLA"]  # NVDA 没猜，不取
+    write_minutes(tmp_path, "TSLA", TUE, AFTER, low_at=3, high_at=40)
+    write_minutes(tmp_path, "AMD", TUE, AFTER, low_at=40, high_at=3)
+    assert settle_order(conn, tmp_path, AFTER) == []
+    # 分钟线缓存以后会被覆盖，成绩要留住
+    write_minutes(tmp_path, "TSLA", date(2026, 12, 30), AFTER + timedelta(days=8), low_at=40, high_at=3)
+    rows = scored(conn, tmp_path)
+    assert {r["symbol"]: r["actual_first"] for r in rows} == {"TSLA": "low", "AMD": "high", "NVDA": None}
+    total = overall(rows)
+    assert (total["order_right"], total["order_count"]) == (1, 2)
+    # 太久以前的补不回来，不再反复去取
+    conn.execute("DELETE FROM grid_day_order")
+    assert settle_order(conn, tmp_path, AFTER + timedelta(days=8)) == []
+
+
+def test_old_database_gets_the_new_column(tmp_path):
+    old = init_db(tmp_path / "old.db")
+    old.execute("ALTER TABLE grid_forecasts DROP COLUMN first")
+    old.execute("INSERT INTO grid_forecasts (day, symbol, low, high, created_at) VALUES ('2026-12-22','TSLA',94,106,'x')")
+    old.commit()
+    old.close()
+    [row] = scored(init_db(tmp_path / "old.db"), tmp_path)
+    assert (row["low"], row["first"]) == (94, "")
+
+
+def test_page_keeps_the_guess(engine):
+    engine.clock = FrozenClock(BEFORE)
+    client = TestClient(create_app(engine))
+    headers = {"X-CSRF-Token": panel_csrf_token(engine)}
+    client.post("/api/grid/forecasts", json={"day": "2026-12-22", "items": [item(first="high")]}, headers=headers)
+    page = client.get("/grid-forecast").text
+    assert page.count('<option value="high" selected>') == 1 and "等分钟线" in page
+
+
+def test_engine_asks_for_minutes_only_when_needed(engine, tmp_path):
+    asked = []
+
+    class Broker:
+        def is_connected(self):
+            return True
+
+        def positions(self):
+            return []
+
+        def queue_daily_bars(self, symbols):
+            pass
+
+        def queue_minute_bars(self, symbols):
+            asked.append(symbols)
+
+    engine.broker = Broker()
+    engine.clock = FrozenClock(AFTER)
+    engine._queue_daily_bars()
+    assert asked == []
+    save(engine.store.conn, tmp_path, BEFORE, "2026-12-22", [item(first="low")])
+    engine._daily_bars_check_state = (None, 0.0)
+    engine._queue_daily_bars()
+    assert asked == [["TSLA"]]

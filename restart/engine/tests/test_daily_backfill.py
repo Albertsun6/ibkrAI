@@ -103,3 +103,27 @@ def test_backfill_skips_a_symbol_whose_disk_bars_already_cover(tmp_path):
     feed.queue_daily_bars(["AAPL"])
     feed.pump(rec.send, rec.next_req, rec.contract, now=0.0)
     assert rec.names() == []
+
+
+def test_minute_backfill_is_one_request_per_beat_and_lands_on_disk(tmp_path):
+    wall = [_wall(date(2026, 10, 7))]
+    rec = _Rec()
+    feed = DetailFeed(tmp_path, wall=lambda: wall[0])
+    feed.queue_minute_bars(["TSLA", "AMD", "TSLA"])
+    feed.pump(rec.send, rec.next_req, rec.contract, now=0.0)
+    assert rec.names() == ["reqHistoricalData"]  # 一拍一条，不订行情
+    req, contract, *_rest = rec.calls[0][1]
+    assert contract.symbol == "TSLA" and rec.calls[0][1][3:7] == ("1 W", "5 mins", "TRADES", 1)
+    bar = SimpleNamespace(date="1791379800", open=1, high=2, low=1, close=2, volume=5, average=1.5)
+    assert feed.on_hist_bar(req, bar) and feed.on_hist_end(req)
+    saved = json.loads(market_cache_file(tmp_path, "TSLA").read_text(encoding="utf-8"))
+    assert saved["extras"]["5 mins|1 W|1"]["bars"][0]["date"] == "2026-10-07"
+    # TSLA 刚取过就不再要；下一拍轮到 AMD
+    feed.queue_minute_bars(["TSLA"])
+    feed.pump(rec.send, rec.next_req, rec.contract, now=60.0)
+    assert [c[1][1].symbol for c in rec.calls] == ["TSLA", "AMD"]
+    # 6 小时后还缺才会再取
+    wall[0] += 7 * 3600
+    feed.queue_minute_bars(["TSLA"])
+    feed.pump(rec.send, rec.next_req, rec.contract, now=30000.0)
+    assert [c[1][1].symbol for c in rec.calls if c[0] == "reqHistoricalData"][-1] == "TSLA"
