@@ -82,6 +82,11 @@ if [[ "$DRY" -eq 1 ]]; then
   exit 0
 fi
 
+if ! refuse_ephemeral_worktree_root "$ROOT"; then
+  rm -f "$tmp"
+  exit 1
+fi
+
 if [[ "$(uname -s)" != "Darwin" ]]; then
   rm -f "$tmp"
   echo "不是 macOS，不能加载 launchd。" >&2

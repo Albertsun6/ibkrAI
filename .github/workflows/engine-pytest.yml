@@ -84,3 +84,7 @@ jobs:
         # tests/test_no_secrets.py（含 restart/macbook-kit）、
         # tests/test_stock_detail.py、tests/test_issue37.py、tests/test_watchlist_panel.py
         run: python -m pytest tests
+
+      - name: Pytest restart/gateway
+        working-directory: restart/engine
+        run: python -m pytest ../gateway/tests -q

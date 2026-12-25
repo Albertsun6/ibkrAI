@@ -38,9 +38,17 @@ EVENTS="${LOG_DIR}/gateway-events.log"
 mkdir -p "$STATUS" "$LOG_DIR"
 chmod 700 "$SUPPORT" "$STATUS" "$LOG_DIR" || true
 
-if [[ "$user_set_major" -eq 0 && -f "${SUPPORT}/tws-major-version" ]]; then
-  IBC_TWS_MAJOR_VERSION="$(tr -d '[:space:]' < "${SUPPORT}/tws-major-version")"
-  export IBC_TWS_MAJOR_VERSION
+APPS="${IBC_TWS_PATH:-${HOME}/Applications}"
+if [[ "$user_set_major" -eq 0 ]]; then
+  if detected_major="$(detect_gateway_major "$APPS")"; then
+    IBC_TWS_MAJOR_VERSION="$detected_major"
+    export IBC_TWS_MAJOR_VERSION
+    printf '%s\n' "$detected_major" > "${SUPPORT}/tws-major-version"
+    chmod 600 "${SUPPORT}/tws-major-version" || true
+  elif [[ -f "${SUPPORT}/tws-major-version" ]]; then
+    IBC_TWS_MAJOR_VERSION="$(tr -d '[:space:]' < "${SUPPORT}/tws-major-version")"
+    export IBC_TWS_MAJOR_VERSION
+  fi
 fi
 
 PY="$(find_python)"
@@ -89,7 +97,7 @@ if "$PY" "${ROOT}/scripts/watch_2fa.py" --check-port "$API_PORT"; then
 fi
 
 APPS="${IBC_TWS_PATH:-${HOME}/Applications}"
-MAJOR="${IBC_TWS_MAJOR_VERSION:-10.45}"
+MAJOR="${IBC_TWS_MAJOR_VERSION:-10.54}"
 if [[ ! -d "${APPS}/IB Gateway ${MAJOR}/jars" && ! -d "${APPS}/Trader Workstation ${MAJOR}/jars" ]]; then
   echo "找不到 Gateway 的 jars：${APPS}/IB Gateway ${MAJOR}/jars" >&2
   echo "请安装 IBKR 离线版 Gateway，或设置 IBC_TWS_MAJOR_VERSION / IBC_TWS_PATH。" >&2
@@ -101,6 +109,11 @@ if [[ ! -d "$SETTINGS" ]]; then
   mkdir -p "$SETTINGS"
   echo "新建了空的设置目录 ${SETTINGS}。这里还没有 Gateway 原先的 Read-Only API 和 Trusted IPs。请打开一次 Gateway 自己确认。脚本不会改 Read-Only。" >&2
 fi
+
+"$PY" "${ROOT}/scripts/sanitize_jts_ini.py" \
+  --jts-ini "${SETTINGS}/jts.ini" \
+  --enforce-english "${IBC_ENFORCE_ENGLISH_LOCALE:-yes}" \
+  --clear-proxy "${IBC_CLEAR_JTS_PROXY:-yes}"
 
 IBC_HOME="${SUPPORT}/ibc"
 if ! ibc_install_is_current "$IBC_HOME" "${IBC_VERSION:-}"; then
@@ -118,7 +131,7 @@ WATCH_PID=""
 IBC_PID=""
 
 # 由 trap 调用。shellcheck 看不到 trap 和函数体之间的引用。
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 stop_children() {
   if [[ -n "${WATCH_PID}" ]]; then
     kill "$WATCH_PID" 2>/dev/null || true
