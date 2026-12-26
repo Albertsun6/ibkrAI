@@ -37,6 +37,7 @@ def test_desk_table_pages_include_reports_and_journal_and_roundtrip(engine) -> N
         "screener",
         "ledger_attr",
         "ledger_pnl",
+        "ledger_daily",
         "ledger_pos",
         "ledger_symbol",
         "ledger_fills",
@@ -49,7 +50,7 @@ def test_desk_table_pages_include_reports_and_journal_and_roundtrip(engine) -> N
     assert r0.status_code == 200
     assert expected.issubset(set(r0.json()["tables"].keys()))
 
-    for pid in ("ledger_pnl", "ledger_pos", "ledger_symbol", "ledger_fills", "bk_journal"):
+    for pid in ("ledger_pnl", "ledger_daily", "ledger_pos", "ledger_symbol", "ledger_fills", "bk_journal"):
         r_put = client.put(f"/api/desk-tables/{pid}", json={"preset": "custom", "hidden": ["comm"], "widths": {"symbol": 180}})
         assert r_put.status_code == 200
         assert r_put.json()["config"]["widths"].get("symbol") == 180
@@ -486,3 +487,270 @@ setTimeout(() => {
     proc = subprocess.run([node, "-e", script, str(STATIC)], capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert "UNIFIED_REPORTS_UI_OK" in proc.stdout
+
+
+def test_daily_summary_by_day_cards_volume_cash_exclusion_csv_and_ai_catalog(engine) -> None:
+    """按日统计视图后端回归：by_day 降序与正序累计、cards/owners 交易量字段、排除 CASH、daily.csv 导出与 AI 目录白名单。"""
+    from ibkr_engine.ai_ui_catalog import validate_and_authorize_ui_control
+
+    execs = [
+        # Day 1 (12-01): 仅开仓（0 笔平仓闭环），同一挂单 perm_id=501 拆成两笔成交（60+40=100 股）
+        ObservedExecution("d1_a", 501, "NVDA", "BOT", 60, 100.0, datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc), commission=0.6, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-01", perm_id=501),
+        ObservedExecution("d1_b", 501, "NVDA", "BOT", 40, 100.0, datetime(2026, 12, 1, 15, 1, tzinfo=timezone.utc), commission=0.4, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-01", perm_id=501),
+        # Day 1 混入外汇换汇 CASH 记录，不得计入股票股数/成交额/按日笔数
+        ObservedExecution("fx_1", 502, "USD.HKD", "BOT", 10000, 7.8, datetime(2026, 12, 1, 16, 0, tzinfo=timezone.utc), commission=2.0, realized_pnl=0.0, currency="HKD", sec_type="CASH", trade_date="2026-12-01", perm_id=502),
+        # Day 2 (12-02): 平仓 NVDA (+500 毛利 - 1 买佣 - 1 卖佣 = +498 净盈亏)
+        ObservedExecution("d2_c", 503, "NVDA", "SLD", 100, 105.0, datetime(2026, 12, 2, 15, 30, tzinfo=timezone.utc), commission=1.0, realized_pnl=498.0, currency="USD", sec_type="STK", trade_date="2026-12-02", perm_id=503),
+        # Day 3 (12-03): 当日开平 AAPL (-200 毛亏 - 2 佣金 = -202 净盈亏)
+        ObservedExecution("d3_o", 504, "AAPL", "BOT", 50, 200.0, datetime(2026, 12, 3, 14, 30, tzinfo=timezone.utc), commission=1.0, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-03", perm_id=504),
+        ObservedExecution("d3_c", 505, "AAPL", "SLD", 50, 196.0, datetime(2026, 12, 3, 16, 0, tzinfo=timezone.utc), commission=1.0, realized_pnl=-202.0, currency="USD", sec_type="STK", trade_date="2026-12-03", perm_id=505),
+    ]
+    for ex in execs:
+        engine.store.observe_execution(ex)
+
+    app = create_app(engine)
+    client = TestClient(app)
+    rep = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-05&trader=partner").json()
+    assert rep["ok"] is True
+
+    # 1) cards["partner"] 与 owners 均包含完整交易量指标，且排除了 CASH
+    card = rep["cards"]["partner"]
+    assert card["first_active_date"] == "2026-12-01"
+    assert card["last_active_date"] == "2026-12-03"
+    assert card["active_days"] == 3
+    assert card["order_count"] == 4
+    assert card["raw_fill_count"] == 5
+    assert card["buy_qty"] == 150.0 and card["sell_qty"] == 150.0 and card["total_qty"] == 300.0
+    assert card["buy_notional_usd"] == 20000.0 and card["sell_notional_usd"] == 20300.0
+    assert card["total_notional_usd"] == 40300.0 and card["total_comm_usd"] == 4.0
+    owner_p = next(o for o in rep["owners"] if o["id"] == "partner")
+    assert owner_p["order_count"] == 4 and owner_p["total_notional_usd"] == 40300.0
+
+    # 2) by_day 按日期降序，cum_net_pnl_usd 按时间正序累加
+    by_day = rep["by_day"]
+    assert [d["trade_date"] for d in by_day] == ["2026-12-03", "2026-12-02", "2026-12-01"]
+    d1, d2, d3 = by_day[2], by_day[1], by_day[0]
+    assert d1["order_count"] == 1 and d1["raw_fill_count"] == 2 and d1["closed_count"] == 0
+    assert d1["net_pnl_usd"] == 0.0 and d1["cum_net_pnl_usd"] == 0.0 and d1["symbols_summary"] == "NVDA"
+    assert d2["closed_count"] == 1 and d2["net_pnl_usd"] == 498.0 and d2["cum_net_pnl_usd"] == 498.0
+    assert d3["closed_count"] == 1 and d3["net_pnl_usd"] == -202.0 and d3["cum_net_pnl_usd"] == 296.0
+    assert d3["symbols_summary"] == "AAPL"
+
+    # 3) /api/reports/daily.csv 通用导出（支持全部归属 / 合作 / 我），含 UTF-8 BOM、归属范围与起止日合计
+    csv_resp = client.get("/api/reports/daily.csv?start=2026-12-01&end=2026-12-05&trader=partner")
+    assert csv_resp.status_code == 200
+    assert "hetian-daily-partner-" in (csv_resp.headers.get("content-disposition") or "")
+    csv_txt = csv_resp.text
+    assert csv_txt.startswith("\ufeff")
+    assert "归属范围,美东交易日" in csv_txt and "合作,2026-12-03" in csv_txt
+    assert "合计（3 日 · 2026-12-01 ~ 2026-12-03）" in csv_txt and "40300.00" in csv_txt
+
+    csv_all = client.get("/api/reports/daily.csv?start=2026-12-01&end=2026-12-05&trader=all")
+    assert csv_all.status_code == 200 and csv_all.text.startswith("\ufeff")
+    assert "全部归属,2026-12-03" in csv_all.text and "合计（3 日 · 2026-12-01 ~ 2026-12-03）" in csv_all.text
+
+    # 将 Day 3 (d3_o + d3_c) 改归「我」，验证通用报告切换 trader=me / partner / all 均守恒且准确
+    hdrs = _csrf_headers(engine)
+    sw = client.post(
+        "/api/bookkeeping/entries/batch-owner",
+        json={"targets": [{"kind": "exec", "id": "d3_o"}, {"kind": "exec", "id": "d3_c"}], "owner_id": "me"},
+        headers=hdrs,
+    )
+    assert sw.status_code == 200
+    rep_me = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-05&trader=me").json()
+    assert [d["trade_date"] for d in rep_me["by_day"]] == ["2026-12-03"]
+    assert rep_me["cards"]["me"]["order_count"] == 2 and rep_me["cards"]["me"]["active_days"] == 1
+    csv_me = client.get("/api/reports/daily.csv?start=2026-12-01&end=2026-12-05&trader=me")
+    assert csv_me.status_code == 200 and "我,2026-12-03" in csv_me.text and "合计（1 日 · 2026-12-03 ~ 2026-12-03）" in csv_me.text
+
+    # 4) AI UI 目录支持 returns.set_view(tab="daily", chart_mode="cum"/"daily")
+    res_cum, _ev1 = validate_and_authorize_ui_control(engine, "returns.set_view", {"tab": "daily", "chart_mode": "cum"})
+    assert res_cum["ok"] is True and res_cum["params"]["tab"] == "daily" and res_cum["params"]["chart_mode"] == "cum"
+    res_day, _ev2 = validate_and_authorize_ui_control(engine, "returns.set_view", {"tab": "daily", "chart_mode": "daily"})
+    assert res_day["ok"] is True and res_day["params"]["chart_mode"] == "daily"
+
+
+def test_frontend_daily_tab_chart_toggle_topbar_and_day_drilldown() -> None:
+    """前端「按日」视图 Node VM 回归：2 行顶栏 6 项总量统计、双模收益图切换、9 列 DeskTable+合计行与单日下钻。"""
+    node = shutil.which("node")
+    assert node, "需要 node"
+    for fn in ("desk-ui.js", "ledger-schemas.js", "ledger.js"):
+        subprocess.run([node, "--check", str(STATIC / fn)], check=True)
+
+    script = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const staticDir = process.argv[1];
+
+function makeEl(id) {
+  const listeners = {};
+  return {
+    id: id || "", hidden: false, value: "", _inner: "", style: {}, listeners,
+    get innerHTML() { return this._inner; },
+    set innerHTML(v) { this._inner = String(v); },
+    addEventListener(n, fn) { (listeners[n] = listeners[n] || []).push(fn); },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  };
+}
+
+const ledgerHost = makeEl("ledger-root");
+const histPanel = makeEl("history-panel");
+const nodes = { "ledger-root": ledgerHost, "history-panel": histPanel };
+const fetchUrls = [];
+const fakeSubbook = {
+  ok: true, start_date: "2026-12-01", end_date: "2026-12-03", cutoff_date: "2026-12-03",
+  default_owner: "partner",
+  people: [{ id: "partner", name: "合作", active: true }],
+  owners: [{ id: "partner", name: "合作", trade_net_pnl_usd: 296, unrealized_pnl_usd: 0 }],
+  cards: {
+    all: {
+      trader_id: "all", name: "合计", trade_net_pnl_usd: 296, unrealized_pnl_usd: 0, trade_count: 2,
+      first_active_date: "2026-12-01", last_active_date: "2026-12-03", active_days: 3,
+      order_count: 4, raw_fill_count: 5, buy_qty: 150, sell_qty: 150, total_qty: 300,
+      buy_notional_usd: 20000, sell_notional_usd: 20300, total_notional_usd: 40300, total_comm_usd: 4,
+    },
+  },
+  by_day: [
+    { trade_date: "2026-12-03", order_count: 2, raw_fill_count: 2, closed_count: 1, buy_qty: 50, sell_qty: 50, total_qty: 100, buy_notional_usd: 10000, sell_notional_usd: 9800, total_notional_usd: 19800, comm_usd: 2, net_pnl_usd: -202, cum_net_pnl_usd: 296, symbols: ["AAPL"], symbols_summary: "AAPL" },
+    { trade_date: "2026-12-02", order_count: 1, raw_fill_count: 1, closed_count: 1, buy_qty: 0, sell_qty: 100, total_qty: 100, buy_notional_usd: 0, sell_notional_usd: 10500, total_notional_usd: 10500, comm_usd: 1, net_pnl_usd: 498, cum_net_pnl_usd: 498, symbols: ["NVDA"], symbols_summary: "NVDA" },
+    { trade_date: "2026-12-01", order_count: 1, raw_fill_count: 2, closed_count: 0, buy_qty: 100, sell_qty: 0, total_qty: 100, buy_notional_usd: 10000, sell_notional_usd: 0, total_notional_usd: 10000, comm_usd: 1, net_pnl_usd: 0, cum_net_pnl_usd: 0, symbols: ["NVDA"], symbols_summary: "NVDA" },
+  ],
+  round_trips: [], open_lots: [], by_symbol: [], fills: [],
+};
+
+const win = {
+  location: { hash: "#returns?tab=daily" },
+  document: {
+    readyState: "complete",
+    getElementById: (id) => nodes[id] || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+  },
+  fetch: (url) => {
+    fetchUrls.push(String(url));
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(fakeSubbook) });
+  },
+  setTimeout, clearTimeout, Promise, Number, String, Object, Array, Math, Date, JSON, isFinite, encodeURIComponent,
+};
+win.window = win;
+win.globalThis = win;
+vm.createContext(win);
+for (const f of ["desk-core.js", "desk-ui.js", "desk-table.js", "ledger-schemas.js", "ledger.js"]) {
+  vm.runInContext(fs.readFileSync(path.join(staticDir, f), "utf8"), win, { filename: f });
+}
+
+setTimeout(() => {
+  const html = ledgerHost.innerHTML;
+  const topRows = (html.match(/class="dui-top-row"/g) || []).length;
+  if (topRows !== 2) throw new Error("顶栏行数必须为 2，实际: " + topRows);
+  for (const lbl of ["天数", "笔数", "股数", "成交额", "已实现", "未实现"]) {
+    if (!html.includes(lbl)) throw new Error("顶栏缺少统计项: " + lbl);
+  }
+  const plain = html.replace(/<[^>]+>/g, " ");
+  if (plain.includes("USD") || plain.includes("$") || /笔数\s*\d+\s*笔/.test(plain)) {
+    throw new Error("按日视图存在冗余单位文案");
+  }
+  if (!html.includes('data-daily-mode="cum"') || !html.includes("<tfoot") || !html.includes("合计（3 日）")) {
+    throw new Error("按日视图缺少累计曲线图或合计尾行");
+  }
+  if (!html.includes("/api/reports/daily.csv")) {
+    throw new Error("按日视图导出链接未使用 /api/reports/daily.csv");
+  }
+
+  // 切换单日柱状图模式
+  ledgerHost.listeners.click.forEach((fn) => fn({
+    target: { closest: (sel) => sel === "[data-lg-daily-mode]" ? { getAttribute: () => "daily" } : null },
+    stopPropagation() {},
+  }));
+  if (!ledgerHost.innerHTML.includes('data-daily-mode="daily"')) {
+    throw new Error("切换单日盈亏柱状图失败");
+  }
+
+  // 点击有平仓闭环的日期行 -> 加载期间立即清空旧数据防误操作（F4），异步返回后展示已实现视图
+  ledgerHost.listeners.click.forEach((fn) => fn({
+    target: { closest: (sel) => sel === "[data-lg-day-drill]" ? { getAttribute: (k) => (k === "data-lg-day-drill" ? "2026-12-02" : "1") } : null },
+    stopPropagation() {},
+  }));
+  if (!ledgerHost.innerHTML.includes("加载中") || ledgerHost.innerHTML.includes("data-sb-chk-id")) {
+    throw new Error("下钻加载期间未清空旧区间数据");
+  }
+  const lastUrl1 = fetchUrls[fetchUrls.length - 1] || "";
+  if (!lastUrl1.includes("start=2026-12-02") || !lastUrl1.includes("end=2026-12-02")) {
+    throw new Error("单日下钻未锁定起止日期: " + lastUrl1);
+  }
+  setTimeout(() => {
+    if (!ledgerHost.innerHTML.includes('id="lg-pnl-thead"')) {
+      throw new Error("有平仓日的下钻未进入已实现视图");
+    }
+    // 点击仅开仓（closed=0）日期行 -> 切单日并进入成交明细
+    ledgerHost.listeners.click.forEach((fn) => fn({
+      target: { closest: (sel) => sel === "[data-lg-day-drill]" ? { getAttribute: (k) => (k === "data-lg-day-drill" ? "2026-12-01" : "0") } : null },
+      stopPropagation() {},
+    }));
+    setTimeout(() => {
+      if (!ledgerHost.innerHTML.includes('id="lg-fills-thead"')) {
+        throw new Error("无平仓日的下钻未进入成交明细视图");
+      }
+      // F5: 全负小额（仅 -10）走势图纵轴刻度不失真、不与 0 重叠
+      const negSvg = win.DeskUI.dailyPnlChart({
+        rows: [{ trade_date: "2026-12-01", net_pnl_usd: -10, cum_net_pnl_usd: -10, closed_count: 1 }],
+        mode: "daily",
+      });
+      const rectM = negSvg.match(/<rect[^>]*y="([0-9.]+)"[^>]*height="([0-9.]+)"/);
+      if (!rectM || Number(rectM[2]) < 80) {
+        throw new Error("F5 全负小额柱状图高度失真: " + negSvg);
+      }
+      const zeroCount = (negSvg.match(/>0<\/text>/g) || []).length;
+      if (zeroCount !== 1 || !negSvg.includes(">-10.00</text>")) {
+        throw new Error("F5 全负小额纵轴刻度异常: " + negSvg);
+      }
+      console.log("DAILY_TAB_UI_OK");
+      process.exit(0);
+    }, 30);
+  }, 30);
+}, 40);
+"""
+    proc = subprocess.run([node, "-e", script, str(STATIC)], capture_output=True, text=True)
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "DAILY_TAB_UI_OK" in proc.stdout
+
+
+def test_daily_report_review_fixes_f1_f2_f3_f6() -> None:
+    """三方评审 F1/F2/F3/F6 回归：借券费与股票已实现同口径隔离、微额小数累计守恒、跨日 GTC 挂单去重、6 位碎股 CSV 导出。"""
+    from ibkr_engine.trader_daily_reports import enrich_cards_and_build_daily, export_daily_csv
+
+    cards = {"all": {"trader_id": "all", "name": "合计", "trade_net_pnl_usd": 0.008}}
+    owners_out = []
+    # F3: 同一 raw_order_key=perm:9001 跨两日拆单；F6: 0.00004 碎股；F2: 两日各 +0.004 净盈亏（合计 +0.008 -> 0.01）
+    fills = [
+        {"trade_date": "2026-12-01", "raw_order_key": "perm:9001", "order_key": "2026-12-01|perm:9001|partner", "symbol": "NVDA", "sec_type": "STK", "side": "BOT", "qty": 0.00004, "amount_usd": -0.004, "comm_usd": 0.0, "fill_count": 1, "trader_id": "partner"},
+        {"trade_date": "2026-12-02", "raw_order_key": "perm:9001", "order_key": "2026-12-02|perm:9001|partner", "symbol": "NVDA", "sec_type": "STK", "side": "BOT", "qty": 0.00004, "amount_usd": -0.004, "comm_usd": 0.0, "fill_count": 1, "trader_id": "partner"},
+    ]
+    rts = [
+        {"trade_date": "2026-12-01", "symbol": "NVDA", "net_pnl_usd": 0.004, "trader_id": "partner"},
+        {"trade_date": "2026-12-02", "symbol": "NVDA", "net_pnl_usd": 0.004, "trader_id": "partner"},
+    ]
+    # F1: 借券费落在活跃日 12-02（-5.0）和无交易日 12-03（-3.0）：不得混入 net_pnl_usd，也不得为 12-03 生成空成交日行
+    borrows = [
+        {"value_date": "2026-12-02", "symbol": "NVDA", "fee_usd": -5.0, "trader_id": "partner"},
+        {"value_date": "2026-12-03", "symbol": "NVDA", "fee_usd": -3.0, "trader_id": "partner"},
+    ]
+    by_day, daily_totals = enrich_cards_and_build_daily(
+        cards=cards, owners_out=owners_out, win_fills_all=fills,
+        view_fills=fills, view_rts=rts, view_borrows=borrows,
+    )
+    assert [d["trade_date"] for d in by_day] == ["2026-12-02", "2026-12-01"]
+    assert cards["all"]["order_count"] == 1 and daily_totals["order_count"] == 1
+    assert daily_totals["raw_fill_count"] == 2
+    assert by_day[0]["cum_net_pnl_usd"] == 0.01 and daily_totals["net_pnl_usd"] == 0.01 and daily_totals["cum_net_pnl_usd"] == 0.01
+    assert by_day[0]["borrow_fee_usd"] == -5.0 and daily_totals["borrow_fee_usd"] == -8.0
+
+    csv_txt = export_daily_csv({"active_trader": "all", "cards": cards, "by_day": by_day, "daily_totals": daily_totals})
+    assert "0.00004" in csv_txt and "0.00008" in csv_txt
+    assert "合计（2 日 · 2026-12-01 ~ 2026-12-02）,1,2,2,0.00008,0,0.00008" in csv_txt
+    assert ",0.01,0.01,1 个标的" in csv_txt
+
+

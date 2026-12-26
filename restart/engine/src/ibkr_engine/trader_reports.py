@@ -1665,6 +1665,13 @@ def build_subbook_report(
         "unrealized_pnl_usd": sum(float(x.get("unrealized_pnl_usd") or 0.0) for x in view_open_lots),
     }
 
+    from ibkr_engine.trader_daily_reports import enrich_cards_and_build_daily
+
+    by_day, daily_totals = enrich_cards_and_build_daily(
+        cards=cards, owners_out=owners_out, win_fills_all=win_fills_all,
+        view_fills=view_fills, view_rts=view_rts, view_borrows=view_borrows,
+    )
+
     return {
         "ok": True,
         "config": cfg,
@@ -1688,6 +1695,8 @@ def build_subbook_report(
         "open_lots": view_open_lots,
         "open_summary": open_summary,
         "by_symbol": by_symbol,
+        "by_day": by_day,
+        "daily_totals": daily_totals,
         "settlements": settle_list,
         "allocated_dividends": win_divs_all,
         "allocated_borrows": win_borrows_all,

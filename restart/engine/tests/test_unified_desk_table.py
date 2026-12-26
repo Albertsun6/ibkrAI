@@ -32,6 +32,7 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
         "screener",
         "ledger_attr",
         "ledger_pnl",
+        "ledger_daily",
         "ledger_pos",
         "ledger_symbol",
         "ledger_fills",
