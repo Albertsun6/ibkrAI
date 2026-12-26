@@ -262,7 +262,7 @@ def test_fifo_split_reversing_zero_pnl_and_detail_linked_orders(engine) -> None:
 
     amd_rt = next(rt for rt in rep["round_trips"] if rt["symbol"] == "AMD")
     assert round(amd_rt["qty"], 2) == 60.0  # 仅平仓 60 股，非整笔 100！
-    assert round(amd_rt["comm_usd"], 2) == 6.0  # 10 * 60/100
+    assert round(amd_rt["comm_usd"], 2) == 7.0  # 平仓 10 * 60/100 + 开仓 1
 
     # 开仓定归属：修改 amd_rt["switch_targets"](a_buy60) -> 60 股平多归 me，反手卖单 a_rev100 的 -40 空仓仍保持 partner 直到改 a_rev100
     sw = client.post(

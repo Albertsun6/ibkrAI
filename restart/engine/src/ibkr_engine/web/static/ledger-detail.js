@@ -26,10 +26,10 @@
       { label: "代码", value: item.symbol + (item.name_zh ? " " + item.name_zh : ""), tip: "股票与中文名称" },
       { label: "方向", value: item.direction_zh || "--", tip: "做多或做空平仓" },
       { label: "平仓数量", value: U.fmtQty(item.qty), tip: "按 FIFO 配对核算数量" },
-      { label: "买均价", value: item.open_avg_price != null ? Number(item.open_avg_price).toFixed(2) : "--", tip: "FIFO 配对开仓加权均价" },
-      { label: "卖均价", value: item.close_avg_price != null ? Number(item.close_avg_price).toFixed(2) : "--", tip: "平仓加权成交均价" },
+      { label: "买均价", value: item.buy_avg_price != null ? Number(item.buy_avg_price).toFixed(2) : "--", tip: "买入腿加权均价（多单为开仓，空单为平仓）" },
+      { label: "卖均价", value: item.sell_avg_price != null ? Number(item.sell_avg_price).toFixed(2) : "--", tip: "卖出腿加权均价（多单为平仓，空单为开仓）" },
       { label: "净盈亏", value: U.fmtNum(item.net_pnl_usd, true), cls: U.pnlCls(item.net_pnl_usd), tip: "券商实盘净盈亏" },
-      { label: "佣金", value: U.fmtNum(-Math.abs(item.comm_usd || 0), true), cls: "dui-muted", tip: "按数量等比分配平仓佣金" }
+      { label: "佣金", value: U.fmtNum(-Math.abs(item.comm_usd || 0), true), cls: "dui-muted", tip: "开仓与平仓佣金合计，按匹配股数分摊" }
     ] : [
       { label: "代码", value: item.symbol + (item.name_zh ? " " + item.name_zh : ""), tip: "股票与中文名称" },
       { label: "方向", value: item.direction_zh || "--", tip: "持仓方向" },

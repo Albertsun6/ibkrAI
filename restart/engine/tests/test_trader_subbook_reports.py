@@ -71,18 +71,18 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
     assert r0["ok"] is True
     assert r0["active_trader"] == "partner"
     assert r0["start_date"] == "2026-11-27"
-    # 12-04 的 e_bot_new (realized_pnl=0) 绝不被错算为平空；12-04 两笔平多合并为 1 行 600 股 (+2527.03)
+    # 12-04 的 e_bot_new (realized_pnl=0) 绝不被错算为平空；12-04 两张平多单各成 1 行 300 股（合计 +2527.03）
     total_before = round(r0["cards"]["all"]["net_pnl_usd"], 2)
     assert total_before == round(1639.13 + 887.90 + 398.0 - 12.0, 2)
     assert round(r0["cards"]["partner"]["net_pnl_usd"], 2) == total_before
     assert round(r0["margin_interest"]["net_usd"], 2) == -8.0
 
-    # 把 12-04 的 SNDK 合并行切给「我」-> 合计必须纹丝不动，且 合作 + 我 == 合计！
-    rt_1204 = next(rt for rt in r0["round_trips"] if rt["trade_date"] == "2026-12-04")
-    assert rt_1204["qty"] == 600.0
+    # 把 12-04 的 SNDK 两行切给「我」-> 合计必须纹丝不动，且 合作 + 我 == 合计！
+    rts_1204 = [rt for rt in r0["round_trips"] if rt["trade_date"] == "2026-12-04"]
+    assert [rt["qty"] for rt in rts_1204] == [300.0, 300.0]
     sw = client.post(
         "/api/bookkeeping/entries/batch-owner",
-        json={"targets": [{"kind": "exec", "id": eid} for eid in rt_1204["switch_exec_ids"]], "owner_id": "me"},
+        json={"targets": [{"kind": "exec", "id": eid} for rt in rts_1204 for eid in rt["switch_exec_ids"]], "owner_id": "me"},
         headers=_csrf_headers(engine),
     ).json()
     assert sw["ok"] is True

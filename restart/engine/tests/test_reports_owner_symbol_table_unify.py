@@ -60,7 +60,7 @@ def test_desk_table_pages_include_reports_and_journal_and_roundtrip(engine) -> N
 
 
 def test_multi_fill_roundtrip_and_live_lot_owner_sync_across_reports_and_bookkeeping(engine) -> None:
-    """同一日多笔平仓合并的已实现与未实现持仓必须在记账明细账支持直接改归属，并与报告同源联动。"""
+    """同一日两张平仓单各成一行；共享开仓单的已实现行只读，改开仓挂单归属后报告与记账同源联动。"""
     execs = [
         ObservedExecution("o1", 101, "NVDA", "BOT", 100, 120.0, datetime(2026, 12, 5, 14, 30, tzinfo=timezone.utc), commission=1.0, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-05"),
         ObservedExecution("c1", 102, "NVDA", "SLD", 40, 130.0, datetime(2026, 12, 6, 15, 0, tzinfo=timezone.utc), commission=1.0, realized_pnl=399.0, currency="USD", sec_type="STK", trade_date="2026-12-06"),
@@ -81,21 +81,23 @@ def test_multi_fill_roundtrip_and_live_lot_owner_sync_across_reports_and_bookkee
     # 1) 初始默认归属 partner：报告 by_symbol 须含明细指标（笔数/胜率/总盈利/总亏损/总盈亏），记账明细账已实现/未实现均可改归属
     sub0 = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-10&trader=all").json()
     nvda_sym = next(s for s in sub0["by_symbol"] if s["symbol"] == "NVDA")
-    assert nvda_sym["closed_count"] == 1
+    assert nvda_sym["closed_count"] == 2  # c1 / c2 是两张不同平仓单
     assert nvda_sym["win_rate_pct"] == 100.0
     assert round(nvda_sym["gross_win_usd"], 2) == 1118.0
     assert round(nvda_sym["total_pnl_usd"], 2) == 1118.0
 
     bk0 = client.get("/api/bookkeeping/summary?start=2026-12-01&end=2026-12-10&person=all").json()
-    nvda_j = next(j for j in bk0["journal"] if j["kind"] == "realized" and j["symbol"] == "NVDA")
+    nvda_js = [j for j in bk0["journal"] if j["kind"] == "realized" and j["symbol"] == "NVDA"]
+    nvda_open = next(lo for lo in sub0["round_trips"][0]["linked_orders"] if lo["leg_role"] == "open")
     aapl_j = next(j for j in bk0["journal"] if j["kind"] == "unrealized" and j["symbol"] == "AAPL")
-    assert nvda_j["can_change_owner"] is True and nvda_j["switch_targets"] == [{"kind": "exec", "id": "o1"}]
+    assert len(nvda_js) == 2 and all(j["can_change_owner"] is False for j in nvda_js)
+    assert nvda_open["leg_switch_targets"] == [{"kind": "exec", "id": "o1"}]
     assert aapl_j["can_change_owner"] is True and len(aapl_j["switch_targets"]) == 1
 
-    # 2) 在明细账改已实现(指向独占开仓 o1) + 未实现持仓归属为 me -> 报告与总账实时同步，且不改写 c1/c2 平仓单原归属
+    # 2) 改开仓挂单 o1 + 未实现持仓归属为 me -> 报告与总账实时同步，且不改写 c1/c2 平仓单原归属
     sw = client.post(
         "/api/bookkeeping/entries/batch-owner",
-        json={"targets": nvda_j["switch_targets"] + aapl_j["switch_targets"], "owner_id": "me"},
+        json={"targets": nvda_open["leg_switch_targets"] + aapl_j["switch_targets"], "owner_id": "me"},
         headers=hdrs,
     )
     assert sw.status_code == 200
@@ -323,7 +325,7 @@ const fakeSubbook = {
     round_trip_id: "2026-12-10|NVDA|STK|long|partner",
     trade_date: "2026-12-10",
     symbol: "NVDA", name_zh: "英伟达", direction_zh: "多", qty: 100,
-    open_avg_price: 130, close_avg_price: 136, comm_usd: 2, net_pnl_usd: 598,
+    buy_avg_price: 130, sell_avg_price: 136, comm_usd: 2, net_pnl_usd: 598,
     trader_id: "partner", trader_name: "合作",
     switch_targets: [{ kind: "exec", id: "e_nvda_s1" }],
     linked_orders: [{

@@ -10,8 +10,8 @@
         { k: "symbol", t: "股票", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "direction_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.direction_zh || ""; } },
         { k: "qty", t: "数量", w: 72, group: "成交", sort: function (r) { return Number(r.qty || 0); } },
-        { k: "open_avg_price", t: "买均价", w: 84, group: "成交", sort: function (r) { return Number(r.open_avg_price || 0); } },
-        { k: "close_avg_price", t: "卖均价", w: 84, group: "成交", sort: function (r) { return Number(r.close_avg_price || 0); } },
+        { k: "buy_avg_price", t: "买均价", w: 84, group: "成交", sort: function (r) { return Number(r.buy_avg_price || 0); } },
+        { k: "sell_avg_price", t: "卖均价", w: 84, group: "成交", sort: function (r) { return Number(r.sell_avg_price || 0); } },
         { k: "comm_usd", t: "佣金", w: 74, absSort: true, group: "盈亏", sort: function (r) { return -Math.abs(Number(r.comm_usd || 0)); } },
         { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true, group: "盈亏", sort: function (r) { return Number(r.net_pnl_usd || 0); } },
         { k: "trader_name", t: "归属", w: 112, l: true, group: "归属", sort: function (r) { return r.trader_name || r.trader_id || ""; } }

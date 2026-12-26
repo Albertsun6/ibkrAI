@@ -950,7 +950,7 @@ def build_bookkeeping_summary(
                 "fx_rate": float(rt.get("fx_rate") or 1.0),
                 "raw_amount": abs(float(rt.get("net_pnl_usd") or 0.0)),
                 "amount_usd": round(float(rt.get("net_pnl_usd") or 0.0), 2),
-                "note": f"平仓 {rt.get('qty', 0):g} 股 · 买均 {rt.get('open_avg_price') or '-'} · 卖均 {rt.get('close_avg_price') or '-'}" + (" · 同单历史归属冲突待确认" if rt.get("owner_conflict") else ""),
+                "note": f"平仓 {rt.get('qty', 0):g} 股 · 买均 {rt.get('buy_avg_price') or '-'} · 卖均 {rt.get('sell_avg_price') or '-'}" + (" · 同单历史归属冲突待确认" if rt.get("owner_conflict") else ""),
                 "needs_review": bool(rt.get("owner_conflict")),
                 "owner_conflict": bool(rt.get("owner_conflict")),
                 "conflict_reason": str(rt.get("conflict_reason") or ""),
