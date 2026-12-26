@@ -161,6 +161,14 @@
     return [];
   }
 
+  function submitOwner(targets, ownerId, keys, onDone) {
+    function reload() { load(); notifyOtherViews(); }
+    root.OwnerChange.submit({
+      apiJson: apiJson, toast: toast, onCancel: paint, onUndone: reload,
+      onSaved: function (r) { if (onDone) onDone(r); reload(); }
+    }, targets, ownerId, { keys: keys });
+  }
+
   function renderJournalBody(d, U) {
     var rows = (d && (d.journal || d.entries)) || [];
     var actPeople = activePeople();
@@ -564,19 +572,7 @@
           }
         });
         if (!tgts.length || !state.batchOwnerId) return;
-        apiJson("/api/bookkeeping/entries/batch-owner", {
-          method: "POST",
-          json: { targets: tgts, owner_id: state.batchOwnerId }
-        }).then(function (r) {
-          if (r && r.ok) {
-            state.selectedKeys = {};
-            toast("已批量更新 " + r.updated_count + " 条归属");
-            load();
-            notifyOtherViews();
-          } else {
-            toast((r && r.error) || "批量改属失败", "error");
-          }
-        });
+        submitOwner(tgts, state.batchOwnerId, [], function () { state.selectedKeys = {}; });
       }
     });
 
@@ -589,19 +585,7 @@
         var found = jRows.find(function (x) { return x.row_id === rid; });
         var tgts2 = rowOwnerTargets(found);
         if (!tgts2.length || !t.value) return;
-        apiJson("/api/bookkeeping/entries/batch-owner", {
-          method: "POST",
-          json: { targets: tgts2, owner_id: t.value }
-        }).then(function (r) {
-          if (r && r.ok) {
-            toast("归属已更新并同步");
-            load();
-            notifyOtherViews();
-          } else {
-            toast((r && r.error) || "改属失败", "error");
-            paint();
-          }
-        });
+        submitOwner(tgts2, t.value, [found.kind === "unrealized" ? root.OwnerChange.lotKey(rid.replace(/^[a-z]+:/, "")) : root.OwnerChange.rowKey(rid.replace(/^rt:/, ""))]);
         return;
       }
       if (t.id === "bk-start") { state.preset = "custom"; state.start = t.value; load(); return; }

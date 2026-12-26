@@ -97,3 +97,12 @@ tags:
 - 承接与局部修订：[ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md)（局部修订第 3.2.2 条平仓腿归属条款，不改写原文）、[ADR-0033](0033-reports-manual-lot-matching-and-residual-fifo.md)
 - 关键实现文件：`restart/engine/src/ibkr_engine/manual_matching.py`、`restart/engine/src/ibkr_engine/store_owner_ledger.py`、`restart/engine/src/ibkr_engine/trader_reports.py`、`restart/engine/src/ibkr_engine/trade_time_analytics.py`、`restart/engine/src/ibkr_engine/pnl_reports.py`、`restart/engine/src/ibkr_engine/web/static/ledger.js`、`restart/engine/src/ibkr_engine/web/static/ledger-detail.js`
 - 关联测试文件：`restart/engine/tests/test_manual_matching.py`、`restart/engine/tests/test_v11_reports_and_bookkeeping.py`、`restart/engine/tests/test_reports_owner_symbol_table_unify.py`、`restart/engine/tests/test_pr3_store_ledger_contracts.py`
+
+---
+
+## 9. 补充（2026-12-27）：共用开仓单的行改为「先预览再改」
+
+- 归属规则不变。原先共用开仓单的已实现行在界面上只读，现可直接改：目标是整张开仓单（`owner_targets`），保存前在内存账本副本上试算，列出一起变动的行、持仓与各人合计；只想改其中一行仍用人工匹配。`switch_targets` 的独占语义保留不变。
+- 平仓单归属不影响盈亏，详情页改为文字说明；反手单与期初缺口平仓单除外（`owner_effect`）。
+- 每次改属在同一事务写入 `owner_change_log`（改前 / 改后），撤销为整批恢复；其中任一项之后又被改过则拒绝。
+- 参考：IBKR Tax Optimizer 的先试算再保存；QuickBooks 科目批量操作的先列影响数量、执行后可撤销。差别是这里还列出金额变化。

@@ -377,9 +377,10 @@ def _build_close_round_trips(
     merged_fills_by_exec: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """甄别真实平仓（含人工匹配组、反手平仓腿与 0 盈亏平仓）并按原始平仓挂单逐单展示（同一挂单多笔成交合一，不同挂单不合并）。"""
-    from ibkr_engine.manual_matching import build_close_fill_records, resolve_round_trip_switch_targets
+    from ibkr_engine.manual_matching import build_close_fill_records, index_order_owner_effects, resolve_round_trip_owner_targets, resolve_round_trip_switch_targets
 
     close_fill_records = build_close_fill_records(enriched, by_exec_id, pairing_map, names)
+    order_eids, close_owner_effect = index_order_owner_effects(by_exec_id, pairing_map, close_fill_records)
 
     grouped: dict[tuple[str, str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for rec in close_fill_records:
@@ -463,6 +464,7 @@ def _build_close_round_trips(
                     leg_switch_targets=lo_targets,
                     manual_match_id=mid,
                     matched_qty=float(x["qty"]),
+                    owner_effect=close_owner_effect.get(close_ok, "none"),
                 )
                 linked_seen[key] = entry
                 linked_orders.append(entry)
@@ -494,6 +496,7 @@ def _build_close_round_trips(
                 "close_exec_ids": eids,
                 "switch_exec_ids": sw_eids,
                 "switch_targets": sw_targets,
+                "owner_targets": sw_targets or resolve_round_trip_owner_targets(items_sorted, by_exec_id, order_eids),
                 "linked_orders": linked_orders,
                 "pairing_flag": "pending_reconcile" if has_pending else "ok",
                 "owner_conflict": any(bool(x.get("owner_conflict")) for x in items_sorted),

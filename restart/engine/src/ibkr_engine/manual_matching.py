@@ -1496,6 +1496,55 @@ def resolve_round_trip_switch_targets(
     return sw_targets, sw_eids
 
 
+def index_order_owner_effects(
+    by_exec_id: dict[str, dict[str, Any]],
+    pairing_map: dict[str, dict[str, Any]],
+    close_records: list[dict[str, Any]],
+) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """返回（挂单 → 全部成交, 平仓单归属的作用）：gap=期初缺口没有开仓单可跟；reversal=只影响反手新开仓位；未列出=盈亏只跟开仓单。"""
+    order_eids: dict[str, list[str]] = defaultdict(list)
+    effects: dict[str, str] = {}
+    for eid, ef in by_exec_id.items():
+        okey = str(ef.get("order_key") or eid)
+        order_eids[okey].append(eid)
+        if float((pairing_map.get(eid) or {}).get("open_qty") or 0.0) > EPS:
+            effects[okey] = "reversal"
+    for rec in close_records:
+        if float(rec.get("gap_qty") or 0.0) > EPS:
+            effects[str(rec["order_key"])] = "gap"
+    return order_eids, effects
+
+
+def resolve_round_trip_owner_targets(
+    items_sorted: list[dict[str, Any]],
+    by_exec_id: dict[str, dict[str, Any]],
+    order_eids: dict[str, list[str]],
+) -> list[dict[str, str]]:
+    """改本行归属时要改的整张开仓挂单（期初缺口部分为平仓单本身，人工匹配为匹配组）；可能连带其他行，前端须先预览影响。"""
+    out: list[dict[str, str]] = []
+
+    def add(kind: str, tid: str) -> None:
+        tg = {"kind": kind, "id": tid}
+        if tid and tg not in out:
+            out.append(tg)
+
+    def add_order(eid: str) -> None:
+        if eid in by_exec_id:
+            for x in order_eids.get(str(by_exec_id[eid].get("order_key") or eid)) or ():
+                add("exec", x)
+
+    for x in items_sorted:
+        if str(x.get("target_kind") or "") == "manual_match":
+            add("manual_match", str(x.get("target_id") or ""))
+            continue
+        for oeid, oq in (x.get("open_qty_by_eid") or {}).items():
+            if float(oq or 0.0) > EPS:
+                add_order(oeid)
+        if float(x.get("gap_qty") or 0.0) > EPS:
+            add_order(x["exec_id"])
+    return out
+
+
 def build_manual_match_workbench(
     *,
     store: Any,

@@ -995,7 +995,7 @@ const ctx = {
 };
 ctx.window = ctx; ctx.globalThis = ctx;
 vm.createContext(ctx);
-for (const fn of ["desk-ui.js", "ledger-detail.js", "ledger-matching.js", "ledger.js"]) {
+for (const fn of ["desk-ui.js", "owner-change.js", "ledger-detail.js", "ledger-matching.js", "ledger.js"]) {
   vm.runInContext(fs.readFileSync(path.join(staticDir, fn), "utf8"), ctx, { filename: fn });
 }
 setTimeout(() => {

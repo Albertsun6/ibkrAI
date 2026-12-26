@@ -6,6 +6,7 @@ import logging
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from ibkr_engine.bookkeeping import (
@@ -23,6 +24,7 @@ from ibkr_engine.bookkeeping import (
     update_person,
 )
 from ibkr_engine.db import transaction
+from ibkr_engine.owner_change import preview_owner_change, undo_owner_change
 from ibkr_engine.trade_time_analytics import (
     build_pnl_time_report,
     build_trades_history,
@@ -192,9 +194,46 @@ def register_bookkeeping_routes(
                 raw_executions=raw_execs,
                 manual_pairings=manual,
             )
-            _audit(request, "bookkeeping.batch_owner", f"count={res['updated_count']} owner={res['owner_id']}")
+            _audit(request, "bookkeeping.batch_owner", f"count={res['updated_count']} owner={res['owner_id']} change={res['change_id'] or '-'}")
             return res
         except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    @app.post("/api/bookkeeping/entries/batch-owner/preview")
+    async def api_bookkeeping_batch_owner_preview(request: Request) -> Any:
+        denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
+        if denied is not None:
+            return denied
+        body, err = await require_json_dict(request)
+        if err is not None or body is None:
+            return err
+        try:
+            raw_execs, _ = _raw_execs_and_pairings()
+            # 要重算两遍全量报告，放线程池，避免卡住行情与订单推送
+            return await run_in_threadpool(
+                preview_owner_change,
+                engine.store,
+                targets=body.get("targets") or [],
+                owner_id=str(body.get("owner_id") or ""),
+                raw_executions=raw_execs,
+                live_positions=fetch_live_positions_safe(engine)[0],
+            )
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    @app.post("/api/bookkeeping/entries/batch-owner/undo")
+    async def api_bookkeeping_batch_owner_undo(request: Request) -> Any:
+        denied = guard_panel_write(request, engine, deny_panel_api, strict_csrf=True, require_json=True)
+        if denied is not None:
+            return denied
+        body, err = await require_json_dict(request)
+        if err is not None or body is None:
+            return err
+        try:
+            res = undo_owner_change(engine.store, int(body.get("change_id") or 0))
+            _audit(request, "bookkeeping.batch_owner_undo", f"change={res['change_id']} count={res['restored_count']}")
+            return res
+        except (ValueError, TypeError) as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.delete("/api/bookkeeping/entries/{entry_id}")
