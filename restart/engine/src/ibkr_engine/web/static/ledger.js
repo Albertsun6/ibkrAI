@@ -182,8 +182,8 @@
 
   function renderReconcileText(f, U) {
     var label = f.reconcile_zh || (f.source_kind === "verified" ? "已对账" : (f.source_kind === "flex_backfill" ? "补齐" : "待结单"));
-    var cls = f.source_kind === "verified" ? "dui-badge is-ok" : (f.source_kind === "live_pending" ? "dui-badge is-warn" : "dui-badge");
-    var tip = f.source_kind === "verified" ? "与 Flex 官方对账单核平" : (f.source_kind === "flex_backfill" ? "由 Flex 对账单自动补齐" : "美股收盘出对账单后自动核平");
+    var cls = f.source_kind === "verified" ? "dui-badge is-ok" : (f.reconciled === false ? "dui-badge is-warn" : "dui-badge");
+    var tip = f.source_kind === "verified" ? "与 Flex 官方对账单核平" : (f.source_kind === "flex_backfill" ? "由 Flex 对账单自动补齐" : (f.source_kind === "flex_missing" ? "过了 3 个交易日仍不在 Flex 对账单里，请核对" : "美股收盘出对账单后自动核平"));
     return '<span class="' + cls + '" data-tip="' + U.esc(tip) + '">' + U.esc(label) + "</span>";
   }
 

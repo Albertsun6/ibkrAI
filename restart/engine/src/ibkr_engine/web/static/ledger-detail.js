@@ -7,6 +7,7 @@
   function renderReconcileTag(kind, U) {
     if (kind === "verified") return '<span class="dui-badge is-ok" data-tip="与 IBKR Flex 日结对账单核平">已对账</span>';
     if (kind === "flex_backfill") return '<span class="dui-badge" data-tip="由 Flex 对账单自动补齐">补齐</span>';
+    if (kind === "flex_missing") return '<span class="dui-badge is-warn" data-tip="过了 3 个交易日仍不在 Flex 对账单里，请核对">待核</span>';
     return '<span class="dui-badge is-warn" data-tip="美股收盘生成 Flex 对账单后自动核平">待结单</span>';
   }
 
