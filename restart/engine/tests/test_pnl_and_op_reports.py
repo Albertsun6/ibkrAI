@@ -384,7 +384,7 @@ const fakeSubbook = {
   round_trips: [{
     round_trip_id: "2026-12-02|NVDA|STK|long|partner", trade_date: "2026-12-02",
     symbol: "NVDA", name_zh: "英伟达", trader_id: "partner", trader_name: "合作", direction: "long", direction_zh: "多",
-    qty: 60, open_avg_price: 120, close_avg_price: 135, net_pnl_usd: 898.8, comm_usd: 1.2,
+    qty: 60, buy_avg_price: 120, sell_avg_price: 135, net_pnl_usd: 898.8, comm_usd: 1.2,
     switch_targets: [{ kind: "exec", id: "e2" }],
     linked_orders: [
       { order_key: "2026-11-27|o1|partner", trade_date: "2026-11-27", time_hkt: "22:30:00", leg_role_zh: "开仓", side: "BOT", side_zh: "买入", qty: 60, avg_price: 120, comm_usd: 1.0, source_kind: "verified", trader_name: "合作", exec_ids: ["e1"] },

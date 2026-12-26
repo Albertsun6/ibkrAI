@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`199` 个业务模块（共 `99797` 行） · 前端静态 JS：`73` 个文件（共 `51474` 行）
-- HTTP/WS 路由：`152` 条 · SQLite 表：`33` 张 · 自动化测试：`173` 个文件 · 架构 ADR：`36` 篇
+- 后端 Python：`199` 个业务模块（共 `99835` 行） · 前端静态 JS：`73` 个文件（共 `51474` 行）
+- HTTP/WS 路由：`152` 条 · SQLite 表：`33` 张 · 自动化测试：`175` 个文件 · 架构 ADR：`36` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -81,8 +81,8 @@
 - `restart/engine/src/ibkr_engine/list_metrics.py` (860L) — 选股列表的长桥七列。
 - `restart/engine/src/ibkr_engine/listfmt.py` (179L) — 列表页共用的数字、成本和新鲜度。服务端渲染与列配置都走这里。
 - `restart/engine/src/ibkr_engine/logging_setup.py` (37L) — 按日轮转日志配置与底层 ibapi 噪音日志级别收敛。
-- `restart/engine/src/ibkr_engine/lot_pairing.py` (506L) — 买卖配对核心引擎（全历史跨日 FIFO 自动配对 + 原子防冲突全局手动改配）。
-- `restart/engine/src/ibkr_engine/manual_matching.py` (1663L) — 报告页人工匹配核心引擎（ADR-0033）：先扣除人工匹配股数、剩余股数跑标准 FIFO、联动重算净盈亏与工作台。
+- `restart/engine/src/ibkr_engine/lot_pairing.py` (537L) — 买卖配对核心引擎（全历史跨日 FIFO 自动配对 + 原子防冲突全局手动改配）。
+- `restart/engine/src/ibkr_engine/manual_matching.py` (1668L) — 报告页人工匹配核心引擎（ADR-0033）：先扣除人工匹配股数、剩余股数跑标准 FIFO、联动重算净盈亏与工作台。
 - `restart/engine/src/ibkr_engine/market_hours.py` (32L) — 交易时段。伦敦时间用时区库按 Europe/London 计算，不写死香港或美东偏移。
 - `restart/engine/src/ibkr_engine/models.py` (387L) — 核心不可变领域数据模型（行情、持仓、委托、成交、账户盈亏与草稿信号）。
 - `restart/engine/src/ibkr_engine/notify.py` (80L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
@@ -114,7 +114,7 @@
 - `restart/engine/src/ibkr_engine/tech_analysis.py` (1202L) — 状态自适应技术分析与涨跌评估纯计算引擎（布林带 · RSI · 均线趋势 · MACD/量能）。
 - `restart/engine/src/ibkr_engine/trade_time_analytics.py` (895L) — 挂单级可折叠交易历史与美东时段最佳时间盈亏分析引擎（ADR-0019，严格只读纯计算）。
 - `restart/engine/src/ibkr_engine/trader_daily_reports.py` (375L) — 多归属分账报告按日统计、区间交易量增强与 daily.csv 导出（ADR-0024）。
-- `restart/engine/src/ibkr_engine/trader_reports.py` (1799L) — 多归属分账报告核心引擎（ADR-0024 v11）：整户 FIFO 先核算、多归属动态分账、借券/分红/利息同源对齐。
+- `restart/engine/src/ibkr_engine/trader_reports.py` (1801L) — 多归属分账报告核心引擎（ADR-0024 v11）：整户 FIFO 先核算、多归属动态分账、借券/分红/利息同源对齐。
 - `restart/engine/src/ibkr_engine/universe_scanner.py` (570L) — 模块 1.3.2 全市场百亿高波双轨扫描与无偏主池重评核心引擎（ADR-0014）。
 - `restart/engine/src/ibkr_engine/us_session.py` (284L) — 最近一个美股交易日。
 - `restart/engine/src/ibkr_engine/version_info.py` (189L) — 合天运行时版本元信息与更新日志只读解析器。

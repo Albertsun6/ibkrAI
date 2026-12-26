@@ -7,7 +7,13 @@ from collections import defaultdict
 from typing import Any
 
 from ibkr_engine.fill_notices import exec_family
-from ibkr_engine.lot_pairing import EPS, _calc_spread_pnl, _simulate_contract, contract_key_for_fill
+from ibkr_engine.lot_pairing import (
+    EPS,
+    _calc_spread_pnl,
+    _simulate_contract,
+    contract_key_for_fill,
+    order_contract_fills,
+)
 
 
 def resolve_effective_manual_groups(
@@ -485,9 +491,8 @@ def validate_and_preview_manual_match_group(
         "owner_id": oid,
         "legs": legs_clean,
     }
-    ck_ordered = sorted(
-        [f for f in fills or () if str(f.get("account") or "default") == acct_k and contract_key_for_fill(f) == ck_k],
-        key=lambda x: (str(x.get("utc_ts") or "9999-99-99"), str(x.get("exec_id") or "")),
+    ck_ordered = order_contract_fills(
+        [f for f in fills or () if str(f.get("account") or "default") == acct_k and contract_key_for_fill(f) == ck_k]
     )
     ck_eids = {str(f["exec_id"]) for f in ck_ordered}
     ck_legacy = [r for r in (existing_legacy_pairings or ()) if str(r.get("close_exec_id") or "").strip() in ck_eids]
@@ -1183,7 +1188,7 @@ def build_close_fill_records(
                     open_px_weighted = leg_qty * implied_all
         elif rpnl is not None and (has_nonzero_broker or res_cqty > EPS) and not contract_has_manual:
             net_pnl_usd = float(rpnl)
-            comm_display = close_comm
+            comm_display = close_comm + open_comm_alloc
             if max(0.0, leg_qty - matched_qty) > EPS and has_nonzero_broker:
                 denom = leg_qty * mult * fx
                 if denom > EPS:
@@ -1196,7 +1201,7 @@ def build_close_fill_records(
                         open_px_weighted = leg_qty * implied_all
         else:
             net_pnl_usd = spread_usd_sum - open_comm_alloc - close_comm
-            comm_display = close_comm
+            comm_display = close_comm + open_comm_alloc
 
         res_gap_usd = (float(resolved_gap_rpnl) * fx) if resolved_gap_rpnl is not None else None
         orig_gap_usd = (

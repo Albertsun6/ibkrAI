@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from itertools import groupby
 from typing import Any
 
 EPS = 1e-9
@@ -38,6 +39,36 @@ def _calc_spread_pnl(open_fill: dict[str, Any], close_fill: dict[str, Any], qty:
     if open_fill["side"] == "BOT":
         return (float(close_fill["price"]) - float(open_fill["price"])) * qty * mult
     return (float(open_fill["price"]) - float(close_fill["price"])) * qty * mult
+
+
+def order_contract_fills(fills: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """按时间排序；同一秒且同方向的成交按「平仓 → 平仓兼反手 → 开仓」排列。
+
+    券商时间只到秒，exec_id 不代表成交先后。若开仓片段排在平仓片段前，仓位会提前归零，
+    后面带已实现盈亏的片段会被误判为期初平仓，使此后仓位永久偏移。同秒有买有卖时保持 exec_id 顺序。
+    """
+    ordered = sorted(fills, key=lambda x: (str(x.get("utc_ts") or "9999-99-99"), str(x.get("exec_id") or "")))
+    out: list[dict[str, Any]] = []
+    pos = 0.0
+    for ts, grp in groupby(ordered, key=lambda x: str(x.get("utc_ts") or "")):
+        items = list(grp)
+        sides = {str(x.get("side") or "").upper() for x in items}
+        if ts and len(items) > 1 and len(sides) == 1:
+            closers = [x for x in items if abs(float(x.get("realized_pnl") or 0.0)) > EPS]
+            openers = [x for x in items if abs(float(x.get("realized_pnl") or 0.0)) <= EPS]
+            avail = max(0.0, -pos if sides == {"BOT"} else pos)
+            excess = sum(float(x.get("qty") or 0.0) for x in closers) - avail
+            if avail > EPS and excess > EPS:
+                # 平仓片段合计超过持仓：超出部分是其中一笔反手开仓，取装得下超出量的最大一笔放最后
+                flip = max(closers, key=lambda x: float(x.get("qty") or 0.0))
+                if float(flip.get("qty") or 0.0) > excess + EPS:
+                    closers = [x for x in closers if x is not flip] + [flip]
+            items = closers + openers
+        for x in items:
+            q = float(x.get("qty") or 0.0)
+            pos += q if str(x.get("side") or "").upper() == "BOT" else -q
+        out.extend(items)
+    return out
 
 
 def _classify_contract_fills(ordered: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -352,7 +383,7 @@ def compute_lot_pairings(
 
     result: dict[str, dict[str, Any]] = {}
     for key, items in grouped.items():
-        ordered = sorted(items, key=lambda x: (str(x.get("utc_ts") or "9999-99-99"), str(x.get("exec_id") or "")))
+        ordered = order_contract_fills(items)
         sim = simulate_contract_with_manual_groups(
             ordered, rules_by_group.get(key, []), mm_by_group.get(key, [])
         )
@@ -427,7 +458,7 @@ def validate_and_preview_manual_pairing(
         for f in fills
         if str(f.get("account") or "default") == acct and contract_key_for_fill(f) == ckey
     ]
-    ordered = sorted(contract_fills, key=lambda x: (str(x.get("utc_ts") or "9999-99-99"), str(x.get("exec_id") or "")))
+    ordered = order_contract_fills(contract_fills)
     contract_eids = {f["exec_id"] for f in ordered}
 
     existing_for_contract = [

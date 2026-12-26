@@ -22,7 +22,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.atomic_json import safe_csv_cell
-from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill
+from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill, order_contract_fills
 from ibkr_engine.pnl_reports import _normalize_all_fills
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
@@ -381,17 +381,17 @@ def _build_close_round_trips(
     names: dict[str, str],
     merged_fills_by_exec: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """甄别真实平仓（含人工匹配组、反手平仓腿与 0 盈亏平仓）并合并展示。"""
+    """甄别真实平仓（含人工匹配组、反手平仓腿与 0 盈亏平仓）并按原始平仓挂单逐单展示（同一挂单多笔成交合一，不同挂单不合并）。"""
     from ibkr_engine.manual_matching import build_close_fill_records, resolve_round_trip_switch_targets
 
     close_fill_records = build_close_fill_records(enriched, by_exec_id, pairing_map, names)
 
-    grouped: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    grouped: dict[tuple[str, str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for rec in close_fill_records:
-        grouped[(rec["trade_date"], rec["symbol"], rec["sec_type"], rec["direction"], rec["trader_id"])].append(rec)
+        grouped[(rec["trade_date"], rec["symbol"], rec["sec_type"], rec["direction"], rec["trader_id"], str(rec["order_key"]))].append(rec)
 
     round_trips: list[dict[str, Any]] = []
-    for (td, sym, st, direction, tid), items in grouped.items():
+    for (td, sym, st, direction, tid, close_ok), items in grouped.items():
         items_sorted = sorted(items, key=lambda x: (x["sort_ts"], x["exec_id"]))
         tot_qty = sum(x["qty"] for x in items_sorted)
         close_px_avg = sum(x["qty"] * x["close_px"] for x in items_sorted) / tot_qty if tot_qty > EPS else 0.0
@@ -475,7 +475,7 @@ def _build_close_round_trips(
                 linked_seen[key]["matched_qty"] = float(linked_seen[key].get("matched_qty") or 0.0) + float(x["qty"])
         linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", ""), lo.get("order_key", "")))
 
-        rt_id = f"{td}|{sym}|{st}|{direction}|{tid}"
+        rt_id = f"{td}|{sym}|{st}|{direction}|{tid}|{close_ok}"
         round_trips.append(
             {
                 "round_trip_id": rt_id,
@@ -490,6 +490,8 @@ def _build_close_round_trips(
                 "qty": tot_qty,
                 "open_avg_price": open_px_avg,
                 "close_avg_price": close_px_avg,
+                "buy_avg_price": open_px_avg if direction == "long" else close_px_avg,
+                "sell_avg_price": close_px_avg if direction == "long" else open_px_avg,
                 "comm_usd": tot_comm,
                 "net_pnl_usd": tot_pnl,
                 "ret_pct": (tot_pnl / cost_usd) if cost_usd > EPS else None,
@@ -984,7 +986,7 @@ def _simulate_all_subbooks(
     pairing_map: dict[str, dict[str, Any]] = {}
     manual_acks: set[tuple[str, str]] = set()
     for ack, items in by_ack.items():
-        ordered = sorted(items, key=lambda x: (x["utc_ts"], x["exec_id"]))
+        ordered = order_contract_fills(items)
         res = simulate_contract_with_manual_groups(ordered, manual_by_ack.get(ack, []), mm_groups_by_ack.get(ack, []))
         if any(bool(v.get("contract_open_lots_changed")) for v in res.values()):
             manual_acks.add(ack)
@@ -1709,14 +1711,14 @@ def export_subbook_csv(report: dict[str, Any]) -> str:
     writer = csv.writer(buf)
     writer.writerow(["日期", "股票", "名称", "买均价", "卖均价", "数量", "佣金", "盈亏", "归属"])
     for rt in report.get("round_trips") or ():
-        o_px = f"{rt['open_avg_price']:.2f}" if rt.get("open_avg_price") is not None else ""
-        c_px = f"{rt['close_avg_price']:.2f}" if rt.get("close_avg_price") is not None else ""
+        b_px = f"{rt['buy_avg_price']:.2f}" if rt.get("buy_avg_price") is not None else ""
+        s_px = f"{rt['sell_avg_price']:.2f}" if rt.get("sell_avg_price") is not None else ""
         row = [
             rt.get("trade_date", ""),
             rt.get("symbol", ""),
             rt.get("name_zh", ""),
-            o_px,
-            c_px,
+            b_px,
+            s_px,
             f"{rt.get('qty', 0):g}",
             f"{-abs(float(rt.get('comm_usd') or 0.0)):.2f}",
             f"{float(rt.get('net_pnl_usd') or 0.0):.2f}",

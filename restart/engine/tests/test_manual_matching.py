@@ -76,6 +76,15 @@ def _seed_sndk_day(store) -> None:
     store.conn.commit()
 
 
+def _qty_by_direction_owner(round_trips: list[dict]) -> dict[tuple[str, str], float]:
+    """已实现按平仓挂单逐单成行，跨挂单核对股数时按（方向, 归属）求和。"""
+    out: dict[tuple[str, str], float] = {}
+    for r in round_trips:
+        key = (r["direction"], r["trader_id"])
+        out[key] = out.get(key, 0.0) + r["qty"]
+    return out
+
+
 def test_sndk_manual_match_split_residual_fifo_conservation_and_sync(engine):
     """SNDK 810 股完整算例：拆 270 股平仓单中的 200 股给「我」，剩余自动理顺多空且报告/总账/时段严格守恒。"""
     _seed_sndk_day(engine.store)
@@ -84,11 +93,11 @@ def test_sndk_manual_match_split_residual_fifo_conservation_and_sync(engine):
 
     # 1. 未人工匹配前：按匹配开仓归属与数量分项 -> S1+S2(我早盘空 200) 归「我」空 200，其余 410 空归「合作」（合计 610）+ 合作多 100
     sub0 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&trader=all").json()
-    rts0 = {(r["direction"], r["trader_id"]): r for r in sub0["round_trips"]}
-    assert ("short", "me") in rts0 and abs(rts0[("short", "me")]["qty"] - 200.0) < 1e-6
-    assert ("short", "partner") in rts0 and abs(rts0[("short", "partner")]["qty"] - 410.0) < 1e-6
-    assert abs(rts0[("short", "me")]["qty"] + rts0[("short", "partner")]["qty"] - 610.0) < 1e-6
-    assert ("long", "partner") in rts0 and abs(rts0[("long", "partner")]["qty"] - 100.0) < 1e-6
+    rts0 = _qty_by_direction_owner(sub0["round_trips"])
+    assert ("short", "me") in rts0 and abs(rts0[("short", "me")] - 200.0) < 1e-6
+    assert ("short", "partner") in rts0 and abs(rts0[("short", "partner")] - 410.0) < 1e-6
+    assert abs(rts0[("short", "me")] + rts0[("short", "partner")] - 610.0) < 1e-6
+    assert ("long", "partner") in rts0 and abs(rts0[("long", "partner")] - 100.0) < 1e-6
     total_pnl_before = round(sub0["cards"]["all"]["trade_net_pnl_usd"], 2)
 
     # 2. 工作台接口返回全部 17 笔候选挂单
@@ -114,12 +123,13 @@ def test_sndk_manual_match_split_residual_fifo_conservation_and_sync(engine):
 
     # 4. 校验已实现裂变理顺为：我空 200、合作空 210、合作多 300，且整户总盈亏分毫不差守恒
     sub1 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&trader=all").json()
-    rts1 = {(r["direction"], r["trader_id"]): r for r in sub1["round_trips"]}
-    assert abs(rts1[("short", "me")]["qty"] - 200.0) < 1e-6
-    assert rts1[("short", "me")]["has_manual_match"] is True
-    assert rts1[("short", "me")]["manual_match_ids"] == [mid]
-    assert abs(rts1[("short", "partner")]["qty"] - 210.0) < 1e-6
-    assert abs(rts1[("long", "partner")]["qty"] - 300.0) < 1e-6
+    rts1 = _qty_by_direction_owner(sub1["round_trips"])
+    assert abs(rts1[("short", "me")] - 200.0) < 1e-6
+    me_short = [r for r in sub1["round_trips"] if (r["direction"], r["trader_id"]) == ("short", "me")]
+    assert len(me_short) == 1 and me_short[0]["has_manual_match"] is True
+    assert me_short[0]["manual_match_ids"] == [mid]
+    assert abs(rts1[("short", "partner")] - 210.0) < 1e-6
+    assert abs(rts1[("long", "partner")] - 300.0) < 1e-6
 
     total_pnl_after = round(sub1["cards"]["all"]["trade_net_pnl_usd"], 2)
     me_pnl = round(sub1["cards"]["me"]["trade_net_pnl_usd"], 2)
@@ -147,9 +157,9 @@ def test_sndk_manual_match_split_residual_fifo_conservation_and_sync(engine):
     r_del = client.delete(f"/api/reports/manual-matches/{mid}")
     assert r_del.status_code == 200
     sub3 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&trader=all").json()
-    rts3 = {(r["direction"], r["trader_id"]): r for r in sub3["round_trips"]}
-    assert abs(rts3[("short", "me")]["qty"] - 200.0) < 1e-6
-    assert abs(rts3[("short", "partner")]["qty"] - 410.0) < 1e-6
+    rts3 = _qty_by_direction_owner(sub3["round_trips"])
+    assert abs(rts3[("short", "me")] - 200.0) < 1e-6
+    assert abs(rts3[("short", "partner")] - 410.0) < 1e-6
     assert round(sub3["cards"]["all"]["trade_net_pnl_usd"], 2) == total_pnl_before
 
 
@@ -454,7 +464,7 @@ def test_independent_flat_cycle_zero_drift_vs_interleaved_recalc(engine):
     sub = client.get("/api/reports/subbook?start=2026-11-18&end=2026-11-20&symbol=INDT&trader=all").json()
     by_dt = {r["trade_date"]: r for r in sub["round_trips"]}
     assert round(by_dt["2026-11-18"]["net_pnl_usd"], 2) == 997.55
-    assert round(by_dt["2026-11-18"]["comm_usd"], 2) == 1.00
+    assert round(by_dt["2026-11-18"]["comm_usd"], 2) == 2.00  # 开仓 1 + 平仓 1
     assert by_dt["2026-11-18"]["trader_id"] == "me"
     assert round(by_dt["2026-11-19"]["net_pnl_usd"], 2) == 499.00
     assert by_dt["2026-11-19"]["has_manual_match"] is True

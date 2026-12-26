@@ -327,7 +327,7 @@
   function getSchemaFor(pid) {
     if (LS() && typeof LS().getSchema === "function") return LS().getSchema(pid);
     var fallback = {
-      ledger_pnl: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "trade_date", t: "日期", w: 96, l: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "open_avg_price", t: "买均价", w: 84 }, { k: "close_avg_price", t: "卖均价", w: 84 }, { k: "comm_usd", t: "佣金", w: 74, absSort: true }, { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
+      ledger_pnl: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "trade_date", t: "日期", w: 96, l: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "buy_avg_price", t: "买均价", w: 84 }, { k: "sell_avg_price", t: "卖均价", w: 84 }, { k: "comm_usd", t: "佣金", w: 74, absSort: true }, { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
       ledger_daily: [{ k: "trade_date", t: "日期", w: 102, l: true, pin: true }, { k: "order_count", t: "委托", w: 68 }, { k: "closed_count", t: "平仓", w: 68 }, { k: "total_qty", t: "股数", w: 88 }, { k: "total_notional_usd", t: "成交额", w: 112 }, { k: "comm_usd", t: "佣金", w: 80, absSort: true }, { k: "net_pnl_usd", t: "当日盈亏", w: 104, absSort: true }, { k: "cum_net_pnl_usd", t: "累计盈亏", w: 104, absSort: true }, { k: "symbols_summary", t: "交易股票", w: 190, l: true }],
       ledger_pos: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "cost_price", t: "成本价", w: 84 }, { k: "market_price", t: "现价", w: 84 }, { k: "market_value_usd", t: "市值", w: 102, absSort: true }, { k: "unrealized_pnl_usd", t: "浮动盈亏", w: 100, absSort: true }, { k: "unrealized_pct", t: "浮盈%", w: 82, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
       ledger_symbol: [{ k: "symbol", t: "股票", w: 146, l: true, pin: true }, { k: "closed_count", t: "笔数", w: 68 }, { k: "win_rate_pct", t: "胜率", w: 74 }, { k: "gross_win_usd", t: "总盈利", w: 96 }, { k: "gross_loss_usd", t: "总亏损", w: 96, absSort: true }, { k: "borrow_fee_usd", t: "借券费", w: 82, absSort: true }, { k: "net_pnl_usd", t: "已实现", w: 98, absSort: true }, { k: "unrealized_pnl_usd", t: "未实现", w: 96, absSort: true }, { k: "total_pnl_usd", t: "总盈亏", w: 102, absSort: true }, { k: "owners_summary", t: "归属分布", w: 184, l: true }],
@@ -363,8 +363,8 @@
         if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + (rt.has_manual_match ? ' <span class="dui-badge is-ok" data-tip="含人工匹配">人工</span>' : "") + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") };
         if (col.k === "direction_zh") return { html: U.esc(rt.direction_zh || "--") };
         if (col.k === "qty") return { html: U.fmtQty(rt.qty) };
-        if (col.k === "open_avg_price") return { html: rt.open_avg_price != null ? Number(rt.open_avg_price).toFixed(2) : "--" };
-        if (col.k === "close_avg_price") return { html: rt.close_avg_price != null ? Number(rt.close_avg_price).toFixed(2) : "--" };
+        if (col.k === "buy_avg_price") return { html: rt.buy_avg_price != null ? Number(rt.buy_avg_price).toFixed(2) : "--" };
+        if (col.k === "sell_avg_price") return { html: rt.sell_avg_price != null ? Number(rt.sell_avg_price).toFixed(2) : "--" };
         if (col.k === "comm_usd") return { html: U.fmtNum(-Math.abs(rt.comm_usd || 0), true), cls: "dui-muted" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(rt.net_pnl_usd, true), cls: U.pnlCls(rt.net_pnl_usd) };
         if (col.k === "trader_name") {
