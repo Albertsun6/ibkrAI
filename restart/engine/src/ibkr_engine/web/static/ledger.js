@@ -106,12 +106,10 @@
         return;
       }
       subData = res;
+      if (modalFill && root.LedgerDetail && root.LedgerDetail.rebindModalFill) modalFill = root.LedgerDetail.rebindModalFill(modalFill, res, detailView);
       if (!startDate && res.start_date) startDate = res.start_date;
       if (!endDate && res.end_date) endDate = res.end_date;
-      if (!batchOwnerId) {
-        var act = (res.people || []).filter(function (p) { return p && p.active !== false; });
-        batchOwnerId = res.default_owner || (act[0] && act[0].id) || "partner";
-      }
+      if (!batchOwnerId) { var act = (res.people || []).filter(function (p) { return p && p.active !== false; }); batchOwnerId = res.default_owner || (act[0] && act[0].id) || "partner"; }
       paint();
       if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("returns");
     }).catch(function () {
@@ -658,7 +656,8 @@
       visibleFills().forEach(function (f) {
         if (!selMap[f.order_key]) return;
         submittedKeys.push(f.order_key);
-        (f.exec_ids || []).forEach(function (eid) { targets.push({ kind: "exec", id: eid }); });
+        var ft = (f.switch_targets && f.switch_targets.length) ? f.switch_targets : (f.exec_ids || []).map(function (eid) { return { kind: "exec", id: eid }; });
+        ft.forEach(function (tg) { targets.push(tg); });
       });
     }
     submitOwnerTargets(targets, batchOwnerId, function () {
@@ -924,7 +923,7 @@
       if (t.hasAttribute("data-lg-owner-fill")) {
         var ok = t.getAttribute("data-lg-owner-fill");
         var fl = visibleFills().find(function (x) { return x.order_key === ok; });
-        var fTargets = fl ? (fl.exec_ids || []).map(function (eid) { return { kind: "exec", id: eid }; }) : [];
+        var fTargets = fl ? ((fl.switch_targets && fl.switch_targets.length) ? fl.switch_targets : (fl.exec_ids || []).map(function (eid) { return { kind: "exec", id: eid }; })) : [];
         submitOwnerTargets(fTargets, t.value || "");
         return;
       }
@@ -935,16 +934,10 @@
         return;
       }
       if (t.hasAttribute("data-ld-exec-owner")) {
-        var eid1 = t.getAttribute("data-ld-exec-owner") || "";
-        var ekind = t.getAttribute("data-ld-exec-kind") || "exec";
-        if (eid1) {
-          submitOwnerTargets([{ kind: ekind, id: eid1 }], t.value || "", function () {
-            if (modalFill && modalFill.fills_detail) {
-              if (ekind === "close_leg") modalFill.leg_trader_id = t.value || "";
-              modalFill.fills_detail.forEach(function (fd) { if (fd.exec_id === eid1 && ekind === "exec") fd.trader_id = t.value || ""; });
-            }
-          });
-        }
+        var ids1 = String(t.getAttribute("data-ld-exec-owner") || "").split(",").filter(Boolean), ekind = t.getAttribute("data-ld-exec-kind") || "exec", nextV = t.value || "";
+        if (ids1.length) submitOwnerTargets(ids1.map(function (x) { return { kind: ekind, id: x }; }), nextV, function () {
+          if (modalFill && root.LedgerDetail && root.LedgerDetail.applyModalOwnerLocal) root.LedgerDetail.applyModalOwnerLocal(modalFill, ekind, ids1, nextV, (subData && subData.people) || []);
+        });
       }
     });
 

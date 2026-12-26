@@ -35,6 +35,7 @@ def _resolve_fills_and_pairings(
     raw_executions: list[Any] | tuple[Any, ...],
     manual_pairings: list[dict[str, Any]] | None,
     cache_key: tuple | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[date]]:
     if cache_key is not None:
         with _PAIRING_CACHE_LOCK:
@@ -43,7 +44,7 @@ def _resolve_fills_and_pairings(
                 _PAIRING_CACHE.move_to_end(cache_key)
                 return hit
     fills = _normalize_all_fills(list(raw_executions or []))
-    pairing_map = compute_lot_pairings(fills, manual_pairings)
+    pairing_map = compute_lot_pairings(fills, manual_pairings, manual_match_groups=manual_match_groups)
     fill_days = sorted({d for d in (_parse_iso_date(f["utc_date"]) for f in fills) if d is not None})
     result = (fills, pairing_map, fill_days)
     if cache_key is not None:
@@ -775,9 +776,12 @@ def build_pnl_report(
     today_utc: date | None = None,
     broker_daily_realized_usd: float | None = None,
     cache_key: tuple | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     now_utc_day = today_utc or datetime.now(timezone.utc).date()
-    fills, pairing_map, fill_days = _resolve_fills_and_pairings(raw_executions, manual_pairings, cache_key=cache_key)
+    fills, pairing_map, fill_days = _resolve_fills_and_pairings(
+        raw_executions, manual_pairings, cache_key=cache_key, manual_match_groups=manual_match_groups
+    )
     nav_days = sorted({d for d, n in (nav_rows or []) if n and float(n) > 0})
     cutoff = nav_days[-1] if nav_days else (fill_days[-1] if fill_days else now_utc_day)
 
@@ -851,8 +855,11 @@ def build_op_report_detail(
     manual_pairings: list[dict[str, Any]] | None = None,
     name_lookup: dict[str, str] | None = None,
     cache_key: tuple | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    all_fills, pairing_map, _fill_days = _resolve_fills_and_pairings(raw_executions, manual_pairings, cache_key=cache_key)
+    all_fills, pairing_map, _fill_days = _resolve_fills_and_pairings(
+        raw_executions, manual_pairings, cache_key=cache_key, manual_match_groups=manual_match_groups
+    )
     total_order_counts: dict[str, int] = defaultdict(int)
     for f in all_fills:
         total_order_counts[f["order_key"]] += 1
@@ -897,8 +904,11 @@ def get_fill_pairing_detail(
     manual_pairings: list[dict[str, Any]] | None,
     exec_id: str,
     cache_key: tuple | None = None,
+    manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
-    _all_fills, pairing_map, _fill_days = _resolve_fills_and_pairings(raw_executions, manual_pairings, cache_key=cache_key)
+    _all_fills, pairing_map, _fill_days = _resolve_fills_and_pairings(
+        raw_executions, manual_pairings, cache_key=cache_key, manual_match_groups=manual_match_groups
+    )
     return pairing_map.get(str(exec_id or "").strip())
 
 

@@ -138,6 +138,50 @@
     return legs;
   }
 
+  function syncSelectedOwner() {
+    if (!st || st.ownerTouched) return;
+    var activeSet = {};
+    (st.people || []).forEach(function (p) { if (p && p.active !== false && p.id) activeSet[p.id] = true; });
+    var chosen = [];
+    Object.keys(st.qtyMap || {}).forEach(function (k) {
+      if (Number(st.qtyMap[k] || 0) <= EPS) return;
+      var c = candByKey(k);
+      if (c) chosen.push(c);
+    });
+    if (!chosen.length) {
+      st.ownerId = "";
+      st.ownerAmbiguous = "";
+      return;
+    }
+    var allOwners = {};
+    chosen.forEach(function (c) { allOwners[String(c.trader_id || "")] = true; });
+    var allKeys = Object.keys(allOwners).filter(Boolean);
+    if (allKeys.length !== 1) {
+      st.ownerId = "";
+      st.ownerAmbiguous = "归属冲突，请明确选择";
+      return;
+    }
+    var sole = allKeys[0];
+    if (!activeSet[sole]) {
+      st.ownerId = "";
+      st.ownerAmbiguous = "归属已停用，请明确选择";
+      return;
+    }
+    if (st.initOwner && activeSet[st.initOwner] && st.initOwner !== sole) {
+      st.ownerId = "";
+      st.ownerAmbiguous = "归属冲突，请明确选择";
+      return;
+    }
+    var allExplicit = chosen.every(function (c) { return !!c.is_manual_trader; });
+    if (!allExplicit) {
+      st.ownerId = "";
+      st.ownerAmbiguous = "归属未确认，请明确选择";
+      return;
+    }
+    st.ownerId = sole;
+    st.ownerAmbiguous = "";
+  }
+
   function applyPreselect(preselectKeys) {
     if (!st || !preselectKeys || !preselectKeys.length) return;
     var keySet = {};
@@ -165,6 +209,7 @@
     } else {
       matched.forEach(function (c) { st.qtyMap[c.order_key] = Number(c.avail_qty); });
     }
+    syncSelectedOwner();
   }
 
   function pruneHiddenSelections() {
@@ -206,12 +251,15 @@
     var sym = String(o.symbol || "").trim().toUpperCase();
     if (!sym) return;
     var people = (o.people || []).filter(function (p) { return p && p.active !== false; });
-    var defOwner = o.defaultOwner || (people[0] && people[0].id) || "me";
     st = {
       symbol: sym,
       tradeDate: o.tradeDate || "",
       range: o.tradeDate ? "day" : "all",
-      ownerId: defOwner,
+      initOwner: String(o.defaultOwner || ""),
+      ownerId: "",
+      ownerTouched: false,
+      ownerAmbiguous: "",
+      people: people,
       loading: true,
       saving: false,
       error: "",
@@ -300,16 +348,19 @@
   function renderModalHtml(U, people) {
     if (!st || !U) return "";
     var activePeople = (people || []).filter(function (p) { return p && p.active !== false; });
-    var ownerOpts = activePeople.map(function (p) { return { id: p.id, label: p.name }; });
+    var ownerOpts = [{ id: "", label: "请选择归属" }].concat(
+      activePeople.map(function (p) { return { id: p.id, label: p.name }; })
+    );
     var cands = visibleCandidates();
     var buys = cands.filter(function (c) { return c.side === "BOT"; });
     var sells = cands.filter(function (c) { return c.side === "SLD"; });
     var pv = calcStats();
 
+    var ownerReady = !!st.ownerId && activePeople.some(function (p) { return p.id === st.ownerId; });
     var diffTxt = pv.crossContract
       ? "跨合约"
-      : (pv.overErr ? "超可配余量" : (Math.abs(pv.diff) <= 1e-6 && pv.buyQty > EPS ? "已平衡" : (pv.buyQty <= EPS && pv.sellQty <= EPS ? "未选择" : ("差额 " + U.fmtQty(pv.diff)))));
-    var diffCls = (pv.balanced ? "dui-up" : ((pv.overErr || pv.crossContract || Math.abs(pv.diff) > 1e-6) ? "dui-down" : "dui-muted"));
+      : (pv.overErr ? "超可配余量" : (Math.abs(pv.diff) <= 1e-6 && pv.buyQty > EPS ? (ownerReady ? "已平衡" : (st.ownerAmbiguous || "请选择归属")) : (pv.buyQty <= EPS && pv.sellQty <= EPS ? "未选择" : ("差额 " + U.fmtQty(pv.diff)))));
+    var diffCls = (pv.balanced && ownerReady ? "dui-up" : ((pv.overErr || pv.crossContract || Math.abs(pv.diff) > 1e-6 || (pv.balanced && !ownerReady)) ? "dui-down" : "dui-muted"));
 
     var rangeOpts = [
       { id: "day", label: "当日关联" },
@@ -390,7 +441,7 @@
       U.button({
         label: st.saving ? "保存中…" : "确认匹配",
         primary: true,
-        attr: 'data-lm-save="1"' + ((!pv.balanced || st.saving) ? " disabled" : ""),
+        attr: 'data-lm-save="1"' + ((!pv.balanced || !ownerReady || st.saving) ? " disabled" : ""),
         tip: "保存人工匹配组并联动重算报告与记账总账"
       });
 
@@ -433,12 +484,13 @@
           st.qtyMap[lastEx.order_key] = Math.max(0, Number(st.qtyMap[lastEx.order_key] || 0) - need);
         }
       }
+      syncSelectedOwner();
       ctx.paint();
       return true;
     }
     if (t.closest("[data-lm-save]")) {
       var pv2 = calcStats();
-      if (!pv2.balanced || st.saving) return true;
+      if (!pv2.balanced || !st.ownerId || st.saving) return true;
       var legs = buildExecLegs();
       if (!legs.length) return true;
       var reqSt = st;
@@ -472,8 +524,15 @@
 
   function handleChange(t, ctx) {
     if (!st || !t || !t.getAttribute) return false;
-    if (t.hasAttribute("data-lm-range")) { st.range = t.value || "all"; pruneHiddenSelections(); ctx.paint(); return true; }
-    if (t.hasAttribute("data-lm-owner")) { st.ownerId = t.value || ""; return true; }
+    if (t.hasAttribute("data-lm-range")) { st.range = t.value || "all"; pruneHiddenSelections(); syncSelectedOwner(); ctx.paint(); return true; }
+    if (t.hasAttribute("data-lm-owner")) {
+      st.ownerId = t.value || "";
+      st.ownerTouched = !!st.ownerId;
+      if (st.ownerId) st.ownerAmbiguous = "";
+      else syncSelectedOwner();
+      ctx.paint();
+      return true;
+    }
     if (t.hasAttribute("data-lm-chk")) {
       var k = t.getAttribute("data-lm-chk");
       if (!t.checked) {
@@ -487,6 +546,7 @@
           st.qtyMap[k] = gap > EPS ? Math.min(av, gap) : av;
         }
       }
+      syncSelectedOwner();
       st.error = "";
       ctx.paint();
       return true;
@@ -496,6 +556,7 @@
       var v = Number(t.value || 0);
       if (!isFinite(v) || v <= EPS) delete st.qtyMap[qk];
       else st.qtyMap[qk] = v;
+      syncSelectedOwner();
       st.error = "";
       ctx.paint();
       return true;
