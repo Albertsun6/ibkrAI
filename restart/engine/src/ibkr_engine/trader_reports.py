@@ -22,6 +22,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.atomic_json import safe_csv_cell
+from ibkr_engine.flex_confirm import flex_overdue_cutoff, flex_status_fields
 from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill, order_contract_fills
 from ibkr_engine.pnl_reports import _normalize_all_fills
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
@@ -285,6 +286,7 @@ def _enrich_fills_with_traders(
     *,
     default_history: list[dict[str, Any]] | None = None,
     default_owner: str = "partner",
+    overdue_cutoff: str = "",
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """为标准化成交补齐美东交易日、汇率折算、默认/显式归属与对账状态。"""
     enriched: list[dict[str, Any]] = []
@@ -306,14 +308,7 @@ def _enrich_fills_with_traders(
         ef["broker_rpnl_usd"] = (float(ef["realized_pnl"]) * fx) if ef.get("realized_pnl") is not None else None
         ef["contract_key"] = contract_key_for_fill(ef)
 
-        has_flex_td = bool(str(raw.get("trade_date") or "").strip())
-        is_flex_only = str(raw.get("order_ref") or "").strip().lower() == "flex"
-        if is_flex_only:
-            ef["reconciled"], ef["source_kind"], ef["source_zh"], ef["reconcile_zh"] = True, "flex_backfill", "Flex补齐", "补齐"
-        elif has_flex_td:
-            ef["reconciled"], ef["source_kind"], ef["source_zh"], ef["reconcile_zh"] = True, "verified", "已对账", "已对账"
-        else:
-            ef["reconciled"], ef["source_kind"], ef["source_zh"], ef["reconcile_zh"] = False, "live_pending", "实时·待核", "待结单"
+        ef.update(flex_status_fields(raw, ef["trade_date"], overdue_cutoff))
 
         time_hkt = ""
         if ef.get("utc_ts"):
@@ -826,8 +821,9 @@ def _merge_order_fills_view(
         comm_usd = sum(float(x["comm_usd"]) for x in items_s)
         rpnls = [float(x["broker_rpnl_usd"]) for x in items_s if x["broker_rpnl_usd"] is not None]
         rpnl_usd = sum(rpnls) if rpnls else None
-        if any(not x.get("reconciled") for x in items_s):
-            rec_ok, skind, szh, rzh = False, "live_pending", "实时·待核", "待结单"
+        open_x = sorted((x for x in items_s if not x["reconciled"]), key=lambda x: x["source_kind"])  # flex_missing 优先
+        if open_x:
+            rec_ok, skind, szh, rzh = False, open_x[0]["source_kind"], open_x[0]["source_zh"], open_x[0]["reconcile_zh"]
         elif all(x.get("source_kind") == "flex_backfill" for x in items_s):
             rec_ok, skind, szh, rzh = True, "flex_backfill", "Flex补齐", "补齐"
         else:
@@ -936,6 +932,7 @@ def _simulate_all_subbooks(
     default_owner: str | None = None,
     flex_dividends: list[dict[str, Any]] | None = None,
     manual_match_groups: list[dict[str, Any]] | None = None,
+    overdue_cutoff: str = "",
 ) -> dict[str, Any]:
     if cache_key is not None:
         with _SUBBOOK_CACHE_LOCK:
@@ -962,6 +959,7 @@ def _simulate_all_subbooks(
         names,
         default_history=default_history,
         default_owner=eff_default_owner,
+        overdue_cutoff=overdue_cutoff,
     )
 
     from ibkr_engine.manual_matching import (
@@ -1132,13 +1130,15 @@ def build_subbook_report(
 ) -> dict[str, Any]:
     cfg = _default_trader_cfg(trader_config)
     coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
+    cutoff_day = flex_overdue_cutoff(coverage_to)
     sim = _simulate_all_subbooks(
+        overdue_cutoff=cutoff_day,
         raw_executions=raw_executions,
         manual_pairings=manual_pairings,
         assignments=assignments,
         cfg=cfg,
         borrow_fees=borrow_fees,
-        cache_key=cache_key,
+        cache_key=None if cache_key is None else (cache_key, cutoff_day),
         default_history=default_history,
         people=people,
         default_owner=default_owner,
