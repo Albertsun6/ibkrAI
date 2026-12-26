@@ -18,6 +18,14 @@ class EngineExecutionsMixin:
     def list_observed_executions(self) -> list[sqlite3.Row]:
         return list(self.conn.execute("SELECT * FROM observed_executions").fetchall())
 
+    def list_unconfirmed_executions(self) -> list[sqlite3.Row]:
+        """尚未被 Flex 对账单确认的实时成交。换汇不进 Flex 成交导入，不算。"""
+        return list(
+            self.conn.execute(
+                "SELECT * FROM observed_executions WHERE trade_date = '' AND LOWER(order_ref) != 'flex' AND sec_type != 'CASH'"
+            ).fetchall()
+        )
+
     def observe_execution(
         self,
         ex: ObservedExecution,
@@ -309,10 +317,19 @@ class EngineExecutionsMixin:
             sets.append(f"{column} = ?")
             params.append(value)
 
-        if getattr(ex, "commission", None) is not None:
-            put_if_changed("commission", ex.commission)
-        if getattr(ex, "realized_pnl", None) is not None:
-            put_if_changed("realized_pnl", ex.realized_pnl)
+        from_flex = str(getattr(ex, "order_ref", "") or "") == "flex"
+        locked = bool(existing["trade_date"]) and not from_flex  # Flex 已确认：Gateway 重发只补空，不改佣金与盈亏
+        for column in ("commission", "realized_pnl"):
+            value = getattr(ex, column, None)
+            if value is not None and not (locked and existing[column] is not None):
+                put_if_changed(column, value)
+        overridden: dict[str, list[float]] = {}
+        if from_flex:
+            for column in ("qty", "price"):
+                value = float(getattr(ex, column) or 0)
+                if (value > 0 or column == "price") and abs(value - float(existing[column] or 0)) > 1e-6:
+                    overridden[column] = [float(existing[column] or 0), value]
+                    put_if_changed(column, value)
         if getattr(ex, "exchange", ""):
             put_if_changed("exchange", ex.exchange)
         account = str(getattr(ex, "account", "") or "")
@@ -373,5 +390,7 @@ class EngineExecutionsMixin:
                 params,
             )
         self._exec_method_rev += 1
+        if overridden:
+            self.audit("system", "flex_override_execution", {"exec_id": ex.exec_id, "symbol": ex.symbol, **overridden})
         if int(getattr(ex, "perm_id", 0) or 0) > 0 and not int(existing["perm_id"] or 0) and hasattr(self, "_inherit_sibling_order_owner"):
             self._inherit_sibling_order_owner(where_id or ex.exec_id)

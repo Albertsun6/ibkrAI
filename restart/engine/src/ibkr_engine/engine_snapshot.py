@@ -37,6 +37,7 @@ from ibkr_engine.fills import (
 )
 from ibkr_engine.grokbot import panel_grokbot_status
 from ibkr_engine.listfmt import cost_amount, is_fresh
+from ibkr_engine.flex_confirm import FLEX_ALARM_PREFIX, flex_alarm_items
 from ibkr_engine.models import AccountPnL, EngineStatus, Position, is_manual_order, order_source_zh
 from ibkr_engine.position_protection import summarize_position_protection
 from ibkr_engine.quote_display import apply_position_quote, positions_stamp_text
@@ -270,6 +271,8 @@ class EngineSnapshotMixin:
             if tracker is not None:
                 tracker_items = tracker.alarm_items(has_engine_margin_alarm=has_margin, cushion=cushion)
                 active.extend(tracker_items)
+            if not self._flex_blocked_in_paper():
+                active.extend(flex_alarm_items(self.store))
             active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict) and item.get("key")}
             known_retired = set(tracker.known_retired_unknown_keys()) if tracker is not None else set()
             auto_retirable = {
@@ -292,7 +295,7 @@ class EngineSnapshotMixin:
                 elif (
                     not bool(row["active"])
                     and akey not in active_keys
-                    and (akey in auto_retirable or akey.startswith("scanner-cancel-"))
+                    and (akey in auto_retirable or akey.startswith(("scanner-cancel-", FLEX_ALARM_PREFIX)))
                 ):
                     # 仅对具备数据库已恢复证据（active=0）且属于显式可自动退役白名单的残留瞬态项执行幂等清理。
                     retired.append(akey)
