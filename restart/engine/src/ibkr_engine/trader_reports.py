@@ -167,16 +167,18 @@ def _build_owner_catalog(
 def _lookup_assignment(assignments: dict[Any, str], exec_id: str, leg_kind: str = "exec") -> str | None:
     if not assignments:
         return None
+    from ibkr_engine.fill_notices import exec_family
+
+    fam = exec_family(exec_id)
     if leg_kind == "close_leg":
-        val = assignments.get(("close_leg", exec_id))
+        for cand in (("close_leg", exec_id), ("close_leg", fam) if fam else None):
+            val = assignments.get(cand) if cand is not None else None
+            if val and _VALID_PERSON_ID_RE.match(str(val)):
+                return str(val)
+    for cand in (("exec", exec_id), exec_id, ("exec", fam) if fam else None, fam or None):
+        val = assignments.get(cand) if cand is not None else None
         if val and _VALID_PERSON_ID_RE.match(str(val)):
             return str(val)
-    val = assignments.get(("exec", exec_id))
-    if val and _VALID_PERSON_ID_RE.match(str(val)):
-        return str(val)
-    val = assignments.get(exec_id)
-    if val and _VALID_PERSON_ID_RE.match(str(val)):
-        return str(val)
     return None
 
 
@@ -302,34 +304,6 @@ def _enrich_fills_with_traders(
         ef["fx_rate"] = fx
         ef["comm_usd"] = (float(ef["commission"]) * fx) if ef.get("commission") is not None else 0.0
         ef["broker_rpnl_usd"] = (float(ef["realized_pnl"]) * fx) if ef.get("realized_pnl") is not None else None
-        tid, is_man = resolve_trader_id(
-            exec_id=ef["exec_id"],
-            symbol=ef["symbol"],
-            trade_date=ef["trade_date"],
-            assignments=assignments,
-            cfg=cfg,
-            utc_ts=str(ef.get("utc_ts") or ""),
-            leg_kind="exec",
-            default_history=default_history,
-            default_owner=default_owner,
-        )
-        ef["trader_id"] = tid
-        ef["trader_name"] = names.get(tid, tid)
-        ef["is_manual_trader"] = is_man
-        close_tid, close_is_man = resolve_trader_id(
-            exec_id=ef["exec_id"],
-            symbol=ef["symbol"],
-            trade_date=ef["trade_date"],
-            assignments=assignments,
-            cfg=cfg,
-            utc_ts=str(ef.get("utc_ts") or ""),
-            leg_kind="close_leg",
-            default_history=default_history,
-            default_owner=default_owner,
-        )
-        ef["close_trader_id"] = close_tid
-        ef["close_trader_name"] = names.get(close_tid, close_tid)
-        ef["is_manual_close_trader"] = close_is_man
         ef["contract_key"] = contract_key_for_fill(ef)
 
         has_flex_td = bool(str(raw.get("trade_date") or "").strip())
@@ -353,6 +327,32 @@ def _enrich_fills_with_traders(
         ef["time_hkt"] = time_hkt
         enriched.append(ef)
         by_exec_id[ef["exec_id"]] = ef
+
+    from ibkr_engine.store_owner_ledger import resolve_whole_order_owners
+
+    order_owners = resolve_whole_order_owners(
+        enriched,
+        assignments,
+        resolve_default_fn=lambda f0: _resolve_from_default_history(
+            symbol=f0["symbol"],
+            trade_date=f0["trade_date"],
+            utc_ts=str(f0.get("utc_ts") or ""),
+            cfg=cfg,
+            default_history=default_history,
+            default_owner=default_owner,
+        ),
+    )
+    for ef in enriched:
+        own = order_owners[str(ef.get("order_key") or ef["exec_id"])]
+        c_ids = list(own.get("conflict_owners") or ())
+        c_reason = (f"同单历史归属冲突（{' / '.join(names.get(c, c) for c in c_ids)}），请确认整单归属") if own.get("owner_conflict") else ""
+        ef["trader_id"] = own["trader_id"]
+        ef["trader_name"] = names.get(own["trader_id"], own["trader_id"])
+        ef["is_manual_trader"] = bool(own["is_manual_trader"])
+        ef["close_trader_id"] = own["close_trader_id"]
+        ef["close_trader_name"] = names.get(own["close_trader_id"], own["close_trader_id"])
+        ef["is_manual_close_trader"] = bool(own["is_manual_close_trader"])
+        ef["owner_conflict"], ef["conflict_owners"], ef["conflict_reason"] = bool(own.get("owner_conflict")), c_ids, c_reason
     return enriched, by_exec_id
 
 
@@ -382,7 +382,7 @@ def _build_close_round_trips(
     merged_fills_by_exec: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """甄别真实平仓（含人工匹配组、反手平仓腿与 0 盈亏平仓）并合并展示。"""
-    from ibkr_engine.manual_matching import build_close_fill_records
+    from ibkr_engine.manual_matching import build_close_fill_records, resolve_round_trip_switch_targets
 
     close_fill_records = build_close_fill_records(enriched, by_exec_id, pairing_map, names)
 
@@ -403,15 +403,9 @@ def _build_close_round_trips(
         first, last = items_sorted[0], items_sorted[-1]
         cost_usd = (tot_qty * open_px_avg * first["multiplier"] * first["fx_rate"]) if open_px_avg else 0.0
         eids = [x["exec_id"] for x in items_sorted]
-        sw_targets: list[dict[str, str]] = []
-        sw_seen: set[tuple[str, str]] = set()
+        sw_targets, sw_eids = resolve_round_trip_switch_targets(items_sorted, by_exec_id, pairing_map)
         mm_ids: list[str] = []
         for x in items_sorted:
-            tk = str(x["target_kind"])
-            tg_id = str(x.get("target_id") or x["exec_id"])
-            if (tk, tg_id) not in sw_seen:
-                sw_seen.add((tk, tg_id))
-                sw_targets.append({"kind": tk, "id": tg_id})
             mid = str(x.get("manual_match_id") or "")
             if mid and mid not in mm_ids:
                 mm_ids.append(mid)
@@ -469,8 +463,8 @@ def _build_close_round_trips(
                     leg_role="close",
                     leg_role_zh="平仓",
                     leg_target_kind=leg_tk,
-                    leg_trader_id=x["trader_id"],
-                    leg_trader_name=x["trader_name"],
+                    leg_trader_id=x["trader_id"] if mid else (mo.get("trader_id") or ""),
+                    leg_trader_name=x["trader_name"] if mid else (mo.get("trader_name") or ""),
                     leg_switch_targets=lo_targets,
                     manual_match_id=mid,
                     matched_qty=float(x["qty"]),
@@ -501,10 +495,12 @@ def _build_close_round_trips(
                 "ret_pct": (tot_pnl / cost_usd) if cost_usd > EPS else None,
                 "fill_count": len(items_sorted),
                 "close_exec_ids": eids,
-                "switch_exec_ids": eids,
+                "switch_exec_ids": sw_eids,
                 "switch_targets": sw_targets,
                 "linked_orders": linked_orders,
                 "pairing_flag": "pending_reconcile" if has_pending else "ok",
+                "owner_conflict": any(bool(x.get("owner_conflict")) for x in items_sorted),
+                "conflict_reason": next((str(x.get("conflict_reason") or "") for x in items_sorted if x.get("owner_conflict")), ""),
                 "has_manual_match": bool(mm_ids),
                 "manual_match_ids": mm_ids,
                 "currency": first["currency"],
@@ -910,6 +906,9 @@ def _merge_order_fills_view(
             "trader_id": tid,
             "trader_name": names.get(tid, tid),
             "is_manual_trader": any(bool(x.get("is_manual_trader")) for x in items_s),
+            "owner_conflict": any(bool(x.get("owner_conflict")) for x in items_s),
+            "conflict_owners": list(first.get("conflict_owners") or ()),
+            "conflict_reason": str(first.get("conflict_reason") or ""),
             "switch_targets": sw_targets,
             "fill_count": len(items_s),
             "exec_ids": [x["exec_id"] for x in items_s],
@@ -1014,6 +1013,8 @@ def _simulate_all_subbooks(
                     "trader_id": ef["trader_id"],
                     "trader_name": ef["trader_name"],
                     "is_manual_trader": bool(ef.get("is_manual_trader")),
+                    "owner_conflict": bool(ef.get("owner_conflict")),
+                    "conflict_reason": str(ef.get("conflict_reason") or ""),
                     "side": ef["side"],
                     "direction": "long" if ef["side"] == "BOT" else "short",
                     "trade_date": ef["trade_date"],
@@ -1037,7 +1038,7 @@ def _simulate_all_subbooks(
             if pq <= EPS:
                 continue
             if pair.get("direction") == "short":
-                s_owner = str(pair.get("match_owner_id") or ef["close_trader_id"])
+                s_owner = str(pair.get("match_owner_id") or (of["trader_id"] if of else ef["close_trader_id"]))
                 short_intervals_by_sym[ef["symbol"]].append(
                     {"trader_id": s_owner, "open_date": od, "close_date": ef["trade_date"], "qty": pq}
                 )
@@ -1321,7 +1322,7 @@ def build_subbook_report(
                     else:
                         u_part = live_unreal * (float(lot["qty"]) / lot_qty_sum)
                     slices.append(
-                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"]}
+                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"], "owner_conflict": bool(lot.get("owner_conflict")), "conflict_reason": str(lot.get("conflict_reason") or "")}
                     )
             else:
                 for lot in matched_lots:
@@ -1336,7 +1337,7 @@ def build_subbook_report(
                     else:
                         u_part = live_unreal * (q_part / live_qty)
                     slices.append(
-                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"]}
+                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"], "owner_conflict": bool(lot.get("owner_conflict")), "conflict_reason": str(lot.get("conflict_reason") or "")}
                     )
                 rem_q = live_qty - lot_qty_sum
                 slices.append({"trader_id": fb_tid, "qty": rem_q, "cost": live_cost, "unreal": live_unreal * (rem_q / live_qty), "exec_id": "", "trade_date": "", "has_unmatched": True})
@@ -1398,6 +1399,8 @@ def build_subbook_report(
                     "direction_zh": live_dir_zh,
                     "trader_id": tid,
                     "trader_name": names.get(tid, tid),
+                    "owner_conflict": any(bool(x.get("owner_conflict")) for x in items),
+                    "conflict_reason": next((str(x.get("conflict_reason") or "") for x in items if x.get("owner_conflict")), ""),
                     "qty": q_sum,
                     "cost_price": c_avg,
                     "market_price": live_px,
@@ -1679,6 +1682,7 @@ def build_subbook_report(
         "owners": owners_out,
         "margin_interest": margin_interest,
         "reconcile": reconcile,
+        "owner_conflict_count": len({f["raw_order_key"] for f in win_fills_all if f.get("owner_conflict")}),
         "round_trips": view_rts_out,
         "fills": view_fills_out,
         "open_lots": view_open_lots,

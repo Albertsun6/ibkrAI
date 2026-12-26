@@ -235,19 +235,23 @@
   function ownerInlineSelect(opts) {
     var o = opts || {};
     var people = o.people || [];
-    var curId = String(o.value || "");
+    var isConflict = !!o.conflict;
+    var curId = isConflict ? "" : String(o.value || "");
     var active = people.filter(function (p) { return p && (p.active !== false || p.id === curId); });
     if (curId && !active.some(function (p) { return p.id === curId; })) {
       active.push({ id: curId, name: o.fallbackName || curId, active: false });
     }
-    var options = active.map(function (p) {
-      return { id: p.id, label: (p.name || p.id) + (p.active === false ? " (停用)" : "") };
-    });
-    return select({
+    var options = (isConflict ? [{ id: "", label: "待确认" }] : []).concat(
+      active.map(function (p) {
+        return { id: p.id, label: (p.name || p.id) + (p.active === false ? " (停用)" : "") };
+      })
+    );
+    var badge = isConflict ? ('<span class="dui-badge is-warn"' + tipAttr(o.conflictTip || "同单历史拆单存在冲突归属，请手动确认整单归属") + '>待确认</span> ') : "";
+    return badge + select({
       dataAttr: (o.dataAttr || "") + ' data-dui-stop="1"',
       cls: "dui-inline-sel" + (o.cls ? (" " + o.cls) : ""),
       value: curId,
-      tip: o.tip || "直接切换归属",
+      tip: isConflict ? (o.conflictTip || "同单历史拆单存在冲突归属，请手动确认整单归属") : (o.tip || "直接切换归属"),
       options: options
     });
   }

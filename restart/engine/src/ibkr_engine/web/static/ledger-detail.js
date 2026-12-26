@@ -63,6 +63,8 @@
         people: o.people || [],
         value: curTid,
         fallbackName: curName,
+        conflict: !mid && !!lo.owner_conflict,
+        conflictTip: lo.conflict_reason,
         dataAttr: 'data-ld-linked-owner="' + U.esc(eids.join(",")) + '" data-ld-leg-kind="' + U.esc(legKind) + '"',
         tip: mid ? "修改此组人工匹配归属" : "直接修改本笔挂单归属"
       }) : U.esc(curName);
@@ -97,13 +99,19 @@
     var matchBtnHtml = isRealized
       ? U.button({ label: "人工匹配", primary: true, attr: 'data-ld-open-match="' + U.esc(item.symbol || "") + '"', tip: "手动勾选买卖挂单与数量进行人工匹配或解除" })
       : "";
+    var canHeaderOwner = !isRealized || !!(item.switch_targets && item.switch_targets.length);
     var ownerPickHtml =
       '<div style="display:flex;align-items:center;gap:8px">' +
         matchBtnHtml +
-        '<span class="dui-stat" data-tip="修改此笔记录归属；反手仅切换平仓腿不影响其余开仓仓位">' +
-          '<span class="dui-stat-lbl">归属</span>' +
-          U.select({ dataAttr: 'data-ld-owner="1"', value: item.trader_id || "", options: ownerOpts }) +
-        "</span>" +
+        (canHeaderOwner
+          ? ('<span class="dui-stat" data-tip="修改此笔记录归属">' +
+              '<span class="dui-stat-lbl">归属</span>' +
+              U.select({ dataAttr: 'data-ld-owner="1"', value: item.trader_id || "", options: ownerOpts }) +
+            "</span>")
+          : ('<span class="dui-stat" data-tip="由开仓挂单部分平仓派生，请在下方关联开仓挂单修改整单归属或点击人工匹配">' +
+              '<span class="dui-stat-lbl">归属</span>' +
+              '<span class="dui-badge">' + U.esc(item.trader_name || item.trader_id || "--") + "</span>" +
+            "</span>")) +
       "</div>";
 
     return '<div class="dui-detail-box">' +
@@ -148,22 +156,45 @@
       { label: "状态" },
       { label: "归属" }
     ];
+    var isCloseLegCtx = fill.leg_target_kind === "close_leg";
+    var wholeKind = isCloseLegCtx ? "close_leg" : "exec";
+    var wholeIdsList = [];
+    var seenId = {};
+    function pushId(v) {
+      var s = String(v || "").trim();
+      if (!s || s === "--" || s.indexOf("|") >= 0 || seenId[s]) return;
+      seenId[s] = true;
+      wholeIdsList.push(s);
+    }
+    var swList = Array.isArray(fill.switch_targets) ? fill.switch_targets : [];
+    var allManualSw = !isCloseLegCtx && swList.length > 0 && swList.every(function (t) { return t && t.kind === "manual_match" && t.id; });
+    var allManualDet = !isCloseLegCtx && details.length > 0 && details.every(function (d) { return d && d.target_kind === "manual_match" && d.target_id; });
+    if (allManualSw) {
+      wholeKind = "manual_match";
+      swList.forEach(function (t) { String(t.id).split(",").forEach(pushId); });
+    } else if (allManualDet) {
+      wholeKind = "manual_match";
+      details.forEach(function (d) { String(d.target_id).split(",").forEach(pushId); });
+    } else {
+      (fill.exec_ids || []).forEach(pushId);
+      details.forEach(function (d) { pushId(d && d.exec_id); });
+    }
+    var wholeCurTid = (isCloseLegCtx && fill.leg_trader_id) ? fill.leg_trader_id : (fill.trader_id || (details[0] && details[0].trader_id) || "");
+    var wholeCurName = (isCloseLegCtx && fill.leg_trader_name) ? fill.leg_trader_name : (fill.trader_name || (details[0] && details[0].trader_name) || "--");
+    var headerOwnerHtml = (wholeIdsList.length && people && people.length) ? U.ownerInlineSelect({
+      people: people,
+      value: wholeCurTid,
+      fallbackName: wholeCurName,
+      conflict: wholeKind !== "manual_match" && !!fill.owner_conflict,
+      conflictTip: fill.conflict_reason,
+      dataAttr: 'data-ld-exec-owner="' + U.esc(wholeIdsList.join(",")) + '" data-ld-exec-kind="' + U.esc(wholeKind) + '"',
+      tip: "按整单修改本挂单全部拆分成交归属"
+    }) : U.esc(wholeCurName);
+    var childOwnerTxt = (wholeKind !== "manual_match" && fill.owner_conflict) ? "待确认" : wholeCurName;
+
     var rows = details.map(function (d) {
       var eidShort = String(d.exec_id || "--");
       if (eidShort.length > 18) eidShort = eidShort.slice(0, 8) + ".." + eidShort.slice(-6);
-      var hasEid = d.exec_id && String(d.exec_id).indexOf("|") < 0 && d.exec_id !== "--";
-      var isCloseLegCtx = fill.leg_target_kind === "close_leg";
-      var legKind = isCloseLegCtx ? "close_leg" : (d.target_kind || fill.leg_target_kind || "exec");
-      var legId = isCloseLegCtx ? d.exec_id : (d.target_id || d.exec_id);
-      var curTid = (legKind === "close_leg" && fill.leg_trader_id) ? fill.leg_trader_id : (d.trader_id || fill.trader_id || "");
-      var curName = (legKind === "close_leg" && fill.leg_trader_name) ? fill.leg_trader_name : (d.trader_name || fill.trader_name || "--");
-      var ownerHtml = (hasEid && people && people.length) ? U.ownerInlineSelect({
-        people: people,
-        value: curTid,
-        fallbackName: curName,
-        dataAttr: 'data-ld-exec-owner="' + U.esc(legId) + '" data-ld-exec-kind="' + U.esc(legKind) + '"',
-        tip: "修改此笔拆单成交归属"
-      }) : U.esc(curName);
       return {
         cells: [
           { html: '<span class="mono">' + U.esc(eidShort) + "</span>", tip: String(d.exec_id || "") },
@@ -175,7 +206,7 @@
           { html: d.broker_rpnl_usd != null ? U.fmtNum(d.broker_rpnl_usd, true) : "--", cls: d.broker_rpnl_usd != null ? U.pnlCls(d.broker_rpnl_usd) : "" },
           { html: renderReconcileTag(d.source_kind || fill.source_kind, U) },
           { html: U.esc(d.position_status_zh || fill.position_status_zh || "—") },
-          { html: ownerHtml }
+          { html: U.esc(childOwnerTxt) }
         ]
       };
     });
@@ -193,7 +224,7 @@
       wide: true,
       title: (fill.symbol || "") + " 成交拆单明细（共 " + details.length + " 笔）",
       bodyHtml:
-        '<div class="small" style="color:var(--c-text-2)">美东交易日：' + U.esc(fill.trade_date || "--") + " · 归属：" + U.esc(fill.trader_name || "--") + "</div>" +
+        '<div class="small" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--c-text-2)"><span>美东交易日：' + U.esc(fill.trade_date || "--") + "</span><span>·</span><span>整单归属：</span>" + headerOwnerHtml + "</div>" +
         U.expandableTable({ columns: cols, rows: rows, emptyText: "暂无逐笔执行记录" }),
       footerHtml: footActs.join("")
     });
@@ -203,7 +234,6 @@
     if (!modalFill) return;
     var p = (people || []).find(function (x) { return x && x.id === nextOwnerId; });
     var nextName = (p && p.name) || nextOwnerId;
-    var joined = (ids || []).join(",");
     if (ekind === "close_leg") {
       modalFill.leg_trader_id = nextOwnerId;
       modalFill.leg_trader_name = nextName;
@@ -215,11 +245,11 @@
         modalFill.leg_trader_name = nextName;
       }
     }
+    modalFill.owner_conflict = false;
+    modalFill.conflict_reason = "";
     (modalFill.fills_detail || []).forEach(function (fd) {
-      if ((ekind === "exec" && fd.exec_id === (ids && ids[0])) || (ekind === "manual_match" && fd.target_id === joined)) {
-        fd.trader_id = nextOwnerId;
-        fd.trader_name = nextName;
-      }
+      fd.trader_id = nextOwnerId;
+      fd.trader_name = nextName;
     });
   }
 

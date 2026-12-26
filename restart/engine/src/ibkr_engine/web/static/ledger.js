@@ -384,7 +384,8 @@
       },
       renderCell: function (rt, col) {
         if (col.k === "chk") {
-          return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="pnl" data-sb-chk-id="' + U.esc(rt.round_trip_id) + '"' + (selMap[rt.round_trip_id] ? " checked" : "") + ">" };
+          var canChk = !!(rt.switch_targets && rt.switch_targets.length);
+          return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="pnl" data-sb-chk-id="' + U.esc(rt.round_trip_id) + '"' + (selMap[rt.round_trip_id] && canChk ? " checked" : "") + (canChk ? "" : " disabled") + ">" };
         }
         if (col.k === "trade_date") return { html: U.esc(rt.trade_date || "--") };
         if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + (rt.has_manual_match ? ' <span class="dui-badge is-ok" data-tip="含人工匹配">人工</span>' : "") + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") };
@@ -395,16 +396,14 @@
         if (col.k === "comm_usd") return { html: U.fmtNum(-Math.abs(rt.comm_usd || 0), true), cls: "dui-muted" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(rt.net_pnl_usd, true), cls: U.pnlCls(rt.net_pnl_usd) };
         if (col.k === "trader_name") {
-          var canEdit = (rt.switch_targets && rt.switch_targets.length) || (rt.close_exec_ids && rt.close_exec_ids.length);
+          var canEdit = !!(rt.switch_targets && rt.switch_targets.length);
           return canEdit ? {
             html: U.ownerInlineSelect({
-              people: d.people || [],
-              value: rt.trader_id || "",
-              fallbackName: rt.trader_name || rt.trader_id || "--",
-              dataAttr: 'data-lg-owner-rt="' + U.esc(rt.round_trip_id) + '"',
-              tip: "行内切换此笔已实现归属并同步明细账"
+              people: d.people || [], value: rt.trader_id || "", fallbackName: rt.trader_name || rt.trader_id || "--",
+              conflict: !!rt.owner_conflict, conflictTip: rt.conflict_reason,
+              dataAttr: 'data-lg-owner-rt="' + U.esc(rt.round_trip_id) + '"', tip: "行内切换此笔已实现归属并同步明细账"
             })
-          } : { html: U.esc(rt.trader_name || rt.trader_id || "--") };
+          } : { html: U.esc(rt.trader_name || rt.trader_id || "--"), tip: "由开仓挂单部分平仓派生，点击进入详情改开仓整单归属或使用人工匹配" };
         }
         return { html: "" };
       }
@@ -445,11 +444,9 @@
         if (col.k === "trader_name") {
           return {
             html: U.ownerInlineSelect({
-              people: d.people || [],
-              value: lot.trader_id || "",
-              fallbackName: lot.trader_name || lot.trader_id || "--",
-              dataAttr: 'data-lg-owner-lot="' + U.esc(lot.lot_key) + '"',
-              tip: "行内切换此持仓归属并同步明细账"
+              people: d.people || [], value: lot.trader_id || "", fallbackName: lot.trader_name || lot.trader_id || "--",
+              conflict: !!lot.owner_conflict, conflictTip: lot.conflict_reason,
+              dataAttr: 'data-lg-owner-lot="' + U.esc(lot.lot_key) + '"', tip: "行内切换此持仓归属并同步明细账"
             })
           };
         }
@@ -527,11 +524,9 @@
           var eids = f.exec_ids || [];
           return eids.length ? {
             html: U.ownerInlineSelect({
-              people: d.people || [],
-              value: f.trader_id || "",
-              fallbackName: f.trader_name || f.trader_id || "--",
-              dataAttr: 'data-lg-owner-fill="' + U.esc(f.order_key) + '"',
-              tip: "行内修改本笔成交归属并同步报告与记账"
+              people: d.people || [], value: f.trader_id || "", fallbackName: f.trader_name || f.trader_id || "--",
+              conflict: !!f.owner_conflict, conflictTip: f.conflict_reason,
+              dataAttr: 'data-lg-owner-fill="' + U.esc(f.order_key) + '"', tip: "行内修改本笔成交归属并同步报告与记账"
             })
           } : { html: U.esc(f.trader_name || f.trader_id || "--") };
         }
@@ -909,7 +904,7 @@
       if (t.hasAttribute("data-lg-owner-rt")) {
         var rtid = t.getAttribute("data-lg-owner-rt");
         var rt = ((subData && subData.round_trips) || []).find(function (x) { return x.round_trip_id === rtid; });
-        var rtTargets = rt ? ((rt.switch_targets && rt.switch_targets.length) ? rt.switch_targets : (rt.close_exec_ids || []).map(function (eid) { return { kind: "exec", id: eid }; })) : [];
+        var rtTargets = (rt && rt.switch_targets && rt.switch_targets.length) ? rt.switch_targets : [];
         submitOwnerTargets(rtTargets, t.value || "");
         return;
       }
@@ -928,9 +923,15 @@
         return;
       }
       if (t.hasAttribute("data-ld-linked-owner")) {
-        var legKind = t.getAttribute("data-ld-leg-kind") || "exec";
-        var eids = String(t.getAttribute("data-ld-linked-owner") || "").split(",").filter(Boolean);
-        submitOwnerTargets(eids.map(function (eid) { return { kind: legKind, id: eid }; }), t.value || "");
+        var legKind = t.getAttribute("data-ld-leg-kind") || "exec", eids = String(t.getAttribute("data-ld-linked-owner") || "").split(",").filter(Boolean), nv = t.value || "";
+        var snapDet = detailView ? { kind: detailView.kind, id: detailView.id } : null;
+        submitOwnerTargets(eids.map(function (eid) { return { kind: legKind, id: eid }; }), nv, function () {
+          if (snapDet && detailView && detailView.kind === snapDet.kind && detailView.id === snapDet.id && nv) {
+            detailView.fallbackId = snapDet.id;
+            var ps = String(snapDet.id || "").split("|");
+            if (ps.length > 1) { ps[ps.length - 1] = nv; detailView.id = ps.join("|"); }
+          }
+        });
         return;
       }
       if (t.hasAttribute("data-ld-exec-owner")) {

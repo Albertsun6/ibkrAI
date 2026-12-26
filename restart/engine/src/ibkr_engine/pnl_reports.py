@@ -24,7 +24,8 @@ from typing import Any
 
 from ibkr_engine.atomic_json import safe_csv_cell
 
-from ibkr_engine.lot_pairing import compute_lot_pairings, validate_and_preview_manual_pairing
+from ibkr_engine.fill_notices import exec_family
+from ibkr_engine.lot_pairing import compute_lot_pairings, contract_key_for_fill, validate_and_preview_manual_pairing
 
 _PAIRING_CACHE_LOCK = threading.Lock()
 _PAIRING_CACHE: OrderedDict[tuple, tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[date]]] = OrderedDict()
@@ -91,12 +92,16 @@ def _parse_utc_dt(row: dict[str, Any]) -> datetime | None:
     return None
 
 
-def _compute_order_key(acct: str, perm_id: int, ib_order_id: int, exec_id: str) -> tuple[str, str, bool]:
+def _compute_order_key(
+    acct: str, perm_id: int, ib_order_id: int, exec_id: str,
+    *, contract_key: str = "", side: str = "", trade_date: str = "", client_tag: str = "",
+) -> tuple[str, str, bool]:
+    scope = f"{acct}|{contract_key}|{side}" if contract_key else acct
     if perm_id > 0:
-        return f"{acct}|perm:{perm_id}", str(perm_id), True
-    if ib_order_id > 0:
-        return f"{acct}|oid:{ib_order_id}", str(ib_order_id), True
-    return f"{acct}|exec:{exec_id}", "", False
+        return f"{scope}|perm:{perm_id}", str(perm_id), True
+    if ib_order_id > 0 and trade_date:
+        return f"{scope}|oid:{trade_date}:{client_tag}{ib_order_id}", str(ib_order_id), True
+    return f"{scope}|exec:{exec_family(exec_id) or exec_id}", "", False
 
 
 def _normalize_fill(raw: Any) -> dict[str, Any] | None:
@@ -129,37 +134,26 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
     ccy = str(row.get("currency") or "USD").strip().upper() or "USD"
     mult = _num(row.get("multiplier")) or 1.0
     acct = str(row.get("account_masked") or row.get("account") or "").strip() or "default"
-    perm_id = int(row.get("perm_id") or 0)
-    ib_order_id = int(row.get("ib_order_id") or 0)
-    con_id = int(row.get("con_id") or 0)
+    perm_id, ib_order_id, con_id = int(row.get("perm_id") or 0), int(row.get("ib_order_id") or 0), int(row.get("con_id") or 0)
+    cid_val, cknown = int(row.get("client_id") or 0), bool(int(row.get("client_known") or 0))
+    oref = str(row.get("order_ref") or "").strip().lower()
+    ctag = f"c{cid_val}:" if (cknown and cid_val > 0 and oref != "flex") else ""
     contract_desc = str(row.get("contract_desc") or "").strip()
-    order_key, order_id_label, has_order_id = _compute_order_key(acct, perm_id, ib_order_id, exec_id)
+    ck = contract_key_for_fill({"symbol": symbol, "sec_type": sec_type, "currency": ccy, "con_id": con_id, "contract_desc": contract_desc or symbol})
+    exec_dt_utc = _parse_utc_dt({k: row.get(k) for k in ("exec_time", "time_sort", "time")})
+    order_date = (
+        str(row.get("trade_date") or "").strip()[:10]
+        or (equity_trade_date(exec_dt_utc).isoformat() if exec_dt_utc else str(row.get("us_session") or "")[:10])
+    )
+    order_key, order_id_label, has_order_id = _compute_order_key(acct, perm_id, ib_order_id, exec_id, contract_key=ck, side=side, trade_date=order_date, client_tag=ctag)
 
     return {
-        "exec_id": exec_id,
-        "account": acct,
-        "symbol": symbol,
-        "sec_type": sec_type,
-        "con_id": con_id,
+        "exec_id": exec_id, "account": acct, "symbol": symbol, "sec_type": sec_type, "con_id": con_id, "contract_key": ck,
         "contract_desc": contract_desc or (f"{symbol} ({sec_type})" if sec_type != "STK" else symbol),
-        "side": side,
-        "side_zh": side_zh,
-        "qty": qty,
-        "price": price,
-        "realized_pnl": rpnl,  # 保留原始精度，None 代表缺失
-        "commission": comm,
-        "currency": ccy,
-        "multiplier": mult,
-        "utc_date": utc_date,
-        "trade_date": us_trade_date,
-        "utc_time": utc_time,
-        "utc_ts": utc_ts,
-        "perm_id": perm_id,
-        "ib_order_id": ib_order_id,
-        "order_key": order_key,
-        "order_id_label": order_id_label,
-        "has_order_id": has_order_id,
-        "exchange": str(row.get("exchange") or ""),
+        "side": side, "side_zh": side_zh, "qty": qty, "price": price, "realized_pnl": rpnl, "commission": comm,
+        "currency": ccy, "multiplier": mult, "utc_date": utc_date, "trade_date": us_trade_date, "order_date": order_date, "utc_time": utc_time, "utc_ts": utc_ts,
+        "perm_id": perm_id, "ib_order_id": ib_order_id, "client_id": cid_val, "client_known": cknown, "client_tag": ctag,
+        "order_key": order_key, "order_id_label": order_id_label, "has_order_id": has_order_id, "exchange": str(row.get("exchange") or ""),
     }
 
 
@@ -178,22 +172,30 @@ def _normalize_all_fills(raw_executions: list[Any]) -> list[dict[str, Any]]:
             if f["account"] == "default":
                 f["account"] = sole_acct
 
-    # 2. 同账户同 UTC 日内若实盘回报同时携带 perm_id 与 ib_order_id，建立唯一映射供 Flex 同单拆单复用
-    oid_to_perms: dict[tuple[str, str, int], set[int]] = defaultdict(set)
+    # 2. 同账户同合约同方向同日内若实盘回报同时携带 perm_id 与 ib_order_id，建立唯一映射供 Flex 同单拆单复用
+    oid_td: dict[tuple[str, str, str, str, int], set[int]] = defaultdict(set)
+    oid_utc: dict[tuple[str, str, str, str, int], set[int]] = defaultdict(set)
+    oid_cids: dict[tuple[str, str, str, str, int], set[int]] = defaultdict(set)
     for f in fills:
-        if f["perm_id"] > 0 and f["ib_order_id"] > 0 and f["utc_date"]:
-            oid_to_perms[(f["account"], f["utc_date"], f["ib_order_id"])].add(f["perm_id"])
+        if f["perm_id"] > 0 and f["ib_order_id"] > 0:
+            if f["order_date"]:
+                k_td = (f["account"], f["contract_key"], f["side"], f["order_date"], f["ib_order_id"])
+                oid_td[k_td].add(f["perm_id"])
+                if f.get("client_known") and int(f.get("client_id") or 0) > 0:
+                    oid_cids[k_td].add(int(f["client_id"]))
 
     for f in fills:
         eff_perm = f["perm_id"]
-        if eff_perm <= 0 and f["ib_order_id"] > 0 and f["utc_date"]:
-            mapped = oid_to_perms.get((f["account"], f["utc_date"], f["ib_order_id"]))
-            if mapped and len(mapped) == 1:
+        if eff_perm <= 0 and f["ib_order_id"] > 0 and f["order_date"]:
+            k_td = (f["account"], f["contract_key"], f["side"], f["order_date"], f["ib_order_id"])
+            mapped = oid_td.get(k_td)
+            fcid = int(f.get("client_id") or 0) if f.get("client_known") else 0
+            known_cids = oid_cids.get(k_td) or set()
+            cid_ok = (fcid <= 0) or (not known_cids) or (fcid in known_cids)
+            if mapped and len(mapped) == 1 and cid_ok:
                 eff_perm = next(iter(mapped))
-        okey, olabel, has_oid = _compute_order_key(f["account"], eff_perm, f["ib_order_id"], f["exec_id"])
-        f["order_key"] = okey
-        f["order_id_label"] = olabel
-        f["has_order_id"] = has_oid
+        okey, olabel, has_oid = _compute_order_key(f["account"], eff_perm, f["ib_order_id"], f["exec_id"], contract_key=f["contract_key"], side=f["side"], trade_date=f["order_date"], client_tag=str(f.get("client_tag") or ""))
+        f["order_key"], f["order_id_label"], f["has_order_id"] = okey, olabel, has_oid
 
     return fills
 

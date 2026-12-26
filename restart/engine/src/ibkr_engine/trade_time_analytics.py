@@ -152,6 +152,9 @@ def _fx_rate(raw_row: dict[str, Any] | None, currency: str) -> float:
 
 
 def _order_group_key(fill: dict[str, Any], date_et: str) -> str:
+    okey = str(fill.get("order_key") or "").strip()
+    if okey:
+        return okey
     acct = str(fill.get("account") or "default")
     perm_id = int(fill.get("perm_id") or 0)
     ib_oid = int(fill.get("ib_order_id") or 0)
@@ -226,40 +229,13 @@ def _prepare_enriched_fills(
         rpnl_usd = (float(rpnl_raw) * fx) if rpnl_raw is not None else None
 
         sym_u = str(f.get("symbol") or "").upper()
-        utc_ts_s = str(f.get("utc_ts") or "")
-        tid, is_man = resolve_trader_id(
-            exec_id=eid,
-            symbol=sym_u,
-            trade_date=date_et,
-            assignments=assignments,
-            cfg=eff_cfg,
-            utc_ts=utc_ts_s,
-            leg_kind="exec",
-            default_history=default_history,
-            default_owner=default_trader,
-        )
-        close_tid, close_is_man = resolve_trader_id(
-            exec_id=eid,
-            symbol=sym_u,
-            trade_date=date_et,
-            assignments=assignments,
-            cfg=eff_cfg,
-            utc_ts=utc_ts_s,
-            leg_kind="close_leg",
-            default_history=default_history,
-            default_owner=default_trader,
-        )
-        manual_tid = tid if is_man else ""
-        eff_tid = tid or default_trader
-        t_name = people_names.get(eff_tid) or (f"已归档({eff_tid})" if eff_tid else "")
-        close_t_name = people_names.get(close_tid) or (f"已归档({close_tid})" if close_tid else "")
-
         ef = dict(f)
         ef.update(
             {
                 "utc_dt": utc_dt,
                 "has_exact_time": exact_time,
                 "date_et": date_et,
+                "trade_date": date_et,
                 "hm_et": hm_et,
                 "hms_et": hms_et,
                 "datetime_et": dt_et,
@@ -275,18 +251,41 @@ def _prepare_enriched_fills(
                 "comm_usd": comm_ccy * fx,
                 "broker_rpnl_usd": rpnl_usd,
                 "order_group_key": _order_group_key(f, date_et),
-                "manual_trader_id": manual_tid,
-                "trader_id": eff_tid,
-                "trader_name": t_name,
-                "close_trader_id": close_tid or eff_tid,
-                "close_trader_name": close_t_name or t_name,
-                "is_manual_close_trader": close_is_man,
                 "name_zh": name_lookup.get(sym_u, ""),
                 "exchange": str((raw or {}).get("exchange") or f.get("exchange") or "").strip(),
             }
         )
         enriched.append(ef)
         by_exec_id[eid] = ef
+
+    from ibkr_engine.store_owner_ledger import resolve_whole_order_owners
+    from ibkr_engine.trader_reports import _resolve_from_default_history
+
+    order_owners = resolve_whole_order_owners(
+        enriched,
+        assignments,
+        resolve_default_fn=lambda f0: _resolve_from_default_history(
+            symbol=str(f0.get("symbol") or "").upper(),
+            trade_date=str(f0.get("date_et") or ""),
+            utc_ts=str(f0.get("utc_ts") or ""),
+            cfg=eff_cfg,
+            default_history=default_history,
+            default_owner=default_trader,
+        ),
+    )
+    for ef in enriched:
+        own = order_owners[str(ef.get("order_key") or ef["exec_id"])]
+        eff_tid = own["trader_id"] or default_trader
+        close_tid = own["close_trader_id"] or eff_tid
+        t_name = people_names.get(eff_tid) or (f"已归档({eff_tid})" if eff_tid else "")
+        close_t_name = people_names.get(close_tid) or (f"已归档({close_tid})" if close_tid else "")
+        ef["manual_trader_id"] = eff_tid if own["is_manual_trader"] else ""
+        ef["trader_id"] = eff_tid
+        ef["trader_name"] = t_name
+        ef["close_trader_id"] = close_tid
+        ef["close_trader_name"] = close_t_name or t_name
+        ef["is_manual_close_trader"] = bool(own["is_manual_close_trader"])
+        ef["owner_conflict"] = bool(own.get("owner_conflict"))
     return enriched, by_exec_id
 
 
@@ -716,52 +715,76 @@ def build_pnl_time_report(
         else:
             net_pnl_usd = spread_usd_sum - open_comm_alloc - close_comm_share
 
-        open_px = (open_px_w / close_qty) if open_px_w > EPS else None
-        open_coverage = min(1.0, matched_qty / close_qty) if close_qty > EPS else 0.0
-
-        # 精确开/平仓美东时刻与持仓秒数
-        entry_has_time = bool(first_open_ef and first_open_ef.get("has_exact_time"))
-        exit_has_time = bool(ef.get("has_exact_time"))
-        hold_sec = None
-        if entry_has_time and exit_has_time and first_open_ef["utc_dt"] and ef["utc_dt"]:
-            diff = int((ef["utc_dt"] - first_open_ef["utc_dt"]).total_seconds())
-            if diff >= 0:
-                hold_sec = diff
-
-        closed_events.append(
-            {
-                "exec_id": ef["exec_id"],
-                "order_key": ef["order_group_key"],
-                "date_et": ef["date_et"],
-                "datetime_et": ef["datetime_et"],
-                "sort_ts": str(ef.get("utc_ts") or ""),
-                "symbol": ef["symbol"],
-                "name_zh": ef["name_zh"],
-                "currency": ef["currency"],
-                "direction": direction,
-                "direction_zh": "多" if direction == "long" else "空",
-                "qty": close_qty,
-                "split_open_qty": oqty if pinfo.get("role") == "split" else 0.0,
-                "open_px": open_px,
-                "close_px": float(ef["price"]),
-                "comm_usd": close_comm_share + open_comm_alloc,
-                "net_pnl_usd": net_pnl_usd,
-                "win_usd": net_pnl_usd if net_pnl_usd > 1e-9 else 0.0,
-                "loss_usd": net_pnl_usd if net_pnl_usd < -1e-9 else 0.0,
-                "trader_id": ef["close_trader_id"],
-                "trader_name": ef["close_trader_name"],
-                "open_coverage": round(open_coverage, 4),
-                "entry_has_time": entry_has_time,
-                "exit_has_time": exit_has_time,
-                "entry_session": first_open_ef["session"] if entry_has_time and first_open_ef else "",
-                "exit_session": ef["session"] if exit_has_time else "",
-                "entry_hour_et": first_open_ef["hour_et"] if entry_has_time and first_open_ef else None,
-                "exit_hour_et": ef["hour_et"] if exit_has_time else None,
-                "entry_weekday": first_open_ef["weekday_et"] if first_open_ef else ef["weekday_et"],
-                "exit_weekday": ef["weekday_et"],
-                "hold_sec": hold_sec,
-            }
+        res_gap_usd = (float(resolved_gap_rpnl) * fx) if resolved_gap_rpnl is not None else None
+        orig_gap_usd = (
+            float(orig_gap_rpnl) * fx * min(1.0, unmatched_c / orig_gap)
+            if (orig_gap > EPS and orig_gap_rpnl is not None)
+            else None
         )
+        from ibkr_engine.manual_matching import allocate_residual_close_slices
+
+        slices = allocate_residual_close_slices(
+            ef=ef,
+            by_exec_id=by_exec_id,
+            res_pairs=res_pairs,
+            leg_qty=close_qty,
+            close_comm=close_comm_share,
+            leg_net_pnl_usd=net_pnl_usd,
+            leg_comm_display=close_comm_share + open_comm_alloc,
+            direction=direction,
+            mult=mult,
+            fx=fx,
+            resolved_gap_rpnl_usd=res_gap_usd,
+            orig_gap_rpnl_usd=orig_gap_usd,
+        )
+        exit_has_time = bool(ef.get("has_exact_time"))
+        for sl in slices:
+            sl_qty = float(sl["qty"])
+            sl_net = float(sl["net_pnl_usd"])
+            sl_tid = str(sl["trader_id"])
+            sl_tname = people_names.get(sl_tid) or (f"已归档({sl_tid})" if sl_tid else "")
+            sl_open_ef = sl["first_open_ef"]
+            sl_cov = min(1.0, float(sl["matched_qty"]) / sl_qty) if sl_qty > EPS else 0.0
+            entry_has_time = bool(sl_open_ef and sl_open_ef.get("has_exact_time"))
+            hold_sec = None
+            if entry_has_time and exit_has_time and sl_open_ef["utc_dt"] and ef["utc_dt"]:
+                diff = int((ef["utc_dt"] - sl_open_ef["utc_dt"]).total_seconds())
+                if diff >= 0:
+                    hold_sec = diff
+            closed_events.append(
+                {
+                    "exec_id": ef["exec_id"],
+                    "order_key": ef["order_group_key"],
+                    "date_et": ef["date_et"],
+                    "datetime_et": ef["datetime_et"],
+                    "sort_ts": str(ef.get("utc_ts") or ""),
+                    "symbol": ef["symbol"],
+                    "name_zh": ef["name_zh"],
+                    "currency": ef["currency"],
+                    "direction": direction,
+                    "direction_zh": "多" if direction == "long" else "空",
+                    "qty": sl_qty,
+                    "split_open_qty": oqty if pinfo.get("role") == "split" else 0.0,
+                    "open_px": sl["open_px"],
+                    "close_px": float(ef["price"]),
+                    "comm_usd": float(sl["comm_usd"]),
+                    "net_pnl_usd": sl_net,
+                    "win_usd": sl_net if sl_net > 1e-9 else 0.0,
+                    "loss_usd": sl_net if sl_net < -1e-9 else 0.0,
+                    "trader_id": sl_tid,
+                    "trader_name": sl_tname,
+                    "open_coverage": round(sl_cov, 4),
+                    "entry_has_time": entry_has_time,
+                    "exit_has_time": exit_has_time,
+                    "entry_session": sl_open_ef["session"] if entry_has_time and sl_open_ef else "",
+                    "exit_session": ef["session"] if exit_has_time else "",
+                    "entry_hour_et": sl_open_ef["hour_et"] if entry_has_time and sl_open_ef else None,
+                    "exit_hour_et": ef["hour_et"] if exit_has_time else None,
+                    "entry_weekday": sl_open_ef["weekday_et"] if sl_open_ef else ef["weekday_et"],
+                    "exit_weekday": ef["weekday_et"],
+                    "hold_sec": hold_sec,
+                }
+            )
 
     sym_q = str(symbol_filter or "").strip().upper()
     trader_q = str(trader_filter or "all").strip()

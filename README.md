@@ -4,7 +4,7 @@
 
 ## 现行系统（合天）
 
-正在跑的是 [`restart/engine`](restart/engine/README.md)（合天）。一页说明见 [docs/现行架构.md](docs/现行架构.md)，完整操作手册见 [docs/合天操作手册.md](docs/合天操作手册.md)，架构决策索引见 [docs/adr/README.md](docs/adr/README.md)（`ADR-0001`–`ADR-0035`，当前版本 `v1.33.0`）。
+正在跑的是 [`restart/engine`](restart/engine/README.md)（合天）。一页说明见 [docs/现行架构.md](docs/现行架构.md)，完整操作手册见 [docs/合天操作手册.md](docs/合天操作手册.md)，架构决策索引见 [docs/adr/README.md](docs/adr/README.md)（`ADR-0001`–`ADR-0035`，当前版本 `v1.33.1`）。
 
 - 本机 IB Gateway，实盘端口约 **4001**；面板只绑 `127.0.0.1:8787`；本机唤醒守护只绑 `127.0.0.1:18081`（默认 `IBKR_LOCAL_STT_KWS_ONLY=1` 离线 KWS，配合云端流式转写快车道 `ADR-0029`/`ADR-0030`/`ADR-0031`，原 `18082` 本地意图侧车默认退役）。
 - 外部「炒股小助」与云端 `claude/reports` 巡检已停用退役，现行 `config/engine.yaml` 默认 `assistant.enabled: false` 关闭 `/assistant/v1` 外部助手入口（请求返回 `403`）。Cursor 侧 IBKR MCP 不用于读这份账户。

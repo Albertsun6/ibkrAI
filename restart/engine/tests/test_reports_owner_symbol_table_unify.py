@@ -88,17 +88,17 @@ def test_multi_fill_roundtrip_and_live_lot_owner_sync_across_reports_and_bookkee
     bk0 = client.get("/api/bookkeeping/summary?start=2026-12-01&end=2026-12-10&person=all").json()
     nvda_j = next(j for j in bk0["journal"] if j["kind"] == "realized" and j["symbol"] == "NVDA")
     aapl_j = next(j for j in bk0["journal"] if j["kind"] == "unrealized" and j["symbol"] == "AAPL")
-    assert nvda_j["can_change_owner"] is True and len(nvda_j["switch_targets"]) == 2
+    assert nvda_j["can_change_owner"] is True and nvda_j["switch_targets"] == [{"kind": "exec", "id": "o1"}]
     assert aapl_j["can_change_owner"] is True and len(aapl_j["switch_targets"]) == 1
 
-    # 2) 在明细账改多笔合并已实现 + 未实现持仓归属为 me -> 报告与总账实时同步
+    # 2) 在明细账改已实现(指向独占开仓 o1) + 未实现持仓归属为 me -> 报告与总账实时同步，且不改写 c1/c2 平仓单原归属
     sw = client.post(
         "/api/bookkeeping/entries/batch-owner",
         json={"targets": nvda_j["switch_targets"] + aapl_j["switch_targets"], "owner_id": "me"},
         headers=hdrs,
     )
     assert sw.status_code == 200
-    assert sw.json()["updated_count"] == 3
+    assert sw.json()["updated_count"] == 2
 
     sub1 = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-10&trader=all").json()
     assert round(sub1["cards"]["me"]["trade_net_pnl_usd"], 2) == 1118.0
@@ -155,19 +155,21 @@ def test_f1_to_f4_batch_rollback_partial_live_lot_option_case_and_symbol_csv(eng
     assert engine.store.get_meta("ledger.seq", "") == seq_before
     assert engine.store._trader_method_rev == rev_before
 
-    # F2: 普通平仓的关联挂单 leg_target_kind 必须为 exec，往返改属后报表明细与成交明细保持一致
+    # F2: 普通平仓的关联挂单 leg_target_kind 必须为 exec；改开仓挂单归属联动已实现与明细账，不篡改平仓挂单原归属
     sub0 = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-10&trader=all").json()
     tsla_rt = next(rt for rt in sub0["round_trips"] if rt["symbol"] == "TSLA")
+    open_lo = next(lo for lo in tsla_rt["linked_orders"] if lo["leg_role"] == "open")
     close_lo = next(lo for lo in tsla_rt["linked_orders"] if lo["leg_role"] == "close")
-    assert close_lo["leg_target_kind"] == "exec"
+    assert close_lo["leg_target_kind"] == "exec" and open_lo["leg_target_kind"] == "exec"
     r_f2_1 = client.post(
         "/api/bookkeeping/entries/batch-owner",
-        json={"targets": close_lo["leg_switch_targets"], "owner_id": "me"},
+        json={"targets": open_lo["leg_switch_targets"], "owner_id": "me"},
         headers=hdrs,
     )
     assert r_f2_1.status_code == 200
     bk_tsla = client.get("/api/bookkeeping/summary?start=2026-12-01&end=2026-12-10&person=all").json()
     tsla_j = next(j for j in bk_tsla["journal"] if j["kind"] == "realized" and j["symbol"] == "TSLA")
+    assert tsla_j["person_id"] == "me"
     r_f2_2 = client.post(
         "/api/bookkeeping/entries/batch-owner",
         json={"targets": tsla_j["switch_targets"], "owner_id": "partner"},
@@ -176,6 +178,7 @@ def test_f1_to_f4_batch_rollback_partial_live_lot_option_case_and_symbol_csv(eng
     assert r_f2_2.status_code == 200
     sub_f2 = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-10&trader=all").json()
     assert next(rt for rt in sub_f2["round_trips"] if rt["symbol"] == "TSLA")["trader_id"] == "partner"
+    assert next(f for f in sub_f2["fills"] if f["symbol"] == "TSLA" and f["side"] == "BOT")["trader_id"] == "partner"
     assert next(f for f in sub_f2["fills"] if f["symbol"] == "TSLA" and f["side"] == "SLD")["trader_id"] == "partner"
 
     # F3: AMD 100 股（60 匹配 + 40 未匹配）一次性改属为 me -> 100 股与 1000 浮盈全部归 me

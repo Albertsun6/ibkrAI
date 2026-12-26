@@ -44,11 +44,13 @@ def resolve_effective_manual_groups(
             f = fills_by_id.get(raw_eid)
             if f is None and raw_eid:
                 fam = exec_family(raw_eid)
+                fam_list = by_family.get(fam, ())
+                fam_okeys = {str(cf.get("order_key") or cf["exec_id"]) for cf in fam_list}
                 cands = [
-                    cf for cf in by_family.get(fam, ())
+                    cf for cf in fam_list
                     if (not want_side or str(cf.get("side") or "").upper() == want_side)
                 ]
-                if len(cands) == 1:
+                if len(cands) == 1 and len(fam_okeys) == 1:
                     f = cands[0]
             if f is None:
                 valid = False
@@ -131,11 +133,13 @@ def group_manual_matches_by_ack(
             want_side = str(lg.get("side") or "").upper()
             f = fills_by_id.get(raw_eid)
             if f is None and raw_eid:
+                fam_list = by_family.get(exec_family(raw_eid), ())
+                fam_okeys = {str(cf.get("order_key") or cf["exec_id"]) for cf in fam_list}
                 cands = [
-                    cf for cf in by_family.get(exec_family(raw_eid), ())
+                    cf for cf in fam_list
                     if (not want_side or str(cf.get("side") or "").upper() == want_side)
                 ]
-                if len(cands) == 1:
+                if len(cands) == 1 and len(fam_okeys) == 1:
                     f = cands[0]
             if f is not None:
                 matched_fill = f
@@ -150,32 +154,73 @@ def build_exec_manual_owner_map(
     by_exec_id: dict[str, dict[str, Any]],
     groups: list[dict[str, Any]] | None,
 ) -> dict[str, dict[str, Any]]:
-    """计算 100% 由单一归属有效人工匹配组占用的成交投影归属（视图层投影，绝不破坏解绑无损回滚）。"""
+    """按整张原始挂单 (order_key) 计算 100% 由单一归属有效人工匹配组占用的投影归属；仅当连通分量内所有挂单均 100% 占满且归属一致时下发 manual_match 目标。"""
     if not groups:
         return {}
     evaluated, used_total = resolve_effective_manual_groups(by_exec_id, groups)
+    eff_evs = [ev for ev in evaluated if ev["effective"]]
+    if not eff_evs:
+        return {}
     owners_by_eid: dict[str, set[str]] = defaultdict(set)
-    mids_by_eid: dict[str, list[str]] = defaultdict(list)
-    for ev in evaluated:
-        if not ev["effective"]:
-            continue
+    ev_okeys_map: dict[str, set[str]] = {}
+    ev_owner_map: dict[str, str] = {}
+    for ev in eff_evs:
         mid = str(ev["match_id"])
         oid = str(ev["owner_id"])
+        ev_owner_map[mid] = oid
+        oks: set[str] = set()
         for lg in ev["resolved_legs"]:
             eid = str(lg["exec_id"])
             if oid:
                 owners_by_eid[eid].add(oid)
-            if mid and mid not in mids_by_eid[eid]:
-                mids_by_eid[eid].append(mid)
+            if eid in by_exec_id:
+                oks.add(str(by_exec_id[eid].get("order_key") or eid))
+        ev_okeys_map[mid] = oks
+    by_okey: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for f in by_exec_id.values():
+        by_okey[str(f.get("order_key") or f["exec_id"])].append(f)
+    full_okeys = {
+        ok
+        for ok, ofills in by_okey.items()
+        if sum(float(f.get("qty") or 0.0) for f in ofills) > EPS
+        and sum(float(used_total.get(str(f["exec_id"]), 0.0)) for f in ofills) >= sum(float(f.get("qty") or 0.0) for f in ofills) - 1e-6
+    }
     out: dict[str, dict[str, Any]] = {}
-    for eid, uq in used_total.items():
-        f = by_exec_id.get(eid)
-        if f is None:
+    for okey, ofills in by_okey.items():
+        if okey not in full_okeys:
             continue
-        fq = float(f.get("qty") or 0.0)
-        owners = owners_by_eid.get(eid) or set()
-        if fq > EPS and uq >= fq - 1e-6 and len(owners) == 1:
-            out[eid] = {"owner_id": next(iter(owners)), "match_ids": list(mids_by_eid.get(eid) or ())}
+        owners: set[str] = set()
+        for f in ofills:
+            owners.update(owners_by_eid.get(str(f["exec_id"])) or ())
+        if len(owners) != 1:
+            continue
+        sole = next(iter(owners))
+        # BFS 连通分量：仅当分量内全部关联挂单均 100% 占满且所有组同属单一归属时才允许通过 manual_match 联动改属
+        comp_mids: list[str] = []
+        comp_mids_seen: set[str] = set()
+        comp_owners: set[str] = set()
+        comp_exclusive = True
+        frontier = {okey}
+        visited_okeys = {okey}
+        while frontier:
+            cur_ok = frontier.pop()
+            for ev in eff_evs:
+                mid = str(ev["match_id"])
+                oks = ev_okeys_map[mid]
+                if cur_ok in oks and mid not in comp_mids_seen:
+                    comp_mids_seen.add(mid)
+                    comp_mids.append(mid)
+                    if ev_owner_map.get(mid):
+                        comp_owners.add(ev_owner_map[mid])
+                    for other_ok in oks:
+                        if other_ok not in full_okeys:
+                            comp_exclusive = False
+                        elif other_ok not in visited_okeys:
+                            visited_okeys.add(other_ok)
+                            frontier.add(other_ok)
+        mids_out = comp_mids if (comp_exclusive and len(comp_owners) == 1) else []
+        for f in ofills:
+            out[str(f["exec_id"])] = {"owner_id": sole, "match_ids": list(mids_out)}
     return out
 
 
@@ -186,35 +231,61 @@ def sync_exclusive_manual_groups_for_exec_owners(
     raw_executions: list[Any] | tuple[Any, ...],
     now_iso: str,
 ) -> int:
-    """在写事务内对按 exec 改属的 100% 独占人工匹配组同步 owner_id（含部分拆单共享腿的组绝不误改）。"""
+    """在写事务内对按 exec 改属的 100% 整单独占人工匹配组同步 owner_id（含部分拆单共享挂单的组绝不误改）。"""
     if not exec_ids or not hasattr(store, "list_manual_match_groups") or not hasattr(store, "update_manual_match_group_owner_in_tx"):
         return 0
     groups = store.list_manual_match_groups()
     if not groups:
         return 0
     from ibkr_engine.pnl_reports import _normalize_all_fills
+    from ibkr_engine.store_owner_ledger import expand_whole_order_targets
 
     raw_list = list(raw_executions) if raw_executions else [dict(r) for r in store.list_observed_executions()]
-    fills_by_id = {str(f["exec_id"]): f for f in _normalize_all_fills(raw_list)}
+    fills_norm = _normalize_all_fills(raw_list)
+    fills_by_id = {str(f["exec_id"]): f for f in fills_norm}
+    order_qty_by_okey: dict[str, float] = defaultdict(float)
+    order_eids_by_okey: dict[str, list[str]] = defaultdict(list)
+    for f in fills_norm:
+        ok = str(f.get("order_key") or f["exec_id"])
+        order_qty_by_okey[ok] += float(f.get("qty") or 0.0)
+        order_eids_by_okey[ok].append(str(f["exec_id"]))
     evaluated, used_total = resolve_effective_manual_groups(fills_by_id, groups)
-    target_set = {str(x).strip() for x in exec_ids if str(x).strip()}
+    full_okeys = {
+        ok
+        for ok, tot_q in order_qty_by_okey.items()
+        if tot_q > EPS and sum(used_total.get(e, 0.0) for e in order_eids_by_okey[ok]) >= tot_q - 1e-6
+    }
+    expanded = expand_whole_order_targets(raw_list, [("exec", str(x).strip()) for x in exec_ids if str(x).strip()])
+    target_set = {eid for _, eid in expanded}
+    target_okeys = {str(fills_by_id[eid].get("order_key") or eid) for eid in target_set if eid in fills_by_id}
+    eff_evs = [ev for ev in evaluated if ev["effective"]]
+    ev_okeys_map = {
+        str(ev["match_id"]): {str(fills_by_id[str(lg["exec_id"])].get("order_key") or lg["exec_id"]) for lg in ev["resolved_legs"] if str(lg["exec_id"]) in fills_by_id}
+        for ev in eff_evs
+    }
+    # 若目标整单被有效人工匹配组 100% 占满，找出关联连通组：全部关联挂单均 100% 占满则同事务同步；若跨接部分拆配挂单则明确拒绝
+    full_targets = target_okeys & full_okeys
+    if not full_targets:
+        return 0
+    comp_mids: set[str] = set()
+    frontier = set(full_targets)
+    visited_okeys = set(full_targets)
+    while frontier:
+        cur_ok = frontier.pop()
+        for ev in eff_evs:
+            mid = str(ev["match_id"])
+            oks = ev_okeys_map[mid]
+            if cur_ok in oks and mid not in comp_mids:
+                comp_mids.add(mid)
+                for other_ok in oks:
+                    if other_ok not in full_okeys:
+                        raise ValueError("该挂单关联的人工匹配组与其他部分拆配挂单共享，请先在人工匹配中调整或解绑")
+                    if other_ok not in visited_okeys:
+                        visited_okeys.add(other_ok)
+                        frontier.add(other_ok)
     updated = 0
-    for ev in evaluated:
-        if not ev["effective"]:
-            continue
-        ev_qty: dict[str, float] = defaultdict(float)
-        for lg in ev["resolved_legs"]:
-            ev_qty[str(lg["exec_id"])] += float(lg["qty"])
-        if not any(eid in target_set for eid in ev_qty):
-            continue
-        all_exclusive = bool(ev_qty) and all(
-            (eid in fills_by_id)
-            and abs(q - float(fills_by_id[eid].get("qty") or 0.0)) <= 1e-6
-            and abs(used_total.get(eid, 0.0) - q) <= 1e-6
-            for eid, q in ev_qty.items()
-        )
-        if all_exclusive:
-            updated += store.update_manual_match_group_owner_in_tx(ev["match_id"], owner_id, now_iso)
+    for mid in sorted(comp_mids):
+        updated += store.update_manual_match_group_owner_in_tx(mid, owner_id, now_iso)
     return updated
 
 
@@ -526,10 +597,12 @@ def _partition_contract_components(
             f = ordered[i]
             if str(f.get("side") or "").upper() not in sides:
                 continue
+            st = base_sim.get(str(f["exec_id"])) or {}
+            if _unbacked_open_gap_cap(f, st, by_id) > EPS:
+                return True
             rpnl = f.get("realized_pnl")
             if rpnl is None:
                 continue
-            st = base_sim.get(str(f["exec_id"])) or {}
             if float(st.get("unmatched_close_qty") or 0.0) > EPS or float(st.get("close_qty") or 0.0) <= EPS:
                 continue
             if abs(float(rpnl) - _base_local_net_native(f, st, by_id)) > 1e-2:
@@ -558,6 +631,25 @@ def _base_local_net_native(f: dict[str, Any], st: dict[str, Any], by_id: dict[st
     return sp - oc - cc
 
 
+def _unbacked_open_gap_cap(
+    f: dict[str, Any],
+    st: dict[str, Any],
+    by_id: dict[str, dict[str, Any]],
+) -> float:
+    """计算单笔本地被判为反向开仓、但实际带非零已实现盈亏的跨仓平仓隐式期初缺口上限。"""
+    if float(st.get("unmatched_close_qty") or 0.0) > EPS or float(st.get("open_qty") or 0.0) <= EPS:
+        return 0.0
+    rpnl = f.get("realized_pnl")
+    if rpnl is None or abs(float(rpnl)) <= EPS:
+        return 0.0
+    imp = float(st.get("remaining_open_qty") or 0.0)
+    for op in st.get("open_pairings") or ():
+        cf = by_id.get(str(op.get("close_exec_id") or ""))
+        if cf is not None and cf.get("realized_pnl") is not None and abs(float(cf["realized_pnl"])) <= EPS:
+            imp += float(op.get("qty") or 0.0)
+    return min(float(st.get("open_qty") or 0.0), imp) if imp > EPS else 0.0
+
+
 def _implicit_prehistory_gap_qty(
     f: dict[str, Any],
     st: dict[str, Any],
@@ -569,12 +661,7 @@ def _implicit_prehistory_gap_qty(
     rpnl = f.get("realized_pnl")
     if rpnl is None or abs(float(rpnl) - _base_local_net_native(f, st, by_id)) <= 1e-2:
         return 0.0
-    imp = float(st.get("remaining_open_qty") or 0.0)
-    for op in st.get("open_pairings") or ():
-        cf = by_id.get(str(op.get("close_exec_id") or ""))
-        if cf is not None and cf.get("realized_pnl") is not None and abs(float(cf["realized_pnl"])) <= EPS:
-            imp += float(op.get("qty") or 0.0)
-    return min(float(st.get("open_qty") or 0.0), imp) if imp > EPS else 0.0
+    return _unbacked_open_gap_cap(f, st, by_id)
 
 
 def _build_virtual_prehistory_open(
@@ -584,26 +671,29 @@ def _build_virtual_prehistory_open(
 ) -> dict[str, Any] | None:
     """对含单向期初缺口（含单笔跨越本地仓位的隐式期初平仓）的周期段反推精确隐含期初成本。"""
     by_id = {str(f["exec_id"]): f for f in seg_fills}
-    gap_sld = 0.0
-    gap_bot = 0.0
+    has_sld = False
+    has_bot = False
     last_gap_idx = -1
     for idx, f in enumerate(seg_fills):
         st = base_sim.get(str(f["exec_id"])) or {}
-        ug = float(st.get("unmatched_close_qty") or 0.0)
-        eff_ug = ug + _implicit_prehistory_gap_qty(f, st, by_id)
-        if eff_ug > EPS:
+        if float(st.get("unmatched_close_qty") or 0.0) + _implicit_prehistory_gap_qty(f, st, by_id) > EPS:
             last_gap_idx = idx
             if str(f.get("side") or "").upper() == "SLD":
-                gap_sld += eff_ug
+                has_sld = True
             else:
-                gap_bot += eff_ug
-    if last_gap_idx < 0 or (gap_sld > EPS and gap_bot > EPS):
+                has_bot = True
+    if last_gap_idx < 0 or (has_sld and has_bot):
         return None
-    gap_qty = gap_sld if gap_sld > EPS else gap_bot
+    open_side = "BOT" if has_sld else "SLD"
+    close_side = "SLD" if has_sld else "BOT"
+    gap_qty = 0.0
+    for f in seg_fills[: last_gap_idx + 1]:
+        if str(f.get("side") or "").upper() != close_side:
+            continue
+        st = base_sim.get(str(f["exec_id"])) or {}
+        gap_qty += float(st.get("unmatched_close_qty") or 0.0) + _unbacked_open_gap_cap(f, st, by_id)
     if gap_qty <= EPS:
         return None
-    open_side = "BOT" if gap_sld > EPS else "SLD"
-    close_side = "SLD" if gap_sld > EPS else "BOT"
     prefix = seg_fills[: last_gap_idx + 1]
     mult = float(prefix[0].get("multiplier") or 1.0) or 1.0
     sum_buy = 0.0
@@ -925,6 +1015,19 @@ def build_close_fill_records(
     names: dict[str, str],
 ) -> list[dict[str, Any]]:
     """将配对结果拆分为逐笔平仓记录（分离人工匹配组与剩余 FIFO 切片，保持净盈亏总额守恒）。"""
+    # 整单反手识别：若同一原始挂单拆成多笔成交且合计既有剩余平仓又有剩余开仓，则全部平仓切片统一归 close_leg
+    order_res_c: dict[str, float] = defaultdict(float)
+    order_res_o: dict[str, float] = defaultdict(float)
+    for ef0 in enriched:
+        p0 = pairing_map.get(ef0["exec_id"]) or {}
+        mg_c0 = sum(float(p.get("qty") or 0.0) for p in (p0.get("close_pairings") or ()) if p.get("mode") == "manual_group")
+        rc0 = max(0.0, float(p0.get("close_qty") or 0.0) - mg_c0)
+        ro0 = float(p0.get("res_open_qty") if "res_open_qty" in p0 else (p0.get("open_qty") or 0.0))
+        ok0 = str(ef0.get("order_key") or ef0["exec_id"])
+        order_res_c[ok0] += rc0
+        order_res_o[ok0] += ro0
+    reversing_order_keys = {ok for ok, rc in order_res_c.items() if rc > EPS and order_res_o.get(ok, 0.0) > EPS}
+
     records: list[dict[str, Any]] = []
     for ef in enriched:
         pinfo = pairing_map.get(ef["exec_id"]) or {}
@@ -956,7 +1059,8 @@ def build_close_fill_records(
             mg_close_qty_sum += pq
             mid = str(p.get("match_id") or "")
             pdir = str(p.get("direction") or ("long" if ef["side"] == "SLD" else "short"))
-            moid = str(p.get("match_owner_id") or ef["close_trader_id"])
+            of_mg = by_exec_id.get(str(p.get("open_exec_id") or ""))
+            moid = str(p.get("match_owner_id") or (of_mg["trader_id"] if of_mg is not None else ef["trader_id"]))
             mg_buckets[(mid, pdir, moid)].append(p)
 
         for (mid, pdir, moid), plist in mg_buckets.items():
@@ -1011,7 +1115,11 @@ def build_close_fill_records(
 
         res_open_qty = float(pinfo.get("res_open_qty") if "res_open_qty" in pinfo else oqty_total)
         res_raw_qty = max(0.0, raw_qty - float(pinfo.get("manual_group_used_qty") or 0.0))
-        is_reversing = res_cqty > EPS and (res_open_qty > EPS or res_cqty < res_raw_qty - EPS)
+        is_reversing = res_cqty > EPS and (
+            res_open_qty > EPS
+            or res_cqty < res_raw_qty - EPS
+            or str(ef.get("order_key") or ef["exec_id"]) in reversing_order_keys
+        )
         leg_qty = res_cqty if (contract_has_manual or mg_close_qty_sum > EPS or is_reversing) else raw_qty
         if leg_qty <= EPS:
             continue
@@ -1090,36 +1198,297 @@ def build_close_fill_records(
             net_pnl_usd = spread_usd_sum - open_comm_alloc - close_comm
             comm_display = close_comm
 
-        eff_tid = ef["close_trader_id"]
-        target_kind = "close_leg" if is_reversing else "exec"
-        records.append(
+        res_gap_usd = (float(resolved_gap_rpnl) * fx) if resolved_gap_rpnl is not None else None
+        orig_gap_usd = (
+            float(orig_gap_rpnl) * fx * min(1.0, unmatched_close / orig_gap)
+            if (orig_gap > EPS and orig_gap_rpnl is not None)
+            else None
+        )
+        slices = allocate_residual_close_slices(
+            ef=ef,
+            by_exec_id=by_exec_id,
+            res_pairs=res_pairs,
+            leg_qty=leg_qty,
+            close_comm=close_comm,
+            leg_net_pnl_usd=net_pnl_usd,
+            leg_comm_display=comm_display,
+            direction=direction,
+            mult=mult,
+            fx=fx,
+            resolved_gap_rpnl_usd=res_gap_usd,
+            orig_gap_rpnl_usd=orig_gap_usd,
+        )
+        for sl in slices:
+            s_tid = sl["trader_id"]
+            records.append(
+                {
+                    "exec_id": ef["exec_id"],
+                    "order_key": ef["order_key"],
+                    "trade_date": ef["trade_date"],
+                    "sort_ts": ef["utc_ts"],
+                    "symbol": ef["symbol"],
+                    "sec_type": ef["sec_type"],
+                    "trader_id": s_tid,
+                    "trader_name": names.get(s_tid, s_tid),
+                    "owner_conflict": bool(sl["owner_conflict"]),
+                    "conflict_owners": list(sl["conflict_owners"]),
+                    "conflict_reason": str(sl["conflict_reason"] or ""),
+                    "direction": direction,
+                    "qty": float(sl["qty"]),
+                    "gap_qty": float(sl["gap_qty"]),
+                    "open_px": sl["open_px"],
+                    "close_px": float(ef["price"]),
+                    "comm_usd": float(sl["comm_usd"]),
+                    "net_pnl_usd": float(sl["net_pnl_usd"]),
+                    "multiplier": mult,
+                    "fx_rate": fx,
+                    "currency": ef["currency"],
+                    "target_kind": "exec",
+                    "target_id": ef["exec_id"],
+                    "manual_match_id": "",
+                    "open_eids": list(sl["open_eids"]),
+                    "open_qty_by_eid": dict(sl["open_qty_by_eid"]),
+                    "pairing_flag": "pending_reconcile" if (sl["gap_qty"] > EPS or sl["owner_conflict"]) else "ok",
+                }
+            )
+    return records
+
+
+def allocate_residual_close_slices(
+    *,
+    ef: dict[str, Any],
+    by_exec_id: dict[str, dict[str, Any]],
+    res_pairs: list[dict[str, Any]],
+    leg_qty: float,
+    close_comm: float,
+    leg_net_pnl_usd: float,
+    leg_comm_display: float,
+    direction: str,
+    mult: float,
+    fx: float,
+    resolved_gap_rpnl_usd: float | None = None,
+    orig_gap_rpnl_usd: float | None = None,
+) -> list[dict[str, Any]]:
+    """按所匹配的开仓归属与匹配数量分项分配自动 FIFO 平仓已实现结果，严格守恒总额且不改写原始订单归属。"""
+    buckets: dict[str, dict[str, Any]] = {}
+
+    def _bucket(tid: str) -> dict[str, Any]:
+        if tid not in buckets:
+            buckets[tid] = {
+                "trader_id": tid,
+                "qty": 0.0,
+                "matched_qty": 0.0,
+                "gap_qty": 0.0,
+                "open_px_w": 0.0,
+                "spread_usd": 0.0,
+                "open_comm": 0.0,
+                "open_eids": [],
+                "open_qty_by_eid": defaultdict(float),
+                "first_open_ef": None,
+                "owner_conflict": False,
+                "conflict_owners": set(),
+                "conflict_reason": "",
+            }
+        return buckets[tid]
+
+    total_matched_qty = 0.0
+    for pair in res_pairs:
+        pq = float(pair.get("qty") or 0.0)
+        if pq <= EPS:
+            continue
+        oid = str(pair["open_exec_id"])
+        of = by_exec_id.get(oid)
+        owner_id = str(of["trader_id"]) if of is not None else str(ef["trader_id"])
+        b = _bucket(owner_id)
+        b["qty"] += pq
+        b["matched_qty"] += pq
+        total_matched_qty += pq
+        b["open_px_w"] += pq * float(pair["open_price"])
+        b["spread_usd"] += float(pair.get("spread_pnl") or 0.0) * fx
+        b["open_eids"].append(oid)
+        b["open_qty_by_eid"][oid] += pq
+        if of is not None:
+            if b["first_open_ef"] is None or str(of.get("utc_ts") or "") < str(b["first_open_ef"].get("utc_ts") or ""):
+                b["first_open_ef"] = of
+            if float(of["qty"]) > EPS:
+                b["open_comm"] += float(of["comm_usd"]) * (pq / float(of["qty"]))
+            if of.get("owner_conflict"):
+                b["owner_conflict"] = True
+                b["conflict_owners"].update(of.get("conflict_owners") or ())
+                if not b["conflict_reason"]:
+                    b["conflict_reason"] = str(of.get("conflict_reason") or "")
+        elif ef.get("owner_conflict"):
+            b["owner_conflict"] = True
+            b["conflict_owners"].update(ef.get("conflict_owners") or ())
+            if not b["conflict_reason"]:
+                b["conflict_reason"] = str(ef.get("conflict_reason") or "")
+
+    total_gap_qty = max(0.0, leg_qty - total_matched_qty)
+    if total_gap_qty > EPS or not buckets:
+        gap_owner = str(ef["trader_id"])
+        bg = _bucket(gap_owner)
+        bg["qty"] += total_gap_qty if total_gap_qty > EPS else leg_qty
+        bg["gap_qty"] += total_gap_qty if total_gap_qty > EPS else leg_qty
+        if ef.get("owner_conflict"):
+            bg["owner_conflict"] = True
+            bg["conflict_owners"].update(ef.get("conflict_owners") or ())
+            if not bg["conflict_reason"]:
+                bg["conflict_reason"] = str(ef.get("conflict_reason") or "")
+
+    def _implied_open_px(qty_v: float, net_v: float, comm_c: float, fallback_w: float, fallback_q: float) -> float | None:
+        denom = qty_v * mult * fx
+        if denom > EPS:
+            imp = (
+                float(ef["price"]) - ((net_v + comm_c) / denom)
+                if direction == "long"
+                else float(ef["price"]) + ((net_v + comm_c) / denom)
+            )
+            if imp > 0:
+                return imp
+        return (fallback_w / fallback_q) if fallback_q > EPS else None
+
+    b_list = list(buckets.values())
+    if len(b_list) == 1:
+        b0 = b_list[0]
+        if b0["gap_qty"] > EPS and (abs(leg_net_pnl_usd) > 1e-9 or resolved_gap_rpnl_usd is not None or orig_gap_rpnl_usd is not None):
+            o_px = _implied_open_px(leg_qty, leg_net_pnl_usd, close_comm, b0["open_px_w"], b0["matched_qty"])
+        else:
+            o_px = (b0["open_px_w"] / leg_qty) if b0["open_px_w"] > EPS else None
+        return [
             {
-                "exec_id": ef["exec_id"],
-                "order_key": ef["order_key"],
-                "trade_date": ef["trade_date"],
-                "sort_ts": ef["utc_ts"],
-                "symbol": ef["symbol"],
-                "sec_type": ef["sec_type"],
-                "trader_id": eff_tid,
-                "trader_name": names.get(eff_tid, eff_tid),
-                "direction": direction,
+                "trader_id": b0["trader_id"],
                 "qty": leg_qty,
-                "open_px": (open_px_weighted / leg_qty) if open_px_weighted > EPS else None,
-                "close_px": float(ef["price"]),
-                "comm_usd": comm_display,
-                "net_pnl_usd": net_pnl_usd,
-                "multiplier": mult,
-                "fx_rate": fx,
-                "currency": ef["currency"],
-                "target_kind": target_kind,
-                "target_id": ef["exec_id"],
-                "manual_match_id": "",
-                "open_eids": open_eids,
-                "open_qty_by_eid": dict(open_qty_by_eid),
-                "pairing_flag": "pending_reconcile" if (unmatched_close > EPS or max(0.0, leg_qty - matched_qty) > EPS) else "ok",
+                "matched_qty": b0["matched_qty"],
+                "gap_qty": b0["gap_qty"],
+                "open_px": o_px,
+                "comm_usd": leg_comm_display,
+                "net_pnl_usd": leg_net_pnl_usd,
+                "open_eids": b0["open_eids"],
+                "open_qty_by_eid": dict(b0["open_qty_by_eid"]),
+                "first_open_ef": b0["first_open_ef"],
+                "owner_conflict": b0["owner_conflict"],
+                "conflict_owners": sorted(b0["conflict_owners"]),
+                "conflict_reason": b0["conflict_reason"],
+            }
+        ]
+
+    matched_theo_sum = sum(
+        b["spread_usd"] - b["open_comm"] - (close_comm * (b["matched_qty"] / leg_qty) if leg_qty > EPS else 0.0)
+        for b in b_list
+    )
+    gap_net_total = (
+        resolved_gap_rpnl_usd
+        if resolved_gap_rpnl_usd is not None
+        else (orig_gap_rpnl_usd if orig_gap_rpnl_usd is not None else (leg_net_pnl_usd - matched_theo_sum))
+    )
+    includes_open_comm = leg_comm_display > close_comm + 1e-9
+    for b in b_list:
+        c_matched = close_comm * (b["matched_qty"] / leg_qty) if leg_qty > EPS else 0.0
+        c_total = close_comm * (b["qty"] / leg_qty) if leg_qty > EPS else 0.0
+        g_share = (gap_net_total * (b["gap_qty"] / total_gap_qty)) if (total_gap_qty > EPS and b["gap_qty"] > EPS) else 0.0
+        b["theo_net"] = (b["spread_usd"] - b["open_comm"] - c_matched) + g_share
+        b["theo_comm"] = c_total + (b["open_comm"] if includes_open_comm else 0.0)
+        b["c_total"] = c_total
+
+    delta_net = leg_net_pnl_usd - sum(b["theo_net"] for b in b_list)
+    delta_comm = leg_comm_display - sum(b["theo_comm"] for b in b_list)
+    out: list[dict[str, Any]] = []
+    acc_net = 0.0
+    acc_comm = 0.0
+    for idx, b in enumerate(b_list):
+        if idx < len(b_list) - 1:
+            ratio = (b["qty"] / leg_qty) if leg_qty > EPS else 0.0
+            a_net = b["theo_net"] + delta_net * ratio
+            a_comm = b["theo_comm"] + delta_comm * ratio
+            acc_net += a_net
+            acc_comm += a_comm
+        else:
+            a_net = leg_net_pnl_usd - acc_net
+            a_comm = leg_comm_display - acc_comm
+        if b["gap_qty"] <= EPS:
+            o_px = (b["open_px_w"] / b["qty"]) if b["qty"] > EPS else None
+        else:
+            o_px = _implied_open_px(b["qty"], a_net, b["c_total"], b["open_px_w"], b["matched_qty"])
+        out.append(
+            {
+                "trader_id": b["trader_id"],
+                "qty": b["qty"],
+                "matched_qty": b["matched_qty"],
+                "gap_qty": b["gap_qty"],
+                "open_px": o_px,
+                "comm_usd": a_comm,
+                "net_pnl_usd": a_net,
+                "open_eids": b["open_eids"],
+                "open_qty_by_eid": dict(b["open_qty_by_eid"]),
+                "first_open_ef": b["first_open_ef"],
+                "owner_conflict": b["owner_conflict"],
+                "conflict_owners": sorted(b["conflict_owners"]),
+                "conflict_reason": b["conflict_reason"],
             }
         )
-    return records
+    return out
+
+
+def resolve_round_trip_switch_targets(
+    items_sorted: list[dict[str, Any]],
+    by_exec_id: dict[str, dict[str, Any]],
+    pairing_map: dict[str, dict[str, Any]],
+) -> tuple[list[dict[str, str]], list[str]]:
+    """计算已实现行的安全改属目标：人工匹配走 manual_match；自动 FIFO 仅当关联开仓挂单（或纯期初缺口平仓单）100% 独占于本行时才下发 exec 目标，绝不误改平仓单或未平余量。"""
+    order_tot_qty: dict[str, float] = defaultdict(float)
+    order_eids: dict[str, list[str]] = defaultdict(list)
+    order_close_qty: dict[str, float] = defaultdict(float)
+    order_open_qty: dict[str, float] = defaultdict(float)
+    for eid, ef in by_exec_id.items():
+        ok = str(ef.get("order_key") or eid)
+        order_tot_qty[ok] += float(ef.get("qty") or 0.0)
+        order_eids[ok].append(eid)
+        pinfo = pairing_map.get(eid) or {}
+        order_close_qty[ok] += float(pinfo.get("close_qty") or 0.0)
+        order_open_qty[ok] += float(pinfo.get("open_qty") or 0.0)
+
+    sw_targets: list[dict[str, str]] = []
+    sw_eids: list[str] = []
+    sw_seen: set[tuple[str, str]] = set()
+
+    rt_open_used: dict[str, float] = defaultdict(float)
+    rt_gap_used: dict[str, float] = defaultdict(float)
+    has_auto = False
+    for x in items_sorted:
+        if str(x.get("target_kind") or "") == "manual_match":
+            tg_id = str(x.get("target_id") or "")
+            if tg_id and ("manual_match", tg_id) not in sw_seen:
+                sw_seen.add(("manual_match", tg_id))
+                sw_targets.append({"kind": "manual_match", "id": tg_id})
+            continue
+        has_auto = True
+        for oeid, oq in (x.get("open_qty_by_eid") or {}).items():
+            if float(oq or 0.0) > EPS and oeid in by_exec_id:
+                rt_open_used[str(by_exec_id[oeid].get("order_key") or oeid)] += float(oq)
+        gq = float(x.get("gap_qty") or 0.0)
+        if gq > EPS and x["exec_id"] in by_exec_id:
+            rt_gap_used[str(by_exec_id[x["exec_id"]].get("order_key") or x["exec_id"])] += gq
+
+    if has_auto:
+        open_exclusive = all(
+            abs(used_q - order_tot_qty.get(ok, 0.0)) <= 1e-6 and order_close_qty.get(ok, 0.0) <= EPS
+            for ok, used_q in rt_open_used.items()
+        )
+        gap_exclusive = all(
+            abs(used_q - order_tot_qty.get(ok, 0.0)) <= 1e-6 and order_open_qty.get(ok, 0.0) <= EPS
+            for ok, used_q in rt_gap_used.items()
+        )
+        if (rt_open_used or rt_gap_used) and open_exclusive and gap_exclusive:
+            for ok in list(rt_open_used.keys()) + list(rt_gap_used.keys()):
+                for eid in order_eids.get(ok) or ():
+                    if ("exec", eid) not in sw_seen:
+                        sw_seen.add(("exec", eid))
+                        sw_targets.append({"kind": "exec", "id": eid})
+                        sw_eids.append(eid)
+        else:
+            # 含部分平仓或反手共享开仓单：本行不生成行内改属目标，避免误改未平余量或平仓原单
+            return [], []
+    return sw_targets, sw_eids
 
 
 def build_manual_match_workbench(
@@ -1158,6 +1527,7 @@ def build_manual_match_workbench(
     groups_all = store.list_manual_match_groups(symbol=sym) if hasattr(store, "list_manual_match_groups") else []
     legacy_all = store.list_manual_pairings() if hasattr(store, "list_manual_pairings") else []
     evaluated_groups, used_groups = resolve_effective_manual_groups(by_exec_id, groups_all)
+    mm_owner_map = build_exec_manual_owner_map(by_exec_id, groups_all)
     used_legacy = _legacy_used_by_exec(legacy_all)
 
     s_iso = str(start_str or "").strip()[:10]
@@ -1206,6 +1576,9 @@ def build_manual_match_workbench(
                     "multiplier": float(x.get("multiplier") or 1.0),
                 }
             )
+        rem_avail_cand = max(0.0, tot_qty - used_sum)
+        mm_proj = mm_owner_map.get(first["exec_id"]) if rem_avail_cand <= EPS else None
+        disp_tid = str(mm_proj["owner_id"]) if mm_proj else tid_g
         candidates.append(
             {
                 "order_key": f"{td}|{okey}|{tid_g}",
@@ -1220,12 +1593,15 @@ def build_manual_match_workbench(
                 "side_zh": "买入" if side == "BOT" else "卖出",
                 "qty": tot_qty,
                 "used_qty": used_sum,
-                "avail_qty": max(0.0, tot_qty - used_sum),
+                "avail_qty": rem_avail_cand,
                 "avg_price": avg_px,
                 "comm_usd": comm_sum,
-                "trader_id": tid_g,
-                "trader_name": names.get(tid_g, tid_g),
-                "is_manual_trader": avail_manual,
+                "trader_id": disp_tid,
+                "trader_name": names.get(disp_tid, disp_tid),
+                "is_manual_trader": avail_manual and not any(bool(x.get("owner_conflict")) for x in items_s),
+                "owner_conflict": any(bool(x.get("owner_conflict")) for x in items_s),
+                "conflict_owners": list(first.get("conflict_owners") or ()),
+                "conflict_reason": str(first.get("conflict_reason") or ""),
                 "exec_ids": [x["exec_id"] for x in items_s],
                 "execs": execs_out,
             }

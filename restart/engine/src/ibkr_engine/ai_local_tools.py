@@ -720,11 +720,14 @@ def execute_confirmed_proposal(
         return {"ok": ok, "message": f"已删除记账记录 #{eid}" if ok else f"记账记录 #{eid} 已不存在", "ui_action": {"refresh": ["reports"]}}
 
     if act == "bookkeeping_assign_trader":
-        eids = [str(x).strip() for x in (params.get("exec_ids") or []) if str(x).strip()]
-        pid = str(params.get("person_id") or "").strip()
-        changed = engine.store.assign_exec_traders(eids, pid)
-        _record_panel_audit(engine, actor, "trades.assign_trader", f"count={len(eids)} person={pid or 'default'}", ip)
-        return {"ok": True, "changed": changed, "message": f"已更新 {changed} 笔成交归属", "ui_action": {"refresh": ["reports"]}}
+        try:
+            eids = [str(x).strip() for x in (params.get("exec_ids") or []) if str(x).strip()]
+            pid = str(params.get("person_id") or "").strip()
+            changed = engine.store.assign_exec_traders(eids, pid)
+            _record_panel_audit(engine, actor, "trades.assign_trader", f"count={len(eids)} person={pid or 'default'}", ip)
+            return {"ok": True, "changed": changed, "message": f"已更新 {changed} 笔成交归属", "ui_action": {"refresh": ["reports"]}}
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
 
     if act == "op_report_create_or_add":
         try:

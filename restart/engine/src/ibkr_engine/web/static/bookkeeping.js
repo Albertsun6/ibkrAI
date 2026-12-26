@@ -225,6 +225,8 @@
               people: allPeople(),
               value: r.person_id || "",
               fallbackName: r.person_name || r.person_id || "--",
+              conflict: !!r.owner_conflict,
+              conflictTip: r.conflict_reason,
               dataAttr: 'data-bk-inline-owner="' + U.esc(r.row_id) + '"',
               tip: "行内切换此笔归属并同步报告页"
             })
