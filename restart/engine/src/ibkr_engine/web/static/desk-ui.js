@@ -294,10 +294,117 @@
       return "<tr " + rAttr + ">" + cellsHtml + "</tr>";
     }).join("") : '<tr><td colspan="' + Math.max(1, cols.length) + '" class="dui-empty">' + esc(o.emptyText || "暂无数据") + "</td></tr>";
 
+    var footHtml = "";
+    if (typeof o.renderFootCell === "function" && sorted.length) {
+      footHtml = "<tfoot><tr>" + cols.map(function (col) {
+        var w = (DT && typeof DT.colWidth === "function") ? DT.colWidth(col, st) : (col.w || 100);
+        var style = "width:" + w + "px;min-width:" + w + "px";
+        var cell = o.renderFootCell(col);
+        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
+        var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
+        return '<td data-k="' + esc(col.k) + '" class="' + esc(cls) + '" style="' + style + '">' + inner + "</td>";
+      }).join("") + "</tr></tfoot>";
+    }
+
     var wAttr = tableElStyle.width ? (' style="min-width:' + esc(tableElStyle.width) + '"') : "";
     return '<div class="dui-tablewrap"><table class="qt dui-dt"' + (o.tableId ? (' id="' + esc(o.tableId) + '"') : "") + wAttr + ">" +
       '<thead' + (o.theadId ? (' id="' + esc(o.theadId) + '"') : "") + ">" + headHtml + "</thead>" +
-      "<tbody>" + bodyHtml + "</tbody></table></div>";
+      "<tbody>" + bodyHtml + "</tbody>" + footHtml + "</table></div>";
+  }
+
+  function dailyPnlChart(opts) {
+    var o = opts || {};
+    var rows = (o.rows || []).slice().sort(function (a, b) {
+      return String(a.trade_date || "").localeCompare(String(b.trade_date || ""));
+    });
+    var mode = o.mode === "daily" ? "daily" : "cum";
+    var title = mode === "daily" ? "单日已实现盈亏分布" : "累计已实现盈亏走势";
+    var rangeTxt = rows.length
+      ? (esc(rows[0].trade_date || "") + " ～ " + esc(rows[rows.length - 1].trade_date || "") + " · " + rows.length + " 日")
+      : "暂无活跃日";
+    var toggleHtml = segmented({
+      attr: o.modeAttr || "data-lg-daily-mode",
+      value: mode,
+      tip: "切换走势图口径",
+      items: [
+        { id: "cum", label: "累计盈亏" },
+        { id: "daily", label: "单日盈亏" }
+      ]
+    });
+
+    var chartBody = "";
+    if (!rows.length) {
+      chartBody = '<div class="dui-empty">暂无按日统计数据</div>';
+    } else {
+      var W = 1220, H = 136, PL = 62, PR = 18, PT = 14, PB = 24;
+      var vals = rows.map(function (r) { return Number(mode === "cum" ? (r.cum_net_pnl_usd || 0) : (r.net_pnl_usd || 0)); });
+      var minV = Math.min.apply(null, [0].concat(vals));
+      var maxV = Math.max.apply(null, [0].concat(vals));
+      var span = maxV - minV;
+      if (span < 1e-6) { maxV = 1; minV = -1; span = 2; }
+      var yOf = function (v) { return PT + ((maxV - v) / span) * (H - PT - PB); };
+      var y0 = yOf(0);
+      var stepX = (W - PL - PR) / Math.max(1, rows.length);
+      var parts = ['<svg viewBox="0 0 ' + W + " " + H + '" class="dui-daily-svg" data-daily-mode="' + esc(mode) + '">'];
+      parts.push('<line x1="' + PL + '" y1="' + y0.toFixed(1) + '" x2="' + (W - PR) + '" y2="' + y0.toFixed(1) + '" stroke="var(--c-line)" stroke-dasharray="3,3" />');
+      var yTicks = [];
+      if (maxV > 0.004) yTicks.push({ v: maxV, lbl: fmtNum(maxV, true) });
+      yTicks.push({ v: 0, lbl: "0" });
+      if (minV < -0.004) yTicks.push({ v: minV, lbl: fmtNum(minV, true) });
+      yTicks.forEach(function (tk) {
+        var ty = Math.max(PT + 8, Math.min(H - PB, yOf(tk.v) + 4));
+        parts.push('<text x="' + (PL - 6) + '" y="' + ty.toFixed(1) + '" text-anchor="end" fill="var(--c-text-2)" font-size="11">' + esc(tk.lbl) + "</text>");
+      });
+
+      if (mode === "cum") {
+        var pts = rows.map(function (r, i) {
+          return (PL + (i + 0.5) * stepX).toFixed(1) + "," + yOf(Number(r.cum_net_pnl_usd || 0)).toFixed(1);
+        }).join(" ");
+        var area = (PL + 0.5 * stepX).toFixed(1) + "," + y0.toFixed(1) + " " + pts + " " + (PL + (rows.length - 0.5) * stepX).toFixed(1) + "," + y0.toFixed(1);
+        parts.push('<polygon points="' + area + '" fill="var(--c-up)" fill-opacity="0.12" />');
+        parts.push('<polyline points="' + pts + '" fill="none" stroke="var(--c-up)" stroke-width="2" />');
+        rows.forEach(function (r, i) {
+          var cx = PL + (i + 0.5) * stepX;
+          var cy = yOf(Number(r.cum_net_pnl_usd || 0));
+          var col = Number(r.cum_net_pnl_usd || 0) >= 0 ? "var(--c-up)" : "var(--c-down)";
+          var tip = (r.trade_date || "") + " · 当日 " + fmtNum(r.net_pnl_usd || 0, true) + " · 累计 " + fmtNum(r.cum_net_pnl_usd || 0, true) + " · 点击下钻";
+          parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.5" fill="' + col + '" style="cursor:pointer" data-lg-day-drill="' + esc(r.trade_date || "") + '" data-closed="' + String(Number(r.closed_count || 0)) + '" data-tip="' + esc(tip) + '" />');
+        });
+      } else {
+        var bw = Math.max(8, Math.min(28, stepX * 0.58));
+        rows.forEach(function (r, i) {
+          var cx = PL + (i + 0.5) * stepX;
+          var val = Number(r.net_pnl_usd || 0);
+          var yv = yOf(val);
+          var top = Math.min(y0, yv);
+          var bh = Math.max(2, Math.abs(yv - y0));
+          var col = val > 0.004 ? "var(--c-up)" : (val < -0.004 ? "var(--c-down)" : "var(--c-text-2)");
+          var tip = (r.trade_date || "") + " · 当日 " + fmtNum(val, true) + " · 累计 " + fmtNum(r.cum_net_pnl_usd || 0, true) + " · 点击下钻";
+          parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + col + '" style="cursor:pointer" data-lg-day-drill="' + esc(r.trade_date || "") + '" data-closed="' + String(Number(r.closed_count || 0)) + '" data-tip="' + esc(tip) + '" />');
+        });
+      }
+
+      var stepLbl = Math.max(1, Math.ceil(rows.length / 8));
+      rows.forEach(function (r, i) {
+        if (i === 0 || i === rows.length - 1 || i % stepLbl === 0) {
+          var cx = PL + (i + 0.5) * stepX;
+          parts.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--c-text-2)" font-size="11">' + esc(String(r.trade_date || "").slice(5)) + "</text>");
+        }
+      });
+      parts.push("</svg>");
+      chartBody = parts.join("");
+    }
+
+    return '<div class="dui-sym-chart" data-daily-chart="' + esc(mode) + '">' +
+      '<div class="dui-sym-chart-head">' +
+        '<div class="dui-daily-meta">' +
+          '<span class="dui-sym-chart-title">' + esc(title) + "</span>" +
+          '<span class="dui-muted">' + rangeTxt + "</span>" +
+        "</div>" +
+        toggleHtml +
+      "</div>" +
+      chartBody +
+    "</div>";
   }
 
   function symbolPnlChart(opts) {
@@ -391,6 +498,7 @@
     modal: modal,
     ownerInlineSelect: ownerInlineSelect,
     renderDeskTableBlock: renderDeskTableBlock,
-    symbolPnlChart: symbolPnlChart
+    symbolPnlChart: symbolPnlChart,
+    dailyPnlChart: dailyPnlChart
   };
 })(typeof window !== "undefined" ? window : globalThis);

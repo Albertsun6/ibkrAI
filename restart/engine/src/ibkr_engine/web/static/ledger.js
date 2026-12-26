@@ -3,7 +3,7 @@
   "use strict";
 
   var subData = null;
-  var activeTab = "pnl"; // pnl | positions | symbol | fills | best_time
+  var activeTab = "pnl"; // pnl | daily | positions | symbol | fills | best_time
   var traderFilter = "all";
   var datePreset = "custom"; // today | month | quarter | all | custom
   var startDate = "";
@@ -13,6 +13,7 @@
   var timeTo = "";
   var symbolFilter = "";
   var symChartMode = "total"; // total | realized
+  var dailyChartMode = "cum"; // cum | daily
   var symTimer = null;
   var reqSeq = 0;
   var detailView = null; // null | { kind: "realized"|"unrealized", id: string }
@@ -20,6 +21,7 @@
   var selectedByTab = { pnl: {}, positions: {}, fills: {} };
   var sortByTab = {
     pnl: { key: "", dir: 0, mode: "val" },
+    daily: { key: "", dir: 0, mode: "val" },
     positions: { key: "", dir: 0, mode: "val" },
     symbol: { key: "", dir: 0, mode: "val" },
     fills: { key: "", dir: 0, mode: "val" }
@@ -34,6 +36,7 @@
 
   var TAB_TO_PID = {
     pnl: "ledger_pnl",
+    daily: "ledger_daily",
     positions: "ledger_pos",
     symbol: "ledger_symbol",
     fills: "ledger_fills"
@@ -255,12 +258,30 @@
       items: [{ id: "entry", label: "按入场" }, { id: "exit", label: "按出场" }]
     }) : "";
 
+    var statItems = [];
+    if (card.order_count != null) {
+      var rngTip = (card.first_active_date && card.last_active_date)
+        ? ("活跃交易日范围：" + card.first_active_date + " ～ " + card.last_active_date)
+        : "区间活跃交易日数";
+      statItems.push(
+        { label: "天数", value: String(card.active_days || 0), tip: rngTip },
+        { label: "笔数", value: String(card.order_count || 0) + "/" + String(card.trade_count || 0), tip: "原始挂单 " + (card.order_count || 0) + "（底层拆单 " + (card.raw_fill_count || 0) + "）· 已实现闭环 " + (card.trade_count || 0) },
+        { label: "股数", value: U.fmtQty(card.total_qty || 0), tip: "双边总股数 · 买 " + U.fmtQty(card.buy_qty || 0) + " / 卖 " + U.fmtQty(card.sell_qty || 0) },
+        { label: "成交额", value: U.fmtNum(card.total_notional_usd || 0, false), tip: "双边总成交额 · 买 " + U.fmtNum(card.buy_notional_usd || 0, false) + " / 卖 " + U.fmtNum(card.sell_notional_usd || 0, false) + " · 佣金 " + U.fmtNum(card.total_comm_usd || 0, false) }
+      );
+    }
+    statItems.push(
+      { label: "已实现", value: U.fmtNum(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd, true), cls: U.pnlCls(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd), tip: ownerTip || "当前区间股票已实现净盈亏" },
+      { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" }
+    );
+
     var row2 =
       U.segmented({
         attr: "data-lg-tab",
         value: activeTab,
         items: [
           { id: "pnl", label: "已实现", tip: "按日按标的合并后的 FIFO 已实现盈亏" },
+          { id: "daily", label: "按日", tip: "按美东交易日汇总笔数、股数、成交额与每日/累计盈亏" },
           { id: "positions", label: "未实现", tip: "当前实盘未平仓浮动盈亏" },
           { id: "symbol", label: "个股", tip: "按个股盈亏排行图与多维汇总表" },
           { id: "fills", label: "成交明细", tip: "按挂单折叠的美东交易明细与对账状态" },
@@ -274,18 +295,14 @@
         options: ownerDropdownOptions(d)
       }) +
       basisHtml +
-      '<div class="dui-spacer">' +
-        U.inlineStats([
-          { label: "已实现", value: U.fmtNum(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd, true), cls: U.pnlCls(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd), tip: ownerTip || "当前区间股票已实现净盈亏" },
-          { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" }
-        ]) +
-      "</div>";
+      '<div class="dui-spacer">' + U.inlineStats(statItems) + "</div>";
 
     return U.topPanel([row1, row2]);
   }
 
   function csvHref() {
     var qs = buildSubbookQs();
+    if (activeTab === "daily") return "/api/reports/daily.csv?" + qs;
     if (activeTab === "fills") return "/api/reports/fills.csv?" + qs;
     if (activeTab === "positions") return "/api/reports/positions.csv?" + qs;
     if (activeTab === "symbol") return "/api/reports/symbols.csv?" + qs;
@@ -310,56 +327,11 @@
   function getSchemaFor(pid) {
     if (LS() && typeof LS().getSchema === "function") return LS().getSchema(pid);
     var fallback = {
-      ledger_pnl: [
-        { k: "chk", t: "", w: 34, pin: true, chk: true },
-        { k: "trade_date", t: "日期", w: 96, l: true },
-        { k: "symbol", t: "股票", w: 146, l: true },
-        { k: "direction_zh", t: "方向", w: 58, l: true },
-        { k: "qty", t: "数量", w: 72 },
-        { k: "open_avg_price", t: "买均价", w: 84 },
-        { k: "close_avg_price", t: "卖均价", w: 84 },
-        { k: "comm_usd", t: "佣金", w: 74, absSort: true },
-        { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true },
-        { k: "trader_name", t: "归属", w: 112, l: true }
-      ],
-      ledger_pos: [
-        { k: "chk", t: "", w: 34, pin: true, chk: true },
-        { k: "symbol", t: "股票", w: 146, l: true },
-        { k: "direction_zh", t: "方向", w: 58, l: true },
-        { k: "qty", t: "数量", w: 72 },
-        { k: "cost_price", t: "成本价", w: 84 },
-        { k: "market_price", t: "现价", w: 84 },
-        { k: "market_value_usd", t: "市值", w: 102, absSort: true },
-        { k: "unrealized_pnl_usd", t: "浮动盈亏", w: 100, absSort: true },
-        { k: "unrealized_pct", t: "浮盈%", w: 82, absSort: true },
-        { k: "trader_name", t: "归属", w: 112, l: true }
-      ],
-      ledger_symbol: [
-        { k: "symbol", t: "股票", w: 146, l: true, pin: true },
-        { k: "closed_count", t: "笔数", w: 68 },
-        { k: "win_rate_pct", t: "胜率", w: 74 },
-        { k: "gross_win_usd", t: "总盈利", w: 96 },
-        { k: "gross_loss_usd", t: "总亏损", w: 96, absSort: true },
-        { k: "borrow_fee_usd", t: "借券费", w: 82, absSort: true },
-        { k: "net_pnl_usd", t: "已实现", w: 98, absSort: true },
-        { k: "unrealized_pnl_usd", t: "未实现", w: 96, absSort: true },
-        { k: "total_pnl_usd", t: "总盈亏", w: 102, absSort: true },
-        { k: "owners_summary", t: "归属分布", w: 184, l: true }
-      ],
-      ledger_fills: [
-        { k: "chk", t: "", w: 34, pin: true, chk: true },
-        { k: "trade_date", t: "美东交易日", w: 98, l: true },
-        { k: "time_hkt", t: "时间(香港)", w: 118, l: true },
-        { k: "symbol", t: "代码", w: 146, l: true },
-        { k: "side_zh", t: "方向", w: 58, l: true },
-        { k: "qty", t: "数量", w: 70 },
-        { k: "avg_price", t: "成交价", w: 82 },
-        { k: "amount_usd", t: "成交额", w: 102, absSort: true },
-        { k: "comm_usd", t: "佣金", w: 70, absSort: true },
-        { k: "reconcile_zh", t: "对账", w: 76, l: true },
-        { k: "position_status_zh", t: "状态", w: 106, l: true },
-        { k: "trader_name", t: "归属", w: 112, l: true }
-      ]
+      ledger_pnl: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "trade_date", t: "日期", w: 96, l: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "open_avg_price", t: "买均价", w: 84 }, { k: "close_avg_price", t: "卖均价", w: 84 }, { k: "comm_usd", t: "佣金", w: 74, absSort: true }, { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
+      ledger_daily: [{ k: "trade_date", t: "日期", w: 102, l: true, pin: true }, { k: "order_count", t: "委托", w: 68 }, { k: "closed_count", t: "平仓", w: 68 }, { k: "total_qty", t: "股数", w: 88 }, { k: "total_notional_usd", t: "成交额", w: 112 }, { k: "comm_usd", t: "佣金", w: 80, absSort: true }, { k: "net_pnl_usd", t: "当日盈亏", w: 104, absSort: true }, { k: "cum_net_pnl_usd", t: "累计盈亏", w: 104, absSort: true }, { k: "symbols_summary", t: "交易股票", w: 190, l: true }],
+      ledger_pos: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "cost_price", t: "成本价", w: 84 }, { k: "market_price", t: "现价", w: 84 }, { k: "market_value_usd", t: "市值", w: 102, absSort: true }, { k: "unrealized_pnl_usd", t: "浮动盈亏", w: 100, absSort: true }, { k: "unrealized_pct", t: "浮盈%", w: 82, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
+      ledger_symbol: [{ k: "symbol", t: "股票", w: 146, l: true, pin: true }, { k: "closed_count", t: "笔数", w: 68 }, { k: "win_rate_pct", t: "胜率", w: 74 }, { k: "gross_win_usd", t: "总盈利", w: 96 }, { k: "gross_loss_usd", t: "总亏损", w: 96, absSort: true }, { k: "borrow_fee_usd", t: "借券费", w: 82, absSort: true }, { k: "net_pnl_usd", t: "已实现", w: 98, absSort: true }, { k: "unrealized_pnl_usd", t: "未实现", w: 96, absSort: true }, { k: "total_pnl_usd", t: "总盈亏", w: 102, absSort: true }, { k: "owners_summary", t: "归属分布", w: 184, l: true }],
+      ledger_fills: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "trade_date", t: "美东交易日", w: 98, l: true }, { k: "time_hkt", t: "时间(香港)", w: 118, l: true }, { k: "symbol", t: "代码", w: 146, l: true }, { k: "side_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 70 }, { k: "avg_price", t: "成交价", w: 82 }, { k: "amount_usd", t: "成交额", w: 102, absSort: true }, { k: "comm_usd", t: "佣金", w: 70, absSort: true }, { k: "reconcile_zh", t: "对账", w: 76, l: true }, { k: "position_status_zh", t: "状态", w: 106, l: true }, { k: "trader_name", t: "归属", w: 112, l: true }]
     };
     return { columns: fallback[pid] || [] };
   }
@@ -536,9 +508,18 @@
     return renderBatchBar("fills", d, U) + tbl;
   }
 
+  function renderDailyTab(d, U) {
+    if (LS() && typeof LS().renderDailyTab === "function") {
+      return LS().renderDailyTab(d, U, { chartMode: dailyChartMode, sort: sortByTab.daily });
+    }
+    var rows = (d && d.by_day) || [];
+    return (U.dailyPnlChart ? U.dailyPnlChart({ rows: rows, mode: dailyChartMode, modeAttr: "data-lg-daily-mode" }) : "") +
+      U.renderDeskTableBlock({ pageId: "ledger_daily", theadId: "lg-daily-thead", schema: getSchemaFor("ledger_daily"), rows: rows, sort: sortByTab.daily, emptyText: "当前筛选条件下暂无按日统计数据" });
+  }
+
   function bindCurrentTable() {
     var pid = TAB_TO_PID[activeTab];
-    var theadMap = { pnl: "lg-pnl-thead", positions: "lg-pos-thead", symbol: "lg-sym-thead", fills: "lg-fills-thead" };
+    var theadMap = { pnl: "lg-pnl-thead", daily: "lg-daily-thead", positions: "lg-pos-thead", symbol: "lg-sym-thead", fills: "lg-fills-thead" };
     if (!pid || !theadMap[activeTab]) return;
     if (LS()) {
       LS().bindTable(theadMap[activeTab], pid, sortByTab[activeTab], function (nextSort) {
@@ -592,6 +573,8 @@
         end: endDate,
         symbol: symbolFilter
       });
+    } else if (activeTab === "daily") {
+      bodyHtml = renderDailyTab(d, U);
     } else if (activeTab === "positions") {
       bodyHtml = renderPositionsTable(d, U);
     } else if (activeTab === "symbol") {
@@ -746,6 +729,17 @@
 
       var symModeBtn = t.closest("[data-lg-sym-mode]");
       if (symModeBtn) { symChartMode = symModeBtn.getAttribute("data-lg-sym-mode") || "total"; paint(); return; }
+
+      var dailyModeBtn = t.closest("[data-lg-daily-mode]");
+      if (dailyModeBtn) { dailyChartMode = dailyModeBtn.getAttribute("data-lg-daily-mode") || "cum"; paint(); return; }
+
+      var dayDrill = t.closest("[data-lg-day-drill]");
+      if (dayDrill) {
+        var dStr = (dayDrill.getAttribute("data-lg-day-drill") || "").trim();
+        var clsCnt = Number(dayDrill.getAttribute("data-closed") || 0);
+        if (dStr) { datePreset = "custom"; startDate = dStr; endDate = dStr; activeTab = clsCnt > 0 ? "pnl" : "fills"; subData = null; selectedByTab = { pnl: {}, positions: {}, fills: {} }; setModalFill(null); setDetailView(null); loadSubbook(); }
+        return;
+      }
 
       var symDrill = t.closest("[data-lg-sym-drill]");
       if (symDrill) {
@@ -956,6 +950,7 @@
   function applyHashTab() {
     var h = (root.location && root.location.hash) || "";
     if (h.indexOf("tab=fills") >= 0) activeTab = "fills";
+    else if (h.indexOf("tab=daily") >= 0) activeTab = "daily";
     else if (h.indexOf("tab=symbol") >= 0) activeTab = "symbol";
     else if (h.indexOf("tab=best_time") >= 0) activeTab = "best_time";
     else if (h.indexOf("tab=positions") >= 0 || h.indexOf("tab=lots") >= 0) activeTab = "positions";
@@ -1019,7 +1014,7 @@
 
   function setViewFilter(p) {
     var o = p || {};
-    if (o.tab && ["pnl", "positions", "symbol", "fills", "best_time"].indexOf(o.tab) >= 0) activeTab = o.tab;
+    if (o.tab && ["pnl", "daily", "positions", "symbol", "fills", "best_time"].indexOf(o.tab) >= 0) activeTab = o.tab;
     if (o.preset && ["today", "month", "quarter", "all", "custom"].indexOf(o.preset) >= 0) {
       datePreset = o.preset;
       var U = ui();
@@ -1040,6 +1035,7 @@
     if (o.trader !== undefined) traderFilter = String(o.trader || "all");
     if (o.symbol !== undefined) symbolFilter = String(o.symbol || "");
     if (o.chart_mode === "total" || o.chart_mode === "realized") symChartMode = o.chart_mode;
+    if (o.chart_mode === "cum" || o.chart_mode === "daily") dailyChartMode = o.chart_mode;
     return loadSubbook();
   }
 

@@ -1089,6 +1089,25 @@ table.qt.dui-dt tbody td {
 }
 table.qt.dui-dt tbody tr.is-click { cursor: pointer; }
 table.qt.dui-dt tbody tr:hover td { background: var(--c-hover); }
+table.qt.dui-dt tfoot td {
+  padding: 6px 10px;
+  background: var(--c-head);
+  border-top: 1px solid var(--c-head-line);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dui-daily-svg {
+  width: 100%;
+  height: 136px;
+  display: block;
+}
+.dui-daily-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .dui-sym-chart {
   flex: none;
   background: var(--c-bg);

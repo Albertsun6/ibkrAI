@@ -17,6 +17,19 @@
         { k: "trader_name", t: "归属", w: 112, l: true, group: "归属", sort: function (r) { return r.trader_name || r.trader_id || ""; } }
       ]
     },
+    ledger_daily: {
+      columns: [
+        { k: "trade_date", t: "日期", w: 102, l: true, pin: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
+        { k: "order_count", t: "委托", w: 68, group: "统计", sort: function (r) { return Number(r.order_count || 0); } },
+        { k: "closed_count", t: "平仓", w: 68, group: "统计", sort: function (r) { return Number(r.closed_count || 0); } },
+        { k: "total_qty", t: "股数", w: 88, group: "成交", sort: function (r) { return Number(r.total_qty || 0); } },
+        { k: "total_notional_usd", t: "成交额", w: 112, group: "成交", sort: function (r) { return Number(r.total_notional_usd || 0); } },
+        { k: "comm_usd", t: "佣金", w: 80, absSort: true, group: "盈亏", sort: function (r) { return -Math.abs(Number(r.comm_usd || 0)); } },
+        { k: "net_pnl_usd", t: "当日盈亏", w: 104, absSort: true, group: "盈亏", sort: function (r) { return Number(r.net_pnl_usd || 0); } },
+        { k: "cum_net_pnl_usd", t: "累计盈亏", w: 104, absSort: true, group: "盈亏", sort: function (r) { return Number(r.cum_net_pnl_usd || 0); } },
+        { k: "symbols_summary", t: "交易股票", w: 190, l: true, group: "标的", sort: function (r) { return r.symbols_summary || ""; } }
+      ]
+    },
     ledger_pos: {
       columns: [
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
@@ -118,12 +131,88 @@
     });
   }
 
+  function renderDailyTab(d, U, opts) {
+    var o = opts || {};
+    var rows = (d && d.by_day) || [];
+    var dt = (d && d.daily_totals) || null;
+    var schema = getSchema("ledger_daily");
+    var chartHtml = U.dailyPnlChart({ rows: rows, mode: o.chartMode || "cum", modeAttr: "data-lg-daily-mode" });
+    var totOrders = 0, totClosed = 0, totQty = 0, totNot = 0, totComm = 0, totPnl = 0, totCum = 0, uniqSyms = 0, daysCnt = rows.length;
+    if (dt && dt.active_days != null) {
+      daysCnt = Number(dt.active_days || rows.length);
+      totOrders = Number(dt.order_count || 0);
+      totClosed = Number(dt.closed_count || 0);
+      totQty = Number(dt.total_qty || 0);
+      totNot = Number(dt.total_notional_usd || 0);
+      totComm = Math.abs(Number(dt.comm_usd || 0));
+      totPnl = Number(dt.net_pnl_usd || 0);
+      totCum = Number(dt.cum_net_pnl_usd != null ? dt.cum_net_pnl_usd : totPnl);
+      uniqSyms = Number(dt.symbol_count || 0);
+    } else {
+      var symSet = {};
+      rows.forEach(function (r) {
+        totOrders += Number(r.order_count || 0);
+        totClosed += Number(r.closed_count || 0);
+        totQty += Number(r.total_qty || 0);
+        totNot += Number(r.total_notional_usd || 0);
+        totComm += Math.abs(Number(r.comm_usd || 0));
+        totPnl += Number(r.net_pnl_usd || 0);
+        (r.symbols || []).forEach(function (s) { if (s) symSet[s] = true; });
+      });
+      totCum = totPnl;
+      uniqSyms = Object.keys(symSet).length;
+    }
+    var tbl = U.renderDeskTableBlock({
+      pageId: "ledger_daily",
+      theadId: "lg-daily-thead",
+      schema: schema,
+      rows: rows,
+      sort: o.sort || { key: "", dir: 0, mode: "val" },
+      tieKey: function (r) { return r.trade_date || ""; },
+      emptyText: "当前筛选条件下暂无按日统计数据",
+      rowAttr: function (r) {
+        return 'class="is-click" data-lg-day-drill="' + U.esc(r.trade_date || "") +
+          '" data-closed="' + String(Number(r.closed_count || 0)) +
+          '" data-tip="点击查看 ' + U.esc(r.trade_date || "") + ' 当日交易明细"';
+      },
+      renderCell: function (r, col) {
+        if (col.k === "trade_date") return { html: U.esc(r.trade_date || "--"), cls: "dui-sym-main" };
+        if (col.k === "order_count") return { html: String(r.order_count || 0), tip: "底层拆单成交 " + String(r.raw_fill_count || r.order_count || 0) + " 笔" };
+        if (col.k === "closed_count") return { html: String(r.closed_count || 0), cls: Number(r.closed_count || 0) ? "" : "dui-muted" };
+        if (col.k === "total_qty") return { html: U.fmtQty(r.total_qty || 0), tip: "买 " + U.fmtQty(r.buy_qty || 0) + " / 卖 " + U.fmtQty(r.sell_qty || 0) };
+        if (col.k === "total_notional_usd") return { html: U.fmtNum(r.total_notional_usd || 0, false), tip: "买 " + U.fmtNum(r.buy_notional_usd || 0, false) + " / 卖 " + U.fmtNum(r.sell_notional_usd || 0, false) };
+        if (col.k === "comm_usd") {
+          var c = Math.abs(Number(r.comm_usd || 0));
+          return { html: U.fmtNum(-c, true), cls: c > 0.004 ? "dui-down" : "dui-muted" };
+        }
+        if (col.k === "net_pnl_usd") return { html: U.fmtNum(r.net_pnl_usd || 0, true), cls: U.pnlCls(r.net_pnl_usd || 0) };
+        if (col.k === "cum_net_pnl_usd") return { html: U.fmtNum(r.cum_net_pnl_usd || 0, true), cls: U.pnlCls(r.cum_net_pnl_usd || 0) };
+        if (col.k === "symbols_summary") return { html: '<span class="dui-muted">' + U.esc(r.symbols_summary || "--") + "</span>" };
+        return { html: "" };
+      },
+      renderFootCell: function (col) {
+        if (col.k === "trade_date") return { html: "合计（" + daysCnt + " 日）" };
+        if (col.k === "order_count") return { html: String(totOrders) };
+        if (col.k === "closed_count") return { html: String(totClosed) };
+        if (col.k === "total_qty") return { html: U.fmtQty(totQty) };
+        if (col.k === "total_notional_usd") return { html: U.fmtNum(totNot, false) };
+        if (col.k === "comm_usd") return { html: U.fmtNum(-totComm, true), cls: totComm > 0.004 ? "dui-down" : "dui-muted" };
+        if (col.k === "net_pnl_usd") return { html: U.fmtNum(totPnl, true), cls: U.pnlCls(totPnl) };
+        if (col.k === "cum_net_pnl_usd") return { html: U.fmtNum(totCum, true), cls: U.pnlCls(totCum) };
+        if (col.k === "symbols_summary") return { html: '<span class="dui-muted">' + uniqSyms + " 个标的</span>" };
+        return { html: "" };
+      }
+    });
+    return chartHtml + tbl;
+  }
+
   registerAll();
   root.LedgerSchemas = {
     SCHEMAS: SCHEMAS,
     getSchema: getSchema,
     registerAll: registerAll,
     bindTable: bindTable,
-    openColsModal: openColsModal
+    openColsModal: openColsModal,
+    renderDailyTab: renderDailyTab
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -110,10 +110,10 @@ CHART_STYLE_CHOICES: tuple[str, ...] = ("auto", "candle", "hollow", "ohlc", "lin
 CHART_RANGE_CHOICES: tuple[str, ...] = ("5d", "1m", "3m", "6m", "ytd", "1y", "2y", "5y", "all")
 
 OPTION_SIDE_CHOICES: tuple[str, ...] = ("all", "call", "put")
-RETURNS_TAB_CHOICES: tuple[str, ...] = ("pnl", "positions", "symbol", "fills", "best_time")
+RETURNS_TAB_CHOICES: tuple[str, ...] = ("pnl", "daily", "positions", "symbol", "fills", "best_time")
 RETURNS_PRESET_CHOICES: tuple[str, ...] = ("today", "month", "quarter", "all", "custom")
 RETURNS_SESSION_CHOICES: tuple[str, ...] = ("all", "pre", "open_1h", "midday", "power_hour", "after", "overnight")
-RETURNS_CHART_MODE_CHOICES: tuple[str, ...] = ("total", "realized")
+RETURNS_CHART_MODE_CHOICES: tuple[str, ...] = ("total", "realized", "cum", "daily")
 
 BOOKKEEPING_TAB_CHOICES: tuple[str, ...] = ("gl", "journal")
 BOOKKEEPING_PRESET_CHOICES: tuple[str, ...] = ("today", "month", "quarter", "year", "all", "custom")
@@ -369,7 +369,7 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
         "ui_side_effect": None,
         "doc_title": "切换报告子页签及时间/归属/标的筛选",
         "highlight_target": "#ledger-root",
-        "narration_tpl": "在报告工作台可切换已实现、未实现、个股、成交明细或最佳时间，并按时间段与归属人过滤。",
+        "narration_tpl": "在报告工作台可切换已实现、按日、未实现、个股、成交明细或最佳时间，并按时间段与归属人过滤。",
         "params_schema": {
             "tab": {"type": "enum", "choices": RETURNS_TAB_CHOICES},
             "preset": {"type": "enum", "choices": RETURNS_PRESET_CHOICES},
