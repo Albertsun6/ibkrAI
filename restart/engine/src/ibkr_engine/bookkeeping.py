@@ -17,6 +17,7 @@ from ibkr_engine.db import dumps, transaction
 from ibkr_engine.lot_pairing import EPS
 from ibkr_engine.store_ledger_reports import normalize_utc_iso
 from ibkr_engine.trade_time_analytics import ET, resolve_et_date_range
+from ibkr_engine.owner_change import record_owner_change_in_tx, snapshot_owner_state
 from ibkr_engine.trader_reports import build_subbook_report, find_split_shared_targets
 
 VALID_KINDS = frozenset({"expense", "dividend", "income", "payout"})
@@ -584,7 +585,7 @@ def batch_update_entry_owners(
         if blocked_split:
             raise ValueError("跨多归属按持仓拆分的分红或借券费不支持单腿改属")
         # 仅在整批全部校验并落表成功后才递增内存账本版本，避免中途抛错污染 _trader_method_rev
-        prev_rev = getattr(store, "_trader_method_rev", 0)
+        prev_rev, owners_before = getattr(store, "_trader_method_rev", 0), snapshot_owner_state(store)
         try:
             for tk, tid in parsed:
                 if tk == "bk":
@@ -633,6 +634,7 @@ def batch_update_entry_owners(
                     from ibkr_engine.manual_matching import sync_exclusive_manual_groups_for_exec_owners
 
                     updated_mm += sync_exclusive_manual_groups_for_exec_owners(store, exec_only_ids, oid, raw_executions, now)
+            change_id = record_owner_change_in_tx(store, owners_before, oid, now)
         except Exception:
             if hasattr(store, "_trader_method_rev"):
                 store._trader_method_rev = prev_rev
@@ -648,6 +650,7 @@ def batch_update_entry_owners(
         "owner_id": oid,
         "owner_name": str(prow["name"]),
         "updated_count": updated_bk + updated_pos + updated_mm + len(ledger_targets),
+        "change_id": change_id,
     }
 
 
@@ -929,7 +932,7 @@ def build_bookkeeping_summary(
             }
         )
     for rt in sub.get("round_trips") or ():
-        sw = list(rt.get("switch_targets") or ())
+        sw = list(rt.get("owner_targets") or ())
         can_chg = len(sw) >= 1
         journal.append(
             {

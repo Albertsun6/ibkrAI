@@ -426,7 +426,7 @@ const ctx = {
 ctx.window = ctx;
 ctx.globalThis = ctx;
 
-for (const fn of ["desk-core.js", "desk-ui.js", "ledger-time.js", "ledger-detail.js", "ledger.js"]) {
+for (const fn of ["desk-core.js", "desk-ui.js", "owner-change.js", "ledger-time.js", "ledger-detail.js", "ledger.js"]) {
   vm.runInNewContext(fs.readFileSync(path.join(staticDir, fn), "utf8"), ctx);
 }
 

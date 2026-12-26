@@ -121,7 +121,7 @@ win.window = win;
 win.globalThis = win;
 
 vm.createContext(win);
-for (const file of ["desk-core.js", "desk-ui.js", "ledger-detail.js", "bookkeeping.js", "ledger.js"]) {
+for (const file of ["desk-core.js", "desk-ui.js", "owner-change.js", "ledger-detail.js", "bookkeeping.js", "ledger.js"]) {
   vm.runInContext(fs.readFileSync(path.join(staticDir, file), "utf8"), win, { filename: file });
 }
 

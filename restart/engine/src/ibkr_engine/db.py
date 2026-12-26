@@ -369,6 +369,14 @@ CREATE TABLE IF NOT EXISTS owner_default_history (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS owner_change_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    changes_json TEXT NOT NULL,
+    undone_at TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS owner_migration_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     batch_id TEXT NOT NULL,

@@ -60,14 +60,15 @@
       var eids = mid ? [mid] : (lo.exec_ids || []);
       var curTid = lo.leg_trader_id || lo.trader_id || "";
       var curName = lo.leg_trader_name || lo.trader_name || curTid || "--";
-      var ownerHtml = eids.length ? U.ownerInlineSelect({
+      var followsOpen = !mid && lo.owner_effect === "none";
+      var ownerHtml = followsOpen ? '<span class="dui-muted" data-tip="盈亏归属只看开仓单，改平仓单不起作用">盈亏跟随开仓单</span>' : eids.length ? U.ownerInlineSelect({
         people: o.people || [],
         value: curTid,
         fallbackName: curName,
         conflict: !mid && !!lo.owner_conflict,
         conflictTip: lo.conflict_reason,
         dataAttr: 'data-ld-linked-owner="' + U.esc(eids.join(",")) + '" data-ld-leg-kind="' + U.esc(legKind) + '"',
-        tip: mid ? "修改此组人工匹配归属" : "直接修改本笔挂单归属"
+        tip: mid ? "修改此组人工匹配归属" : (lo.owner_effect === "reversal" ? "反手单：只影响反手新开的仓位，不影响本行盈亏" : "修改整张挂单归属")
       }) : U.esc(curName);
       var roleHtml = '<span class="dui-badge">' + U.esc(lo.leg_role_zh || "关联") + "</span>" +
         (mid ? ' <span class="dui-badge is-ok" data-tip="人工匹配组 ' + U.esc(mid) + '">人工</span>' : "");
@@ -100,7 +101,7 @@
     var matchBtnHtml = isRealized
       ? U.button({ label: "人工匹配", primary: true, attr: 'data-ld-open-match="' + U.esc(item.symbol || "") + '"', tip: "手动勾选买卖挂单与数量进行人工匹配或解除" })
       : "";
-    var canHeaderOwner = !isRealized || !!(item.switch_targets && item.switch_targets.length);
+    var canHeaderOwner = !isRealized || !!((item.owner_targets && item.owner_targets.length) || (item.switch_targets && item.switch_targets.length));
     var ownerPickHtml =
       '<div style="display:flex;align-items:center;gap:8px">' +
         matchBtnHtml +
@@ -109,7 +110,7 @@
               '<span class="dui-stat-lbl">归属</span>' +
               U.select({ dataAttr: 'data-ld-owner="1"', value: item.trader_id || "", options: ownerOpts }) +
             "</span>")
-          : ('<span class="dui-stat" data-tip="由开仓挂单部分平仓派生，请在下方关联开仓挂单修改整单归属或点击人工匹配">' +
+          : ('<span class="dui-stat" data-tip="没有可改归属的开仓单">' +
               '<span class="dui-stat-lbl">归属</span>' +
               '<span class="dui-badge">' + U.esc(item.trader_name || item.trader_id || "--") + "</span>" +
             "</span>")) +
@@ -182,7 +183,7 @@
     }
     var wholeCurTid = (isCloseLegCtx && fill.leg_trader_id) ? fill.leg_trader_id : (fill.trader_id || (details[0] && details[0].trader_id) || "");
     var wholeCurName = (isCloseLegCtx && fill.leg_trader_name) ? fill.leg_trader_name : (fill.trader_name || (details[0] && details[0].trader_name) || "--");
-    var headerOwnerHtml = (wholeIdsList.length && people && people.length) ? U.ownerInlineSelect({
+    var headerOwnerHtml = fill.owner_effect === "none" ? '<span class="dui-muted">盈亏跟随开仓单</span>' : (wholeIdsList.length && people && people.length) ? U.ownerInlineSelect({
       people: people,
       value: wholeCurTid,
       fallbackName: wholeCurName,
@@ -260,7 +261,7 @@
     if (detailView) {
       var list = detailView.kind === "realized" ? (subData.round_trips || []) : (subData.open_lots || []);
       var kp = detailView.kind === "realized" ? "round_trip_id" : "lot_key";
-      var cur = list.find(function (x) { return x[kp] === detailView.id || (detailView.fallbackId && x[kp] === detailView.fallbackId); });
+      var cur = list.find(function (x) { return x[kp] === detailView.id; });
       var freshLo = cur && (cur.linked_orders || []).find(function (lo) {
         return (mEid && (lo.exec_ids || []).indexOf(mEid) >= 0) || lo.order_key === modalFill.order_key;
       });

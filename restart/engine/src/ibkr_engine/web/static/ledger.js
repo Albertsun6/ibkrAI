@@ -109,6 +109,8 @@
         return;
       }
       subData = res;
+      var curItem = detailItem();
+      if (curItem) detailView.id = detailView.kind === "realized" ? curItem.round_trip_id : curItem.lot_key;
       if (modalFill && root.LedgerDetail && root.LedgerDetail.rebindModalFill) modalFill = root.LedgerDetail.rebindModalFill(modalFill, res, detailView);
       if (!startDate && res.start_date) startDate = res.start_date;
       if (!endDate && res.end_date) endDate = res.end_date;
@@ -336,6 +338,11 @@
     return { columns: fallback[pid] || [] };
   }
 
+  function rtTargets(rt) {
+    if (!rt) return [];
+    return (rt.owner_targets && rt.owner_targets.length) ? rt.owner_targets : (rt.switch_targets || []);
+  }
+
   function renderPnlTable(d, U) {
     var rows = (d && d.round_trips) || [];
     var selMap = selectedByTab.pnl || {};
@@ -352,11 +359,11 @@
       emptyText: "当前筛选条件下暂无已实现平仓记录",
       rowAttr: function (rt) {
         var cls = "is-click" + (highlightSym && rt.symbol === highlightSym ? " is-marked" : "");
-        return 'class="' + cls + '" data-lg-rt="' + U.esc(rt.round_trip_id) + '" data-tip="点击进入已实现详情页；右侧下拉可直接修改归属"';
+        return 'class="' + cls + '" data-lg-rt="' + U.esc(rt.round_trip_id) + '" data-tip="点击进入已实现详情页；右侧下拉可修改归属"';
       },
       renderCell: function (rt, col) {
         if (col.k === "chk") {
-          var canChk = !!(rt.switch_targets && rt.switch_targets.length);
+          var canChk = rtTargets(rt).length > 0;
           return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="pnl" data-sb-chk-id="' + U.esc(rt.round_trip_id) + '"' + (selMap[rt.round_trip_id] && canChk ? " checked" : "") + (canChk ? "" : " disabled") + ">" };
         }
         if (col.k === "trade_date") return { html: U.esc(rt.trade_date || "--") };
@@ -368,14 +375,14 @@
         if (col.k === "comm_usd") return { html: U.fmtNum(-Math.abs(rt.comm_usd || 0), true), cls: "dui-muted" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(rt.net_pnl_usd, true), cls: U.pnlCls(rt.net_pnl_usd) };
         if (col.k === "trader_name") {
-          var canEdit = !!(rt.switch_targets && rt.switch_targets.length);
+          var canEdit = rtTargets(rt).length > 0;
           return canEdit ? {
             html: U.ownerInlineSelect({
               people: d.people || [], value: rt.trader_id || "", fallbackName: rt.trader_name || rt.trader_id || "--",
               conflict: !!rt.owner_conflict, conflictTip: rt.conflict_reason,
-              dataAttr: 'data-lg-owner-rt="' + U.esc(rt.round_trip_id) + '"', tip: "行内切换此笔已实现归属并同步明细账"
+              dataAttr: 'data-lg-owner-rt="' + U.esc(rt.round_trip_id) + '"', tip: rt.switch_targets && rt.switch_targets.length ? "修改此笔已实现归属" : "与其他行或持仓共用开仓单，修改前会列出一起变动的部分"
             })
-          } : { html: U.esc(rt.trader_name || rt.trader_id || "--"), tip: "由开仓挂单部分平仓派生，点击进入详情改开仓整单归属或使用人工匹配" };
+          } : { html: U.esc(rt.trader_name || rt.trader_id || "--"), tip: "没有可改归属的开仓单" };
         }
         return { html: "" };
       }
@@ -542,14 +549,8 @@
     if (!host || !U) return;
 
     if (detailView && subData && root.LedgerDetail) {
-      var list = detailView.kind === "realized" ? (subData.round_trips || []) : (subData.open_lots || []);
-      var keyProp = detailView.kind === "realized" ? "round_trip_id" : "lot_key";
-      var item = list.find(function (x) { return x[keyProp] === detailView.id; });
-      if (!item && detailView.fallbackId) {
-        item = list.find(function (x) { return x[keyProp] === detailView.fallbackId; });
-      }
+      var item = detailItem();
       if (item) {
-        if (!loading) detailView.fallbackId = "";
         var lmHtml = (root.LedgerMatching && root.LedgerMatching.renderModalHtml) ? root.LedgerMatching.renderModalHtml(U, subData.people || []) : "";
         var modalHtml = lmHtml || (modalFill ? root.LedgerDetail.renderFillsModal(modalFill, U, subData.people || []) : "");
         host.innerHTML = root.LedgerDetail.renderDetailView({ kind: detailView.kind, item: item, people: subData.people || [] }) + modalHtml;
@@ -594,22 +595,27 @@
     }
   }
 
-  function submitOwnerTargets(targets, ownerId, onDone) {
-    if (!targets.length || !ownerId) return;
-    apiJson("/api/bookkeeping/entries/batch-owner", {
-      method: "POST",
-      json: { targets: targets, owner_id: ownerId }
-    }).then(function (r) {
-      if (r && r.ok) {
-        toast("归属已更新并同步");
+  function submitOwnerTargets(targets, ownerId, keys, onDone) {
+    function reload() { loadSubbook(); notifyOtherViews(); }
+    root.OwnerChange.submit({
+      apiJson: apiJson, toast: toast, onCancel: paint, onUndone: reload,
+      onSaved: function (r) {
         if (typeof onDone === "function") onDone(r);
-        loadSubbook();
-        notifyOtherViews();
-      } else {
-        toast((r && r.error) || "改属失败", "error");
-        paint();
+        // 详情页开着时，改后的行若被当前归属筛选挡住就放开筛选，避免跳回列表
+        if (detailView && traderFilter !== "all" && traderFilter !== ownerId) traderFilter = "all";
+        reload();
       }
-    });
+    }, targets, ownerId, { keys: keys || [] });
+  }
+
+  function detailItem() {
+    if (!detailView || !subData) return null;
+    var realized = detailView.kind === "realized";
+    var list = (realized ? subData.round_trips : subData.open_lots) || [];
+    var prop = realized ? "round_trip_id" : "lot_key";
+    var stable = realized ? root.OwnerChange.rowKey : root.OwnerChange.lotKey;
+    return list.find(function (x) { return x[prop] === detailView.id; }) ||
+      list.find(function (x) { return stable(x[prop]) === stable(detailView.id); }) || null;
   }
 
   function applyBatchOwner() {
@@ -621,7 +627,7 @@
       ((subData && subData.round_trips) || []).forEach(function (rt) {
         if (!selMap[rt.round_trip_id]) return;
         submittedKeys.push(rt.round_trip_id);
-        (rt.switch_targets || []).forEach(function (tg) { targets.push(tg); });
+        rtTargets(rt).forEach(function (tg) { targets.push(tg); });
       });
     } else if (reqTab === "positions") {
       ((subData && subData.open_lots) || []).forEach(function (lot) {
@@ -638,7 +644,8 @@
         ft.forEach(function (tg) { targets.push(tg); });
       });
     }
-    submitOwnerTargets(targets, batchOwnerId, function () {
+    var scopeKeys = reqTab === "pnl" ? submittedKeys.map(root.OwnerChange.rowKey) : (reqTab === "positions" ? submittedKeys.map(root.OwnerChange.lotKey) : []);
+    submitOwnerTargets(targets, batchOwnerId, scopeKeys, function () {
       var map = selectedByTab[reqTab];
       if (map) {
         submittedKeys.forEach(function (k) { delete map[k]; });
@@ -646,26 +653,18 @@
     });
   }
 
+  function detailScopeKeys() {
+    if (!detailView) return [];
+    return [detailView.kind === "realized" ? root.OwnerChange.rowKey(detailView.id) : root.OwnerChange.lotKey(detailView.id)];
+  }
+
   function applyDetailOwnerChange(nextOwner) {
-    if (!detailView || !subData) return;
-    var snapDetail = { kind: detailView.kind, id: detailView.id };
-    var list = snapDetail.kind === "realized" ? (subData.round_trips || []) : (subData.open_lots || []);
-    var keyProp = snapDetail.kind === "realized" ? "round_trip_id" : "lot_key";
-    var item = list.find(function (x) { return x[keyProp] === snapDetail.id; });
+    var item = detailItem();
     if (!item || !nextOwner) return;
-    var targets = (item.switch_targets && item.switch_targets.length)
+    var targets = detailView.kind === "realized" ? rtTargets(item) : ((item.switch_targets && item.switch_targets.length)
       ? item.switch_targets
-      : (snapDetail.kind === "unrealized" && (item.contract_key || item.symbol) ? [{ kind: "pos", id: item.contract_key || item.symbol }] : []);
-    submitOwnerTargets(targets, nextOwner, function () {
-      if (detailView && detailView.kind === snapDetail.kind && detailView.id === snapDetail.id) {
-        detailView.fallbackId = snapDetail.id;
-        var parts = String(snapDetail.id || "").split("|");
-        if (parts.length > 1) {
-          parts[parts.length - 1] = nextOwner;
-          detailView.id = parts.join("|");
-        }
-      }
-    });
+      : ((item.contract_key || item.symbol) ? [{ kind: "pos", id: item.contract_key || item.symbol }] : []));
+    submitOwnerTargets(targets, nextOwner, detailScopeKeys());
   }
 
   var detailEscReg = false, modalEscReg = false;
@@ -898,15 +897,14 @@
       if (t.hasAttribute("data-lg-owner-rt")) {
         var rtid = t.getAttribute("data-lg-owner-rt");
         var rt = ((subData && subData.round_trips) || []).find(function (x) { return x.round_trip_id === rtid; });
-        var rtTargets = (rt && rt.switch_targets && rt.switch_targets.length) ? rt.switch_targets : [];
-        submitOwnerTargets(rtTargets, t.value || "");
+        submitOwnerTargets(rtTargets(rt), t.value || "", [root.OwnerChange.rowKey(rtid)]);
         return;
       }
       if (t.hasAttribute("data-lg-owner-lot")) {
         var lid = t.getAttribute("data-lg-owner-lot");
         var lot = ((subData && subData.open_lots) || []).find(function (x) { return x.lot_key === lid; });
         var lotTargets = lot ? ((lot.switch_targets && lot.switch_targets.length) ? lot.switch_targets : ((lot.contract_key || lot.symbol) ? [{ kind: "pos", id: lot.contract_key || lot.symbol }] : [])) : [];
-        submitOwnerTargets(lotTargets, t.value || "");
+        submitOwnerTargets(lotTargets, t.value || "", [root.OwnerChange.lotKey(lid)]);
         return;
       }
       if (t.hasAttribute("data-lg-owner-fill")) {
@@ -918,19 +916,12 @@
       }
       if (t.hasAttribute("data-ld-linked-owner")) {
         var legKind = t.getAttribute("data-ld-leg-kind") || "exec", eids = String(t.getAttribute("data-ld-linked-owner") || "").split(",").filter(Boolean), nv = t.value || "";
-        var snapDet = detailView ? { kind: detailView.kind, id: detailView.id } : null;
-        submitOwnerTargets(eids.map(function (eid) { return { kind: legKind, id: eid }; }), nv, function () {
-          if (snapDet && detailView && detailView.kind === snapDet.kind && detailView.id === snapDet.id && nv) {
-            detailView.fallbackId = snapDet.id;
-            var ps = String(snapDet.id || "").split("|");
-            if (ps.length > 1) { ps[ps.length - 1] = nv; detailView.id = ps.join("|"); }
-          }
-        });
+        submitOwnerTargets(eids.map(function (eid) { return { kind: legKind, id: eid }; }), nv, detailScopeKeys());
         return;
       }
       if (t.hasAttribute("data-ld-exec-owner")) {
         var ids1 = String(t.getAttribute("data-ld-exec-owner") || "").split(",").filter(Boolean), ekind = t.getAttribute("data-ld-exec-kind") || "exec", nextV = t.value || "";
-        if (ids1.length) submitOwnerTargets(ids1.map(function (x) { return { kind: ekind, id: x }; }), nextV, function () {
+        if (ids1.length) submitOwnerTargets(ids1.map(function (x) { return { kind: ekind, id: x }; }), nextV, detailScopeKeys(), function () {
           if (modalFill && root.LedgerDetail && root.LedgerDetail.applyModalOwnerLocal) root.LedgerDetail.applyModalOwnerLocal(modalFill, ekind, ids1, nextV, (subData && subData.people) || []);
         });
       }
