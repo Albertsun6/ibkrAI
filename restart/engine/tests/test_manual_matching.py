@@ -82,13 +82,12 @@ def test_sndk_manual_match_split_residual_fifo_conservation_and_sync(engine):
     app = create_app(engine)
     client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
 
-    # 1. 未人工匹配前：合作空 610（卖均 80.57 / 买均 82.94）+ 合作多 100
+    # 1. 未人工匹配前：按匹配开仓归属与数量分项 -> S1+S2(我早盘空 200) 归「我」空 200，其余 410 空归「合作」（合计 610）+ 合作多 100
     sub0 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&trader=all").json()
     rts0 = {(r["direction"], r["trader_id"]): r for r in sub0["round_trips"]}
-    assert ("short", "partner") in rts0
-    assert abs(rts0[("short", "partner")]["qty"] - 610.0) < 1e-6
-    assert round(rts0[("short", "partner")]["open_avg_price"], 2) == 80.57
-    assert round(rts0[("short", "partner")]["close_avg_price"], 2) == 82.94
+    assert ("short", "me") in rts0 and abs(rts0[("short", "me")]["qty"] - 200.0) < 1e-6
+    assert ("short", "partner") in rts0 and abs(rts0[("short", "partner")]["qty"] - 410.0) < 1e-6
+    assert abs(rts0[("short", "me")]["qty"] + rts0[("short", "partner")]["qty"] - 610.0) < 1e-6
     assert ("long", "partner") in rts0 and abs(rts0[("long", "partner")]["qty"] - 100.0) < 1e-6
     total_pnl_before = round(sub0["cards"]["all"]["trade_net_pnl_usd"], 2)
 
@@ -144,12 +143,13 @@ def test_sndk_manual_match_split_residual_fifo_conservation_and_sync(engine):
     assert round(sub2["cards"]["me"]["trade_net_pnl_usd"], 2) == 0.0
     assert round(sub2["cards"]["partner"]["trade_net_pnl_usd"], 2) == total_pnl_before
 
-    # 7. 解除匹配恢复初始整户 FIFO
+    # 7. 解除匹配恢复初始整户 FIFO（按开仓归属自动分项：我空 200 + 合作空 410 = 610）
     r_del = client.delete(f"/api/reports/manual-matches/{mid}")
     assert r_del.status_code == 200
     sub3 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&trader=all").json()
     rts3 = {(r["direction"], r["trader_id"]): r for r in sub3["round_trips"]}
-    assert abs(rts3[("short", "partner")]["qty"] - 610.0) < 1e-6
+    assert abs(rts3[("short", "me")]["qty"] - 200.0) < 1e-6
+    assert abs(rts3[("short", "partner")]["qty"] - 410.0) < 1e-6
     assert round(sub3["cards"]["all"]["trade_net_pnl_usd"], 2) == total_pnl_before
 
 
@@ -373,7 +373,7 @@ def test_review_f1_to_f7_cross_round_fx_comm_account_correction_reversing_and_au
     c_s = [c for c in wb_f5["candidates"] if c["side"] == "SLD"][0]
     assert abs(c_s["avail_qty"] - 100.0) < 1e-6  # 失效组不得占用其他有效成交可配余量
 
-    # F6: 混合人工平仓(40, partner) + FIFO 平仓(60, me) + 反手开空(50, me) -> 剩余 60 股平仓的 switch_targets 必须为 close_leg
+    # F6: 混合人工平仓(40, partner) + FIFO 平仓(60) + 反手开空(50) -> 剩余 FIFO 仅占开仓 F6_B1 的 60/100，行内 switch_targets 留空防误改，关联平仓腿 leg_target_kind 为 exec
     store.observe_execution(_mk_exec("F6_B1", ts="2026-11-24T10:00:00Z", side="BOT", qty=100, price=10.0, symbol="F6T", perm_id=441))
     store.observe_execution(_mk_exec("F6_S1", ts="2026-11-24T11:00:00Z", side="SLD", qty=150, price=12.0, symbol="F6T", perm_id=442))
     store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-24' WHERE symbol = 'F6T'")
@@ -381,7 +381,8 @@ def test_review_f1_to_f7_cross_round_fx_comm_account_correction_reversing_and_au
     assert client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "F6_B1", "qty": 40}, {"exec_id": "F6_S1", "qty": 40}]}).status_code == 200
     sub_f6 = client.get("/api/reports/subbook?start=2026-11-24&end=2026-11-24&symbol=F6T&trader=all").json()
     fifo_rt = [r for r in sub_f6["round_trips"] if not r["has_manual_match"]][0]
-    assert {"kind": "close_leg", "id": "F6_S1"} in fifo_rt["switch_targets"]
+    assert fifo_rt["switch_targets"] == []
+    assert next(lo for lo in fifo_rt["linked_orders"] if lo["leg_role"] == "close")["leg_target_kind"] == "exec"
 
     # F7: 审计写入失败时同事务回滚，不留孤儿匹配组
     store.observe_execution(_mk_exec("F7_B1", ts="2026-11-25T10:00:00Z", side="BOT", qty=10, price=10.0, symbol="F7T", perm_id=451))
@@ -763,7 +764,7 @@ def test_review_round1_f1_to_f7_prehistory_split_unclosed_reversing_multigroup_a
     sub_f4_2 = client.get("/api/reports/subbook?start=2026-11-26&end=2026-11-26&symbol=F4M&trader=all").json()
     assert all(r["trader_id"] == "me" for r in sub_f4_2["round_trips"])
 
-    # F5: 同订单两笔拆单归属不同(首笔默认 partner 已耗尽, 次笔显式 me 仍可配) -> 工作台按归属拆候选且仅次笔标 is_manual_trader=True
+    # F5: 同订单两笔拆单 (perm_id=720) 按整单统一归属，改任一子成交后整单均归 me，工作台合并为单一 100 股候选（已配 50 / 余 50）
     store.observe_execution(_mk_exec("F5_B1", ts="2026-11-27T10:00:00Z", side="BOT", qty=50, price=10.0, symbol="F5W", perm_id=720))
     store.observe_execution(_mk_exec("F5_B2", ts="2026-11-27T10:00:01Z", side="BOT", qty=50, price=10.0, symbol="F5W", perm_id=720))
     store.observe_execution(_mk_exec("F5_S1", ts="2026-11-27T11:00:00Z", side="SLD", qty=50, price=11.0, symbol="F5W", perm_id=721))
@@ -772,10 +773,11 @@ def test_review_round1_f1_to_f7_prehistory_split_unclosed_reversing_multigroup_a
     store.conn.commit()
     assert client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "F5_B1", "qty": 50}, {"exec_id": "F5_S1", "qty": 50}]}).status_code == 200
     wb_f5 = client.get("/api/reports/manual-matches?symbol=F5W").json()
-    c_me = next(c for c in wb_f5["candidates"] if "F5_B2" in c["exec_ids"])
-    c_pt = next(c for c in wb_f5["candidates"] if "F5_B1" in c["exec_ids"])
-    assert c_me["trader_id"] == "me" and c_me["is_manual_trader"] is True and abs(c_me["avail_qty"] - 50.0) < 1e-6
-    assert c_pt["trader_id"] == "partner" and c_pt["is_manual_trader"] is False and abs(c_pt["avail_qty"]) < 1e-6
+    buy_cands = [c for c in wb_f5["candidates"] if c["side"] == "BOT"]
+    assert len(buy_cands) == 1
+    assert set(buy_cands[0]["exec_ids"]) == {"F5_B1", "F5_B2"}
+    assert buy_cands[0]["trader_id"] == "me" and buy_cands[0]["is_manual_trader"] is True
+    assert abs(buy_cands[0]["qty"] - 100.0) < 1e-6 and abs(buy_cands[0]["avail_qty"] - 50.0) < 1e-6
 
     # F6: 小额期初差额 0.50 (< 1.0) 亦触发合并与精准守恒 (1500.50)
     store.observe_execution(_mk_exec("F6S_B1", ts="2026-11-26T10:00:00Z", side="BOT", qty=100, price=100.0, rpnl=0.0, symbol="F6SM", perm_id=731))
@@ -994,7 +996,7 @@ setTimeout(() => {
       hasAttribute: () => false,
     },
   });
-  if (!host.innerHTML.includes("归属：合作") || !host.innerHTML.includes('data-ld-exec-owner="mm_f7" data-ld-exec-kind="manual_match"')) {
+  if (!host.innerHTML.includes("整单归属：") || !host.innerHTML.includes('value="partner" selected') || !host.innerHTML.includes('data-ld-exec-owner="mm_f7" data-ld-exec-kind="manual_match"')) {
     console.error("initial modal render mismatch", host.innerHTML.slice(0, 600));
     process.exit(1);
   }
@@ -1007,7 +1009,7 @@ setTimeout(() => {
     },
   });
   setTimeout(() => {
-    if (!host.innerHTML.includes("归属：我") || !host.innerHTML.includes('value="me" selected')) {
+    if (!host.innerHTML.includes('value="me" selected') || !host.innerHTML.includes("<td>我</td>") || host.innerHTML.includes("<td>合作</td>")) {
       console.error("modal did not refresh owner in place!", host.innerHTML);
       process.exit(1);
     }
@@ -1017,6 +1019,575 @@ setTimeout(() => {
 """
     proc_f7 = subprocess.run([node, "-e", js_f7, str(STATIC_DIR)], capture_output=True, text=True)
     assert proc_f7.returncode == 0 and "ok" in proc_f7.stdout, proc_f7.stderr or proc_f7.stdout
+
+
+def test_whole_order_split_fills_attribution_unity_no_false_merge_and_pnl_accuracy(engine):
+    """整单归属端到端合成回归：100 股拆多笔成交统一归属、迟到成交/更正单继承、独立挂单绝不误合并、实际成交盈亏精准核算与拆单弹窗单入口。"""
+    from ibkr_engine.bookkeeping import list_people
+    from ibkr_engine.trade_time_analytics import build_trades_history
+
+    store = engine.store
+    app = create_app(engine)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
+
+    # 1. 一张 100 股买入挂单 (perm_id=9101) 分 3 笔不等价成交：先到达 30@100.00 + 30@101.00，改单笔归属为 me 后第 3 笔 40@102.50 迟到
+    store.observe_execution(_mk_exec("WO_B1.01", ts="2026-11-27T14:00:01Z", side="BOT", qty=30, price=100.0, comm=0.30, rpnl=0.0, symbol="WHOLE", perm_id=9101))
+    store.observe_execution(_mk_exec("WO_B2", ts="2026-11-27T14:00:05Z", side="BOT", qty=30, price=101.0, comm=0.40, rpnl=0.0, symbol="WHOLE", perm_id=9101))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'WHOLE'")
+    store.conn.commit()
+
+    # 仅传首笔 exec_id 改归属为 me -> 自动展开至同单全部子成交
+    r_upd = client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "WO_B1.01"}], "owner_id": "me"})
+    assert r_upd.status_code == 200
+    assigns_now = store.list_ledger_owner_assignments("exec")
+    assert assigns_now.get("WO_B1.01") == "me" and assigns_now.get("WO_B2") == "me"
+
+    # 第 3 笔拆单成交 40@102.50 迟到，以及首笔更正 WO_B1.01 -> WO_B1.02，均应保持整单归属 me
+    store.observe_execution(_mk_exec("WO_B3", ts="2026-11-27T14:00:12Z", side="BOT", qty=40, price=102.5, comm=0.50, rpnl=0.0, symbol="WHOLE", perm_id=9101))
+    store.observe_execution(_mk_exec("WO_B1.02", ts="2026-11-27T14:00:01Z", side="BOT", qty=30, price=100.0, comm=0.30, rpnl=0.0, symbol="WHOLE", perm_id=9101))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'WHOLE'")
+    store.conn.commit()
+    assigns_after = store.list_ledger_owner_assignments("exec")
+    assert assigns_after.get("WO_B1.02") == "me" and assigns_after.get("WO_B2") == "me" and assigns_after.get("WO_B3") == "me"
+
+    # 2. 独立挂单防误合并：同日同秒同价同数量或相近数量的不同挂单（不同 perm_id / 不同 ib_order_id / 跨日重用 ib_order_id / 无订单号）绝不误合并
+    store.observe_execution(_mk_exec("IND_PERM", ts="2026-11-27T14:00:01Z", side="BOT", qty=100, price=100.0, comm=1.0, rpnl=0.0, symbol="WHOLE", perm_id=9102))
+    store.observe_execution(ObservedExecution(exec_id="IND_OID1", ib_order_id=8101, perm_id=0, symbol="WHOLE", side="BOT", qty=50, price=100.0, time=datetime(2026, 11, 27, 14, 0, 2, tzinfo=timezone.utc), account="U1***99", commission=0.5, realized_pnl=0.0, currency="USD", sec_type="STK", multiplier=1.0, trade_date="2026-11-27"))
+    store.observe_execution(ObservedExecution(exec_id="IND_OID2", ib_order_id=8102, perm_id=0, symbol="WHOLE", side="BOT", qty=50, price=100.0, time=datetime(2026, 11, 27, 14, 0, 2, tzinfo=timezone.utc), account="U1***99", commission=0.5, realized_pnl=0.0, currency="USD", sec_type="STK", multiplier=1.0, trade_date="2026-11-27"))
+    store.observe_execution(ObservedExecution(exec_id="IND_OID1_D2", ib_order_id=8101, perm_id=0, symbol="WHOLE", side="BOT", qty=50, price=100.0, time=datetime(2026, 11, 28, 14, 0, 2, tzinfo=timezone.utc), account="U1***99", commission=0.5, realized_pnl=0.0, currency="USD", sec_type="STK", multiplier=1.0, trade_date="2026-11-28"))
+    store.observe_execution(ObservedExecution(exec_id="IND_NOID_1", ib_order_id=0, perm_id=0, symbol="WHOLE", side="BOT", qty=50, price=100.0, time=datetime(2026, 11, 27, 14, 0, 3, tzinfo=timezone.utc), account="U1***99", commission=0.5, realized_pnl=0.0, currency="USD", sec_type="STK", multiplier=1.0, trade_date="2026-11-27"))
+    store.observe_execution(ObservedExecution(exec_id="IND_NOID_2", ib_order_id=0, perm_id=0, symbol="WHOLE", side="BOT", qty=50, price=100.0, time=datetime(2026, 11, 27, 14, 0, 3, tzinfo=timezone.utc), account="U1***99", commission=0.5, realized_pnl=0.0, currency="USD", sec_type="STK", multiplier=1.0, trade_date="2026-11-27"))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE exec_id = 'IND_PERM'")
+    store.conn.commit()
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "IND_OID1"}], "owner_id": "me"}).status_code == 200
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "IND_NOID_1"}], "owner_id": "me"}).status_code == 200
+
+    sub_ind = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&symbol=WHOLE&trader=all").json()
+    by_eid_fill = {eid: f for f in sub_ind["fills"] for eid in f["exec_ids"]}
+    assert by_eid_fill["WO_B1.02"]["order_key"] == by_eid_fill["WO_B2"]["order_key"] == by_eid_fill["WO_B3"]["order_key"]
+    assert abs(by_eid_fill["WO_B1.02"]["qty"] - 100.0) < 1e-6 and round(by_eid_fill["WO_B1.02"]["avg_price"], 2) == 101.30
+    assert by_eid_fill["WO_B1.02"]["trader_id"] == "me"
+    assert all(d["trader_id"] == "me" for d in by_eid_fill["WO_B1.02"]["fills_detail"])
+    assert by_eid_fill["IND_PERM"]["trader_id"] == "partner" and by_eid_fill["IND_PERM"]["order_key"] != by_eid_fill["WO_B1.02"]["order_key"]
+    assert by_eid_fill["IND_OID1"]["trader_id"] == "me" and by_eid_fill["IND_OID2"]["trader_id"] == "partner"
+    assert by_eid_fill["IND_OID1_D2"]["trader_id"] == "partner"  # 跨日重用 ib_order_id=8101 绝不误合并
+    assert by_eid_fill["IND_NOID_1"]["trader_id"] == "me" and by_eid_fill["IND_NOID_2"]["trader_id"] == "partner"
+
+    # 3. 盈亏按实际成交精确核算：独立标的 PNLW，100 股买单拆 3 笔 (30@100 + 30@101 + 40@102.5)，100 股卖单拆 2 笔 (60@110 + 40@112)
+    store.observe_execution(_mk_exec("PW_B1", ts="2026-11-27T14:00:01Z", side="BOT", qty=30, price=100.0, comm=0.30, rpnl=0.0, symbol="PNLW", perm_id=9201))
+    store.observe_execution(_mk_exec("PW_B2", ts="2026-11-27T14:00:02Z", side="BOT", qty=30, price=101.0, comm=0.40, rpnl=0.0, symbol="PNLW", perm_id=9201))
+    store.observe_execution(_mk_exec("PW_B3", ts="2026-11-27T14:00:03Z", side="BOT", qty=40, price=102.5, comm=0.50, rpnl=0.0, symbol="PNLW", perm_id=9201))
+    # 实际 FIFO 盈亏：PW_S1(60@110) 平 30@100 + 30@101 = +570 - (0.3+0.4+0.6) = 568.70；PW_S2(40@112) 平 40@102.5 = +380 - (0.5+0.4) = 379.10
+    store.observe_execution(_mk_exec("PW_S1", ts="2026-11-27T15:00:01Z", side="SLD", qty=60, price=110.0, comm=0.60, rpnl=568.70, symbol="PNLW", perm_id=9202))
+    store.observe_execution(_mk_exec("PW_S2", ts="2026-11-27T15:00:05Z", side="SLD", qty=40, price=112.0, comm=0.40, rpnl=379.10, symbol="PNLW", perm_id=9202))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'PNLW'")
+    store.conn.commit()
+
+    # 1) 只传卖出拆单 PW_S1 改属 me -> 整张卖出单 (PW_S1 + PW_S2) 统一归 me，但已实现仍遵循开仓买单 (PW_B=partner)
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "PW_S1"}], "owner_id": "me"}).status_code == 200
+    sub_pw0 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=PNLW&trader=all").json()
+    assert len(sub_pw0["round_trips"]) == 1 and sub_pw0["round_trips"][0]["trader_id"] == "partner"
+    sell_fill_row = next(f for f in sub_pw0["fills"] if f["side"] == "SLD")
+    assert sell_fill_row["fill_count"] == 2 and sell_fill_row["trader_id"] == "me"
+    assert all(d["trader_id"] == "me" for d in sell_fill_row["fills_detail"])
+    # 2) 将开仓买单中的 PW_B1 改属 me -> 3 笔买单整单统一归 me，且三处报告与总账同步 947.80 归 me
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "PW_B1"}], "owner_id": "me"}).status_code == 200
+    sub_pw = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=PNLW&trader=all").json()
+    bk_pw = client.get("/api/bookkeeping/summary?start=2026-11-27&end=2026-11-27&person=me").json()
+    pt_pw = client.get("/api/reports/pnl-time?start=2026-11-27&end=2026-11-27&symbol=PNLW&trader=me").json()
+    hist_pw = build_trades_history(
+        raw_executions=[dict(r) for r in store.list_observed_executions() if r["symbol"] == "PNLW"],
+        assignments=store.list_ledger_owner_assignments(),
+        default_trader="partner",
+        people=list_people(store, include_inactive=True),
+        start_str="2026-11-27",
+        end_str="2026-11-27",
+    )
+    assert len(sub_pw["round_trips"]) == 1 and sub_pw["round_trips"][0]["trader_id"] == "me"
+    assert round(sub_pw["cards"]["me"]["trade_net_pnl_usd"], 2) == 947.80
+    assert round(sub_pw["cards"]["partner"]["trade_net_pnl_usd"], 2) == 0.00
+    assert round(bk_pw["general_ledger"]["stocks_realized_usd"], 2) == 947.80
+    assert round(pt_pw["summary"]["net_pnl_usd"], 2) == 947.80
+    buy_fill_row = next(f for f in sub_pw["fills"] if f["side"] == "BOT")
+    assert buy_fill_row["fill_count"] == 3 and buy_fill_row["trader_id"] == "me"
+    assert hist_pw["stats"]["order_count"] == 2
+    assert next(o for o in hist_pw["orders"] if o["side"] == "SLD")["trader_id"] == "me"
+
+    # 4. 部分参与人工匹配的拆单挂单 (150+120=270 股，仅配 200 股给 me) 在成交明细仍保持单一 270 股整单，绝不撕裂成 150(me) + 120(partner)
+    store.observe_execution(_mk_exec("PM_S", ts="2026-11-27T10:00:00Z", side="SLD", qty=200, price=80.0, comm=1.0, rpnl=0.0, symbol="PMSP", perm_id=9301))
+    store.observe_execution(_mk_exec("PM_B1", ts="2026-11-27T15:00:00Z", side="BOT", qty=150, price=78.0, comm=0.75, rpnl=300.0 - 1.5, symbol="PMSP", perm_id=9302))
+    store.observe_execution(_mk_exec("PM_B2", ts="2026-11-27T15:00:02Z", side="BOT", qty=120, price=78.0, comm=0.60, rpnl=100.0 - 0.5, symbol="PMSP", perm_id=9302))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'PMSP'")
+    store.conn.commit()
+    assert client.post("/api/reports/manual-matches", json={"owner_id": "me", "legs": [{"exec_id": "PM_S", "qty": 200}, {"exec_id": "PM_B1", "qty": 150}, {"exec_id": "PM_B2", "qty": 50}]}).status_code == 200
+    sub_pm = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=PMSP&trader=all").json()
+    buy_rows_pm = [f for f in sub_pm["fills"] if f["side"] == "BOT"]
+    assert len(buy_rows_pm) == 1 and abs(buy_rows_pm[0]["qty"] - 270.0) < 1e-6 and buy_rows_pm[0]["trader_id"] == "partner"
+
+    # 5. Node VM 校验 3 笔拆单弹窗：仅 1 个顶部整单归属下拉（零逐笔拆分下拉），改属后 3 笔子成交统一原地刷新为「我」
+    node = shutil.which("node")
+    assert node
+    js_wo = r"""
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const staticDir = process.argv[1];
+const ctx = { window: {}, DeskCore: { esc: (v) => String(v == null ? "" : v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;") } };
+ctx.window = ctx; ctx.globalThis = ctx;
+vm.createContext(ctx);
+for (const fn of ["desk-ui.js", "ledger-detail.js"]) {
+  vm.runInContext(fs.readFileSync(path.join(staticDir, fn), "utf8"), ctx, { filename: fn });
+}
+const people = [{ id: "partner", name: "合作", active: true }, { id: "me", name: "我", active: true }];
+const mf = {
+  symbol: "WHOLE", trade_date: "2026-11-27", side: "BOT", side_zh: "买入",
+  trader_id: "partner", trader_name: "合作", exec_ids: ["WO_B1", "WO_B2", "WO_B3"],
+  fills_detail: [
+    { exec_id: "WO_B1", time_hkt: "11-27 22:00:01", side_zh: "买入", qty: 30, price: 100, comm_usd: 0.3, trader_id: "partner", trader_name: "合作" },
+    { exec_id: "WO_B2", time_hkt: "11-27 22:00:05", side_zh: "买入", qty: 30, price: 101, comm_usd: 0.4, trader_id: "partner", trader_name: "合作" },
+    { exec_id: "WO_B3", time_hkt: "11-27 22:00:12", side_zh: "买入", qty: 40, price: 102.5, comm_usd: 0.5, trader_id: "partner", trader_name: "合作" },
+  ],
+};
+const html0 = ctx.LedgerDetail.renderFillsModal(mf, ctx.DeskUI, people);
+const selMatches = html0.match(/data-ld-exec-owner=/g) || [];
+if (selMatches.length !== 1 || !html0.includes('data-ld-exec-owner="WO_B1,WO_B2,WO_B3" data-ld-exec-kind="exec"')) {
+  console.error("expected exactly 1 whole-order owner selector", selMatches.length, html0);
+  process.exit(1);
+}
+ctx.LedgerDetail.applyModalOwnerLocal(mf, "exec", ["WO_B1", "WO_B2", "WO_B3"], "me", people);
+if (!mf.fills_detail.every((d) => d.trader_id === "me" && d.trader_name === "我")) {
+  console.error("all child fills must update uniformly", mf.fills_detail);
+  process.exit(1);
+}
+console.log("ok");
+"""
+    proc_wo = subprocess.run([node, "-e", js_wo, str(STATIC_DIR)], capture_output=True, text=True)
+    assert proc_wo.returncode == 0 and "ok" in proc_wo.stdout, proc_wo.stderr or proc_wo.stdout
+
+    # 6. Round 1 F1/F2/F4/F5 回归：
+    # 6a (F1): 同 UTC 日、不同美东交易日且仅一笔带 perm_id 的同 ib_order_id 独立挂单绝不回退 UTC 误合并
+    store.observe_execution(ObservedExecution(exec_id="UTC_D1", ib_order_id=8555, perm_id=9555, symbol="UTCT", side="BOT", qty=50, price=10.0, time=datetime(2026, 11, 28, 0, 30, tzinfo=timezone.utc), account="U1***99", commission=0.5, realized_pnl=0.0, currency="USD", sec_type="STK", multiplier=1.0, trade_date="2026-11-27"))
+    store.observe_execution(ObservedExecution(exec_id="UTC_D2", ib_order_id=8555, perm_id=0, symbol="UTCT", side="BOT", qty=50, price=10.0, time=datetime(2026, 11, 28, 15, 30, tzinfo=timezone.utc), account="U1***99", commission=0.5, realized_pnl=0.0, currency="USD", sec_type="STK", multiplier=1.0, trade_date="2026-11-28"))
+    store.conn.commit()
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "UTC_D1"}], "owner_id": "me"}).status_code == 200
+    sub_u = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&symbol=UTCT&trader=all").json()
+    u_by_eid = {eid: f for f in sub_u["fills"] for eid in f["exec_ids"]}
+    assert u_by_eid["UTC_D1"]["trader_id"] == "me" and u_by_eid["UTC_D2"]["trader_id"] == "partner"
+    assert u_by_eid["UTC_D1"]["raw_order_key"] != u_by_eid["UTC_D2"]["raw_order_key"]
+
+    # 6b (F2): 旧页面提交已更正旧编号 X.01 改属后，用当前新编号 X.02 重置应彻底清除且不残留旧别名
+    store.observe_execution(_mk_exec("CORX.01", ts="2026-11-27T14:00:00Z", side="BOT", qty=50, price=20.0, symbol="CORX", perm_id=9601))
+    store.observe_execution(_mk_exec("CORX.02", ts="2026-11-27T14:00:00Z", side="BOT", qty=50, price=20.0, symbol="CORX", perm_id=9601))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'CORX'")
+    store.conn.commit()
+    store.assign_ledger_owners([("exec", "CORX.01")], "me")
+    assert "CORX.01" not in store.list_ledger_owner_assignments("exec")
+    assert store.list_ledger_owner_assignments("exec").get("CORX.02") == "me"
+    store.assign_ledger_owners([("exec", "CORX.02")], "")
+    assert "CORX.02" not in store.list_ledger_owner_assignments("exec")
+    sub_cx = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=CORX&trader=all").json()
+    assert sub_cx["fills"][0]["trader_id"] == "partner"
+
+    # 6c (F4): 反手挂单先通过 close_leg 改属再通过整单 exec 改属时，整单视图一致以最新整单归属为准
+    store.observe_execution(_mk_exec("REV_O", ts="2026-11-27T14:00:00Z", side="BOT", qty=50, price=10.0, rpnl=0.0, symbol="REVW", perm_id=9701))
+    store.observe_execution(_mk_exec("REV_S1", ts="2026-11-27T15:00:00Z", side="SLD", qty=50, price=12.0, rpnl=100.0, symbol="REVW", perm_id=9702))
+    store.observe_execution(_mk_exec("REV_S2", ts="2026-11-27T15:00:01Z", side="SLD", qty=50, price=12.0, rpnl=0.0, symbol="REVW", perm_id=9702))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'REVW'")
+    store.conn.commit()
+    store.assign_ledger_owners([("close_leg", "REV_S1")], "me")
+    store.assign_ledger_owners([("exec", "REV_S2")], "partner")
+    sub_rv = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=REVW&trader=all").json()
+    assert sub_rv["round_trips"][0]["trader_id"] == "partner"
+
+    # 6d (F5): 100 股拆单 (50+50) 被两个同归属人工匹配组共同完整占用，经 exec 改属为 me 后两组同步更新为 me
+    store.observe_execution(_mk_exec("MG2_B1", ts="2026-11-27T10:00:00Z", side="BOT", qty=50, price=10.0, rpnl=0.0, symbol="MG2W", perm_id=9801))
+    store.observe_execution(_mk_exec("MG2_B2", ts="2026-11-27T10:00:01Z", side="BOT", qty=50, price=10.0, rpnl=0.0, symbol="MG2W", perm_id=9801))
+    store.observe_execution(_mk_exec("MG2_S1", ts="2026-11-27T11:00:00Z", side="SLD", qty=50, price=12.0, rpnl=100.0, symbol="MG2W", perm_id=9802))
+    store.observe_execution(_mk_exec("MG2_S2", ts="2026-11-27T11:05:00Z", side="SLD", qty=50, price=13.0, rpnl=150.0, symbol="MG2W", perm_id=9803))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'MG2W'")
+    store.conn.commit()
+    assert client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "MG2_B1", "qty": 50}, {"exec_id": "MG2_S1", "qty": 50}]}).status_code == 200
+    assert client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "MG2_B2", "qty": 50}, {"exec_id": "MG2_S2", "qty": 50}]}).status_code == 200
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "MG2_B1"}], "owner_id": "me"}).status_code == 200
+    sub_mg2 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=MG2W&trader=all").json()
+    assert all(r["trader_id"] == "me" for r in sub_mg2["round_trips"])
+    assert next(f for f in sub_mg2["fills"] if f["side"] == "BOT")["trader_id"] == "me"
+
+
+def test_whole_order_extended_boundaries_conflicts_reversing_faults_and_f5_rejection(engine, monkeypatch):
+    """覆盖跨日 GTC、多维独立挂单与缺失 perm_id 边界、历史同单矛盾归属保留原数据+显式待确认、反手多成交整单统一、F3 故障注入/缺表硬回滚及 F5 跨单部分共享拒绝。"""
+    import sqlite3
+    import pytest
+    from ibkr_engine.db import transaction
+
+    store = engine.store
+    app = create_app(engine)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
+
+    # 1. 跨交易日同一原始 GTC 挂单 (perm_id=9901)：Day1 标定 me -> Day2 迟到分批成交自动继承 me；不同账户/合约/方向/client_id/无日期/无订单号严格隔离
+    store.observe_execution(_mk_exec("GTC_D1", ts="2026-11-26T15:00:00Z", side="BOT", qty=40, price=50.0, symbol="GTCX", perm_id=9901, account="U1***99"))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-26' WHERE exec_id = 'GTC_D1'")
+    store.conn.commit()
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "GTC_D1"}], "owner_id": "me"}).status_code == 200
+    store.observe_execution(_mk_exec("GTC_D2", ts="2026-11-27T15:00:00Z", side="BOT", qty=60, price=51.0, symbol="GTCX", perm_id=9901, account="U1***99"))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE exec_id = 'GTC_D2'")
+    # 不同账户/不同合约/不同方向即使数值相同也不误合并
+    store.observe_execution(_mk_exec("GTC_ACCT2", ts="2026-11-27T15:00:00Z", side="BOT", qty=40, price=51.0, symbol="GTCX", perm_id=9901, account="U2***88"))
+    store.observe_execution(_mk_exec("GTC_SYM2", ts="2026-11-27T15:00:00Z", side="BOT", qty=40, price=51.0, symbol="GTCY", perm_id=9901, account="U1***99"))
+    store.observe_execution(_mk_exec("GTC_SIDE2", ts="2026-11-27T15:00:00Z", side="SLD", qty=40, price=51.0, symbol="GTCX", perm_id=9901, account="U1***99"))
+    # 缺失 perm_id 时同日不同 client_id 复用 ib_order_id=777 严格独立；无日期信息 ib_order_id=778 不猜合并
+    store.observe_execution(ObservedExecution(exec_id="CID1_A", ib_order_id=777, perm_id=0, client_id=1, client_known=True, symbol="CIDT", side="BOT", qty=50, price=20.0, time=datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc), account="U1***99", currency="USD", sec_type="STK", trade_date="2026-11-27"))
+    store.observe_execution(ObservedExecution(exec_id="CID2_B", ib_order_id=777, perm_id=0, client_id=2, client_known=True, symbol="CIDT", side="BOT", qty=50, price=20.0, time=datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc), account="U1***99", currency="USD", sec_type="STK", trade_date="2026-11-27"))
+    store.observe_execution(ObservedExecution(exec_id="NODT_1", ib_order_id=778, perm_id=0, symbol="CIDT", side="BOT", qty=20, price=20.0, time=None, account="U1***99", currency="USD", sec_type="STK", trade_date=""))
+    store.observe_execution(ObservedExecution(exec_id="NODT_2", ib_order_id=778, perm_id=0, symbol="CIDT", side="BOT", qty=20, price=20.0, time=None, account="U1***99", currency="USD", sec_type="STK", trade_date=""))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE exec_id IN ('GTC_ACCT2','GTC_SYM2','GTC_SIDE2')")
+    store.conn.commit()
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "CID1_A"}], "owner_id": "me"}).status_code == 200
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "NODT_1"}], "owner_id": "me"}).status_code == 200
+    sub_g = client.get("/api/reports/subbook?start=2026-11-26&end=2026-11-27&trader=all").json()
+    g_by_e = {eid: f for f in sub_g["fills"] for eid in f["exec_ids"]}
+    assert g_by_e["GTC_D1"]["trader_id"] == "me" and g_by_e["GTC_D2"]["trader_id"] == "me"
+    assert g_by_e["GTC_ACCT2"]["trader_id"] == "partner" and g_by_e["GTC_SYM2"]["trader_id"] == "partner" and g_by_e["GTC_SIDE2"]["trader_id"] == "partner"
+    assert g_by_e["CID1_A"]["trader_id"] == "me" and g_by_e["CID2_B"]["trader_id"] == "partner"
+    assert store.list_ledger_owner_assignments("exec").get("NODT_1") == "me" and "NODT_2" not in store.list_ledger_owner_assignments("exec")
+
+    # 2. 历史同单相互矛盾归属：正反插入序结果一致（不按迭代顺序猜选），保留原始表数据，接口与 UI 均显式标待确认，用户确认后消解
+    store.observe_execution(_mk_exec("CF_E1", ts="2026-11-27T14:00:00Z", side="BOT", qty=40, price=30.0, symbol="CFT", perm_id=9910))
+    store.observe_execution(_mk_exec("CF_E2", ts="2026-11-27T14:00:02Z", side="BOT", qty=60, price=30.0, symbol="CFT", perm_id=9910))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'CFT'")
+    with transaction(store.conn):
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', 'CF_E1', 'me', '2026-11-27T14:01:00Z', 1)")
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', 'CF_E2', 'partner', '2026-11-27T14:01:00Z', 1)")
+    store._bump_ledger_rev()
+    sub_cf1 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=CFT&trader=all").json()
+    assert sub_cf1["owner_conflict_count"] == 1
+    assert len(sub_cf1["fills"]) == 1 and sub_cf1["fills"][0]["owner_conflict"] is True
+    assert set(sub_cf1["fills"][0]["conflict_owners"]) == {"me", "partner"}
+    assert "待确认" in sub_cf1["fills"][0]["conflict_reason"] or "冲突" in sub_cf1["fills"][0]["conflict_reason"]
+    # 反转更新顺序再读，临时汇总桶完全相同（绝不依赖迭代顺序），且原始两行冲突数据完整保留未被篡改
+    with transaction(store.conn):
+        store.conn.execute("UPDATE ledger_owner_assignments SET updated_at = '2026-11-27T14:02:00Z' WHERE target_id = 'CF_E1'")
+    store._bump_ledger_rev()
+    sub_cf2 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=CFT&trader=all").json()
+    assert sub_cf2["fills"][0]["trader_id"] == sub_cf1["fills"][0]["trader_id"]
+    raw_cf = dict(store.conn.execute("SELECT target_id, owner_id FROM ledger_owner_assignments WHERE target_id IN ('CF_E1','CF_E2')").fetchall())
+    assert raw_cf == {"CF_E1": "me", "CF_E2": "partner"}
+    # 迟到同单第 3 笔成交不静默猜复制冲突归属
+    store.observe_execution(_mk_exec("CF_E3", ts="2026-11-27T14:00:05Z", side="BOT", qty=20, price=30.0, symbol="CFT", perm_id=9910))
+    assert "CF_E3" not in store.list_ledger_owner_assignments("exec")
+    # 用户显式确认归属为 me -> 整单 3 笔统一为 me 且冲突消失
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "CF_E1"}], "owner_id": "me"}).status_code == 200
+    sub_cf3 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=CFT&trader=all").json()
+    assert sub_cf3["owner_conflict_count"] == 0 and sub_cf3["fills"][0]["owner_conflict"] is False and sub_cf3["fills"][0]["trader_id"] == "me"
+
+    # 3. F4: 同一反手挂单多笔成交 (BOT 60 -> 反手 SLD 100 拆 50+50，平多 60 + 开空 40)，旧 close_leg 不得把该挂单拆给两人
+    store.observe_execution(_mk_exec("RV2_B", ts="2026-11-27T14:00:00Z", side="BOT", qty=60, price=100.0, comm=0.6, rpnl=0.0, symbol="RV2T", perm_id=9921))
+    store.observe_execution(_mk_exec("RV2_S1", ts="2026-11-27T15:00:00Z", side="SLD", qty=50, price=110.0, comm=0.5, rpnl=499.0, symbol="RV2T", perm_id=9922))
+    store.observe_execution(_mk_exec("RV2_S2", ts="2026-11-27T15:00:02Z", side="SLD", qty=50, price=110.0, comm=0.5, rpnl=99.8, symbol="RV2T", perm_id=9922))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'RV2T'")
+    # 模拟历史库中残留旧 close_leg=me 与 exec=partner 冲突 -> 必须标待确认而非拆给两人
+    with transaction(store.conn):
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', 'RV2_S1', 'partner', '2026-11-27T15:01:00Z', 1)")
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('close_leg', 'RV2_S2', 'me', '2026-11-27T15:01:05Z', 1)")
+    store._bump_ledger_rev()
+    raw_broker = getattr(engine.broker, "_inner", getattr(engine.broker, "_broker", engine.broker))
+    raw_broker.connect()
+    raw_broker.set_positions([Position(symbol="RV2T", con_id=9920, sec_type="STK", currency="USD", qty=-40.0, avg_cost=110.0, market_price=108.0, unrealized_pnl=80.0)])
+    sub_rv_cf = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=RV2T&trader=all").json()
+    # 反手卖单 9922 的历史冲突体现在其自身成交与新开 -40 空仓；已平 60 多仓归属遵循开仓买单 RV2_B(partner)
+    rv_sell_cf = next(f for f in sub_rv_cf["fills"] if f["side"] == "SLD")
+    assert rv_sell_cf["owner_conflict"] is True and sub_rv_cf["open_lots"][0]["owner_conflict"] is True
+    assert sub_rv_cf["round_trips"][0]["trader_id"] == "partner"
+    # 用户确认该反手挂单归属 me -> 反手卖单整单与新开 -40 空仓统一为 me 且清除旧 close_leg；将开仓买单 RV2_B 也改属 me 后已实现同步 598.80
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": rv_sell_cf["switch_targets"], "owner_id": "me"}).status_code == 200
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": sub_rv_cf["round_trips"][0]["switch_targets"], "owner_id": "me"}).status_code == 200
+    sub_rv_ok = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=RV2T&trader=all").json()
+    pt_rv_ok = client.get("/api/reports/pnl-time?start=2026-11-27&end=2026-11-27&symbol=RV2T&trader=me").json()
+    assert sub_rv_ok["round_trips"][0]["trader_id"] == "me" and sub_rv_ok["open_lots"][0]["trader_id"] == "me"
+    assert round(pt_rv_ok["summary"]["net_pnl_usd"], 2) == 598.80
+    assert store.conn.execute("SELECT COUNT(*) FROM ledger_owner_assignments WHERE target_kind = 'close_leg' AND target_id IN ('RV2_S1','RV2_S2')").fetchone()[0] == 0
+    raw_broker.set_positions([])
+
+    # 4. F5 跨单部分共享冲突显式 400 拒绝并回滚 + 期初代数退化 (p_gap=11==(10+12)/2) 有效两次分配放行与余量/守恒验证
+    # 原始 4 笔成交（无 SH_B0）：对应期初未观测多头 100@11.00，SH_S1(150@12) 平 100@11+50@10 得 rpnl=200，SH_S2(50@13) 平 50@10 得 rpnl=150
+    store.observe_execution(_mk_exec("SH_B1", ts="2026-11-27T10:00:00Z", side="BOT", qty=50, price=10.0, symbol="SHF5", perm_id=9931))
+    store.observe_execution(_mk_exec("SH_B2", ts="2026-11-27T10:00:01Z", side="BOT", qty=50, price=10.0, symbol="SHF5", perm_id=9931))
+    store.observe_execution(_mk_exec("SH_S1", ts="2026-11-27T11:00:00Z", side="SLD", qty=150, price=12.0, rpnl=200.0, symbol="SHF5", perm_id=9932))
+    store.observe_execution(_mk_exec("SH_S2", ts="2026-11-27T11:05:00Z", side="SLD", qty=50, price=13.0, rpnl=150.0, symbol="SHF5", perm_id=9933))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'SHF5'")
+    store.conn.commit()
+    assert client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "SH_B1", "qty": 50}, {"exec_id": "SH_S1", "qty": 50}]}).status_code == 200
+    wb_sh1 = client.get("/api/reports/manual-matches?symbol=SHF5").json()
+    c_buy1 = [c for c in wb_sh1["candidates"] if c["side"] == "BOT"][0]
+    c_s1_1 = [c for c in wb_sh1["candidates"] if "SH_S1" in c["exec_ids"]][0]
+    assert c_buy1["qty"] == 100.0 and c_buy1["used_qty"] == 50.0 and c_buy1["avail_qty"] == 50.0
+    assert {e["exec_id"]: e["avail_qty"] for e in c_buy1["execs"]} == {"SH_B1": 0.0, "SH_B2": 50.0}
+    assert c_s1_1["avail_qty"] == 100.0
+    assert client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "SH_B2", "qty": 50}, {"exec_id": "SH_S2", "qty": 50}]}).status_code == 200
+    wb_sh2 = client.get("/api/reports/manual-matches?symbol=SHF5").json()
+    c_buy2 = [c for c in wb_sh2["candidates"] if c["side"] == "BOT"][0]
+    c_s1_2 = [c for c in wb_sh2["candidates"] if "SH_S1" in c["exec_ids"]][0]
+    c_s2_2 = [c for c in wb_sh2["candidates"] if "SH_S2" in c["exec_ids"]][0]
+    assert c_buy2["used_qty"] == 100.0 and c_buy2["avail_qty"] == 0.0 and c_buy2["trader_id"] == "partner"
+    assert c_s1_2["avail_qty"] == 100.0 and c_s2_2["avail_qty"] == 0.0
+    sub_sh = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=SHF5&trader=all").json()
+    pt_sh = client.get("/api/reports/pnl-time?start=2026-11-27&end=2026-11-27&symbol=SHF5&trader=all").json()
+    assert round(sub_sh["cards"]["all"]["trade_net_pnl_usd"], 2) == 350.00
+    assert round(pt_sh["summary"]["net_pnl_usd"], 2) == 350.00
+    sh_buy_fill = next(f for f in sub_sh["fills"] if "SH_B1" in f["exec_ids"])
+    assert sh_buy_fill["trader_id"] == "partner"
+    # 连通分量跨接部分拆配的 SH_S1(50/150)：成交明细行 switch_targets 必须为 exec（而非绕过 F5 校验的 manual_match）
+    assert sh_buy_fill["switch_targets"] and all(t["kind"] == "exec" for t in sh_buy_fill["switch_targets"])
+    r_sh = client.post("/api/bookkeeping/entries/batch-owner", json={"targets": sh_buy_fill["switch_targets"], "owner_id": "me"})
+    assert r_sh.status_code == 400 and "部分拆配" in r_sh.json()["error"]
+    assert "SH_B1" not in store.list_ledger_owner_assignments("exec")  # 整批原子回滚，无部分写入
+    assert all(g["owner_id"] == "partner" for g in store.list_manual_match_groups(symbol="SHF5"))
+
+    # 4b: 含早期空头期初缺口的长周期内，后续 rpnl=0.0 的真实开仓（含与后续人工匹配组同合约）绝不得被 _unbacked_open_gap_cap 重复计入期初缺口
+    # 模拟期初未观测空头 100@144.00：先 SLD 200@144(rpnl=0) + BOT 300@146(rpnl=-600, 含100股期初缺口)，
+    # 随后正常开平 BOT 100@145(rpnl=0) + SLD 100@147(rpnl=+200) + SLD 100@148(rpnl=0, 本地误与 GZ_B1 配对)，
+    # 再后续 BOT 500@138(rpnl=0) + SLD 500@142(rpnl=+2000) 人工匹配，最后 BOT 100@145(rpnl=+300) 平空收口 -> 整户总额严格守恒 1900.00
+    store.observe_execution(_mk_exec("GZ_S0", ts="2026-10-15T10:00:00Z", side="SLD", qty=200, price=144.0, rpnl=0.0, symbol="GAPZ", perm_id=9961))
+    store.observe_execution(_mk_exec("GZ_B0", ts="2026-10-15T11:00:00Z", side="BOT", qty=300, price=146.0, rpnl=-600.0, symbol="GAPZ", perm_id=9962))
+    store.observe_execution(_mk_exec("GZ_B1", ts="2026-10-22T10:00:00Z", side="BOT", qty=100, price=145.0, rpnl=0.0, symbol="GAPZ", perm_id=9963))
+    store.observe_execution(_mk_exec("GZ_S1", ts="2026-10-22T11:00:00Z", side="SLD", qty=100, price=147.0, rpnl=200.0, symbol="GAPZ", perm_id=9964))
+    store.observe_execution(_mk_exec("GZ_S1B", ts="2026-10-22T12:00:00Z", side="SLD", qty=100, price=148.0, rpnl=0.0, symbol="GAPZ", perm_id=9965))
+    store.observe_execution(_mk_exec("GZ_B2", ts="2026-11-09T10:00:00Z", side="BOT", qty=500, price=138.0, rpnl=0.0, symbol="GAPZ", perm_id=9966))
+    store.observe_execution(_mk_exec("GZ_S2", ts="2026-11-09T11:00:00Z", side="SLD", qty=500, price=142.0, rpnl=2000.0, symbol="GAPZ", perm_id=9967))
+    store.observe_execution(_mk_exec("GZ_B3", ts="2026-11-12T10:00:00Z", side="BOT", qty=100, price=145.0, rpnl=300.0, symbol="GAPZ", perm_id=9968))
+    store.conn.execute("UPDATE observed_executions SET trade_date = substr(exec_time, 1, 10) WHERE symbol = 'GAPZ'")
+    store.conn.commit()
+    assert client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "GZ_B2", "qty": 500}, {"exec_id": "GZ_S2", "qty": 500}]}).status_code == 200
+    sub_gz = client.get("/api/reports/subbook?start=2026-10-01&end=2026-11-30&symbol=GAPZ&trader=all").json()
+    assert round(sub_gz["cards"]["all"]["trade_net_pnl_usd"], 2) == 1900.00
+    assert sub_gz["open_lots"] == []
+
+    # 5. F3 故障注入与 observed_executions 缺表/未知成交硬回滚（不得静默部分提交）
+    # 5a: 未知成交写入 -> 400 且整批回滚（同批合法条目亦不落盘）
+    r_unk = client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "GTC_ACCT2"}, {"kind": "exec", "id": "NON_EXISTENT_999"}], "owner_id": "me"})
+    assert r_unk.status_code == 400 and "无法确认整单范围" in r_unk.json()["error"]
+    assert "GTC_ACCT2" not in store.list_ledger_owner_assignments("exec")
+
+    # 5b: 数据库锁故障注入 -> OperationalError 直接传播且事务回滚、缓存版本号不脏
+    orig_exec = store.conn.execute
+    rev_before = store._trader_method_rev
+
+    def _fail_on_obs(sql, *args, **kwargs):
+        if "FROM observed_executions" in str(sql):
+            raise sqlite3.OperationalError("database is locked")
+        return orig_exec(sql, *args, **kwargs)
+
+    monkeypatch.setattr(store.conn, "execute", _fail_on_obs)
+    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        store.assign_ledger_owners([("exec", "GTC_ACCT2")], "me")
+    monkeypatch.setattr(store.conn, "execute", orig_exec)
+    assert store._trader_method_rev == rev_before
+    assert "GTC_ACCT2" not in store.list_ledger_owner_assignments("exec")
+
+    # 5c: 独立临时库缺失 observed_executions 表时，写入 exec 归属必须显式抛 OperationalError 并整批回滚（不回退空列表逐笔写入）
+    from ibkr_engine.state_machine import EngineStore
+    iso_db = engine.cfg.data_dir / "missing_obs_table.db"
+    iso_store = EngineStore.open(iso_db)
+    iso_store.ensure_ledger_v11_migrated()
+    with transaction(iso_store.conn):
+        iso_store.conn.execute("DROP TABLE observed_executions")
+    with pytest.raises(sqlite3.OperationalError, match="no such table: observed_executions"):
+        iso_store.assign_ledger_owners([("div", "d_iso_1"), ("exec", "e_iso_1")], "me")
+    assert iso_store.conn.execute("SELECT COUNT(*) FROM ledger_owner_assignments WHERE target_id IN ('d_iso_1','e_iso_1')").fetchone()[0] == 0
+    iso_store.conn.close()
+
+    # 6. “重置”整单边界与更正孤儿别名清理边界
+    # 6a: 整单可确认时，经旧更正孤儿别名 RSTA_1.01 指派或重置，整单所有拆单与两张表中的孤儿别名原子同步/清零
+    store.observe_execution(_mk_exec("RSTA_1.02", ts="2026-11-27T13:00:00Z", side="BOT", qty=40, price=25.0, symbol="RSTT", perm_id=9941))
+    store.observe_execution(_mk_exec("RSTB_2.01", ts="2026-11-27T13:00:01Z", side="BOT", qty=60, price=25.0, symbol="RSTT", perm_id=9941))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'RSTT'")
+    with transaction(store.conn):
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', 'RSTA_1.01', 'partner', '2026-11-27T13:01:00Z', 1)")
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('close_leg', 'RSTA_1.01', 'partner', '2026-11-27T13:01:00Z', 1)")
+        store.conn.execute("INSERT INTO exec_trader_assignments(exec_id, trader_id, updated_at) VALUES ('RSTA_1.01', 'partner', '2026-11-27T13:01:00Z')")
+    store._bump_ledger_rev()
+    store.assign_ledger_owners([("exec", "RSTA_1.01")], "me")
+    exec_map_6a = store.list_ledger_owner_assignments("exec")
+    assert exec_map_6a.get("RSTA_1.02") == "me" and exec_map_6a.get("RSTB_2.01") == "me" and "RSTA_1.01" not in exec_map_6a
+    assert store.conn.execute("SELECT COUNT(*) FROM ledger_owner_assignments WHERE target_id = 'RSTA_1.01'").fetchone()[0] == 0
+    assert store.conn.execute("SELECT COUNT(*) FROM exec_trader_assignments WHERE exec_id = 'RSTA_1.01'").fetchone()[0] == 0
+    sub_rst_ok = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=RSTT&trader=all").json()
+    assert sub_rst_ok["fills"][0]["trader_id"] == "me" and sub_rst_ok["fills"][0]["owner_conflict"] is False
+    # 再次注入历史孤儿别名并用旧别名发起重置 -> 整单 RSTA_1.02 + RSTB_2.01 与孤儿 RSTA_1.01 一次性清空
+    with transaction(store.conn):
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', 'RSTA_1.01', 'me', '2026-11-27T13:02:00Z', 1)")
+        store.conn.execute("INSERT INTO exec_trader_assignments(exec_id, trader_id, updated_at) VALUES ('RSTA_1.01', 'me', '2026-11-27T13:02:00Z')")
+    store.assign_ledger_owners([("exec", "RSTA_1.01")], "")
+    assert store.conn.execute("SELECT COUNT(*) FROM ledger_owner_assignments WHERE target_id IN ('RSTA_1.01','RSTA_1.02','RSTB_2.01')").fetchone()[0] == 0
+    assert store.conn.execute("SELECT COUNT(*) FROM exec_trader_assignments WHERE exec_id IN ('RSTA_1.01','RSTA_1.02','RSTB_2.01')").fetchone()[0] == 0
+    sub_rst_def = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=RSTT&trader=all").json()
+    assert sub_rst_def["fills"][0]["trader_id"] == "partner"
+
+    # 6b: 目标成交已从 observed_executions 缺失且无法确认整单范围时，重置必须显式拒绝并整批回滚（绝不静默只清一部分）
+    store.observe_execution(_mk_exec("RSTM_1", ts="2026-11-27T13:10:00Z", side="BOT", qty=50, price=30.0, symbol="RSTM", perm_id=9942))
+    store.observe_execution(_mk_exec("RSTM_2", ts="2026-11-27T13:10:01Z", side="BOT", qty=50, price=30.0, symbol="RSTM", perm_id=9942))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'RSTM'")
+    store.conn.commit()
+    store.assign_ledger_owners([("exec", "RSTM_1")], "me")
+    with transaction(store.conn):
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('div', 'd_rst_guard', 'me', '2026-11-27T13:11:00Z', 1)")
+        store.conn.execute("DELETE FROM observed_executions WHERE exec_id = 'RSTM_1'")
+    with pytest.raises(ValueError, match="无法确认整单范围"):
+        store.assign_ledger_owners([("div", "d_rst_guard"), ("exec", "RSTM_1")], "")
+    with pytest.raises(ValueError, match="无法确认整单范围"):
+        store.assign_exec_traders(["RSTM_1"], "auto")
+    # 整批原子回滚：div 与同单 RSTM_1/RSTM_2 归属均原样保留，绝不静默单删 RSTM_1
+    assert store.list_ledger_owner_assignments("div").get("d_rst_guard") == "me"
+    exec_map_6b = store.list_ledger_owner_assignments("exec")
+    assert exec_map_6b.get("RSTM_1") == "me" and exec_map_6b.get("RSTM_2") == "me"
+
+    # 6c-1: 同 exec_family 对应多个不同 order_key 且存在未观测孤儿别名 AMBF.01 -> 读路径双单标待确认，重置/改属均显式拒绝且不误删另一单别名
+    from ibkr_engine.ai_local_tools import execute_confirmed_proposal
+    store.observe_execution(_mk_exec("AMBF.02", ts="2026-11-27T13:20:00Z", side="BOT", qty=30, price=40.0, symbol="AMBF", perm_id=9951))
+    store.observe_execution(_mk_exec("AMBF", ts="2026-11-27T13:21:00Z", side="BOT", qty=30, price=41.0, symbol="AMBF", perm_id=9952))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'AMBF'")
+    with transaction(store.conn):
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', 'AMBF.01', 'me', '2026-11-27T13:22:00Z', 1)")
+        store.conn.execute("INSERT INTO exec_trader_assignments(exec_id, trader_id, updated_at) VALUES ('AMBF.01', 'me', '2026-11-27T13:22:00Z')")
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', 'AMBF', 'partner', '2026-11-27T13:22:01Z', 1)")
+        store.conn.execute("INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('div', 'd_amb_guard', 'me', '2026-11-27T13:22:02Z', 1)")
+    store._bump_ledger_rev()
+    sub_amb = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=AMBF&trader=all").json()
+    assert len(sub_amb["fills"]) == 2 and all(f["owner_conflict"] is True for f in sub_amb["fills"])
+    with pytest.raises(ValueError, match="跨多个挂单存在歧义"):
+        store.assign_ledger_owners([("div", "d_amb_guard"), ("exec", "AMBF.02")], "")
+    ai_rst = execute_confirmed_proposal(engine, "bookkeeping_assign_trader", {"exec_ids": ["AMBF.02"], "person_id": ""})
+    assert ai_rst["ok"] is False and "跨多个挂单存在歧义" in ai_rst["error"]
+    r_amb_upd = client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "AMBF.02"}], "owner_id": "partner"})
+    assert r_amb_upd.status_code == 400 and "跨多个挂单存在歧义" in r_amb_upd.json()["error"]
+    assert store.list_ledger_owner_assignments("exec").get("AMBF.01") == "me"
+    assert store.list_ledger_owner_assignments("exec").get("AMBF") == "partner"
+    assert store.list_ledger_owner_assignments("div").get("d_amb_guard") == "me"
+    assert store.conn.execute("SELECT trader_id FROM exec_trader_assignments WHERE exec_id = 'AMBF.01'").fetchone()[0] == "me"
+
+    # 6c-2: 同 exec_family 对应多个不同 order_key 但无未观测孤儿别名 -> 两单互不串染，重置/改属各自独立正常
+    store.observe_execution(_mk_exec("NOAL.02", ts="2026-11-27T13:30:00Z", side="BOT", qty=20, price=50.0, symbol="NOAL", perm_id=9953))
+    store.observe_execution(_mk_exec("NOAL", ts="2026-11-27T13:31:00Z", side="BOT", qty=20, price=51.0, symbol="NOAL", perm_id=9954))
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE symbol = 'NOAL'")
+    store.conn.commit()
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "NOAL.02"}], "owner_id": "me"}).status_code == 200
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "NOAL"}], "owner_id": "partner"}).status_code == 200
+    sub_noal = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-27&symbol=NOAL&trader=all").json()
+    noal_by_e = {eid: f for f in sub_noal["fills"] for eid in f["exec_ids"]}
+    assert noal_by_e["NOAL.02"]["trader_id"] == "me" and noal_by_e["NOAL.02"]["owner_conflict"] is False
+    assert noal_by_e["NOAL"]["trader_id"] == "partner" and noal_by_e["NOAL"]["owner_conflict"] is False
+    store.assign_ledger_owners([("exec", "NOAL.02")], "")
+    assert "NOAL.02" not in store.list_ledger_owner_assignments("exec") and store.list_ledger_owner_assignments("exec").get("NOAL") == "partner"
+
+
+def test_open_driven_close_attribution_long_short_mixed_partial_manual_and_filters(engine):
+    """按开仓归属与匹配量分配平仓已实现结果：覆盖多/空、混合归属分项、部分平仓、自动与人工匹配、明细/汇总/筛选与不改写原单归属。"""
+    from ibkr_engine.flex import parse_flex_statement
+
+    store = engine.store
+    app = create_app(engine)
+    client = TestClient(app, headers={"X-CSRF-Token": panel_csrf_token(engine)})
+
+    # 1. 做多拆单开仓归「我」+ 平仓卖单默认「合作」-> 已实现/汇总/个股/时段/总账均归「我」，平仓原单仍为「合作」
+    store.observe_execution(_mk_exec("LM_B1", ts="2026-11-27T14:00:00Z", side="BOT", qty=40, price=100.0, comm=0.4, rpnl=0.0, symbol="LGME", perm_id=6101))
+    store.observe_execution(_mk_exec("LM_B2", ts="2026-11-27T14:00:01Z", side="BOT", qty=60, price=100.0, comm=0.6, rpnl=0.0, symbol="LGME", perm_id=6101))
+    store.observe_execution(_mk_exec("LM_S1", ts="2026-11-27T15:00:00Z", side="SLD", qty=100, price=112.0, comm=1.0, rpnl=1198.0, symbol="LGME", perm_id=6102))
+
+    # 2. 做空拆单开仓归「我」+ 买平默认「合作」+ 借券费 -10 -> 已实现与借券费均归「我」，买平原单仍为「合作」
+    store.observe_execution(_mk_exec("SM_S1", ts="2026-11-27T14:10:00Z", side="SLD", qty=30, price=50.0, comm=0.3, rpnl=0.0, symbol="SHME", perm_id=6201))
+    store.observe_execution(_mk_exec("SM_S2", ts="2026-11-27T14:10:01Z", side="SLD", qty=50, price=50.0, comm=0.5, rpnl=0.0, symbol="SHME", perm_id=6201))
+    store.observe_execution(_mk_exec("SM_B1", ts="2026-11-28T15:00:00Z", side="BOT", qty=80, price=45.0, comm=0.8, rpnl=398.4, symbol="SHME", perm_id=6202))
+    bf_xml = """
+    <FlexQueryResponse><FlexStatements><FlexStatement fromDate="20261127" toDate="20261128">
+      <HardToBorrowDetails><HardToBorrowDetail symbol="SHME" valueDate="20261127" quantity="80" price="50" borrowFee="-10.0" borrowFeeRate="0.3" currency="USD" fxRateToBase="1" /></HardToBorrowDetails>
+    </FlexStatement></FlexStatements></FlexQueryResponse>
+    """
+    engine._apply_flex_extras(parse_flex_statement(bf_xml))
+
+    # 3. 混合归属单笔平仓：我买 60@100 (佣0.6) + 合作买 40@110 (佣0.4)，单张拆单卖单 SLD 100@120 (50+50, 默认合作, 佣1.0, rpnl=1598.0)
+    store.observe_execution(_mk_exec("MX_B_ME", ts="2026-11-27T14:20:00Z", side="BOT", qty=60, price=100.0, comm=0.6, rpnl=0.0, symbol="MIXC", perm_id=6301))
+    store.observe_execution(_mk_exec("MX_B_PT", ts="2026-11-27T14:21:00Z", side="BOT", qty=40, price=110.0, comm=0.4, rpnl=0.0, symbol="MIXC", perm_id=6302))
+    store.observe_execution(_mk_exec("MX_S1", ts="2026-11-27T15:20:00Z", side="SLD", qty=50, price=120.0, comm=0.5, rpnl=999.0, symbol="MIXC", perm_id=6303))
+    store.observe_execution(_mk_exec("MX_S2", ts="2026-11-27T15:20:01Z", side="SLD", qty=50, price=120.0, comm=0.5, rpnl=599.0, symbol="MIXC", perm_id=6303))
+
+    # 4. 部分平仓：买 100@50 (默认合作) -> 卖 40@60 (余 60 股现价 65，浮盈 +900)
+    store.observe_execution(_mk_exec("PT_B", ts="2026-11-27T14:30:00Z", side="BOT", qty=100, price=50.0, comm=1.0, rpnl=0.0, symbol="PART", perm_id=6401))
+    store.observe_execution(_mk_exec("PT_S", ts="2026-11-27T15:30:00Z", side="SLD", qty=40, price=60.0, comm=0.4, rpnl=399.2, symbol="PART", perm_id=6402))
+
+    # 5. 自动 vs 人工匹配协同：我空 100@80、合作空 100@84、买平 120@76 (默认合作，余 -80 空仓现价 75)
+    store.observe_execution(_mk_exec("MM_S_ME", ts="2026-11-27T14:40:00Z", side="SLD", qty=100, price=80.0, comm=0.0, rpnl=0.0, symbol="MMIX", perm_id=6501))
+    store.observe_execution(_mk_exec("MM_S_PT", ts="2026-11-27T14:41:00Z", side="SLD", qty=100, price=84.0, comm=0.0, rpnl=0.0, symbol="MMIX", perm_id=6502))
+    store.observe_execution(_mk_exec("MM_B_CV", ts="2026-11-27T15:40:00Z", side="BOT", qty=120, price=76.0, comm=0.0, rpnl=560.0, symbol="MMIX", perm_id=6503))
+
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-27' WHERE exec_id != 'SM_B1'")
+    store.conn.execute("UPDATE observed_executions SET trade_date = '2026-11-28' WHERE exec_id = 'SM_B1'")
+    store.conn.commit()
+    store.assign_ledger_owners([("exec", "LM_B1"), ("exec", "SM_S1"), ("exec", "MX_B_ME"), ("exec", "MM_S_ME")], "me")
+
+    raw_broker = getattr(engine.broker, "_inner", getattr(engine.broker, "_broker", engine.broker))
+    raw_broker.connect()
+    raw_broker.set_positions([
+        Position(symbol="PART", con_id=6400, sec_type="STK", currency="USD", qty=60.0, avg_cost=50.0, market_price=65.0, unrealized_pnl=900.0),
+        Position(symbol="MMIX", con_id=6500, sec_type="STK", currency="USD", qty=-80.0, avg_cost=84.0, market_price=75.0, unrealized_pnl=720.0),
+    ])
+
+    sub_all = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&trader=all").json()
+    sub_me = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&trader=me").json()
+    sub_pt = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&trader=partner").json()
+    pt_me = client.get("/api/reports/pnl-time?start=2026-11-27&end=2026-11-28&trader=me").json()
+    pt_pt = client.get("/api/reports/pnl-time?start=2026-11-27&end=2026-11-28&trader=partner").json()
+    bk_me = client.get("/api/bookkeeping/summary?start=2026-11-27&end=2026-11-28&person=me").json()
+    bk_pt = client.get("/api/bookkeeping/summary?start=2026-11-27&end=2026-11-28&person=partner").json()
+
+    # 校验 1 & 2：LGME(多) 与 SHME(空+借券费) 均归 me，且平仓单原归属保持 partner
+    lg_rt = next(r for r in sub_all["round_trips"] if r["symbol"] == "LGME")
+    assert lg_rt["trader_id"] == "me" and round(lg_rt["net_pnl_usd"], 2) == 1198.0
+    assert next(lo for lo in lg_rt["linked_orders"] if lo["leg_role"] == "close")["leg_trader_id"] == "partner"
+    assert next(f for f in sub_all["fills"] if f["symbol"] == "LGME" and f["side"] == "SLD")["trader_id"] == "partner"
+
+    sh_rt = next(r for r in sub_all["round_trips"] if r["symbol"] == "SHME")
+    assert sh_rt["trader_id"] == "me" and round(sh_rt["net_pnl_usd"], 2) == 398.4
+    assert next(f for f in sub_all["fills"] if f["symbol"] == "SHME" and f["side"] == "BOT")["trader_id"] == "partner"
+    assert sub_all["allocated_borrows"][0]["trader_id"] == "me" and round(sub_all["allocated_borrows"][0]["fee_usd"], 2) == -10.0
+
+    # 校验 3：MIXC 单张 100 股平仓卖单自动按匹配量分项为 me(60, 买均100, +1198.80) + partner(40, 买均110, +399.20)，且卖单原单保持 1 张 partner
+    mx_rts = {r["trader_id"]: r for r in sub_all["round_trips"] if r["symbol"] == "MIXC"}
+    assert set(mx_rts.keys()) == {"me", "partner"}
+    assert abs(mx_rts["me"]["qty"] - 60.0) < 1e-6 and round(mx_rts["me"]["open_avg_price"], 2) == 100.0 and round(mx_rts["me"]["net_pnl_usd"], 2) == 1198.80
+    assert abs(mx_rts["partner"]["qty"] - 40.0) < 1e-6 and round(mx_rts["partner"]["open_avg_price"], 2) == 110.0 and round(mx_rts["partner"]["net_pnl_usd"], 2) == 399.20
+    mx_sell_fills = [f for f in sub_all["fills"] if f["symbol"] == "MIXC" and f["side"] == "SLD"]
+    assert len(mx_sell_fills) == 1 and abs(mx_sell_fills[0]["qty"] - 100.0) < 1e-6 and mx_sell_fills[0]["trader_id"] == "partner"
+
+    # 校验 4：PART 部分平仓 40 股行内 switch_targets 为空（防误改 60 股未平余量）；改开仓买单为 me 后已实现+未实现同步归 me，卖单仍为 partner
+    pt_rt0 = next(r for r in sub_all["round_trips"] if r["symbol"] == "PART")
+    assert pt_rt0["trader_id"] == "partner" and pt_rt0["switch_targets"] == []
+    assert client.post("/api/bookkeeping/entries/batch-owner", json={"targets": [{"kind": "exec", "id": "PT_B"}], "owner_id": "me"}).status_code == 200
+    sub_pt_after = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&symbol=PART&trader=all").json()
+    assert sub_pt_after["round_trips"][0]["trader_id"] == "me" and sub_pt_after["open_lots"][0]["trader_id"] == "me"
+    assert next(f for f in sub_pt_after["fills"] if f["side"] == "SLD")["trader_id"] == "partner"
+
+    # 校验 5：筛选与三方汇总一致性（all == me + partner，subbook == pnl-time == bookkeeping）
+    # 初始(PART 归 partner 前) me 已实现 = 1198 + 398.4 + 1198.8 + 400(MMIX 100股) = 3195.2；partner 已实现 = 399.2 + 399.2 + 160(MMIX 20股) = 958.4
+    assert round(sub_all["cards"]["me"]["trade_net_pnl_usd"], 2) == 3195.20
+    assert round(sub_all["cards"]["partner"]["trade_net_pnl_usd"], 2) == 958.40
+    assert round(sub_me["cards"]["me"]["trade_net_pnl_usd"], 2) == 3195.20
+    assert round(sub_pt["cards"]["partner"]["trade_net_pnl_usd"], 2) == 958.40
+    assert round(pt_me["summary"]["net_pnl_usd"], 2) == 3195.20
+    assert round(pt_pt["summary"]["net_pnl_usd"], 2) == 958.40
+    assert round(bk_me["general_ledger"]["stocks_realized_usd"], 2) == 3195.20
+    assert round(bk_pt["general_ledger"]["stocks_realized_usd"], 2) == 958.40
+
+    # 校验 6：MMIX 人工匹配覆盖配对（合作 100@84 <-> 100@76 = +800）后剩余 20@80(+80) 与 -80@80(+400) 均归 me，解除后无损恢复
+    mm_mid = client.post("/api/reports/manual-matches", json={"owner_id": "partner", "legs": [{"exec_id": "MM_S_PT", "qty": 100}, {"exec_id": "MM_B_CV", "qty": 100}]}).json()["match_id"]
+    sub_mm1 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&symbol=MMIX&trader=all").json()
+    mm_rts1 = {r["trader_id"]: r for r in sub_mm1["round_trips"]}
+    assert round(mm_rts1["partner"]["net_pnl_usd"], 2) == 800.0 and abs(mm_rts1["partner"]["qty"] - 100.0) < 1e-6
+    assert round(mm_rts1["me"]["net_pnl_usd"], 2) == 80.0 and abs(mm_rts1["me"]["qty"] - 20.0) < 1e-6
+    assert sub_mm1["open_lots"][0]["trader_id"] == "me" and round(sub_mm1["open_lots"][0]["unrealized_pnl_usd"], 2) == 400.0
+    assert round(sub_mm1["cards"]["all"]["trade_net_pnl_usd"] + sub_mm1["open_summary"]["unrealized_pnl_usd"], 2) == 1280.0
+    assert client.delete(f"/api/reports/manual-matches/{mm_mid}").status_code == 200
+    sub_mm2 = client.get("/api/reports/subbook?start=2026-11-27&end=2026-11-28&symbol=MMIX&trader=all").json()
+    mm_rts2 = {r["trader_id"]: r for r in sub_mm2["round_trips"]}
+    assert abs(mm_rts2["me"]["qty"] - 100.0) < 1e-6 and abs(mm_rts2["partner"]["qty"] - 20.0) < 1e-6
+    raw_broker.set_positions([])
 
 
 

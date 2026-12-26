@@ -264,7 +264,7 @@ def test_fifo_split_reversing_zero_pnl_and_detail_linked_orders(engine) -> None:
     assert round(amd_rt["qty"], 2) == 60.0  # 仅平仓 60 股，非整笔 100！
     assert round(amd_rt["comm_usd"], 2) == 6.0  # 10 * 60/100
 
-    # 对反手平多腿单独改属给 me，不能连带把 AMD -40 空仓改给 me！
+    # 开仓定归属：修改 amd_rt["switch_targets"](a_buy60) -> 60 股平多归 me，反手卖单 a_rev100 的 -40 空仓仍保持 partner 直到改 a_rev100
     sw = client.post(
         "/api/bookkeeping/entries/batch-owner",
         json={"targets": amd_rt["switch_targets"], "owner_id": "me"},
@@ -275,7 +275,15 @@ def test_fifo_split_reversing_zero_pnl_and_detail_linked_orders(engine) -> None:
     amd_rt2 = next(rt for rt in rep2["round_trips"] if rt["symbol"] == "AMD")
     amd_lot2 = next(l for l in rep2["open_lots"] if l["symbol"] == "AMD")
     assert amd_rt2["trader_id"] == "me"
-    assert amd_lot2["trader_id"] == "partner"  # 空头余量纹丝不动！
+    assert amd_lot2["trader_id"] == "partner"
+    sw_lot = client.post(
+        "/api/bookkeeping/entries/batch-owner",
+        json={"targets": amd_lot2["switch_targets"], "owner_id": "me"},
+        headers=hdrs,
+    )
+    assert sw_lot.status_code == 200
+    rep2b = client.get("/api/reports/subbook?start=2026-11-27&end=2026-12-04&trader=all").json()
+    assert next(l for l in rep2b["open_lots"] if l["symbol"] == "AMD")["trader_id"] == "me"
 
     # 再补第二笔平掉剩余 60 股 META -> 原买单 m_buy100 从 partial 跃迁为 closed
     engine.store.observe_execution(
@@ -696,7 +704,8 @@ def test_valuation_unavailable_fail_safe_ai_consistency_time_report_and_concurre
     engine.store.observe_execution(
         ObservedExecution("r_rev", 902, "NVDA", "SLD", 140, 105.0, datetime(2026, 12, 5, 16, 0, tzinfo=timezone.utc), commission=1.4, realized_pnl=498.0, currency="USD", sec_type="STK", trade_date="2026-12-05")
     )
-    engine.store.assign_ledger_owners([("exec", "r_open"), ("exec", "r_rev")], "partner")
+    engine.store.assign_ledger_owners([("exec", "r_open")], "me")
+    engine.store.assign_ledger_owners([("exec", "r_rev")], "partner")
     engine.store.assign_ledger_owners([("close_leg", "r_rev")], "me")
 
     sub_me = client.get("/api/reports/subbook?start=2026-12-01&end=2026-12-06&trader=me").json()
@@ -705,6 +714,9 @@ def test_valuation_unavailable_fail_safe_ai_consistency_time_report_and_concurre
     assert round(sub_me["cards"]["me"]["trade_net_pnl_usd"], 2) == 498.0
     assert round(pt_me["summary"]["net_pnl_usd"], 2) == 498.0
     assert round(ai_time["summary"]["net_pnl_usd"], 2) == 498.0
+    # 确认 r_rev 整单归属一致为 me（close_leg 归一），且平多已实现按开仓 r_open 归 me
+    r_rev_fill = next(f for f in sub_me["fills"] if "r_rev" in f["exec_ids"])
+    assert r_rev_fill["trader_id"] == "me"
 
     # 2) B-F11: 有实盘持仓未实现浮盈 +333.0 时，AI 工具与 HTTP 记账总账完全相等
     engine.snapshot = lambda: {

@@ -7,15 +7,117 @@ import logging
 import re
 import sqlite3
 import uuid
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from ibkr_engine.db import dumps, loads, transaction
+from ibkr_engine.fill_notices import exec_family
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 logger = logging.getLogger(__name__)
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _index_observed_order_keys(raw_executions: list[Any] | tuple[Any, ...]) -> tuple[set[str], dict[str, str], dict[str, set[str]], dict[str, list[str]]]:
+    obs_eids = {str((r if isinstance(r, dict) else dict(r)).get("exec_id") or "").strip() for r in (raw_executions or ()) if str((r if isinstance(r, dict) else dict(r)).get("exec_id") or "").strip()}
+    eid_to_okey: dict[str, str] = {}
+    fam_to_okeys: dict[str, set[str]] = defaultdict(set)
+    okey_to_eids: dict[str, list[str]] = defaultdict(list)
+    if raw_executions:
+        from ibkr_engine.pnl_reports import _normalize_all_fills
+        for f in sorted(_normalize_all_fills(list(raw_executions)), key=lambda x: (str(x.get("utc_ts") or ""), str(x["exec_id"]))):
+            eid, okey = str(f["exec_id"]), str(f["order_key"])
+            obs_eids.add(eid)
+            eid_to_okey[eid] = okey
+            if exec_family(eid):
+                fam_to_okeys[exec_family(eid)].add(okey)
+            if eid not in okey_to_eids[okey]:
+                okey_to_eids[okey].append(eid)
+    return obs_eids, eid_to_okey, fam_to_okeys, okey_to_eids
+
+
+def expand_whole_order_targets(
+    raw_executions: list[Any] | tuple[Any, ...], targets: list[tuple[str, str]], *, strict_observed: bool = False,
+) -> list[tuple[str, str]]:
+    """将 exec/close_leg 单笔目标按原始挂单 order_key 展开为同单全部当前有效拆分成交（独立挂单绝不误合并）。"""
+    if not targets:
+        return []
+    need_obs = bool(raw_executions and any(tk in {"exec", "close_leg"} for tk, _ in targets))
+    _, eid_to_okey, fam_to_okeys, okey_to_eids = _index_observed_order_keys(raw_executions) if need_obs else (set(), {}, defaultdict(set), defaultdict(list))
+    expanded: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for tk, tid in targets:
+        if tk in {"exec", "close_leg"}:
+            okey = eid_to_okey.get(tid)
+            if okey is None:
+                cands = fam_to_okeys.get(exec_family(tid)) if exec_family(tid) else None
+                okey = next(iter(cands)) if (cands and len(cands) == 1) else None
+            sibs = okey_to_eids.get(okey) if okey else None
+            if sibs:
+                for sid in sibs:
+                    if ("exec", sid) not in seen:
+                        seen.add(("exec", sid))
+                        expanded.append(("exec", sid))
+                continue
+            if strict_observed:
+                raise ValueError(f"成交记录不存在，无法确认整单范围：{tid}")
+        out_tk = "exec" if tk == "close_leg" else tk
+        if (out_tk, tid) not in seen:
+            seen.add((out_tk, tid))
+            expanded.append((out_tk, tid))
+    return expanded
+
+
+def resolve_whole_order_owners(
+    fills: list[dict[str, Any]], assignments: dict[Any, str] | None, *, resolve_default_fn: Callable[[dict[str, Any]], str],
+) -> dict[str, dict[str, Any]]:
+    """按原始挂单 order_key 统一解析整单归属；历史同单冲突或跨单歧义孤儿别名不静默猜选，保留原数据并显式标记待确认。"""
+    obs_eids: set[str] = set()
+    fam_to_okeys: dict[str, set[str]] = defaultdict(set)
+    by_okey: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for f in fills:
+        eid, okey = str(f["exec_id"]), str(f.get("order_key") or f["exec_id"])
+        obs_eids.add(eid)
+        by_okey[okey].append(f)
+        if exec_family(eid):
+            fam_to_okeys[exec_family(eid)].add(okey)
+    exact_owners: dict[str, set[str]] = defaultdict(set)
+    unobs_fam_owners: dict[str, set[str]] = defaultdict(set)
+    for k, raw_v in (assignments or {}).items():
+        v = str(raw_v or "").strip()
+        if not v or not _VALID_PERSON_ID_RE.match(v):
+            continue
+        if isinstance(k, tuple) and len(k) == 2 and str(k[0]) in {"exec", "close_leg"}:
+            tid = str(k[1])
+        elif isinstance(k, str):
+            tid = k
+        else:
+            continue
+        if tid in obs_eids:
+            exact_owners[tid].add(v)
+        elif exec_family(tid):
+            unobs_fam_owners[exec_family(tid)].add(v)
+    out: dict[str, dict[str, Any]] = {}
+    for okey, items in by_okey.items():
+        items_s = sorted(items, key=lambda x: (str(x.get("utc_ts") or ""), str(x["exec_id"])))
+        distinct: set[str] = set()
+        ambig_alias = False
+        for x in items_s:
+            eid, fam = str(x["exec_id"]), exec_family(str(x["exec_id"]))
+            distinct.update(exact_owners.get(eid) or ())
+            if fam and fam in unobs_fam_owners:
+                distinct.update(unobs_fam_owners[fam])
+                ambig_alias = ambig_alias or len(fam_to_okeys.get(fam, ())) > 1
+        if ambig_alias or len(distinct) > 1:
+            order_tid, is_man, conflict, c_owners = resolve_default_fn(items_s[0]), False, True, tuple(sorted(distinct))
+        elif len(distinct) == 1:
+            order_tid, is_man, conflict, c_owners = next(iter(distinct)), True, False, ()
+        else:
+            order_tid, is_man, conflict, c_owners = resolve_default_fn(items_s[0]), False, False, ()
+        out[okey] = {"trader_id": order_tid, "is_manual_trader": is_man, "close_trader_id": order_tid, "is_manual_close_trader": is_man, "owner_conflict": conflict, "conflict_owners": c_owners}
+    return out
 
 
 class EngineOwnerLedgerMixin:
@@ -281,7 +383,8 @@ class EngineOwnerLedgerMixin:
         self.ensure_ledger_v11_migrated()
         if target_kind:
             rows = self.conn.execute(
-                "SELECT target_id, owner_id FROM ledger_owner_assignments WHERE target_kind = ?",
+                "SELECT target_id, owner_id FROM ledger_owner_assignments WHERE target_kind = ? "
+                "ORDER BY updated_at ASC, row_version ASC, target_id ASC",
                 (str(target_kind),),
             ).fetchall()
             return {
@@ -290,7 +393,8 @@ class EngineOwnerLedgerMixin:
                 if _VALID_PERSON_ID_RE.match(str(r["owner_id"] or ""))
             }
         rows = self.conn.execute(
-            "SELECT target_kind, target_id, owner_id FROM ledger_owner_assignments"
+            "SELECT target_kind, target_id, owner_id FROM ledger_owner_assignments "
+            "ORDER BY updated_at ASC, row_version ASC, target_id ASC"
         ).fetchall()
         return {
             (str(r["target_kind"]), str(r["target_id"])): str(r["owner_id"])
@@ -329,22 +433,42 @@ class EngineOwnerLedgerMixin:
 
                     if find_split_shared_targets(self, split_cands):
                         raise ValueError("跨多归属按持仓拆分的分红或借券费不支持单腿改属")
+            obs_eids: set[str] = set()
+            fam_to_okeys: dict[str, set[str]] = defaultdict(set)
+            assigned_eids: set[str] = set()
+            if any(tk in {"exec", "close_leg"} for tk, _ in cleaned):
+                # 严禁在 observed_executions 缺表、不可读或目标缺失时静默降级逐笔写入/部分重置，直接抛错并回滚事务
+                obs_rows = [dict(r) for r in self.conn.execute("SELECT * FROM observed_executions").fetchall()]
+                obs_eids, _, fam_to_okeys, _ = _index_observed_order_keys(obs_rows)
+                cleaned = expand_whole_order_targets(obs_rows, cleaned, strict_observed=True)
+                assigned_eids = {
+                    str(r["target_id"])
+                    for r in self.conn.execute("SELECT target_id FROM ledger_owner_assignments WHERE target_kind IN ('exec', 'close_leg')").fetchall()
+                } | {
+                    str(r["exec_id"])
+                    for r in self.conn.execute("SELECT exec_id FROM exec_trader_assignments").fetchall()
+                }
             for tk, tid in cleaned:
+                fam = exec_family(tid) if tk == "exec" else ""
+                stale_aliases = (
+                    {aid for aid in assigned_eids if aid != tid and aid not in obs_eids and bool(fam) and exec_family(aid) == fam}
+                    if tk == "exec"
+                    else set()
+                )
+                if stale_aliases and len(fam_to_okeys.get(fam, ())) != 1:
+                    raise ValueError(f"历史更正别名跨多个挂单存在歧义，无法唯一确认清理范围：{sorted(stale_aliases)[0]}")
                 if is_reset:
-                    cur = self.conn.execute(
-                        "DELETE FROM ledger_owner_assignments WHERE target_kind = ? AND target_id = ?",
-                        (tk, tid),
-                    )
-                    if tk == "exec":
-                        self.conn.execute("DELETE FROM exec_trader_assignments WHERE exec_id = ?", (tid,))
-                    changed += int(cur.rowcount or 0)
+                    for did in ({tid} | stale_aliases):
+                        cur = self.conn.execute("DELETE FROM ledger_owner_assignments WHERE target_kind = ? AND target_id = ?", (tk, did))
+                        if tk == "exec":
+                            self.conn.execute("DELETE FROM exec_trader_assignments WHERE exec_id = ?", (did,))
+                            self.conn.execute("DELETE FROM ledger_owner_assignments WHERE target_kind = 'close_leg' AND target_id = ?", (did,))
+                        changed += int(cur.rowcount or 0)
                 else:
                     self.conn.execute(
                         "INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) "
-                        "VALUES (?, ?, ?, ?, 1) "
-                        "ON CONFLICT(target_kind, target_id) DO UPDATE SET "
-                        "owner_id = excluded.owner_id, updated_at = excluded.updated_at, "
-                        "row_version = ledger_owner_assignments.row_version + 1",
+                        "VALUES (?, ?, ?, ?, 1) ON CONFLICT(target_kind, target_id) DO UPDATE SET "
+                        "owner_id = excluded.owner_id, updated_at = excluded.updated_at, row_version = ledger_owner_assignments.row_version + 1",
                         (tk, tid, oid, now),
                     )
                     if tk == "exec":
@@ -353,9 +477,83 @@ class EngineOwnerLedgerMixin:
                             "ON CONFLICT(exec_id) DO UPDATE SET trader_id = excluded.trader_id, updated_at = excluded.updated_at",
                             (tid, oid, now),
                         )
+                        # 统一整单归属：同步清除该成交及同更正家族已失效孤儿别名残留的旧 exec/close_leg 记录
+                        self.conn.execute("DELETE FROM ledger_owner_assignments WHERE target_kind = 'close_leg' AND target_id = ?", (tid,))
+                        for aid in stale_aliases:
+                            self.conn.execute("DELETE FROM ledger_owner_assignments WHERE target_kind IN ('exec', 'close_leg') AND target_id = ?", (aid,))
+                            self.conn.execute("DELETE FROM exec_trader_assignments WHERE exec_id = ?", (aid,))
                     changed += 1
         self._bump_ledger_rev()
         return changed
+
+    def _migrate_superseded_exec_owner_in_tx(self, old_id: str, new_id: str) -> bool:
+        """成交编号更正 (.01 -> .02) 时同事务迁移归属记录，异常向外传播以回滚事务。"""
+        if not old_id or not new_id or old_id == new_id:
+            return False
+        moved = False
+        for r in self.conn.execute(
+            "SELECT target_kind, owner_id, updated_at, row_version FROM ledger_owner_assignments "
+            "WHERE target_kind IN ('exec', 'close_leg') AND target_id = ?", (old_id,),
+        ).fetchall():
+            self.conn.execute(
+                "INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(target_kind, target_id) DO UPDATE SET owner_id = excluded.owner_id, updated_at = excluded.updated_at, "
+                "row_version = ledger_owner_assignments.row_version + 1",
+                (str(r["target_kind"]), new_id, str(r["owner_id"]), str(r["updated_at"]), int(r["row_version"] or 1)),
+            )
+            self.conn.execute("DELETE FROM ledger_owner_assignments WHERE target_kind = ? AND target_id = ?", (str(r["target_kind"]), old_id))
+            moved = True
+        erow = self.conn.execute("SELECT trader_id, updated_at FROM exec_trader_assignments WHERE exec_id = ?", (old_id,)).fetchone()
+        if erow is not None:
+            self.conn.execute(
+                "INSERT INTO exec_trader_assignments(exec_id, trader_id, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(exec_id) DO UPDATE SET trader_id = excluded.trader_id, updated_at = excluded.updated_at",
+                (new_id, str(erow["trader_id"]), str(erow["updated_at"])),
+            )
+            self.conn.execute("DELETE FROM exec_trader_assignments WHERE exec_id = ?", (old_id,))
+            moved = True
+        return moved
+
+    def _inherit_sibling_order_owner(self, exec_id: str) -> None:
+        """新分批成交到达或回填 perm_id 后，仅当同原始挂单已有唯一无冲突显式归属时自动继承；异常直接传播回滚。"""
+        eid = str(exec_id or "").strip()
+        if not eid:
+            return
+        if self.conn.execute("SELECT 1 FROM ledger_owner_assignments WHERE target_kind IN ('exec', 'close_leg') LIMIT 1").fetchone() is None:
+            return
+        obs_rows = [dict(r) for r in self.conn.execute("SELECT * FROM observed_executions").fetchall()]
+        obs_eids, _, fam_to_okeys, _ = _index_observed_order_keys(obs_rows)
+        sib_execs = [sid for _, sid in expand_whole_order_targets(obs_rows, [("exec", eid)]) if sid != eid]
+        if not sib_execs:
+            return
+        order_fams = {exec_family(x) for x in [eid, *sib_execs] if exec_family(x)}
+        valid_owners: set[str] = set()
+        for r in self.conn.execute("SELECT target_id, owner_id FROM ledger_owner_assignments WHERE target_kind IN ('exec', 'close_leg')").fetchall():
+            rtid, roid = str(r["target_id"]), str(r["owner_id"] or "")
+            if not _VALID_PERSON_ID_RE.match(roid):
+                continue
+            if rtid in sib_execs:
+                valid_owners.add(roid)
+            elif rtid not in obs_eids and exec_family(rtid) in order_fams:
+                if len(fam_to_okeys.get(exec_family(rtid), ())) != 1:
+                    return
+                valid_owners.add(roid)
+        if len(valid_owners) != 1:
+            return
+        oid, now = next(iter(valid_owners)), self._now_utc_z()
+        with transaction(self.conn):
+            if self.conn.execute("SELECT 1 FROM ledger_owner_assignments WHERE target_kind = 'exec' AND target_id = ?", (eid,)).fetchone() is not None:
+                return
+            self.conn.execute(
+                "INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at, row_version) VALUES ('exec', ?, ?, ?, 1)",
+                (eid, oid, now),
+            )
+            self.conn.execute(
+                "INSERT INTO exec_trader_assignments(exec_id, trader_id, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(exec_id) DO UPDATE SET trader_id = excluded.trader_id, updated_at = excluded.updated_at",
+                (eid, oid, now),
+            )
+        self._bump_ledger_rev()
 
     def list_exec_trader_assignments(self) -> dict[str, str]:
         res = self.list_ledger_owner_assignments("exec")

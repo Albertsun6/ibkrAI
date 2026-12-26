@@ -1,6 +1,6 @@
 # 合天核心主干调用链活地图（FLOW_MAP）
 
-- **基线版本**：`v1.33.0` · **ADR 水位上限**：`ADR-0035` · **更新日期**：2026-12-21
+- **基线版本**：`v1.33.1` · **ADR 水位上限**：`ADR-0036` · **更新日期**：2026-12-26
 - **定位与分工**：本页为跨模块主干调用链的 **L0 首读活地图**，仅记录「前端入口 -> 路由 -> 核心分发函数（`路径::符号`）-> 终态安全边界」与生效 ADR；严禁抄写具体阈值、超时或正则实现细节。单文件零件索引见 `.agents/CODE_MAP.md`，运行拓扑见 `docs/现行架构.md`，架构取舍见 `docs/adr/README.md`。
 - **防漂移门禁**：`python3 scripts/code_index.py check-flows`（已接入 CI 单测，校验总行数 `<= 200`、全部 `路径::符号`/文件/路由真实存在，及本文与 `docs/现行架构.md` 的 ADR 水位上限等于 `docs/adr/` 最大编号）。
 
@@ -77,7 +77,7 @@
 
 ## 4. 选股与统一财务记账总账
 
-> 生效 ADR：`ADR-0014` · `ADR-0019` · `ADR-0024` · `ADR-0033`
+> 生效 ADR：`ADR-0014` · `ADR-0019` · `ADR-0024` · `ADR-0033` · `ADR-0036`
 
 ### 4.1 选股 · 全市场百亿高波双轨扫描
 - **前端入口**：`restart/engine/src/ibkr_engine/web/static/desk.js::window.DeskPanel` + `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::window.DeskScreenerData`（`restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::fetchUniverse` / `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::runUniverseRadarScan` / `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::loadMetrics`） + `restart/engine/src/ibkr_engine/web/static/desk-grid.js::window.DeskGrid`

@@ -617,8 +617,6 @@ def batch_update_entry_owners(
                         raise ValueError(f"利息凭证不存在或已被覆盖：{tid}")
                     ledger_targets.append((tk, tid))
                 elif tk in {"exec", "close_leg"}:
-                    if exec_set and tid not in exec_set:
-                        raise ValueError(f"成交记录不存在：{tid}")
                     ledger_targets.append((tk, tid))
                 elif tk == "manual_match":
                     if not hasattr(store, "update_manual_match_group_owner_in_tx"):
@@ -630,13 +628,11 @@ def batch_update_entry_owners(
 
             if ledger_targets:
                 store.assign_ledger_owners(ledger_targets, oid)
-                exec_only_ids = [tid for tk, tid in ledger_targets if tk == "exec"]
+                exec_only_ids = [tid for tk, tid in ledger_targets if tk in {"exec", "close_leg"}]
                 if exec_only_ids:
                     from ibkr_engine.manual_matching import sync_exclusive_manual_groups_for_exec_owners
 
-                    updated_mm += sync_exclusive_manual_groups_for_exec_owners(
-                        store, exec_only_ids, oid, raw_executions, now
-                    )
+                    updated_mm += sync_exclusive_manual_groups_for_exec_owners(store, exec_only_ids, oid, raw_executions, now)
         except Exception:
             if hasattr(store, "_trader_method_rev"):
                 store._trader_method_rev = prev_rev
@@ -842,7 +838,7 @@ def build_bookkeeping_summary(
         sum(1 for d in divs_raw if d.get("pending_reconcile"))
         + sum(1 for v in non_sup_vouchers if v.get("pending_reconcile"))
     )
-    needs_review_count = sum(1 for e in active_entries if e.get("needs_review"))
+    needs_review_count = sum(1 for e in active_entries if e.get("needs_review")) + int(sub.get("owner_conflict_count") or 0)
 
     revenue_total_usd: float | None = (
         round(stocks_realized_usd + float(stock_unrealized_usd or 0.0) + dividends_usd, 2) if valuation_available else None
@@ -954,8 +950,10 @@ def build_bookkeeping_summary(
                 "fx_rate": float(rt.get("fx_rate") or 1.0),
                 "raw_amount": abs(float(rt.get("net_pnl_usd") or 0.0)),
                 "amount_usd": round(float(rt.get("net_pnl_usd") or 0.0), 2),
-                "note": f"平仓 {rt.get('qty', 0):g} 股 · 买均 {rt.get('open_avg_price') or '-'} · 卖均 {rt.get('close_avg_price') or '-'}",
-                "needs_review": False,
+                "note": f"平仓 {rt.get('qty', 0):g} 股 · 买均 {rt.get('open_avg_price') or '-'} · 卖均 {rt.get('close_avg_price') or '-'}" + (" · 同单历史归属冲突待确认" if rt.get("owner_conflict") else ""),
+                "needs_review": bool(rt.get("owner_conflict")),
+                "owner_conflict": bool(rt.get("owner_conflict")),
+                "conflict_reason": str(rt.get("conflict_reason") or ""),
                 "can_delete": False,
                 "can_change_owner": can_chg,
                 "readonly": not can_chg,
@@ -988,8 +986,10 @@ def build_bookkeeping_summary(
                 "fx_rate": 1.0,
                 "raw_amount": abs(float(lot.get("unrealized_pnl_usd") or 0.0)),
                 "amount_usd": round(float(lot.get("unrealized_pnl_usd") or 0.0), 2),
-                "note": f"持仓 {lot.get('qty', 0):g} 股 · 成本 {lot.get('cost_price', 0):.2f}",
-                "needs_review": False,
+                "note": f"持仓 {lot.get('qty', 0):g} 股 · 成本 {lot.get('cost_price', 0):.2f}" + (" · 同单历史归属冲突待确认" if lot.get("owner_conflict") else ""),
+                "needs_review": bool(lot.get("owner_conflict")),
+                "owner_conflict": bool(lot.get("owner_conflict")),
+                "conflict_reason": str(lot.get("conflict_reason") or ""),
                 "can_delete": False,
                 "can_change_owner": can_chg_lot,
                 "readonly": not can_chg_lot,

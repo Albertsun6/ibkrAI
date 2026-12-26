@@ -146,7 +146,14 @@ def test_pr3_t3_assign_ledger_owners_split_guard_and_row_version_increment(engin
     assert resp.status_code == 400
     assert "不支持单腿改属" in resp.json()["error"]
 
-    # 单归属目标连续两次指派，row_version 必须由 1 递增为 2
+    # 单归属目标连续两次指派，row_version 必须由 1 递增为 2（须先观测成交以确认整单范围）
+    engine.store.observe_execution(
+        ObservedExecution(
+            "ex_single_ver", 299, "IBM", "BOT", 10, 180.0,
+            datetime(2026, 12, 1, 16, 0, tzinfo=timezone.utc),
+            commission=1.0, realized_pnl=0.0, currency="USD", sec_type="STK", trade_date="2026-12-01",
+        )
+    )
     engine.store.assign_ledger_owners([("exec", "ex_single_ver")], "me")
     v1 = engine.store.conn.execute(
         "SELECT row_version FROM ledger_owner_assignments WHERE target_kind = 'exec' AND target_id = 'ex_single_ver'"

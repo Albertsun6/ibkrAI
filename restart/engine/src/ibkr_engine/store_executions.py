@@ -229,12 +229,17 @@ class EngineExecutionsMixin:
         if int(ex.ib_order_id or 0) > 0:
             put("ib_order_id", int(ex.ib_order_id))
         params.append(old_id)
+        moved_owner = False
         with transaction(self.conn):
             self.conn.execute(
                 f"UPDATE observed_executions SET {', '.join(sets)} WHERE exec_id = ?",
                 params,
             )
+            if hasattr(self, "_migrate_superseded_exec_owner_in_tx"):
+                moved_owner = bool(self._migrate_superseded_exec_owner_in_tx(old_id, ex.exec_id))
         self._exec_method_rev += 1
+        if moved_owner and hasattr(self, "_bump_ledger_rev"):
+            self._bump_ledger_rev()
 
     def _execution_tuple(self, ex: ObservedExecution, draft_id: str | None) -> tuple:
         when = ex.time
@@ -286,6 +291,8 @@ class EngineExecutionsMixin:
             )
         if cur.rowcount:
             self._exec_method_rev += 1
+            if (int(getattr(ex, "perm_id", 0) or 0) > 0 or int(ex.ib_order_id or 0) > 0) and hasattr(self, "_inherit_sibling_order_owner"):
+                self._inherit_sibling_order_owner(ex.exec_id)
 
     def _touch_execution(
         self,
@@ -366,3 +373,5 @@ class EngineExecutionsMixin:
                 params,
             )
         self._exec_method_rev += 1
+        if int(getattr(ex, "perm_id", 0) or 0) > 0 and not int(existing["perm_id"] or 0) and hasattr(self, "_inherit_sibling_order_owner"):
+            self._inherit_sibling_order_owner(where_id or ex.exec_id)
