@@ -327,13 +327,15 @@ def compute_lot_pairings(
     manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """对全量历史成交按 (account, contract_key) 分组计算买卖配对（支持人工匹配组先扣除再跑剩余 FIFO）。"""
-    from ibkr_engine.manual_matching import simulate_contract_with_manual_groups
+    from ibkr_engine.manual_matching import group_manual_matches_by_ack, simulate_contract_with_manual_groups
 
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    by_id: dict[str, dict[str, Any]] = {}
     for f in fills:
         acct = str(f.get("account") or "default")
         ckey = contract_key_for_fill(f)
         grouped[(acct, ckey)].append(f)
+        by_id[str(f["exec_id"])] = f
 
     rules_by_group: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     fill_group: dict[str, tuple[str, str]] = {}
@@ -346,14 +348,7 @@ def compute_lot_pairings(
         if grp is not None:
             rules_by_group[grp].append(r)
 
-    mm_by_group: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for g in manual_match_groups or []:
-        glegs = g.get("legs") or ()
-        if not glegs:
-            continue
-        grp = fill_group.get(str(glegs[0].get("exec_id") or "").strip())
-        if grp is not None:
-            mm_by_group[grp].append(g)
+    mm_by_group = group_manual_matches_by_ack(by_id, manual_match_groups)
 
     result: dict[str, dict[str, Any]] = {}
     for key, items in grouped.items():
@@ -380,13 +375,11 @@ def validate_and_preview_manual_pairing(
     if target is None:
         return {"ok": False, "error": "未找到对应的平仓成交记录"}
 
-    group_used: dict[str, float] = defaultdict(float)
-    for g in existing_manual_groups or ():
-        for lg in g.get("legs") or ():
-            eid = str(lg.get("exec_id") or "").strip()
-            q = float(lg.get("qty") or 0.0)
-            if eid and q > EPS:
-                group_used[eid] += q
+    group_used: dict[str, float] = {}
+    if existing_manual_groups:
+        from ibkr_engine.manual_matching import resolve_effective_manual_groups
+
+        _eval_g, group_used = resolve_effective_manual_groups(fill_map, existing_manual_groups)
     if group_used:
         deducted_fills: list[dict[str, Any]] = []
         for f in fills:

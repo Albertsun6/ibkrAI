@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`198` 个业务模块（共 `98251` 行） · 前端静态 JS：`73` 个文件（共 `51136` 行）
+- 后端 Python：`198` 个业务模块（共 `98788` 行） · 前端静态 JS：`73` 个文件（共 `51244` 行）
 - HTTP/WS 路由：`151` 条 · SQLite 表：`33` 张 · 自动化测试：`173` 个文件 · 架构 ADR：`35` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -48,7 +48,7 @@
 - `restart/engine/src/ibkr_engine/auto_updater.py` (914L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
 - `restart/engine/src/ibkr_engine/backup.py` (954L) — SQLite WAL 一致性在线热备、校验、滚动清理与隔离恢复演练（叶子模块，零报单写入口）。
 - `restart/engine/src/ibkr_engine/bar_freshness.py` (46L) — 日 K 够不够拿来算列表涨幅。
-- `restart/engine/src/ibkr_engine/bookkeeping.py` (1190L) — 统一财务记账总账/明细账引擎（ADR-0024 v11）：多归属零毁坏管理、唯一分润台账、同源总账与批量改归属。
+- `restart/engine/src/ibkr_engine/bookkeeping.py` (1211L) — 统一财务记账总账/明细账引擎（ADR-0024 v11）：多归属零毁坏管理、唯一分润台账、同源总账与批量改归属。
 - `restart/engine/src/ibkr_engine/chart_math.py` (665L) — 走势图用的周期表和指标。只根据 IB 已经返回的 K 线计算，不访问外部行情。
 - `restart/engine/src/ibkr_engine/clock.py` (49L) — 系统时钟与测试冻结时钟抽象（统一提供 UTC 与美东 ET 时间）。
 - `restart/engine/src/ibkr_engine/company_names.py` (345L) — 股票代码到中文名、英文全名。只读本地对照表，不向 IB 查合约。
@@ -81,15 +81,15 @@
 - `restart/engine/src/ibkr_engine/list_metrics.py` (860L) — 选股列表的长桥七列。
 - `restart/engine/src/ibkr_engine/listfmt.py` (179L) — 列表页共用的数字、成本和新鲜度。服务端渲染与列配置都走这里。
 - `restart/engine/src/ibkr_engine/logging_setup.py` (37L) — 按日轮转日志配置与底层 ibapi 噪音日志级别收敛。
-- `restart/engine/src/ibkr_engine/lot_pairing.py` (513L) — 买卖配对核心引擎（全历史跨日 FIFO 自动配对 + 原子防冲突全局手动改配）。
-- `restart/engine/src/ibkr_engine/manual_matching.py` (814L) — 报告页人工匹配核心引擎（ADR-0033）：先扣除人工匹配股数、剩余股数跑标准 FIFO、联动重算净盈亏与工作台。
+- `restart/engine/src/ibkr_engine/lot_pairing.py` (506L) — 买卖配对核心引擎（全历史跨日 FIFO 自动配对 + 原子防冲突全局手动改配）。
+- `restart/engine/src/ibkr_engine/manual_matching.py` (1287L) — 报告页人工匹配核心引擎（ADR-0033）：先扣除人工匹配股数、剩余股数跑标准 FIFO、联动重算净盈亏与工作台。
 - `restart/engine/src/ibkr_engine/market_hours.py` (32L) — 交易时段。伦敦时间用时区库按 Europe/London 计算，不写死香港或美东偏移。
 - `restart/engine/src/ibkr_engine/models.py` (387L) — 核心不可变领域数据模型（行情、持仓、委托、成交、账户盈亏与草稿信号）。
 - `restart/engine/src/ibkr_engine/notify.py` (80L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
 - `restart/engine/src/ibkr_engine/picks_manual.py` (183L) — 选股页手动加进分组的股票。
 - `restart/engine/src/ibkr_engine/picks_market.py` (874L) — 选股页行情：只订 SMART，离开页面退订。盘口另算，权限不够就空着。
 - `restart/engine/src/ibkr_engine/picks_volatility.py` (608L) — 模块 1「选股 · 大盘高波」量化指标与交易摩擦纯计算引擎（WBS 1.1.3 / 1.1.2）。
-- `restart/engine/src/ibkr_engine/pnl_reports.py` (1003L) — 盈亏报告、标的归因与命名操作报告核心引擎（严格只读、全精度计算、原币分加、严格按券商订单 ID 合并）。
+- `restart/engine/src/ibkr_engine/pnl_reports.py` (1013L) — 盈亏报告、标的归因与命名操作报告核心引擎（严格只读、全精度计算、原币分加、严格按券商订单 ID 合并）。
 - `restart/engine/src/ibkr_engine/prompts.py` (142L) — 全局提示词单一真源（SSOT Prompts）只读加载、运行时热覆写与占位符格式化模块。
 - `restart/engine/src/ibkr_engine/prompts_store.py` (395L) — 全局提示词与 IBKR 拒单自定义翻译运行时热存储（按 data_dir 隔离 + 原子写入 + 脱敏未译收件箱）。
 - `restart/engine/src/ibkr_engine/quote_display.py` (454L) — 持仓页现价来源、盘外第二行、休市变灰、周末当日盈亏缓存。
@@ -106,14 +106,14 @@
 - `restart/engine/src/ibkr_engine/store_executions.py` (368L) — EngineStore 成交回报观察、更正单去重与佣金回填 Mixin（从 state_machine.py 拆离）。
 - `restart/engine/src/ibkr_engine/store_flex_vouchers.py` (427L) — EngineStore Flex 借券费、股息分红与利息凭证合并持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_ledger_reports.py` (469L) — EngineStore 账本缓存版本、每日净值/出入金、每日报告、操作报告与手动批次配对 Mixin。
-- `restart/engine/src/ibkr_engine/store_manual_matches.py` (230L) — 人工匹配组（manual_match_groups / manual_match_legs）SQLite 持久化 Mixin（ADR-0033…
+- `restart/engine/src/ibkr_engine/store_manual_matches.py` (237L) — 人工匹配组（manual_match_groups / manual_match_legs）SQLite 持久化 Mixin（ADR-0033…
 - `restart/engine/src/ibkr_engine/store_notices_events.py` (382L) — EngineStore 告警通知、成交通知、事件投递、Nonce 与面板审计持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_owner_ledger.py` (508L) — EngineStore 多人分账配置、v11 账本迁移、归属指派、规则历史与分润结算 Mixin。
 - `restart/engine/src/ibkr_engine/store_owner_migration.py` (238L) — ADR-0024 (v11) 多归属账本幂等迁移、基线备份与旧结算只读冻结触发器（叶子模块，零循环导入）。
 - `restart/engine/src/ibkr_engine/table_config.py` (198L) — 新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。
 - `restart/engine/src/ibkr_engine/tech_analysis.py` (1202L) — 状态自适应技术分析与涨跌评估纯计算引擎（布林带 · RSI · 均线趋势 · MACD/量能）。
-- `restart/engine/src/ibkr_engine/trade_time_analytics.py` (868L) — 挂单级可折叠交易历史与美东时段最佳时间盈亏分析引擎（ADR-0019，严格只读纯计算）。
-- `restart/engine/src/ibkr_engine/trader_reports.py` (1767L) — 多归属分账报告核心引擎（ADR-0024 v11）：整户 FIFO 先核算、多归属动态分账、借券/分红/利息同源对齐。
+- `restart/engine/src/ibkr_engine/trade_time_analytics.py` (872L) — 挂单级可折叠交易历史与美东时段最佳时间盈亏分析引擎（ADR-0019，严格只读纯计算）。
+- `restart/engine/src/ibkr_engine/trader_reports.py` (1786L) — 多归属分账报告核心引擎（ADR-0024 v11）：整户 FIFO 先核算、多归属动态分账、借券/分红/利息同源对齐。
 - `restart/engine/src/ibkr_engine/universe_scanner.py` (570L) — 模块 1.3.2 全市场百亿高波双轨扫描与无偏主池重评核心引擎（ADR-0014）。
 - `restart/engine/src/ibkr_engine/us_session.py` (284L) — 最近一个美股交易日。
 - `restart/engine/src/ibkr_engine/version_info.py` (189L) — 合天运行时版本元信息与更新日志只读解析器。
@@ -191,7 +191,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (482L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (384L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
 - `restart/engine/src/ibkr_engine/web/routes_grid.py` (58L) — 高低点预测页（网格第 1 步的后续）。只读写 grid_forecasts 表，不碰订单与草稿。
-- `restart/engine/src/ibkr_engine/web/routes_ledger.py` (429L) — 交易账本、日报、区间盈亏报告、命名操作报告与跨日 FIFO 批次改配路由模块（纯只读与本地复盘标注）。
+- `restart/engine/src/ibkr_engine/web/routes_ledger.py` (439L) — 交易账本、日报、区间盈亏报告、命名操作报告与跨日 FIFO 批次改配路由模块（纯只读与本地复盘标注）。
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (114L) — 日内高低点期权定量选优与受控预览子路由。
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (796L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (207L) — 全局提示词与 IBKR 拒单自定义翻译受控配置路由。
@@ -294,11 +294,11 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-workbench.js` (898L) [`DeskWorkbench`] — 持仓与选股统一工作台配置（列表 + 多图宫格 + 右侧共享详情）及跨页共享字段目录（window.DeskWorkbench）。
 - `restart/engine/src/ibkr_engine/web/static/desk.js` (1285L) [`DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
 - `restart/engine/src/ibkr_engine/web/static/fill-notices.js` (994L) — 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
-- `restart/engine/src/ibkr_engine/web/static/ledger-detail.js` (205L) [`LedgerDetail`] — 报告独立详情页（已实现/未实现）与成交明细弹窗（window.LedgerDetail，ADR-0024 v11）。
-- `restart/engine/src/ibkr_engine/web/static/ledger-matching.js` (516L) [`LedgerMatching`] — 报告页挂单级人工匹配工作台弹窗（window.LedgerMatching，ADR-0033）：双入口唤起、自动按差额填量、解绑恢复 FIFO。
+- `restart/engine/src/ibkr_engine/web/static/ledger-detail.js` (259L) [`LedgerDetail`] — 报告独立详情页（已实现/未实现）与成交明细弹窗（window.LedgerDetail，ADR-0024 v11）。
+- `restart/engine/src/ibkr_engine/web/static/ledger-matching.js` (577L) [`LedgerMatching`] — 报告页挂单级人工匹配工作台弹窗（window.LedgerMatching，ADR-0033）：双入口唤起、自动按差额填量、解绑恢复 FIFO。
 - `restart/engine/src/ibkr_engine/web/static/ledger-schemas.js` (129L) [`LedgerSchemas`] — 报告与记账统一 DeskTable 列定义与跨页渲染辅助（window.LedgerSchemas）。
 - `restart/engine/src/ibkr_engine/web/static/ledger-time.js` (424L) [`LedgerTimeView`] — 报告页「最佳时间 & 盈亏分析」子模块（window.LedgerTimeView，ADR-0019）。100% 经由 window.Desk…
-- `restart/engine/src/ibkr_engine/web/static/ledger.js` (1111L) [`LedgerPage, LedgerBoard`] — 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现 / 个股 / 成交明细 / 时段，统一 DeskTab…
+- `restart/engine/src/ibkr_engine/web/static/ledger.js` (1104L) [`LedgerPage, LedgerBoard`] — 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现 / 个股 / 成交明细 / 时段，统一 DeskTab…
 - `restart/engine/src/ibkr_engine/web/static/list-table.js` (2647L) [`ListTable`] — 统一列表：排序（含绝对值）、各页分开的排序状态、搜索、盈亏筛选、导出 CSV、分组、合计行、千分位、数量 / 成本金额 / 市值 / 未实现盈…
 - `restart/engine/src/ibkr_engine/web/static/news-alerts.js` (257L) [`DeskNewsAlerts`] — 合天实时股市新闻预警前端控制器（window.DeskNewsAlerts，ADR-0020）：
 - `restart/engine/src/ibkr_engine/web/static/news.js` (696L) [`NewsPage`] — 新闻页（ADR-0020）。100% 复用 window.DeskUI 紧凑两行顶栏，支持付费/免费源状态、S/A/B 分级筛选与统一自然女声…

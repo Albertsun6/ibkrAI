@@ -68,7 +68,7 @@
       }) : U.esc(curName);
       var roleHtml = '<span class="dui-badge">' + U.esc(lo.leg_role_zh || "关联") + "</span>" +
         (mid ? ' <span class="dui-badge is-ok" data-tip="人工匹配组 ' + U.esc(mid) + '">人工</span>' : "");
-      var isSplitQty = mid && lo.matched_qty != null && Math.abs(Number(lo.matched_qty) - Number(lo.qty || 0)) > 1e-6;
+      var isSplitQty = lo.matched_qty != null && Math.abs(Number(lo.matched_qty) - Number(lo.qty || 0)) > 1e-6;
       var qtyHtml = isSplitQty
         ? (U.fmtQty(lo.matched_qty) + '<span class="dui-muted">/' + U.fmtQty(lo.qty) + "</span>")
         : U.fmtQty(lo.matched_qty != null ? lo.matched_qty : lo.qty);
@@ -152,14 +152,16 @@
       var eidShort = String(d.exec_id || "--");
       if (eidShort.length > 18) eidShort = eidShort.slice(0, 8) + ".." + eidShort.slice(-6);
       var hasEid = d.exec_id && String(d.exec_id).indexOf("|") < 0 && d.exec_id !== "--";
-      var legKind = fill.leg_target_kind || "exec";
+      var isCloseLegCtx = fill.leg_target_kind === "close_leg";
+      var legKind = isCloseLegCtx ? "close_leg" : (d.target_kind || fill.leg_target_kind || "exec");
+      var legId = isCloseLegCtx ? d.exec_id : (d.target_id || d.exec_id);
       var curTid = (legKind === "close_leg" && fill.leg_trader_id) ? fill.leg_trader_id : (d.trader_id || fill.trader_id || "");
       var curName = (legKind === "close_leg" && fill.leg_trader_name) ? fill.leg_trader_name : (d.trader_name || fill.trader_name || "--");
       var ownerHtml = (hasEid && people && people.length) ? U.ownerInlineSelect({
         people: people,
         value: curTid,
         fallbackName: curName,
-        dataAttr: 'data-ld-exec-owner="' + U.esc(d.exec_id) + '" data-ld-exec-kind="' + U.esc(legKind) + '"',
+        dataAttr: 'data-ld-exec-owner="' + U.esc(legId) + '" data-ld-exec-kind="' + U.esc(legKind) + '"',
         tip: "修改此笔拆单成交归属"
       }) : U.esc(curName);
       return {
@@ -197,9 +199,61 @@
     });
   }
 
+  function applyModalOwnerLocal(modalFill, ekind, ids, nextOwnerId, people) {
+    if (!modalFill) return;
+    var p = (people || []).find(function (x) { return x && x.id === nextOwnerId; });
+    var nextName = (p && p.name) || nextOwnerId;
+    var joined = (ids || []).join(",");
+    if (ekind === "close_leg") {
+      modalFill.leg_trader_id = nextOwnerId;
+      modalFill.leg_trader_name = nextName;
+    } else {
+      modalFill.trader_id = nextOwnerId;
+      modalFill.trader_name = nextName;
+      if (modalFill.leg_target_kind === ekind) {
+        modalFill.leg_trader_id = nextOwnerId;
+        modalFill.leg_trader_name = nextName;
+      }
+    }
+    (modalFill.fills_detail || []).forEach(function (fd) {
+      if ((ekind === "exec" && fd.exec_id === (ids && ids[0])) || (ekind === "manual_match" && fd.target_id === joined)) {
+        fd.trader_id = nextOwnerId;
+        fd.trader_name = nextName;
+      }
+    });
+  }
+
+  function rebindModalFill(modalFill, subData, detailView) {
+    if (!modalFill || !subData) return modalFill;
+    var mEid = (modalFill.exec_ids && modalFill.exec_ids[0]) || "";
+    if (detailView) {
+      var list = detailView.kind === "realized" ? (subData.round_trips || []) : (subData.open_lots || []);
+      var kp = detailView.kind === "realized" ? "round_trip_id" : "lot_key";
+      var cur = list.find(function (x) { return x[kp] === detailView.id || (detailView.fallbackId && x[kp] === detailView.fallbackId); });
+      var freshLo = cur && (cur.linked_orders || []).find(function (lo) {
+        return (mEid && (lo.exec_ids || []).indexOf(mEid) >= 0) || lo.order_key === modalFill.order_key;
+      });
+      if (freshLo) return freshLo;
+    }
+    var freshM = (subData.fills || []).find(function (x) {
+      return (mEid && (x.exec_ids || []).indexOf(mEid) >= 0) || x.order_key === modalFill.order_key;
+    });
+    if (!freshM) return modalFill;
+    if (modalFill.leg_target_kind === "close_leg") {
+      return Object.assign({}, freshM, {
+        leg_target_kind: "close_leg",
+        leg_trader_id: modalFill.leg_trader_id,
+        leg_trader_name: modalFill.leg_trader_name
+      });
+    }
+    return freshM;
+  }
+
   root.LedgerDetail = {
     renderReconcileTag: renderReconcileTag,
     renderDetailView: renderDetailView,
-    renderFillsModal: renderFillsModal
+    renderFillsModal: renderFillsModal,
+    applyModalOwnerLocal: applyModalOwnerLocal,
+    rebindModalFill: rebindModalFill
   };
 })(typeof window !== "undefined" ? window : globalThis);

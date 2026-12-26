@@ -150,6 +150,7 @@ def register_ledger_routes(
         if rep is None:
             return JSONResponse({"ok": False, "error": "操作报告不存在"}, status_code=404)
         raw_execs, manual, cache_key = _execs_and_cache_key()
+        mm_groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
         csv_text = export_op_report_csv(
             report=rep,
             raw_executions=raw_execs,
@@ -157,6 +158,7 @@ def register_ledger_routes(
             manual_pairings=manual,
             name_lookup=_company_name_map(),
             cache_key=cache_key,
+            manual_match_groups=mm_groups,
         )
         return csv_attachment_response(csv_text, f"hetian-op-{report_id}.csv")
 
@@ -169,6 +171,7 @@ def register_ledger_routes(
         if rep is None:
             return JSONResponse({"ok": False, "error": "操作报告不存在"}, status_code=404)
         raw_execs, manual, cache_key = _execs_and_cache_key()
+        mm_groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
         return build_op_report_detail(
             report=rep,
             raw_executions=raw_execs,
@@ -176,6 +179,7 @@ def register_ledger_routes(
             manual_pairings=manual,
             name_lookup=_company_name_map(),
             cache_key=cache_key,
+            manual_match_groups=mm_groups,
         )
 
     @app.post("/api/reports/ops/add")
@@ -250,11 +254,13 @@ def register_ledger_routes(
         from ibkr_engine.pnl_reports import get_fill_pairing_detail
 
         raw_execs, manual, cache_key = _execs_and_cache_key()
+        mm_groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
         detail = get_fill_pairing_detail(
             raw_executions=raw_execs,
             manual_pairings=manual,
             exec_id=exec_id,
             cache_key=cache_key,
+            manual_match_groups=mm_groups,
         )
         if detail is None:
             return JSONResponse({"ok": False, "error": "未找到该笔成交记录"}, status_code=404)
@@ -300,11 +306,13 @@ def register_ledger_routes(
             return JSONResponse(saved, status_code=400)
         res = saved["preview"]
         raw_execs2, manual2, cache_key2 = _execs_and_cache_key()
+        mm_groups2 = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
         updated = get_fill_pairing_detail(
             raw_executions=raw_execs2,
             manual_pairings=manual2,
             exec_id=exec_id,
             cache_key=cache_key2,
+            manual_match_groups=mm_groups2,
         )
         return {"ok": True, "pairing": updated, "preview": res}
 
@@ -318,11 +326,13 @@ def register_ledger_routes(
 
         engine.store.reset_manual_pairings_for_close(exec_id)
         raw_execs, manual, cache_key = _execs_and_cache_key()
+        mm_groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
         updated = get_fill_pairing_detail(
             raw_executions=raw_execs,
             manual_pairings=manual,
             exec_id=exec_id,
             cache_key=cache_key,
+            manual_match_groups=mm_groups,
         )
         return {"ok": True, "pairing": updated}
 

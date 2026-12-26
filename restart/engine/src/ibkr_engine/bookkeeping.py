@@ -630,6 +630,13 @@ def batch_update_entry_owners(
 
             if ledger_targets:
                 store.assign_ledger_owners(ledger_targets, oid)
+                exec_only_ids = [tid for tk, tid in ledger_targets if tk == "exec"]
+                if exec_only_ids:
+                    from ibkr_engine.manual_matching import sync_exclusive_manual_groups_for_exec_owners
+
+                    updated_mm += sync_exclusive_manual_groups_for_exec_owners(
+                        store, exec_only_ids, oid, raw_executions, now
+                    )
         except Exception:
             if hasattr(store, "_trader_method_rev"):
                 store._trader_method_rev = prev_rev
@@ -732,6 +739,20 @@ def build_bookkeeping_summary(
         else (store.list_manual_match_groups() if hasattr(store, "list_manual_match_groups") else [])
     )
 
+    mm_sig = tuple((str(g.get("match_id") or ""), str(g.get("owner_id") or "")) for g in mm_groups)
+    sub_cache_key = (
+        (
+            (id(store), store.executions_stamp(), store.manual_pairings_stamp()),
+            store.trader_report_stamp(),
+            (len(raw_executions or ()), len(manual_pairings or ()), mm_sig, len(borrows_raw), len(divs_raw)),
+        )
+        if (
+            hasattr(store, "executions_stamp")
+            and hasattr(store, "manual_pairings_stamp")
+            and hasattr(store, "trader_report_stamp")
+        )
+        else None
+    )
     sub = build_subbook_report(
         raw_executions=raw_executions,
         manual_pairings=manual_pairings,
@@ -750,7 +771,7 @@ def build_bookkeeping_summary(
         start_str=start_iso,
         end_str=end_iso,
         trader_filter=pf,
-        cache_key=(store.trader_report_stamp(), ("bk", start_iso, end_iso, pf)) if hasattr(store, "trader_report_stamp") else None,
+        cache_key=sub_cache_key,
     )
 
     # 1. 股票已实现与未实现取自唯一真值 subbook（绝不再二次叠加借券费！）

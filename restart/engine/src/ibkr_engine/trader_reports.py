@@ -447,11 +447,11 @@ def _build_close_round_trips(
                         leg_trader_name=leg_tname,
                         leg_switch_targets=lo_targets,
                         manual_match_id=mid,
-                        matched_qty=oq_add if mid else None,
+                        matched_qty=oq_add if oq_add > EPS else None,
                     )
                     linked_seen[key] = entry
                     linked_orders.append(entry)
-                elif key in linked_seen and mid and oq_add > EPS:
+                elif key in linked_seen and oq_add > EPS:
                     linked_seen[key]["matched_qty"] = float(linked_seen[key].get("matched_qty") or 0.0) + oq_add
         for x in items_sorted:
             mid = str(x.get("manual_match_id") or "")
@@ -473,11 +473,11 @@ def _build_close_round_trips(
                     leg_trader_name=x["trader_name"],
                     leg_switch_targets=lo_targets,
                     manual_match_id=mid,
-                    matched_qty=float(x["qty"]) if mid else None,
+                    matched_qty=float(x["qty"]),
                 )
                 linked_seen[key] = entry
                 linked_orders.append(entry)
-            elif key in linked_seen and mid:
+            elif key in linked_seen:
                 linked_seen[key]["matched_qty"] = float(linked_seen[key].get("matched_qty") or 0.0) + float(x["qty"])
         linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", ""), lo.get("order_key", "")))
 
@@ -803,11 +803,15 @@ def _merge_order_fills_view(
     enriched: list[dict[str, Any]],
     names: dict[str, str],
     pairing_map: dict[str, dict[str, Any]],
+    exec_mm_owner: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """按 (trade_date, order_key, trader_id) 合并成交记录供核账与弹窗展示，并映射 position_status。"""
+    mm_map = exec_mm_owner or {}
     order_fill_groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for ef in enriched:
-        order_fill_groups[(ef["trade_date"], ef["order_key"], ef["trader_id"])].append(ef)
+        mm_inf = mm_map.get(ef["exec_id"])
+        eff_tid = str(mm_inf["owner_id"]) if mm_inf else ef["trader_id"]
+        order_fill_groups[(ef["trade_date"], ef["order_key"], eff_tid)].append(ef)
 
     merged_fills: list[dict[str, Any]] = []
     by_exec: dict[str, dict[str, Any]] = {}
@@ -842,8 +846,21 @@ def _merge_order_fills_view(
             pstat, pstat_zh = "none", "—"
 
         fills_detail = []
+        sw_targets: list[dict[str, str]] = []
+        sw_seen: set[tuple[str, str]] = set()
         for x in items_s:
             pst, pst_zh = _fill_leg_status(x, pairing_map)
+            mm_inf = mm_map.get(x["exec_id"])
+            x_tid = str(mm_inf["owner_id"]) if mm_inf else x["trader_id"]
+            x_mids = list(mm_inf.get("match_ids") or ()) if mm_inf else []
+            if x_mids:
+                for mid in x_mids:
+                    if ("manual_match", mid) not in sw_seen:
+                        sw_seen.add(("manual_match", mid))
+                        sw_targets.append({"kind": "manual_match", "id": mid})
+            elif ("exec", x["exec_id"]) not in sw_seen:
+                sw_seen.add(("exec", x["exec_id"]))
+                sw_targets.append({"kind": "exec", "id": x["exec_id"]})
             fills_detail.append(
                 {
                     "exec_id": x["exec_id"],
@@ -860,8 +877,10 @@ def _merge_order_fills_view(
                     "source_kind": x["source_kind"],
                     "source_zh": x["source_zh"],
                     "reconcile_zh": x["reconcile_zh"],
-                    "trader_id": x["trader_id"],
-                    "trader_name": names.get(x["trader_id"], x["trader_id"]),
+                    "trader_id": x_tid,
+                    "trader_name": names.get(x_tid, x_tid),
+                    "target_kind": "manual_match" if x_mids else "exec",
+                    "target_id": ",".join(x_mids) if x_mids else x["exec_id"],
                     "position_status": pst,
                     "position_status_zh": pst_zh,
                 }
@@ -890,6 +909,8 @@ def _merge_order_fills_view(
             "position_status_zh": pstat_zh,
             "trader_id": tid,
             "trader_name": names.get(tid, tid),
+            "is_manual_trader": any(bool(x.get("is_manual_trader")) for x in items_s),
+            "switch_targets": sw_targets,
             "fill_count": len(items_s),
             "exec_ids": [x["exec_id"] for x in items_s],
             "fills_detail": fills_detail,
@@ -942,7 +963,11 @@ def _simulate_all_subbooks(
         default_owner=eff_default_owner,
     )
 
-    from ibkr_engine.manual_matching import simulate_contract_with_manual_groups
+    from ibkr_engine.manual_matching import (
+        build_exec_manual_owner_map,
+        group_manual_matches_by_ack,
+        simulate_contract_with_manual_groups,
+    )
 
     manual_by_ack: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for rule in manual_pairings or ():
@@ -951,14 +976,7 @@ def _simulate_all_subbooks(
         if cf is not None:
             manual_by_ack[(str(cf.get("account") or "default"), cf["contract_key"])].append(dict(rule))
 
-    mm_groups_by_ack: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for g in manual_match_groups or ():
-        glegs = g.get("legs") or ()
-        if not glegs:
-            continue
-        f0 = by_exec_id.get(str(glegs[0].get("exec_id") or "").strip())
-        if f0 is not None:
-            mm_groups_by_ack[(str(f0.get("account") or "default"), f0["contract_key"])].append(g)
+    mm_groups_by_ack = group_manual_matches_by_ack(by_exec_id, manual_match_groups)
 
     by_ack: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for ef in enriched:
@@ -969,7 +987,7 @@ def _simulate_all_subbooks(
     for ack, items in by_ack.items():
         ordered = sorted(items, key=lambda x: (x["utc_ts"], x["exec_id"]))
         res = simulate_contract_with_manual_groups(ordered, manual_by_ack.get(ack, []), mm_groups_by_ack.get(ack, []))
-        if any(bool(v.get("contract_has_manual")) for v in res.values()):
+        if any(bool(v.get("contract_open_lots_changed")) for v in res.values()):
             manual_acks.add(ack)
         pairing_map.update(res)
 
@@ -1029,7 +1047,8 @@ def _simulate_all_subbooks(
                     {"trader_id": lot_owner, "open_date": od, "close_date": ef["trade_date"], "qty": pq}
                 )
 
-    merged_fills, merged_by_exec = _merge_order_fills_view(enriched, names, pairing_map)
+    exec_mm_owner = build_exec_manual_owner_map(by_exec_id, manual_match_groups)
+    merged_fills, merged_by_exec = _merge_order_fills_view(enriched, names, pairing_map, exec_mm_owner)
     round_trips = _build_close_round_trips(enriched, by_exec_id, pairing_map, names, merged_by_exec)
     allocated_borrows = _allocate_borrow_fees(borrow_fees, short_intervals_by_sym, cfg, assignments, default_history, eff_default_owner)
     allocated_dividends = _allocate_flex_dividends(flex_dividends, long_intervals_by_sym, cfg, assignments, default_history, eff_default_owner)
@@ -1124,7 +1143,7 @@ def build_subbook_report(
         manual_match_groups=manual_match_groups,
     )
 
-    catalog: list[dict[str, Any]] = sim["owner_catalog"]
+    catalog: list[dict[str, Any]] = [dict(o) for o in sim["owner_catalog"]]
     names: dict[str, str] = dict(sim["owner_names"])
     eff_default_owner: str = sim["default_owner"]
     known_owner_ids = {o["id"] for o in catalog}

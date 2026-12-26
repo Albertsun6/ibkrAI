@@ -657,7 +657,7 @@ def build_pnl_time_report(
             )
 
         res_cqty = max(0.0, cqty - mg_qty_sum)
-        if res_cqty <= EPS and (mg_qty_sum > EPS or not has_nonzero_broker):
+        if res_cqty <= EPS and (contract_has_manual or mg_qty_sum > EPS or not has_nonzero_broker):
             continue
         close_qty = res_cqty if res_cqty > EPS else total_qty
         if close_qty <= EPS:
@@ -688,9 +688,13 @@ def build_pnl_time_report(
 
         orig_gap = float(pinfo.get("orig_unmatched_close_qty") or 0.0)
         orig_gap_rpnl = pinfo.get("orig_gap_rpnl_native")
+        resolved_gap_rpnl = pinfo.get("resolved_gap_rpnl_native")
         unmatched_c = float(pinfo.get("unmatched_close_qty") or 0.0)
         if contract_has_manual and matched_qty >= close_qty - 1e-6 and unmatched_c <= EPS:
             net_pnl_usd = spread_usd_sum - open_comm_alloc - close_comm_share
+        elif contract_has_manual and unmatched_c > EPS and resolved_gap_rpnl is not None:
+            matched_close_comm = close_comm_share * (matched_qty / close_qty) if close_qty > EPS else 0.0
+            net_pnl_usd = (spread_usd_sum - open_comm_alloc - matched_close_comm) + float(resolved_gap_rpnl) * fx
         elif contract_has_manual and unmatched_c > EPS and orig_gap > EPS and orig_gap_rpnl is not None:
             gap_ratio = min(1.0, unmatched_c / orig_gap)
             matched_close_comm = close_comm_share * (matched_qty / close_qty) if close_qty > EPS else 0.0
