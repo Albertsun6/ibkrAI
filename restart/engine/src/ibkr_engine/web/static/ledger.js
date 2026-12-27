@@ -15,6 +15,7 @@
   var symChartMode = "total"; // total | realized
   var dailyChartMode = "cum"; // cum | daily
   var symTimer = null;
+  var symComposing = false;
   var reqSeq = 0;
   var detailView = null; // null | { kind: "realized"|"unrealized", id: string }
   var modalFill = null;
@@ -541,7 +542,18 @@
     }
   }
 
+  // 重画会换掉代码框：先记下焦点和光标，画完还回去，否则下一个字母会被全局搜索接走
+  function keepSymFocus(host, draw) {
+    var act = document.activeElement;
+    var had = !!(act && act.hasAttribute && act.hasAttribute("data-sb-sym") && host.contains(act));
+    var from = had ? act.selectionStart : 0, to = had ? act.selectionEnd : 0;
+    draw();
+    var next = had ? host.querySelector("[data-sb-sym]") : null;
+    if (next) { next.focus({ preventScroll: true }); next.setSelectionRange(from, to); }
+  }
+
   function paint() {
+    if (symComposing) return; // 输入法拼写中不重画，拼完会重新加载
     var histEl = typeof document !== "undefined" && document.getElementById("history-panel");
     if (histEl) histEl.hidden = (activeTab !== "nav");
     var host = typeof document !== "undefined" && document.getElementById("ledger-root");
@@ -588,7 +600,7 @@
 
     var lmHtml2 = (root.LedgerMatching && root.LedgerMatching.renderModalHtml) ? root.LedgerMatching.renderModalHtml(U, d.people || []) : "";
     var modalHtml2 = lmHtml2 || ((modalFill && root.LedgerDetail) ? root.LedgerDetail.renderFillsModal(modalFill, U, d.people || []) : "");
-    host.innerHTML = topHtml + bodyHtml + modalHtml2;
+    keepSymFocus(host, function () { host.innerHTML = topHtml + bodyHtml + modalHtml2; });
     bindCurrentTable();
     if (activeTab === "best_time" && root.LedgerTimeView && root.LedgerTimeView.afterMount) {
       root.LedgerTimeView.afterMount(host, paint);
@@ -927,15 +939,17 @@
       }
     });
 
-    host.addEventListener("input", function (ev) {
+    function onSymInput(ev) {
       var t = ev.target;
-      if (!t || !t.getAttribute) return;
-      if (t.hasAttribute("data-sb-sym")) {
+      if (!t || !t.hasAttribute || !t.hasAttribute("data-sb-sym")) return;
+      symComposing = ev.type === "compositionstart" || (ev.type === "input" && !!ev.isComposing);
+      clearTimeout(symTimer);
+      if (!symComposing) {
         symbolFilter = (t.value || "").trim().toUpperCase();
-        clearTimeout(symTimer);
         symTimer = setTimeout(loadSubbook, 220);
       }
-    });
+    }
+    ["input", "compositionstart", "compositionend"].forEach(function (type) { host.addEventListener(type, onSymInput); });
   }
 
   function applyHashTab() {
