@@ -13,6 +13,7 @@ from ibkr_engine import secrets
 from ibkr_engine.account_ledger import classify_accounts, ledger_dir, ledger_kind, remember_account
 from ibkr_engine.config import load_config
 from ibkr_engine.ib.fake import FakeBroker
+from ibkr_engine.mcp_readonly import TOOLS
 from ibkr_engine.models import AccountPnL, ObservedExecution
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.personal import prepare_personal_dir, user_dir
@@ -274,6 +275,35 @@ def test_matching_account_still_needs_a_confirmation(root, clock, fake):
     assert gateway.calls == []
     assert engine.confirm_and_submit(draft.id, _voice(draft, clock))["status"] == "submitted"
     assert gateway.calls
+
+
+def test_no_ai_tool_can_send_an_order_while_trading_is_on(root, clock, fake, monkeypatch):
+    """下单默认打开后，把每个 AI 工具都调一遍，参数里带齐确认字样，也发不出单。"""
+    engine, _ = _boot(root, PAPER, clock)
+    gateway = SpyGateway([PAPER])
+    engine = _engine(engine.cfg, engine.store, clock, gateway, fake)
+    _arm_quote(fake, clock)
+    draft = _pending(engine.store, clock)
+    assert engine.cfg.follow_account and engine.cfg.trading_enabled
+    entered = []
+    for name in ("confirm_and_submit", "confirm_cancel", "confirm_amend", "confirm_global_cancel"):
+        monkeypatch.setattr(engine, name, lambda *a, _n=name, **k: entered.append(_n) or {"ok": True})
+    ai = create_app(engine).state.ai_broker
+    base = {**_voice(draft, clock), "symbol": draft.symbol, "side": "BUY", "qty": 1, "order_type": "LMT", "limit_price": 100.0,
+            "confirmed": True, "confirm": True, "channel": "panel", "utterance": "确认下单"}
+    previewed = 0
+    for tool in TOOLS:
+        ops = tool["inputSchema"].get("properties", {}).get("op", {}).get("enum") or [None]
+        for op in ops:
+            for strict in (True, False):
+                rid, _token = ai.start_run(provider="test", require_confirm_for_writes=strict)
+                try:
+                    res = ai.dispatch(engine, rid, tool["name"], {**base, **({"op": op} if op else {})})
+                except Exception:  # 工具自己报错也算没发出；下面只看有没有单出去
+                    res = {}
+                previewed += bool(tool["name"] == "prepare_order_preview" and res.get("preview_id"))
+    assert previewed, "填单这一步要真的走通，否则这个测试没有意义"
+    assert entered == [] and gateway.calls == []
 
 
 def test_env_off_still_refuses_a_matching_account(root, clock, fake, monkeypatch):
