@@ -653,7 +653,7 @@
     }
   }
 
-  function playReadyChime() {
+  function playReadyChime(tones) {
     try {
       var AC = root.AudioContext || root.webkitAudioContext;
       if (!AC) return false;
@@ -664,7 +664,7 @@
       }
       if (ctx.state === "suspended" && typeof ctx.resume === "function") ctx.resume().catch(function () {});
       var now = ctx.currentTime || 0;
-      var freqs = [523.25, 659.25];
+      var freqs = tones || [523.25, 659.25];
       for (var i = 0; i < freqs.length; i++) {
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();

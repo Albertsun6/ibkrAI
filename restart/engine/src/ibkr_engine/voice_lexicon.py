@@ -217,6 +217,35 @@ def normalize_voice_transcript(raw_text: str, wake_keyword: str = DEFAULT_WAKE_K
     return clean.strip()
 
 
+def _directory_entries(symbols: list[str], names_tbl: dict[str, Any], rev_aliases: dict[str, list[str]]) -> list[str]:
+    """把代码列成「SPCX(中文名/英文名/别名)」。"""
+    prio_entries: list[str] = []
+    for sym in symbols:
+        entry = names_tbl.get(sym)
+        labels: list[str] = []
+        if entry is not None:
+            zh = str(getattr(entry, "zh", "") or "").strip()
+            en = _shorten_en(str(getattr(entry, "en", "") or "").strip())
+            if zh:
+                labels.append(zh)
+            if en and en.upper() != sym and en not in labels:
+                labels.append(en)
+        for al in rev_aliases.get(sym, []):
+            if al not in labels and al.upper() not in {x.upper() for x in labels}:
+                labels.append(al)
+        prio_entries.append(f"{sym}({'/'.join(labels[:4])})" if labels else sym)
+    return prio_entries
+
+
+def build_stock_directory_lines(engine: Any, *, limit: int = 60) -> list[str]:
+    """持仓、挂单、自选与核心股票的代码名称对照（不含数量金额），供 Gemini Live 系统指令使用。"""
+    names_path = getattr(getattr(engine, "cfg", None), "company_names_path", None)
+    names_tbl = cached_company_names(names_path) if names_path else {}
+    # 核心股票先占位，避免选股池很长时把它们挤出名单
+    symbols = list(dict.fromkeys([*_CORE_PRIORITY_SYMBOLS, *_collect_priority_symbols(engine, None)]))
+    return _directory_entries(symbols[:limit], names_tbl, _reverse_alias_map())
+
+
 def build_stock_voice_lexicon_prompt(
     engine: Any,
     *,
@@ -240,21 +269,7 @@ def build_stock_voice_lexicon_prompt(
     emitted_prio = prio_syms[:60]
     prio_set = set(emitted_prio)
 
-    prio_entries: list[str] = []
-    for sym in emitted_prio:
-        entry = names_tbl.get(sym)
-        labels: list[str] = []
-        if entry is not None:
-            zh = str(getattr(entry, "zh", "") or "").strip()
-            en = _shorten_en(str(getattr(entry, "en", "") or "").strip())
-            if zh:
-                labels.append(zh)
-            if en and en.upper() != sym and en not in labels:
-                labels.append(en)
-        for al in rev_aliases.get(sym, []):
-            if al not in labels and al.upper() not in {x.upper() for x in labels}:
-                labels.append(al)
-        prio_entries.append(f"{sym}({'/'.join(labels[:4])})" if labels else sym)
+    prio_entries = _directory_entries(emitted_prio, names_tbl, rev_aliases)
 
     rest_entries: list[str] = []
     for sym in prio_syms[60:]:

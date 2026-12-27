@@ -49,6 +49,15 @@ from ibkr_engine.gemini_history import (
     _strip_thoughts_from_contents,
     build_end_live_session_packets,
 )
+from ibkr_engine.gemini_live_policy import (
+    ClaimGuard,
+    SilentResults,
+    _is_compression_unsupported,
+    _is_proactivity_or_vad_unsupported,
+    is_vocabulary_unsupported,
+    live_input_transcription,
+    live_stock_directory,
+)
 from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, PURE_UI_TOOL_NAMES, TOOLS, active_tools
 
 log = logging.getLogger("ibkr_engine.gemini_live")
@@ -276,29 +285,6 @@ class _TokenBucket:
         return False
 
 
-def _is_proactivity_or_vad_unsupported(err: Any, close_code: int | None = None) -> bool:
-    low = str(err or "").lower()
-    if any(t in low for t in ("contextwindowcompression", "slidingwindow", "compression")):
-        return False
-    return close_code == 1007 or any(t in low for t in ("proactivity", "proactiveaudio", "proactive_audio", "realtimeinputconfig", "automaticactivitydetection", "startofspeechsensitivity", "endofspeechsensitivity"))
-
-
-def _is_compression_unsupported(err: Any, close_code: int | None = None) -> bool:
-    if close_code == 1007:
-        return True
-    low = str(err or "").lower()
-    return any(
-        tok in low
-        for tok in (
-            "contextwindowcompression",
-            "slidingwindow",
-            "compression",
-            "unknown name",
-            "cannot find field",
-        )
-    )
-
-
 def _is_fatal_auth_error(err: Any) -> bool:
     low = str(err or "").lower()
     return any(tok in low for tok in ("api key", "unauthenticated", "permission_denied", "401", "403"))
@@ -502,7 +488,8 @@ async def run_gemini_live_ws(
             candidate_models.append("models/gemini-3.8-live")
 
         declarations = build_gemini_function_declarations()
-        sys_text = build_system_prompt("live")
+        sys_text = build_system_prompt("live") + "\n" + await asyncio.to_thread(live_stock_directory, engine)
+        input_tr = await asyncio.to_thread(live_input_transcription, engine, with_vocabulary=True)
         proxy_url = _resolve_external_proxy()
         connect_kwargs: dict[str, Any] = {
             "max_size": 8 * 1024 * 1024,
@@ -515,7 +502,7 @@ async def run_gemini_live_ws(
             setup_obj: dict[str, Any] = {
                 "model": model_name,
                 "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}}},
-                "inputAudioTranscription": {}, "outputAudioTranscription": {},
+                "inputAudioTranscription": input_tr, "outputAudioTranscription": {},
                 "systemInstruction": {"parts": [{"text": sys_text}]},
                 "tools": [{"functionDeclarations": declarations}],
             }
@@ -526,7 +513,7 @@ async def run_gemini_live_ws(
                 setup_obj["contextWindowCompression"] = {"slidingWindow": {}}
             return {"setup": setup_obj}
 
-        async def _try_handshake(model_name: str, *, enable_compression: bool, enable_proactivity_vad: bool, timeout_sec: float) -> Any:
+        async def _handshake_once(model_name: str, *, enable_compression: bool, enable_proactivity_vad: bool, timeout_sec: float) -> Any:
             gws = await websockets.connect(GEMINI_WS_BASE, **connect_kwargs)
             try:
                 await gws.send(json.dumps(_setup_payload(model_name, enable_compression=enable_compression, enable_proactivity_vad=enable_proactivity_vad), ensure_ascii=False))
@@ -541,6 +528,16 @@ async def run_gemini_live_ws(
                 try: await gws.close()
                 except Exception: pass
                 raise
+
+        async def _try_handshake(model_name: str, **kw: Any) -> Any:
+            nonlocal input_tr
+            try:
+                return await _handshake_once(model_name, **kw)
+            except Exception as exc:
+                if not input_tr or not is_vocabulary_unsupported(f"{exc} {getattr(exc, 'reason', '')}", getattr(exc, "code", None)):
+                    raise
+                input_tr = {}  # 上游不认名词表：去掉后按原配置重试一次
+                return await _handshake_once(model_name, **kw)
 
         active_gws = None
         active_model = primary_model
@@ -590,6 +587,7 @@ async def run_gemini_live_ws(
         ws_send_lock = asyncio.Lock()
         gws_send_lock = asyncio.Lock()
         closing = asyncio.Event()
+        claims, silent = ClaimGuard(), SilentResults(active_model)
         audio_bucket = _TokenBucket(LIVE_AUDIO_RATE_BYTES_PER_SEC, LIVE_AUDIO_BURST_BYTES)
         ctrl_bucket = _TokenBucket(LIVE_CONTROL_RATE_PER_SEC, LIVE_CONTROL_BURST)
         tool_sem = asyncio.Semaphore(LIVE_MAX_CONCURRENT_TOOLS)
@@ -640,12 +638,16 @@ async def run_gemini_live_ws(
                     )
                     if closing.is_set():
                         return
+                    claims.tool_done(fname, res_obj)
                     if ai_broker is not None:
                         for ui_ev in ai_broker.drain_events(run_id):
                             await _ws_send_json(ui_ev)
                     resp_entry: dict[str, Any] = {"name": fname, "response": {"result": res_obj}}
                     if fid is not None:
                         resp_entry["id"] = fid
+                    if silent.apply(fname, res_obj, resp_entry):
+                        await _ws_send_json({"type": "ui_done", "tool": fname})
+                        await _flush_turn_state()  # 静默后上游可能不发回合结束
                     await _gws_send_json(gws_conn, {"toolResponse": {"functionResponses": [resp_entry]}})
             except asyncio.CancelledError:
                 pass
@@ -664,7 +666,7 @@ async def run_gemini_live_ws(
                     "tools_count": len(declarations),
                     "input_sample_rate": LIVE_INPUT_SAMPLE_RATE,
                     "output_sample_rate": LIVE_OUTPUT_SAMPLE_RATE,
-                    "compression": active_compression,
+                    "compression": active_compression, "vocabulary": bool(input_tr),
                 }
             )
             last_ctx_banner = ""
@@ -804,6 +806,7 @@ async def run_gemini_live_ws(
                             await _flush_turn_state()
                         in_tr = sc.get("inputTranscription")
                         if isinstance(in_tr, dict) and in_tr.get("text"):
+                            claims.user_spoke(new_turn=not turn_state["user"])
                             turn_state["user"] += str(in_tr["text"])
                             await _ws_send_json({"type": "user_transcript", "text": str(in_tr["text"])})
                         out_tr = sc.get("outputTranscription")
@@ -838,6 +841,8 @@ async def run_gemini_live_ws(
                                         }
                                     )
                         if sc.get("turnComplete"):
+                            if not tool_tasks and claims.is_unbacked(turn_state["bot"]):
+                                await _ws_send_json({"type": "unbacked_claim"})
                             await _ws_send_json({"type": "turn_complete"})
                             await _flush_turn_state()
 
@@ -883,6 +888,7 @@ async def run_gemini_live_ws(
             for task in done:
                 exc = task.exception()
                 if exc is not None:
+                    silent.note_closed(exc)
                     raise exc
     except Exception as exc:
         safe_err = _redact_live_err(exc, api_key)
