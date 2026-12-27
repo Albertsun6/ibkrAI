@@ -51,4 +51,4 @@ def test_empty_title_and_ordinary_numbers(monkeypatch):
 
 def test_entry_is_on_the_page(engine):
     html = TestClient(create_app(engine)).get("/").text
-    assert html.count('data-focus-box="feedback-box"') == 2 and 'id="feedback-box"' in html and "/static/feedback.js" in html
+    assert html.count('id="fb-open"') == 1 and 'id="feedback-box"' in html and "/static/feedback.js" in html

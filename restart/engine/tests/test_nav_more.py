@@ -22,7 +22,7 @@ TOP = [
     "picks",
     "follow",
 ]
-MORE = ["reports", "returns", "risk", "pacing", "status", "status", "help"]  # 第二个 status 是「提建议 / 报问题」
+MORE = ["reports", "returns", "risk", "pacing", "status", "help"]
 MORE_LABEL = {
     "reports": "日报",
     "returns": "收益曲线",

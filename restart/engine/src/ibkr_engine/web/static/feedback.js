@@ -1,4 +1,4 @@
-/* 「设置 → 提建议 / 报问题」：把写好的内容带到 GitHub 的新建 Issue 页，由本人登录后提交。
+/* 顶栏右上角的「反馈」：把写好的内容带到 GitHub 的新建 Issue 页，由本人登录后提交。
    面板里不放 GitHub 令牌，也不替人提交。 */
 (function (root) {
   "use strict";
@@ -27,9 +27,9 @@
     $("fb-msg").textContent = made.error || "已经打开 GitHub。到那个页面点提交才算提好；没有弹出来的话，看看浏览器是不是拦了弹窗。";
     if (made.url) root.open(made.url, "_blank", "noopener,noreferrer");
   });
-  document.querySelectorAll('[data-focus-box="feedback-box"]').forEach(function (link) {
-    link.addEventListener("click", function () {
-      setTimeout(function () { $("feedback-box").scrollIntoView({ block: "start" }); $("fb-title").focus({ preventScroll: true }); }, 80);
-    });
-  });
+  var box = $("feedback-box");
+  $("fb-open").addEventListener("click", function () { $("fb-msg").textContent = ""; box.showModal(); $("fb-title").focus(); });
+  $("fb-close").addEventListener("click", function () { box.close(); });
+  /* 打字时不触发面板的全局快捷键。Esc 由浏览器自己关弹窗。 */
+  box.addEventListener("keydown", function (ev) { ev.stopPropagation(); });
 })(typeof window === "undefined" ? globalThis : window);

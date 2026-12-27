@@ -62,7 +62,6 @@
       <a href="#status" data-page="status" data-focus-box="owner-settings-box">{{ '归属管理' if feature_on('owners') else '对账配置' }}</a>
       <a href="#pacing" data-page="pacing">出站节奏</a>
       <a href="#status" data-page="status" data-focus-box="prompts-admin-box">{{ '提示词与翻译' if feature_on('ai') else '拒单翻译' }}</a>
-      <a href="#status" data-page="status" data-focus-box="feedback-box">提建议 / 报问题</a>
       <a href="#help" data-page="help">说明</a>
     </div>
   </nav>
@@ -121,13 +120,12 @@
             <li><a href="#pacing" data-page="pacing">出站节奏</a></li>
             <li><a href="#status" data-page="status">状态</a></li>
             <li><a href="#" data-open-setup="1">首次配置向导</a></li>
-            <li><a href="#status" data-page="status" data-focus-box="feedback-box">提建议 / 报问题</a></li>
             <li><a href="#help" data-page="help">说明</a></li>
           </ul>
         </div>
       </div>
     </nav>
-    {% include "fill_notices.html" %}
+    {% set feedback_button = true %}{% include "fill_notices.html" %}
     {{ lists.session_badge }}
   </header>
     <div class="desk-stage">
@@ -633,7 +631,6 @@
           <div id="feature-settings-body"></div>
         </div>
         {% if packaged() %}{% include "backup_box.html" %}{% endif %}
-        {% include "feedback_box.html" %}
         <div class="grokbot-box" id="grokbot-box">
           <h3>Grok Bot webhook</h3>
           <p class="small">Webhook：<span id="grokbot-configured">{{ status.grokbot.configured_zh }}</span></p>
@@ -1030,6 +1027,7 @@
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
   <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
   <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
+  {% include "feedback_box.html" %}
   <script src="/static/feedback.js?v={{ asset_v() }}"></script>
   <div id="setup-wizard"{% if setup_pending %} data-pending="1"{% endif %} hidden></div>
   {% if packaged() %}<script src="/static/backup-settings.js?v={{ asset_v() }}"></script>{% endif %}
