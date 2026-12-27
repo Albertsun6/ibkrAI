@@ -1,59 +1,63 @@
-# IBKR AI
+<p align="center"><img src="docs/images/home/logo.svg" width="96" alt="合天"></p>
 
-本仓库是 IBKR AI 项目的总仓库。2026-10-03 起，所有炒股策略项目并入这里，分成两个区。项目台账见 [PROJECT.md](PROJECT.md)，待办见 [TODO.md](TODO.md)。
+# 合天
 
-## 现行系统（合天）
+在自己电脑上用的盈透证券（IBKR）交易面板。持仓、挂单、盈亏报告、记账和下单，都在一个中文网页里。
 
-正在跑的是 [`restart/engine`](restart/engine/README.md)（合天）。一页说明见 [docs/现行架构.md](docs/现行架构.md)，完整操作手册见 [docs/合天操作手册.md](docs/合天操作手册.md)，架构决策索引见 [docs/adr/README.md](docs/adr/README.md)（`ADR-0001`–`ADR-0035`，当前版本 `v1.34.0`）。
+免费、开源。程序和账本都在你自己的电脑上，没有我们的服务器，也不用注册账号。
 
-- 本机 IB Gateway，实盘端口约 **4001**；面板只绑 `127.0.0.1:8787`；本机唤醒守护只绑 `127.0.0.1:18081`（默认 `IBKR_LOCAL_STT_KWS_ONLY=1` 离线 KWS，配合云端流式转写快车道 `ADR-0029`/`ADR-0030`/`ADR-0031`，原 `18082` 本地意图侧车默认退役）。
-- 外部「炒股小助」与云端 `claude/reports` 巡检已停用退役，现行 `defaults/engine.yaml` 默认 `assistant.enabled: false` 关闭 `/assistant/v1` 外部助手入口（请求返回 `403`）。Cursor 侧 IBKR MCP 不用于读这份账户。
-- **默认不调用 `placeOrder`。** 只有环境变量 `IBKR_ENGINE_TRADING_ENABLED` 为 `1` / `true` / `yes` / `on`、本次确认已武装守卫、并且 Gateway 未勾选 Read-Only API 时，才会调用原来的 `placeOrder`。`defaults/engine.yaml` 的 `trading.enabled` 加载器不读。
+![持仓页，图中为虚构数据](docs/images/home/positions.jpg)
 
-`docs/架构决策_2026-09-11.md` 里「不跑 Gateway」已退役（文件保留，文首有横幅）。`restart/macbook-kit` 已归档，不是部署目标。
+## 能做什么
 
-## 两个区
+- **看持仓和盈亏：** 正股、期权放在一起，按标的归类。
+- **看报告：** 每天赚亏多少、每笔买卖赚亏多少，可以导出。
+- **记账：** 入金、出金和其他收支。和别人合用一个账户时，可以分开算各自的盈亏。
+- **下单：** 每一笔都要你本人确认才会发出去。
+- **按需打开：** 新闻、选股、AI 助手、语音、网格预测，不用的可以关掉。
 
-### 旧方案（原位保留）
+## 开始之前，你需要
 
-Claude 云端 routine + IBKR 官方 MCP 只读巡检，加随问面 skill F2–F7。下面这些顶层路径都属于旧方案，**保持原位、不移动、不改名**，因为云端 routine clone `main` 后直接读这些路径，挪走会让巡检失效：
+1. 一台 Mac，系统是 macOS 12 或更新。Windows 和 Linux 版还没有。
+2. 一个盈透证券账户，实盘或模拟盘都行。
+3. 装好并登录 [IB Gateway](https://www.interactivebrokers.com/en/trading/ibgateway-stable.php)，这是盈透官方的连接程序，免费。
 
-- `CLAUDE.md`、`USAGE.md`、`.gitignore`
-- `.claude/`（根目录的 skill）
-- `prompts/`、`universe/`、`rules/`、`state/`、`reports/`、`tests/`、`decisions/`、`docs/`、`操作指令/`
-- `claude/reports` 分支（routine 产出）
-- 仓库不放 `.mcp.json` 的规定不变
+## 下载和安装
 
-旧方案原来的说明保留在本文件下半部分（「ibkrAI · 个人 AI 辅助美股交易（IBKR）」一节起）。
+1. 打开[下载页](https://github.com/Albertsun6/ibkrAI/releases/latest)，在 Assets 里下载 `hetian-版本号-mac.zip`。
+2. 双击解开，再双击里面的「安装合天」。
+3. 第一次打开时，Mac 会拦下来，因为这个安装包没有苹果的付费签名。先关掉提示，打开「系统设置 → 隐私与安全性」，往下拉到「安全性」，在「安装合天」那一行点「仍要打开」，输入这台 Mac 的登录密码，再点「打开」。
+4. 会出现一个文字窗口，等半分钟左右，看到「安装好了」就可以关掉它。
+5. 网页会自动打开，跟着配置向导一步步填就行。以后开机登录后合天会自动运行。
 
-### 重启版（`restart/`）
+安装只写你自己的用户文件夹，不改动系统自带的东西。升级、备份、换电脑和卸载，见解开的文件夹里的「使用说明」。
 
-原名「AI 辅助炒股（重启）」的美股监控方案。现行运行的是 [`restart/engine`](restart/engine/README.md)（合天）。计划书、调研、起步包和已归档的 MacBook 改造版也在 [`restart/`](restart/README.md) 下面。说明见 [restart/README.md](restart/README.md)。
+![首次配置向导，图中为虚构数据](docs/images/home/wizard.jpg)
 
----
+## 第一次用
 
-# ibkrAI · 个人 AI 辅助美股交易（IBKR）
+- **先用模拟盘熟悉一下。** 用哪种账户登录 IB Gateway，合天就连哪种，顶上会标明「实盘」还是「模拟盘」。两种账户分开记账。
+- **能不能下单，看 IB Gateway。** 在它的 API 设置里勾着 Read-Only API，就只能看、不能下单；取消勾选才能下单。
+- **不用的功能先别开。** 以后随时可以在「设置 → 功能」里打开。
 
-> 本节是 2026-09-11 旧方案原文，给仍 clone `main`、按这些路径读规则的 routine 留档。「只用官方 MCP、不跑 Gateway」已退役。合天的报单口径见上文「现行系统」：默认不调用 `placeOrder`，三把条件同时成立才会调用。
+更多用法见[操作手册](docs/合天操作手册.md)。
 
-架构与功能的当时记录见 [docs/架构决策_2026-09-11.md](docs/架构决策_2026-09-11.md) 与 [docs/功能规格_v1_2026-09-11.md](docs/功能规格_v1_2026-09-11.md)。
+## 常见问题
 
-旧方案一句话（已退役，勿当现行）：只用 IBKR 官方 MCP connector 接账户；云端 routine 做只读巡检并把报告推到 `claude/reports` 分支；随问面（手机 claude.ai、本机 Claude Code）做分析与起草。下单是否发生以合天 `trading/submit.py` 为准，不按这句判断。
+**我的账户数据会传出去吗？** 账本和设置存在你自己的电脑上，密钥存在 Mac 的钥匙串里。打开了 AI 助手、语音这类功能后，你问的内容和相关的持仓、行情会发给对应的服务商（比如 Google Gemini）；不打开就不会发。
 
-## 目录
+**会自己帮我买卖吗？** 不会。AI 和语音只能帮你填好单子，发出去之前必须你本人确认。
 
-| 目录 | 用途 | 谁写 |
-|---|---|---|
-| `docs/` | 架构与规格决策 | 人 |
-| `prompts/` | 三条 routine 的保存提示的版本化副本（routine 不读取本目录） | 人 |
-| `.claude/skills/` | 随问面的六个 skill：F2 单标的、F3 选股、F4 大盘、F5 期权组合、F6 持仓动作、F7 账户层 | 人 |
-| `universe/` | 选股候选池与常用合约 ID | 人 |
-| `rules/` | v1 为空，规则以后加 | 人 |
-| `reports/` | routine 产出的巡检报告（`claude/reports` 分支） | routine |
-| `state/` | 持仓快照与 `last_run.json`（`claude/reports` 分支）。字段约定 B 见 [docs/last_run.md](docs/last_run.md) | routine |
-| `tests/` | 上线前 9 条实测断言与结果 | 人 + 会话 |
+**连不上怎么办？** 先看 IB Gateway 是不是开着、登录了没有，再到配置向导里点「测试连接」，它会告诉你哪里不对。
 
-## 分支约定
+**遇到问题、想提建议？** 点面板右上角的「反馈」，或者到 [Issues](https://github.com/Albertsun6/ibkrAI/issues) 里留言。那里是公开的，请不要贴账号、密钥和真实的持仓截图。
 
-- `main`：受保护；只放人写的内容。
-- `claude/reports`：routine 唯一可写分支；报告与状态按日期分文件，不覆盖。
+## 请先了解
+
+- 这是个人做的工具，和盈透证券没有关系，也不提供投资建议。
+- 下单用的是真钱。盈亏自负，数字请以盈透的官方账单为准。
+- 软件按现状提供，不作任何担保。
+
+## 给开发者
+
+当前版本 `v1.34.0`。代码在 [`restart/engine`](restart/engine/README.md)，架构见 [docs/现行架构.md](docs/现行架构.md)，仓库的历史和目录说明见 [docs/仓库说明.md](docs/仓库说明.md)。
