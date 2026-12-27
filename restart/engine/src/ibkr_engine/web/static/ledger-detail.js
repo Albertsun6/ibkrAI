@@ -26,7 +26,7 @@
     });
 
     var stats = isRealized ? [
-      { label: "编号", value: String(item.seq || "--"), tip: "与导出报告里的编号一致" },
+      { label: "编号", value: item.no || "--", tip: "与导出报告里的编号一致" },
       { label: "美东交易日", value: item.trade_date || "--", tip: "平仓归属的美东交易日" },
       { label: "代码", value: item.symbol + (item.name_zh ? " " + item.name_zh : ""), tip: "股票与中文名称" },
       { label: "方向", value: item.direction_zh || "--", tip: "做多或做空平仓" },
@@ -87,7 +87,7 @@
         rowCls: "is-click",
         rowAttr: 'data-ld-open-order="' + U.esc(lo.order_key || "") + '"',
         tip: "点击弹出本挂单逐笔成交明细",
-        cells: (isRealized ? [{ html: U.esc(item.seq + "-" + (i + 1)) }] : []).concat([
+        cells: (isRealized ? [{ html: U.esc(item.no + "-" + (i + 1)) }] : []).concat([
           { html: U.esc(lo.trade_date || "--") },
           { html: U.esc(lo.time_hkt || "--") },
           { html: roleHtml },

@@ -178,7 +178,7 @@
     var typed = root.DeskCore.cleanSymbol(text), list = rows.slice(0, 7);
     if (typed && !list.some(function (r) { return r[0] === typed; })) list.push([typed, "就用这个代码"]);
     $("at-found").innerHTML = !list.length ? "" : '<span class="dui-suggest-list">' + list.map(function (r, i) {
-      return '<button type="button" class="' + (i ? "" : "is-on") + '" data-at-pick="' + esc(r[0]) + '" data-ai-exempt="pure-visual"><b>' + esc(r[0]) + '</b><span class="dui-muted">' + esc(r[1]) + "</span></button>";
+      return '<button type="button" tabindex="-1" class="' + (i ? "" : "is-on") + '" data-at-pick="' + esc(r[0]) + '" data-ai-exempt="pure-visual"><b>' + esc(r[0]) + '</b><span class="dui-muted">' + esc(r[1]) + "</span></button>";
     }).join("") + "</span>";
   }
   function pick(symbol) {
@@ -277,6 +277,9 @@
     if (ev.target.id === "at-high") return focusOn("at-low");
     $("at-save").focus();
   });
+  /* 焦点离开标的框就收起下拉。点候选不会先收：按下时把焦点留在框里 */
+  document.addEventListener("focusout", function (ev) { if (ev.target.id === "at-symbol" && $("at-found")) { asked++; $("at-found").innerHTML = ""; } });
+  document.addEventListener("mousedown", function (ev) { if (ev.target.closest && ev.target.closest("#at-found")) ev.preventDefault(); });
   document.addEventListener("submit", function (ev) { if (ev.target.id === "at-form") ev.preventDefault(); });
   root.setInterval(function () { if (isPlan()) $("at-now").textContent = ctx.clock(ctx.now(), true); }, 500);
 

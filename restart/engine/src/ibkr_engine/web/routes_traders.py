@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from ibkr_engine import features
 from ibkr_engine.bookkeeping import fetch_live_positions_safe, list_people
 from ibkr_engine.engine_flex import effective_flex_report_meta
+from ibkr_engine.owner_change import _report
+from ibkr_engine.row_numbers import number_report
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
@@ -98,6 +100,7 @@ def register_trader_routes(
             daily_pnl_usd=daily_pnl,
             cache_key=cache_key,
         )
+        number_report(engine.store, res, lambda: _report(engine.store, raw_execs, positions, flex_meta["coverage_to"]))
         res["valuation_available"] = val_ok
         res["valuation_error"] = val_err
         res["flex_meta"]["last_ok_at"] = flex_meta["last_ok_at"]

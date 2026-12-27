@@ -115,11 +115,11 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
     # CSV 导出（报告 & 成交记录）
     csv_resp = client.get("/api/reports/subbook.csv")
     assert csv_resp.status_code == 200
-    assert csv_resp.text.startswith("\ufeff日期,股票,名称,买均价,卖均价,数量,佣金,盈亏,归属")
+    assert csv_resp.text.startswith("\ufeff编号,日期,股票,名称,买均价,卖均价,数量,佣金,盈亏,归属")
 
     fills_csv = client.get("/api/reports/fills.csv")
     assert fills_csv.status_code == 200
-    assert fills_csv.text.startswith("\ufeff美东交易日,时间(香港),股票,名称,方向,数量,成交价,成交额,佣金,券商盈亏,来源,归属")
+    assert fills_csv.text.startswith("\ufeff编号,美东交易日,时间(香港),股票,名称,方向,数量,成交价,成交额,佣金,券商盈亏,来源,归属")
     assert len(r0["fills"]) == 5
 
     # 融资利息归「我」单独列示，不侵占「合作」待结
@@ -218,7 +218,7 @@ def test_positions_standalone_ibkr_to_me_and_reconcile_states(engine, monkeypatc
     # 持仓 CSV 导出与双 Flex Query ID 配置保存
     pos_csv = client.get("/api/reports/positions.csv?trader=all")
     assert pos_csv.status_code == 200
-    assert pos_csv.text.startswith("\ufeff股票,名称,方向,数量,成本价,现价,市值,浮盈,浮盈%,开仓日,来源,归属")
+    assert pos_csv.text.startswith("\ufeff编号,股票,名称,方向,数量,成本价,现价,市值,浮盈,浮盈%,开仓日,来源,归属")
     assert "IBKR" in pos_csv.text and "CRWV" in pos_csv.text
 
     monkeypatch.setattr(engine, "cfg", replace(engine.cfg, account_mode="live"))

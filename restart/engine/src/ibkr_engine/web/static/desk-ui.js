@@ -258,6 +258,17 @@
     });
   }
 
+  /* 第一行：页名、条数 … 设置值、按钮；第二行：筛选 … 搜索、列。哪页用不到就空着，位置不变。 */
+  function pageHead(opts) {
+    var o = opts || {};
+    return topPanel([
+      '<h1 class="dui-page-title">' + esc(o.title) + "</h1>" +
+        (o.count == null ? "" : '<span class="dui-muted" data-tip="' + esc(o.countTip || "总条数") + '"' + (o.countAttr ? " " + o.countAttr : "") + ">" + esc(o.count) + "</span>") +
+        '<div class="dui-spacer">' + (o.metaHtml || "") + (o.actionsHtml || "") + "</div>",
+      (o.filtersHtml || "") + '<div class="dui-spacer">' + (o.toolsHtml || "") + "</div>"
+    ]);
+  }
+
   function renderDeskTableBlock(opts) {
     var o = opts || {};
     var DT = root.DeskTable;
@@ -283,12 +294,14 @@
       headHtml = headHtml.replace(/(<th data-k="chk"[^>]*>)([\s\S]*?)(<\/th>)/, "$1" + o.chkAllHtml + "$3");
     }
     var bodyHtml = sorted.length ? sorted.map(function (row, idx) {
+      var left = 0;
       var rAttr = typeof o.rowAttr === "function" ? (o.rowAttr(row, idx) || "") : "";
       var cellsHtml = cols.map(function (col) {
         var w = (DT && typeof DT.colWidth === "function") ? DT.colWidth(col, st) : (col.w || 100);
         var style = "width:" + w + "px;min-width:" + w + "px";
-        var cell = typeof o.renderCell === "function" ? o.renderCell(row, col) : null;
-        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
+        if (col.stk) { style += ";left:" + left + "px"; left += w; }
+        var cell = col.k === "no" ? { html: esc(row.no || "") } : (typeof o.renderCell === "function" ? o.renderCell(row, col) : null);
+        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), col.stk ? "stk" : "", cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
         var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
         var ctip = cell && cell.tip ? tipAttr(cell.tip) : "";
         return '<td data-k="' + esc(col.k) + '" class="' + esc(cls) + '" style="' + style + '"' + ctip + ">" + inner + "</td>";
@@ -298,11 +311,13 @@
 
     var footHtml = "";
     if (typeof o.renderFootCell === "function" && sorted.length) {
+      var footLeft = 0;
       footHtml = "<tfoot><tr>" + cols.map(function (col) {
         var w = (DT && typeof DT.colWidth === "function") ? DT.colWidth(col, st) : (col.w || 100);
         var style = "width:" + w + "px;min-width:" + w + "px";
+        if (col.stk) { style += ";left:" + footLeft + "px"; footLeft += w; }
         var cell = o.renderFootCell(col);
-        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
+        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), col.stk ? "stk" : "", cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
         var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
         return '<td data-k="' + esc(col.k) + '" class="' + esc(cls) + '" style="' + style + '">' + inner + "</td>";
       }).join("") + "</tr></tfoot>";
@@ -494,6 +509,7 @@
     computeDatePreset: computeDatePreset,
     SESSION_TIPS: SESSION_TIPS,
     topPanel: topPanel,
+    pageHead: pageHead,
     inlineStats: inlineStats,
     segmented: segmented,
     dateQuick: dateQuick,

@@ -367,6 +367,15 @@ CREATE TABLE IF NOT EXISTS grid_window_forecasts (
     own INTEGER NOT NULL DEFAULT 1
 );
 
+-- 列表编号（row_numbers.py）：同一条记录可以有几个键指向同一个号；只增不删，sub 是一张单里的第几笔成交。
+CREATE TABLE IF NOT EXISTS row_numbers (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    num INTEGER NOT NULL,
+    sub INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, key)
+);
+
 CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
     target_kind TEXT NOT NULL,
     target_id TEXT NOT NULL,

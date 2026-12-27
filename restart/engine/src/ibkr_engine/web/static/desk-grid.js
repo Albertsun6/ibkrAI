@@ -7,8 +7,9 @@
 
   var SCR_SCHEMA = {
     columns: [
-      { k: "sel", t: "选择", group: "核心行情", l: 1, stk: 1, pin: 1, w: 36 },
-      { k: "name", t: "名称", group: "核心行情", l: 1, stk: 2, pin: 1, w: 196 },
+      { k: "no", t: "编号", group: "核心行情", l: 1, stk: 1, pin: 1, w: 76 },
+      { k: "sel", t: "选择", group: "核心行情", l: 1, stk: 2, pin: 1, w: 36 },
+      { k: "name", t: "名称", group: "核心行情", l: 1, stk: 3, pin: 1, w: 196 },
       { k: "last", t: "最新价", group: "核心行情", w: 96 },
       { k: "pct", t: "涨跌幅", group: "核心行情", w: 96, absSort: 1 },
       { k: "cap", t: "总市值", group: "估值与股息", w: 112, absSort: 1 },
@@ -27,9 +28,9 @@
       { k: "liq_score", t: "流动性分", group: "流动性与摩擦", w: 84, defaultHidden: true }
     ],
     presets: [
-      { id: "standard", label: "估值筛选", columns: ["sel", "name", "last", "pct", "cap", "pe", "dy"] },
-      { id: "high_vol", label: "大盘高波", columns: ["sel", "name", "last", "pct", "cap", "adr20", "atr20", "iv_rank", "rs", "rvol", "spread_pct", "adv_usd", "liq_score"] },
-      { id: "full", label: "全量指标", columns: ["sel", "name", "last", "pct", "cap", "adr20", "atr20", "iv_rank", "rs", "rvol", "spread_pct", "adv_usd", "liq_score", "pe", "pb", "dy", "r5", "ytd"] }
+      { id: "standard", label: "估值筛选", columns: ["no", "sel", "name", "last", "pct", "cap", "pe", "dy"] },
+      { id: "high_vol", label: "大盘高波", columns: ["no", "sel", "name", "last", "pct", "cap", "adr20", "atr20", "iv_rank", "rs", "rvol", "spread_pct", "adv_usd", "liq_score"] },
+      { id: "full", label: "全量指标", columns: ["no", "sel", "name", "last", "pct", "cap", "adr20", "atr20", "iv_rank", "rs", "rvol", "spread_pct", "adv_usd", "liq_score", "pe", "pb", "dy", "r5", "ytd"] }
     ]
   };
 
@@ -270,9 +271,12 @@
       }
       return '<span data-open="' + sym + '">' + label + "</span>" + extra;
     }
+    function scrNo(row) { return window.DeskUI && DeskUI.rowNo ? DeskUI.rowNo("SC", row.symbol) : ""; }
+    if (window.DeskUI && DeskUI.loadRowNos) DeskUI.loadRowNos("SC", rows.map(function (r) { return r.symbol; }), function () { renderScreener(ctx, { liveOnly: true }); });
     var scrCols = [
-      { k: "sel", t: "", l: 1, stk: 1, pin: 1, sort: function () { return ""; }, csv: function () { return ""; }, html: function (row) { return '<input type="checkbox" data-c="' + esc(row.symbol) + '"' + (host._checked && host._checked[row.symbol] ? " checked" : "") + ">"; } },
-      { k: "name", t: "名称", l: 1, stk: 2, pin: 1, sort: function (row) { return row.symbol || ""; }, csv: function (row) { return (row.name || row.symbol) + " " + row.symbol; }, html: nameCellHtml },
+      { k: "no", t: "编号", l: 1, stk: 1, pin: 1, sort: function (row) { return DeskTable.rowNum(scrNo(row)); }, csv: scrNo, html: function (row) { return esc(scrNo(row)); } },
+      { k: "sel", t: "", l: 1, stk: 2, pin: 1, sort: function () { return ""; }, csv: function () { return ""; }, html: function (row) { return '<input type="checkbox" data-c="' + esc(row.symbol) + '"' + (host._checked && host._checked[row.symbol] ? " checked" : "") + ">"; } },
+      { k: "name", t: "名称", l: 1, stk: 3, pin: 1, sort: function (row) { return row.symbol || ""; }, csv: function (row) { return (row.name || row.symbol) + " " + row.symbol; }, html: nameCellHtml },
       { k: "last", t: "最新价", sort: function (row) { var q = qOf(row); return q.last == null ? null : Number(q.last); }, csv: function (row) { var q = qOf(row); return q.last == null ? "" : ctx.fmtNum(q.last, 2); }, html: function (row) { var q = qOf(row); return '<span class="num ' + ctx.priceTone(q) + '">' + esc(q.last == null ? "--" : ctx.fmtNum(q.last, 2)) + "</span>"; } },
       { k: "pct", t: "涨跌幅", absSort: 1, sort: function (row) { var q = qOf(row); return q.pct == null ? null : Number(q.pct); }, csv: function (row) { var q = qOf(row); return q.pct == null ? "" : ctx.fmtPct(q.pct); }, html: function (row) { var q = qOf(row); return '<span class="num ' + ctx.priceTone(q) + '">' + esc(ctx.fmtPct(q.pct)) + "</span>"; } },
       { k: "cap", t: "总市值", absSort: 1, sort: function (row) { return capOf(row); }, csv: function (row) { var v = capOf(row); return v == null ? "" : ctx.fVol(v); }, html: function (row) { var v = capOf(row); return esc(v == null ? "--" : ctx.fVol(v)); } },
@@ -349,13 +353,10 @@
     var pagerHtml = pages > 1
       ? '<span class="scr-pg"><button type="button" data-scr-pg="-1"' + (scrState.page <= 0 ? " disabled" : "") + '>‹</button><span>' + (scrState.page + 1) + "/" + pages + '</span><button type="button" data-scr-pg="1"' + (scrState.page >= pages - 1 ? " disabled" : "") + ">›</button></span>"
       : "";
-    var dtTools = window.DeskTable
-      ? '<button type="button" class="dui-btn" data-scr-cols data-dt-cols-btn>列设置</button><button type="button" class="dui-btn" data-scr-csv>导出 CSV</button>'
-      : "";
     var scrTblState = window.DeskTable ? DeskTable.getState("screener", SCR_SCHEMA) : { order: [], hidden: [], widths: {} };
     var scrHeadHtml = (window.DeskTable && DeskTable.renderHeaderHtml)
       ? DeskTable.renderHeaderHtml(scrVis, scrTblState, scrSort, {
-          colWidth: function (c, st) { return DeskTable.colWidth(c, st, c.k === "sel" ? 36 : (c.k === "name" ? 168 : 96)); },
+          colWidth: function (c, st) { return DeskTable.colWidth(c, st, c.k === "sel" ? 36 : (c.k === "name" ? 168 : (c.k === "no" ? 76 : 96))); },
           resizable: true,
           sortable: function (c) { return c.k !== "sel"; },
           sortAttr: "data-scr-sort"
@@ -366,7 +367,7 @@
         }).join("") + "</tr>";
     var scrBodyHtml = (window.DeskTable && DeskTable.renderBodyHtml)
       ? DeskTable.renderBodyHtml(slice, scrVis, scrTblState, {
-          colWidth: function (c, st) { return DeskTable.colWidth(c, st, c.k === "sel" ? 36 : (c.k === "name" ? 168 : 96)); },
+          colWidth: function (c, st) { return DeskTable.colWidth(c, st, c.k === "sel" ? 36 : (c.k === "name" ? 168 : (c.k === "no" ? 76 : 96))); },
           rowAttrs: function (row) { return { symbol: row.symbol || "" }; },
           renderCell: function (row, c) { return { html: c.html(row) }; }
         })
@@ -439,15 +440,13 @@
         return '<option value="' + esc(name) + '"' + (chosen ? " selected" : "") + ">板块: " + esc(name) + "</option>";
       }).join("");
 
-    var scrRow1 = viewSegHtml + srcTabsHtml +
-      '<span class="dui-stat"><span class="dui-stat-lbl">命中</span><b class="dui-stat-val" data-scr-cnt="1">' + all.length + '</b><span class="dui-stat-badge">/ ' + rows.length + scanTag + "</span></span>" +
-      '<div class="dui-spacer rhead">' + scanBtnHtml +
-        '<button type="button" class="dui-btn" data-s="add">+ 加入关注</button>' +
-        '<button type="button" class="dui-btn' + (host._cfgOpen ? " is-primary" : "") + '" data-s="cfg">阈值设置</button>' +
-        dtTools + pagerHtml +
-      "</div>";
-
-    var scrRow2 =
+    var scrHead = (window.DeskUI && DeskUI.pageHead ? DeskUI.pageHead : function (o) { return '<div class="dui-top"><div>' + (o.metaHtml || "") + (o.actionsHtml || "") + "</div><div>" + o.filtersHtml + o.toolsHtml + "</div></div>"; })({
+      title: "筛选器", count: all.length, countTip: "命中条数", countAttr: 'data-scr-cnt="1"',
+      metaHtml: '<span class="dui-muted">共 ' + rows.length + scanTag + "</span>",
+      actionsHtml: '<button type="button" class="dui-btn' + (host._cfgOpen ? " is-primary" : "") + '" data-s="cfg">阈值设置</button>' +
+        (window.DeskTable ? '<button type="button" class="dui-btn" data-scr-csv>导出 CSV</button>' : "") +
+        '<button type="button" class="dui-btn" data-s="add">+ 加入关注</button>' + scanBtnHtml,
+      filtersHtml: viewSegHtml + srcTabsHtml +
       '<div class="dui-seg">' +
         '<button type="button" class="' + (scrState.preset == null ? "is-on" : "") + '" data-s="reset">全部</button>' +
         presets.map(function (item, i) {
@@ -457,12 +456,13 @@
       uniFiltersHtml +
       ((scrState.mine || []).map(function (item, i) { return '<button type="button" class="dui-btn" data-m="' + i + '">' + esc(item.n) + "</button>"; }).join("")) +
       '<select class="dui-sel" data-scr-sec-sel title="按板块筛选">' + secOpts + "</select>" +
-      activeChips.join("") +
-      '<div class="dui-spacer">' +
+      activeChips.join(""),
+      toolsHtml:
         '<button type="button" class="dui-btn' + (host._advOpen ? " is-primary" : "") + '" data-s="adv">高级区间' + (activeChips.length ? " (" + activeChips.length + ")" : "") + (host._advOpen ? " ▴" : " ▾") + "</button>" +
         '<button type="button" class="dui-btn" data-s="save">保存</button>' +
         '<button type="button" class="dui-btn" data-s="reset">重置</button>' +
-      "</div>";
+        '<span class="rhead">' + (window.DeskTable ? '<button type="button" class="dui-btn" data-scr-cols data-dt-cols-btn data-tip="列设置">列</button>' : "") + pagerHtml + "</span>"
+    });
 
     var advHtml = host._advOpen
       ? '<div class="dui-adv-grid">' + rangeDefs.map(function (rd) {
@@ -478,7 +478,7 @@
         }).join("") + "</div>"
       : "";
 
-    var topPanelHtml = '<div class="dui-top"><div class="dui-top-row">' + scrRow1 + '</div><div class="dui-top-row">' + scrRow2 + "</div>" + advHtml + cfgHtml + "</div>";
+    var topPanelHtml = scrHead.replace(/<\/div>$/, "") + advHtml + cfgHtml + "</div>";
     host.innerHTML = topPanelHtml +
       '<div class="dui-tablewrap tablewrap"><table class="rt qt" id="scr-tbl"><thead id="scr-th">' +
       scrHeadHtml + '</thead><tbody id="scr-tb">' + scrBodyHtml + "</tbody></table></div>";

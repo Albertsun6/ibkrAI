@@ -7,17 +7,6 @@
 
   function tip(text) { return text ? ' data-tip="' + esc(text) + '"' : ""; }
 
-  /* 第一行：页名、条数 … 设置值、按钮；第二行：筛选 … 搜索、列。哪页用不到就空着，位置不变。 */
-  function pageHead(opts) {
-    var o = opts || {};
-    return U.topPanel([
-      '<h1 class="dui-page-title">' + esc(o.title) + "</h1>" +
-        (o.count == null ? "" : '<span class="dui-muted" data-tip="总条数">' + esc(o.count) + "</span>") +
-        '<div class="dui-spacer">' + (o.metaHtml || "") + (o.actionsHtml || "") + "</div>",
-      (o.filtersHtml || "") + '<div class="dui-spacer">' + (o.toolsHtml || "") + "</div>"
-    ]);
-  }
-
   /* 左右两个选项的开关，on 表示在右边 */
   function switcher(opts) {
     var o = opts || {};
@@ -49,7 +38,8 @@
     var shown = last == null ? null : Math.max(min - pad, Math.min(max + pad, last));
     var top = shown == null ? max : Math.max(max, shown), bottom = shown == null ? min : Math.min(min, shown);
     var y = function (v) { return 12 + (top - v) / (top - bottom) * (H - 24); };
-    var left = fmt(max).length * 8.4 + 10, right = W - (o.wideTag ? 62 : 52), used = [], svg = "";
+    var tagLen = Math.max.apply(null, o.levels.map(function (l) { return (l.tag || "").length; }));
+    var left = fmt(max).length * 8.4 + 10, right = W - Math.max(52, tagLen * 14 + 12), used = [], svg = "";
     o.levels.forEach(function (l) {
       var Y = y(l.p), room = !used.some(function (u) { return Math.abs(u - Y) < 15; });
       if (room) used.push(Y);
@@ -70,35 +60,62 @@
     return '<svg class="dui-levels" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.label || "价位图") + '">' + svg + "</svg>";
   }
 
-  /* 双击列边线，列宽贴合内容 */
+  /* 双击列边线，列宽贴合内容。自己数两次按下，不用 dblclick：拖列宽会吞掉鼠标事件，松开时表头也会重画，dblclick 落不到这里 */
   var lastPress = { key: "", at: 0 };
-  function bindFitColumns(theadId, pageId, schema, onChange) {
-    var thead = document.getElementById(theadId), DT = root.DeskTable;
-    if (!thead || !DT || !DT.setState) return;
-    // 自己数两次按下，不用 dblclick：拖列宽会吞掉鼠标事件，松开时表头也会重画，dblclick 落不到这里
-    thead.addEventListener("pointerdown", function (ev) {
-      if (!ev.target.classList.contains("rz")) return;
-      var pressed = ev.target.closest("th[data-k]").getAttribute("data-k"), twice = lastPress.key === pressed && Date.now() - lastPress.at < 400;
-      lastPress = { key: twice ? "" : pressed, at: Date.now() };
-      if (!twice) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      var th = ev.target.closest("th[data-k]"), key = th.getAttribute("data-k"), most = 0;
-      thead.closest("table").querySelectorAll('[data-k="' + key + '"]').forEach(function (el) {
-        var range = document.createRange();
-        range.selectNodeContents(el);
-        if (el.lastElementChild && el.lastElementChild.classList.contains("rz")) range.setEndBefore(el.lastElementChild);
-        most = Math.max(most, range.getBoundingClientRect().width);
-      });
-      var widths = Object.assign({}, DT.getState(pageId, schema).widths);
-      widths[key] = Math.max(44, Math.min(520, Math.ceil(most) + 22));
-      DT.setState(pageId, { widths: widths }, schema);
-      onChange();
-    }, true);
+  function fitColumn(thead, th, pageId, schema, onChange) {
+    var DT = root.DeskTable, key = th.getAttribute("data-k"), press = pageId + "|" + key, most = 0;
+    var twice = lastPress.key === press && Date.now() - lastPress.at < 400;
+    lastPress = { key: twice ? "" : press, at: Date.now() };
+    if (!twice) return false;
+    thead.closest("table").querySelectorAll('[data-k="' + key + '"]').forEach(function (el) {
+      var range = document.createRange(), box = el.querySelector(".th-t") || el, kid = box.children.length === 1 ? box.firstElementChild : null;
+      if (kid) kid.style.width = "max-content";  // 有的内容块永远撑满格子，先放开再量
+      range.selectNodeContents(box);
+      var css = root.getComputedStyle(el);
+      most = Math.max(most, range.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight));
+      if (kid) kid.style.width = "";
+    });
+    var widths = Object.assign({}, DT.getState(pageId, schema).widths);
+    widths[key] = Math.max(44, Math.min(520, Math.ceil(most) + 3));
+    var next = DT.setState(pageId, { widths: widths }, schema);
+    if (onChange) onChange(next);
+    return true;
+  }
+
+  /* 列固定、只调宽度的表头，给自己画表体的页面用 */
+  function fixedHead(table, pageId, columns) {
+    var DT = root.DeskTable, head = table && table.tHead, schema = { columns: columns };
+    if (!DT || !DT.renderHeaderHtml || !head) return;
+    var paint = function () { head.innerHTML = DT.renderHeaderHtml(columns, DT.getState(pageId, schema), null, { tableEl: table }); };
+    paint();
+    DT.bindHeaderInteractions(head, { pageId: pageId, schema: schema, fixedOrder: true, onChange: paint });
+  }
+
+  /* 列表编号：没领过号的行去后端领，领到再重画。keys 从旧到新 */
+  var nos = {}, asked = {};
+  function rowNo(kind, key) { return (nos[kind] && nos[kind][key]) || ""; }
+  function loadRowNos(kind, keys, onReady) {
+    var want = keys.filter(function (k) {
+      var id = kind + "|" + k, fresh = k && !asked[id];
+      asked[id] = 1;
+      return fresh;
+    }).slice(0, 5000);
+    if (!want.length || !root.fetch) return;
+    root.fetch("/api/row-numbers", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": (root.DeskCore && root.DeskCore.csrfToken && root.DeskCore.csrfToken()) || "" },
+      body: JSON.stringify({ kind: kind, keys: want })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) throw new Error(d.error);
+      nos[kind] = Object.assign(nos[kind] || {}, d.numbers);
+      onReady();
+    }).catch(function () {
+      root.setTimeout(function () { want.forEach(function (k) { delete asked[kind + "|" + k]; }); }, 30000);  // 过半分钟再试
+    });
   }
 
   Object.assign(U, {
-    pageHead: pageHead, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, bindFitColumns: bindFitColumns
+    switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

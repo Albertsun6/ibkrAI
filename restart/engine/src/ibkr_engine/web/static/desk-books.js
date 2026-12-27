@@ -718,6 +718,7 @@
       return { k: k, t: t, group: "期权与衍生品", w: 82, defaultHidden: true, sort: function (r) { return isOption(r) && r[k] != null ? Number(r[k]) : null; }, html: function (r) { return isOption(r) ? esc(greekText(r[k])) : MISSING; } };
     }
     return [
+      { k: "no", t: "编号", group: "核心持仓", l: 1, pin: 1, stk: 1, w: 76, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) { return esc(r.no || ""); } },
       { k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 96, sort: function (r) { return r.symbol || ""; }, csv: function (r) { return r.symbol || ""; },
         html: function (row) {
           if (row.is_total) return "合计";
@@ -796,16 +797,16 @@
     return "STK|" + sym;
   }
 
-  var POS_STANDARD_COLS = ["symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "protect"];
+  var POS_STANDARD_COLS = ["no", "symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "protect"];
   var POS_SCHEMA = {
     columns: positionCatalog(null, false).map(function (c) {
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w, defaultHidden: c.defaultHidden, absSort: c.absSort };
     }),
     presets: [
       { id: "standard", label: "标准看盘", columns: POS_STANDARD_COLS },
-      { id: "technical", label: "技术分析", columns: ["symbol", "name", "qty", "last", "day", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "pnl", "protect"] },
-      { id: "risk", label: "风控全景", columns: ["symbol", "name", "secType", "qty", "avg", "cost", "last", "mv", "pnl", "pnlPct", "day", "weight", "protect", "dayRange", "portDelta", "dte", "currency"] },
-      { id: "options", label: "期权 Greeks", columns: ["symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
+      { id: "technical", label: "技术分析", columns: ["no", "symbol", "name", "qty", "last", "day", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "pnl", "protect"] },
+      { id: "risk", label: "风控全景", columns: ["no", "symbol", "name", "secType", "qty", "avg", "cost", "last", "mv", "pnl", "pnlPct", "day", "weight", "protect", "dayRange", "portDelta", "dte", "currency"] },
+      { id: "options", label: "期权 Greeks", columns: ["no", "symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
     ],
     switches: [
       { key: "trunc_int", attr: "data-dt-trunc", label: gT("position.trunc_int", "总额取整"), checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: 2 }; } },
@@ -816,7 +817,8 @@
 
   function orderCatalog() {
     return [
-      { k: "id", t: "单号", group: "订单信息", pin: 1, stk: 1, w: 84, sort: function (row) { return Number(row.ib_order_id) || 0; }, html: function (row) { return esc(row.ib_order_id); } },
+      { k: "no", t: "编号", group: "订单信息", l: 1, pin: 1, stk: 1, w: 76, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) { return esc(r.no || ""); } },
+      { k: "id", t: "单号", group: "订单信息", pin: 1, w: 84, sort: function (row) { return Number(row.ib_order_id) || 0; }, html: function (row) { return esc(row.ib_order_id); } },
       { k: "symbol", t: "代码", group: "订单信息", l: 1, pin: 1, stk: 2, w: 96, sort: function (row) { return row.symbol || ""; }, html: function (row) { return esc(row.symbol || MISSING); } },
       { k: "contract", t: "合约", group: "订单信息", l: 1, w: 150, sort: function (row) { return row.contract_label || row.local_symbol || row.symbol || ""; }, html: function (row) { return esc(row.contract_label || row.local_symbol || (isOption(row) ? contractText(row) : row.symbol) || MISSING); } },
       { k: "side", t: "方向", group: "订单信息", l: 1, w: 68, sort: function (row) { return row.side || ""; }, html: function (row) { return esc(sideText(row.side)); } },
@@ -864,16 +866,21 @@
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w };
     }),
     presets: [
-      { id: "standard", label: "精简默认", columns: ["id", "symbol", "contract", "side", "otype", "qty", "limit", "tif", "status", "amend", "act"] },
-      { id: "detail", label: "执行全貌", columns: ["id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "tif", "cond", "status", "note", "updated", "act"] },
-      { id: "compact", label: "极简视图", columns: ["id", "symbol", "side", "qty", "limit", "tif", "status", "act"] }
+      { id: "standard", label: "精简默认", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "limit", "tif", "status", "amend", "act"] },
+      { id: "detail", label: "执行全貌", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "tif", "cond", "status", "note", "updated", "act"] },
+      { id: "compact", label: "极简视图", columns: ["no", "id", "symbol", "side", "qty", "limit", "tif", "status", "act"] }
     ]
   };
 
   function schemaFor(id) {
     if (id === "positions") return POS_SCHEMA;
     if (id === "orders") return ORD_SCHEMA;
-    return null;
+    return (ordHelper() && ordHelper().MODE_SCHEMAS && ordHelper().MODE_SCHEMAS[id]) || null;
+  }
+
+  /* 当前这张表的配置名：挂单、历史归档、成交明细各存各的列 */
+  function tableId() {
+    return openId === "orders" && ordMode !== "active" ? "order_" + ordMode : openId;
   }
 
   function tableStateFor(id) {
@@ -886,7 +893,9 @@
     dt().register("positions", POS_SCHEMA);
     dt().register("orders", ORD_SCHEMA);
     dt().subscribe("positions", function () { if (openId === "positions") { renderOverview(); renderTabs(); renderHead(); renderBody({ forceReorder: true }); syncLines(); } });
-    dt().subscribe("orders", function () { if (openId === "orders") { renderHead(); renderBody({ forceReorder: true }); } });
+    ["orders", "order_archive", "order_fills"].forEach(function (id) {
+      dt().subscribe(id, function () { if (tableId() === id) { renderHead(); renderBody({ forceReorder: true }); } });
+    });
   }
 
   function allCatalogColumns() {
@@ -1046,7 +1055,7 @@
     var csvBtn = $("books-csv");
     var gridBtn = $("books-grid-btn");
     var sideBtn = $("books-side-btn");
-    var configurableCols = openId === "positions" || (openId === "orders" && ordMode === "active");
+    var configurableCols = openId === "positions" || openId === "orders";
     var exportable = openId === "positions" || (openId === "orders" && ordMode !== "archive");
     var hasDrawer = openId === "positions" || openId === "orders";
     if (colsBtn) colsBtn.hidden = !configurableCols;
@@ -1136,11 +1145,11 @@
     var head = $("books-th");
     if (!head) return;
     if (openId === "orders" && ordMode === "archive" && ordHelper()) {
-      head.innerHTML = ordHelper().archiveHeadHtml();
+      head.innerHTML = ordHelper().archiveHeadHtml($("books-tbl"));
       return;
     }
     if (openId === "orders" && ordMode === "fills" && ordHelper()) {
-      head.innerHTML = ordHelper().fillsHeadHtml();
+      head.innerHTML = ordHelper().fillsHeadHtml($("books-tbl"));
       return;
     }
     var cols = columns();
@@ -1201,6 +1210,8 @@
   function renderBody(opts) {
     var body = $("books-tb");
     if (!body || !openId) return;
+    var total = $("books-count"), all = ordMode === "archive" ? ordArchiveRows : (ordMode === "fills" ? fillsSource() : source());
+    if (total) total.textContent = String((openId === "orders" ? all : source()).filter(function (r) { return r && !r.is_total; }).length);
     if (openId === "orders" && ordMode === "archive" && ordHelper()) {
       writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query), opts);
       return;
@@ -1390,10 +1401,10 @@
 
   function openColsModal() {
     var engine = dt();
-    var schema = schemaFor(openId);
+    var schema = schemaFor(tableId());
     if (!engine || !schema) return;
     engine.openConfigModal({
-      pageId: openId,
+      pageId: tableId(),
       schema: schema,
       anchor: $("books-cols"),
       onExportCsv: exportCurrentCsv
@@ -1637,8 +1648,8 @@
       var engine = dt();
       if (engine) {
         engine.bindHeaderInteractions(head, {
-          getPageId: function () { return schemaFor(openId) ? openId : ""; },
-          getSchema: function () { return schemaFor(openId); },
+          getPageId: function () { return schemaFor(tableId()) ? tableId() : ""; },
+          getSchema: function () { return schemaFor(tableId()); },
           onSort: function (key) {
             if (!openId || key === "act") return;
             if (openId === "orders" && ordMode !== "active" && ordHelper() && ordHelper().toggleModeSort) {

@@ -26,7 +26,9 @@ from ibkr_engine.engine_flex import effective_flex_report_meta
 from ibkr_engine.order_presets import load_order_presets
 from ibkr_engine.order_ticket import clean_symbol, estimated_commission
 from ibkr_engine.picks_manual import add_member, manual_path
+from ibkr_engine.owner_change import _report
 from ibkr_engine.pnl_reports import get_fill_pairing_detail, preview_fill_manual_pairing
+from ibkr_engine.row_numbers import number_executions, number_journal
 from ibkr_engine.trade_time_analytics import build_pnl_time_report, build_trades_history
 from ibkr_engine.trader_reports import build_subbook_report
 from ibkr_engine.version_info import version_payload
@@ -140,6 +142,8 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         trader_config=trader_config,
     )
     orders = list(rep.get("orders") or [])[:limit]
+    firsts = [{"exec_id": (o.get("exec_ids") or [""])[0]} for o in orders]
+    number_executions(engine.store, firsts)
     stats = rep.get("stats") or {}
     pnl_rep = build_pnl_time_report(
         raw_executions=raw_execs,
@@ -180,6 +184,7 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         "total_orders": len(rep.get("orders") or []),
         "orders": [
             {
+                "no": first["no"].partition("-")[0],
                 "order_key": o.get("order_key"),
                 "date_et": o.get("date_et"),
                 "time_et": o.get("time_et"),
@@ -194,7 +199,7 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
                 "trader_name": o.get("trader_name"),
                 "exec_ids": o.get("exec_ids") or [],
             }
-            for o in orders
+            for o, first in zip(orders, firsts, strict=True)
         ],
     }
 
@@ -224,22 +229,27 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
         if kind == "settlement":
             kind = "payout"
         q = str(a.get("query") or "").strip()
-        rep = build_bookkeeping_summary(
-            store=engine.store,
-            raw_executions=raw_execs,
-            manual_pairings=manual,
-            borrow_fees=engine.store.list_flex_borrow_fees(),
-            flex_dividends=engine.store.list_flex_dividends(),
-            interest_vouchers=engine.store.list_flex_interest_vouchers(),
-            live_positions=positions,
-            preset=preset,
-            start_str=start_str,
-            end_str=end_str,
-            person_filter=person,
-            kind_filter=kind,
-            query=q,
-            valuation_available=val_ok,
-            valuation_error=val_err,
+
+        def build(**view: Any) -> dict[str, Any]:
+            return build_bookkeeping_summary(
+                store=engine.store,
+                raw_executions=raw_execs,
+                manual_pairings=manual,
+                borrow_fees=engine.store.list_flex_borrow_fees(),
+                flex_dividends=engine.store.list_flex_dividends(),
+                interest_vouchers=engine.store.list_flex_interest_vouchers(),
+                live_positions=positions,
+                valuation_available=val_ok,
+                valuation_error=val_err,
+                **view,
+            )
+
+        rep = build(preset=preset, start_str=start_str, end_str=end_str, person_filter=person, kind_filter=kind, query=q)
+        number_journal(
+            engine.store,
+            rep["journal"],
+            lambda: _report(engine.store, raw_execs, positions, ""),
+            lambda: build(preset="all", start_str="", end_str="", person_filter="all", kind_filter="all", query="")["journal"],
         )
         return {
             "ok": True,

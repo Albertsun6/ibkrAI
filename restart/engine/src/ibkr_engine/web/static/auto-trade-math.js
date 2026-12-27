@@ -10,7 +10,7 @@
 
   /* 排在前面的先写字：止损、最外档、最里档、网格、中间档 */
   function levels(p) {
-    var n = lots(p), out = [{ p: p.stop_high, kind: "stop", tag: "止损" }, { p: p.stop_low, kind: "stop", tag: "止损" }];
+    var n = lots(p), out = [{ p: p.stop_high, kind: "stop", tag: "卖空止损" }, { p: p.stop_low, kind: "stop", tag: "买多止损" }];
     [0, p.dev, p.dev / 2].forEach(function (d) {
       out.push({ p: p.high - d, kind: "sell", qty: n.edge }, { p: p.low + d, kind: "buy", qty: n.edge });
     });

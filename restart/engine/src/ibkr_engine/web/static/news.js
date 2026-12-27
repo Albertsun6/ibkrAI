@@ -73,7 +73,15 @@
       if (st.badge) sp.appendChild(mkEl("span", "dui-stat-badge", st.badge));
       stats.appendChild(sp);
     }
-    row1.appendChild(stats);
+    var acts = mkEl("div", "dui-spacer");
+    acts.appendChild(stats);
+    acts.appendChild(mkEl("button", "dui-btn news-sw", "🔔 弹窗", { type: "button", "data-news-popup-toggle": "1" }));
+    acts.appendChild(mkEl("button", "dui-btn news-sw", "🔊 播报", { type: "button", "data-news-voice-toggle": "1" }));
+    acts.appendChild(mkEl("button", "dui-btn", "🔈 试播", { type: "button", "data-news-tts-test": "1", "data-tip": "试听全局统一自然女声播报" }));
+    acts.appendChild(mkEl("button", "dui-btn", "刷新", { id: "news-refresh-dui", type: "button", "data-news-refresh": "1", "data-tip": "立即刷新新闻源" }));
+    row1.appendChild(mkEl("h1", "dui-page-title", "新闻"));
+    row1.appendChild(mkEl("span", "dui-muted", allItems.length, { "data-tip": "总条数" }));
+    row1.appendChild(acts);
     top.appendChild(row1);
 
     var row2 = mkEl("div", "dui-top-row");
@@ -83,13 +91,11 @@
       seg.appendChild(mkEl("button", opt.id === bucketFilter ? "is-on" : "", opt.label, { type: "button", "data-news-bucket": opt.id }));
     }
     row2.appendChild(seg);
-    var inp = mkEl("input", "dui-inp dui-inp-note", null, { id: "news-q", type: "search", placeholder: "代码/关键词", value: newsQuery });
+    var tools = mkEl("div", "dui-spacer");
+    var inp = mkEl("input", "dui-inp dui-inp-find", null, { id: "news-q", type: "search", placeholder: "代码/关键词", value: newsQuery });
     inp.value = newsQuery;
-    row2.appendChild(inp);
-    row2.appendChild(mkEl("button", "dui-btn news-sw", "🔔 弹窗", { type: "button", "data-news-popup-toggle": "1" }));
-    row2.appendChild(mkEl("button", "dui-btn news-sw", "🔊 播报", { type: "button", "data-news-voice-toggle": "1" }));
-    row2.appendChild(mkEl("button", "dui-btn", "🔈 试播", { type: "button", "data-news-tts-test": "1", "data-tip": "试听全局统一自然女声播报" }));
-    row2.appendChild(mkEl("button", "dui-btn", "刷新", { id: "news-refresh-dui", type: "button", "data-news-refresh": "1", "data-tip": "立即刷新新闻源" }));
+    tools.appendChild(inp);
+    row2.appendChild(tools);
     top.appendChild(row2);
     host.appendChild(top);
     if (window.DeskNewsAlerts && window.DeskNewsAlerts.syncButtons) window.DeskNewsAlerts.syncButtons();
@@ -265,16 +271,24 @@
       .catch(function () { cb(null); });
   }
 
+  function newsKey(item, i) { return String(item.item_key || item.article_id || item.url || item.title || i).slice(0, 300); }
+
+  var COLUMNS = [
+    { k: "no", t: "编号", l: 1, w: 76 }, { k: "time", t: "时间", l: 1, w: 110 }, { k: "source", t: "来源", l: 1, w: 150 },
+    { k: "title", t: "标题", l: 1, w: 520 }, { k: "tags", t: "相关", l: 1, w: 180 }
+  ];
+
   function render(items, emptyText) {
     var body = document.getElementById("news-body");
     if (!body) return;
+    if (window.DeskUI && window.DeskUI.fixedHead) window.DeskUI.fixedHead(document.getElementById("news-table"), "news", COLUMNS);
     while (body.firstChild) body.removeChild(body.firstChild);
     if (!items || !items.length) {
       var empty = document.createElement("tr");
       empty.className = "empty-row";
       empty.setAttribute("data-empty", "1");
       var td = document.createElement("td");
-      td.colSpan = 4;
+      td.colSpan = 5;
       td.className = "muted";
       td.textContent = emptyText || "暂无新闻";
       empty.appendChild(td);
@@ -285,7 +299,7 @@
       var item = items[i] || {};
       var analysis = item.analysis || null;
       var important = analysis && analysis.important;
-      var itemKey = String(item.item_key || item.article_id || item.url || item.title || i);
+      var itemKey = newsKey(item, i);
       var row = document.createElement("tr");
       row.className = "news-row" + (important ? " news-important" : "");
       row.setAttribute("data-news-row", "1");
@@ -298,6 +312,7 @@
       var contentText = item.content_zh || item.content || "";
       var showEn = translated && ((item.title && item.title !== item.title_zh) || (item.summary && item.summary !== item.summary_zh));
       row.setAttribute("aria-expanded", "false");
+      row.appendChild(cell(window.DeskUI && window.DeskUI.rowNo ? window.DeskUI.rowNo("NW", itemKey) : "", "news-no mono"));
       row.appendChild(cell(formatTime(item.published_at), "news-time mono"));
       var srcText = (item.source || "—") + (item.source_tier === "paid" ? " · 付费" : "");
       row.appendChild(cell(srcText, "news-source"));
@@ -325,7 +340,7 @@
       detail.hidden = true;
       detail.setAttribute("data-detail-key", itemKey);
       var box = document.createElement("td");
-      box.colSpan = 4;
+      box.colSpan = 5;
 
       var stance = document.createElement("p");
       stance.className = "news-stance";
@@ -451,10 +466,13 @@
           return;
         }
         allItems = storeNews(data.items || []);
+        if (window.DeskUI && window.DeskUI.loadRowNos) {
+          window.DeskUI.loadRowNos("NW", allItems.map(newsKey).reverse(), function () { repaintFiltered(); });
+        }
         if (data.channel_status) {
           lastChannel = data.channel_status;
-          renderDeskUiBar();
         }
+        renderDeskUiBar();
         repaintFiltered("暂无新闻");
       })
       .catch(function () {
@@ -477,7 +495,7 @@
   function findItemByKey(key) {
     for (var i = 0; i < allItems.length; i++) {
       var it = allItems[i] || {};
-      var k = String(it.item_key || it.article_id || it.url || it.title || i);
+      var k = newsKey(it, i);
       if (k === key) return it;
     }
     return null;

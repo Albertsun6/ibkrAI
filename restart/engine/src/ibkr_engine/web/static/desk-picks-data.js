@@ -4,6 +4,7 @@
 
   var RETURN_KEYS = { r5: 1, r10: 1, r6m: 1, ytd: 1 };
   var COLS = [
+    { k: "no", t: "编号", group: "核心行情", w: 76, l: 1, stk: 1, pin: 1 },
     { k: "code", t: "代码", group: "核心行情", w: 80, l: 1 },
     { k: "name", t: "名称", group: "核心行情", w: 128, l: 1 },
     { k: "last", t: "最新价", group: "核心行情", w: 132 },
@@ -87,12 +88,12 @@
   var PICKS_SCHEMA = {
     columns: COLS,
     presets: [
-      { id: "standard", label: "精简默认", columns: ["code", "name", "last", "pct", "chg", "vol", "cap"] },
-      { id: "high_vol", label: "大盘高波", columns: ["code", "name", "last", "pct", "cap", "adr20", "atr20", "rvol", "rs", "iv_rank", "spread_pct", "adv_usd", "liq_score", "grp"] },
-      { id: "technical", label: "技术分析", columns: ["code", "name", "last", "pct", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "rvol", "adr20", "grp"] },
-      { id: "options_watch", label: "期权看盘", columns: ["code", "name", "last", "pct", "iv", "iv_rank", "adr20", "atr20", "spread_pct", "adv_usd", "liq_score", "r5", "grp"] },
-      { id: "compact", label: "精简看盘", columns: ["code", "name", "last", "pct", "chg", "vol", "amt", "cap", "pe", "ytd", "grp"] },
-      { id: "valuation", label: "估值基本面", columns: ["code", "name", "last", "pct", "cap", "pe", "pb", "dy", "r5", "r6m", "ytd", "industry", "grp"] },
+      { id: "standard", label: "精简默认", columns: ["no", "code", "name", "last", "pct", "chg", "vol", "cap"] },
+      { id: "high_vol", label: "大盘高波", columns: ["no", "code", "name", "last", "pct", "cap", "adr20", "atr20", "rvol", "rs", "iv_rank", "spread_pct", "adv_usd", "liq_score", "grp"] },
+      { id: "technical", label: "技术分析", columns: ["no", "code", "name", "last", "pct", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "rvol", "adr20", "grp"] },
+      { id: "options_watch", label: "期权看盘", columns: ["no", "code", "name", "last", "pct", "iv", "iv_rank", "adr20", "atr20", "spread_pct", "adv_usd", "liq_score", "r5", "grp"] },
+      { id: "compact", label: "精简看盘", columns: ["no", "code", "name", "last", "pct", "chg", "vol", "amt", "cap", "pe", "ytd", "grp"] },
+      { id: "valuation", label: "估值基本面", columns: ["no", "code", "name", "last", "pct", "cap", "pe", "pb", "dy", "r5", "r6m", "ytd", "industry", "grp"] },
       { id: "all", label: "全部行情", columns: COLS.map(function (c) { return c.k; }) }
     ]
   };
@@ -189,9 +190,12 @@
     return raw;
   }
 
+  function rowNo(sym) { return (typeof window !== "undefined" && window.DeskUI && window.DeskUI.rowNo) ? window.DeskUI.rowNo("WL", sym) : ""; }
+
   function cellText(row, col, metrics, quotes) {
     var m = (metrics && metrics[row.symbol]) || {};
     var q = (quotes && quotes[row.symbol]) || {};
+    if (col.k === "no") return rowNo(row.symbol);
     if (col.k === "code") return row.symbol;
     if (col.k === "name") return shortNameOf(row) || row.symbol;
     if (col.k === "industry") return dash(m.industry);
@@ -263,6 +267,7 @@
   }
 
   function sortValue(row, key, metrics, quotes) {
+    if (key === "no") return window.DeskTable ? window.DeskTable.rowNum(rowNo(row.symbol)) : null;
     if (HOLDING_KEYS[key]) return holdingCell(row, key).sortVal;
     if (TECH_KEYS[key]) return techCell(row, key, metrics).sortVal;
     if (key === "code") return row.symbol || "";
@@ -408,6 +413,13 @@
     var group = ctx.getGroup();
     var rows = (ctx.getRows && ctx.getRows()) || [];
     var names = window.featureOn && !window.featureOn("picks") ? ["关注"] : ["关注"].concat((ctx.getBoot().groups || [])).concat(["全部"]);
+    var total = document.getElementById("desk-count");
+    if (total) {
+      var seen = {};
+      rows.forEach(function (r) { seen[r.symbol] = 1; });
+      (ctx.followDisplayList ? ctx.followDisplayList() : []).forEach(function (sym) { seen[sym] = 1; });
+      total.textContent = String(Object.keys(seen).length);
+    }
     host.innerHTML = names.map(function (name) {
       var cnt = 0;
       if (name === "关注") cnt = ctx.followDisplayList ? ctx.followDisplayList().length : 0;
@@ -463,6 +475,9 @@
     var group = ctx.getGroup();
     var selected = ctx.getSelected();
     var followSymbols = ctx.getFollowState().symbols;
+    if (ctx.getFollowState().loaded && window.DeskUI && window.DeskUI.loadRowNos) {
+      window.DeskUI.loadRowNos("WL", followSymbols.concat(((ctx.getRows && ctx.getRows()) || []).map(function (r) { return r.symbol; })), function () { renderBody(ctx); });
+    }
     var actW = group === "关注" ? 88 : 56;
     function renderPickCell(row, col) {
       var text = ctx.cellText(row, col);

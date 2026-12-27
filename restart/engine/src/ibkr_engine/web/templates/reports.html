@@ -22,7 +22,7 @@
       <h2>已生成</h2>
       <ul class="report-list">
         {% for r in reports %}
-        <li><a href="/reports/{{ r.day_et }}">{{ r.day_et }}</a> <span class="muted small">{{ r.created_at }}</span></li>
+        <li><span class="muted small">{{ r.no }}</span> <a href="/reports/{{ r.day_et }}">{{ r.day_et }}</a> <span class="muted small">{{ r.created_at }}</span></li>
         {% else %}
         <li class="muted">还没有日报</li>
         {% endfor %}

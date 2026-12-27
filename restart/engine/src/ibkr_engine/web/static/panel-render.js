@@ -930,7 +930,7 @@
   function renderReports(snap) {
     var rows = snap.reports || [];
     if (!rows.length) {
-      setHtml("reports-body", '<tr class="empty-row"><td colspan="2" class="muted">还没有日报</td></tr>');
+      setHtml("reports-body", '<tr class="empty-row"><td colspan="3" class="muted">还没有日报</td></tr>');
       setHtml("reports-list", '<li class="muted">还没有日报</li>');
       return;
     }
@@ -939,7 +939,7 @@
       rows
         .map(function (r) {
           return (
-            '<tr><td><a href="/reports/' +
+            '<tr><td class="mono">' + esc(r.no || "") + '</td><td><a href="/reports/' +
             esc(r.day_et) +
             '">' +
             esc(r.day_et) +

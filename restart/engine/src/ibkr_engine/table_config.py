@@ -24,6 +24,9 @@ DESK_TABLE_PAGES = (
     "ledger_fills",
     "bk_journal",
     "auto_trade",
+    "order_archive",
+    "order_fills",
+    "news",
 )
 FILE_NAME = "desk_tables.json"
 MIN_COL_WIDTH = 34
@@ -31,17 +34,21 @@ MAX_COL_WIDTH = 520
 CURRENT_TRUNC_V = 2
 
 PINNED_COLS: dict[str, tuple[str, ...]] = {
-    "positions": (),
-    "picks": (),
-    "orders": ("id", "symbol"),
-    "screener": ("sel", "name"),
+    "positions": ("no",),
+    "picks": ("no",),
+    "orders": ("no", "id", "symbol"),
+    "screener": ("no", "sel", "name"),
     "ledger_attr": ("symbol",),
-    "ledger_pnl": ("chk",),
-    "ledger_daily": ("trade_date",),
-    "ledger_pos": ("chk",),
-    "ledger_symbol": ("symbol",),
-    "ledger_fills": ("chk",),
-    "bk_journal": ("chk",),
+    "ledger_pnl": ("no", "chk"),
+    "ledger_daily": ("no", "trade_date"),
+    "ledger_pos": ("no", "chk"),
+    "ledger_symbol": ("no", "symbol"),
+    "ledger_fills": ("no", "chk"),
+    "bk_journal": ("no", "chk"),
+    "auto_trade": ("num",),
+    "order_archive": ("no",),
+    "order_fills": ("no",),
+    "news": ("no",),
 }
 
 # 持仓与选股共用同一套「列表 + 多图宫格 + 右侧共享详情」工作台，仅通过声明式页面配置区分字段与特性。
@@ -51,6 +58,7 @@ DESK_WORKBENCH_PROFILES: dict[str, dict[str, Any]] = {
         "title": "持仓",
         "code_col": "symbol",
         "default_columns": (
+            "no",
             "symbol",
             "name",
             "qty",
@@ -77,7 +85,7 @@ DESK_WORKBENCH_PROFILES: dict[str, dict[str, Any]] = {
         "page_id": "picks",
         "title": "选股",
         "code_col": "code",
-        "default_columns": ("code", "name", "last", "pct", "chg", "vol", "cap"),
+        "default_columns": ("no", "code", "name", "last", "pct", "chg", "vol", "cap"),
         "multi_chart": True,
         "right_detail": True,
         "overview": False,

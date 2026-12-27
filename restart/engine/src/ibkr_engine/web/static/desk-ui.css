@@ -237,6 +237,7 @@
   white-space: nowrap;
 }
 
+.dui-tbl thead th:not(:last-child)::after { content: ""; position: absolute; top: 7px; bottom: 7px; right: 0; width: 1px; background: var(--c-border); }
 .dui-tbl thead th.num,
 .dui-tbl tbody td.num {
   text-align: right;
@@ -1063,9 +1064,6 @@ table.qt.dui-dt {
   font-size: var(--fs-sm);
 }
 table.qt.dui-dt thead th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   background: var(--c-head);
   color: var(--c-text-2);
   font-weight: var(--fw-medium);

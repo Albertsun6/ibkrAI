@@ -1194,12 +1194,12 @@ def export_bookkeeping_csv(summary: dict[str, Any]) -> str:
     buf = io.StringIO()
     buf.write("\ufeff")
     w = csv.writer(buf)
-    w.writerow(["日期", "类型", "科目", "归属", "代码", "原币", "原币金额", "汇率", "折算美金", "备注"])
+    w.writerow(["编号", "日期", "类型", "科目", "归属", "代码", "原币", "原币金额", "汇率", "折算美金", "备注"])
     rows = summary.get("journal") if summary.get("journal") is not None else summary.get("entries") or ()
     for e in rows or ():
         w.writerow(
             [
-                safe_csv_cell(e.get("entry_date") or ""),
+                e.get("no") or "", safe_csv_cell(e.get("entry_date") or ""),
                 safe_csv_cell(e.get("kind_zh") or ""),
                 safe_csv_cell(e.get("category") or ""),
                 safe_csv_cell(e.get("person_name") or ""),
