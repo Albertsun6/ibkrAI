@@ -15,14 +15,14 @@ from ibkr_engine.listfmt import format_money
 
 ROLE_ORDER = ("parent", "take_profit", "stop")
 ROLE_LABEL = {"parent": "主单", "take_profit": "止盈", "stop": "止损"}
-ORIGIN_ZH = {"ai": "AI填写", "user": "峰哥改过"}
+ORIGIN_ZH = {"ai": "AI填写", "user": "手动改过"}
 EDITABLE_KEYS = ("qty", "limit_price", "stop_price")
 _FIELD_KEY = re.compile(r"^(parent|take_profit|stop)\.(qty|limit_price|stop_price)$")
 
 # 峰哥 2026-10-05 11:15 已定：超限再确认按橙线 2.5%。没有不再询问。
 # 单笔金额、股数、当天亏损上限已取消，这里不恢复数字。
 HARD_LIMIT_NOTE = (
-    "峰哥 2026-10-05 11:15 已定：按橙线 2.5% 触发。"
+    "按橙线 2.5% 触发。"
     "单笔金额、股数、当天亏损上限已取消。"
     "超过硬限制的二次确认，只看两条："
     "保证金缓冲触及或低于 risk.cushion_orange，以及草稿上未通过的风险检查。"
@@ -503,5 +503,5 @@ def apply_field_edits(draft, updates: dict[str, str], *, now: datetime) -> tuple
             "notional_usd": float(parent.get("notional_usd") or 0),
             "extra": extra,
         },
-        "已改" + "、".join(changed) + "。标成峰哥改过。",
+        "已改" + "、".join(changed) + "。标成手动改过。",
     )

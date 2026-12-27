@@ -1,0 +1,8 @@
+# 程序自带的空规则：引擎空跑，不出草稿。不要改这个文件。
+# 自己的规则写到「数据目录/user/order_rules.yaml」，字段见 config/order_rules.template.yaml。
+meta:
+  format: order_rules_v1
+  id: owner_rules
+  title: 挂单规则
+
+rules: []

@@ -12,7 +12,7 @@ from ibkr_engine.models import Position, Quote, Signal
 
 
 class ExampleYamlStrategy:
-    """EXAMPLE ONLY。决策理由里会写明「这不是峰哥的真实交易规则」。"""
+    """EXAMPLE ONLY。决策理由里会写明「这是示例，不是真实交易规则」。"""
 
     example = True
 
@@ -23,7 +23,7 @@ class ExampleYamlStrategy:
         meta = raw.get("meta") or {}
         self.id = str(meta.get("id") or "example_threshold")
         self.title = str(meta.get("title") or "示例策略")
-        self.warning = str(meta.get("warning") or "本文件是示例，不是峰哥的真实交易规则。")
+        self.warning = str(meta.get("warning") or "本文件是示例，不是真实交易规则。")
         self._universe = [_spec(u) for u in (raw.get("universe") or [])]
         self._rules = [r for r in (raw.get("rules") or []) if r.get("enabled", True)]
 

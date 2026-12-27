@@ -345,7 +345,7 @@ console.log("ok");
 
 
 def test_engine_yaml_pacing_matches_constants_adr0013(cfg):
-    raw = yaml.safe_load((ROOT / "config" / "engine.yaml").read_text(encoding="utf-8"))
+    raw = yaml.safe_load((ROOT / "defaults" / "engine.yaml").read_text(encoding="utf-8"))
     ib_raw = raw["ib"]
     assert float(ib_raw["pacing_per_sec"]) == pytest.approx(DEFAULT_PACING_PER_SEC)
     assert float(ib_raw["pacing_per_min"]) == pytest.approx(DEFAULT_PACING_PER_MIN)

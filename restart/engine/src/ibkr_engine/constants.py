@@ -58,7 +58,7 @@ class DraftState(str, Enum):
 
 STATE_LABELS_ZH: dict[DraftState, str] = {
     DraftState.DRAFT: "草稿",
-    DraftState.PENDING_CONFIRM: "待峰哥确认",
+    DraftState.PENDING_CONFIRM: "待确认",
     DraftState.SUBMITTING: "正在提交",
     DraftState.SUBMITTED: "已报",
     DraftState.PARTIAL_FILL: "部分成交",
@@ -144,7 +144,7 @@ FUNNEL_WITH_TAILSCALE_AUTH_WARNING = (
 # 未确认只读时的灰色说明（不再当红/黄告警，也不发 webhook）。
 READONLY_UNCONFIRMED_WARNING = (
     "合天软件锁已生效（placeOrder 已封死）。"
-    "网关 Read-Only API 无法自动确认，请峰哥在 IB Gateway → Configuration → API → Settings 自查已勾选。"
+    "网关 Read-Only API 无法自动确认，请在 IB Gateway → Configuration → API → Settings 自查已勾选。"
 )
 READONLY_CONFIRMED_NOTE = "网关只读已确认（收到 321）"
 

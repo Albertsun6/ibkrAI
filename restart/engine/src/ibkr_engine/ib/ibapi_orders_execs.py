@@ -48,6 +48,7 @@ from ibkr_engine.expected_range import normalize_iv
 from ibkr_engine.ib.decimals import ib_size
 from ibkr_engine.ib.detail_feed import ib_symbol
 from ibkr_engine.ib_time import parse_ib_time
+from ibkr_engine.personal import system_timezone_name
 from ibkr_engine.models import (
     AccountPnL,
     ObservedExecution,
@@ -216,9 +217,9 @@ def execution_filter_time(moment: datetime, zone: ZoneInfo) -> str:
 
 def gateway_zone(name: str) -> ZoneInfo:
     try:
-        return ZoneInfo((name or "").strip() or "Asia/Hong_Kong")
+        return ZoneInfo((name or "").strip() or system_timezone_name())
     except Exception:
-        return ZoneInfo("Asia/Hong_Kong")
+        return ZoneInfo(system_timezone_name())
 
 def execution_since(
     watermark: datetime | None,
@@ -255,7 +256,7 @@ def _execution_filter(since: datetime | None = None, zone: ZoneInfo | None = Non
         filt.exchange = ""
         filt.side = ""
     if since is not None:
-        filt.time = execution_filter_time(since, zone or ZoneInfo("Asia/Hong_Kong"))
+        filt.time = execution_filter_time(since, zone or gateway_zone(""))
     return filt
 
 

@@ -628,7 +628,7 @@ class EngineStore(
         extra = dict(draft.extra or {})
         extra["owner_marked_placed"] = True
         extra["owner_marked_at"] = self.clock.now_utc().isoformat()
-        extra["owner_marked_zh"] = "峰哥标记已下单（只改本地状态，以对账看到的挂单为准）"
+        extra["owner_marked_zh"] = "手动标记已下单（只改本地状态，以对账看到的挂单为准）"
         return self.set_extra(draft_id, extra)
 
     def drafts_created_on(self, day_et: str) -> int:

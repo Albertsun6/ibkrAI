@@ -22,7 +22,7 @@
   .venv/bin/python run_picks.py                 # 用 cache/ 里已下载的数据重算（可复现）；缺的股票只补下载缺的
   .venv/bin/python run_picks.py --refresh       # 重新下载成分股名单、行情、公司资料、财报、上市目录（数据会变）
   .venv/bin/python run_picks.py --quotes        # 美股交易时段：抓真实买卖报价存 cache/quotes.json（不生成名单）
-  .venv/bin/python run_picks.py --out PATH      # 名单写到别处（默认 ../../engine/config/stock_picks.json）
+  .venv/bin/python run_picks.py --out PATH      # 名单写到别处（默认个人目录 engine/data/user/，没有则 engine/config/）
 数据源（全部免费，不用账号）：Wikipedia 成分股列表；Yahoo Finance（yfinance）日线/公司资料/年报/报价；
   nasdaqtrader.com 全美上市股票目录（核对交易所、是否 ADR）。公司名/总部/CEO（含中文）经网络核对后写在 verified_profiles.json。
 不使用任何 IBKR 接口，不下单。
@@ -47,7 +47,10 @@ import yaml
 D = os.path.dirname(os.path.abspath(__file__))
 C = os.path.join(D, 'cache')
 OUT_DIR = os.path.join(D, 'output')
-DEFAULT_OUT = os.path.normpath(os.path.join(D, '..', '..', 'engine', 'config', 'stock_picks.json'))
+_ENGINE = os.path.normpath(os.path.join(D, '..', '..', 'engine'))
+# 面板启动过就写它读的个人目录（ADR-0037），否则写仓库里的旧位置。
+_USER = os.path.join(os.environ.get('IBKR_ENGINE_DATA_DIR') or os.path.join(_ENGINE, 'data'), 'user')
+DEFAULT_OUT = os.path.join(_USER if os.path.isdir(_USER) else os.path.join(_ENGINE, 'config'), 'stock_picks.json')
 H = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)'}
 SP_URL = 'https://en.wikipedia.org/wiki/List_of_S%26P_500_companies'
 NDX_URL = 'https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies'
@@ -61,12 +64,15 @@ N_DAYS = 63; POOL_N = 300
 MIN_DAYS = 20                                    # 新股至少 20 个交易日才参与；不足 63 日按实有天数算
 W = dict(adv=0.6, spread=0.3, vol=0.1)          # 峰哥已确认
 def _load_engine_screening_cfg():
-    path = os.path.normpath(os.path.join(D, '..', '..', 'engine', 'config', 'engine.yaml'))
-    try:
-        raw = yaml.safe_load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
-    except Exception:
-        raw = {}
-    sec = raw.get('screening') if isinstance(raw, dict) and isinstance(raw.get('screening'), dict) else {}
+    sec = {}
+    # 程序默认，再叠加个人设置
+    for path in (os.path.join(_ENGINE, 'defaults', 'engine.yaml'), os.path.join(_USER, 'engine.yaml')):
+        try:
+            raw = yaml.safe_load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+        except Exception:
+            raw = {}
+        if isinstance(raw, dict) and isinstance(raw.get('screening'), dict):
+            sec.update({k: v for k, v in raw['screening'].items() if v is not None})
     return sec
 
 _ENG_SCR = _load_engine_screening_cfg()

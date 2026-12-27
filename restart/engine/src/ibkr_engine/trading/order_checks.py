@@ -979,7 +979,7 @@ def credential_error(credential: dict[str, Any]) -> str:
     if not str(credential.get("confirmed_at") or "").strip():
         return "缺少确认时间"
     if channel == "voice" and not str(credential.get("utterance") or "").strip():
-        return "口头确认需要峰哥原话摘要"
+        return "口头确认需要本人原话摘要"
     if not str(credential.get("actor") or "").strip():
         return "缺少确认人"
     return ""

@@ -172,7 +172,7 @@ _TOOL_LABELS = {
     "pnl_and_pairings": "盈亏报告与买卖配对",
     "ops_and_daily_reports": "操作报告与日报状态",
     "trades_and_time_analytics": "交易历史与最佳时间分析",
-    "bookkeeping_and_subbook": "多人记账与双人分账子账本",
+    "bookkeeping_and_subbook": "多人记账与多人分账子账本",
     "order_budget_estimate": "本地资金成本与可买量估算",
     "system_health_and_pacing": "系统健康度与行情线配额",
     "ui_navigate": "切换前端视图",

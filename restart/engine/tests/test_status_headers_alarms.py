@@ -103,7 +103,7 @@ def test_cushion_defaults_follow_five_percent_and_are_configurable():
     assert cushion_level(0.06, DEFAULT_CUSHION_YELLOW, DEFAULT_CUSHION_ORANGE, DEFAULT_CUSHION_RED) == "ok"
     assert cushion_level(0.025, DEFAULT_CUSHION_YELLOW, DEFAULT_CUSHION_ORANGE, DEFAULT_CUSHION_RED) == "orange"
     assert cushion_level(0.0125, DEFAULT_CUSHION_YELLOW, DEFAULT_CUSHION_ORANGE, DEFAULT_CUSHION_RED) == "red"
-    text = (ROOT / "config" / "engine.yaml").read_text(encoding="utf-8")
+    text = (ROOT / "defaults" / "engine.yaml").read_text(encoding="utf-8")
     assert "cushion_yellow: 0.05" in text
     assert "cushion_orange: 0.025" in text
     assert "cushion_red: 0.0125" in text

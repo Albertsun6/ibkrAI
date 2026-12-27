@@ -125,7 +125,7 @@ def test_page_shows_watchlist_outside_30(engine, tmp_path):
     assert 'href="#watch"' in picks
     assert 'href="#watch"' not in nav
     assert 'id="picks-watch"' not in text
-    assert "峰哥关注" in watch_page and "2 只" in watch_page
+    assert "重点关注" in watch_page and "2 只" in watch_page
     assert "不占 30 个名额" not in watch_page
     watch_html = watch_page[watch_page.index('id="watch-table"') : watch_page.index("</table>")]
     assert "NOK" in watch_html and "AI·光通信" in watch_html

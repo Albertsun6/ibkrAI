@@ -348,7 +348,8 @@ def test_api_stock_open_without_login_and_validates_symbol(engine):
     assert page.status_code == 302 and page.headers["location"] == "/#stock/BRK.B"
 
 
-def test_api_stock_picks_symbol_with_holdings_and_chart(engine, fake):
+def test_api_stock_picks_symbol_with_holdings_and_chart(engine, fake, tmp_path, monkeypatch):
+    monkeypatch.setattr("ibkr_engine.stock_detail.LEGACY_CONFIG_DIR", tmp_path)  # 不带程序自带的公司概况
     engine.cfg = replace(engine.cfg, stock_picks_path=EXAMPLE_PICKS)
     _with_holdings(fake)
     fake.set_detail(
@@ -395,7 +396,8 @@ def test_api_stock_picks_symbol_with_holdings_and_chart(engine, fake):
     assert "AAPL" in fake.detail_wanted
 
 
-def test_api_stock_non_picks_holding_nok(engine, fake, tmp_path):
+def test_api_stock_non_picks_holding_nok(engine, fake, tmp_path, monkeypatch):
+    monkeypatch.setattr("ibkr_engine.stock_detail.LEGACY_CONFIG_DIR", tmp_path)
     engine.cfg = replace(engine.cfg, stock_picks_path=EXAMPLE_PICKS)
     _with_holdings(fake)
     engine.start()

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from helpers import write_user_settings
 from ibkr_engine.config import load_config
 from ibkr_engine.constants import TAILSCALE_FORBIDDEN_ZH, TAILSCALE_USER_LOGIN_HEADER
 from ibkr_engine.ib.safe_client import SafeBroker
@@ -149,11 +150,13 @@ def test_token_mode_does_not_require_panel_token_at_startup(cfg):
     empty.require_tokens()
 
 
-def test_yaml_deploy_default_is_tailscale_without_env(tmp_path, monkeypatch, isolate_from_deployment_env):
+def test_panel_auth_default_is_token_and_user_settings_can_pick_tailscale(tmp_path, monkeypatch, isolate_from_deployment_env):
     monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_TOKEN", "a")
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "paper")
     monkeypatch.delenv("IBKR_ENGINE_PANEL_AUTH", raising=False)
     monkeypatch.delenv("IBKR_ENGINE_PANEL_TOKEN", raising=False)
+    assert load_config(data_dir=tmp_path, load_dotenv=False).panel_auth == "token"
+    write_user_settings(tmp_path, "web:\n  panel_auth: tailscale\n")
     cfg = load_config(data_dir=tmp_path, load_dotenv=False)
     assert cfg.panel_auth == "tailscale"
     cfg.require_tokens()
@@ -193,7 +196,7 @@ def test_uvicorn_disables_proxy_headers():
 def test_env_allowlist_overrides_yaml(tmp_path, monkeypatch, isolate_from_deployment_env):
     yml = tmp_path / "engine.yaml"
     yml.write_text(
-        (ROOT / "config" / "engine.yaml").read_text(encoding="utf-8").replace(
+        (ROOT / "defaults" / "engine.yaml").read_text(encoding="utf-8").replace(
             "tailscale_allowed_logins: []",
             "tailscale_allowed_logins:\n    - yaml-only@github\n",
         ),

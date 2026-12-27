@@ -82,8 +82,8 @@ class OrderRulesStrategy:
                 raw = loaded if isinstance(loaded, dict) else {}
         meta = raw.get("meta") or {}
         self.id = str(meta.get("id") or "owner_rules")
-        self.title = str(meta.get("title") or "峰哥挂单规则")
-        self.custodian = str(meta.get("custodian") or "IB Hong Kong")
+        self.title = str(meta.get("title") or "挂单规则")
+        self.custodian = str(meta.get("custodian") or "")
         self.path = Path(path) if path else None
         self._raw_rules = list(raw.get("rules") or [])
         self._parsed = [self._parse_rule(item) for item in self._raw_rules if isinstance(item, dict)]

@@ -285,7 +285,7 @@ def test_paper_engine_blocks_flex_fetch_hydration_manual_sync_and_snapshot(engin
     assert "模拟盘" in flex_snap["note"]
 
 
-def test_paper_web_and_ai_sync_routes_enforce_flex_isolation(engine, fake, monkeypatch) -> None:
+def test_paper_web_and_ai_sync_routes_enforce_flex_isolation(two_person_ledger, engine, fake, monkeypatch) -> None:
     engine.start()
     engine.store.set_meta("flex.query_id", "1729877")
     engine.store.set_meta("flex.trade_confirm_query_id", "2888999")

@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from helpers import write_user_settings
 from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.models import Position, Quote
@@ -32,7 +33,7 @@ def test_dashboard_opens_without_cookie_or_token(engine, monkeypatch):
     assert gone.status_code == 404
     assert 'action="/actions/submit"' not in page.text
     assert 'action="/actions/pause"' in page.text
-    assert "待峰哥确认" in page.text
+    assert "待确认" in page.text
     assert "订单" in page.text
     assert "infobar" in page.text
     assert "无法自动确认" in page.text
@@ -40,6 +41,7 @@ def test_dashboard_opens_without_cookie_or_token(engine, monkeypatch):
 
 
 def test_live_badge(tmp_path, monkeypatch, fake, clock, isolate_from_deployment_env):
+    write_user_settings(tmp_path)
     monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_AUTH", "token")
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "live")
@@ -99,6 +101,7 @@ def test_live_badge(tmp_path, monkeypatch, fake, clock, isolate_from_deployment_
 
 def test_live_trading_enabled_badge(tmp_path, monkeypatch, fake, clock, isolate_from_deployment_env):
     """下单开关打开也不显示「真实·可下单」。状态页仍是「真实」，顶栏没有这颗胶囊。"""
+    write_user_settings(tmp_path)
     monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_AUTH", "token")
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "live")

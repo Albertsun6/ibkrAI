@@ -12,6 +12,9 @@ from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.owner_change import snapshot_owner_state
 from ibkr_engine.web.app import create_app
 
+# 这组用例测的是两人分账，用拆分前老库的默认值。
+pytestmark = pytest.mark.usefixtures("two_person_ledger")
+
 URL = "/api/bookkeeping/entries/batch-owner"
 
 

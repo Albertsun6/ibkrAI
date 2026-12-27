@@ -17,6 +17,7 @@ from ibkr_engine.db import dumps, transaction
 from ibkr_engine.lot_pairing import EPS
 from ibkr_engine.store_ledger_reports import normalize_utc_iso
 from ibkr_engine.trade_time_analytics import ET, resolve_et_date_range
+from ibkr_engine.owner_defaults import owner_defaults
 from ibkr_engine.owner_change import record_owner_change_in_tx, snapshot_owner_state
 from ibkr_engine.trader_reports import build_subbook_report, find_split_shared_targets
 
@@ -110,15 +111,13 @@ def ensure_seeded_people(store: Any) -> None:
     rows = store.conn.execute("SELECT id FROM bookkeeping_people").fetchall()
     if rows:
         return
+    base = owner_defaults(store)
     now = _now_iso(store)
     with transaction(store.conn):
         store.conn.executemany(
             "INSERT OR IGNORE INTO bookkeeping_people(id, name, role, active, is_default, row_version, sort_order, created_at, updated_at) "
             "VALUES (?, ?, ?, 1, ?, 1, ?, ?, ?)",
-            [
-                ("me", "我", "本人", 0, 10, now, now),
-                ("partner", "合作", "合作方", 1, 20, now, now),
-            ],
+            [(pid, name, role, int(pid == base.default_trader), order, now, now) for pid, name, role, order in base.people],
         )
 
 
@@ -377,7 +376,7 @@ def add_bookkeeping_entry(
 
     pid = str(person_id or "").strip()
     if not pid:
-        pid = store.get_default_trade_person() if hasattr(store, "get_default_trade_person") else "partner"
+        pid = store.get_default_trade_person() if hasattr(store, "get_default_trade_person") else "me"
     if not VALID_PERSON_ID_RE.match(pid):
         raise ValueError("归属标识无效")
     found = store.conn.execute("SELECT id, active FROM bookkeeping_people WHERE id = ?", (pid,)).fetchone()
@@ -684,7 +683,7 @@ def build_bookkeeping_summary(
     ensure_seeded_people(store)
     people = list_people(store, include_inactive=True)
     people_names = {p["id"]: p["name"] for p in people}
-    default_owner = store.get_default_trade_person() if hasattr(store, "get_default_trade_person") else "partner"
+    default_owner = store.get_default_trade_person() if hasattr(store, "get_default_trade_person") else "me"
     all_entries = list_bookkeeping_entries(store)
     divs_raw = list(flex_dividends) if flex_dividends is not None else (
         store.list_flex_dividends() if hasattr(store, "list_flex_dividends") else []

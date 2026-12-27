@@ -29,7 +29,7 @@ def decide(
         limit = sig.last_price * (1.0 - offset) if side == "BUY" else sig.last_price * (1.0 + offset)
         limit = round(limit, 2)
         notional = qty * sig.last_price
-        extra = " 这不是峰哥的真实交易规则。" if sig.example else ""
+        extra = " 这是示例，不是真实交易规则。" if sig.example else ""
         reason = (
             f"【{sig.strategy_id} / {sig.rule_id}】{sig.symbol} 最新价 {sig.last_price:.2f}。"
             f"{sig.note} 当前仓位 {current_qty:g}，目标 {sig.target_qty:g}，"

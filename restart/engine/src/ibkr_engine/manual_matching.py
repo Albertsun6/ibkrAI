@@ -1561,7 +1561,7 @@ def build_manual_match_workbench(
     sym = str(symbol or "").strip().upper()
     cfg = _default_trader_cfg(store.get_trader_config() if hasattr(store, "get_trader_config") else None)
     people = list_people(store, include_inactive=True)
-    default_owner = store.get_default_trade_person() if hasattr(store, "get_default_trade_person") else "partner"
+    default_owner = store.get_default_trade_person() if hasattr(store, "get_default_trade_person") else "me"
     _catalog, names, eff_default = _build_owner_catalog(people, cfg, default_owner)
     assignments = store.list_ledger_owner_assignments() if hasattr(store, "list_ledger_owner_assignments") else {}
     default_history = store.get_owner_default_history() if hasattr(store, "get_owner_default_history") else None

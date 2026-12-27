@@ -39,5 +39,5 @@ def test_decision_reason_mentions_example(clock, tmp_path):
     sigs = strategy.evaluate({"AAPL": Quote("AAPL", 265598, last=190.0)}, {})
     intents = decide(sigs, [], clock)
     assert intents
-    assert "这不是峰哥的真实交易规则" in intents[0].reason
+    assert "不是真实交易规则" in intents[0].reason
     assert intents[0].side == "BUY"

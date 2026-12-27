@@ -23,6 +23,7 @@ SRC_DIR = REPO_ROOT / "restart" / "engine" / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from ibkr_engine.personal import editable_path  # noqa: E402
 from ibkr_engine.sec_edgar_dossier import (  # noqa: E402
     COMPANYFACTS_URL,
     SUBMISSIONS_URL,
@@ -35,9 +36,9 @@ from ibkr_engine.sec_edgar_dossier import (  # noqa: E402
     resolve_ticker_meta,
 )
 
-DEFAULT_DOSSIERS = REPO_ROOT / "restart" / "engine" / "config" / "stock_dossiers.json"
-DEFAULT_WATCHLIST = REPO_ROOT / "restart" / "engine" / "config" / "watchlist_panel.json"
-DEFAULT_PICKS = REPO_ROOT / "restart" / "engine" / "config" / "stock_picks.json"
+DEFAULT_DOSSIERS = editable_path("stock_dossiers.json")
+DEFAULT_WATCHLIST = editable_path("watchlist_panel.json")
+DEFAULT_PICKS = editable_path("stock_picks.json")
 
 
 def _append_symbol(out: list[str], raw: Any) -> None:

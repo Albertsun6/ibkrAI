@@ -278,11 +278,11 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "bookkeeping_and_subbook",
-        "description": "只读查询独立多人记账汇总与人员名单（#bookkeeping，mode=bookkeeping|people）或「我 / 合作」双人分账子账本报告（mode=subbook，含借券费、融资利息与待结利润）。",
+        "description": "只读查询独立多人记账汇总与人员名单（#bookkeeping，mode=bookkeeping|people）或多人分账子账本报告（mode=subbook，含借券费、融资利息与待结利润）。",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "mode": {"type": "string", "enum": ["bookkeeping", "subbook", "people"], "description": "查询模式：bookkeeping(多人记账) | subbook(双人分账) | people(成员列表)"},
+                "mode": {"type": "string", "enum": ["bookkeeping", "subbook", "people"], "description": "查询模式：bookkeeping(多人记账) | subbook(多人分账) | people(成员列表)"},
                 "preset": {"type": "string", "description": "可选时间预设：7d / 30d / ytd / all"},
                 "start_date": {"type": "string", "description": "可选起始日期 YYYY-MM-DD"},
                 "end_date": {"type": "string", "description": "可选截止日期 YYYY-MM-DD"},

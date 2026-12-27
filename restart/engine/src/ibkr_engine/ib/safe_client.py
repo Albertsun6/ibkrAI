@@ -25,7 +25,7 @@ class OrderSubmitForbidden(RuntimeError):
     def __init__(self, method: str = "placeOrder") -> None:
         super().__init__(
             f"引擎禁止向 IBKR 提交订单。{method} 已被封死。"
-            "所有意向单停在「待峰哥确认」。峰哥本人在 TWS / IB Gateway 里下单。"
+            "所有意向单停在「待确认」。请本人在 TWS / IB Gateway 里下单。"
         )
         self.method = method
 

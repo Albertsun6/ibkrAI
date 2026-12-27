@@ -47,6 +47,12 @@ def _reset_prompts_runtime():
 
 
 @pytest.fixture
+def two_person_ledger(monkeypatch: pytest.MonkeyPatch) -> None:
+    """拆分前的老库：「我」+「合作」两人，起始日 2026-11-27。新库默认只有一个人。"""
+    monkeypatch.setattr("ibkr_engine.owner_defaults.NEW_DB_PROFILE", "two_person")
+
+
+@pytest.fixture
 def clock() -> FrozenClock:
     return FrozenClock(datetime(2026, 10, 3, 16, 0, tzinfo=timezone.utc))
 

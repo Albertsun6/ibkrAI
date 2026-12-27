@@ -16,6 +16,7 @@ import argparse
 import datetime as dt
 import json
 import math
+import os
 import statistics
 import sys
 import time
@@ -25,7 +26,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_PICKS = HERE.parents[1] / "engine" / "config" / "stock_picks.json"
+_ENGINE = HERE.parents[1] / "engine"
+# 面板启动过就写它读的个人目录（ADR-0037），否则写仓库里的旧位置。
+_USER = Path(os.environ.get("IBKR_ENGINE_DATA_DIR") or _ENGINE / "data") / "user"
+DEFAULT_PICKS = (_USER if _USER.is_dir() else _ENGINE / "config") / "stock_picks.json"
 DEFAULT_BASE_URL = "http://127.0.0.1:8787"
 SAMPLER_TAB_ID = "spread_refresh_sampler"
 MAX_VALID_SPREAD_PCT = 5.0

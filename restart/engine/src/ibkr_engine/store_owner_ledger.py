@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from ibkr_engine.db import dumps, loads, transaction
 from ibkr_engine.fill_notices import exec_family
+from ibkr_engine.owner_defaults import owner_defaults
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 logger = logging.getLogger(__name__)
@@ -122,20 +123,19 @@ def resolve_whole_order_owners(
 
 class EngineOwnerLedgerMixin:
     def get_trader_config(self) -> dict[str, Any]:
+        base = owner_defaults(self)
         default_cfg: dict[str, Any] = {
-            "traders": [
-                {"id": "partner", "name": "合作"},
-                {"id": "me", "name": "我"},
-            ],
-            "default_trader": "partner",
-            "default_view_trader": "partner",
-            "coop_start_date": "2026-11-27",
-            "pre_start_trader": "me",
+            "traders": base.catalog,
+            "default_trader": base.default_trader,
+            "default_view_trader": base.default_view_trader,
+            "coop_start_date": base.start_date,
+            "pre_start_trader": base.pre_start_trader,
             "symbol_defaults": {},
             "position_overrides": {},
+            "self_symbols": list(base.self_symbols),
         }
         raw = loads(self.get_meta("trader.config", ""))
-        names = {"partner": "合作", "me": "我"}
+        names = base.names
         if raw:
             for item in raw.get("traders") or []:
                 if isinstance(item, dict) and item.get("id") in names:
@@ -144,7 +144,7 @@ class EngineOwnerLedgerMixin:
                         names[item["id"]] = nm
         try:
             prows = self.conn.execute(
-                "SELECT id, name FROM bookkeeping_people WHERE id IN ('partner', 'me')"
+                "SELECT id, name FROM bookkeeping_people"
             ).fetchall()
             for r in prows:
                 pid = str(r["id"] or "").strip()
@@ -155,23 +155,20 @@ class EngineOwnerLedgerMixin:
             if "no such table" not in str(exc).lower():
                 raise
         if not raw:
-            default_cfg["traders"] = [
-                {"id": "partner", "name": names["partner"]},
-                {"id": "me", "name": names["me"]},
-            ]
+            default_cfg["traders"] = [{"id": pid, "name": nm} for pid, nm in names.items()]
             return default_cfg
-        def_trader = str(raw.get("default_trader") or "partner").strip()
+        def_trader = str(raw.get("default_trader") or base.default_trader).strip()
         if not _VALID_PERSON_ID_RE.match(def_trader):
-            def_trader = "partner"
-        def_view = str(raw.get("default_view_trader") or "partner").strip()
+            def_trader = base.default_trader
+        def_view = str(raw.get("default_view_trader") or base.default_view_trader).strip()
         if def_view != "all" and not _VALID_PERSON_ID_RE.match(def_view):
-            def_view = "partner"
-        pre_trader = str(raw.get("pre_start_trader") or "me").strip()
+            def_view = base.default_view_trader
+        pre_trader = str(raw.get("pre_start_trader") or base.pre_start_trader).strip()
         if not _VALID_PERSON_ID_RE.match(pre_trader):
-            pre_trader = "me"
-        start_str = str(raw.get("coop_start_date") or "2026-11-27").strip()[:10]
+            pre_trader = base.pre_start_trader
+        start_str = str(raw.get("coop_start_date") or base.start_date).strip()[:10]
         if len(start_str) != 10:
-            start_str = "2026-11-27"
+            start_str = base.start_date
         sym_defs: dict[str, str] = {}
         for k, v in (raw.get("symbol_defaults") or {}).items():
             sk = str(k or "").strip().upper()
@@ -185,16 +182,14 @@ class EngineOwnerLedgerMixin:
             if sk and _VALID_PERSON_ID_RE.match(sv):
                 pos_ovr[sk] = sv
         return {
-            "traders": [
-                {"id": "partner", "name": names["partner"]},
-                {"id": "me", "name": names["me"]},
-            ],
+            "traders": [{"id": pid, "name": nm} for pid, nm in names.items()],
             "default_trader": def_trader,
             "default_view_trader": def_view,
             "coop_start_date": start_str,
             "pre_start_trader": pre_trader,
             "symbol_defaults": sym_defs,
             "position_overrides": pos_ovr,
+            "self_symbols": list(base.self_symbols),
         }
 
     def _db_backups_dir(self) -> Path | None:
@@ -242,8 +237,8 @@ class EngineOwnerLedgerMixin:
         with transaction(self.conn):
             cur = self.get_trader_config()
             raw_all = self._all_owner_ids()
-            all_ids = raw_all if raw_all else {"partner", "me"}
-            active_ids = self._active_owner_ids() if raw_all else {"partner", "me"}
+            all_ids = raw_all if raw_all else {t["id"] for t in cur["traders"]}
+            active_ids = self._active_owner_ids() if raw_all else all_ids
             names = {t["id"]: t["name"] for t in cur["traders"]}
             renamed_ids: set[str] = set()
             if isinstance(patch.get("traders"), list):
@@ -253,7 +248,7 @@ class EngineOwnerLedgerMixin:
                         if nm and nm != names[item["id"]]:
                             names[item["id"]] = nm
                             renamed_ids.add(str(item["id"]))
-            if "partner_name" in patch and str(patch.get("partner_name") or "").strip():
+            if "partner" in names and "partner_name" in patch and str(patch.get("partner_name") or "").strip():
                 nm_p = str(patch["partner_name"]).strip()[:16]
                 if nm_p != names["partner"]:
                     names["partner"] = nm_p
@@ -276,7 +271,7 @@ class EngineOwnerLedgerMixin:
                 pre_t = str(patch.get("pre_start_trader") or "").strip()
                 if pre_t:
                     if pre_t not in all_ids:
-                        raise ValueError(f"无效的合作前归属标识：{pre_t}")
+                        raise ValueError(f"无效的起始日前归属标识：{pre_t}")
                     cur["pre_start_trader"] = pre_t
                     upd_pre = self.conn.execute(
                         "UPDATE owner_default_history SET owner_id = ?, updated_at = ? "
@@ -288,12 +283,12 @@ class EngineOwnerLedgerMixin:
             if "coop_start_date" in patch:
                 sd = str(patch.get("coop_start_date") or "").strip()
                 if not _ISO_DATE_RE.match(sd):
-                    raise ValueError(f"非法的合作起始日：{sd}")
+                    raise ValueError(f"非法的分账起始日：{sd}")
                 try:
                     datetime.strptime(sd, "%Y-%m-%d")
                 except ValueError as exc:
-                    raise ValueError(f"非法的合作起始日：{sd}") from exc
-                old_coop_utc = normalize_utc_iso(cur.get("coop_start_date") or "2026-11-27")
+                    raise ValueError(f"非法的分账起始日：{sd}") from exc
+                old_coop_utc = normalize_utc_iso(cur["coop_start_date"]) if cur.get("coop_start_date") else ""
                 new_coop_utc = normalize_utc_iso(sd)
                 cur["coop_start_date"] = sd
                 if new_coop_utc and new_coop_utc != old_coop_utc:
@@ -306,7 +301,7 @@ class EngineOwnerLedgerMixin:
                         self.conn.execute(
                             "INSERT INTO owner_default_history(effective_from_ts, rule_kind, rule_key, owner_id, updated_at) "
                             "VALUES (?, 'default', '', ?, ?)",
-                            (new_coop_utc, str(cur.get("default_trader") or "partner"), now),
+                            (new_coop_utc, str(cur["default_trader"]), now),
                         )
                     elif new_coop_utc < str(earliest["effective_from_ts"]):
                         self.conn.execute(
@@ -371,11 +366,9 @@ class EngineOwnerLedgerMixin:
                     "WHERE id = ? AND name != ?",
                     (nm, now, pid, nm),
                 )
-            cur["traders"] = [
-                {"id": "partner", "name": names["partner"]},
-                {"id": "me", "name": names["me"]},
-            ]
-            self.set_meta("trader.config", dumps(cur))
+            cur["traders"] = [{"id": pid, "name": nm} for pid, nm in names.items()]
+            # 固定归「我」的代码跟着库的默认值走，不写进配置。
+            self.set_meta("trader.config", dumps({k: v for k, v in cur.items() if k != "self_symbols"}))
             self._bump_ledger_rev()
         return cur
 

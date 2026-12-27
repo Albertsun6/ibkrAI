@@ -24,12 +24,12 @@ from zoneinfo import ZoneInfo
 from ibkr_engine.atomic_json import safe_csv_cell
 from ibkr_engine.flex_confirm import flex_overdue_cutoff, flex_status_fields
 from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill, order_contract_fills
+from ibkr_engine.owner_defaults import SOLO_DEFAULTS
 from ibkr_engine.pnl_reports import _normalize_all_fills
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 ET = ZoneInfo("America/New_York")
 HKT = ZoneInfo("Asia/Hong_Kong")
-SELF_DEFAULT_SYMBOLS = frozenset({"IBKR"})
 _DEFAULT_FX = {"USD": 1.0, "HKD": 0.1282}
 
 _SUBBOOK_CACHE_LOCK = threading.Lock()
@@ -83,16 +83,14 @@ def _fx_rate_for_fill(row: dict[str, Any]) -> float:
 
 def _default_trader_cfg(cfg: dict[str, Any] | None) -> dict[str, Any]:
     base = {
-        "traders": [
-            {"id": "partner", "name": "合作"},
-            {"id": "me", "name": "我"},
-        ],
-        "default_trader": "partner",
-        "default_view_trader": "partner",
-        "coop_start_date": "2026-11-27",
-        "pre_start_trader": "me",
+        "traders": SOLO_DEFAULTS.catalog,
+        "default_trader": SOLO_DEFAULTS.default_trader,
+        "default_view_trader": SOLO_DEFAULTS.default_view_trader,
+        "coop_start_date": SOLO_DEFAULTS.start_date,
+        "pre_start_trader": SOLO_DEFAULTS.pre_start_trader,
         "symbol_defaults": {},
         "position_overrides": {},
+        "self_symbols": list(SOLO_DEFAULTS.self_symbols),
     }
     if not isinstance(cfg, dict):
         return base
@@ -109,7 +107,7 @@ def _build_owner_catalog(
     """构建完整归属名录（含停用历史归属），确保 sum(owners) 恒等于合计。"""
     catalog: list[dict[str, Any]] = []
     seen: set[str] = set()
-    names: dict[str, str] = {"partner": "合作", "me": "我"}
+    names: dict[str, str] = SOLO_DEFAULTS.names
     for item in cfg.get("traders") or []:
         if isinstance(item, dict) and str(item.get("id") or "") and str(item.get("name") or "").strip():
             names[str(item["id"])] = str(item["name"]).strip()
@@ -148,7 +146,7 @@ def _build_owner_catalog(
                     "name": nm,
                     "role": "",
                     "active": True,
-                    "is_default": pid == cfg.get("default_trader", "partner"),
+                    "is_default": pid == cfg.get("default_trader", "me"),
                     "builtin": pid in {"me", "partner"},
                 }
             )
@@ -159,8 +157,8 @@ def _build_owner_catalog(
         if def_cands:
             def_id = def_cands[0]
         else:
-            cfg_def = str(cfg.get("default_trader") or "partner")
-            def_id = cfg_def if cfg_def in seen else (catalog[0]["id"] if catalog else "partner")
+            cfg_def = str(cfg.get("default_trader") or "me")
+            def_id = cfg_def if cfg_def in seen else (catalog[0]["id"] if catalog else "me")
 
     return catalog, names, def_id
 
@@ -192,7 +190,7 @@ def _resolve_from_default_history(
     default_history: list[dict[str, Any]] | None,
     default_owner: str,
 ) -> str:
-    coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
+    coop_start = str(cfg.get("coop_start_date") or "")
     pre_trader = str(cfg.get("pre_start_trader") or "me")
     if not _VALID_PERSON_ID_RE.match(pre_trader):
         pre_trader = "me"
@@ -221,7 +219,7 @@ def _resolve_from_default_history(
         if sym_rule_owner and _VALID_PERSON_ID_RE.match(sym_rule_owner):
             return sym_rule_owner
 
-        if sym_u in SELF_DEFAULT_SYMBOLS and not (sym_rule_owner == ""):
+        if sym_u in (cfg.get("self_symbols") or ()) and not (sym_rule_owner == ""):
             return "me"
 
         # 1.5) 合作起始日前区间恒走合作前默认归属（往返调整 coop_start_date 时无需删除历史默认变更记录）
@@ -245,10 +243,10 @@ def _resolve_from_default_history(
     sym_def = (cfg.get("symbol_defaults") or {}).get(sym_u)
     if sym_def and _VALID_PERSON_ID_RE.match(str(sym_def)):
         return str(sym_def)
-    if sym_u in SELF_DEFAULT_SYMBOLS:
+    if sym_u in (cfg.get("self_symbols") or ()):
         return "me"
-    def_trader = str(cfg.get("default_trader") or default_owner or "partner")
-    return def_trader if _VALID_PERSON_ID_RE.match(def_trader) else "partner"
+    def_trader = str(cfg.get("default_trader") or default_owner or "me")
+    return def_trader if _VALID_PERSON_ID_RE.match(def_trader) else "me"
 
 
 def resolve_trader_id(
@@ -261,7 +259,7 @@ def resolve_trader_id(
     utc_ts: str = "",
     leg_kind: str = "exec",
     default_history: list[dict[str, Any]] | None = None,
-    default_owner: str = "partner",
+    default_owner: str = "me",
 ) -> tuple[str, bool]:
     explicit = _lookup_assignment(assignments, exec_id, leg_kind=leg_kind)
     if explicit:
@@ -285,7 +283,7 @@ def _enrich_fills_with_traders(
     names: dict[str, str],
     *,
     default_history: list[dict[str, Any]] | None = None,
-    default_owner: str = "partner",
+    default_owner: str = "me",
     overdue_cutoff: str = "",
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """为标准化成交补齐美东交易日、汇率折算、默认/显式归属与对账状态。"""
@@ -1132,7 +1130,7 @@ def build_subbook_report(
     manual_match_groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     cfg = _default_trader_cfg(trader_config)
-    coop_start = str(cfg.get("coop_start_date") or "2026-11-27")
+    coop_start = str(cfg.get("coop_start_date") or "")
     cutoff_day = flex_overdue_cutoff(coverage_to)
     sim = _simulate_all_subbooks(
         overdue_cutoff=cutoff_day,
@@ -1186,8 +1184,8 @@ def build_subbook_report(
     if tf_clean == "all" or tf_clean in known_owner_ids:
         active_trader = tf_clean
     else:
-        dv = str(cfg.get("default_view_trader") or "partner")
-        active_trader = dv if (dv == "all" or dv in known_owner_ids) else "partner"
+        dv = str(cfg.get("default_view_trader") or "all")
+        active_trader = dv if (dv == "all" or dv in known_owner_ids) else eff_default_owner
     sym_clean = str(symbol_filter or "").strip().upper()
     nl = name_lookup or {}
     sym_exact = False

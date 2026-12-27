@@ -27,7 +27,7 @@ def test_full_lifecycle(store, clock):
     assert created
     assert draft.state == DraftState.DRAFT
     draft = store.transition(draft.id, DraftState.PENDING_CONFIRM, "publish")
-    assert draft.state_zh == "待峰哥确认"
+    assert draft.state_zh == "待确认"
     observed = ObservedOrder(
         ib_order_id=42,
         symbol="AAPL",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 峰哥在 Mac mini 上用普通用户跑。不要 sudo。
+# 用普通用户跑。不要 sudo。
 #   bash scripts/install.sh --dry-run
 #   bash scripts/install.sh
 set -euo pipefail
@@ -20,7 +20,7 @@ run() {
   fi
 }
 
-echo "=== 合天安装（部署目标：真实 / LIVE，下单开关默认关；代码默认仍是 paper）==="
+echo "=== 合天安装（默认模拟盘，下单开关默认关）==="
 PY=""
 for c in python3.12 python3.11 python3; do
   if command -v "$c" >/dev/null 2>&1; then
@@ -50,7 +50,7 @@ run "${ROOT}/.venv/bin/python" -m pip install -e "${ROOT}[dev]"
 run mkdir -p "${ROOT}/data/logs"
 if [[ ! -f "${ROOT}/.env" ]]; then
   run cp "${ROOT}/.env.example" "${ROOT}/.env"
-  echo "已复制 .env.example → .env。确认 ACCOUNT_MODE=live、PANEL_AUTH=tailscale；炒股小助仍要 ASSISTANT_TOKEN 或 HMAC。"
+  echo "已复制 .env.example → .env。默认模拟盘；要连实盘见 README「个人目录」。"
 fi
 chmod 600 "${ROOT}/.env" 2>/dev/null || true
 
@@ -60,11 +60,11 @@ if [[ $DRY -eq 0 ]]; then
 fi
 
 echo
-echo "下一步只能由峰哥本人做："
-echo "  1. 打开 IB Gateway，用实盘账号 + 2FA 登录"
+echo "下一步只能由你本人做："
+echo "  1. 打开 IB Gateway，用模拟盘账号登录（实盘账号要 2FA）"
 echo "  2. Configuration → API → Settings：勾选 Enable ActiveX and Socket Clients"
 echo "  3. 必须勾选 Read-Only API（网关第二把锁）"
-echo "  4. Socket port = 4001（Gateway 实盘）。若用 TWS 实盘则是 7496"
+echo "  4. Socket port：模拟盘 4002（TWS 7497），实盘 4001（TWS 7496）"
 echo "  5. 炒股小助：填 ASSISTANT_TOKEN 或 HMAC。面板 tailscale 模式不用面板 token"
 echo "  6. bash scripts/install-launchd.sh"
 echo "  7. tailscale funnel reset ； tailscale serve --bg 8787"

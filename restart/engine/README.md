@@ -1,4 +1,4 @@
-# 合天（峰哥 Mac mini）
+# 合天
 
 > **现行权威规程提示（`v1.28.0`）**：本文保留早期启动基线说明；最新全模块架构、双环境隔离与操作规程请以 [docs/现行架构.md](../../docs/现行架构.md)、[docs/合天功能规格_WBS.md](../../docs/合天功能规格_WBS.md) 与 [docs/合天操作手册.md](../../docs/合天操作手册.md) 为准。
 
@@ -6,9 +6,9 @@
 
 常驻目标是办公室 Mac mini 上的 Python 服务。现役进程在 MacBook 的 `~/code/ibkrAI/restart/engine`（数据目录 `restart/engine/data`；迁到 Mac mini 之前以 MacBook 为准，见仓库 [`docs/现行架构.md`](../../docs/现行架构.md) 与 [`docs/合天操作手册.md`](../../docs/合天操作手册.md)）。它连本机的 IB Gateway / TWS。
 
-**默认不向 IBKR 报单。** 环境变量 `IBKR_ENGINE_TRADING_ENABLED` 未设置，或不是 `1` / `true` / `yes` / `on` 时，`placeOrder` 抛错，意向单停在 **待峰哥确认**。只有下面三件同时成立，`trading/submit.py` 才会调用原来的 `placeOrder`：环境变量已打开交易；本次确认通过守卫并已武装凭证；IB Gateway / TWS 没有勾选 **Read-Only API**（只读时网关拒绝写请求，合天不探测这一项）。`config/engine.yaml` 的 `trading.enabled` 加载器不读，不能用来打开开关。
+**默认不向 IBKR 报单。** 环境变量 `IBKR_ENGINE_TRADING_ENABLED` 未设置，或不是 `1` / `true` / `yes` / `on` 时，`placeOrder` 抛错，意向单停在 **待确认**。只有下面三件同时成立，`trading/submit.py` 才会调用原来的 `placeOrder`：环境变量已打开交易；本次确认通过守卫并已武装凭证；IB Gateway / TWS 没有勾选 **Read-Only API**（只读时网关拒绝写请求，合天不探测这一项）。yaml 的 `trading.enabled` 加载器不读，不能用来打开开关。
 
-部署端口：IB Gateway **4001**（若用 TWS 则是 **7496**）。代码默认仍是 paper——只有 `config/engine.yaml` 的 `account.mode` 和本机环境变量 `IBKR_ENGINE_ACCOUNT_MODE` **都**写成 `live` 才会连实盘端口。两把锁：
+默认模拟盘（Gateway **4002** / TWS **7497**）；实盘是 Gateway **4001** / TWS **7496**。只有个人目录 `engine.yaml` 的 `account.mode` 和本机环境变量 `IBKR_ENGINE_ACCOUNT_MODE` **都**写成 `live` 才会连实盘端口。两把锁：
 
 1. 软件锁：默认 `placeOrder` 抛错。交易开关打开且本次确认武装凭证后，守卫会临时放行这一次调用。测试会 grep 整棵树，确认调用只出现在这条路径。
 2. 网关锁：IB Gateway / TWS 的 **Read-Only API** 由人勾选。勾着时，即使软件放行，网关也不接受报单。合天不再发任何写请求去探测只读，因此通常收不到 321。面板顶上是灰色说明（请峰哥自查已勾选），不是红/黄告警；若 Gateway 自己回了 321，则显示「网关只读已确认（收到 321）」。未确认只读不会把连接标成降级，也不发报警。
@@ -32,7 +32,7 @@ flowchart TB
   end
   SIG[信号层<br/>订阅行情 + 可插拔策略<br/>自带 EXAMPLE YAML] --> DEC[决策层<br/>算目标仓位 + 决策理由]
   DEC --> RISK[写草稿前的检查]
-  RISK -->|通过| DRAFT[草稿 → 待峰哥确认]
+  RISK -->|通过| DRAFT[草稿 → 待确认]
   RISK -->|不通过| LOG[只记日志 / webhook<br/>不写草稿]
   DRAFT --> OBS[执行层观察<br/>峰哥在 IBKR 里报的单]
   OBS --> FILL[已报 → 部分成交 → 全成]
@@ -52,7 +52,7 @@ flowchart TB
 
 订单状态（每次转移都立刻写入 SQLite WAL）：
 
-`草稿 → 待峰哥确认 → 已报 → 部分成交 → 全成`，另有 `撤单`、`否决`、`过期`。
+`草稿 → 待确认 → 已报 → 部分成交 → 全成`，另有 `撤单`、`否决`、`过期`。
 
 超过草稿 TTL 的待确认单进入「过期」，不补发。默认仍然不调用 `placeOrder`。账户由 **IB 香港（IB Hong Kong）** 托管。PDT 在过渡期是否适用待验证，代码里不做硬编码判断。
 
@@ -73,14 +73,18 @@ restart/engine/
   README.md
   pyproject.toml
   .env.example                 # 部署填空模板，密钥留空
+  defaults/                    # 程序自带的中性默认值，升级会覆盖，不要改
+    engine.yaml                # 模拟盘、面板只在本机
+    order_rules.yaml           # 空规则
+    stock_picks.json           # 空名单
+  data/user/                   # 个人目录（不进 git），见下面「个人目录」
   config/
-    engine.yaml                # 部署写成 live；代码在缺一项时回落 paper
     example_strategy.yaml      # 示例策略，live 已停用（enabled: false）
-    order_rules.yaml           # 峰哥规则。默认没有启用的真实规则
     order_rules.template.yaml  # 带注释的规则模板
-    stock_picks.json           # 选股页数据。EXAMPLE 占位，可整文件替换
     company_names_zh.yaml      # 持仓页公司中文名。没有的显示「—」
     company_profiles.json      # 个股详情页公司概况（SEC EDGAR 公开数据），可选
+    engine.yaml、order_rules.yaml、stock_picks.json、stock_dossiers.json、watchlist_panel.json
+                               # 拆分前的旧文件，只给老安装首次升级时复制用，面板不再读
   src/ibkr_engine/
     ib/safe_client.py          # placeOrder 守卫（唯一允许定义该方法的地方）
     ib/ibapi_session.py        # 官方 ibapi，只观察
@@ -102,7 +106,33 @@ restart/engine/
 
 ---
 
-## 峰哥必须自己做的事
+## 个人目录
+
+自己的设置和名单放在 `<数据目录>/user/`，默认 `restart/engine/data/user/`。它不进 git，升级不碰；实盘和模拟盘的数据目录不同，各有一份。设计见 [ADR-0037](../../docs/adr/0037-personal-dir-and-neutral-defaults.md)。
+
+| 文件 | 内容 | 没有时 |
+|---|---|---|
+| `engine.yaml` | 只写和 `defaults/engine.yaml` 不同的项 | 用程序默认 |
+| `order_rules.yaml` | 挂单规则，字段见 `config/order_rules.template.yaml` | 空规则，不出草稿 |
+| `stock_picks.json` | 选股名单 | 空名单 |
+| `stock_dossiers.json` | 个股档案 | 不显示档案 |
+| `watchlist_panel.json` | 面板「关注」，由面板写 | 空，第一次加关注时创建 |
+| `.layout.json` | 首次启动写下的记录，不要改 | 有旧库时触发一次接管 |
+
+优先级：命令行 > 环境变量（含 `.env`）> 个人目录 > 程序默认。用 `--config` 指定文件时，那份就是完整配置，不再叠加。
+
+连实盘：在 `user/engine.yaml` 写下面两行，再把 `.env` 的 `IBKR_ENGINE_ACCOUNT_MODE` 改成 `live`。只改一处仍是模拟盘。
+
+```yaml
+account:
+  mode: live
+```
+
+老安装升级后第一次启动，会自动把 `config/` 里的旧设置复制过来，只补缺的文件，原文件不动。旧设置读不到时拒绝启动，不会悄悄换成默认值。
+
+---
+
+## 使用者必须自己做的事
 
 这些不能交给脚本或云端会话：
 
@@ -110,7 +140,7 @@ restart/engine/
 2. Configuration → API → Settings：打开套接字客户端，端口 **4001**（TWS 则 **7496**）。
 3. **勾选 Read-Only API**。合天不会探测、也不会因未确认只读而报警；面板只留灰色说明请峰哥自查。软件锁始终有效。
 4. **Master API client ID = 71**（峰哥 2026-10-05 已确认，和合天的 `account.client_id` / `IBKR_ENGINE_IB_CLIENT_ID` 相同，且不能是 0）。请在 Gateway → Configure → Settings → API → Settings 再核对一次仍是 71。这样网页、App、TWS 的手动单会通过 `openOrder` / `orderStatus` / `execDetails` 实时推到合天，面板在下一次 tick（默认 2 秒）的推送里就能看到，不必等对账。若这里不是 71，实时推送到不了本引擎，只能靠大约 30 秒一次的 `reqAllOpenOrders` 兜底。`/healthz` 的 `last_foreign_order_at` 是最近一次收到非本 client 订单或成交回调的 UTC 时间；空字符串表示还没收到，用来判断推送是否生效。代码读不到 Gateway 的加密配置，所以这一项只能由峰哥在界面上确认。
-5. 选 paper 还是 live：这次部署按 live 只读。若要回到模拟盘，把 yaml 和 `.env` 都改回 `paper`，端口改 4002。
+5. 选 paper 还是 live：默认是模拟盘。连实盘见上面「个人目录」。
 6. 炒股小助仍要 token 或 HMAC。面板本身不登录：`token` 模式打开即进；部署用的 Tailscale 模式只认身份头，不必填面板 token。
 7. `tailscale funnel reset`，再 `tailscale serve --bg 8787`。不要开 Funnel，不要开路由器端口。
 8. **下单**：默认不报单。面板「确认下单」只有在交易环境变量打开、本次确认武装守卫、且 Gateway 未勾 Read-Only API 时才会 `placeOrder`。yaml 的 `trading.enabled` 加载器不读。
@@ -332,8 +362,8 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
   "side": "BUY",
   "qty": 10,
   "limit_price": 189.81,
-  "reason": "【example_threshold / EXAMPLE-AAPL-BAND】…这不是峰哥的真实交易规则。",
-  "state": "待峰哥确认"
+  "reason": "【example_threshold / EXAMPLE-AAPL-BAND】…这是示例，不是真实交易规则。",
+  "state": "待确认"
 }
 ```
 
@@ -356,7 +386,7 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 ### 挂单草稿（第一阶段）
 
 - live 不加载示例策略。`config/example_strategy.yaml` 两条规则都是 `enabled: false`。
-- 真实规则写在 `config/order_rules.yaml`。没有 `owner_confirmed_at` 或不启用就不生效。当前默认没有启用的规则，合天空跑，面板显示「规则未启用」。字段见 `order_rules.template.yaml`。
+- 真实规则写在个人目录的 `order_rules.yaml`。没有 `owner_confirmed_at` 或不启用就不生效。当前默认没有启用的规则，合天空跑，面板显示「规则未启用」。字段见 `order_rules.template.yaml`。
 - 草稿带 TIF、盘前盘后、期权合约、生成时 bid/ask/last/时间/是否延时、风控逐项、过期时间。
 - 引擎单可以按 `orderRef`、订单号，或 `con_id` + 方向 + 数量 + 限价 + 时间窗对上草稿。手动单（clientId 不是本引擎）只在 `orderRef` 正好等于草稿号时显示对应关系，不参与模糊匹配，也不会把草稿订单号写成 0。期权和正股同名不会对上。对不上的挂单显示「无对应草稿」。挂单页有来源列。手动单没有「确认撤单」「确认改价」，面板和助手的改单、撤单接口也会拒绝。
 - 每天最多 5 张草稿（`drafts.max_per_day`），同一规则有冷却（`drafts.cooldown_sec`）。
@@ -386,13 +416,13 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 
 面板导航最后一页叫 **选股**，路由是 `/picks`（也可以在总览里点「选股」或打开 `/#picks`）。只读本地 JSON，不向 IB Gateway 发请求，也不参与草稿、风控或下单。
 
-数据文件默认 `config/stock_picks.json`，和 `engine.yaml` 一起部署。路径可在 `engine.stock_picks_json` 或环境变量 `IBKR_ENGINE_STOCK_PICKS_JSON` 里改。仓库里这份是 **EXAMPLE 占位**（三行），不是峰哥的三十只结果；换真实名单时整文件替换即可。文件不在或 JSON 坏了，页面给出提示并返回 200，面板不会 500。
+数据文件是个人目录的 `stock_picks.json`。路径可在 `engine.stock_picks_json` 或环境变量 `IBKR_ENGINE_STOCK_PICKS_JSON` 里改。没有时是空名单；换名单时整文件替换即可。文件不在或 JSON 坏了，页面给出提示并返回 200，面板不会 500。
 
 买卖点差 `spread_pct` 按百分数理解：`0.012` 显示成 `0.012%`。日均成交额显示成「亿美元」。流动性评分 8 分及以上用绿色；5 分及以下会标红「不符合规则」。
 
 公司、总部、CEO 各分中文、英文两列。中文用 `name_zh`、`headquarters_zh`、`ceo_zh`；英文从 `name`、`ceo` 去掉括号里的中文（`headquarters` 本身已是英文）。「联席 CEO：名字」这类职务前缀留在中文列，英文列只留拉丁字母名字。这几列没填显示「—」，不编造。一行显示，太长用省略号，悬停和导出 CSV 是该格全文。英文三列带 `default_hidden`。市净率、股息率、5 日 / 10 日涨幅、近半年、年初至今、所属行业接在老板后面，缺值显示「--」。涨幅从 `market_cache` 日 K 算；市净率、股息率读 `fundamentals_cache.json`。`GET /api/picks/metrics` 给出同一套字段，给还没落地的新面板用。
 
-「峰哥关注」不在选股主表里。选股页搜索栏有「峰哥关注」链接，打开 `#watch`（不进顶部导航）。关注页保留原来的代码、公司名称、AI 环节、是否入选、流动性评分、关注理由；代码链到个股详情页。
+「重点关注」不在选股主表里。选股页搜索栏有「重点关注」链接，打开 `#watch`（不进顶部导航）。关注页保留原来的代码、公司名称、AI 环节、是否入选、流动性评分、关注理由；代码链到个股详情页。
 
 选股页不再有 ▸ 下拉展开：点代码或公司名进个股详情页（见下节），行的其他地方点了不做事。原来展开行里的日均成交额、日均成交股数、点差及来源、总部、入选理由、来源链接都挪到详情页「选股评分与入选理由」一块。
 

@@ -1267,7 +1267,7 @@ def list_toolbar(page_id: str, greeks: dict | None = None) -> str:
             '<button type="button" class="btn" id="options-filter-clear" hidden>清除标的</button>'
         )
     # 峰哥关注不占选股主表，链到 #watch（不进顶部导航）。
-    watch = '<a class="btn watch-link" href="#watch">峰哥关注</a>' if page_id == "picks" else ""
+    watch = '<a class="btn watch-link" href="#watch">重点关注</a>' if page_id == "picks" else ""
     refresh = ""
     if page_id == "orders":
         refresh = (

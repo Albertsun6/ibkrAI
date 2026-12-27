@@ -362,7 +362,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         if action not in {"submit", "cancel", "amend"}:
             return "", "未知确认动作"
         if action == "submit" and draft.state != DraftState.PENDING_CONFIRM:
-            return "", f"只有待峰哥确认的草稿可以取下单令牌，当前是{draft.state_zh}"
+            return "", f"只有待确认的草稿可以取下单令牌，当前是{draft.state_zh}"
         if action == "submit":
             from ibkr_engine.trading.confirm_id import confirmation_deadline
 

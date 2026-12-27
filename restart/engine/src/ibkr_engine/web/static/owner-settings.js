@@ -184,11 +184,14 @@
     var preOpts = activeList.map(function (p) { return { id: p.id, label: p.name }; });
     var flexHtml =
       '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">' +
-        '<label class="small">合作起始日 ' + U.input({ type: "date", dataAttr: 'data-os-cfg="coop_start_date"', value: cfg.coop_start_date || "2026-11-27", tip: "起始日前成交按合作前默认归属计算" }) + "</label>" +
-        '<label class="small">合作前默认 ' + U.select({ dataAttr: 'data-os-cfg="pre_start_trader"', value: cfg.pre_start_trader || "me", options: preOpts, tip: "合作起始日前成交默认归属" }) + "</label>" +
+        // 只有一个人时没有「分账前后」之分，不显示这两项。
+        (state.people.length > 1
+          ? '<label class="small">分账起始日 ' + U.input({ type: "date", dataAttr: 'data-os-cfg="coop_start_date"', value: cfg.coop_start_date || "", tip: "起始日前的成交按「起始日前默认」计算；留空表示不分段" }) + "</label>" +
+            '<label class="small">起始日前默认 ' + U.select({ dataAttr: 'data-os-cfg="pre_start_trader"', value: cfg.pre_start_trader || "me", options: preOpts, tip: "分账起始日前成交的默认归属" }) + "</label>"
+          : "") +
         '<label class="small">Activity ID ' + U.input({ type: "text", dataAttr: 'data-os-cfg="flex_query_id"', placeholder: "Query ID", value: state.flexQueryId, tip: "IBKR Activity Flex Query ID（4–12位数字）" }) + "</label>" +
         '<label class="small">Trade ID ' + U.input({ type: "text", dataAttr: 'data-os-cfg="trade_confirm_query_id"', placeholder: "确认 ID", value: state.tcQueryId, tip: "IBKR TradeConfirm Flex Query ID" }) + "</label>" +
-        U.button({ label: "保存配置", primary: true, attr: 'data-os-save-cfg="1"', tip: "保存合作与 Flex 对账配置" }) +
+        U.button({ label: "保存配置", primary: true, attr: 'data-os-save-cfg="1"', tip: "保存分账与 Flex 对账配置" }) +
       "</div>";
 
     body.innerHTML =
@@ -357,12 +360,14 @@
         var cfg = state.config || {};
         apiJson("/api/reports/traders/config", {
           method: "PUT",
-          json: {
-            coop_start_date: cfg.coop_start_date || "2026-11-27",
-            pre_start_trader: cfg.pre_start_trader || "me",
-            flex_query_id: (state.flexQueryId || "").trim(),
-            trade_confirm_query_id: (state.tcQueryId || "").trim()
-          }
+          json: Object.assign(
+            {
+              pre_start_trader: cfg.pre_start_trader || "me",
+              flex_query_id: (state.flexQueryId || "").trim(),
+              trade_confirm_query_id: (state.tcQueryId || "").trim()
+            },
+            cfg.coop_start_date ? { coop_start_date: cfg.coop_start_date } : {}
+          )
         }).then(function (r) {
           if (r && r.ok) {
             state.config = r.config || state.config;

@@ -7,11 +7,16 @@ from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
+import pytest
+
 from ibkr_engine.flex import parse_flex_statement
 from ibkr_engine.models import ObservedExecution
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.trader_reports import infer_us_trade_date
 from ibkr_engine.web.app import create_app
+
+# 这组用例测的是两人分账，用拆分前老库的默认值。
+pytestmark = pytest.mark.usefixtures("two_person_ledger")
 
 
 def _csrf_headers(engine) -> dict[str, str]:

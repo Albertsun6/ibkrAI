@@ -22,11 +22,11 @@ MERGE_RULE = (
     "按 symbol + sec_type 去重（sec_type 即 secType；缺省视为 STK；"
     "代码经同一套规范化，BRK.B 与 BRK B 是同一键）。"
     "同一键只留一行。sources 标来源：follow 是面板关注 watchlist_panel.json（#follow），"
-    "watch 是选股页峰哥关注 stock_picks.json 的顶层 watchlist（#watch）。"
+    "watch 是选股页重点关注 stock_picks.json 的顶层 watchlist（#watch）。"
     "选股主表 stocks 不并入。"
     "两处都有时 sources 为 [follow, watch]；con_id、long_name、primary_exchange、added_at、order 用面板那条"
-    "（写入时经过 Gateway 核对）；name、name_zh、watch_note、in_main_list 用峰哥关注栏，没有再退回面板 long_name。"
-    "顺序是面板手工序在前，只出现在峰哥关注的行按文件顺序接在后面。"
+    "（写入时经过 Gateway 核对）；name、name_zh、watch_note、in_main_list 用重点关注栏，没有再退回面板 long_name。"
+    "顺序是面板手工序在前，只出现在重点关注的行按文件顺序接在后面。"
     "本命令只读，不删除、不改写这两份文件。"
     "面板文件里非 STK 的行仍由面板名单自己丢弃，这里不把它们加回来。"
 )
@@ -222,16 +222,16 @@ def _panel_file_ok(path: Path) -> tuple[bool, str]:
 def _picks_watch_rows(path: Path) -> tuple[list[dict], str]:
     file = Path(path)
     if not file.is_file():
-        return [], "选股文件不存在，峰哥关注按空名单"
+        return [], "选股文件不存在，重点关注按空名单"
     try:
         raw = json.loads(file.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeError):
-        return [], "选股数据读不了，峰哥关注按空名单"
+        return [], "选股数据读不了，重点关注按空名单"
     if not isinstance(raw, dict):
-        return [], "选股数据读不了，峰哥关注按空名单"
+        return [], "选股数据读不了，重点关注按空名单"
     rows = raw.get("watchlist")
     if rows is None:
         return [], ""
     if not isinstance(rows, list):
-        return [], "选股数据读不了，峰哥关注按空名单"
+        return [], "选股数据读不了，重点关注按空名单"
     return [item for item in rows if isinstance(item, dict)], ""

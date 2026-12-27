@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import json
 import shutil
 import subprocess
@@ -14,6 +16,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from helpers import REAL_PICKS
 from ibkr_engine.models import Position
 from ibkr_engine.web.app import create_app
 from ibkr_engine.web.pages.lists import _holdings, _watch_table, held_lines, holding_book
@@ -108,6 +111,7 @@ def _row(section: str, symbol: str) -> str:
 
 
 def test_list_pages_shade_held_rows_and_leave_other_lists_alone(engine, fake):
+    engine.cfg = replace(engine.cfg, stock_picks_path=REAL_PICKS)
     fake.set_positions(
         [
             Position("NVDA", 4815747, qty=12, sec_type="STK", market_price=190, market_value=2280),
@@ -153,7 +157,7 @@ def test_list_pages_shade_held_rows_and_leave_other_lists_alone(engine, fake):
     help_picks = html[html.index('id="help-picks"') : html.index('id="help-names"')]
     assert "很浅的绿底" in help_picks
     assert "正股 N 股" in help_picks
-    assert "待峰哥定" in help_picks
+    assert "期权 N 张" in help_picks
 
 
 def test_held_row_css_stays_pale_on_dark_theme_and_yields_to_range_and_hover():

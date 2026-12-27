@@ -26,7 +26,7 @@ def test_rotating_log_written(tmp_path):
 def test_readme_has_required_sections():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     for needle in (
-        "待峰哥确认",
+        "待确认",
         "Read-Only API",
         "LIVE 只读",
         "真实·可下单",
@@ -39,7 +39,7 @@ def test_readme_has_required_sections():
         "Cloudflare",
         "mermaid",
         "炒股小助",
-        "峰哥必须自己做",
+        "使用者必须自己做",
         "4001",
     ):
         assert needle in text, needle
@@ -58,6 +58,6 @@ def test_no_submit_in_readme_as_feature():
     main_py = (ROOT / "src" / "ibkr_engine" / "__main__.py").read_text(encoding="utf-8")
     assert "默认不报单" in main_py
     assert "从不报单" not in main_py
-    engine_yaml = (ROOT / "config" / "engine.yaml").read_text(encoding="utf-8")
+    engine_yaml = (ROOT / "defaults" / "engine.yaml").read_text(encoding="utf-8")
     assert "加载器不读" in engine_yaml
     assert "加载器忽略此项" in engine_yaml

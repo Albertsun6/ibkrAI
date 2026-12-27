@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import inspect
 import json
 from datetime import datetime
@@ -9,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
+from helpers import REAL_PICKS
 from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.constants import DraftState
@@ -211,6 +214,7 @@ def _client(engine) -> TestClient:
 
 
 def test_page_has_follow_nav_and_stars(engine):
+    engine.cfg = replace(engine.cfg, stock_picks_path=REAL_PICKS)
     client = _client(engine)
     text = client.get("/").text
     nav = text.split('<nav class="page-nav"', 1)[1].split("</nav>", 1)[0]
@@ -227,7 +231,7 @@ def test_page_has_follow_nav_and_stars(engine):
     assert 'id="watchlist-results"' in follow
     assert 'placeholder="代码或名称"' in follow
     assert "不会存进去" not in follow
-    assert "峰哥关注" not in follow.split("<h2>", 1)[0]
+    assert "重点关注" not in follow.split("<h2>", 1)[0]
     help_follow = text[text.index('id="help-follow"') : text.index('id="help-names"')]
     assert "Gateway" in help_follow and "conid" in help_follow
 
