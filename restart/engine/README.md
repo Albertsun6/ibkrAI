@@ -102,7 +102,9 @@ restart/engine/
   tests/                       # 全部对着假 IB 跑
 ```
 
-本目录是新方案。不改仓库根目录的 `CLAUDE.md`、`.claude/`、`prompts/`、`universe/`、`rules/`、`state/`、`reports/`、`tests/`、`decisions/`、`docs/`、`USAGE.md`、`操作指令/`，也不改 `restart/macbook-kit/`。
+AI 和开发者先读仓库根目录的 [AGENTS.md](../../AGENTS.md)。
+
+本目录是新方案。改这里的代码时，不动仓库根目录的 `CLAUDE.md` 铁律、`.claude/`、`prompts/`、`universe/`、`rules/`、`state/`、`reports/`、`tests/`、`decisions/`、`docs/`、`USAGE.md`、`操作指令/`，也不改 `restart/macbook-kit/`。
 
 ---
 

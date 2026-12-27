@@ -5,7 +5,7 @@
 ## 1. 安全边界、硬性守门与极速定位命令（改动前必读）
 
 - **唯一报单口**：`placeOrder(`、`.transmit = True`、`reqGlobalCancel(` **只能**出现在 `restart/engine/src/ibkr_engine/trading/submit.py`（见 `test_no_place_order.py`）。
-- **受保护根目录文件**：严禁修改 `CLAUDE.md`；`.mcp.json` 永不进入本仓库。
+- **受保护根目录文件**：`CLAUDE.md` 铁律原文不得改（由 `scripts/check_ai_entry.py` 守住）；`.mcp.json` 永不进入本仓库。
 - **前后端公共底座（新增逻辑优先复用，禁复制样板）**：
   - 后端 Web 路由：`restart/engine/src/ibkr_engine/web/http_helpers.py`（`read_json_dict` / `require_json_dict` / `guard_panel_write` / `csv_attachment_response`）。
   - 前端基础底座：`restart/engine/src/ibkr_engine/web/static/desk-core.js`（`window.DeskCore`：`esc` / `cleanSymbol` / `apiJson` / `csrfToken` / `loadJson` / `saveJson` / `readScriptJson` / `toast` / `pushEsc`）。
@@ -33,7 +33,7 @@
 ## 2. 全仓统计快照（自动同步）
 
 - 后端 Python：`219` 个业务模块（共 `103616` 行） · 前端静态 JS：`78` 个文件（共 `52445` 行）
-- HTTP/WS 路由：`171` 条 · SQLite 表：`34` 张 · 自动化测试：`188` 个文件 · 架构 ADR：`40` 篇
+- HTTP/WS 路由：`171` 条 · SQLite 表：`34` 张 · 自动化测试：`189` 个文件 · 架构 ADR：`40` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 

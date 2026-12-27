@@ -66,4 +66,6 @@
 
 ## 给开发者
 
+用 AI 改代码，或者自己动手，都先读 [AGENTS.md](AGENTS.md)。
+
 当前版本 `v1.34.0`。代码在 [`restart/engine`](restart/engine/README.md)，架构见 [docs/现行架构.md](docs/现行架构.md)，仓库的历史和目录说明见 [docs/仓库说明.md](docs/仓库说明.md)。

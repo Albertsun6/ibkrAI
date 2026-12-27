@@ -2,6 +2,8 @@
 trigger: always_on
 ---
 
+> 入口是仓库根目录 `AGENTS.md`，冲突时以它为准。
+
 # 代码快速定位与省 Token 规范（L0 路由）
 
 1. **主干链路先读活地图，散点定位再查索引（禁全仓盲扫）**：
@@ -14,4 +16,4 @@ trigger: always_on
 4. **索引与链路图零漂移**：凡增删或重命名源码 `.py`/`.js`、HTTP/WS 路由、关键分发符号、SQLite 表或新建编号 ADR，提交前必跑：
    `python3 scripts/code_index.py sync --write && python3 scripts/code_index.py check-flows`
    （新建架构 ADR 时须同步更新 `docs/FLOW_MAP.md` 与 `docs/现行架构.md` 头部的 `ADR 水位上限`）。
-5. **受保护边界**：严禁修改 `CLAUDE.md`，严禁提交 `.mcp.json`，报单写入口物理唯一限制在 `restart/engine/src/ibkr_engine/trading/submit.py`。
+5. **受保护边界**：`CLAUDE.md` 铁律原文不得改，严禁提交 `.mcp.json`，报单写入口物理唯一限制在 `restart/engine/src/ibkr_engine/trading/submit.py`。

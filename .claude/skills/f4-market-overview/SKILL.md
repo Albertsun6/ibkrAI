@@ -3,6 +3,8 @@ name: f4-market-overview
 description: 大盘分析（F4）。用 IBKR connector 自带数据看四大指数 ETF、11 个板块 ETF、VIX 期限结构与 TLT，输出事实型概览，不做预测。触发："大盘怎么样" / "看一下大盘" / "市场概览" / "/f4-market-overview"。
 ---
 
+> 先读仓库根目录 `AGENTS.md` 并遵守；与本技能冲突时以它为准。
+
 # F4 大盘分析
 
 只报事实，不预测、不给方向性建议。合约 ID 一律取 `universe/contracts.json`，不要重新 search_contracts。

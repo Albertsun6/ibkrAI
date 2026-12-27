@@ -1,3 +1,9 @@
+---
+trigger: always_on
+---
+
+> 入口是仓库根目录 `AGENTS.md`，冲突时以它为准。
+
 # 前端交互稳定与零抖动五大原则
 
 所有前端行情看板、持仓/订单工作台、个股详情与筛选模块的开发与评审，必须严格遵守以下五项工程原则（由 `restart/engine/tests/test_frontend_interaction_stability.py` 自动化门禁守护）：

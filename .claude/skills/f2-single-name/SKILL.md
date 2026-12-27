@@ -3,6 +3,8 @@ name: f2-single-name
 description: 单标的分析与期权链分析（F2）。给一个美股 ticker，用 IBKR connector 输出价格与趋势、波动率（IV/HV/IV 百分位）、期权链切片（含 bid/ask/IV/OI）、主题与关联公司。可给观察与情景，不写买卖指令。触发："分析一下 XXX" / "看看 XXX 的期权链" / "/f2-single-name XXX"。
 ---
 
+> 先读仓库根目录 `AGENTS.md` 并遵守；与本技能冲突时以它为准。
+
 # F2 单标的分析
 
 不写"应买 / 应卖"；情景只用条件句描述。持仓相关数值从 `get_account_positions` 读，不臆测。
