@@ -1,0 +1,114 @@
+"""首次配置向导接口。写接口一律走 guard_panel_write（面板门禁 + 同源 + CSRF）。
+
+返回里只有密钥「配没配」，没有密钥内容；审计只记改了哪一项，不记值。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from typing import Any, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from ibkr_engine import setup_wizard as wizard
+from ibkr_engine.auto_updater import BOOT_ID
+from ibkr_engine.ib.gateway_probe import probe_gateway
+from ibkr_engine.runtime import Engine
+from ibkr_engine.secrets import SecretError
+from ibkr_engine.web.auth import RateLimiter
+from ibkr_engine.web.http_helpers import guard_panel_write, read_json_dict
+
+
+def register_setup_routes(
+    app: FastAPI,
+    engine: Engine,
+    *,
+    deny_panel_api: Callable[[Request], Any],
+    actor_of: Callable[[Request], str],
+    ip_of: Callable[[Request], str],
+) -> None:
+    limiter = RateLimiter(12)
+    probing = threading.Lock()
+
+    async def _write(request: Request, work: Callable[[dict[str, Any]], Any]) -> Any:
+        denied = guard_panel_write(request, engine, deny_panel_api, csrf_err_key="error")
+        if denied is not None:
+            return denied
+        body = await read_json_dict(request)
+        try:
+            return await asyncio.to_thread(work, body)
+        except (wizard.SetupError, SecretError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    def _audit(request: Request, action: str, detail: str = "") -> None:
+        engine.store.audit(actor_of(request), action, detail, ip=ip_of(request))
+
+    @app.get("/api/setup")
+    def api_setup_status(request: Request) -> Any:
+        denied = deny_panel_api(request)
+        return denied if denied is not None else wizard.setup_status(engine)
+
+    @app.put("/api/setup/settings")
+    async def api_setup_settings(request: Request) -> Any:
+        def work(body: dict[str, Any]) -> Any:
+            changed = wizard.save_settings(engine, body)
+            _audit(request, "setup.settings", ",".join(changed))
+            return wizard.setup_status(engine)
+
+        return await _write(request, work)
+
+    @app.post("/api/setup/test-connection")
+    async def api_setup_test_connection(request: Request) -> Any:
+        def work(body: dict[str, Any]) -> Any:
+            host, port, client_id = wizard.check_endpoint(engine.cfg, body)
+            mode = "live" if body.get("mode") == "live" else "paper"
+            cfg = engine.cfg
+            if engine.broker.is_connected() and (port, client_id, mode) == (cfg.ib_port, cfg.ib_client_id, cfg.account_mode):
+                # 面板正占着这个 client id，再连一次只会被拒。
+                return {"ok": True, "passed": True, "code": "in_use_by_panel", "title": "面板现在就连着它，一切正常", "hint": "", "account": mode}
+            if not limiter.allow(ip_of(request)) or not probing.acquire(blocking=False):
+                raise wizard.SetupError("测得太频繁了，等一会儿再试。")
+            try:
+                return probe_gateway(host, port, client_id, mode=mode)
+            finally:
+                probing.release()
+
+        return await _write(request, work)
+
+    @app.put("/api/setup/secret")
+    async def api_setup_secret(request: Request) -> Any:
+        def work(body: dict[str, Any]) -> Any:
+            name = str(body.get("name") or "")
+            wizard.save_wizard_secret(name, str(body.get("value") or ""))
+            _audit(request, "setup.secret", name)
+            return wizard.setup_status(engine)
+
+        return await _write(request, work)
+
+    @app.put("/api/setup/flex-queries")
+    async def api_setup_flex_queries(request: Request) -> Any:
+        def work(body: dict[str, Any]) -> Any:
+            wizard.save_flex_queries(engine, body)
+            _audit(request, "setup.flex_queries")
+            return wizard.setup_status(engine)
+
+        return await _write(request, work)
+
+    @app.put("/api/setup/progress")
+    async def api_setup_progress(request: Request) -> Any:
+        def work(body: dict[str, Any]) -> Any:
+            wizard.save_progress(engine, step=str(body.get("step") or ""), done=body.get("done") is True)
+            return {"ok": True}
+
+        return await _write(request, work)
+
+    @app.post("/api/setup/restart")
+    async def api_setup_restart(request: Request) -> Any:
+        def work(_body: dict[str, Any]) -> Any:
+            wizard.request_restart(engine)
+            _audit(request, "setup.restart")
+            return {"ok": True, "old_boot_id": BOOT_ID}
+
+        return await _write(request, work)

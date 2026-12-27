@@ -45,6 +45,8 @@ panel:
 web:
   panel_auth: token
   tailscale_allowed_logins: []
+  # 顶栏本地时间用的时区写在个人设置的 web.display_timezone，例如 Europe/London。
+  # 没写 = 新安装跟随本机；加这项之前的老安装仍显示香港时间。
 
 # 外部炒股小助 /assistant/v1 接口已退役，默认物理关闭（请求返回 403）。
 assistant:

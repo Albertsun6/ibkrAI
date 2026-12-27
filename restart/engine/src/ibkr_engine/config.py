@@ -45,10 +45,12 @@ from ibkr_engine.constants import (
     PORT_TWS_LIVE,
     PORT_TWS_PAPER,
 )
+from ibkr_engine.display_tz import LEGACY_DISPLAY_TIMEZONE, resolve_display_timezone
 from ibkr_engine.personal import (
     DEFAULT_ENGINE_YAML,
     PersonalDirError,
     content_path,
+    live_view_confirmed,
     read_engine_settings,
     system_timezone_name,
     user_dir,
@@ -185,6 +187,8 @@ class EngineConfig:
     config_path: Path
     paper_allow_non_live_quote: bool = False
     assistant_enabled: bool = True
+    display_timezone: str = LEGACY_DISPLAY_TIMEZONE
+    live_view_only: bool = False
 
     @property
     def is_paper(self) -> bool:
@@ -244,11 +248,15 @@ def _parse_logins(raw: Any) -> tuple[str, ...]:
     return ()
 
 
-def resolve_account_mode(yaml_mode: str | None, env_mode: str | None) -> str:
-    """只有 yaml 和 env 都明确写 live 才是 live；其余一律 paper。"""
+def resolve_account_mode(yaml_mode: str | None, env_mode: str | None, *, web_confirmed: bool = False) -> str:
+    """yaml 写 live，并且第二处也同意，才是 live；其余一律 paper。
+
+    第二处是环境变量；环境变量没写时，可以是网页里手动确认过的「实盘只看」（ADR-0038）。
+    环境变量写了别的值，网页确认不起作用。
+    """
     y = (yaml_mode or "paper").strip().lower()
     e = (env_mode or "").strip().lower()
-    if y == "live" and e == "live":
+    if y == "live" and (e == "live" or (not e and web_confirmed)):
         return "live"
     return "paper"
 
@@ -289,7 +297,9 @@ def load_config(
 
     yaml_mode = str(_nested(raw, "account", "mode", default="paper") or "paper")
     env_mode = os.environ.get("IBKR_ENGINE_ACCOUNT_MODE")
-    mode = resolve_account_mode(yaml_mode, env_mode)
+    mode = resolve_account_mode(yaml_mode, env_mode, web_confirmed=live_view_confirmed(data))
+    # 不是靠环境变量打开的实盘只能看：下单开关写了 true 也不算数。
+    live_view_only = mode == "live" and (env_mode or "").strip().lower() != "live"
     if should_dotenv:
         if mode == "live":
             hydrate_keychain_into_environ()
@@ -408,6 +418,11 @@ def load_config(
     except Exception as exc:
         raise ConfigError(f"ib.gateway_timezone 无法识别：{gateway_timezone}") from exc
 
+    try:
+        display_timezone = resolve_display_timezone(_nested(raw, "web", "display_timezone", default=""), data)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+
     cfg = EngineConfig(
         account_mode=mode,
         ib_host=host,
@@ -522,7 +537,8 @@ def load_config(
             DEFAULT_QUOTE_MAX_AGE_SEC,
         ),
         # 仓库里的 yaml 不能把开关打开。只有环境变量显式写 true 才启用。
-        trading_enabled=(os.environ.get("IBKR_ENGINE_TRADING_ENABLED") or "").strip().lower()
+        trading_enabled=not live_view_only
+        and (os.environ.get("IBKR_ENGINE_TRADING_ENABLED") or "").strip().lower()
         in {"1", "true", "yes", "on"},
         price_deviation_pct=_as_float(
             os.environ.get("IBKR_ENGINE_PRICE_DEVIATION_PCT")
@@ -532,6 +548,8 @@ def load_config(
         allow_missing_tokens=bool(allow_missing_tokens),
         read_only_required=bool(_nested(raw, "ib_read_only", "required", default=True)),
         config_path=path,
+        display_timezone=display_timezone,
+        live_view_only=live_view_only,
         paper_allow_non_live_quote=(
             mode == "paper"
             and _as_bool(os.environ.get("IBKR_ENGINE_PAPER_ALLOW_NON_LIVE_QUOTE"), False)

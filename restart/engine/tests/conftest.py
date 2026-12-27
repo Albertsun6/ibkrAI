@@ -36,6 +36,7 @@ def isolate_from_deployment_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IBKR_ENGINE_NEWS_MONITOR_DISABLE", "1")
     monkeypatch.setattr("ibkr_engine.config.hydrate_keychain_into_environ", lambda *a, **k: None)
     monkeypatch.setattr("ibkr_engine.secrets.read_keychain", lambda *a, **k: None)
+    monkeypatch.setattr("ibkr_engine.secrets._keychain_available", lambda: False)
     monkeypatch.setattr("ibkr_engine.secrets.hydrate_keychain_into_environ", lambda *a, **k: None)
 
 
