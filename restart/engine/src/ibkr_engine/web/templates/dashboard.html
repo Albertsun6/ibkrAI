@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/static/ai-wake.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/desk-ui.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/setup-wizard.css?v={{ asset_v() }}">
   <script>
     (function () {
       var forced = "{{ initial_page or '' }}";
@@ -54,6 +55,7 @@
       <a href="/grid-forecast">高低点预测</a>
       <a href="#risk" data-page="risk">保证金提醒</a>
       <a href="#status" data-page="status">状态</a>
+      <a href="#" data-open-setup="1">首次配置向导</a>
       <a href="#status" data-page="status" data-focus-box="owner-settings-box">归属管理</a>
       <a href="#pacing" data-page="pacing">出站节奏</a>
       <a href="#status" data-page="status" data-focus-box="prompts-admin-box">提示词与翻译</a>
@@ -112,6 +114,7 @@
             <li><a href="#risk" data-page="risk">保证金提醒</a></li>
             <li><a href="#pacing" data-page="pacing">出站节奏</a></li>
             <li><a href="#status" data-page="status">状态</a></li>
+            <li><a href="#" data-open-setup="1">首次配置向导</a></li>
             <li><a href="#help" data-page="help">说明</a></li>
           </ul>
         </div>
@@ -724,14 +727,14 @@
         <h2>说明</h2>
         <section class="help-section" id="help-overview">
           <h3>账户概览</h3>
-          <p class="small">软件锁：报单接口已封死。网关锁：Read-Only API 必须打开。有更新才推送到本页；推送断开时才兜底刷新。分页停留当前页。</p>
+          <p class="small">{% if snap and snap.status and snap.status.account_follow %}每一笔订单都要你本人确认。Gateway 勾着 Read-Only API 时发不出订单。{% else %}软件锁：报单接口已封死。网关锁：Read-Only API 必须打开。{% endif %}有更新才推送到本页；推送断开时才兜底刷新。分页停留当前页。</p>
           <p class="small">当日盈亏百分比 = 当日盈亏 ÷ (净值 − 当日盈亏)，近似上一交易日净值；当天出入金会偏差。</p>
           <p class="small">面板在内网打开即进，没有登录页，也不校验面板 token。</p>
         </section>
         <section class="help-section" id="help-positions">
           <h3>持仓</h3>
           <p class="small">同一代码的股票和期权在这一页。用「全部 / 正股 / 期权」分段，默认全部。平铺把当前分段的每一行都列出来；「按标的」把同一代码收成一组，期权子行缩进并标「期」。期权名字用 OCC 风格短写，不带中文：「代码 月-日 行权价C/P」，如「NOK 10-9 11C」「AAPL 10-16 182.5P」，C 是看涨、P 是看跌；到期年不是今年时前面加两位年份，如「TSLA 27-1-15 400C」。鼠标停在名字上看原始代码。期权均价按每股，停上去看每张成本和乘数。离到期天数按美东日期，到期当天是 0，正股是 —。Delta、Gamma、Theta、Vega 在「配置列」里，默认先藏着，正股这些格子是 —。合计按当前分段里的行加总。总成本里空头记负数，每行和合计都是「市值 − 总成本 = 未实现盈亏」；盈亏% 的分母仍是 |成本|。合计行的未实现盈亏前面写「未实现盈亏」，数字放大加粗，红亏绿盈。数量、成本金额、市值、未实现盈亏只显示整数（直接去掉小数，不四舍五入）；不足 1 的亏损截断后显示 0。带灰蓝虚线的是截掉了小数的，鼠标停上去看精确值。</p>
-          <p class="small">顶栏最右侧是美股时段：盘前、盘中、盘后、夜盘、休市·周末、休市·假日、早收盘。它左边是美东时间和香港时间，字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘给全部正股另订 OVERNIGHT。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、订单、成交、选股或本页名称对照里点代码或公司名打开。</p>
+          <p class="small">顶栏最右侧是美股时段：盘前、盘中、盘后、夜盘、休市·周末、休市·假日、早收盘。它左边是美东时间和本地时间（时区在「设置 → 首次配置向导」里改），字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘给全部正股另订 OVERNIGHT。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、订单、成交、选股或本页名称对照里点代码或公司名打开。</p>
           <p class="small">统一表格与 IBKR 持仓增强：持仓、选股、订单共用同一套列配置引擎，配置自动双写本地与后端。持仓页提供 4 大分组 24 个可选列与 3 套预设（标准看盘 / 风控全景 / 期权 Greeks），支持表头拖拽换序、边缘拖拽调宽、三态排序（降序 → 升序 → 绝对值降序）与 CSV 导出；默认隐藏未解禁赠股（IBKR），保留 IBKR 原生小数精度（碎股最多 4 位、金额 2 位），可在列设置里一键切换「隐藏分位取整」「按标的聚合」与「隐藏未解禁股」。顶部概览附带仓位与现金分布条；右侧迷你详情抽屉默认折叠，单击持仓行或点右上角侧栏按钮展开（可拖拽调宽），双击持仓行直达个股页。</p>
         </section>
         <section class="help-section" id="help-options">
@@ -1012,6 +1015,8 @@
   <script src="/static/trades-history.js?v={{ asset_v() }}"></script>
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
   <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
+  <div id="setup-wizard"{% if setup_pending %} data-pending="1"{% endif %} hidden></div>
+  <script src="/static/setup-wizard.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-tts.js?v={{ asset_v() }}"></script>
   <script src="/static/news-alerts.js?v={{ asset_v() }}"></script>

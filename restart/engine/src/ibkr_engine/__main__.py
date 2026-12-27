@@ -11,6 +11,7 @@ import sys
 
 import uvicorn
 
+from ibkr_engine.account_ledger import ledger_dir
 from ibkr_engine.auto_updater import AutoUpdater, set_upgrade_draining
 from ibkr_engine.backup import engine_runtime_lock
 from ibkr_engine.config import load_config, resolve_data_dir
@@ -42,8 +43,8 @@ def main(argv: list[str] | None = None) -> None:
     raw_argv = list(argv) if argv is not None else list(sys.argv[1:])
     parser = argparse.ArgumentParser(
         description=(
-            "合天：默认不报单。仅当 IBKR_ENGINE_TRADING_ENABLED 打开、"
-            "本次确认已武装、且 Gateway 非只读时才 placeOrder"
+            "合天：每一笔都要本人确认才会下单，Gateway 勾着 Read-Only API 时下不了。"
+            "IBKR_ENGINE_TRADING_ENABLED 写了就以它为准；没写时，新安装默认能下单，老安装默认不报单"
         )
     )
     parser.add_argument("--config", default="", help="engine.yaml 路径")
@@ -64,6 +65,8 @@ def main(argv: list[str] | None = None) -> None:
         args.config or None,
         data_dir=data_dir,
     )
+    if (ledger := ledger_dir(data_dir, cfg)) != data_dir:
+        cfg = load_config(args.config or None, data_dir=ledger)
     cfg.require_tokens()
     logger = setup_logging(cfg.log_dir, cfg.log_retain_days)
     logger.info("个人目录 %s（%s）", user_dir(cfg.data_dir), personal_state)

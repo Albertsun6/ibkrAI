@@ -101,7 +101,9 @@ def test_master_client_id_zero_rejected(tmp_path, monkeypatch, isolate_from_depl
 
 def test_env_example_targets_paper():
     text = ( __import__("pathlib").Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
-    assert "\nIBKR_ENGINE_ACCOUNT_MODE=paper\n" in text
+    # 注释掉：写死在环境变量里会盖住网页向导的设置。没写就是模拟盘。
+    assert "\n# IBKR_ENGINE_ACCOUNT_MODE=paper\n" in text
+    assert "\nIBKR_ENGINE_ACCOUNT_MODE=" not in text
     assert "\nIBKR_ENGINE_ACCOUNT_MODE=live\n" not in text
 
 

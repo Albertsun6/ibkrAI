@@ -40,7 +40,7 @@ from ibkr_engine.listfmt import cost_amount, is_fresh
 from ibkr_engine.flex_confirm import FLEX_ALARM_PREFIX, flex_alarm_items
 from ibkr_engine.models import AccountPnL, EngineStatus, Position, is_manual_order, order_source_zh
 from ibkr_engine.position_protection import summarize_position_protection
-from ibkr_engine.quote_display import apply_position_quote, positions_stamp_text
+from ibkr_engine.quote_display import DailyPnlCache, apply_position_quote, positions_stamp_text
 from ibkr_engine.state_machine import _parse_ts
 from ibkr_engine.us_session import equity_trade_date, last_us_equity_session, session_status
 from ibkr_engine.version_info import get_build_info
@@ -376,7 +376,8 @@ class EngineSnapshotMixin:
             paused=self.store.is_paused(),
             connected=self.broker.is_connected(),
             account_mode=self.cfg.account_mode,
-            account_mode_zh=self.cfg.account_mode_zh,
+            # 跟随账户时，没认出来就不显示模式，免得把暂定的当成真的。
+            account_mode_zh=self.cfg.account_mode_zh if not self.account.enabled or self.account.public()["state"] == "ok" else "",
             ib_host=self.cfg.ib_host,
             ib_port=self.cfg.ib_port,
             account_masked=(accounts[0] if accounts else ""),
@@ -387,7 +388,7 @@ class EngineSnapshotMixin:
             pending_confirm=int(counts.get("PENDING_CONFIRM", 0)),
             version=str(build.get("version") or ""),
             readonly=ro,
-            readonly_warning=ro.warning,
+            readonly_warning=self.account.readonly_note(ro),
             panel_auth=self.cfg.panel_auth,
             panel_access_zh=self.cfg.panel_access_zh,
             quotes_delayed=quotes_delayed,
@@ -478,6 +479,7 @@ class EngineSnapshotMixin:
                 "account_mode": st.account_mode,
                 "account_mode_zh": st.account_mode_zh,
                 "account_mode_banner": self.cfg.account_mode_banner,
+                "account_follow": self.account.public() if self.account.enabled else None,
                 "ib_host": st.ib_host,
                 "ib_port": st.ib_port,
                 "account_masked": st.account_masked,
@@ -962,7 +964,7 @@ class EngineSnapshotMixin:
                 session,
                 connected=connected,
                 nlv=nlv,
-                cache=self._daily_cache,
+                cache=self._daily_cache if self.account.matches() else DailyPnlCache(None),
                 now=self.clock.now_et(),
             )
             prot = summarize_position_protection(pos, active_orders, connected=connected)

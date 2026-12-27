@@ -635,16 +635,26 @@
     _patchSessionPill(new Date(), topClocks);
   }
 
+  /* 顶栏第二个时钟：跟随所选时区。没给时按香港显示；选了美东就不再重复一个。 */
+  function localClock(now) {
+    var el = document.getElementById("top-clocks");
+    var get = function (k) { return (el && el.getAttribute && el.getAttribute(k)) || ""; };
+    var tz = get("data-local-tz") || "Asia/Hong_Kong";
+    var text = "";
+    try { text = now.toLocaleTimeString("en-GB", { timeZone: tz, hour12: false }); } catch (err) {}
+    return { text: text, label: get("data-local-label") || "香港", tip: get("data-local-tip") || "香港时间 (HKT)", hidden: tz === "America/New_York" || !text };
+  }
+
   function tickClocks() {
     if (document.hidden) return;
     var scope = document.getElementById("top-clocks") || document.getElementById("desk-status");
     if (!scope || typeof scope.querySelector !== "function") return;
     var etNode = scope.querySelector("[data-clock-et]");
     var hkNode = scope.querySelector("[data-clock-hk]");
-    if (!etNode || !hkNode) return;
+    if (!etNode) return;
     var now = new Date();
     etNode.textContent = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
-    hkNode.textContent = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
+    if (hkNode) hkNode.textContent = localClock(now).text;
     _patchSessionPill(now, scope);
   }
 
@@ -653,7 +663,8 @@
     if (!bar) return;
     var now = new Date();
     var et = now.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false });
-    var hk = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Hong_Kong", hour12: false });
+    var local = localClock(now);
+    var hk = local.text;
     if (!window.__DESK_TEST && !_clockTimer && typeof setInterval === "function") {
       _clockTimer = setInterval(tickClocks, 1000);
     }
@@ -661,9 +672,9 @@
     if (topClocks) {
       var topEt = typeof topClocks.querySelector === "function" ? topClocks.querySelector("[data-clock-et]") : null;
       var topHk = typeof topClocks.querySelector === "function" ? topClocks.querySelector("[data-clock-hk]") : null;
-      if (topEt && topHk) {
+      if (topEt) {
         topEt.textContent = et;
-        topHk.textContent = hk;
+        if (topHk) topHk.textContent = hk;
         _patchSessionPill(now, topClocks);
       } else {
         var sess = resolveUsSession(now, topClocks);
@@ -671,7 +682,7 @@
         topClocks.innerHTML =
           '<span class="tc-pill is-sess ' + sess.cls + '" id="desk-session-pill" data-session-kind="' + sess.kind + '" data-tip="' + esc(sess.tip) + '"><i class="tc-dot" aria-hidden="true"></i><span class="tc-v" data-sess-txt>' + esc(sess.text) + "</span></span>" +
           '<span class="tc-pill is-us" data-tip="美国东部时间 (ET)"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">美东</span><span class="tc-v" data-clock-et>' + et + "</span></span>" +
-          '<span class="tc-pill is-hk" data-tip="香港时间 (HKT)"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">香港</span><span class="tc-v" data-clock-hk>' + hk + "</span></span>";
+          (local.hidden ? "" : '<span class="tc-pill is-hk" data-tip="' + esc(local.tip) + '"><i class="tc-dot" aria-hidden="true"></i><span class="tc-k">' + esc(local.label) + '</span><span class="tc-v" data-clock-hk>' + hk + "</span></span>");
       }
     }
     var on = bar.getAttribute("data-connected") === "1";

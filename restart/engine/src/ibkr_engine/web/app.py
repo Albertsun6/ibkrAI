@@ -11,10 +11,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from ibkr_engine import stock_picks
+from ibkr_engine.display_tz import timezone_label, timezone_tip
 from ibkr_engine.glossary import t as glossary_t
 from ibkr_engine.list_layout import layout_path, load_layouts
 from ibkr_engine.list_metrics import build_metrics, quote_lasts
 from ibkr_engine.news.service import NewsService
+from ibkr_engine.personal import setup_state
 from ibkr_engine.picks_manual import load_members, manual_path, search_catalog
 from ibkr_engine.runtime import Engine
 from ibkr_engine.stock_detail import build_stock_push, normalize_symbol
@@ -58,6 +60,8 @@ def _asset_ver() -> str:
 
 TEMPLATES.env.globals["asset_v"] = _asset_ver
 TEMPLATES.env.globals["g"] = glossary_t
+TEMPLATES.env.globals["tz_label"] = timezone_label
+TEMPLATES.env.globals["tz_tip"] = timezone_tip
 
 def _last_foreign_order_at(engine: Engine) -> str:
     fn = getattr(engine.broker, "last_foreign_order_at", None)
@@ -185,6 +189,7 @@ def create_app(engine: Engine) -> FastAPI:
                 search_catalog(engine.cfg.company_names_path),
             ),
             "csrf_token": panel_csrf_token(engine),
+            "setup_pending": (setup_state(engine.cfg.data_dir) or {}).get("status") == "pending",
             **extra,
         }
 
@@ -266,6 +271,9 @@ def create_app(engine: Engine) -> FastAPI:
 
     from ibkr_engine.web.routes_bookkeeping import register_bookkeeping_routes
     register_bookkeeping_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
+
+    from ibkr_engine.web.routes_setup import register_setup_routes
+    register_setup_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
 
     register_core_aux_routes(
         app,

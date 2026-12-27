@@ -6,11 +6,11 @@
 
 常驻目标是办公室 Mac mini 上的 Python 服务。现役进程在 MacBook 的 `~/code/ibkrAI/restart/engine`（数据目录 `restart/engine/data`；迁到 Mac mini 之前以 MacBook 为准，见仓库 [`docs/现行架构.md`](../../docs/现行架构.md) 与 [`docs/合天操作手册.md`](../../docs/合天操作手册.md)）。它连本机的 IB Gateway / TWS。
 
-**默认不向 IBKR 报单。** 环境变量 `IBKR_ENGINE_TRADING_ENABLED` 未设置，或不是 `1` / `true` / `yes` / `on` 时，`placeOrder` 抛错，意向单停在 **待确认**。只有下面三件同时成立，`trading/submit.py` 才会调用原来的 `placeOrder`：环境变量已打开交易；本次确认通过守卫并已武装凭证；IB Gateway / TWS 没有勾选 **Read-Only API**（只读时网关拒绝写请求，合天不探测这一项）。yaml 的 `trading.enabled` 加载器不读，不能用来打开开关。
+**老安装默认不向 IBKR 报单；新安装默认能下单，但每一笔都要本人确认**（ADR-0038）。环境变量 `IBKR_ENGINE_TRADING_ENABLED` 写成 `false` 时一律不能下单；老安装没写也算关。关着时，`placeOrder` 抛错，意向单停在 **待确认**。只有下面三件同时成立，`trading/submit.py` 才会调用原来的 `placeOrder`：交易开关已打开；本次确认通过守卫并已武装凭证；IB Gateway / TWS 没有勾选 **Read-Only API**（只读时网关拒绝写请求，合天不探测这一项）。yaml 的 `trading.enabled` 加载器不读，不能用来打开开关。
 
-默认模拟盘（Gateway **4002** / TWS **7497**）；实盘是 Gateway **4001** / TWS **7496**。只有个人目录 `engine.yaml` 的 `account.mode` 和本机环境变量 `IBKR_ENGINE_ACCOUNT_MODE` **都**写成 `live` 才会连实盘端口。两把锁：
+新安装跟着 Gateway 登录的账户走，自动识别实盘还是模拟盘，两种账户各记各的账本；认不出就不能下单、也不记账。老安装默认模拟盘（Gateway **4002** / TWS **7497**）；实盘是 Gateway **4001** / TWS **7496**。只有个人目录 `engine.yaml` 的 `account.mode` 和本机环境变量 `IBKR_ENGINE_ACCOUNT_MODE` **都**写成 `live` 才会连实盘端口。两把锁：
 
-1. 软件锁：默认 `placeOrder` 抛错。交易开关打开且本次确认武装凭证后，守卫会临时放行这一次调用。测试会 grep 整棵树，确认调用只出现在这条路径。
+1. 软件锁：没有本人逐单确认，`placeOrder` 一律抛错。交易开关打开且本次确认武装凭证后，守卫会临时放行这一次调用。测试会 grep 整棵树，确认调用只出现在这条路径。
 2. 网关锁：IB Gateway / TWS 的 **Read-Only API** 由人勾选。勾着时，即使软件放行，网关也不接受报单。合天不再发任何写请求去探测只读，因此通常收不到 321。面板顶上是灰色说明（请峰哥自查已勾选），不是红/黄告警；若 Gateway 自己回了 321，则显示「网关只读已确认（收到 321）」。未确认只读不会把连接标成降级，也不发报警。
 
 面板顶栏不再放状态胶囊（包括 **真实**、访问方式、运行中、已连接）。这些在「状态」页。不再显示「真实·可下单」（旧称「真实账户·只读」/ LIVE 只读）。仓库里不写真实账户号。没有实时权限时持仓价标「延时」。收盘价、冻结价、中间价各自标注，不再把收盘价标成延时。
@@ -121,7 +121,9 @@ restart/engine/
 
 优先级：命令行 > 环境变量（含 `.env`）> 个人目录 > 程序默认。用 `--config` 指定文件时，那份就是完整配置，不再叠加。
 
-连实盘：在 `user/engine.yaml` 写下面两行，再把 `.env` 的 `IBKR_ENGINE_ACCOUNT_MODE` 改成 `live`。只改一处仍是模拟盘。
+新装第一次打开面板会弹「首次配置向导」，不用改文件；以后在「设置 → 首次配置向导」重新打开。向导不用选实盘还是模拟盘，也没有下单开关：账户自动识别，能不能下单看 Gateway 的 Read-Only API。
+
+手工连实盘：在 `user/engine.yaml` 写下面两行，再把 `.env` 的 `IBKR_ENGINE_ACCOUNT_MODE` 改成 `live`。只改一处仍是模拟盘。
 
 ```yaml
 account:
@@ -216,7 +218,7 @@ Linux 备选：`deploy/systemd/ibkr-engine.service`。Mac mini 用 launchd，不
 - 提醒（保证金缓冲、成交、期权到期前 3 天）走现有 webhook，同一 `event_key` 不重发。本地日报收盘后生成 Markdown，面板可看，**不自动发送**。
 - 能按：状态页上的「暂停运行」「恢复运行」、否决一张草稿。顶栏不放这个按钮。
 - **没有**「提交到 IBKR」按钮。
-- 顶栏从左到右是「合天」、导航、日间夜间、消息，然后美东时间和香港时间（12px，比导航 14px 略小），最右是盘段（盘前 / 盘中 / 盘后 / 夜盘 / 休市·周末 / 休市·假日 / 早收盘）。账户模式、连接、告警在「状态」页。live 是小灰标 **真实**，不再显示「真实·可下单」。访问方式（**Tailscale 内网免登录** 或 **内网直接打开**）也在状态页。
+- 顶栏从左到右是「合天」、导航、日间夜间、消息，然后美东时间和本地时间（时区在首次配置向导里选，老安装仍是香港）（12px，比导航 14px 略小），最右是盘段（盘前 / 盘中 / 盘后 / 夜盘 / 休市·周末 / 休市·假日 / 早收盘）。账户模式、连接、告警在「状态」页。live 是小灰标 **真实**，不再显示「真实·可下单」。访问方式（**Tailscale 内网免登录** 或 **内网直接打开**）也在状态页。
 - 顶上灰色说明：未确认时写「软件锁已生效…请峰哥自查已勾选」；若 Gateway **自己**回 error 321（中英文「只读模式」）则写「网关只读已确认（收到 321）」。合天**不会**再发绑定类请求去「探测」只读——`reqOpenOrders` / `reqAutoOpenOrders` 会让 Gateway 弹「API 客户端试图获取写权限」。未确认只读不标连接降级、不发报警。
 - 无实时权限时状态页出现 **延时行情**，持仓现价旁标「延时」。行情类型默认请求冻结（2）：盘中仍是实时，收盘后是冻结数据；没有实时权限才切一次到延时冻结（4）。冻结不当作延时，也不当作下单用的实时参考价。现价列只显示一个主价格。盘外时市值和盈亏仍按盘外价计算。全部正股另订 OVERNIGHT 夜盘。休市时市值和当日盈亏变灰。当日盈亏列说明在「说明」页：IB 口径和美东 23:55 重置；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是当日盈亏相对市值，不是价格涨跌幅。业务页不写「行情截至」「报价时间」这类说明。
 - IB 订阅节奏：持仓 / PnL / 账户摘要 / `reqAccountUpdates` 每个连接只订一次。2 秒 tick 只跑状态机 / 风险 / 面板，不向 IB 发请求。心跳读配置 `heartbeat_sec`（默认 30）发 `reqCurrentTime`，2 倍间隔无回复判过期。对账默认 30 秒一次（可配 30–60，超出收到边界），只用 `reqAllOpenOrders` + `reqExecutions`（不绑定 client，不用 `reqOpenOrders` / `reqAutoOpenOrders`，clientId 不能是 0）。成交默认按时间增量（`ib.executions_full_replay: false`）：`ExecutionFilter.time` 用 `yyyymmdd-hh:mm:ss`，钟面是 `ib.gateway_timezone`（默认香港，Gateway 按本机当地时间比较这个字段）。只拉上次见到的成交时间再往前 2 分钟之后的新成交；进程里还没有水位时，第一次只看 `executions_lookback_hours`（默认 24 小时）。配成 true 才恢复空过滤器的全量回放。1102（连接恢复、数据仍在）会立刻再拉一次未成交单。挂单页有「立即刷新」，5 秒内最多一次。手动单的实时回调不靠这 30 秒，30 秒只是兜底。期权 Greeks 额外 `reqMktData` 上限默认 12 路。出站预算 40 条/秒 + 120 条/分钟，稳定后每分钟大约心跳 2 条 + 对账 4 条，远低于 120。计数在 `/healthz` 和面板。
@@ -408,7 +410,7 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 
 改单、撤单同样要再确认，而且只能动合天自己提交的单。`reqGlobalCancel` 仍然永远禁止。出入金、转账、账户权限接口不接。
 
-`IBKR_ENGINE_TRADING_ENABLED` 不设，或不是 `1` / `true` / `yes` / `on` 时，确认也不会报单。yaml 的 `trading.enabled` 加载器不读。要在 Mac 上启用，峰哥本人先取消 IB Gateway 的 Read-Only API，再在本机环境变量设 `IBKR_ENGINE_TRADING_ENABLED=true`，并且本次确认要武装守卫。whatIf 如果没有同步结果，提交会拒绝，不会盲下。
+老安装的 `IBKR_ENGINE_TRADING_ENABLED` 不设，或不是 `1` / `true` / `yes` / `on` 时，确认也不会报单；新安装不设就是打开。yaml 的 `trading.enabled` 加载器不读。老安装要在 Mac 上启用，峰哥本人先取消 IB Gateway 的 Read-Only API，再在本机环境变量设 `IBKR_ENGINE_TRADING_ENABLED=true`，并且本次确认要武装守卫。whatIf 如果没有同步结果，提交会拒绝，不会盲下。
 
 ---
 
@@ -455,7 +457,9 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 
 ## 账户模式
 
-| | 代码默认 | 这次部署 |
+新安装跟随 Gateway 登录的账户，不看下表的「模式」和「报单」两行（ADR-0038）。
+
+| | 老安装默认 | 这次部署 |
 |---|---|---|
 | 模式 | paper（yaml 或 env 缺一项就回落） | live（两处都写 live） |
 | Gateway 端口 | 4002 | **4001** |
@@ -463,7 +467,7 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 | 面板字样 | PAPER 模拟 | **真实**（下单开关开着时为 **真实·可下单**） |
 | 报单 | 默认不调用 `placeOrder` | 默认不调用 `placeOrder`。环境变量打开、确认已武装、网关非只读时才会 |
 
-`.env.example` 已按部署目标写成 live + 4001。不要把填好的 `.env` 提交进 Git。
+`.env.example` 里账户模式和连接项默认是注释，新安装不用写；写了就以 `.env` 为准。不要把填好的 `.env` 提交进 Git。
 
 ---
 

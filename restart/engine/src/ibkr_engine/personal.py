@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
-from ibkr_engine.atomic_json import atomic_write_json
+from ibkr_engine.atomic_json import atomic_update_json, atomic_write_json, read_json_safe
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS_DIR = ENGINE_ROOT / "defaults"
@@ -27,7 +27,10 @@ LEGACY_CONFIG_DIR = ENGINE_ROOT / "config"
 DEFAULT_ENGINE_YAML = DEFAULTS_DIR / "engine.yaml"
 USER_DIR_NAME = "user"
 LAYOUT_FILE = ".layout.json"
+# 数据目录里有这个文件，说明它是同一安装的另一个账本，个人设置在上两级目录（见 account_ledger）。
+SHARED_USER_MARK = ".shares_user_dir"
 LAYOUT_VERSION = 1
+USER_YAML_HEADER = "# 个人设置：只写和程序默认不同的项。升级不会改这个文件。\n"
 
 PERSONAL_FILES = ("order_rules.yaml", "stock_picks.json", "stock_dossiers.json", "watchlist_panel.json")
 # 旧 engine.yaml 里指向 config/ 的路径。文件搬走后不再需要，不带进个人设置。
@@ -45,7 +48,9 @@ class PersonalDirError(RuntimeError):
 
 
 def user_dir(data_dir: Path | str) -> Path:
-    return Path(data_dir) / USER_DIR_NAME
+    data = Path(data_dir)
+    root = data.parent.parent if (data / SHARED_USER_MARK).is_file() else data
+    return root / USER_DIR_NAME
 
 
 def content_path(data_dir: Path | str, name: str) -> Path:
@@ -143,7 +148,7 @@ def prepare_personal_dir(data_dir: Path | str, *, legacy_dir: Path | None = None
         target = home / "engine.yaml"
         if not target.exists():
             overlay = legacy_settings_overlay(old_yaml)
-            text = "# 个人设置：只写和程序默认不同的项。升级不会改这个文件。\n"
+            text = USER_YAML_HEADER
             if overlay:
                 text += yaml.safe_dump(overlay, allow_unicode=True, sort_keys=False)
             _write_text_atomic(target, text)
@@ -155,16 +160,62 @@ def prepare_personal_dir(data_dir: Path | str, *, legacy_dir: Path | None = None
                 shutil.copy2(src, tmp)
                 os.replace(tmp, dst)
                 copied.append(name)
-    atomic_write_json(
-        layout,
-        {
-            "version": LAYOUT_VERSION,
-            "origin": "migrated" if is_legacy else "fresh",
-            "files": copied,
-            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        },
-    )
+    mark: dict[str, Any] = {
+        "version": LAYOUT_VERSION,
+        "origin": "migrated" if is_legacy else "fresh",
+        "files": copied,
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    if not is_legacy:
+        mark["setup"] = {"status": "pending", "step": ""}
+    atomic_write_json(layout, mark)
     return "migrated" if is_legacy else "fresh"
+
+
+def setup_state(data_dir: Path | str) -> dict[str, Any] | None:
+    """首次配置向导的进度（ADR-0038）。只有新装时才写下这项；没有就是老安装，不弹向导。"""
+    mark = read_json_safe(user_dir(data_dir) / LAYOUT_FILE, {})
+    state = mark.get("setup") if isinstance(mark, dict) else None
+    return dict(state) if isinstance(state, dict) else None
+
+
+def save_setup_state(
+    data_dir: Path | str, *, step: str | None = None, status: str | None = None, account: str | None = None
+) -> None:
+    """老安装没有这项，不写，文件保持原样。"""
+    if setup_state(data_dir) is None:
+        return
+
+    def _update(mark: Any) -> Any:
+        state = dict(mark["setup"])
+        if step is not None:
+            state["step"] = step
+        if status is not None:
+            state["status"] = status
+        if account is not None:
+            state["account"] = account
+        return {**mark, "setup": state}
+
+    atomic_update_json(user_dir(data_dir) / LAYOUT_FILE, _update, default={})
+
+
+def read_user_settings(data_dir: Path | str) -> dict[str, Any]:
+    return _read_yaml(user_dir(data_dir) / "engine.yaml")
+
+
+def write_user_settings(data_dir: Path | str, settings: dict[str, Any]) -> bool:
+    """写个人设置。内容没变就不碰文件；变了先留一份 engine.yaml.bak（重写会丢掉手写的注释）。"""
+    path = user_dir(data_dir) / "engine.yaml"
+    if path.is_file():
+        if _read_yaml(path) == settings:
+            return False
+        shutil.copy2(path, path.with_name("engine.yaml.bak"))
+    elif not settings:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = yaml.safe_dump(settings, allow_unicode=True, sort_keys=False) if settings else ""
+    _write_text_atomic(path, USER_YAML_HEADER + body)
+    return True
 
 
 def system_timezone_name() -> str:
