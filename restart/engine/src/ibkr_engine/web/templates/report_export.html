@@ -186,11 +186,12 @@
       <div class="tbl-wrap">
         <table id="t-trips">
           <thead><tr>
-            <th class="l">平仓日期</th><th class="l">股票</th><th class="l">方向</th>{% if is_all %}<th class="l">归属</th>{% endif %}<th>股数</th><th>开仓均价</th><th>平仓均价</th><th>佣金</th><th>盈亏</th>
+            <th class="l">编号</th><th class="l">平仓日期</th><th class="l">股票</th><th class="l">方向</th>{% if is_all %}<th class="l">归属</th>{% endif %}<th>股数</th><th>开仓均价</th><th>平仓均价</th><th>佣金</th><th>盈亏</th>
           </tr></thead>
           <tbody>
             {% for t in trips %}
             <tr>
+              <td class="l" data-n="{{ t.seq }}">{{ t.seq }}</td>
               <td class="l"><strong>{{ t.trade_date }}</strong></td>
               <td class="l" data-s="{{ t.symbol }}">{{ t.symbol }}<span class="sub">{{ t.name_zh }}</span></td>
               <td class="l">{{ t.direction_zh }}</td>
@@ -202,7 +203,7 @@
               <td data-n="{{ t.net_pnl_usd }}" class="{{ t.net_pnl_usd|cls }}"><strong>{{ t.net_pnl_usd|num(true) }}</strong></td>
             </tr>
             {% else %}
-            <tr><td colspan="9" class="empty">当前筛选下没有平仓</td></tr>
+            <tr><td colspan="10" class="empty">当前筛选下没有平仓</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -210,9 +211,9 @@
       {% for t in trips %}
       <template>
         <table>
-          <tr><td class="l">买卖</td><td class="l">作用</td><td class="l">香港时间</td><td>用在这笔的股数</td><td>整张单股数</td><td>成交均价</td></tr>
+          <tr><td class="l">编号</td><td class="l">买卖</td><td class="l">作用</td><td class="l">香港时间</td><td>用在这笔的股数</td><td>整张单股数</td><td>成交均价</td></tr>
           {% for o in t.linked_orders %}
-          <tr><td class="l"><strong class="{{ "up" if o.side == "BOT" else "down" }}">{{ "买" if o.side == "BOT" else "卖" }}</strong></td><td class="l">{{ o.leg_role_zh }}</td><td class="l">{{ o.time_hkt }}</td><td>{{ (o.qty if o.matched_qty is none else o.matched_qty)|qty }}</td><td>{{ o.qty|qty }}</td><td>{{ o.avg_price|num }}</td></tr>
+          <tr><td class="l">{{ t.seq }}-{{ loop.index }}</td><td class="l"><strong class="{{ "up" if o.side == "BOT" else "down" }}">{{ "买" if o.side == "BOT" else "卖" }}</strong></td><td class="l">{{ o.leg_role_zh }}</td><td class="l">{{ o.time_hkt }}</td><td>{{ (o.qty if o.matched_qty is none else o.matched_qty)|qty }}</td><td>{{ o.qty|qty }}</td><td>{{ o.avg_price|num }}</td></tr>
           {% endfor %}
         </table>
       </template>

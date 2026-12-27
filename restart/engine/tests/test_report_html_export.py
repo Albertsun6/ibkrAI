@@ -106,13 +106,13 @@ def test_html_numbers_match_csv(client: TestClient) -> None:
 def test_each_matched_trade_is_listed_with_the_orders_behind_it(client: TestClient) -> None:
     html = client.get(f"/api/reports/subbook.html?{Q}").text
     trips, _ = _table(html, "t-trips")
-    assert [(r[0], r[1][:4], *r[2:]) for r in trips] == [
-        ("2026-12-03", "AAPL", "多", "50", "200.00", "196.00", "-2.00", "-202.00"),
-        ("2026-12-02", "NVDA", "多", "100", "100.00", "105.00", "-2.00", "+498.00"),
+    assert [(r[0], r[1], r[2][:4], *r[3:]) for r in trips] == [
+        ("2", "2026-12-03", "AAPL", "多", "50", "200.00", "196.00", "-2.00", "-202.00"),
+        ("1", "2026-12-02", "NVDA", "多", "100", "100.00", "105.00", "-2.00", "+498.00"),
     ]
     details = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)) for x in re.findall(r"<template>(.*?)</template>", html, re.S)]
     assert len(details) == len(trips)
-    assert re.search(r"买 开仓 \S+ \S+ 100 100 100\.00 卖 平仓 \S+ \S+ 100 100 105\.00", details[1]) and re.search(r"买 开仓 \S+ \S+ 50 50 200\.00", details[0])
+    assert re.search(r"1-1 买 开仓 \S+ \S+ 100 100 100\.00 1-2 卖 平仓 \S+ \S+ 100 100 105\.00", details[1]) and re.search(r"2-1 买 开仓 \S+ \S+ 50 50 200\.00", details[0])
 
 
 def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClient, engine) -> None:
@@ -120,7 +120,17 @@ def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClien
     engine.store.observe_execution(_ex("fakeexec-d2", 907, "KO", "SLD", 120, 61.0, 5, 118.0))
     html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DKO").text
     detail = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r"<template>(.*?)</template>", html, re.S).group(1)))
-    assert re.search(r"买 开仓 \S+ \S+ 120 300 60\.00 卖 平仓 \S+ \S+ 120 120 61\.00", detail)
+    assert re.search(r"3-1 买 开仓 \S+ \S+ 120 300 60\.00 3-2 卖 平仓 \S+ \S+ 120 120 61\.00", detail)
+
+
+def test_trade_number_does_not_change_with_filters(client: TestClient) -> None:
+    def numbers(extra: str) -> dict:
+        r = client.get(f"/api/reports/subbook?{Q}{extra}").json()
+        return {t["round_trip_id"]: t["seq"] for t in r["round_trips"]}
+    everything = numbers("")
+    assert sorted(everything.values()) == [1, 2]
+    only = numbers("&symbol=%3DAAPL")
+    assert len(only) == 1 and only.items() <= everything.items() and list(only.values()) == [2]
 
 
 def test_short_trade_shows_open_price_first(client: TestClient, engine) -> None:
@@ -128,7 +138,7 @@ def test_short_trade_shows_open_price_first(client: TestClient, engine) -> None:
     engine.store.observe_execution(_ex("fakeexec-e2", 909, "KO", "BOT", 80, 60.0, 5, 158.0))
     html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DKO").text
     trips, _ = _table(html, "t-trips")
-    assert [r[2:] for r in trips] == [["空", "80", "62.00", "60.00", "-2.00", "+158.00"]]
+    assert [r[3:] for r in trips] == [["空", "80", "62.00", "60.00", "-2.00", "+158.00"]]
 
 
 def test_html_follows_symbol_filter_including_unrealized(client: TestClient) -> None:

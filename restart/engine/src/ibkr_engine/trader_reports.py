@@ -507,7 +507,7 @@ def _build_close_round_trips(
             }
         )
     round_trips.sort(key=lambda r: (r["trade_date"], r["sort_ts"], r["symbol"]), reverse=True)
-    return round_trips
+    return [dict(r, seq=len(round_trips) - i) for i, r in enumerate(round_trips)]  # seq 按全部历史从最早排起，不受筛选影响
 
 
 def _short_owners_on_value_date(

@@ -6,6 +6,7 @@
     ledger_pnl: {
       columns: [
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
+        { k: "seq", t: "编号", w: 58, l: true, group: "基础", sort: function (r) { return Number(r.seq || 0); } },
         { k: "trade_date", t: "日期", w: 96, l: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
         { k: "symbol", t: "股票", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "direction_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.direction_zh || ""; } },
