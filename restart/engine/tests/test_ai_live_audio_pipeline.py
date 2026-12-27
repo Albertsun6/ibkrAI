@@ -101,6 +101,7 @@ class _FakeGws:
                 await res
 
     async def recv(self) -> str:
+        self._loop = asyncio.get_running_loop()
         item = await self._setup_queue.get()
         if isinstance(item, BaseException):
             raise item
@@ -112,7 +113,8 @@ class _FakeGws:
         self._in_queue.put_nowait(StopAsyncIteration())
 
     def push_upstream(self, item: dict | BaseException) -> None:
-        self._in_queue.put_nowait(item)
+        # 测试线程调用：asyncio.Queue 不跨线程，直接 put 不会唤醒已休眠的事件循环，消息会一直没人处理
+        self._loop.call_soon_threadsafe(self._in_queue.put_nowait, item)
 
     def __aiter__(self):
         return self
