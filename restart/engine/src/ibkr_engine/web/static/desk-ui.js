@@ -309,7 +309,7 @@
     }
 
     var wAttr = tableElStyle.width ? (' style="' + (tableElStyle.minWidth === "0" ? "width:" + esc(tableElStyle.width) + ";" : "") + "min-width:" + esc(tableElStyle.width) + '"') : "";
-    return '<div class="dui-tablewrap"><table class="qt dui-dt"' + (o.tableId ? (' id="' + esc(o.tableId) + '"') : "") + wAttr + ">" +
+    return '<div class="dui-tablewrap"><table class="qt dui-dt' + (o.cls ? " " + esc(o.cls) : "") + '"' + (o.tableId ? (' id="' + esc(o.tableId) + '"') : "") + wAttr + ">" +
       '<thead' + (o.theadId ? (' id="' + esc(o.theadId) + '"') : "") + ">" + headHtml + "</thead>" +
       "<tbody>" + bodyHtml + "</tbody>" + footHtml + "</table></div>";
   }
@@ -475,10 +475,10 @@
     var closeAttr = o.closeAttr || 'data-dui-close="1"';
     var footHtml = o.footerHtml ? ('<div class="dui-modal-foot">' + o.footerHtml + "</div>") : "";
     return '<div class="dui-modal-mask" ' + maskAttr + ">" +
-      '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + '" role="dialog" aria-modal="true">' +
+      '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + (o.cls ? " " + esc(o.cls) : "") + '" role="dialog" aria-modal="true">' +
         '<div class="dui-modal-head">' +
           '<strong class="dui-modal-title">' + esc(o.title || "") + "</strong>" +
-          '<button type="button" class="dui-chip-x" ' + closeAttr + ' aria-label="关闭">×</button>' +
+          (o.headHtml || '<button type="button" class="dui-chip-x" ' + closeAttr + ' aria-label="关闭">×</button>') +
         "</div>" +
         '<div class="dui-modal-body">' + (o.bodyHtml || "") + "</div>" +
         footHtml +

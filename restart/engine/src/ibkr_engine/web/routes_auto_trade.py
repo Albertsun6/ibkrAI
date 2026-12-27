@@ -1,4 +1,4 @@
-"""自动交易页：记预测、选策略、管回测清单。只读写 grid_window_forecasts 表和回测清单，不碰订单与草稿。"""
+"""自动交易页：记预测、选策略、改设置。只读写 grid_window_forecasts 表和自己的设置，不碰订单与草稿。"""
 
 from __future__ import annotations
 
@@ -27,13 +27,21 @@ def register_auto_trade_routes(
         """独立网页时期的老地址，转到面板里的页。"""
         return RedirectResponse("/#auto-trade" + (f"?symbol={quote(symbol)}" if symbol else ""), status_code=307)
 
+    def available_funds() -> float | None:
+        """账户可用资金，只用来粗算最多能买卖几股；没连上就空着。"""
+        try:
+            return float(engine.broker.account_extra()["AvailableFunds"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
     @app.get("/api/auto-trade/plans")
     def api_auto_trade_plans(request: Request):
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        tested = auto_trade.listed_symbols(engine.store)
-        data = auto_trade.page_data(engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc(), tested)
+        data = auto_trade.page_data(engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc())
+        data["settings"] = auto_trade.settings(engine.store)
+        data["funds"] = available_funds()
         return JSONResponse({"ok": True, **data}, headers={"Cache-Control": "no-store"})
 
     async def write(request: Request, action: Callable[[dict[str, Any]], Any]):
@@ -52,8 +60,7 @@ def register_auto_trade_routes(
     @app.post("/api/auto-trade/plans")
     async def api_auto_trade_save(request: Request):
         conn, data_dir, now = engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc()
-        tested = auto_trade.listed_symbols(engine.store)
-        return await write(request, lambda body: auto_trade.save(conn, data_dir, now, body, tested, actor_of(request)))
+        return await write(request, lambda body: auto_trade.save(conn, data_dir, now, body, actor_of(request)))
 
     @app.post("/api/auto-trade/plans/cancel")
     async def api_auto_trade_cancel(request: Request):
@@ -62,6 +69,6 @@ def register_auto_trade_routes(
             request, lambda body: auto_trade.cancel(conn, now, str(body.get("plan_id") or ""), actor_of(request))
         )
 
-    @app.post("/api/auto-trade/symbols")
-    async def api_auto_trade_symbols(request: Request):
-        return await write(request, lambda body: auto_trade.save_tested(engine.store, body.get("symbols")))
+    @app.post("/api/auto-trade/settings")
+    async def api_auto_trade_settings(request: Request):
+        return await write(request, lambda body: auto_trade.save_settings(engine.store, body))

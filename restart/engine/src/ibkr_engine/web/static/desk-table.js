@@ -270,6 +270,8 @@
   function normalizeState(pageId, raw, schema) {
     var def = buildDefaultState(pageId, schema);
     if (!raw || typeof raw !== "object") return def;
+    // 列换过一版的表（schema.since 是新版才有的列），旧版存的顺序和宽度不再沿用
+    if (schema && schema.since && Array.isArray(raw.order) && raw.order.length && raw.order.indexOf(schema.since) < 0) return def;
     var cols = (schema && schema.columns) || [];
     var known = {};
     var pinned = {};

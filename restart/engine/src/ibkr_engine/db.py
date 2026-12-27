@@ -342,7 +342,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping_entries (
     updated_at TEXT NOT NULL
 );
 
--- 预测（起止时间、最高最低价），要模拟时再带上策略、资金、偏差和止损。只追加，同一 plan_id 取最后一条。
+-- 预测（起止时间、最高最低价），带策略、股数、容差和止损。只追加，同一 plan_id 取最后一条。num 是给人看的编号；capital 是旧版按金额填的，已不用；own=1 表示高低点是用户自己填的。
 CREATE TABLE IF NOT EXISTS grid_window_forecasts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     day TEXT NOT NULL,
@@ -360,7 +360,11 @@ CREATE TABLE IF NOT EXISTS grid_window_forecasts (
     dev REAL NOT NULL DEFAULT 0,
     stop_low REAL NOT NULL DEFAULT 0,
     stop_high REAL NOT NULL DEFAULT 0,
-    cancelled INTEGER NOT NULL DEFAULT 0
+    cancelled INTEGER NOT NULL DEFAULT 0,
+    num INTEGER NOT NULL DEFAULT 0,
+    shares INTEGER NOT NULL DEFAULT 0,
+    live INTEGER NOT NULL DEFAULT 0,
+    own INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
@@ -604,6 +608,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE grid_window_forecasts ADD COLUMN {name} REAL NOT NULL DEFAULT 0")
         conn.execute("ALTER TABLE grid_window_forecasts ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0")
         conn.execute("UPDATE grid_window_forecasts SET plan_id = symbol || '-' || start_ts")
+    if plan_cols and "num" not in plan_cols:
+        for name, default in (("num", 0), ("shares", 0), ("live", 0), ("own", 1)):
+            conn.execute(f"ALTER TABLE grid_window_forecasts ADD COLUMN {name} INTEGER NOT NULL DEFAULT {default}")
+        firsts = conn.execute("SELECT plan_id FROM grid_window_forecasts GROUP BY plan_id ORDER BY MIN(id)").fetchall()
+        for num, (plan_id,) in enumerate(firsts, 1):  # 老记录从最早一条补号
+            conn.execute("UPDATE grid_window_forecasts SET num = ? WHERE plan_id = ?", (num, plan_id))
     cols = {row[1] for row in conn.execute("PRAGMA table_info(daily_nav)")}
     if "source" not in cols:
         conn.execute("ALTER TABLE daily_nav ADD COLUMN source TEXT NOT NULL DEFAULT 'live'")
