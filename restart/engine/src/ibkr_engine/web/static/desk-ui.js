@@ -232,6 +232,8 @@
     return '<div class="dui-error" role="alert"><span>' + esc(o.message || "加载失败") + "</span>" + btn + "</div>";
   }
 
+  function ownersOn() { return !root.featureOn || root.featureOn("owners"); }
+
   function ownerInlineSelect(opts) {
     var o = opts || {};
     var people = o.people || [];
@@ -426,7 +428,7 @@
       var wr = r.win_rate_pct == null ? "--" : (Number(r.win_rate_pct).toFixed(1) + "%");
       var tip = (r.symbol || "") + (r.name_zh ? " " + r.name_zh : "") +
         " · 胜率 " + wr + " · " + (r.closed_count || r.trade_count || 0) + "笔" +
-        (r.owners_summary ? (" · " + r.owners_summary) : "");
+        (r.owners_summary && ownersOn() ? (" · " + r.owners_summary) : "");
       return '<button type="button" class="dui-sym-bar-row" data-lg-sym-drill="' + esc(r.symbol || "") + '" data-tip="' + esc(tip) + '">' +
         '<span class="dui-sym-main">' + esc(r.symbol || "") + "</span>" +
         '<span class="dui-sym-track"><span class="' + (isUp ? "dui-sym-fill-up" : "dui-sym-fill-dn") + '" style="width:' + pct + '%"></span></span>' +
@@ -497,6 +499,7 @@
     errorBlock: errorBlock,
     modal: modal,
     ownerInlineSelect: ownerInlineSelect,
+    ownersOn: ownersOn,
     renderDeskTableBlock: renderDeskTableBlock,
     symbolPnlChart: symbolPnlChart,
     dailyPnlChart: dailyPnlChart

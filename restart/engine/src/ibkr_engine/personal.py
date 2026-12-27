@@ -167,6 +167,11 @@ def prepare_personal_dir(data_dir: Path | str, *, legacy_dir: Path | None = None
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     if not is_legacy:
+        from ibkr_engine.features import FRESH_DEFAULTS
+
+        settings = _read_yaml(home / "engine.yaml")
+        if "features" not in settings:
+            write_user_settings(data, {**settings, "features": dict(FRESH_DEFAULTS)})
         mark["setup"] = {"status": "pending", "step": ""}
     atomic_write_json(layout, mark)
     return "migrated" if is_legacy else "fresh"

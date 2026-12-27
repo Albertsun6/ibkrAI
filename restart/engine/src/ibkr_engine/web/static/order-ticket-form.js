@@ -34,9 +34,10 @@
     const isDesk = typeof document !== "undefined" && document.body && document.body.classList && document.body.classList.contains("desk-body");
     const envTag = !isDesk && state.accountMode !== "live" ? `<span class="otenv paper">模拟盘</span>` : "";
     const rangeBtn = state.secType === "OPT" ? `<button type="button" class="otvbtn${state.rangeOpen ? " on" : ""}" data-o="rangetoggle">区间选权</button>` : "";
+    const voiceOn = typeof window === "undefined" || !window.featureOn || window.featureOn("voice");
     const topBar = headerHtml()
-      + `<div class="otbar"><div class="otbar-l">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">正股</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div></div><div class="otbar-r">${envTag}${rangeBtn}<button type="button" class="otvbtn" data-o="openpresets" title="交易默认预设">⚙</button><button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="语音/口令解析">🎙</button></div></div>`;
-    const voiceBar = state.voiceOpen
+      + `<div class="otbar"><div class="otbar-l">${symTag}<div class="oseg"><button type="button" data-o="sec" data-v="STK" class="${state.secType === "STK" ? "on" : ""}">正股</button><button type="button" data-o="sec" data-v="OPT" class="${state.secType === "OPT" ? "on" : ""}">期权</button></div></div><div class="otbar-r">${envTag}${rangeBtn}<button type="button" class="otvbtn" data-o="openpresets" title="交易默认预设">⚙</button>${voiceOn ? `<button type="button" class="otvbtn${state.voiceOpen ? " on" : ""}" data-o="vtoggle" title="语音/口令解析">🎙</button>` : ""}</div></div>`;
+    const voiceBar = voiceOn && state.voiceOpen
       ? `<div class="otvoice"><div class="otvrow"><button type="button" class="otvmic${state.voiceRecState === "recording" ? " is-rec" : ""}" data-o="vmic" title="本机 18081 Qwen3-ASR 录音（音频不上云）"${state.voiceRecState === "transcribing" ? " disabled" : ""}>${state.voiceRecState === "recording" ? "■ 完成" : (state.voiceRecState === "transcribing" ? "识别中" : "🎙 说话")}</button><input class="otvin" data-f="voiceText" value="${esc(state.voiceText)}" placeholder="说或输：限价92.5买200股" autocomplete="off"><button type="button" class="otvgo" data-o="vparse">解析</button></div>${state.voiceMsg ? `<div class="otvmsg">${esc(state.voiceMsg)}</div>` : ""}</div>`
       : "";
     const rangeBar = state.rangeOpen && typeof window !== "undefined" && window.DeskRangePricer

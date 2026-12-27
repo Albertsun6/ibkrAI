@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from ibkr_engine import stock_picks
+from ibkr_engine import features, stock_picks
 from ibkr_engine.display_tz import timezone_label, timezone_tip
 from ibkr_engine.glossary import t as glossary_t
 from ibkr_engine.list_layout import layout_path, load_layouts
@@ -60,6 +60,8 @@ def _asset_ver() -> str:
 
 TEMPLATES.env.globals["asset_v"] = _asset_ver
 TEMPLATES.env.globals["g"] = glossary_t
+TEMPLATES.env.globals["feature_on"] = features.on
+TEMPLATES.env.globals["features_off"] = features.off_names
 TEMPLATES.env.globals["tz_label"] = timezone_label
 TEMPLATES.env.globals["tz_tip"] = timezone_tip
 
@@ -185,7 +187,7 @@ def create_app(engine: Engine) -> FastAPI:
             "fallback_poll_sec": FALLBACK_POLL_SEC,
             "desk_boot": desk_boot(
                 picks,
-                load_members(manual_path(engine.cfg.data_dir)),
+                load_members(manual_path(engine.cfg.data_dir)) if features.on("picks") else [],
                 search_catalog(engine.cfg.company_names_path),
             ),
             "csrf_token": panel_csrf_token(engine),

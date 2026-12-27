@@ -16,6 +16,8 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
+from ibkr_engine import features
+
 log = logging.getLogger("ibkr_engine.ib.news")
 
 PAID_IB_PROVIDERS: tuple[str, ...] = ("BZ", "FLY", "DJ-N", "DJ-RT", "DJ-RTA", "MT")
@@ -39,6 +41,8 @@ def strip_ib_headline_prefix(headline: str) -> str:
 
 
 def _ib_news_enabled() -> bool:
+    if not features.on("news"):
+        return False
     raw = (os.environ.get("IBKR_ENGINE_IB_NEWS") or "1").strip().lower()
     return raw not in {"0", "false", "no", "off"}
 
@@ -124,6 +128,13 @@ class IbapiNewsMixin:
         except Exception:
             with self._news_lock:
                 self._news_discovery_inflight = False
+
+    def set_news_enabled(self, on: bool) -> None:
+        """面板里开关「新闻」：连着的时候立即订阅或退订，没连上就等下次连接。"""
+        if not on:
+            self._news_cancel_all()
+        elif self.is_connected():
+            self._news_on_connected()
 
     def _news_on_reconnect_1101(self, now: float | None = None) -> None:
         """1101 连接恢复且数据丢失：递增 epoch 并限速重新探测与订阅。"""

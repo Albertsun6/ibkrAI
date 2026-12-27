@@ -123,6 +123,8 @@ restart/engine/
 
 新装第一次打开面板会弹「首次配置向导」，不用改文件；以后在「设置 → 首次配置向导」重新打开。向导不用选实盘还是模拟盘，也没有下单开关：账户自动识别，能不能下单看 Gateway 的 Read-Only API。
 
+可选功能（ADR-0039）在「设置 → 功能」开关，存在 `user/engine.yaml` 的 `features:`，也可以用环境变量固定：`IBKR_ENGINE_FEATURE_NEWS`、`_PICKS`、`_OWNERS`、`_AI`、`_VOICE`、`_GRID`，值为 `1` 或 `0`。没写就是全开；只有新安装会写下默认值（开新闻、选股，其余关）。
+
 手工连实盘：在 `user/engine.yaml` 写下面两行，再把 `.env` 的 `IBKR_ENGINE_ACCOUNT_MODE` 改成 `live`。只改一处仍是模拟盘。
 
 ```yaml

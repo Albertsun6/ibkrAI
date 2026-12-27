@@ -902,4 +902,21 @@
     patchTableBody: patchTableBody
   };
   window.DeskGlossary = glossaryApi;
+
+  /* 可选功能（ADR-0039）：关着的名字由服务端写在 <html data-features-off>。 */
+  function featureOn(name) {
+    var el = typeof document !== "undefined" && document.documentElement;
+    var off = (el && el.getAttribute && el.getAttribute("data-features-off")) || "";
+    return String(off).split(" ").indexOf(name) < 0;
+  }
+  window.featureOn = featureOn;
+
+  /* 旧链接或收藏指到关着的页面：换到还在的页面。先于其他模块注册，它们看到的已是新地址。 */
+  function leaveClosedPage() {
+    var page = String((window.location && window.location.hash) || "").replace(/^#/, "").split(/[?&/]/)[0];
+    if (page === "news" && !featureOn("news")) window.location.replace("#positions");
+    if ((page === "screener" || page === "watch") && !featureOn("picks")) window.location.replace("#picks");
+  }
+  if (window.addEventListener) window.addEventListener("hashchange", leaveClosedPage);
+  leaveClosedPage();
 })();

@@ -166,6 +166,7 @@
   }
 
   function loadTodayNews(sym, force, ctx) {
+    if (window.featureOn && !window.featureOn("news")) return;
     if (!sym || (ctx.getTodayNewsFeed() && !force) || (ctx.getTodayNewsLoading() && !force)) return;
     ctx.setTodayNewsLoading(true);
     fetch("/api/news" + (force ? "?refresh=1" : ""), { credentials: "same-origin" }).then(function (res) {

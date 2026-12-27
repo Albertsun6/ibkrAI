@@ -8,6 +8,7 @@ from typing import Any, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from ibkr_engine import features
 from ibkr_engine.bookkeeping import fetch_live_positions_safe, list_people
 from ibkr_engine.engine_flex import effective_flex_report_meta
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
@@ -61,6 +62,8 @@ def register_trader_routes(
         positions, val_ok, val_err = fetch_live_positions_safe(engine)
 
         flex_meta = effective_flex_report_meta(engine, nav_count_fallback=len(navs))
+        if not features.on("owners"):
+            trader = "all"
 
         res = build_subbook_report(
             raw_executions=raw_execs,

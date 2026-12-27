@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-CN" class="panel-html" data-theme="dark" data-market-closed="{{ '1' if (snap and snap.session and snap.session.closed) else '0' }}">
+<html lang="zh-CN" class="panel-html" data-features-off="{{ features_off()|join(' ') }}" data-theme="dark" data-market-closed="{{ '1' if (snap and snap.session and snap.session.closed) else '0' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="ibkr-csrf" content="{{ csrf_token or '' }}">
   {% include "theme_boot.html" %}
-  <title>{% if initial_page == 'picks' %}选股{% elif initial_page == 'follow' %}关注{% elif status.account_mode == 'live' or not status.account_mode_zh %}合天{% else %}合天 · {{ status.account_mode_zh }}{% endif %}</title>
+  <title>{% if initial_page == 'picks' %}{{ '选股' if feature_on('picks') else '关注' }}{% elif initial_page == 'follow' %}关注{% elif status.account_mode == 'live' or not status.account_mode_zh %}合天{% else %}合天 · {{ status.account_mode_zh }}{% endif %}</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/stock-detail.css?v={{ asset_v() }}">
@@ -23,7 +23,7 @@
       if (raw === "names") raw = "help";
       if (raw === "options") raw = "positions";
       if (raw === "drafts" || raw === "ai-drafts" || raw === "place") raw = "orders";
-      if (!raw) raw = "positions";
+      if (!raw{% if not feature_on('news') %} || raw === "news"{% endif %}) raw = "positions";
       if (raw === "picks") raw = "desk";
       var ok = ["overview","positions","options","orders","fills","trades","bookkeeping","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
       document.documentElement.setAttribute("data-page", ok.indexOf(raw) >= 0 ? raw : "positions");
@@ -42,23 +42,24 @@
   <nav class="sidenav" id="sidenav" aria-label="导航">
     <img class="logo" src="/static/brand/hetian-mark.svg" alt="">
     <button type="button" class="nv on" data-nav="positions" data-ai-exempt="route-nav" title="持仓"><svg viewBox="0 0 20 20"><path d="M10 3v7h7a7 7 0 1 1-7-7z"/><path d="M12.5 2.6a7 7 0 0 1 4.9 4.9h-4.9z"/></svg><span class="nvl">持仓</span></button>
-    <button type="button" class="nv" data-nav="list" data-ai-exempt="route-nav" title="选股"><svg viewBox="0 0 20 20"><path d="M10 16.5s-6.5-3.9-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.4-6.5 8.3-6.5 8.3z"/></svg><span class="nvl">选股</span></button>
+    <button type="button" class="nv" data-nav="list" data-ai-exempt="route-nav" title="{{ '选股' if feature_on('picks') else '关注' }}"><svg viewBox="0 0 20 20"><path d="M10 16.5s-6.5-3.9-6.5-8.3A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 6.5 2.2c0 4.4-6.5 8.3-6.5 8.3z"/></svg><span class="nvl">{{ '选股' if feature_on('picks') else '关注' }}</span></button>
     <button type="button" class="nv" data-nav="overview" data-ai-exempt="route-nav" title="报告"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-6M17 16V7"/></svg><span class="nvl">报告</span></button>
-    <button type="button" class="nv" data-nav="ai" data-ai-action="global.set_layout" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>
+    {% if feature_on('ai') %}<button type="button" class="nv" data-nav="ai" data-ai-action="global.set_layout" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>{% endif %}
     <button type="button" class="nv" data-nav="orders" data-ai-exempt="route-nav" title="挂单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">挂单</span></button>
     <button type="button" class="nv" data-nav="bookkeeping" data-ai-exempt="route-nav" title="记账"><svg viewBox="0 0 20 20"><rect x="4" y="3.5" width="12" height="13" rx="1.5"/><path d="M7 7.5h6M7 10.5h6M7 13.5h4"/></svg><span class="nvl">记账</span></button>
-    <button type="button" class="nv" data-nav="news" data-ai-exempt="route-nav" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>
+    {% if feature_on('news') %}<button type="button" class="nv" data-nav="news" data-ai-exempt="route-nav" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>{% endif %}
     <div class="nv-sp"></div>
     <button type="button" class="nv" data-nav="reports" title="设置" data-ai-exempt="route-nav"><svg viewBox="0 0 20 20"><path d="M8.38 4.70L8.58 3.10A0.55 0.55 0 0 1 9.13 2.55L10.87 2.55A0.55 0.55 0 0 1 11.42 3.10L11.62 4.70A1.45 1.45 0 0 0 13.78 5.95L15.27 5.32A0.55 0.55 0 0 1 16.02 5.52L16.89 7.03A0.55 0.55 0 0 1 16.69 7.78L15.40 8.75A1.45 1.45 0 0 0 15.40 11.25L16.69 12.22A0.55 0.55 0 0 1 16.89 12.97L16.02 14.48A0.55 0.55 0 0 1 15.27 14.68L13.78 14.05A1.45 1.45 0 0 0 11.62 15.30L11.42 16.90A0.55 0.55 0 0 1 10.87 17.45L9.13 17.45A0.55 0.55 0 0 1 8.58 16.90L8.38 15.30A1.45 1.45 0 0 0 6.22 14.05L4.73 14.68A0.55 0.55 0 0 1 3.98 14.48L3.11 12.97A0.55 0.55 0 0 1 3.31 12.22L4.60 11.25A1.45 1.45 0 0 0 4.60 8.75L3.31 7.78A0.55 0.55 0 0 1 3.11 7.03L3.98 5.52A0.55 0.55 0 0 1 4.73 5.32L6.22 5.95A1.45 1.45 0 0 0 8.38 4.70Z"/><circle cx="10" cy="10" r="2.25"/></svg><span class="nvl">设置</span></button>
     <div class="nv-fly" id="fly-reports" hidden>
       <a href="#reports" data-page="reports">日报</a>
-      <a href="/grid-forecast">高低点预测</a>
+      {% if feature_on('grid') %}<a href="/grid-forecast">高低点预测</a>{% endif %}
       <a href="#risk" data-page="risk">保证金提醒</a>
       <a href="#status" data-page="status">状态</a>
+      <a href="#status" data-page="status" data-focus-box="feature-settings-box">功能</a>
       <a href="#" data-open-setup="1">首次配置向导</a>
-      <a href="#status" data-page="status" data-focus-box="owner-settings-box">归属管理</a>
+      <a href="#status" data-page="status" data-focus-box="owner-settings-box">{{ '归属管理' if feature_on('owners') else '对账配置' }}</a>
       <a href="#pacing" data-page="pacing">出站节奏</a>
-      <a href="#status" data-page="status" data-focus-box="prompts-admin-box">提示词与翻译</a>
+      <a href="#status" data-page="status" data-focus-box="prompts-admin-box">{{ '提示词与翻译' if feature_on('ai') else '拒单翻译' }}</a>
       <a href="#help" data-page="help">说明</a>
     </div>
   </nav>
@@ -81,7 +82,7 @@
       <div class="top-quick" id="top-quick" aria-label="关注快捷切票"></div>
       <div class="tb-sp"></div>
       <button type="button" class="ib" id="btn-refresh" data-ai-action="global.refresh_view" title="刷新当前页面" aria-label="刷新" hidden><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.7-4.2M16 4v3.5h-3.5"/></svg></button>
-      <button type="button" class="ai-btn" id="btn-ai" data-ai-action="global.set_layout" title="AI" hidden>AI</button>
+      {% if feature_on('ai') %}<button type="button" class="ai-btn" id="btn-ai" data-ai-action="global.set_layout" title="AI" hidden>AI</button>{% endif %}
     </div>
 <header class="top">
     <div class="brand">
@@ -98,7 +99,7 @@
         <li><a href="#positions" data-page="positions">持仓</a></li>
         <li><a href="#orders" data-page="orders">挂单</a></li>
         <li><a href="#fills" data-page="fills">成交</a></li>
-        <li><a href="#news" data-page="news">新闻</a></li>
+        {% if feature_on('news') %}<li><a href="#news" data-page="news">新闻</a></li>{% endif %}
         <li><a href="#picks" data-page="picks">选股</a></li>
         <li><a href="#follow" data-page="follow">关注</a></li>
       </ol>
@@ -110,7 +111,7 @@
           <ul class="nav-more-list">
             <li><a href="#reports" data-page="reports">日报</a></li>
             <li><a href="#returns" data-page="returns">收益曲线</a></li>
-            <li><a href="/grid-forecast">高低点预测</a></li>
+            {% if feature_on('grid') %}<li><a href="/grid-forecast">高低点预测</a></li>{% endif %}
             <li><a href="#risk" data-page="risk">保证金提醒</a></li>
             <li><a href="#pacing" data-page="pacing">出站节奏</a></li>
             <li><a href="#status" data-page="status">状态</a></li>
@@ -130,7 +131,7 @@
           <div class="center">
             <div class="titlebar">
               <div class="tl-row">
-                <div class="title">选股</div>
+                <div class="title">{{ '选股' if feature_on('picks') else '关注' }}</div>
                 <div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="desk-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"><div class="sugg" id="desk-sugg"></div></div></div>
                 <div class="tools"><button type="button" class="ib sidebtn" data-side data-ai-action="global.set_layout" data-tip="隐藏" aria-label="隐藏"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
               </div>
@@ -499,7 +500,7 @@
     </section>
     </section>
 
-    <section class="page page-news" id="page-news" data-page="news">
+    {% if feature_on('news') %}<section class="page page-news" id="page-news" data-page="news">
       <section class="panel grow">
         <div class="list-head">
           <h2>新闻</h2>
@@ -517,7 +518,7 @@
           </table>
         </div>
       </section>
-    </section>
+    </section>{% endif %}
 
     <section class="page page-picks{% if initial_page == 'picks' %} is-active{% endif %}" id="page-picks" data-page="picks">
       <section class="panel grow">
@@ -620,6 +621,11 @@
           {% endif %}
         </div>
         <p class="infobar" id="status-readonly">{{ status.readonly_warning }}</p>
+        <div class="grokbot-box" id="feature-settings-box">
+          <h3>功能</h3>
+          <p class="small">不用的可以关掉。关掉后入口收起、后台不再运行，已有的数据都留着，再打开就回来。持仓、挂单、报告、记账和手动下单一直都在。</p>
+          <div id="feature-settings-body"></div>
+        </div>
         <div class="grokbot-box" id="grokbot-box">
           <h3>Grok Bot webhook</h3>
           <p class="small">Webhook：<span id="grokbot-configured">{{ status.grokbot.configured_zh }}</span></p>
@@ -638,7 +644,7 @@
           <div class="small" id="api-health-msg" style="margin-top:4px;color:var(--muted)"></div>
           <div id="api-health-list" style="margin-top:8px"></div>
         </div>
-        <div class="grokbot-box" id="ai-audit-box">
+        {% if feature_on('ai') %}<div class="grokbot-box" id="ai-audit-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">{{ g("nav_system.ai_audit") }}</h3>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -653,7 +659,7 @@
           <div class="small" id="ai-audit-meta" style="margin-top:6px">工具调用：0 · Auto 路由：0 · 对话轮次：0</div>
           <div class="pills" id="ai-audit-lanes" style="margin-top:6px"></div>
           <div id="ai-audit-list" style="margin-top:8px"></div>
-        </div>
+        </div>{% endif %}
         <div class="grokbot-box" id="order-presets-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">交易默认预设（正股 / 期权）</h3>
@@ -667,18 +673,18 @@
         </div>
         <div class="grokbot-box" id="owner-settings-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <h3 style="margin:0">归属管理与对账配置</h3>
-            <span class="pill" id="owner-settings-badge">—</span>
+            <h3 style="margin:0">{{ '归属管理与对账配置' if feature_on('owners') else '对账配置' }}</h3>
+            <span class="pill" id="owner-settings-badge"{% if not feature_on('owners') %} hidden{% endif %}>—</span>
           </div>
           <div id="owner-settings-body" style="margin-top:8px"></div>
         </div>
         <div class="grokbot-box" id="prompts-admin-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <h3 style="margin:0">提示词与拒单翻译设置</h3>
+            <h3 style="margin:0">{{ '提示词与拒单翻译设置' if feature_on('ai') else '拒单翻译设置' }}</h3>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <span class="pill" id="prompts-admin-badge">0 已改</span>
               <div role="group" aria-label="提示词管理视图" style="display:flex;gap:6px">
-                <button class="btn is-active" type="button" data-pa-tab="prompts" data-ai-action="status.control_card" aria-pressed="true">全局提示词</button>
+                <button class="btn is-active" type="button"{% if not feature_on('ai') %} hidden{% endif %} data-pa-tab="prompts" data-ai-action="status.control_card" aria-pressed="true">全局提示词</button>
                 <button class="btn" type="button" data-pa-tab="ibkr" data-ai-action="status.control_card" aria-pressed="false">券商拒单翻译</button>
               </div>
               <button class="btn" type="button" id="prompts-reset-all-btn" data-ai-exempt="destructive">全部恢复默认</button>
@@ -772,7 +778,7 @@
           <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 随时开关右侧快捷下单抽屉；Cmd/Ctrl+J 开关底部 AI 副驾悬浮命令胶囊，Option+Space 按住说话直传原生音频；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
         </section>
         <section class="help-section" id="help-ledger">
-          <h3>分账报告、持仓与对账</h3>
+          <h3>{{ '分账报告' if feature_on('owners') else '报告' }}、持仓与对账</h3>
           <p class="small">左侧「报告」（#returns，含「成交记录」#returns?tab=fills 页签；也可从「订单 → 成交明细」直达）统一按美东交易日与全美金口径核算：顶部总数显示四舍五入整数（悬停显示 2 位精确小数），明细行统一显示 2 位小数。先按整户真实券商已实现盈亏锚定总账，切换归属人绝不改变总账，正常买单（已实现盈亏为 0）绝不误判为平空。</p>
           <p class="small">盘中由 IB Gateway 实时采集并全量回放成交，Flex 日结对账单与可选 T+0 成交确认单用于权威核验及离线补漏（状态区分为「已对账」「补齐」「待结单」；过了 3 个交易日仍不在对账单里的标「待核」并提醒）。「当前持仓」页签独立展示实盘未平仓浮盈浮亏（IBKR 默认归「我」，全部持仓支持一键切换归属）；做空借券费按当日空头持仓归属个人，融资利息归「我」并单独列示，配合「结算记录」台账自动核算待结利润。</p>
         </section>
@@ -781,19 +787,19 @@
           <p class="small">个股详情页（#stock/代码）包含六大页签：图表（分时 / 5 日 / 日周月季年 K / 分钟 K，支持滚轮缩放、拖拽平移与双击重置）、今日（基于隐含波动率 IV 或历史波动率 HV 计算 ±0.5σ 至 ±2σ 波动带、枢轴支撑阻力梯队与多空判词）、财务、估值、档案（第二层 SEC 结构化投研档案，当前覆盖 ANT、SPCX、SNDK、IBKR，含拆股复权校准、收入结构、关键事件与多空客观事实对照）、简况。</p>
           <p class="small">右上角「简洁」按钮可一键切换简洁看盘（隐藏右侧行情/盘口/下单分栏，画布拉满）；完整模式下可拖拽分栏线自由调整宽度。</p>
         </section>
-        <section class="help-section" id="help-ai">
+        {% if feature_on('ai') %}<section class="help-section" id="help-ai">
           <h3>AI 副驾与 Gemini 4 原生多模态</h3>
           <p class="small">按 Cmd/Ctrl+J 或点击左栏「AI」唤出悬浮副驾（日常默认「智能路由」，简单查价与跳页本地秒回，复杂投研自动升云并上浮结果卡；需深度算期权或财报时可切换「深度投研 · Carbon」）。按需上浮结果卡并支持一键宽阅、表格渲染、标的胶囊直达与 Esc 逐层收起。</p>
           <p class="small">多模态与安全边界：支持直接粘贴 K 线/研报截图（最多 2 张）、按住麦克风按钮或长按 Space 录制本机 18081 语音直通 18082/18080 本地优先执行，以及点击声波星标进入 Gemini 4 Live 全双工实时通话。全路径统一 26 项受控工具（Auto 按业务域动态裁剪 ≤9 个 Schema 防幻觉），物理隔离实盘下单，所有委托统一同步底层票据并弹出服务端摘要锁核对窗，本地其余写操作 100% 强制走一次性确认卡，历史会话与审计日志写入 SQLite。</p>
-        </section>
-        <section class="help-section" id="help-news">
+        </section>{% endif %}
+        {% if feature_on('news') %}<section class="help-section" id="help-news">
           <h3>新闻</h3>
           <p class="small">只读。列表默认中文标题，点一行先看中文摘要，英文原文收在「英文」里。对得上持仓、关注或选股时，给出利好、利空或中性，以及一句中文结论。持仓相关且不是中性，或模型标成重要，标题为红色。</p>
           <p class="small">来源是公开 RSS（Yahoo Finance、MarketWatch 头条、MarketWatch 实时、CNBC 头条、CNBC 市场）以及可选的 Finnhub 综合新闻、持仓和关注的公司新闻、SEC 8-K Atom。Finnhub 密钥在环境变量 IBKR_ENGINE_FINNHUB_API_KEY 或钥匙串 ibkr-engine.finnhub-api-key。SEC 要有 SEC_USER_AGENT 或 IBKR_ENGINE_SEC_USER_AGENT。列表缓存约 3 分钟。</p>
           <p class="small">分析默认用规则，结论是中文，不写买卖指令。要接模型做利好利空时设 IBKR_ENGINE_NEWS_LLM=1。标题和摘要的中文翻译用同一把密钥，不要求打开这个开关：IBKR_ENGINE_NEWS_LLM_API_KEY 或钥匙串 ibkr-engine.news-llm-api-key，加上 IBKR_ENGINE_NEWS_LLM_BASE（https）和 IBKR_ENGINE_NEWS_LLM_MODEL。译文按链接缓存在数据目录 news_translations.json。IBKR_ENGINE_NEWS_TRANSLATE=0 时不翻译。没配密钥或翻译失败时仍显示英文。</p>
           <p class="small">重要条目写成数据目录 news_push.json，也可读 /api/news/push。这一页不调用 Grok Bot，也不下单。例程以后自己读这个文件再决定要不要推送。</p>
-        </section>
-        <section class="help-section" id="help-picks">
+        </section>{% endif %}
+        {% if feature_on('picks') %}<section class="help-section" id="help-picks">
           <h3>选股</h3>
           <p class="small">选股表只读。账户里已经有的股票，整行用很浅的绿底。正股、期权或两者都一样。鼠标停在代码上可以看到「正股 N 股」「期权 N 张」。重点关注不占导航「关注」的 30 个名额。</p>
           <p class="small">市净率、股息率、5 日涨幅、10 日涨幅、近半年、年初至今、所属行业。涨幅用详情页已经缓存的日 K 算，现价用已经订上的报价，没有报价就用最后一根收盘。天数不够或没有日 K 显示 --。市净率和股息率读 Finnhub 基本面的本地缓存，没有密钥或字段为空显示 --。所属行业用选股名单，没有时用合约详情里的行业。</p>
@@ -815,7 +821,7 @@
           {% else %}
           <p class="muted small">选股数据未加载。</p>
           {% endif %}
-        </section>
+        </section>{% endif %}
         <section class="help-section" id="help-follow">
           <h3>关注</h3>
           <p class="small">导航里的「关注」是一份操作名单，最多 30 只正股或 ETF。数据在引擎的 watchlist_panel.json。选股页的「重点关注」是另一份，来自选股结果，两边不互相读写。</p>
@@ -861,7 +867,7 @@
       <div class="cmd-f"><span class="kb">↑</span><span class="kb">↓</span><span class="kb">↵</span><span class="kb">esc</span><span class="sp"></span><button type="button" class="cmd-clr" id="cmd-clr" data-ai-action="global.set_layout" title="清空最近"><svg viewBox="0 0 20 20"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6M8.7 9v4M11.3 9v4"/></svg></button></div>
     </div>
   </div>
-  <div class="ai-mask" id="ai-mask" data-ai-layout="floating" hidden>
+  {% if feature_on('ai') %}<div class="ai-mask" id="ai-mask" data-ai-layout="floating" hidden>
     <div class="ai-split" id="ai-split" title="拖拽调整宽度"></div>
     <aside class="ai-drawer" id="ai-drawer">
       <div class="ai-sheet" id="ai-sheet" hidden>
@@ -876,7 +882,7 @@
             <button type="button" class="ai-hbtn" id="ai-prompts-btn" data-ai-action="global.set_layout" title="常用投研、跳页与下单指令库（输入框敲 / 亦可唤起）">指令库 ▾</button>
           </div>
           <div class="ai-hact">
-            <button type="button" class="ai-hbtn" id="ai-tts-btn" data-ai-action="global.set_layout" title="自动朗读：开启后每轮 AI 回复完成自动合成自然女声并播报">🔈 自动读</button>
+            <button type="button" class="ai-hbtn" id="ai-tts-btn"{% if not feature_on('voice') %} hidden{% endif %} data-ai-action="global.set_layout" title="自动朗读：开启后每轮 AI 回复完成自动合成自然女声并播报">🔈 自动读</button>
             <button type="button" class="ai-hbtn" id="ai-new" data-ai-action="global.set_layout" title="开启新对话">新对话</button>
             <button type="button" class="ai-hbtn" id="ai-wide" data-ai-action="global.set_layout" title="切换宽阅视图">⤢ 宽阅</button>
             <button type="button" class="ai-hbtn" id="ai-collapse" data-ai-action="global.set_layout" title="收起结果卡 (Esc)">▾</button>
@@ -920,10 +926,10 @@
                   <button type="button" class="ai-ibtn" id="ai-dock-prompts" data-ai-action="global.set_layout" title="展开全部能力与指令清单">
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4.5h10M3 8h10M3 11.5h6.5"/></svg>
                   </button>
-                  <button type="button" class="ai-ibtn" id="ai-mic" data-ai-exempt="ai-input-guard" title="按住 Space 说（松手直发）/ 点击麦克风录音">
+                  <button type="button" class="ai-ibtn" id="ai-mic"{% if not feature_on('voice') %} style="display:none"{% endif %} data-ai-exempt="ai-input-guard" title="按住 Space 说（松手直发）/ 点击麦克风录音">
                     <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.2" width="5" height="8.4" rx="2.5"/><path d="M4.2 8.6a4.8 4.8 0 0 0 9.6 0M9 13.4v2.4M6.8 15.8h4.4"/></svg>
                   </button>
-                  <button type="button" class="ai-live-orb" id="ai-live-btn" data-ai-exempt="ai-input-guard" title="Gemini 4 Live 全双工实时语音对话">
+                  <button type="button" class="ai-live-orb" id="ai-live-btn"{% if not feature_on('voice') %} style="display:none"{% endif %} data-ai-exempt="ai-input-guard" title="Gemini 4 Live 全双工实时语音对话">
                     <svg viewBox="0 0 20 20" fill="none"><path d="M5 8.5v3M8 5.8v8.4M11 7.4v5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.8 5l.65 1.65 1.65.65-1.65.65-.65 1.65-.65-1.65-1.65-.65 1.65-.65z" fill="currentColor"/></svg>
                   </button>
                   <button type="button" class="ai-send-orb" id="ai-send" data-ai-exempt="ai-input-guard" title="发送">
@@ -955,7 +961,7 @@
     <div class="ai-rz ai-rz-ne ai-rz-v" data-ai-rz="ne" title="拖拽调整大小（双击还原大小）"></div>
     <div class="ai-rz ai-rz-sw ai-rz-v" data-ai-rz="sw" title="拖拽调整大小（双击还原大小）"></div>
     <div class="ai-rz ai-rz-se ai-rz-v" data-ai-rz="se" title="拖拽调整大小（双击还原大小）"></div>
-  </div>
+  </div>{% endif %}
   </div>
   <div id="column-config" class="column-config" hidden role="dialog" aria-label="配置列">
     <div class="column-config-head">
@@ -1015,23 +1021,24 @@
   <script src="/static/trades-history.js?v={{ asset_v() }}"></script>
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
   <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
+  <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
   <div id="setup-wizard"{% if setup_pending %} data-pending="1"{% endif %} hidden></div>
   <script src="/static/setup-wizard.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-tts.js?v={{ asset_v() }}"></script>
-  <script src="/static/news-alerts.js?v={{ asset_v() }}"></script>
-  <script src="/static/news.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-prompts.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-history.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-drag.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-order-bridge.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-chat.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-wake-audio.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-wake-endpoint.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-wake-ui.js?v={{ asset_v() }}"></script>
-  <script src="/static/voice-stream-stt.js?v={{ asset_v() }}"></script>
-  <script src="/static/ai-wake.js?v={{ asset_v() }}"></script>
-  <script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>
+  {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('voice') %}<script src="/static/ai-tts.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('news') %}<script src="/static/news-alerts.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('news') %}<script src="/static/news.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') %}<script src="/static/ai-prompts.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') %}<script src="/static/ai-history.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') %}<script src="/static/ai-drag.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') %}<script src="/static/ai-order-bridge.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') %}<script src="/static/ai-chat.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake-audio.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake-endpoint.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake-ui.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('voice') %}<script src="/static/voice-stream-stt.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('voice') %}<script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>{% endif %}
   <script src="/static/desk-logos.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-chart-config.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-chart.js?v={{ asset_v() }}"></script>

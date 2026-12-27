@@ -85,13 +85,16 @@
     }
   }
 
+  function ownersOn() { var U = ui(); return !U || !U.ownersOn || U.ownersOn(); }
+  function curOwner() { return (ownersOn() && traderFilter) || "all"; }
+
   function buildSubbookQs() {
     var qs = [];
     if (startDate) qs.push("start=" + encodeURIComponent(startDate));
     if (endDate) qs.push("end=" + encodeURIComponent(endDate));
     var symQ = symbolFilter ? symbolFilter.replace(/^=/, "") : "";
     if (symQ) qs.push("symbol=" + encodeURIComponent(symbolFilter));
-    qs.push("trader=" + encodeURIComponent(traderFilter || "all"));
+    qs.push("trader=" + encodeURIComponent(curOwner()));
     return qs.join("&");
   }
 
@@ -244,12 +247,12 @@
         U.button({ label: syncing ? "对账中…" : "对账", attr: 'data-sb-sync="1"', tip: "同步当前会话实时成交" }) +
         U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +
         U.button({ label: "导出 CSV", href: csvHref(), tip: "导出当前视图 CSV" }) +
-        U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前日期、归属、代码导出整份报告，断网可看，可直接发给别人" }) +
+        U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前筛选导出整份报告，断网可看，可直接发给别人" }) +
       "</div>";
 
-    var curKey = traderFilter || "all";
+    var curKey = curOwner();
     var card = (d && d.cards && (d.cards[curKey] || d.cards.all)) || {};
-    var owners = (d && d.owners) || [];
+    var owners = (ownersOn() && d && d.owners) || [];
     var ownerTip = owners.map(function (o) {
       return o.name + " 已实现 " + U.fmtNum(o.trade_net_pnl_usd, true) + " / 累计分红 " + U.fmtNum(o.dividend_usd || 0, true);
     }).join(" · ");
@@ -292,12 +295,12 @@
           { id: "best_time", label: "时段", tip: "按美东时段统计胜率与净盈亏" }
         ]
       }) +
-      U.select({
+      (ownersOn() ? U.select({
         dataAttr: 'data-sb-owner="1"',
         value: curKey,
         tip: ownerTip || "按归属筛选",
         options: ownerDropdownOptions(d)
-      }) +
+      }) : "") +
       basisHtml +
       '<div class="dui-spacer">' + U.inlineStats(statItems) + "</div>";
 
@@ -320,9 +323,9 @@
     if (!selKeys.length || !activePeople.length) return "";
     var matchAct = (tabKey === "fills" && root.LedgerMatching) ? U.button({ label: "人工匹配", primary: true, attr: 'data-sb-batch-match="1"', tip: "将已选同标的挂单带入人工匹配弹窗" }) : "";
     return '<div class="dui-batch-bar">' +
-      "<span>已勾选 " + selKeys.length + " 项，批量改归属为：</span>" +
-      U.select({ dataAttr: 'data-sb-batch-sel="1"', value: batchOwnerId, options: activePeople.map(function (p) { return { id: p.id, label: p.name }; }) }) +
-      U.button({ label: "应用改归属", primary: true, attr: 'data-sb-batch-apply="1"' }) +
+      "<span>已勾选 " + selKeys.length + " 项" + (ownersOn() ? "，批量改归属为：" : "") + "</span>" +
+      (ownersOn() ? U.select({ dataAttr: 'data-sb-batch-sel="1"', value: batchOwnerId, options: activePeople.map(function (p) { return { id: p.id, label: p.name }; }) }) +
+      U.button({ label: "应用改归属", primary: true, attr: 'data-sb-batch-apply="1"' }) : "") +
       matchAct +
       U.button({ label: "清空选择", attr: 'data-sb-batch-clear="1"' }) +
     "</div>";
@@ -361,7 +364,7 @@
       emptyText: "当前筛选条件下暂无已实现平仓记录",
       rowAttr: function (rt) {
         var cls = "is-click" + (highlightSym && rt.symbol === highlightSym ? " is-marked" : "");
-        return 'class="' + cls + '" data-lg-rt="' + U.esc(rt.round_trip_id) + '" data-tip="点击进入已实现详情页；右侧下拉可修改归属"';
+        return 'class="' + cls + '" data-lg-rt="' + U.esc(rt.round_trip_id) + '" data-tip="点击进入已实现详情页' + (ownersOn() ? "；右侧下拉可修改归属" : "") + '"';
       },
       renderCell: function (rt, col) {
         if (col.k === "chk") {
@@ -408,7 +411,7 @@
       emptyText: "当前无未实现持仓",
       rowAttr: function (lot) {
         var cls = "is-click" + (highlightSym && lot.symbol === highlightSym ? " is-marked" : "");
-        return 'class="' + cls + '" data-lg-lot="' + U.esc(lot.lot_key) + '" data-tip="点击进入未实现持仓详情页；右侧下拉可直接修改归属"';
+        return 'class="' + cls + '" data-lg-lot="' + U.esc(lot.lot_key) + '" data-tip="点击进入未实现持仓详情页' + (ownersOn() ? "；右侧下拉可直接修改归属" : "") + '"';
       },
       renderCell: function (lot, col) {
         if (col.k === "chk") {
@@ -485,7 +488,7 @@
       chkAllHtml: '<input type="checkbox" class="dui-chk" data-sb-chk-all="fills"' + (allChecked ? " checked" : "") + ' title="全选">',
       emptyText: "当前筛选条件下暂无成交记录",
       rowAttr: function (f) {
-        return 'class="is-click" data-lg-fill="' + U.esc(f.order_key) + '" data-tip="点击弹窗查看挂单拆单明细；右侧下拉可直接修改归属"';
+        return 'class="is-click" data-lg-fill="' + U.esc(f.order_key) + '" data-tip="点击弹窗查看挂单拆单明细' + (ownersOn() ? "；右侧下拉可直接修改归属" : "") + '"';
       },
       renderCell: function (f, col) {
         if (col.k === "chk") {
@@ -582,7 +585,7 @@
     } else if (activeTab === "best_time" && root.LedgerTimeView && root.LedgerTimeView.renderHtml) {
       bodyHtml = root.LedgerTimeView.renderHtml(paint, {
         embedded: true,
-        trader: traderFilter || "all",
+        trader: curOwner(),
         start: startDate,
         end: endDate,
         symbol: symbolFilter

@@ -13,9 +13,11 @@ from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader
 
+from ibkr_engine import features
 from ibkr_engine.listfmt import HKT
 from ibkr_engine.trader_daily_reports import export_daily_csv
 from ibkr_engine.trader_reports import export_positions_csv
+from ibkr_engine.web.http_helpers import strip_owner_columns
 
 _ENV = Environment(loader=FileSystemLoader(str(Path(__file__).parent / "templates")), autoescape=True)
 
@@ -101,8 +103,8 @@ def export_report_html(report: dict[str, Any], *, now: datetime | None = None) -
     realized = float(card["trade_net_pnl_usd"])
     lots_cost = sum(abs(float(x["market_value_usd"]) - float(x["unrealized_pnl_usd"])) for x in lots)
     return _ENV.get_template("report_export.html").render(
-        scope="全部归属" if tid == "all" else card["name"],
-        is_all=tid == "all",
+        scope=("全部归属" if features.on("owners") else "整个账户") if tid == "all" else card["name"],
+        is_all=tid == "all" and features.on("owners"),
         start=report["start_date"],
         end=report["end_date"],
         symbol_filter=report.get("symbol_filter") or "",
@@ -124,7 +126,7 @@ def export_report_html(report: dict[str, Any], *, now: datetime | None = None) -
             for k in ("closed_count", "borrow_fee_usd", "net_pnl_usd", "unrealized_pnl_usd", "total_pnl_usd")
         },
         daily_csv=_csv_href(export_daily_csv(report)),
-        positions_csv=_csv_href(export_positions_csv(report)),
+        positions_csv=_csv_href(strip_owner_columns(export_positions_csv(report))),
         file_tag=f"{tid}-{report['start_date']}-{report['end_date']}",
         cutoff=report["cutoff_date"],
     )

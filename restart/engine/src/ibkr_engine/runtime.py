@@ -146,8 +146,9 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         self._desk_book = ""
         from ibkr_engine.order_preview import OrderPreviewStore, panel_csrf_token
 
-        from ibkr_engine import prompts
+        from ibkr_engine import features, prompts
         prompts.bind_data_dir(cfg.data_dir)
+        features.load(cfg)
         self._order_previews = OrderPreviewStore(clock=self.clock)
         self._panel_csrf_token = panel_csrf_token(self)
         self.account = AccountFollower(self)
@@ -222,6 +223,10 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         warn_if_funnel_on(panel_auth=self.cfg.panel_auth)
 
     def _start_news_monitor(self) -> None:
+        from ibkr_engine import features
+
+        if not features.on("news"):
+            return
         if getattr(self, "news_monitor", None) is None:
             from ibkr_engine.news.monitor import NewsMonitor
             from ibkr_engine.news.service import universe_from_engine
@@ -234,6 +239,20 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             )
         if not isinstance(self.broker, FakeBroker):
             self.news_monitor.start()
+
+    def apply_feature_change(self, name: str) -> None:
+        """开关改完立即生效。只有新闻有常驻后台任务，其余功能靠接口拦截和页面刷新。"""
+        from ibkr_engine import features
+
+        if name != "news":
+            return
+        monitor, self.news_monitor = getattr(self, "news_monitor", None), None
+        if monitor is not None:
+            monitor.stop()
+        self._start_news_monitor()
+        switch = getattr(self.broker, "set_news_enabled", None)
+        if callable(switch):
+            switch(features.on("news"))
 
     def stop(self) -> None:
         self._stop = True
@@ -1161,6 +1180,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         """选股、关注、持仓要有日 K 的代码。页面算涨幅和回填队列用同一份。"""
         from ibkr_engine.daily_backfill import collect_bar_symbols
         from ibkr_engine.picks_manual import load_members, manual_path
+        from ibkr_engine import features
         from ibkr_engine.stock_picks import load_stock_picks
 
         try:
@@ -1175,7 +1195,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             load_stock_picks(self.cfg.stock_picks_path),
             watch,
             positions,
-            load_members(manual_path(self.cfg.data_dir)),
+            load_members(manual_path(self.cfg.data_dir)) if features.on("picks") else [],
         )
 
     def _queue_daily_bars(self) -> None:
@@ -1189,12 +1209,14 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
         if not connected:
             return
+        from ibkr_engine import features
         from ibkr_engine.daily_backfill import symbols_missing_bars
         from ibkr_engine.grid.download import SAMPLES
         from ibkr_engine.us_session import last_us_equity_session
 
         # 高低点预测要用日线打分，这几只即使没关注也要补。
-        syms = list(dict.fromkeys([*self.list_bar_symbols(), *SAMPLES]))
+        samples = SAMPLES if features.on("grid") else ()
+        syms = list(dict.fromkeys([*self.list_bar_symbols(), *samples]))
         as_of = last_us_equity_session(self.clock.now_et())
         sig = (as_of, tuple(syms))
         now_mono = time.monotonic()

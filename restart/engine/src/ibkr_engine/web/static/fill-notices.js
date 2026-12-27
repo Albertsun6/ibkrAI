@@ -146,7 +146,7 @@
       ["fill", "成交", fills],
       ["news", "新闻", newsCnt],
       ["system", "风控与系统", sys],
-    ];
+    ].filter(function (d) { return d[0] !== "news" || !global.featureOn || global.featureOn("news"); });
     host.innerHTML = defs
       .map(function (d) {
         var on = activeTab === d[0] ? " is-on" : "";
@@ -290,7 +290,7 @@
       var expBtn = !compact
         ? ' <button type="button" class="btn fn-news-exp" data-news-expand="' + esc(nid) + '" data-news-key="' + esc(artKey) + '">' + (isExp ? "收起全文" : "展开全文") + "</button>"
         : "";
-      var aiBtn = (!compact && String(n.via || "") !== "llm" && String(n.ai_stage || "") !== "pending")
+      var aiBtn = (!compact && (!global.featureOn || global.featureOn("ai")) && String(n.via || "") !== "llm" && String(n.ai_stage || "") !== "pending")
         ? ' <button type="button" class="btn fn-news-ai" data-news-ai="' + esc(artKey) + '">✨ AI解读</button>'
         : "";
       return (
@@ -305,11 +305,11 @@
         meta +
         "</span><span class=\"fn-news-btns\">" +
         expBtn +
-        ' <button type="button" class="btn fn-news-spk" data-news-speak-id="' +
+        ((!global.featureOn || global.featureOn("voice")) ? ' <button type="button" class="btn fn-news-spk" data-news-speak-id="' +
         esc(nid) +
         '" data-news-key="' +
         esc(artKey) +
-        '" data-tts-idle-label="🔈 朗读全文">🔈 朗读全文</button>' +
+        '" data-tts-idle-label="🔈 朗读全文">🔈 朗读全文</button>' : "") +
         aiBtn +
         "</span></p>"
       );

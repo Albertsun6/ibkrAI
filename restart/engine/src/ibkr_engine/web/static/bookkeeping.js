@@ -75,6 +75,8 @@
     return "bk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
   }
 
+  function ownersOn() { var U = ui(); return !U || !U.ownersOn || U.ownersOn(); }
+
   function buildQuery() {
     var qs = [];
     if (state.preset) qs.push("preset=" + encodeURIComponent(state.preset));
@@ -82,7 +84,7 @@
       if (state.start) qs.push("start=" + encodeURIComponent(state.start));
       if (state.end) qs.push("end=" + encodeURIComponent(state.end));
     }
-    if (state.person && state.person !== "all") qs.push("person=" + encodeURIComponent(state.person));
+    if (state.person && state.person !== "all" && ownersOn()) qs.push("person=" + encodeURIComponent(state.person));
     if (state.tab === "journal" && state.kind && state.kind !== "all") qs.push("kind=" + encodeURIComponent(state.kind));
     if (state.tab === "journal" && state.query) qs.push("q=" + encodeURIComponent(state.query));
     return qs.join("&");
@@ -177,7 +179,7 @@
     }
     var selRows = Object.keys(state.selectedKeys).filter(function (k) { return state.selectedKeys[k]; });
     var batchBar = "";
-    if (selRows.length > 0 && actPeople.length) {
+    if (selRows.length > 0 && actPeople.length && ownersOn()) {
       batchBar = '<div class="dui-batch-bar">' +
         "<span>已选 " + selRows.length + " 笔，批量改归属为：</span>" +
         U.select({ dataAttr: 'data-bk-batch-sel="1"', value: state.batchOwnerId, options: actPeople.map(function (p) { return { id: p.id, label: p.name }; }) }) +
@@ -278,13 +280,13 @@
             ]
           }) +
         "</label>" +
-        '<label class="dui-form-field"><span class="dui-form-lbl">归属（必填）</span>' +
+        (ownersOn() ? '<label class="dui-form-field"><span class="dui-form-lbl">归属（必填）</span>' +
           U.select({
             dataAttr: 'data-bk-f="person_id"',
             value: state.form.person_id,
             options: actPeople.map(function (p) { return { id: p.id, label: p.name }; })
           }) +
-        "</label>" +
+        "</label>" : "") +
         '<label class="dui-form-field"><span class="dui-form-lbl">关联代码（选填）</span>' +
           U.input({ type: "text", dataAttr: 'data-bk-f="symbol"', placeholder: "代码", value: state.form.symbol }) +
         "</label>" +
@@ -339,12 +341,12 @@
         start: state.start || d.start_date || "",
         end: state.end || d.end_date || ""
       }) +
-      U.select({
+      (ownersOn() ? U.select({
         dataAttr: 'data-bk-person="1"',
         value: state.person,
         tip: "按归属汇总或过滤",
         options: personOpts
-      }) +
+      }) : "") +
       '<div class="dui-spacer">' + row1Acts + "</div>";
 
     var row2 = state.tab === "journal" ? (

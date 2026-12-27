@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import secrets
 from typing import Any, Callable
@@ -13,6 +15,7 @@ from typing import Any, Callable
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
+from ibkr_engine import features
 from ibkr_engine.order_preview import csrf_headers_error, panel_csrf_token
 
 
@@ -107,8 +110,22 @@ def guard_panel_write(
     return None
 
 
+def strip_owner_columns(csv_text: str) -> str:
+    """分账关着时去掉归属列；开着原样返回。"""
+    if features.on("owners"):
+        return csv_text
+    bom = "\ufeff" if csv_text.startswith("\ufeff") else ""
+    rows = list(csv.reader(io.StringIO(csv_text.removeprefix(bom))))
+    keep = [i for i, name in enumerate(rows[0]) if name not in {"归属", "归属分布", "归属范围"}] if rows else []
+    out = io.StringIO()
+    out.write(bom)
+    csv.writer(out).writerows([[row[i] for i in keep if i < len(row)] for row in rows])
+    return out.getvalue()
+
+
 def csv_attachment_response(csv_text: str, filename: str) -> Response:
-    """构造标准 UTF-8 CSV 下载响应。"""
+    """构造标准 UTF-8 CSV 下载响应。分账关着时不带归属列。"""
+    csv_text = strip_owner_columns(csv_text)
     return Response(
         content=csv_text.encode("utf-8"),
         media_type="text/csv; charset=utf-8",

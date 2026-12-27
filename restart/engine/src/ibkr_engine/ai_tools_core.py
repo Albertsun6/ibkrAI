@@ -12,6 +12,7 @@ import copy
 import math
 from typing import Any, Collection
 
+from ibkr_engine import features
 from ibkr_engine.ai_actions import ALLOWED_PAGES, AIActionBroker, SYM_RE
 from ibkr_engine.ai_store import sanitize_ai_text
 from ibkr_engine.company_names import cached_company_names, display_company_name, lookup_company
@@ -237,6 +238,10 @@ def _run_tool_inner(
     name: str,
     a: dict[str, Any],
 ) -> dict[str, Any]:
+    needs = {"market_news": "news", "picks_screener_rank": "picks"}.get(name)
+    if needs and not features.on(needs):
+        return features.closed_body(needs)
+
     if name == "account_overview":
         snap = engine.snapshot()
         return {

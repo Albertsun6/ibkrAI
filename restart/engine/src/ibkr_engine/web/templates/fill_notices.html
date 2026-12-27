@@ -36,8 +36,8 @@
     <div class="fill-notices-bar">
       <strong>消息</strong>
       <span class="fn-bar-sw">
-        <button type="button" class="dui-btn news-sw is-on" id="news-popup-toggle" aria-pressed="true" data-tip="盯盘突发新闻弹窗：已开启">🔔 弹窗</button>
-        <button type="button" class="dui-btn news-sw is-on" id="news-voice-toggle" aria-pressed="true" data-tip="S 级重大新闻自然女声播报：已开启">🔊 播报</button>
+        {% if feature_on('news') %}<button type="button" class="dui-btn news-sw is-on" id="news-popup-toggle" aria-pressed="true" data-tip="盯盘突发新闻弹窗：已开启">🔔 弹窗</button>{% endif %}
+        {% if feature_on('news') and feature_on('voice') %}<button type="button" class="dui-btn news-sw is-on" id="news-voice-toggle" aria-pressed="true" data-tip="S 级重大新闻自然女声播报：已开启">🔊 播报</button>{% endif %}
       </span>
       <button type="button" class="btn" data-notices-read>标已读</button>
       <button type="button" class="btn" data-notices-clear>清空</button>
@@ -45,7 +45,7 @@
     <div class="fill-notices-tabs" id="fill-notices-tabs">
       <button type="button" class="fn-tab is-on" data-fn-tab="all">全部</button>
       <button type="button" class="fn-tab" data-fn-tab="fill">成交</button>
-      <button type="button" class="fn-tab" data-fn-tab="news">新闻</button>
+      {% if feature_on('news') %}<button type="button" class="fn-tab" data-fn-tab="news">新闻</button>{% endif %}
       <button type="button" class="fn-tab" data-fn-tab="system">风控与系统</button>
     </div>
     <ul class="fill-notices-list" id="fill-notices-list">

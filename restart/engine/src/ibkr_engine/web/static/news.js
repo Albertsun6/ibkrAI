@@ -411,9 +411,9 @@
         "data-news-row-speak-key": itemKey,
         "data-tts-idle-label": "🔈 朗读全文"
       });
-      actRow.appendChild(spkBtn);
+      if (!window.featureOn || window.featureOn("voice")) actRow.appendChild(spkBtn);
       var aiBtn = mkEl("button", "btn news-ai-row", "✨ AI解读", { type: "button", "data-news-ai-key": itemKey });
-      actRow.appendChild(aiBtn);
+      if (!window.featureOn || window.featureOn("ai")) actRow.appendChild(aiBtn);
       if (showEn) {
         var enBtn = mkEl("button", "btn news-en-toggle", "英文", { type: "button" });
         actRow.appendChild(enBtn);

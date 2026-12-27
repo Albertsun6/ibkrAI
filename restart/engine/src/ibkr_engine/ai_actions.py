@@ -18,6 +18,7 @@ import threading
 import time
 from typing import Any
 
+from ibkr_engine import features
 from ibkr_engine.company_names import cached_company_names, display_company_name, resolve_company_alias
 from ibkr_engine.engine_flex import effective_flex_report_meta
 from ibkr_engine.picks_manual import add_member, load_members, manual_path
@@ -376,7 +377,7 @@ class AIActionBroker:
             q = str(a.get("search") or "").strip()
             wl = engine.watchlist_public()
             picks = load_stock_picks(engine.cfg.stock_picks_path)
-            manual = load_members(manual_path(engine.cfg.data_dir))
+            manual = load_members(manual_path(engine.cfg.data_dir)) if features.on("picks") else []
             groups = []
             for g in (picks.get("groups") or []):
                 groups.append(

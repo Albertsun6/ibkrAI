@@ -11,6 +11,9 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ibkr_engine import features
+from ibkr_engine.personal import DEFAULTS_DIR
+
 _PICKS_CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
 
 _OPEN_TO_CLOSE = {"（": "）", "(": ")"}
@@ -45,6 +48,8 @@ def bucket_label(bucket: str, ai_segment: str) -> str:
 def load_stock_picks(path: Path) -> dict[str, Any]:
     """读选股文件（按 mtime_ns + size 缓存，返回深拷贝防调用方原地写列污染缓存）。失败时 ok=False，error 给人看。"""
     p = Path(path)
+    if not features.on("picks"):
+        p = DEFAULTS_DIR / "stock_picks.json"  # 选股关着：当成没有名单，使用者自己的文件不碰
     key = str(p)
     try:
         st = p.stat()
