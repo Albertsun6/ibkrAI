@@ -129,6 +129,14 @@ def register_ledger_routes(
     def api_reports() -> dict[str, Any]:
         return {"ok": True, "reports": engine.store.list_daily_reports()}
 
+    @app.get("/api/nav-history")
+    def api_nav_history() -> dict[str, Any]:
+        """近 30 个有记录的日子的净值，和这段时间的出入金合计。"""
+        navs, flows = _nav_and_flow_dates()
+        days = navs[-30:]
+        moved = sum(amt for day, amt in flows if days and days[0][0] < day <= days[-1][0])
+        return {"ok": True, "days": [[d.isoformat(), nav] for d, nav in days], "flows": round(moved, 2)}
+
     @app.get("/api/reports/daily/{day_et}")
     def api_report_daily_one(day_et: str):
         markdown = engine.store.get_daily_report(day_et)

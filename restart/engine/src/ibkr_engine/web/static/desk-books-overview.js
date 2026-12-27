@@ -72,6 +72,27 @@
     })) + "</div>";
   }
 
+  /* 每日净值，半小时取一次，取到再重画 */
+  var navDays = [], navFlows = 0, navAt = 0;
+  function loadNav(onReady) {
+    if (typeof fetch !== "function" || Date.now() - navAt < 1800000) return;
+    navAt = Date.now();
+    fetch("/api/nav-history", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+      navDays = (d && d.days) || [];
+      navFlows = Number(d && d.flows) || 0;
+      if (navDays.length && onReady) onReady();
+    }).catch(function () {});
+  }
+
+  function navSpark(nowNav) {
+    var now = Number(nowNav);
+    if (!navDays.length || !(now > 0) || !window.DeskUI || !window.DeskUI.spark) return "";
+    var vals = navDays.map(function (d) { return Number(d[1]); }).concat(now);
+    var money = function (v) { return "$" + Math.round(v).toLocaleString("en-US"); };
+    return window.DeskUI.spark(vals, "净值走势，" + navDays[0][0] + " 到现在；最低 " + money(Math.min.apply(null, vals)) + "，最高 " + money(Math.max.apply(null, vals)) +
+      (navFlows ? "；其中" + (navFlows > 0 ? "入金 " : "出金 ") + money(Math.abs(navFlows)) : ""));
+  }
+
   function renderOverview(ctx) {
     var box = ctx && ctx.box;
     if (!box) return;
@@ -80,6 +101,7 @@
       return;
     }
     box.hidden = false;
+    if (!ctx.ovCollapsed) loadNav(ctx.onNav);
     var p = ctx.pnl || {};
     var rawPos = ctx.rawPos || [];
     var hideLocked = ctx.hideLocked !== false;
@@ -107,6 +129,8 @@
     var initM = ovMoneyHtml(p.init_margin, false);
     var maintM = ovMoneyHtml(p.maint_margin, false);
     var cush = (p.cushion != null && isFinite(Number(p.cushion))) ? (Number(p.cushion) * 100).toFixed(0) + "%" : "--";
+    var warn = ctx.cushionWarn > 0 ? ctx.cushionWarn * 100 : 5;
+    var cushBar = cush !== "--" && window.DeskUI && window.DeskUI.levelBar ? window.DeskUI.levelBar(Number(p.cushion) * 100, warn, "低于 " + warn + "% 会提醒，到 0 被强制平仓") : "";
     var asof = p.account_asof ? "更新 " + esc(p.account_asof) : "";
 
     var nextHtml;
@@ -142,6 +166,7 @@
             '<div class="pos-ov-k">净值</div>' +
             '<div class="pos-ov-nav">' + nav + "</div>" +
             '<div class="pos-ov-day">当日盈亏 <b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></div>" +
+            navSpark(p.net_liquidation) +
           "</div>" +
           '<div class="pos-ov-metrics">' +
             '<div class="pos-ov-pair">' +
@@ -154,7 +179,7 @@
             "</div>" +
             '<div class="pos-ov-pair">' +
               '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
-              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="距强平占净值的比例">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="距强平占净值的比例">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + cushBar + "</b></div>" +
             "</div>" +
           "</div>" +
           renderAllocPie(allPos, p.net_liquidation, cleanSym) +
