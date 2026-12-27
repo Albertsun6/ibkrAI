@@ -75,3 +75,6 @@
 .ft-row > span > span, .ft-row small { display: block; margin: 0; font-size: 12px; line-height: 1.5; }
 .ft-row small { color: var(--c-text-meta); }
 .ft-row em { margin-left: 8px; font-size: 12px; font-style: normal; color: var(--c-text-meta); }
+.sw-src { margin: 0 0 14px; padding: 12px 14px 0; border: 1px solid var(--c-border); border-radius: 8px; }
+.sw-src p { display: flex; justify-content: space-between; margin: 0 0 10px; }
+.sw-src em { font-style: normal; font-size: 13px; color: var(--c-text-meta); }

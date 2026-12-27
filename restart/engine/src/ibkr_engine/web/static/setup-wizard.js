@@ -5,7 +5,14 @@
 
   var STEPS = [
     ["welcome", "开始"], ["gateway", "连接 IB Gateway"], ["trading", "能不能下单"], ["timezone", "时区"], ["features", "要用哪些功能"],
-    ["people", "人员与分账"], ["flex", "对账单（可选）"], ["ai", "AI 密钥（可选）"], ["finish", "完成"]
+    ["people", "人员与分账"], ["flex", "对账单（可选）"], ["ai", "AI 密钥（可选）"], ["news", "更多新闻源（可选）"], ["push", "消息推送（可选）"], ["finish", "完成"]
+  ];
+  /* 新闻源：名称、申请密钥的网站、[密钥名, 输入框标签]。 */
+  var NEWS = [
+    ["Finnhub", "https://finnhub.io/", [["finnhub-api-key", "API key"]]],
+    ["Alpaca", "https://alpaca.markets/", [["alpaca-api-key", "Key ID"], ["alpaca-api-secret", "Secret Key"]]],
+    ["Polygon（现在叫 Massive）", "https://massive.com/", [["polygon-api-key", "API key"]]],
+    ["Benzinga", "https://www.benzinga.com/apis/", [["benzinga-api-key", "API key"]]]
   ];
   /* 同一种账户在两个程序里的默认端口。 */
   var PORT_PAIRS = [[4001, 7496], [4002, 7497]];
@@ -19,10 +26,10 @@
   }
   function fail(res) { state.note = { bad: true, text: (res && res.error) || "没有成功，请重试。" }; return false; }
   function isOn(name) { return state.data.features.some(function (f) { return f.name === name && f.on; }); }
-  /* 关着的功能用不到的步骤不出现：不分账就不问人员，AI 和语音都不用就不问密钥。 */
+  /* 关着的功能用不到的步骤不出现：不分账就不问人员，AI 和语音都不用就不问密钥，新闻关着就不问新闻源。 */
   function steps() {
     return STEPS.filter(function (s) {
-      return s[0] === "people" ? isOn("owners") : s[0] === "ai" ? isOn("ai") || isOn("voice") : true;
+      return s[0] === "people" ? isOn("owners") : s[0] === "ai" ? isOn("ai") || isOn("voice") : s[0] === "news" ? isOn("news") : true;
     });
   }
   function index() { return steps().findIndex(function (s) { return s[0] === state.at; }); }
@@ -123,6 +130,9 @@
       (s.configured ? "已配置，留空就不改" : "粘贴到这里") + '"></label>';
   }
 
+  function newsReady(n) { return n[2].every(function (k) { return state.data.secrets[k[0]].configured; }); }
+  function newsText(n) { return newsReady(n) ? secretText(n[2][0][0]) : "未配置"; }
+
   function tzNames() {
     var all = [];
     try { all = Intl.supportedValuesOf("timeZone"); } catch (err) {}
@@ -198,6 +208,21 @@
         note("Gemini 密钥：" + secretText("gemini-api-key")) + secretInput("gemini-api-key", "Gemini 密钥") +
         "<p>密钥只存进这台 Mac 的钥匙串，不写进文件，页面上也不会再显示。</p>";
     },
+    news: function () {
+      return head("更多新闻源（可选）", "不填也有新闻：合天自带多家免费来源。在下面哪家有账号，就填哪家的密钥，新闻会更多。") +
+        (state.data.secret_problem ? note(esc(state.data.secret_problem), "is-bad") : "") +
+        NEWS.map(function (n) {
+          return '<div class="sw-src"><p><a href="' + n[1] + '" target="_blank" rel="noopener noreferrer">' + n[0] + "</a><em>" + newsText(n) + "</em></p>" +
+            (state.data.secret_problem ? "" : '<div class="sw-grid">' + n[2].map(function (k) { return secretInput(k[0], n[0].split("（")[0] + " " + k[1]); }).join("") + "</div>") + "</div>";
+        }).join("") + "<p>保存后，下次更新新闻时就会用上，不用重启。密钥只存进这台 Mac 的钥匙串。</p>";
+    },
+    push: function () {
+      return head("消息推送（可选）", "有成交、断线、保证金偏低、期权快到期时，合天会把消息发到你填的地址。不填就只在面板里提醒。") +
+        note("推送地址：" + secretText("webhook-url")) + secretInput("webhook-url", "推送地址（https:// 开头）") +
+        (state.data.secrets["webhook-url"].source === "env" || state.data.secret_problem ? "" : secretInput("webhook-secret", "签名密钥（可空，用来确认消息是合天发的）")) +
+        note("<strong>填之前先看这两点</strong>消息里有成交的股票、数量和价格，保证金提醒里还有账户净值，请只填你自己的地址。消息是 JSON 格式，要由你自己的自动化服务接收，不能直接当手机通知用。") +
+        "<p>地址和密钥只存进这台 Mac 的钥匙串，重启面板后开始推送。</p>";
+    },
     finish: function () {
       var s = state.data.settings;
       var rows = [
@@ -205,7 +230,9 @@
         ["连接", (s.terminal === "tws" ? "TWS" : "IB Gateway") + " " + s.host + ":" + s.port + "，client id " + s.client_id],
         ["时区", s.timezone], ["打开的功能", state.data.features.filter(function (f) { return f.on; }).map(function (f) { return f.label; }).join("、") || "都没打开"],
         isOn("owners") && ["人员", state.people.map(function (p) { return p.name; }).join("、")],
-        ["Flex 令牌", secretText("flex-token")], (isOn("ai") || isOn("voice")) && ["AI 密钥", secretText("gemini-api-key")]
+        ["Flex 令牌", secretText("flex-token")], (isOn("ai") || isOn("voice")) && ["AI 密钥", secretText("gemini-api-key")],
+        isOn("news") && ["更多新闻源", NEWS.filter(newsReady).map(function (n) { return n[0]; }).join("、") || "没有填，用自带的免费来源"],
+        ["消息推送", secretText("webhook-url")]
       ].filter(Boolean);
       return head(needRestart() ? "最后一步：重启面板" : "配好了", needRestart() ? "设置已经存好，重启后生效，只要几秒钟。" : "可以开始用了。") +
         '<table class="sw-sum"><tbody>' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</tbody></table>" +
@@ -246,6 +273,12 @@
       return true;
     });
   }
+  /* 把这一步填了的密钥一次交上去，后端全部检查过才存。 */
+  function putSecrets() {
+    var body = {};
+    el().querySelectorAll("[data-secret]").forEach(function (i) { if (i.value.trim()) body[i.getAttribute("data-secret")] = i.value.trim(); });
+    return Object.keys(body).length ? put("/api/setup/secret", { secrets: body }) : true;
+  }
   function secretValue(name) {
     var input = el().querySelector('[data-secret="' + name + '"]');
     return input ? input.value.trim() : "";
@@ -285,10 +318,9 @@
         return ok && token ? put("/api/setup/secret", { name: "flex-token", value: token }) : ok;
       });
     },
-    ai: function () {
-      var key = secretValue("gemini-api-key");
-      return key ? put("/api/setup/secret", { name: "gemini-api-key", value: key }) : true;
-    }
+    ai: putSecrets,
+    news: putSecrets,
+    push: putSecrets
   };
 
   function run(work) {
@@ -300,7 +332,11 @@
       state.busy = false;
       if (el().hidden) return;
       var last = document.activeElement, act = last && last.getAttribute && last.getAttribute("data-sw");
+      /* 没存成的话，刚粘贴的密钥留在框里，不用重新粘贴。 */
+      var typed = {};
+      if (state.note && state.note.bad) el().querySelectorAll("[data-secret]").forEach(function (i) { typed[i.getAttribute("data-secret")] = i.value; });
       paint();
+      el().querySelectorAll("[data-secret]").forEach(function (i) { i.value = typed[i.getAttribute("data-secret")] || ""; });
       if (!el().contains(document.activeElement)) (act && el().querySelector('[data-sw="' + act + '"]') || el().querySelector("h3")).focus();
     });
   }
