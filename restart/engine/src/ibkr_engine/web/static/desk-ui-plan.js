@@ -94,12 +94,14 @@
     return '<div class="dui-pie num"><svg viewBox="0 0 100 100" role="img" aria-label="占比">' + arcs + '</svg><div class="dui-pie-leg">' + legend + "</div></div>";
   }
 
-  /* 小走势线。values 从旧到新 */
-  function spark(values, tipText) {
+  /* 小走势线。values 从旧到新；marks 是要画竖线的位置（第几个点） */
+  function spark(values, tipText, marks) {
     if (values.length < 2) return "";
     var lo = Math.min.apply(null, values), span = Math.max.apply(null, values) - lo || 1, last = values.length - 1;
     var pts = values.map(function (v, i) { return (i / last * 100).toFixed(1) + "," + (22 - (v - lo) / span * 20).toFixed(1); }).join(" ");
-    return '<svg class="dui-spark ' + (values[last] >= values[0] ? "up" : "down") + '" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="走势"' + tip(tipText) + '><polyline points="' + pts + '"></polyline></svg>';
+    return '<svg class="dui-spark ' + (values[last] >= values[0] ? "up" : "down") + '" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="走势"' + tip(tipText) + '>' +
+      (marks || []).map(function (i) { var x = (i / last * 100).toFixed(1); return '<line x1="' + x + '" x2="' + x + '" y1="0" y2="24"></line>'; }).join("") +
+      '<polyline points="' + pts + '"></polyline></svg>';
   }
 
   /* 余量条，越满越安全。pct、warn 都是 0 到 100；warn 以下是红色警戒区 */

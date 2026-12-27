@@ -1,4 +1,4 @@
-"""组合概览的净值走势：只给近 30 个有记录的日子，出入金只算这段时间里的。"""
+"""组合概览的净值走势：只给近 30 个有记录的日子，出入金只给这段时间里的。"""
 
 from fastapi.testclient import TestClient
 
@@ -15,4 +15,4 @@ def test_nav_history_keeps_the_last_30_days(engine) -> None:
     out = TestClient(create_app(engine)).get("/api/nav-history").json()
     assert len(out["days"]) == 30
     assert out["days"][0] == ["2026-10-03", 1003.0] and out["days"][-1] == ["2026-11-01", 2000.0]
-    assert out["flows"] == 700.0
+    assert out["flows"] == [["2026-10-20", 700.0]]
