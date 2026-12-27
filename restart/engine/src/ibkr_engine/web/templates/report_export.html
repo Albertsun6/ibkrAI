@@ -193,7 +193,7 @@
             <tr>
               <td class="l"><strong>{{ t.trade_date }}</strong></td>
               <td class="l" data-s="{{ t.symbol }}">{{ t.symbol }}<span class="sub">{{ t.name_zh }}</span></td>
-              <td class="l">{{ "先买后卖" if t.direction == "long" else "先卖后买" }}</td>
+              <td class="l">{{ t.direction_zh }}</td>
               {% if is_all %}<td class="l">{{ t.trader_name }}</td>{% endif %}
               <td data-n="{{ t.qty }}">{{ t.qty|qty }}</td>
               <td data-n="{{ t.buy_avg_price }}">{{ t.buy_avg_price|num }}</td>

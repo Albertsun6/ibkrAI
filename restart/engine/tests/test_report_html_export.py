@@ -107,8 +107,8 @@ def test_each_matched_trade_is_listed_with_the_orders_behind_it(client: TestClie
     html = client.get(f"/api/reports/subbook.html?{Q}").text
     trips, _ = _table(html, "t-trips")
     assert [(r[0], r[1][:4], *r[2:]) for r in trips] == [
-        ("2026-12-03", "AAPL", "先买后卖", "50", "200.00", "196.00", "-2.00", "-202.00"),
-        ("2026-12-02", "NVDA", "先买后卖", "100", "100.00", "105.00", "-2.00", "+498.00"),
+        ("2026-12-03", "AAPL", "多", "50", "200.00", "196.00", "-2.00", "-202.00"),
+        ("2026-12-02", "NVDA", "多", "100", "100.00", "105.00", "-2.00", "+498.00"),
     ]
     details = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)) for x in re.findall(r"<template>(.*?)</template>", html, re.S)]
     assert len(details) == len(trips)
