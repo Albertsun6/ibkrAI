@@ -337,6 +337,9 @@ def cmd_bump(args: argparse.Namespace) -> int:
     cl_path.write_text(new_cl, encoding="utf-8")
     if new_readme is not None:
         readme_path.write_text(new_readme, encoding="utf-8")
+    sync = root / "scripts" / "sync_facts.py"
+    if sync.is_file():  # 版本号变了，说明文档和手册网页一起更新
+        subprocess.run([sys.executable, str(sync), "--write", "--root", str(root)], check=True)
     print(f"Bumped version: {cur_ver} -> {new_ver} ({args.date})")
     return 0
 
