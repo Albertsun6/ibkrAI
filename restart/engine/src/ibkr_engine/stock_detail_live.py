@@ -285,7 +285,7 @@ def build_stock_push(
             main_quote = next((q for q in broker.quotes() if _sd.same_symbol(getattr(q, "symbol", None), sym)), None)
         except Exception:
             main_quote = None
-    chart_block = _sd._chart_block(state, connected, view, rth, full=full)
+    chart_block = _sd._chart_block(state, connected, view, rth, full=full, moment=_engine_now_et(engine))
     quote = _sd._quote_block(
         state,
         connected,
@@ -331,6 +331,8 @@ def build_stock_push(
     push_rvol = compute_rvol(clean_ohlcv_bars(push_daily), as_of=now_et.date(), moment=now_et, live_vol=_num(quote.get("volume"))) if push_daily else None
     push_tl = build_intraday_levels(quote=quote, daily_bars=push_daily, ipo_price=None, ref_trade_date=equity_trade_date(now_et)) if push_daily else None
     ta_chart_bars = chart_block.get("bars") if (live is None or view == "day" or push_rth_ts is not None) else raw_bars_before_live
+    if chart_block["stale_until"]:
+        ta_chart_bars = None
     push_tech = build_stock_technical_bundle(symbol=sym, daily_bars=push_daily, bars_at=resolve_bars_at(state), now_et=now_et, live_price=_num(quote.get("last")), price_is_rth_live=push_rth_ts is not None, quote_ts=push_rth_ts, rvol=push_rvol, chart_view=view, chart_bars=ta_chart_bars, today_levels=push_tl) if (push_daily or chart_block.get("bars")) else None
     holdings_block = _sd._holdings_block(snap, sym, include_all_fills=False)
     if isinstance(holdings_block, dict):

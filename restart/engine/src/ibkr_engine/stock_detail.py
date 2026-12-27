@@ -44,7 +44,7 @@ from ibkr_engine.personal import LEGACY_CONFIG_DIR
 from ibkr_engine.stock_dossier import build_stock_analysis, dossiers_path, load_stock_dossiers
 from ibkr_engine.stock_picks import load_stock_picks
 from ibkr_engine.models import _URL_SYMBOL, empty_detail_state, normalize_symbol
-from ibkr_engine.us_session import equity_trade_date, rth_close_dt, session_status
+from ibkr_engine.us_session import bars_stale_until, equity_trade_date, rth_close_dt, session_status
 
 log = logging.getLogger("ibkr_engine.stock_detail")
 
@@ -440,6 +440,7 @@ def _chart_block(
     view: str = "day",
     use_rth: int = 1,
     full: bool = False,
+    moment: datetime | None = None,
 ) -> dict[str, Any]:
     spec = spec_for(view)
     rth = spec.rth(use_rth)
@@ -464,6 +465,7 @@ def _chart_block(
     }
     extended = rth == 0 and not spec.volume_lot
     ovn_note, smart_fetched, ovn_fetched, ovn_count, ovn_err = "", "", "", 0, ""
+    history = daily
     if spec.id == "day":
         raw = daily
         series = prepare_series(
@@ -483,6 +485,7 @@ def _chart_block(
         served = state.get("chart_view") or ""
         served_rth = state.get("chart_use_rth")
         served_rth = 1 if served_rth is None else int(served_rth)
+        history = state.get("chart_bars") or []
         if served != spec.id or served_rth != rth:
             raw = []
             series = []
@@ -518,6 +521,16 @@ def _chart_block(
             error = state.get("chart_error") or ""
             wait = int(state.get("chart_wait_sec") or 0)
         disconnected_empty = f"未连接 IB Gateway，也没有缓存的{label}。开盘连上后打开本页会自动取。"
+    stale_until = ""
+    if series and history and not fresh:
+        stale_until = bars_stale_until(
+            history[-1],
+            fetched if spec.id == "day" else smart_fetched,
+            minute=not spec.volume_lot and spec.id != "day",
+            rth=rth,
+            failing=bool(error) or not connected,
+            moment=moment or datetime.now(timezone.utc),
+        )
     if series:
         status = "ok"
         if error and not fresh:
@@ -568,7 +581,8 @@ def _chart_block(
         "prev_close": prev_close_line(series),
         "range_zh": range_zh,
         "fetched_at": fetched,
-        "bars_rev": f"{spec.id}|{rth}|{smart_fetched if spec.id != 'day' else fetched}|{ovn_fetched if spec.id != 'day' and extended else ''}|{len(series)}|{status}|{ovn_count if spec.id != 'day' and extended else 0}|{int(bool(ovn_err))}",
+        "bars_rev": f"{spec.id}|{rth}|{smart_fetched if spec.id != 'day' else fetched}|{ovn_fetched if spec.id != 'day' and extended else ''}|{len(series)}|{status}|{ovn_count if spec.id != 'day' and extended else 0}|{int(bool(ovn_err))}|{stale_until}",
+        "stale_until": stale_until,
         "error": error,
         "source_zh": (
             f"IB reqHistoricalData（TRADES，{spec.duration} / {spec.bar_size}，{rth_zh}）。"
@@ -850,7 +864,7 @@ def build_stock_detail(
     if holdings["orders"]:
         tags.append(f"挂单 {len(holdings['orders'])}")
     now = datetime.now(timezone.utc)
-    chart = _chart_block(state, connected, view, rth, full=full)
+    chart = _chart_block(state, connected, view, rth, full=full, moment=_engine_now_et(engine))
     quote = _quote_block(state, connected, holdings["stocks"], main_quote, bars, _quote_ext_from_chart(chart, state))
     _merge_unified_quote(quote, engine, sym, connected)
     now_et = _engine_now_et(engine)
@@ -914,7 +928,7 @@ def build_stock_detail(
         disk_cached = _read_disk(cache_dir_for(cfg.data_dir), sym)
         daily_bars = disk_cached.get("completed_bars") or disk_cached.get("bars") or []
         bars_at = resolve_bars_at(disk_cached)
-    ta_chart_bars = raw_bars_before_live
+    ta_chart_bars = None if chart["stale_until"] else raw_bars_before_live
     if view in _MIN_VIEW_STEP and isinstance(ta_chart_bars, list) and ta_chart_bars and live_px and live_px > 0:
         if extract_clean_rth_quote_ts(now_et=now_et, quote_block=quote) is not None:
             live_min = live_chart_bar(ta_chart_bars, live_px, now_et, view=view, use_rth=rth)

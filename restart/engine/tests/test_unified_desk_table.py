@@ -37,6 +37,7 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
         "ledger_symbol",
         "ledger_fills",
         "bk_journal",
+        "auto_trade",
     }
     assert body0["tables"]["positions"]["trunc_int"] is True
     assert body0["tables"]["positions"]["trunc_v"] == 2
@@ -635,7 +636,7 @@ if (
 // 全部分组：表头最后列为「关注」、最后列含星标且不含 ↑↓ 排序按钮
 PD.renderHead(makePicksCtx("全部"));
 PD.renderBody(makePicksCtx("全部"));
-if (deskTh.innerHTML.indexOf(">关注</th>") < 0 || deskTh.innerHTML.indexOf("关注/排序") >= 0) {
+if (deskTh.innerHTML.indexOf(">关注<span class=\"rz\"></span></th>") < 0 || deskTh.innerHTML.indexOf("关注/排序") >= 0) {
   throw new Error("unexpected all-group header: " + deskTh.innerHTML);
 }
 if (deskTb.innerHTML.indexOf("data-follow-move") >= 0 || deskTb.innerHTML.indexOf("data-picks-trade") >= 0) {

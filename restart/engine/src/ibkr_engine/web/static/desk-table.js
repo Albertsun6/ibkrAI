@@ -279,7 +279,7 @@
     });
     var order = [];
     (Array.isArray(raw.order) ? raw.order : []).forEach(function (k) {
-      if (known[k] && order.indexOf(k) < 0) order.push(k);
+      if ((known[k] || k === "act") && order.indexOf(k) < 0) order.push(k);
     });
     cols.forEach(function (c) {
       if (order.indexOf(c.k) < 0) order.push(c.k);
@@ -302,7 +302,7 @@
     if (raw.widths && typeof raw.widths === "object") {
       Object.keys(raw.widths).forEach(function (k) {
         var n = Number(raw.widths[k]);
-        if (known[k] && isFinite(n)) widths[k] = Math.max(44, Math.min(520, Math.round(n)));
+        if ((known[k] || k === "act") && isFinite(n)) widths[k] = Math.max(44, Math.min(520, Math.round(n)));
       });
     }
     var rawTruncV = Number(raw.trunc_v) || 0;
@@ -430,6 +430,12 @@
     var sc = schema || registeredSchemas[pageId] || { columns: [] };
     var cur = getState(pageId, sc);
     var merged = Object.assign({}, cur, patch || {});
+    // 列设置弹框只管列清单，不认识操作列：它改顺序时让操作列留在原来的位次
+    var actAt = cur.order.indexOf("act");
+    if (actAt >= 0 && patch && patch.order && patch.order.length && patch.order.indexOf("act") < 0) {
+      merged.order = patch.order.slice();
+      merged.order.splice(actAt, 0, "act");
+    }
     var next = normalizeState(pageId, merged, sc);
     dirtyPages[pageId] = true;
     stateCache[pageId] = next;
@@ -507,6 +513,20 @@
     return pinned.concat(restKeys.map(function (k) { return byKey[k]; }));
   }
 
+  /* 操作列（如「关注/排序」）不在列清单里，由页面传 rightCol。位置和宽度记在 order / widths 的 act 上，没动过就在最后。 */
+  function withActCol(cols, state, rightCol) {
+    var list = (cols || []).slice();
+    if (!rightCol) return list;
+    var order = (state && state.order) || [], at = order.indexOf("act"), i = list.length;
+    if (at >= 0) {
+      i = 0;
+      list.forEach(function (c, n) { if (c.stk || order.indexOf(c.k) < at) i = n + 1; });
+    }
+    var saved = Number(state && state.widths && state.widths.act);
+    list.splice(i, 0, { k: "act", t: rightCol.t || "交易", w: saved > 0 ? saved : (Number(rightCol.w) || 140), act: rightCol, cls: rightCol.cls || "l picks-act" });
+    return list;
+  }
+
   function visibleColumns(cols, state) {
     var hidden = {};
     ((state && state.hidden) || []).forEach(function (k) { hidden[k] = 1; });
@@ -556,9 +576,14 @@
     var rightCol = opts.rightCol || null;
     var leftOff = 0;
     var sum = 0;
-    var html = "<tr>" + (cols || []).map(function (col) {
-      var w = colWidth(col, state, widthFn);
+    var allCols = withActCol(cols, state, rightCol);
+    var html = "<tr>" + allCols.map(function (col) {
+      var w = col.act ? col.w : colWidth(col, state, widthFn);
       sum += w;
+      if (col.act) {
+        return '<th data-k="act" data-dt-drag-th="1" class="' + esc(col.cls) + '" style="width:' + w + "px;min-width:" + w + 'px">' + esc(col.t) +
+          (opts.resizable === false ? "" : '<span class="rz"></span>') + "</th>";
+      }
       var cls = [];
       if (col.l) cls.push("l");
       if (col.stk) cls.push("stk", "s" + col.stk);
@@ -575,15 +600,12 @@
         + ' aria-sort="' + aria + '" style="' + style + '">'
         + esc(col.t + mark) + rz + "</th>";
     }).join("");
-    if (rightCol) {
-      var rw = Number(rightCol.w) || 140;
-      sum += rw;
-      var rCls = rightCol.cls || "l picks-act";
-      html += '<th data-k="' + esc(rightCol.k || "act") + '" class="' + esc(rCls) + '" style="width:' + rw + "px;min-width:" + rw + 'px">' + esc(rightCol.t || "交易") + "</th>";
-    }
     html += "</tr>";
     if (opts.tableEl && opts.tableEl.style) {
       opts.tableEl.style.width = sum + "px";
+      // 每列都存过宽度就照存下的画，不再撑满整行；没调过的仍撑满
+      var saved = (state && state.widths) || {};
+      opts.tableEl.style.minWidth = allCols.length && allCols.every(function (c) { return saved[c.k] > 0; }) ? "0" : "";
     }
     return html;
   }
@@ -595,6 +617,7 @@
     var renderCell = typeof opts.renderCell === "function" ? opts.renderCell : null;
     var rowAttrsFn = typeof opts.rowAttrs === "function" ? opts.rowAttrs : null;
     var rightCol = opts.rightCol || null;
+    var allCols = withActCol(cols, state, rightCol);
     return (rows || []).map(function (row, idx) {
       var leftOff = 0;
       var attrs = rowAttrsFn ? (rowAttrsFn(row, idx) || {}) : {};
@@ -603,7 +626,11 @@
       if (attrs.rowKey) attrBits.push('data-row-key="' + esc(attrs.rowKey) + '"');
       if (attrs.isOption) attrBits.push('data-opt="1"');
       if (attrs.className) attrBits.push('class="' + esc(attrs.className) + '"');
-      var cellsHtml = (cols || []).map(function (col) {
+      var cellsHtml = allCols.map(function (col) {
+        if (col.act) {
+          return '<td data-k="act" class="' + esc(col.cls) + '" style="width:' + col.w + "px;min-width:" + col.w + 'px">' +
+            (typeof rightCol.html === "function" ? rightCol.html(row, idx) : "") + "</td>";
+        }
         var w = colWidth(col, state, widthFn);
         var style = styleFn
           ? styleFn(col, leftOff, w)
@@ -618,14 +645,7 @@
         var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
         return '<td data-k="' + esc(col.k) + '"' + (cls.length ? ' class="' + cls.join(" ") + '"' : "") + ' style="' + style + '">' + inner + "</td>";
       }).join("");
-      var rightHtml = "";
-      if (rightCol) {
-        var rw = Number(rightCol.w) || 140;
-        var rCls = rightCol.cls || "l picks-act";
-        var rInner = typeof rightCol.html === "function" ? rightCol.html(row, idx) : "";
-        rightHtml = '<td data-k="' + esc(rightCol.k || "act") + '" class="' + esc(rCls) + '" style="width:' + rw + "px;min-width:" + rw + 'px">' + rInner + "</td>";
-      }
-      return "<tr" + (attrBits.length ? " " + attrBits.join(" ") : "") + ">" + cellsHtml + rightHtml + "</tr>";
+      return "<tr" + (attrBits.length ? " " + attrBits.join(" ") : "") + ">" + cellsHtml + "</tr>";
     }).join("");
   }
 
@@ -989,9 +1009,9 @@
         td.style.minWidth = widthPx + "px";
       });
     }
-    var total = 0;
+    var total = 0;  // 按设定值加总：表比各列之和宽时，实测宽度会被浏览器摊开
     theadEl.querySelectorAll("th[data-k]").forEach(function (item) {
-      total += item.getBoundingClientRect ? item.getBoundingClientRect().width : (parseFloat(item.style.width) || 100);
+      total += parseFloat(item.style.width) || 100;
     });
     if (total > 0 && table.style) table.style.width = Math.round(total) + "px";
     var acc = 0;
@@ -1024,6 +1044,12 @@
         event.stopPropagation();
         var rkey = rth.getAttribute("data-k");
         var startX = event.clientX;
+        var tbl = theadEl.closest && theadEl.closest("table"), frozen = {}, ths = [];
+        if (tbl && theadEl.querySelectorAll && rth.getBoundingClientRect) {
+          theadEl.querySelectorAll("th[data-k]").forEach(function (item) { ths.push([item, Math.round(item.getBoundingClientRect().width)]); });
+          ths.forEach(function (it) { frozen[it[0].getAttribute("data-k")] = it[1]; it[0].style.width = it[0].style.minWidth = it[1] + "px"; });
+          tbl.style.minWidth = "0";
+        }
         var startW = rth.getBoundingClientRect ? rth.getBoundingClientRect().width : (parseFloat(rth.style.width) || 100);
         listenPointerDrag(function (ev) {
           var w = Math.max(44, Math.min(520, Math.round(startW + (ev.clientX - startX))));
@@ -1031,7 +1057,7 @@
           syncBodyColumnWidth(theadEl, rkey, w);
         }, function (ev) {
           var w = Math.max(44, Math.min(520, Math.round(startW + (ev.clientX - startX))));
-          var st = getState(pageId, schema), widths = Object.assign({}, st.widths);
+          var st = getState(pageId, schema), widths = Object.assign({}, st.widths, frozen);
           widths[rkey] = w; suppressClick = true; setTimeout(function () { suppressClick = false; }, 60);
           var next = setState(pageId, { widths: widths }, schema);
           if (opts.onChange) opts.onChange(next);
@@ -1041,7 +1067,7 @@
 
       // 2) 表头拖拽换序
       var th = event.target && event.target.closest ? event.target.closest("th[data-k]") : null;
-      if (!th || th.classList.contains("stk") || th.getAttribute("data-k") === "act") return;
+      if (!th || th.classList.contains("stk")) return;
       var drag = { k: th.getAttribute("data-k"), x: event.clientX, on: false, over: null, side: "l" };
       function clearDrop() {
         if (drag.over && drag.over.classList) drag.over.classList.remove("dt-th-drop-l", "dt-th-drop-r");
@@ -1052,7 +1078,7 @@
         if (!drag.on || !document.elementFromPoint) return;
         var hit = document.elementFromPoint(ev.clientX, ev.clientY);
         var cand = hit && hit.closest ? hit.closest("th[data-k]") : null;
-        if (!cand || cand === th || cand.classList.contains("stk") || cand.getAttribute("data-k") === "act") { clearDrop(); return; }
+        if (!cand || cand === th || cand.classList.contains("stk")) { clearDrop(); return; }
         var rect = cand.getBoundingClientRect ? cand.getBoundingClientRect() : null;
         var side = rect && ev.clientX > rect.left + rect.width / 2 ? "r" : "l";
         if (cand !== drag.over || side !== drag.side) {
@@ -1065,11 +1091,12 @@
         if (!drag.on) return;
         var hit = document.elementFromPoint ? document.elementFromPoint(ev.clientX, ev.clientY) : null;
         var targetTh = hit && hit.closest ? hit.closest("th[data-k]") : null;
-        if (!targetTh || targetTh.classList.contains("stk") || targetTh.getAttribute("data-k") === "act") return;
+        if (!targetTh || targetTh.classList.contains("stk")) return;
         var toKey = targetTh.getAttribute("data-k");
         if (!toKey || toKey === drag.k) return;
         var st = getState(pageId, schema);
-        var ord = orderedColumns(schema.columns || [], st).map(function (c) { return c.k; });
+        var hasAct = theadEl.querySelector('th[data-k="act"]') && !(schema.columns || []).some(function (c) { return c.k === "act"; });
+        var ord = withActCol(orderedColumns(schema.columns || [], st), st, hasAct ? {} : null).map(function (c) { return c.k; });
         var from = ord.indexOf(drag.k), to = ord.indexOf(toKey);
         if (from < 0 || to < 0 || from === to) return;
         ord.splice(to, 0, ord.splice(from, 1)[0]);
