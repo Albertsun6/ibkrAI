@@ -159,3 +159,16 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-level i, .dui-level u { position: absolute; left: 0; top: 0; bottom: 0; }
 .dui-level i { background: var(--c-brand); }
 .dui-level.is-low i, .dui-level u { background: var(--c-down); }
+/* 窄栏里的小表，格子里可以放第二行小字 */
+table.qt.dui-dt.dui-mini { width: 100%; min-width: 0; table-layout: fixed; }
+.dui-mini :is(th, td) { position: static; }
+.dui-mini small { display: block; color: var(--c-text-2); font-size: var(--fs-sm); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.dui-mini small.is-ends { display: flex; justify-content: space-between; }
+/* 右栏第三格「自动交易」 */
+.insp-auto-host { display: none; flex: 1 1 auto; min-height: 0; padding: 8px 11px 12px; overflow-y: auto; }
+.insp-auto-bar { display: flex; justify-content: flex-end; padding-bottom: 8px; }
+.detail.is-auto-mode .insp-auto-host { display: block; }
+.detail.is-auto-mode > .dscroll > .insp-auto-host { order: 3; }
+.detail.is-auto-mode :is(#desk-ticket-slot, #desk-detail-facts, #desk-dtabs, #s-ticket),
+.detail.is-auto-mode > .dscroll > :is(#desk-detail-body, #s-detail-body),
+#s-detail.is-auto-mode > .dscroll { display: none; }

@@ -15,10 +15,11 @@ import re
 import secrets
 from typing import Any
 
+from ibkr_engine import ai_ui_auto_trade as auto_trade_ui
 from ibkr_engine.stock_detail import normalize_symbol
 
 PHASE1_SCOPES: frozenset[str] = frozenset({"global", "list", "stock_chart", "options", "ledger_news"})
-PHASE2_SCOPES: frozenset[str] = frozenset({"orders_view", "returns_deep", "bookkeeping_modal", "status_cards"})
+PHASE2_SCOPES: frozenset[str] = frozenset({"orders_view", "returns_deep", "bookkeeping_modal", "status_cards", "auto_trade"})
 ALL_SCOPES: frozenset[str] = PHASE1_SCOPES | PHASE2_SCOPES
 
 PALETTE_CHOICES: tuple[str, ...] = ("dark", "warm", "slate", "sage", "classic")
@@ -543,6 +544,7 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
             "refresh_only",
         ),
     },
+    auto_trade_ui.SPEC,
 )
 
 CATALOG_BY_ID: dict[str, dict[str, Any]] = {item["action_id"]: item for item in UI_CONTROL_CATALOG}
@@ -636,6 +638,7 @@ _SCOPE_PROMPT_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("orders_view", re.compile(r"挂单|活动委托|历史归档|委托状态|已报|预提交|已撤单|来源筛选", re.I)),
     ("returns_deep", re.compile(r"下钻|按入场|按出场|入场基准|出场基准|穿透返回|报告列设置|重置报告", re.I)),
     ("bookkeeping_modal", re.compile(r"记一笔|录入弹窗|预填记账|运营费用|借券成本|已分配分润", re.I)),
+    ("auto_trade", re.compile(r"自动交易")),
     ("status_cards", re.compile(r"更新日志|审计视图|工具调用|auto\s*路由|提示词筛选|拒单翻译|状态卡片", re.I)),
     ("list", re.compile(r"排序|升序|降序|列预设|列管理|多图|宫格|网格|列表视图|导出\s*csv|清空筛选|筛选列表|正股|期权|按标的|平铺|逐笔持仓|合并持仓", re.I)),
     ("ledger_news", re.compile(r"报告|盈亏|成交明细|最佳时间|总账|明细账|记账|新闻|快讯|突发|播报|朗读|弹窗提醒", re.I)),
@@ -647,9 +650,10 @@ _PAGE_TO_SCOPE: dict[str, tuple[str, ...]] = {
     "follow": ("list",),
     "screener": ("list",),
     "orders": ("orders_view",),
-    "stock": ("stock_chart", "options"),
+    "stock": ("stock_chart", "options", "auto_trade"),
     "returns": ("ledger_news", "returns_deep"),
     "bookkeeping": ("ledger_news", "bookkeeping_modal"),
+    "auto-trade": ("auto_trade",),
     "news": ("ledger_news",),
     "status": ("status_cards",),
 }
@@ -676,7 +680,7 @@ def select_scoped_action_ids(*, page: str = "", prompt: str = "") -> tuple[str, 
 
 
 def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bool = False) -> dict[str, Any]:
-    """构建 ui_control 工具的 JSON Schema（全量 20 项，本地按页裁剪 4–12 项）。"""
+    """构建 ui_control 工具的 JSON Schema（全量 21 项，本地按页裁剪 4–12 项）。"""
     action_ids = select_scoped_action_ids(page=page, prompt=prompt) if scoped else ALL_ACTION_IDS
     return {
         "name": "ui_control",
@@ -684,7 +688,7 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
             "受控操控合天前端非下单界面视图（主题配色、侧边栏/检视坞/搜索/提醒/AI面板、列表排序/列预设/多图网格/筛选/导出、"
             "个股7页签与K线周期/主副图指标、期权链到期日与Call/Put筛选、挂单视图与归档筛选、报告深层下钻与归桶、"
             "记账弹窗预填、新闻筛选与播报、状态设置卡片只读操控）。"
-            "严禁用于下单、改单、撤单或业务写盘（交易与写盘一律走确认弹窗或 confirm_card 工具）。"
+            "严禁用于下单、改单、撤单或业务写盘（交易与写盘一律走确认弹窗或 confirm_card 工具）。" + auto_trade_ui.TOOL_HINT
         ),
         "inputSchema": {
             "type": "object",
@@ -762,6 +766,7 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
                         "only_modified": {"type": "boolean"},
                         "changelog": {"type": "string", "enum": list(STATUS_CHANGELOG_CHOICES)},
                         "refresh_only": {"type": "boolean"},
+                        **auto_trade_ui.SCHEMA_PROPS,
                     },
                     "additionalProperties": False,
                 },
@@ -834,6 +839,9 @@ def _validate_param_value(key: str, val: Any, rule: dict[str, Any]) -> tuple[Any
         if not _COL_TOKEN_RE.match(s):
             return None, f"参数 {key} 包含非法字符"
         return s, None
+    if ptype == "pattern":
+        s = str(val or "").strip()
+        return (s, None) if re.fullmatch(rule["re"], s) else (None, f"参数 {key} {rule['hint']}")
     if ptype == "token":
         s = str(val or "").strip()
         max_len = int(rule.get("max_len") or 40)
@@ -905,6 +913,9 @@ def validate_and_authorize_ui_control(
             "code": "missing_param",
             "error": f"动作 {aid} 至少需要提供以下参数之一：{', '.join(req_any)}",
         }, None
+
+    if aid == auto_trade_ui.ACTION_ID and (bad := auto_trade_ui.check(engine, clean_params, context)):
+        return bad, None
 
     if aid == "orders.set_view" and "order_source" in clean_params and clean_params.get("order_mode") in {"active", "fills"}:
         return {
@@ -1033,12 +1044,13 @@ def match_tier0_ui_control(
     context: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any], str] | None:
     """命中高频 0ms 界面操控口令时返回 (action_id, params, 中文标签)。"""
-    del context
     if not is_ui_control_enabled():
         return None
     s = str(clean_prompt or "").strip().rstrip("。！？!? ")
     if not s or len(s) > 36:
         return None
+    if hit := auto_trade_ui.match_spoken(s, context):
+        return hit
     for pat, pal, label in _T0_THEME_RULES:
         if pat.match(s):
             return ("global.set_theme", {"palette": pal}, f"切换配色至{label}")

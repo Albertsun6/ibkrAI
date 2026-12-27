@@ -542,6 +542,8 @@ def extract_initial_partial_draft(
 ) -> tuple[str, dict[str, Any], bool] | None:
     """从首轮残缺口令提取 (intent_kind, slots, symbol_was_implicit)；非可追问缺参句返回 None。"""
     raw = str(text or "").strip()
+    if "自动交易" in raw:  # 填计划缺什么由 AI 追问，不当成缺参的订单
+        return None
     norm = normalize_spoken_text(raw)
     explicit_sym = _extract_symbol_only(raw, names)
     sym = explicit_sym or (frozen_symbol if frozen_symbol else "")

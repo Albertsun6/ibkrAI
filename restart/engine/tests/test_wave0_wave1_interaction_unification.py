@@ -442,7 +442,7 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
 
   // 验证分页改名、无标题极简挂单、盘口与持仓换位（默认「交易」在左）
   const tabBtns = [...dh.querySelectorAll("[data-insp-mode]")];
-  if (tabBtns.map((b) => b.textContent).join("|") !== "交易|行情") throw new Error("Tab names mismatch");
+  if (tabBtns.map((b) => b.textContent).join("|") !== "交易|行情|自动交易") throw new Error("Tab names mismatch");
   if (dh.innerHTML.includes("ot-ord-hd")) throw new Error("Frameless orders must not render .ot-ord-hd header");
   if (!dh.querySelector('[data-dh-slot="bbo"]').innerHTML.includes("卖价") || !dh.querySelector('[data-dh-slot="pos"]').innerHTML.includes("400股")) {
     throw new Error("BBO and holding swap missing");

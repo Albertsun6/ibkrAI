@@ -1,9 +1,10 @@
 /* 自动交易（#auto-trade）：列表页，点一行进监控页 #auto-trade/编号；新建、修改、设置的弹框在 auto-trade-form.js。
+   个股右栏那一格在 auto-trade-pane.js，和这页共用数据、行情和同一个弹框。
    界面全用 DeskUI 组件。现在只记录，不下单；模拟还没接上，没有的数写「--」，不放假数。 */
 (function (root) {
   "use strict";
 
-  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, armed: "", skew: 0 };
+  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, armed: "", skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
   var quotes = {}, charts = {}, asking = {};  // 代码 → 行情行 / { bars, ladder, points } / 正在取
   var RANK = { "进行中": 0, "待开": 1, "已结束": 2 };
 
@@ -12,6 +13,9 @@
   function toast(msg, kind) { root.DeskCore.toast(msg, kind || "info"); }
   function onPage() { return /^#auto-trade([/?]|$)/.test(root.location.hash || ""); }
   function plans() { return (state.data && state.data.plans) || []; }
+  function paneSymbol() { return root.AutoTradePane ? root.AutoTradePane.symbol() : ""; }
+  /* 换到别的页就算离开；自动交易页里面来回切不算 */
+  function where() { return onPage() ? "#auto-trade" : root.location.hash; }
   function planOf(id) { return plans().find(function (p) { return p.plan_id === id; }); }
   function detailId() {
     var m = /^#auto-trade\/([^?]+)/.exec(root.location.hash || "");
@@ -75,7 +79,8 @@
   function pull(extra) {
     var id = detailId(), want = extra ? [extra] : [];
     if (root.AutoTradeForm.symbol()) want.push(root.AutoTradeForm.symbol());
-    plans().forEach(function (p) { if (id ? p.plan_id === id : p.state !== "已结束") want.push(p.symbol); });
+    if (onPage()) plans().forEach(function (p) { if (id ? p.plan_id === id : p.state !== "已结束") want.push(p.symbol); });
+    if (paneSymbol()) want.push(paneSymbol());
     want = want.filter(function (s, i) { return s !== "MNQ" && want.indexOf(s) === i; }).slice(0, 40);
     rent(want);
     if (!want.length || (pulling && !extra)) return Promise.resolve();
@@ -227,6 +232,7 @@
   /* 每秒和每次来行情时只改会变的那几处，不重画整页 */
   function tick() {
     var p = planOf(detailId()), U = root.DeskUI;
+    if (paneSymbol()) root.AutoTradePane.tick();
     if (!onPage()) return;
     if (!p) {
       document.querySelectorAll("#at-table [data-at-row]").forEach(function (tr) {
@@ -266,7 +272,7 @@
   function paint() {
     var host = $("auto-trade-root"), U = root.DeskUI;
     if (!host || !U) return;
-    if (!host.firstElementChild) host.innerHTML = '<div class="dui-body dui-lg" id="at-main"></div><div id="at-modal"></div>';
+    if (!host.firstElementChild) host.innerHTML = '<div class="dui-body dui-lg" id="at-main"></div>';
     bindOnce(host);
     var id = detailId(), main = $("at-main");
     if (state.error) { main.innerHTML = U.errorBlock({ message: state.error, retryAttr: 'data-at-retry="1" data-ai-exempt="pure-visual"' }); return; }
@@ -285,14 +291,16 @@
   }
   function load() {
     var seq = ++state.seq;
-    if (!state.data) paint();
+    start();
+    if (!state.data && onPage()) paint();
     return root.DeskCore.apiJson("/api/auto-trade/plans").then(function (res) {
       if (seq !== state.seq) return;
       state.error = res.ok ? "" : (res.error || "读不到自动交易的记录");
       if (res.ok) { state.data = res; state.skew = res.now - Date.now() / 1000; }
-      paint();
+      if (onPage()) paint();
+      if (paneSymbol()) root.AutoTradePane.paint();
       if (res.ok) pull();
-      if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("auto-trade");
+      if (onPage() && root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("auto-trade");
     });
   }
   function open() {
@@ -300,15 +308,25 @@
     var m = /[?&]symbol=([^&]+)/.exec(root.location.hash || "");
     if (!m) return load();
     root.history.replaceState(null, "", "#auto-trade");
-    return load().then(function () { if (state.data) root.AutoTradeForm.openPlan(ctx, null, { symbol: decodeURIComponent(m[1]).toUpperCase() }); });
+    return create({ symbol: decodeURIComponent(m[1]).toUpperCase() });
+  }
+  /* 新建弹框，在哪页都能弹：like 里有的先填好，存不存由用户点 */
+  function create(like) {
+    return load().then(function () {
+      if (state.data) root.AutoTradeForm.openPlan(ctx, null, like);
+      else toast(state.error, "error");
+    });
   }
   function go(id) { root.location.hash = id ? "auto-trade/" + encodeURIComponent(id) : "auto-trade"; }
+  /* 从个股右栏进监控页，返回时回到原来那页 */
+  function openFrom(id) { state.from = root.location.hash; go(id); }
+  function back() { if (state.from) root.location.hash = state.from; else go(""); }
   function remove(id) {
     if (state.armed !== id) { state.armed = id; paint(); return; }
     state.armed = "";
     root.DeskCore.apiJson("/api/auto-trade/plans/cancel", { method: "POST", json: { plan_id: id } }).then(function (res) {
       toast(res.ok ? "已删除" : (res.error || res.message || "删除失败"), res.ok ? "info" : "error");
-      if (res.ok && detailId() === id) go("");
+      if (res.ok && detailId() === id) back();
       else load();
     });
   }
@@ -320,12 +338,11 @@
       var t = ev.target;
       var hit = function (name) { var el = t.closest("[data-at-" + name + "]"); return el ? el.getAttribute("data-at-" + name) : null; };
       var id;
-      if (root.AutoTradeForm.onClick(ev, hit)) return;
       if (hit("retry")) return load();
       if (hit("new")) return root.AutoTradeForm.openPlan(ctx, null, null);
       if (hit("settings")) return root.AutoTradeForm.openSettings(ctx);
       if (hit("cols")) return root.LedgerSchemas.openColsModal("auto_trade", t, paintTable);
-      if (hit("back")) return go("");
+      if (hit("back")) return back();
       if ((id = hit("filter"))) { state.filter = id; return paint(); }
       if ((id = hit("edit"))) return root.AutoTradeForm.openPlan(ctx, planOf(id), null);
       if ((id = hit("copy"))) return root.AutoTradeForm.openPlan(ctx, null, planOf(id));
@@ -336,11 +353,28 @@
       if (ev.key === "Enter" && ev.target.tagName === "TR" && ev.target.hasAttribute("data-at-row")) go(ev.target.getAttribute("data-at-row"));
     });
     host.addEventListener("input", function (ev) { if (ev.target.id === "at-find") { state.find = ev.target.value; paintTable(); tick(); } });
-    root.addEventListener("hashchange", function () { if (!onPage()) { root.AutoTradeForm.close(); rent([]); } });
+  }
+
+  /* 弹框和定时取数不归某一页管 */
+  var started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    var modal = document.createElement("div");
+    modal.id = "at-modal";
+    document.body.appendChild(modal);
+    modal.addEventListener("click", function (ev) {
+      root.AutoTradeForm.onClick(ev, function (name) { var el = ev.target.closest("[data-at-" + name + "]"); return el ? el.getAttribute("data-at-" + name) : null; });
+    });
+    root.addEventListener("hashchange", function () {
+      if (where() !== state.formAt) root.AutoTradeForm.close();
+      if (!detailId()) state.from = "";
+      if (!onPage() && !paneSymbol()) rent([]);
+    });
     document.addEventListener("visibilitychange", function () { if (document.hidden) rent([]); });
     root.addEventListener("pagehide", function () { rent([]); });
     root.addEventListener("resize", tick);
-    var busy = function () { return !onPage() || document.hidden; };
+    var busy = function () { return document.hidden || !(onPage() || paneSymbol() || root.AutoTradeForm.isOpen()); };
     root.setInterval(function () { if (!busy()) tick(); }, 1000);
     root.setInterval(function () { if (!busy()) pull(); }, 2000);
     // 状态会随时间变（待开 → 进行中 → 已结束），开着页面时跟着刷新
@@ -350,7 +384,9 @@
   var ctx = {
     data: function () { return state.data; }, now: now, clock: clock, day: day, money: money, signed: signed, unit: unit, two: two, editsHtml: editsHtml,
     nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, chartOf: chartOf, chart: function (s) { return charts[s]; },
-    pointsOf: pointsOf, pull: pull, reload: load, toast: toast
+    pointsOf: pointsOf, pull: pull, reload: load, toast: toast,
+    onOpen: function () { state.formAt = where(); }, plans: plans, span: span, netHtml: netHtml, strategyName: strategyName, kindName: kindName,
+    error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom
   };
-  root.AutoTradePage = { open: open, refresh: load };
+  root.AutoTradePage = { open: open, refresh: load, ctx: ctx };
 })(window);
