@@ -144,12 +144,12 @@ def test_user_edited_field_is_marked_and_highlighted():
     draft = _draft(extra={"field_origin": {"parent.limit_price": "user", "parent.qty": "ai"}})
     parent = next(leg for leg in card_legs(draft) if leg["role"] == "parent")
     by_key = {field["key"]: field for field in parent["fields"]}
-    assert by_key["limit_price"]["origin_zh"] == "峰哥改过"
+    assert by_key["limit_price"]["origin_zh"] == "手动改过"
     assert by_key["qty"]["origin_zh"] == "AI填写"
     assert by_key["notional_usd"]["origin"] == "user"
     pub_parent = next(leg for leg in _public(draft)["card_legs"] if leg["role"] == "parent")
     pub_by_key = {field["key"]: field for field in pub_parent["fields"]}
-    assert pub_by_key["limit_price"]["origin_zh"] == "峰哥改过"
+    assert pub_by_key["limit_price"]["origin_zh"] == "手动改过"
     assert pub_by_key["limit_price"]["origin"] == "user"
     assert pub_by_key["qty"]["origin_zh"] == "AI填写"
 
@@ -168,7 +168,7 @@ def test_hard_limit_reasons_use_remaining_config_not_cancelled_notional_cap():
     flagged = _draft(extra={"risk_checks": [{"gate": "daily_draft_count", "ok": False, "message": "今日规则草稿张数超了"}]})
     reasons = hard_limit_reasons(flagged, cfg=Cfg(), cushion=0.5)
     assert reasons == ["今日规则草稿张数超了"]
-    assert "峰哥 2026-10-05 11:15 已定" in HARD_LIMIT_NOTE
+    assert "按橙线 2.5% 触发" in HARD_LIMIT_NOTE
     assert "按橙线 2.5% 触发" in HARD_LIMIT_NOTE
 
 
@@ -239,7 +239,7 @@ def test_panel_card_edit_provenance_and_over_limit_double_confirm(engine, fake):
         "fengge",
         "127.0.0.1",
     )
-    assert "峰哥改过" in edit_msg
+    assert "手动改过" in edit_msg
     fresh = engine.store.get_draft(draft.id)
     assert fresh.limit_price == 181
     assert (fresh.extra or {})["field_origin"]["parent.limit_price"] == "user"

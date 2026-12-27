@@ -9,9 +9,14 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+import pytest
+
 from ibkr_engine.models import ObservedExecution, Position
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.web.app import create_app
+
+# 这组用例测的是两人分账，用拆分前老库的默认值。
+pytestmark = pytest.mark.usefixtures("two_person_ledger")
 
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "src" / "ibkr_engine" / "web" / "static"

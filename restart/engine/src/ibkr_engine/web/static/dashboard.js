@@ -167,7 +167,7 @@
     } else if (id === "picks") {
       document.title = "选股";
     } else if (id === "watch") {
-      document.title = "峰哥关注";
+      document.title = "重点关注";
     } else if (id === "follow") {
       document.title = "关注";
     } else if (id === "news") {

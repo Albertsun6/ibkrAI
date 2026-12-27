@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from helpers import write_user_settings
 from ibkr_engine.config import ConfigError, load_config, resolve_account_mode
 from ibkr_engine.constants import (
     ACCOUNT_MODE_ZH_LIVE,
@@ -41,6 +42,7 @@ def test_load_without_env_live_falls_back_to_paper(tmp_path, monkeypatch, isolat
 
 
 def test_dual_live_uses_gateway_4001(tmp_path, monkeypatch, isolate_from_deployment_env):
+    write_user_settings(tmp_path)
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "live")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_TOKEN", "t")
     monkeypatch.setenv("IBKR_ENGINE_ASSISTANT_TOKEN", "a")
@@ -60,6 +62,7 @@ def test_dual_live_uses_gateway_4001(tmp_path, monkeypatch, isolate_from_deploym
 
 
 def test_live_trading_enabled_shows_order_label(tmp_path, monkeypatch, isolate_from_deployment_env):
+    write_user_settings(tmp_path)
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "live")
     monkeypatch.setenv("IBKR_ENGINE_TRADING_ENABLED", "true")
     monkeypatch.setenv("IBKR_ENGINE_PANEL_TOKEN", "t")
@@ -96,10 +99,10 @@ def test_master_client_id_zero_rejected(tmp_path, monkeypatch, isolate_from_depl
         load_config(data_dir=tmp_path, load_dotenv=False)
 
 
-def test_env_example_targets_live():
+def test_env_example_targets_paper():
     text = ( __import__("pathlib").Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
-    assert "IBKR_ENGINE_ACCOUNT_MODE=live" in text
-    assert "4001" in text
+    assert "\nIBKR_ENGINE_ACCOUNT_MODE=paper\n" in text
+    assert "\nIBKR_ENGINE_ACCOUNT_MODE=live\n" not in text
 
 
 def test_readonly_unconfirmed_is_grey_note_not_alarm():

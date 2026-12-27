@@ -540,7 +540,7 @@ def match_tier0_command(
             kind="bookkeeping_summary",
             reason="tier0_bookkeeping_summary",
             tool_name="bookkeeping_and_subbook",
-            label="多人记账与双人分账",
+            label="多人记账与分账",
         )
 
     if _SYSTEM_PACING_RE.match(clean):
@@ -1020,7 +1020,7 @@ def stream_tier0_reply(
             tot = res.get("total") or {}
             rpnl = tot.get("net_pnl_usd") if tot.get("net_pnl_usd") is not None else tot.get("trade_net_pnl_usd")
             rpnl_txt = f"${_fmt_num(rpnl)}" if rpnl is not None else "不可用"
-            reply_md = f"**双人分账子账本**（{res.get('start_date')} ~ {res.get('end_date')}）：整户净盈亏 {rpnl_txt}，结算记录 {res.get('settlements_count', 0)} 笔。"
+            reply_md = f"**分账子账本**（{res.get('start_date')} ~ {res.get('end_date')}）：整户净盈亏 {rpnl_txt}，结算记录 {res.get('settlements_count', 0)} 笔。"
         else:
             sm = res.get("summary") or {}
             net_v = sm.get("combined_net_usd") if sm.get("combined_net_usd") is not None else sm.get("manual_net_usd")

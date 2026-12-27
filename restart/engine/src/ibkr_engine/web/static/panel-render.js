@@ -183,7 +183,7 @@
     if (st.quotes_delayed) html += pill("延时行情", "warn");
     if (st.connectivity_state === "degraded") html += pill("连接降级", "warn");
     if (st.in_maintenance) html += pill("维护窗", "warn");
-    if (st.needs_owner_2fa) html += pill("需要峰哥 2FA", "warn");
+    if (st.needs_owner_2fa) html += pill("需要本人 2FA", "warn");
     if (stats.skip_snapshots) html += pill("节奏告警", "hot");
     var alarms = st.ib_alarms || [];
     var hot = alarms.some(function (a) {
@@ -345,7 +345,7 @@
       parts.push('<div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>');
     }
     if (st.needs_owner_2fa) {
-      parts.push('<div class="warnbar">周日维护：需要峰哥在 IB Gateway 做 2FA，不是合天故障。</div>');
+      parts.push('<div class="warnbar">周日维护：需要本人在 IB Gateway 做 2FA，不是合天故障。</div>');
     }
     if (st.in_maintenance && !st.needs_owner_2fa) {
       parts.push('<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>');

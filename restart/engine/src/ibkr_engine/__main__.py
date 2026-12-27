@@ -13,8 +13,9 @@ import uvicorn
 
 from ibkr_engine.auto_updater import AutoUpdater, set_upgrade_draining
 from ibkr_engine.backup import engine_runtime_lock
-from ibkr_engine.config import load_config
+from ibkr_engine.config import load_config, resolve_data_dir
 from ibkr_engine.logging_setup import setup_logging
+from ibkr_engine.personal import prepare_personal_dir, user_dir
 from ibkr_engine.runtime import Engine
 from ibkr_engine.web.app import create_app
 
@@ -49,18 +50,23 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--data-dir", default="", help="数据目录")
     args = parser.parse_args(raw_argv)
 
+    # 接管旧设置必须早于读配置。它失败时不能拿默认值顶上，所以升级回滚守卫还要排在它前面。
+    data_dir = resolve_data_dir(args.data_dir or None)
+    updater = AutoUpdater(data_dir=data_dir)
+    if updater.reconcile_startup_upgrade_before_serve():
+        logging.getLogger("ibkr_engine").warning("冷启动崩溃守卫已回滚至旧版本，立即原地重启")
+        set_upgrade_draining(False)
+        os.execv(sys.executable, [sys.executable, "-m", "ibkr_engine", *raw_argv])
+    with engine_runtime_lock(data_dir):
+        personal_state = prepare_personal_dir(data_dir)
+
     cfg = load_config(
         args.config or None,
-        data_dir=args.data_dir or None,
+        data_dir=data_dir,
     )
     cfg.require_tokens()
     logger = setup_logging(cfg.log_dir, cfg.log_retain_days)
-    updater = AutoUpdater(data_dir=cfg.data_dir)
-    if updater.reconcile_startup_upgrade_before_serve():
-        logger.warning("冷启动崩溃守卫已回滚至旧版本，立即原地重启")
-        set_upgrade_draining(False)
-        os.execv(sys.executable, [sys.executable, "-m", "ibkr_engine", *raw_argv])
-
+    logger.info("个人目录 %s（%s）", user_dir(cfg.data_dir), personal_state)
     logger.info(
         "启动 account_mode=%s (%s) host=%s port=%s terminal=%s",
         cfg.account_mode,

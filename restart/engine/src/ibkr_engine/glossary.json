@@ -108,7 +108,7 @@
       "deprecated": ["安全垫"]
     },
     "account.pending_confirm": {
-      "label": "待峰哥确认",
+      "label": "待确认",
       "short": "待确认",
       "domain": "account",
       "kind": "metric",

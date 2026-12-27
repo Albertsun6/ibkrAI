@@ -61,7 +61,7 @@ def test_example_file_renders_columns(engine):
     assert "（苹果） · 苹果" not in text
     assert "Tim Cook" in text
     assert "筛选方法" in text
-    assert "临时取值，等峰哥定" in text
+    assert "临时取值" in text
     help_text = text[text.index('id="help-picks"') : text.index('id="help-names"')]
     assert "2026-10-03" in help_text
     picks_page = text[text.index('id="page-picks"') : text.index('id="page-watch"')]
@@ -75,7 +75,7 @@ def test_example_file_renders_columns(engine):
     # 说明文字搬到 #help 的「选股」一节，选股页只留一个小链接。
     assert 'href="#help?s=picks"' in picks
     help_picks = text[text.index('id="help-picks"') : text.index('id="help-names"')]
-    for title in ("数据说明", "筛选方法", "临时取值，等峰哥定", "备注"):
+    for title in ("数据说明", "筛选方法", "临时取值", "备注"):
         assert f"<h4>{title}</h4>" in help_picks
     assert 'id="picks-summary"' in picks
     assert "S&P" not in picks.split('id="picks-summary"', 1)[1].split("</p>", 1)[0]
@@ -218,7 +218,7 @@ def test_real_picks_page_is_one_collapsed_table(engine):
     assert f"{loaded['count']} 只" in summary and "数据截至" not in summary and "只读" not in summary
     assert "<details" not in picks
     help_picks = text[text.index('id="help-picks"') : text.index('id="help-names"')]
-    for title in ("数据说明", "筛选方法", "临时取值，等峰哥定", "备注"):
+    for title in ("数据说明", "筛选方法", "临时取值", "备注"):
         assert f"<h4>{title}</h4>" in help_picks
     summary = picks.split('id="picks-summary"', 1)[1].split("</p>", 1)[0]
     assert "候选全集" not in summary

@@ -256,7 +256,7 @@ AI_PROMPT_CATALOG: tuple[dict[str, str], ...] = (
     {
         "id": "tool_bookkeeping_subbook",
         "category": "ledger",
-        "template": "查看独立多人记账汇总与双人分账子账本待结利润",
+        "template": "查看独立多人记账汇总与多人分账子账本待结利润",
         "action_mode": "send",
         "capability_type": "tool",
         "capability_id": "bookkeeping_and_subbook",

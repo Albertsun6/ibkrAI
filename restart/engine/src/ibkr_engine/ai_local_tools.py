@@ -199,7 +199,7 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
 
 
 def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
-    """只读查询独立多人记账（#bookkeeping）与「我 / 合作」双人分账子账本（#returns）。"""
+    """只读查询独立多人记账（#bookkeeping）与多人分账子账本（#returns）。"""
     mode = str(a.get("mode") or "bookkeeping").strip().lower() or "bookkeeping"
     if mode not in {"bookkeeping", "subbook", "people"}:
         return {"ok": False, "error": f"不支持的 mode：{mode}（仅支持 bookkeeping | subbook | people）"}

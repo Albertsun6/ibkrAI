@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -209,7 +210,7 @@ def _contract():
 def test_reconcile_requests_incremental_executions_not_empty_filter(cfg):
     assert cfg.executions_full_replay is False
     assert cfg.executions_lookback_hours == 24
-    assert cfg.gateway_timezone == "Asia/Hong_Kong"
+    cfg = replace(cfg, gateway_timezone="Asia/Hong_Kong")
     sess = RecordingSession()
     broker = _broker(cfg, sess)
     wall = datetime(2026, 10, 8, 20, 0, tzinfo=timezone.utc)
@@ -230,6 +231,7 @@ def test_reconcile_requests_incremental_executions_not_empty_filter(cfg):
 
 
 def test_reconcile_watermark_keeps_hong_kong_clock(cfg):
+    cfg = replace(cfg, gateway_timezone="Asia/Hong_Kong")
     sess = RecordingSession()
     broker = _broker(cfg, sess)
     broker._on_exec(_contract(), _exec("e2", "20261008 21:00:00 Asia/Hong_Kong"), from_request=True)

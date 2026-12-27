@@ -3,7 +3,7 @@
 
 只读公开网页，不碰 IB、不碰下单。SEC 要求请求带能联系到人的 User-Agent：
     SEC_USER_AGENT="你的名字 you@example.com" python scripts/fetch_sec_profiles.py [代码 ...]
-不给代码就取 config/stock_picks.json 里的全部股票。SEC 限每秒 10 次，这里每次间隔 0.25 秒。
+不给代码就取个人目录（没有则 config/）stock_picks.json 里的全部股票。SEC 限每秒 10 次，这里每次间隔 0.25 秒。
 手填的 headquarters / headquarters_zh / ceo / ceo_zh / description 保留不覆盖。
 """
 from __future__ import annotations
@@ -17,7 +17,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PICKS = ROOT / "config" / "stock_picks.json"
+_USER = Path(os.environ.get("IBKR_ENGINE_DATA_DIR") or ROOT / "data") / "user"
+PICKS = (_USER if _USER.is_dir() else ROOT / "config") / "stock_picks.json"
 OUT = ROOT / "config" / "company_profiles.json"
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"

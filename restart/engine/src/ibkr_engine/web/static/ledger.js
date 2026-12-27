@@ -114,7 +114,7 @@
       if (modalFill && root.LedgerDetail && root.LedgerDetail.rebindModalFill) modalFill = root.LedgerDetail.rebindModalFill(modalFill, res, detailView);
       if (!startDate && res.start_date) startDate = res.start_date;
       if (!endDate && res.end_date) endDate = res.end_date;
-      if (!batchOwnerId) { var act = (res.people || []).filter(function (p) { return p && p.active !== false; }); batchOwnerId = res.default_owner || (act[0] && act[0].id) || "partner"; }
+      if (!batchOwnerId) { var act = (res.people || []).filter(function (p) { return p && p.active !== false; }); batchOwnerId = res.default_owner || (act[0] && act[0].id) || "me"; }
       paint();
       if (root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("returns");
     }).catch(function () {

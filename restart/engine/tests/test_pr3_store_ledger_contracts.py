@@ -14,6 +14,9 @@ from ibkr_engine.models import ObservedExecution
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.web.app import create_app
 
+# 这组用例测的是两人分账，用拆分前老库的默认值。
+pytestmark = pytest.mark.usefixtures("two_person_ledger")
+
 
 def test_pr3_t1_coop_start_date_and_pre_start_trader_sync_history(engine) -> None:
     """T1: 修改 coop_start_date 前移/后移与 pre_start_trader 必须实时同步 owner_default_history 并立即生效。"""
@@ -62,7 +65,7 @@ def test_pr3_t1_coop_start_date_and_pre_start_trader_sync_history(engine) -> Non
     assert baseline_rows[0]["owner_id"] == "partner"
 
     # 非法日历日期拦截
-    with pytest.raises(ValueError, match="非法的合作起始日"):
+    with pytest.raises(ValueError, match="非法的分账起始日"):
         engine.store.save_trader_config({"coop_start_date": "2026-02-30"})
 
 
@@ -393,7 +396,7 @@ def test_pr3_round1_f2_f3_f4_f5_f7_f8_regressions(engine, monkeypatch) -> None:
     orig_exec = engine.store.conn.execute
 
     def _boom_exec(sql, *args, **kwargs):
-        if "FROM bookkeeping_people WHERE id IN" in str(sql):
+        if "SELECT id, name FROM bookkeeping_people" in str(sql):
             raise sqlite3.OperationalError("database is locked")
         return orig_exec(sql, *args, **kwargs)
 
@@ -404,7 +407,7 @@ def test_pr3_round1_f2_f3_f4_f5_f7_f8_regressions(engine, monkeypatch) -> None:
 
     # F7: 非法格式或带尾缀的 coop_start_date 必须抛出 ValueError
     for bad_date in ("2026/02/28", "2026-2-8", "2026-02-28abc", ""):
-        with pytest.raises(ValueError, match="非法的合作起始日"):
+        with pytest.raises(ValueError, match="非法的分账起始日"):
             engine.store.save_trader_config({"coop_start_date": bad_date})
 
     # F8: 组合请求失败时整批回滚（flex.query_id 与 assign 均不得落盘；切至 live 验证事务原子性）

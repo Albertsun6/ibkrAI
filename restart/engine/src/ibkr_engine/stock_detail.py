@@ -40,6 +40,7 @@ from ibkr_engine.fill_notices import split_exec_id
 from ibkr_engine.fills import moment_of, trading_day
 from ibkr_engine.company_names import cached_company_names, lookup_company
 from ibkr_engine.session_bands import extended_last, merge_session_bars, overnight_note, parse_trading_hours
+from ibkr_engine.personal import LEGACY_CONFIG_DIR
 from ibkr_engine.stock_dossier import build_stock_analysis, dossiers_path, load_stock_dossiers
 from ibkr_engine.stock_picks import load_stock_picks
 from ibkr_engine.models import _URL_SYMBOL, empty_detail_state, normalize_symbol
@@ -72,7 +73,9 @@ def chart_series(bars: list[dict[str, Any]], days: int = CHART_DAYS) -> list[dic
 def profiles_path(stock_picks_path: Path | None) -> Path | None:
     if not stock_picks_path:
         return None
-    return Path(stock_picks_path).with_name("company_profiles.json")
+    beside = Path(stock_picks_path).with_name("company_profiles.json")
+    # 公司概况是 SEC 公开资料，随程序带；选股名单旁边另放一份时用那份。
+    return beside if beside.is_file() else LEGACY_CONFIG_DIR / "company_profiles.json"
 
 
 _profile_cache: dict[str, Any] = {"key": None, "data": {}}

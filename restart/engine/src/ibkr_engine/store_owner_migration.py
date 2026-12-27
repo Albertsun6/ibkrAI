@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ibkr_engine.db import transaction
+from ibkr_engine.owner_defaults import owner_defaults
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ def run_ledger_v11_migration(store: Any) -> None:
             bpath.write_text(json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8")
 
     now = store._now_utc_z()
+    base = owner_defaults(store)
     cfg = store.get_trader_config()
     name_map = {str(t["id"]): str(t["name"]) for t in cfg.get("traders") or [] if isinstance(t, dict)}
 
@@ -79,10 +81,7 @@ def run_ledger_v11_migration(store: Any) -> None:
             store.conn.executemany(
                 "INSERT INTO bookkeeping_people(id, name, role, active, is_default, row_version, sort_order, created_at, updated_at) "
                 "VALUES (?, ?, ?, 1, 0, 1, ?, ?, ?)",
-                [
-                    ("me", name_map.get("me") or "我", "本人", 10, now, now),
-                    ("partner", name_map.get("partner") or "合作", "合作方", 20, now, now),
-                ],
+                [(pid, name_map.get(pid) or name, role, order, now, now) for pid, name, role, order in base.people],
             )
             store.conn.execute(
                 "INSERT INTO engine_meta(key, value) VALUES ('bookkeeping.people_seeded', '1') "
@@ -96,7 +95,7 @@ def run_ledger_v11_migration(store: Any) -> None:
         all_ids = [str(r["id"]) for r in all_people]
 
         trades_def = str(store.get_meta("trades.default_person", "") or "").strip()
-        cfg_def = str(cfg.get("default_trader") or "partner").strip()
+        cfg_def = str(cfg.get("default_trader") or base.default_trader).strip()
         cur_defaults = [str(r["id"]) for r in all_people if int(r["is_default"] or 0) == 1 and int(r["active"] or 0) == 1]
         if trades_def and trades_def in active_ids:
             default_owner = trades_def
@@ -107,7 +106,7 @@ def run_ledger_v11_migration(store: Any) -> None:
         elif active_ids:
             default_owner = active_ids[0]
         else:
-            default_owner = all_ids[0] if all_ids else "partner"
+            default_owner = all_ids[0] if all_ids else base.default_trader
 
         store.conn.execute("UPDATE bookkeeping_people SET is_default = 0")
         store.conn.execute("UPDATE bookkeeping_people SET is_default = 1 WHERE id = ?", (default_owner,))
@@ -119,22 +118,23 @@ def run_ledger_v11_migration(store: Any) -> None:
 
         n_hist = int(store.conn.execute("SELECT COUNT(*) FROM owner_default_history").fetchone()[0] or 0)
         if n_hist == 0:
-            pre_start_owner = str(cfg.get("pre_start_trader") or "me").strip()
+            pre_start_owner = str(cfg.get("pre_start_trader") or base.pre_start_trader).strip()
             if pre_start_owner not in all_ids:
                 pre_start_owner = default_owner
-            coop_date = str(cfg.get("coop_start_date") or "2026-11-27").strip()[:10]
-            coop_utc = normalize_utc_iso(coop_date) or "2026-11-27T05:00:00Z"
+            coop_date = str(cfg.get("coop_start_date") or base.start_date).strip()[:10]
+            coop_utc = normalize_utc_iso(coop_date) if coop_date else ""
             store.conn.execute(
                 "INSERT INTO owner_default_history(effective_from_ts, rule_kind, rule_key, owner_id, updated_at) "
                 "VALUES ('1900-01-01T00:00:00Z', 'default', '', ?, ?)",
                 (pre_start_owner, now),
             )
             coop_owner = cfg_def if cfg_def in all_ids else default_owner
-            store.conn.execute(
-                "INSERT INTO owner_default_history(effective_from_ts, rule_kind, rule_key, owner_id, updated_at) "
-                "VALUES (?, 'default', '', ?, ?)",
-                (coop_utc, coop_owner, now),
-            )
+            if coop_utc:
+                store.conn.execute(
+                    "INSERT INTO owner_default_history(effective_from_ts, rule_kind, rule_key, owner_id, updated_at) "
+                    "VALUES (?, 'default', '', ?, ?)",
+                    (coop_utc, coop_owner, now),
+                )
             if trades_def and trades_def in all_ids and trades_def != coop_owner:
                 store.conn.execute(
                     "INSERT INTO owner_default_history(effective_from_ts, rule_kind, rule_key, owner_id, updated_at) "

@@ -23,6 +23,7 @@ from typing import Any, Iterator
 import uuid
 
 from ibkr_engine import __version__
+from ibkr_engine.personal import LAYOUT_FILE, PERSONAL_FILES, user_dir
 from ibkr_engine.version_info import get_build_info
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,9 @@ CONFIG_DIR_WHITELIST = (
     "engine.yaml",
 )
 
+# 个人目录（数据目录/user/）。带上布局标记，恢复后不会被误判成拆分前的老安装。
+USER_DIR_WHITELIST = ("engine.yaml", *PERSONAL_FILES, LAYOUT_FILE)
+
 CORE_TABLES = (
     "drafts",
     "observed_executions",
@@ -93,7 +97,7 @@ def is_forbidden_backup_file(path: Path) -> bool:
 
 
 def _is_allowed_snapshot_rel(rel: str) -> bool:
-    """严格白名单：仅允许根 engine.db 与两组授权配置目录的一级白名单文件。"""
+    """严格白名单：仅允许根 engine.db 与三组授权配置目录的一级白名单文件。"""
     if rel == "engine.db":
         return True
     parts = rel.split("/")
@@ -104,6 +108,8 @@ def _is_allowed_snapshot_rel(rel: str) -> bool:
         return name in DATA_CONFIG_WHITELIST
     if prefix == "config_files":
         return name in CONFIG_DIR_WHITELIST
+    if prefix == "user_files":
+        return name in USER_DIR_WHITELIST
     return False
 
 
@@ -435,6 +441,7 @@ def create_backup(
             raise RuntimeError(f"热备库 integrity_check 失败: {integrity}")
 
         _copy_whitelisted_files(data_dir, tmp_dir / "data_files", DATA_CONFIG_WHITELIST)
+        _copy_whitelisted_files(user_dir(data_dir), tmp_dir / "user_files", USER_DIR_WHITELIST)
         if config_dir is not None:
             _copy_whitelisted_files(Path(config_dir), tmp_dir / "config_files", CONFIG_DIR_WHITELIST)
 
@@ -806,6 +813,12 @@ def restore_backup(
                 dst_cfg = Path(target_config_dir)
                 dst_cfg.mkdir(parents=True, exist_ok=True)
                 dst = dst_cfg / name
+            elif prefix == "user_files":
+                dst_user = user_dir(dst_data)
+                if dst_user.is_symlink():
+                    raise ValueError(f"目标个人目录不得为符号链接: {dst_user}")
+                dst_user.mkdir(parents=True, exist_ok=True)
+                dst = dst_user / name
             else:
                 raise ValueError(f"清单包含未知前缀: {rel}")
             if dst.is_symlink():

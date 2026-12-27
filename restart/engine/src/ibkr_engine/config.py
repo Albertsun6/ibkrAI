@@ -1,4 +1,4 @@
-"""引擎配置加载器：合并 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。"""
+"""引擎配置加载器：合并程序默认、个人目录 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。"""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
-
-import yaml
 
 from ibkr_engine.constants import (
     ACCOUNT_MODE_ZH_LIVE,
@@ -46,6 +44,14 @@ from ibkr_engine.constants import (
     PORT_GATEWAY_PAPER,
     PORT_TWS_LIVE,
     PORT_TWS_PAPER,
+)
+from ibkr_engine.personal import (
+    DEFAULT_ENGINE_YAML,
+    PersonalDirError,
+    content_path,
+    read_engine_settings,
+    system_timezone_name,
+    user_dir,
 )
 from ibkr_engine.secrets import KEYCHAIN_MAP, hydrate_keychain_into_environ, resolve_secret
 
@@ -247,6 +253,13 @@ def resolve_account_mode(yaml_mode: str | None, env_mode: str | None) -> str:
     return "paper"
 
 
+def resolve_data_dir(data_dir: Path | str | None = None) -> Path:
+    """数据目录：命令行 > 环境变量（含 .env）> 程序目录下的 data。"""
+    if _should_load_dotenv(None):
+        _load_dotenv(ENGINE_ROOT / ".env")
+    return Path(data_dir or os.environ.get("IBKR_ENGINE_DATA_DIR") or (ENGINE_ROOT / "data"))
+
+
 def _should_load_dotenv(explicit: bool | None) -> bool:
     if explicit is not None:
         return bool(explicit)
@@ -263,17 +276,16 @@ def load_config(
     dotenv_path: Path | None = None,
 ) -> EngineConfig:
     root = ENGINE_ROOT
-    path = Path(config_path) if config_path else root / "config" / "engine.yaml"
+    path = Path(config_path) if config_path else DEFAULT_ENGINE_YAML
     should_dotenv = _should_load_dotenv(load_dotenv)
     if should_dotenv:
         _load_dotenv(dotenv_path if dotenv_path is not None else root / ".env")
 
-    raw: dict[str, Any] = {}
-    if path.is_file():
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if not isinstance(loaded, dict):
-            raise ConfigError(f"配置文件不是映射：{path}")
-        raw = loaded
+    data = Path(data_dir or os.environ.get("IBKR_ENGINE_DATA_DIR") or (root / "data"))
+    try:
+        raw = read_engine_settings(path, data)
+    except PersonalDirError as exc:
+        raise ConfigError(str(exc)) from exc
 
     yaml_mode = str(_nested(raw, "account", "mode", default="paper") or "paper")
     env_mode = os.environ.get("IBKR_ENGINE_ACCOUNT_MODE")
@@ -315,48 +327,21 @@ def load_config(
     if mode == "live" and port in {PORT_GATEWAY_PAPER, PORT_TWS_PAPER}:
         raise ConfigError(f"live 模式不能使用模拟端口 {port}")
 
-    data = Path(data_dir or os.environ.get("IBKR_ENGINE_DATA_DIR") or (root / "data"))
     log_dir = Path(os.environ.get("IBKR_ENGINE_LOG_DIR") or (data / "logs"))
     sqlite_path = data / "engine.db"
 
-    strategy = Path(
-        os.environ.get("IBKR_ENGINE_STRATEGY_YAML")
-        or _nested(raw, "engine", "strategy_yaml", default="config/example_strategy.yaml")
-    )
-    if not strategy.is_absolute():
-        strategy = root / strategy
+    def _file(env_name: str, yaml_key: str, default: Path) -> Path:
+        chosen = os.environ.get(env_name) or _nested(raw, "engine", yaml_key)
+        return (root / chosen) if chosen else default
 
-    picks_raw = Path(
-        os.environ.get("IBKR_ENGINE_STOCK_PICKS_JSON")
-        or _nested(raw, "engine", "stock_picks_json", default="config/stock_picks.json")
-        or "config/stock_picks.json"
+    strategy = _file("IBKR_ENGINE_STRATEGY_YAML", "strategy_yaml", content_path(data, "order_rules.yaml"))
+    picks_raw = _file("IBKR_ENGINE_STOCK_PICKS_JSON", "stock_picks_json", content_path(data, "stock_picks.json"))
+    universe_raw = _file(
+        "IBKR_ENGINE_UNIVERSE_LARGECAP_JSON", "universe_largecap_json", root / "config" / "universe_largecap_hv.json"
     )
-    if not picks_raw.is_absolute():
-        picks_raw = root / picks_raw
-
-    universe_raw = Path(
-        os.environ.get("IBKR_ENGINE_UNIVERSE_LARGECAP_JSON")
-        or _nested(raw, "engine", "universe_largecap_json", default="config/universe_largecap_hv.json")
-        or "config/universe_largecap_hv.json"
-    )
-    if not universe_raw.is_absolute():
-        universe_raw = root / universe_raw
-
-    names_raw = Path(
-        os.environ.get("IBKR_ENGINE_COMPANY_NAMES_ZH")
-        or _nested(raw, "engine", "company_names_zh", default="config/company_names_zh.yaml")
-        or "config/company_names_zh.yaml"
-    )
-    if not names_raw.is_absolute():
-        names_raw = root / names_raw
-
-    watch_raw = Path(
-        os.environ.get("IBKR_ENGINE_WATCHLIST_PANEL")
-        or _nested(raw, "engine", "watchlist_panel", default="config/watchlist_panel.json")
-        or "config/watchlist_panel.json"
-    )
-    if not watch_raw.is_absolute():
-        watch_raw = root / watch_raw
+    names_raw = _file("IBKR_ENGINE_COMPANY_NAMES_ZH", "company_names_zh", root / "config" / "company_names_zh.yaml")
+    # 关注名单会被面板写回，只能落在个人目录，不落在程序目录。
+    watch_raw = _file("IBKR_ENGINE_WATCHLIST_PANEL", "watchlist_panel", user_dir(data) / "watchlist_panel.json")
 
     panel_host = (
         os.environ.get("IBKR_ENGINE_PANEL_HOST")
@@ -416,7 +401,7 @@ def load_config(
     gateway_timezone = str(
         os.environ.get("IBKR_ENGINE_GATEWAY_TIMEZONE")
         or _nested(raw, "ib", "gateway_timezone", default="")
-        or "Asia/Hong_Kong"
+        or system_timezone_name()
     ).strip()
     try:
         ZoneInfo(gateway_timezone)

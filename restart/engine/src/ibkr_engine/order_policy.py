@@ -1,7 +1,7 @@
 """峰哥确认的 9 条挂单默认规则。只校验草稿，不下单。
 
 原清单第 8 条（到期期权 16:00 ET 前强制平仓或展期）已删除，这里不实现。
-账户由 IB 香港托管。PDT 是否适用待验证，本模块不做判断。
+PDT 是否适用取决于账户托管地，本模块不做判断。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 from ibkr_engine.market_hours import london_local, london_session_open
 
 # 卡片上的固定说明。引擎不调用 whatIf，也不提供屏蔽预防性提示的开关。
-HOW_TO_PLACE_ZH = "峰哥确认后，由合天经 Gateway 下单。预览警告会原文停在这里。交易开关默认关着。"
+HOW_TO_PLACE_ZH = "本人确认后，由合天经 Gateway 下单。预览警告会原文停在这里。交易开关默认关着。"
 MARGIN_UNAVAILABLE_ZH = "拿不到"
 GTC_REMINDER_ZH = (
     "GTC 自动撤销提醒：季度末、90 天未登录、拆股或换股、"

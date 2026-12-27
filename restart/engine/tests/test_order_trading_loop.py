@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import write_user_settings
 from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.config import load_config
@@ -146,6 +147,7 @@ class _GuardMockGateway:
 
 
 def test_config_paper_allow_non_live_quote_strictly_gated(monkeypatch, tmp_path):
+    write_user_settings(tmp_path)
     monkeypatch.setenv("IBKR_ENGINE_LOAD_DOTENV", "0")
     monkeypatch.setenv("IBKR_ENGINE_DISABLE_KEYCHAIN", "1")
     monkeypatch.setenv("IBKR_ENGINE_ALLOW_MISSING_TOKENS", "1")

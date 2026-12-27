@@ -29,6 +29,7 @@ if str(ENGINE_SRC) not in sys.path:
 
 from ibkr_engine.atomic_json import atomic_write_json
 from ibkr_engine.company_names import load_company_names
+from ibkr_engine.personal import editable_path
 from ibkr_engine.universe_scanner import (
     compute_universe_bar_metrics,
     dedupe_dual_class,
@@ -54,7 +55,7 @@ YAHOO_CHART_URL = "https://{host}/v8/finance/chart/{sym}?range=6mo&interval=1d"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 
 DEFAULT_UNIVERSE_OUT = REPO_ROOT / "restart" / "engine" / "config" / "universe_largecap_hv.json"
-DEFAULT_PICKS_PATH = REPO_ROOT / "restart" / "engine" / "config" / "stock_picks.json"
+DEFAULT_PICKS_PATH = editable_path("stock_picks.json")
 DEFAULT_NAMES_PATH = REPO_ROOT / "restart" / "engine" / "config" / "company_names_zh.yaml"
 DEFAULT_VERIFIED_PROFILES = REPO_ROOT / "restart" / "screening" / "picks" / "verified_profiles.json"
 DEFAULT_AI_UNIVERSE = REPO_ROOT / "restart" / "screening" / "picks" / "ai_universe.yaml"

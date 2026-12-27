@@ -88,7 +88,7 @@
         <img class="brand-logo brand-logo-light" src="/static/brand/hetian-logo-light.svg" width="32" height="32" alt="" aria-hidden="true">
         <strong>合天</strong>
       </div>
-      <span>全生命周期订单管理 · 峰哥本人在 IBKR 下单</span>
+      <span>全生命周期订单管理 · 账户本人在 IBKR 下单</span>
     </div>
     <nav class="page-nav" aria-label="面板分页">
       <ol class="page-tabs">
@@ -121,7 +121,7 @@
     {{ lists.session_badge }}
   </header>
     <div class="desk-stage">
-      <div class="banners" id="status-banners">{% if not status.connected %}<div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>{% endif %}{% if status.needs_owner_2fa %}<div class="warnbar">周日维护：需要峰哥在 IB Gateway 做 2FA，不是合天故障。</div>{% endif %}{% if status.in_maintenance and not status.needs_owner_2fa %}<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>{% endif %}{% if status.account_ready is defined and not status.account_ready %}<div class="warnbar">AccountReady=false：账户数值暂不可信。</div>{% endif %}</div>
+      <div class="banners" id="status-banners">{% if not status.connected %}<div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>{% endif %}{% if status.needs_owner_2fa %}<div class="warnbar">周日维护：需要本人在 IB Gateway 做 2FA，不是合天故障。</div>{% endif %}{% if status.in_maintenance and not status.needs_owner_2fa %}<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>{% endif %}{% if status.account_ready is defined and not status.account_ready %}<div class="warnbar">AccountReady=false：账户数值暂不可信。</div>{% endif %}</div>
       <section class="desk-view on" id="vList">
         <div class="lbody">
           <div class="center">
@@ -277,7 +277,7 @@
         <p class="stamp" id="card-margin-stamp">{{ snap.cushion_thresholds.phrase }}</p>
       </div>
       <a class="card card-link" href="#orders" data-card="pending" data-default-on="1">
-        <h3>待峰哥确认</h3>
+        <h3>待确认</h3>
         <div class="num" id="pending-n">{{ status.pending_confirm }}</div>
       </a>
       <div class="card" data-card="conn" data-default-on="1">
@@ -535,11 +535,11 @@
       </section>
     </section>
 
-    <!-- 峰哥关注（#62）：不进顶部导航，从选股页搜索栏链过来。#watch。和导航「关注」不是同一份名单。 -->
+    <!-- 重点关注（#62）：不进顶部导航，从选股页搜索栏链过来。#watch。和导航「关注」不是同一份名单。 -->
     <section class="page page-watch" id="page-watch" data-page="watch">
       <section class="panel grow">
         <div class="list-head">
-          <h2>峰哥关注</h2>
+          <h2>重点关注</h2>
           {% if picks.ok %}
           <p class="muted small" id="watch-summary">{{ picks.watch_count }} 只</p>
           {% endif %}
@@ -604,7 +604,7 @@
           {% if status.quotes_delayed %}<span class="pill warn">延时行情</span>{% endif %}
           {% if status.connectivity_state == 'degraded' %}<span class="pill warn">连接降级</span>{% endif %}
           {% if status.in_maintenance %}<span class="pill warn">维护窗</span>{% endif %}
-          {% if status.needs_owner_2fa %}<span class="pill warn">需要峰哥 2FA</span>{% endif %}
+          {% if status.needs_owner_2fa %}<span class="pill warn">需要本人 2FA</span>{% endif %}
           {% if status.request_stats and status.request_stats.skip_snapshots %}<span class="pill hot">节奏告警</span>{% endif %}
           {% if status.ib_alarm_hot %}<span class="pill hot">IB 告警</span>{% endif %}
           <span class="pill mono" id="status-version-pill">{{ status.version_display or ('v' ~ status.version) }}</span>
@@ -769,8 +769,8 @@
           <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 随时开关右侧快捷下单抽屉；Cmd/Ctrl+J 开关底部 AI 副驾悬浮命令胶囊，Option+Space 按住说话直传原生音频；持仓与选股列表支持双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
         </section>
         <section class="help-section" id="help-ledger">
-          <h3>双人分账报告、持仓与对账</h3>
-          <p class="small">左侧「报告」（#returns，含「成交记录」#returns?tab=fills 页签；也可从「订单 → 成交明细」直达）统一按美东交易日与全美金口径核算：顶部总数显示四舍五入整数（悬停显示 2 位精确小数），明细行统一显示 2 位小数。先按整户真实券商已实现盈亏锚定总账，切换归属人（「合作」/「我」）绝不改变总账，正常买单（已实现盈亏为 0）绝不误判为平空。</p>
+          <h3>分账报告、持仓与对账</h3>
+          <p class="small">左侧「报告」（#returns，含「成交记录」#returns?tab=fills 页签；也可从「订单 → 成交明细」直达）统一按美东交易日与全美金口径核算：顶部总数显示四舍五入整数（悬停显示 2 位精确小数），明细行统一显示 2 位小数。先按整户真实券商已实现盈亏锚定总账，切换归属人绝不改变总账，正常买单（已实现盈亏为 0）绝不误判为平空。</p>
           <p class="small">盘中由 IB Gateway 实时采集并全量回放成交，Flex 日结对账单与可选 T+0 成交确认单用于权威核验及离线补漏（状态区分为「已对账」「补齐」「待结单」；过了 3 个交易日仍不在对账单里的标「待核」并提醒）。「当前持仓」页签独立展示实盘未平仓浮盈浮亏（IBKR 默认归「我」，全部持仓支持一键切换归属）；做空借券费按当日空头持仓归属个人，融资利息归「我」并单独列示，配合「结算记录」台账自动核算待结利润。</p>
         </section>
         <section class="help-section" id="help-stock">
@@ -792,7 +792,7 @@
         </section>
         <section class="help-section" id="help-picks">
           <h3>选股</h3>
-          <p class="small">选股表只读。账户里已经有的股票，整行用很浅的绿底。正股、期权或两者都一样。鼠标停在代码上可以看到「正股 N 股」「期权 N 张」（建议，待峰哥定）。峰哥关注不占导航「关注」的 30 个名额。</p>
+          <p class="small">选股表只读。账户里已经有的股票，整行用很浅的绿底。正股、期权或两者都一样。鼠标停在代码上可以看到「正股 N 股」「期权 N 张」。重点关注不占导航「关注」的 30 个名额。</p>
           <p class="small">市净率、股息率、5 日涨幅、10 日涨幅、近半年、年初至今、所属行业。涨幅用详情页已经缓存的日 K 算，现价用已经订上的报价，没有报价就用最后一根收盘。天数不够或没有日 K 显示 --。市净率和股息率读 Finnhub 基本面的本地缓存，没有密钥或字段为空显示 --。所属行业用选股名单，没有时用合约详情里的行业。</p>
           {% if picks.ok %}
           <h4>数据说明</h4>
@@ -801,7 +801,7 @@
           {% if picks.method_summary %}
           <ul id="picks-method">{% for line in picks.method_summary %}<li>{{ line }}</li>{% endfor %}</ul>
           {% else %}<p class="muted">（无）</p>{% endif %}
-          <h4>临时取值，等峰哥定</h4>
+          <h4>临时取值</h4>
           {% if picks.provisional %}
           <ul id="picks-provisional">{% for line in picks.provisional %}<li>{{ line }}</li>{% endfor %}</ul>
           {% else %}<p class="muted">（无）</p>{% endif %}
@@ -815,7 +815,7 @@
         </section>
         <section class="help-section" id="help-follow">
           <h3>关注</h3>
-          <p class="small">导航里的「关注」是一份操作名单，最多 30 只正股或 ETF。数据在引擎的 watchlist_panel.json。选股页的「峰哥关注」是另一份，来自选股结果，两边不互相读写。</p>
+          <p class="small">导航里的「关注」是一份操作名单，最多 30 只正股或 ETF。数据在引擎的 watchlist_panel.json。选股页的「重点关注」是另一份，来自选股结果，两边不互相读写。</p>
           <p class="small">在框里输入代码或公司名（中文名、英文名）。结果来自 IB Gateway 合约搜索，一行是代码、名称、市场、类型。点一行即写入关注；当前高亮行按回车也写入。没有点中的文字不会存进去。</p>
           <p class="small">名单只留校验过的代码、证券类型和 conid。对不上的字符串会被拒绝。已经在名单里再加一次，返回已在关注，不会重复。持仓行和选股行的☆也可以加入，再点一次取消；☆同样要先对上 Gateway 合约。已满 30 只时再加会提示，不会悄悄丢掉。</p>
           <p class="small">列表只显示行情。右键、长按或「⋯」打开菜单：删除、下单。手工序下菜单还有上移、下移，也可以拖动行。「涨跌幅」和「手工」是同一组分段。下单只打开草稿，提交只生成待确认草稿，不会直接报单。加入或删除之后会刷新关注页的行情订阅。打开关注页时订 SMART，离开这一页取消只为关注订的线。报价走引擎已有行情，不另接数据源。最新价只显示一个数字。</p>

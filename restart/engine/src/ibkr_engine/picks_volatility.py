@@ -27,6 +27,7 @@ import yaml
 from ibkr_engine.atomic_json import atomic_write_json, read_json_safe
 from ibkr_engine.bar_freshness import bars_cover_returns
 from ibkr_engine.expected_range import normalize_iv
+from ibkr_engine.personal import PersonalDirError, read_engine_settings
 from ibkr_engine.us_session import is_early_close, session_status
 
 # 经 20-F / IR 核实的非美元本币上市美股 ADR 折算后 ADS 总股本（1 TSM ADS = 5 股台积电普通股）。
@@ -36,7 +37,6 @@ ADR_ADS_SHARES: dict[str, float] = {
 
 # 300 只流动性基准尺子（由 restart/screening/picks/run_picks.py 生成并入库）
 _DEFAULT_RULER_PATH = Path(__file__).resolve().parents[3] / "screening" / "picks" / "output" / "pool_scores.csv"
-_DEFAULT_ENGINE_YAML = Path(__file__).resolve().parents[2] / "config" / "engine.yaml"
 _RULER_CACHE: dict[str, tuple[int, int, dict[str, list[float]]]] = {}
 
 SCREENING_CONFIG_FILE = "screening_config.json"
@@ -500,15 +500,14 @@ def compute_symbol_volatility(
     }
 
 
-def _yaml_screening_base(config_yaml_path: Path | str | None = None) -> dict[str, Any]:
-    target = Path(config_yaml_path) if config_yaml_path else _DEFAULT_ENGINE_YAML
-    if not target.is_file():
-        return dict(DEFAULT_SCREENING_CONFIG)
+def _yaml_screening_base(
+    config_yaml_path: Path | str | None = None, data_dir: Path | str | None = None
+) -> dict[str, Any]:
     try:
-        loaded = yaml.safe_load(target.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        loaded = read_engine_settings(config_yaml_path, data_dir)
+    except (OSError, yaml.YAMLError, PersonalDirError):
         return dict(DEFAULT_SCREENING_CONFIG)
-    section = loaded.get("screening") if isinstance(loaded, dict) else None
+    section = loaded.get("screening")
     return normalize_screening_config(section, base=DEFAULT_SCREENING_CONFIG)
 
 
@@ -555,8 +554,8 @@ def load_screening_config(
     data_dir: Path | str,
     config_yaml_path: Path | str | None = None,
 ) -> dict[str, Any]:
-    """读取选股阈值：engine.yaml 为基底，数据目录 screening_config.json 为网页端覆盖值。"""
-    base = _yaml_screening_base(config_yaml_path)
+    """读取选股阈值：engine.yaml（程序默认叠加个人目录）为基底，数据目录 screening_config.json 为网页端覆盖值。"""
+    base = _yaml_screening_base(config_yaml_path, data_dir)
     override = read_json_safe(screening_config_path(data_dir), {})
     return normalize_screening_config(override, base=base)
 
@@ -581,7 +580,7 @@ def reset_screening_config(
 ) -> dict[str, Any]:
     """恢复到 engine.yaml 默认阈值，保留上次手动扫描记录。"""
     current = load_screening_config(data_dir, config_yaml_path)
-    base = _yaml_screening_base(config_yaml_path)
+    base = _yaml_screening_base(config_yaml_path, data_dir)
     base["last_scan_at"] = current.get("last_scan_at", "")
     path = screening_config_path(data_dir)
     if base["last_scan_at"]:

@@ -79,10 +79,9 @@ def test_live_files_have_no_enabled_owner_rules():
     assert "enabled: true" not in text.lower()
     assert "IB Hong Kong" in text
     assert "待验证" in text
-    engine_yaml = (ROOT / "config" / "engine.yaml").read_text(encoding="utf-8")
-    assert "config/order_rules.yaml" in engine_yaml
-    assert "IB Hong Kong" in engine_yaml
-    assert "PDT" in engine_yaml
+    engine_yaml = (ROOT / "defaults" / "engine.yaml").read_text(encoding="utf-8")
+    assert "Hong" not in engine_yaml and "PDT" not in engine_yaml
+    assert OrderRulesStrategy(ROOT / "defaults" / "order_rules.yaml").rules_public() == []
     template = (ROOT / "config" / "order_rules.template.yaml").read_text(encoding="utf-8")
     assert "owner_confirmed_at" in template
     assert "requires_owner_action: true" in template

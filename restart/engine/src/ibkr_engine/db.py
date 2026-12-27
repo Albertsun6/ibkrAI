@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from ibkr_engine.owner_defaults import is_new_db, mark_new_db
+
 SCHEMA = """
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
@@ -835,8 +837,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
 def init_db(path: Path) -> SerializedConnection:
     conn = connect(path)
+    created = is_new_db(conn)
     conn.executescript(SCHEMA)
     _migrate(conn)
+    if created:
+        mark_new_db(conn)
     conn.commit()
     return conn
 

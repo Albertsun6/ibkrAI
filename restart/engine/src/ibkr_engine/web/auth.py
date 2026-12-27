@@ -67,7 +67,7 @@ def check_tailscale_panel(
 def panel_actor(cfg: EngineConfig, login: str | None = None) -> str:
     if cfg.panel_auth == PANEL_AUTH_TAILSCALE:
         return (login or "").strip() or "unknown"
-    return "fengge"
+    return "owner"
 
 
 def check_panel_connection_gate(cfg: EngineConfig, conn) -> tuple[bool, str]:

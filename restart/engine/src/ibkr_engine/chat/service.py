@@ -207,11 +207,11 @@ def _draft_message(order: dict) -> str:
         has_tp = any(leg.get("role") == "take_profit" for leg in legs)
         has_sl = any(leg.get("role") in {"stop", "stop_loss"} for leg in legs)
         if has_tp and has_sl:
-            lines.append("父单成交后，止盈和止损才生效。一张成交，另一张自动撤销。还要峰哥确认一次。交易开关默认关着。")
+            lines.append("父单成交后，止盈和止损才生效。一张成交，另一张自动撤销。还要你本人确认一次。交易开关默认关着。")
         elif has_tp:
-            lines.append("父单成交后，止盈单才生效。还要峰哥确认一次。交易开关默认关着。")
+            lines.append("父单成交后，止盈单才生效。还要你本人确认一次。交易开关默认关着。")
         else:
-            lines.append("父单成交后，止损单才生效。还要峰哥确认一次。交易开关默认关着。")
+            lines.append("父单成交后，止损单才生效。还要你本人确认一次。交易开关默认关着。")
         return "\n".join(lines)
     side = "买入" if order["side"] == "BUY" else "卖出"
     kind = "止损限价" if order["order_type"] == "STP LMT" else "限价"
@@ -228,7 +228,7 @@ def _draft_message(order: dict) -> str:
         bits.append(NAKED_MAX_LOSS_ZH)
     if order.get("note"):
         bits.append(str(order["note"]))
-    bits.append("还要峰哥确认之后才会下单。交易开关默认关着。")
+    bits.append("还要你本人确认之后才会下单。交易开关默认关着。")
     return "。".join(bits)
 
 

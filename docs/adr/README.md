@@ -84,5 +84,6 @@
 | [ADR-0034](0034-24x7-early-readonly-historical-bars.md) | 24/7 只读历史 K 线 `exchange="EARLY"` 双轨补盲与时间桶续画架构 | `Accepted` | 2026-12-20 | 支撑域（行情历史 / 限流 / 分段 / 图表续画） | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0010](0010-us-equity-23x5-and-api-contract-watchdog.md) · [ADR-0032](0032-us-equity-24x7-weekend-trading-and-ibapi-1054.md) |
 | [ADR-0035](0035-us-equity-24x7-early-session-day-only-tif.md) | 美股 24/7 周末时段（`includeEarly`）实盘契约收敛为仅限 `DAY` 与前端双向互斥联动 | `Accepted` | 2026-12-21 | 模块 3（预设 / 预检 / 策略 / 语音）/ 支撑域（`api_health`）/ 前端票据 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 局部修订 [ADR-0032](0032-us-equity-24x7-weekend-trading-and-ibapi-1054.md) 第 2.2 条 `GTC` 条款 |
 | [ADR-0036](0036-whole-order-unity-and-open-driven-close-attribution.md) | 原始挂单整单归属统一、开仓驱动平仓分项核算与期初缺口防膨胀加固 | `Accepted` | 2026-12-26 | 报告 / 成交明细 / 最佳时段 / 记账总账 / 人工匹配 | 承接 [ADR-0033](0033-reports-manual-lot-matching-and-residual-fifo.md) · 局部修订 [ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md) 第 3.2.2 条平仓腿归属条款 |
+| [ADR-0037](0037-personal-dir-and-neutral-defaults.md) | 个人目录与程序中性默认值分离 | `Accepted` | 2026-12-27 | 配置 / 名单 / 归属默认值 / 备份 / 升级启动 | 承接 [ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md) 归属默认值；老库行为不变 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0037`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0038`。

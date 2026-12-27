@@ -92,7 +92,7 @@ def test_dashboard_keeps_existing_fields():
         "<h2>净值曲线 · 历史盈亏 · 风险</h2>",
         "cushion_thresholds.phrase",
         "positions-scroll",
-        "待峰哥确认",
+        "待确认",
         "infobar",
     ):
         assert needle in html, needle
