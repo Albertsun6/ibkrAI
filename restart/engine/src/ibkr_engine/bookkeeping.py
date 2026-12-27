@@ -14,6 +14,7 @@ from typing import Any
 
 from ibkr_engine.atomic_json import safe_csv_cell
 from ibkr_engine.db import dumps, transaction
+from ibkr_engine.gifted_stock import gift_income_entries
 from ibkr_engine.lot_pairing import EPS
 from ibkr_engine.store_ledger_reports import normalize_utc_iso
 from ibkr_engine.trade_time_analytics import ET, resolve_et_date_range
@@ -808,7 +809,7 @@ def build_bookkeeping_summary(
     )
 
     # 3. 人工分录与统一分润（排除已被 Flex 分红 1-to-1 替代项及待复核重复项）
-    active_entries = [e for e in all_entries if start_iso <= e["entry_date"] <= end_iso and not e.get("superseded_by_key")]
+    active_entries = [e for e in [*all_entries, *gift_income_entries(sub)] if start_iso <= e["entry_date"] <= end_iso and not e.get("superseded_by_key")]
     for e in active_entries:
         pid = e["person_id"] or default_owner
         e["person_id"] = pid
@@ -822,9 +823,8 @@ def build_bookkeeping_summary(
     operating_expense_usd = round(
         sum(e["amount_usd"] for e in pf_entries if e["kind"] == "expense" and e["category"] not in _BROKER_COST_CATS), 2
     )
-    payouts_usd = round(
-        sum(e["amount_usd"] for e in pf_entries if e["kind"] == "payout" and not e.get("needs_review")), 2
-    )
+    payouts_usd = round(sum(e["amount_usd"] for e in pf_entries if e["kind"] == "payout" and not e.get("needs_review")), 2)
+    other_income_usd = round(sum(e["amount_usd"] for e in pf_entries if e["kind"] == "income"), 2)
 
     dividends_usd = round(flex_div_usd + manual_div_usd, 2)
     borrow_and_interest_usd = round(borrow_auto_usd + flex_int_usd + manual_funding_usd, 2)
@@ -868,7 +868,8 @@ def build_bookkeeping_summary(
                 "rows": [
                     {"key": "stocks_realized", "label": "股票已实现净盈亏", "amount_usd": stocks_realized_usd, "drill_kind": "realized", "drill_label": "明细"},
                     {"key": "stock_unrealized", "label": "股票未实现持仓盈亏", "amount_usd": stock_unrealized_usd, "drill_kind": "unrealized", "drill_label": "明细"},
-                    {"key": "dividends", "label": "股息分红", "amount_usd": dividends_usd, "drill_kind": "dividend", "drill_label": "明细"},
+                    {"key": "dividends", "label": "股息分红", "amount_usd": round(dividends_usd - other_income_usd, 2), "drill_kind": "dividend", "drill_label": "明细"},
+                    {"key": "other_income", "label": "其他收入", "amount_usd": other_income_usd, "drill_kind": "income", "drill_label": "明细"},
                 ],
             },
             {
@@ -925,9 +926,9 @@ def build_bookkeeping_summary(
                 "amount_usd": e["amount_usd"],
                 "note": e["note"],
                 "needs_review": bool(e.get("needs_review")),
-                "can_delete": True,
-                "can_change_owner": True,
-                "readonly": False,
+                "can_delete": not e.get("auto"),
+                "can_change_owner": not e.get("auto"),
+                "readonly": bool(e.get("auto")),
             }
         )
     for rt in sub.get("round_trips") or ():

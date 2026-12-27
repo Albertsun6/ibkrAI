@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from ibkr_engine.atomic_json import safe_csv_cell
 from ibkr_engine.flex_confirm import flex_overdue_cutoff, flex_status_fields
+from ibkr_engine.gifted_stock import take_out_gift_fills, take_out_gift_positions
 from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill, order_contract_fills
 from ibkr_engine.owner_defaults import SOLO_DEFAULTS
 from ibkr_engine.pnl_reports import _normalize_all_fills
@@ -90,7 +91,7 @@ def _default_trader_cfg(cfg: dict[str, Any] | None) -> dict[str, Any]:
         "pre_start_trader": SOLO_DEFAULTS.pre_start_trader,
         "symbol_defaults": {},
         "position_overrides": {},
-        "self_symbols": list(SOLO_DEFAULTS.self_symbols),
+        "self_symbols": list(SOLO_DEFAULTS.self_symbols), "gifted_stocks": {},
     }
     if not isinstance(cfg, dict):
         return base
@@ -962,6 +963,7 @@ def _simulate_all_subbooks(
         default_owner=eff_default_owner,
         overdue_cutoff=overdue_cutoff,
     )
+    enriched, gift = take_out_gift_fills(enriched, by_exec_id, cfg)
 
     from ibkr_engine.manual_matching import (
         build_exec_manual_owner_map,
@@ -1088,7 +1090,7 @@ def _simulate_all_subbooks(
         "owner_catalog": catalog,
         "owner_names": names,
         "default_owner": eff_default_owner,
-        "manual_acks": manual_acks,
+        "manual_acks": manual_acks, "gift": gift,
     }
     if cache_key is not None:
         with _SUBBOOK_CACHE_LOCK:
@@ -1210,7 +1212,7 @@ def build_subbook_report(
     sym_defs = cfg.get("symbol_defaults") or {}
 
     pos_by_ck: dict[str, dict[str, Any]] = {}
-    for p in live_positions or ():
+    for p in take_out_gift_positions(live_positions, sim):
         pd = dict(p) if isinstance(p, dict) else {
             "symbol": getattr(p, "symbol", ""),
             "sec_type": getattr(p, "sec_type", "STK"),
@@ -1648,7 +1650,7 @@ def build_subbook_report(
         latest_day = all_dates[-1]
         local_day_usd = sum(
             float(ef["broker_rpnl_usd"])
-            for ef in sim["enriched"]
+            for ef in (*sim["enriched"], *sim["gift"]["sales"])
             if ef["trade_date"] == latest_day and ef["broker_rpnl_usd"] is not None
         )
         gap = float(broker_daily_realized_usd) - local_day_usd
@@ -1695,7 +1697,7 @@ def build_subbook_report(
         "owner_conflict_count": len({f["raw_order_key"] for f in win_fills_all if f.get("owner_conflict")}),
         "round_trips": view_rts_out,
         "fills": view_fills_out,
-        "open_lots": view_open_lots,
+        "open_lots": view_open_lots, "gift_sales": sim["gift"]["sales"],
         "open_summary": open_summary,
         "by_symbol": by_symbol,
         "by_day": by_day,

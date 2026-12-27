@@ -357,6 +357,7 @@
           { id: "realized", label: "股票已实现盈亏" },
           { id: "unrealized", label: "股票未实现盈亏" },
           { id: "dividend", label: "股息分红" },
+          { id: "income", label: "其他收入" },
           { id: "broker_cost", label: "资金与借券成本" },
           { id: "expense", label: "订阅与运营费用" },
           { id: "payout", label: "已分配分润" }
