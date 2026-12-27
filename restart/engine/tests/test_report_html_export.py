@@ -77,6 +77,8 @@ def test_html_numbers_match_csv(client: TestClient) -> None:
     daily = _csv(client, "daily")
     assert [r[0] for r in days] == [r[1] for r in daily[1:-1]] == ["2026-12-03", "2026-12-02", "2026-12-01"]
     # 列对应：挂单 平仓 股数 成交额 当日盈亏 累计盈亏
+    assert [(r[2], r[6] == "未平仓") for r in days] == [("1", False), ("1", False), ("0", True)]
+    days[2][6] = "0.00"  # 当天没有平仓的写「未平仓」，CSV 里是 0
     for row, ref in zip([*days, day_foot], daily[1:]):
         assert [_f(row[i]) for i in (1, 2, 3, 4, 6, 7)] == [_f(ref[i]) for i in (2, 4, 7, 10, 13, 14)]
         assert -_f(row[5]) == _f(ref[11])
@@ -99,6 +101,26 @@ def test_html_numbers_match_csv(client: TestClient) -> None:
     assert [urllib.parse.unquote(h) for h in hrefs] == [
         client.get(f"/api/reports/{n}.csv?{Q}").text for n in ("positions", "daily")
     ]
+
+
+def test_each_matched_trade_is_listed_with_the_orders_behind_it(client: TestClient) -> None:
+    html = client.get(f"/api/reports/subbook.html?{Q}").text
+    trips, _ = _table(html, "t-trips")
+    assert [(r[0], r[1][:4], *r[2:]) for r in trips] == [
+        ("2026-12-03", "AAPL", "先买后卖", "50", "200.00", "196.00", "-2.00", "-202.00"),
+        ("2026-12-02", "NVDA", "先买后卖", "100", "100.00", "105.00", "-2.00", "+498.00"),
+    ]
+    details = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)) for x in re.findall(r"<template>(.*?)</template>", html, re.S)]
+    assert len(details) == len(trips)
+    assert "开仓 买入 100 100 100.00" in details[1] and "平仓 卖出 100 100 105.00" in details[1] and "开仓 买入 50 50 200.00" in details[0]
+
+
+def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClient, engine) -> None:
+    engine.store.observe_execution(_ex("fakeexec-d1", 906, "KO", "BOT", 300, 60.0, 4))
+    engine.store.observe_execution(_ex("fakeexec-d2", 907, "KO", "SLD", 120, 61.0, 5, 118.0))
+    html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DKO").text
+    detail = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r"<template>(.*?)</template>", html, re.S).group(1)))
+    assert "开仓 买入 120 300 60.00" in detail and "平仓 卖出 120 120 61.00" in detail
 
 
 def test_html_follows_symbol_filter_including_unrealized(client: TestClient) -> None:

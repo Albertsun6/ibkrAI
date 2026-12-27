@@ -118,6 +118,7 @@ def export_report_html(report: dict[str, Any], *, now: datetime | None = None) -
         lots_value=report["open_summary"]["market_value_usd"],
         lots_pct=unrealized / lots_cost * 100.0 if lots_cost > 0.01 else None,
         days=days,
+        trips=sorted(report["round_trips"], key=lambda t: t["sort_ts"], reverse=True),
         day_total=report["daily_totals"],
         charts=[("cum", _chart(days_asc, "cum_net_pnl_usd")), ("daily", _chart(days_asc, "net_pnl_usd"))],
         symbols=symbols,
