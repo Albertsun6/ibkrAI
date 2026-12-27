@@ -57,3 +57,7 @@ Claude 云端 routine + IBKR 官方 MCP 只读巡检，加随问面 skill F2–F
 
 - `main`：受保护；只放人写的内容。
 - `claude/reports`：routine 唯一可写分支；报告与状态按日期分文件，不覆盖。
+
+## 许可证
+
+[GPL-3.0](LICENSE)。

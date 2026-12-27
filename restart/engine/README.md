@@ -151,6 +151,20 @@ account:
 
 ---
 
+## Mac 安装包（ADR-0040）
+
+给不装 git 和开发工具的人用。使用说明见 [`docs/hetian-install.html`](../../docs/hetian-install.html)。打包（要联网和 uv，只写到 `restart/engine/dist/`，不发布）：
+
+```bash
+python3 scripts/build_mac_package.py --source https://放安装包的地址/
+```
+
+`--source` 可以不写，那样页面上不能联网升级，要双击新安装包来升级。程序装在 `~/Library/Application Support/Hetian/`，和下面从仓库运行的安装互不影响。改了安装、升级或备份的代码，先打包，再在 Mac 上跑隔离实测：
+
+```bash
+python3 restart/engine/tests/mac_install/run_e2e.py restart/engine/dist /tmp/hetian-e2e
+```
+
 ## Mac mini 安装
 
 目标：macOS、Apple Silicon。需要 **Python 3.11+**（建议 3.12，python.org 或系统自带均可，不强制 Homebrew）。
