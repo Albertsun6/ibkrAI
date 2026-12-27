@@ -46,16 +46,18 @@ from ibkr_engine.constants import (
     PORT_TWS_PAPER,
 )
 from ibkr_engine.display_tz import LEGACY_DISPLAY_TIMEZONE, resolve_display_timezone
+from ibkr_engine.account_ledger import provisional_mode
 from ibkr_engine.personal import (
     DEFAULT_ENGINE_YAML,
     PersonalDirError,
     content_path,
-    live_view_confirmed,
     read_engine_settings,
+    read_user_settings,
+    setup_state,
     system_timezone_name,
     user_dir,
 )
-from ibkr_engine.secrets import KEYCHAIN_MAP, hydrate_keychain_into_environ, resolve_secret
+from ibkr_engine.secrets import KEYCHAIN_MAP, drop_keychain_env, hydrate_keychain_into_environ, resolve_secret
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
@@ -188,7 +190,8 @@ class EngineConfig:
     paper_allow_non_live_quote: bool = False
     assistant_enabled: bool = True
     display_timezone: str = LEGACY_DISPLAY_TIMEZONE
-    live_view_only: bool = False
+    # 新安装：模拟盘或实盘跟着 Gateway 登录的账户走，account_mode 是当前账本的种类（见 account_ledger）。
+    follow_account: bool = False
 
     @property
     def is_paper(self) -> bool:
@@ -248,15 +251,11 @@ def _parse_logins(raw: Any) -> tuple[str, ...]:
     return ()
 
 
-def resolve_account_mode(yaml_mode: str | None, env_mode: str | None, *, web_confirmed: bool = False) -> str:
-    """yaml 写 live，并且第二处也同意，才是 live；其余一律 paper。
-
-    第二处是环境变量；环境变量没写时，可以是网页里手动确认过的「实盘只看」（ADR-0038）。
-    环境变量写了别的值，网页确认不起作用。
-    """
+def resolve_account_mode(yaml_mode: str | None, env_mode: str | None) -> str:
+    """只有 yaml 和 env 都明确写 live 才是 live；其余一律 paper。"""
     y = (yaml_mode or "paper").strip().lower()
     e = (env_mode or "").strip().lower()
-    if y == "live" and (e == "live" or (not e and web_confirmed)):
+    if y == "live" and e == "live":
         return "live"
     return "paper"
 
@@ -266,6 +265,13 @@ def resolve_data_dir(data_dir: Path | str | None = None) -> Path:
     if _should_load_dotenv(None):
         _load_dotenv(ENGINE_ROOT / ".env")
     return Path(data_dir or os.environ.get("IBKR_ENGINE_DATA_DIR") or (ENGINE_ROOT / "data"))
+
+
+def _follows_account(path: Path, data: Path, env_mode: str | None) -> bool:
+    """只有新安装，而且谁都没写过账户模式，才跟着 Gateway 登录的账户走。"""
+    if (env_mode or "").strip() or path.resolve() != DEFAULT_ENGINE_YAML.resolve() or setup_state(data) is None:
+        return False
+    return not _nested(read_user_settings(data), "account", "mode")
 
 
 def _should_load_dotenv(explicit: bool | None) -> bool:
@@ -297,9 +303,10 @@ def load_config(
 
     yaml_mode = str(_nested(raw, "account", "mode", default="paper") or "paper")
     env_mode = os.environ.get("IBKR_ENGINE_ACCOUNT_MODE")
-    mode = resolve_account_mode(yaml_mode, env_mode, web_confirmed=live_view_confirmed(data))
-    # 不是靠环境变量打开的实盘只能看：下单开关写了 true 也不算数。
-    live_view_only = mode == "live" and (env_mode or "").strip().lower() != "live"
+    follow = _follows_account(path, data, env_mode)
+    mode = provisional_mode(data) if follow else resolve_account_mode(yaml_mode, env_mode)
+    if follow and mode == "paper":
+        drop_keychain_env(KEYCHAIN_MAP["flex-token"])
     if should_dotenv:
         if mode == "live":
             hydrate_keychain_into_environ()
@@ -330,11 +337,14 @@ def load_config(
     elif port_yaml:
         port = int(port_yaml)
     else:
-        port = _default_port(mode, terminal)
+        # 跟随账户时端口不能跟着模式变：否则认出实盘后重启，会自己去连没人填过的实盘端口。
+        port = _default_port("paper" if follow else mode, terminal)
 
-    if mode == "paper" and port in {PORT_GATEWAY_LIVE, PORT_TWS_LIVE}:
+    if follow:
+        pass
+    elif mode == "paper" and port in {PORT_GATEWAY_LIVE, PORT_TWS_LIVE}:
         raise ConfigError(f"paper 模式不能使用实盘端口 {port}")
-    if mode == "live" and port in {PORT_GATEWAY_PAPER, PORT_TWS_PAPER}:
+    elif mode == "live" and port in {PORT_GATEWAY_PAPER, PORT_TWS_PAPER}:
         raise ConfigError(f"live 模式不能使用模拟端口 {port}")
 
     log_dir = Path(os.environ.get("IBKR_ENGINE_LOG_DIR") or (data / "logs"))
@@ -536,10 +546,8 @@ def load_config(
             os.environ.get("IBKR_ENGINE_QUOTE_MAX_AGE_SEC") or _nested(raw, "drafts", "quote_max_age_sec"),
             DEFAULT_QUOTE_MAX_AGE_SEC,
         ),
-        # 仓库里的 yaml 不能把开关打开。只有环境变量显式写 true 才启用。
-        trading_enabled=not live_view_only
-        and (os.environ.get("IBKR_ENGINE_TRADING_ENABLED") or "").strip().lower()
-        in {"1", "true", "yes", "on"},
+        # 仓库里的 yaml 不能把开关打开。环境变量没写时：跟随账户的新安装默认开，其余默认关。
+        trading_enabled=_as_bool((os.environ.get("IBKR_ENGINE_TRADING_ENABLED") or "").strip(), follow),
         price_deviation_pct=_as_float(
             os.environ.get("IBKR_ENGINE_PRICE_DEVIATION_PCT")
             or _nested(raw, "trading", "price_deviation_pct"),
@@ -549,7 +557,7 @@ def load_config(
         read_only_required=bool(_nested(raw, "ib_read_only", "required", default=True)),
         config_path=path,
         display_timezone=display_timezone,
-        live_view_only=live_view_only,
+        follow_account=follow,
         paper_allow_non_live_quote=(
             mode == "paper"
             and _as_bool(os.environ.get("IBKR_ENGINE_PAPER_ALLOW_NON_LIVE_QUOTE"), False)

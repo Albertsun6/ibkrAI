@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from ibkr_engine import setup_wizard as wizard
+from ibkr_engine.account_ledger import connected_kind, remember_account
 from ibkr_engine.auto_updater import BOOT_ID
 from ibkr_engine.ib.gateway_probe import probe_gateway
 from ibkr_engine.runtime import Engine
@@ -63,17 +64,22 @@ def register_setup_routes(
     async def api_setup_test_connection(request: Request) -> Any:
         def work(body: dict[str, Any]) -> Any:
             host, port, client_id = wizard.check_endpoint(engine.cfg, body)
-            mode = "live" if body.get("mode") == "live" else "paper"
             cfg = engine.cfg
-            if engine.broker.is_connected() and (port, client_id, mode) == (cfg.ib_port, cfg.ib_client_id, cfg.account_mode):
+            # 写死了模式的才要核对账户对不对得上；跟随账户的，登录什么就是什么。
+            want = "" if cfg.follow_account else cfg.account_mode
+            if engine.broker.is_connected() and (port, client_id) == (cfg.ib_port, cfg.ib_client_id):
                 # 面板正占着这个 client id，再连一次只会被拒。
-                return {"ok": True, "passed": True, "code": "in_use_by_panel", "title": "面板现在就连着它，一切正常", "hint": "", "account": mode}
+                return {"ok": True, "passed": True, "code": "in_use_by_panel", "title": "面板现在就连着它，一切正常", "hint": "", "account": connected_kind(engine.broker)}
             if not limiter.allow(ip_of(request)) or not probing.acquire(blocking=False):
                 raise wizard.SetupError("测得太频繁了，等一会儿再试。")
             try:
-                return probe_gateway(host, port, client_id, mode=mode)
+                result = probe_gateway(host, port, client_id, mode=want)
             finally:
                 probing.release()
+            if cfg.follow_account and result.get("passed"):
+                # 下次启动先按这种账户打开账本，少重启一次。真正记账前还会再核对。
+                remember_account(cfg.data_dir, result["account"])
+            return result
 
         return await _write(request, work)
 

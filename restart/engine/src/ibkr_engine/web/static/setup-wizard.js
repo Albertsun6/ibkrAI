@@ -4,11 +4,11 @@
   "use strict";
 
   var STEPS = [
-    ["welcome", "开始"], ["mode", "模拟盘或实盘"], ["gateway", "连接 IB Gateway"], ["timezone", "时区"],
+    ["welcome", "开始"], ["gateway", "连接 IB Gateway"], ["trading", "能不能下单"], ["timezone", "时区"],
     ["people", "人员与分账"], ["flex", "对账单（可选）"], ["ai", "AI 密钥（可选）"], ["finish", "完成"]
   ];
-  var CONFIRM_TEXT = "只看实盘";
-  var DEFAULT_PORTS = { "paper/ibgateway": 4002, "live/ibgateway": 4001, "paper/tws": 7497, "live/tws": 7496 };
+  /* 同一种账户在两个程序里的默认端口。 */
+  var PORT_PAIRS = [[4001, 7496], [4002, 7497]];
   var COMMON_TZ = ["Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "America/New_York", "America/Los_Angeles", "UTC"];
   var state = { at: "welcome", first: false, data: null, form: {}, people: [], owner: "", note: null, probe: null, busy: false };
 
@@ -23,6 +23,7 @@
   function open(first) {
     state.first = !!first;
     state.note = state.probe = null;
+    state.seen = "";
     el().hidden = false;
     freeze(true);
     if (!first) root.DeskCore.pushEsc("setup-wizard", close);
@@ -34,7 +35,7 @@
       }
       takePeople(r[1]);
       take(r[0]);
-      go(first ? r[0].step : "mode");
+      go(first ? r[0].step : "gateway");
     });
   }
 
@@ -57,7 +58,7 @@
 
   function take(data) {
     state.data = data;
-    state.form = Object.assign({ confirm: "" }, data.settings);
+    state.form = Object.assign({}, data.settings);
   }
 
   function takePeople(res) {
@@ -87,7 +88,19 @@
     return keys.some(function (k) { return state.data.locked[k]; })
       ? note("灰色的项由启动时的环境变量或配置文件固定，网页里不能改。") : "";
   }
-  function modeName(m) { return m === "live" ? (state.data.settings.live_view_only || state.data.settings.mode !== "live" ? "实盘（只看，不能下单）" : "实盘") : "模拟盘"; }
+  function badge(a) { return '<span class="acct-badge" data-state="' + esc(a.state) + '" data-kind="' + esc(a.kind) + '">' + esc(a.label) + "</span>"; }
+  /* 现在是什么账户。这次向导里测过连接就用测出来的，否则用面板自己连着的。 */
+  function accountNow() {
+    var live = (state.seen || state.data.mode) === "live";
+    if (!state.seen && state.data.account) return state.data.account;
+    return { state: "ok", kind: live ? "live" : "paper", label: live ? "实盘" : "模拟盘", hint: !state.seen ? "由启动时的设置固定。" : live ? "真实账户，确认后的订单会用真钱成交。" : "模拟账户，不涉及真钱。" };
+  }
+  function accountCard() { var a = accountNow(); return '<div class="sw-acct">' + badge(a) + "<span>" + esc(a.hint) + "</span></div>"; }
+  function tradingText() {
+    if (!state.data.trading_enabled) return "不能：启动时的环境变量把下单关掉了";
+    if (state.data.readonly_confirmed) return "不能：Gateway 勾着 Read-Only API";
+    return "看 Gateway 的 Read-Only API，每一笔都要你确认";
+  }
   function secretText(name) {
     var s = state.data.secrets[name];
     return s.configured ? "已配置" + (s.source === "env" ? "（由环境变量提供）" : "") : "未配置";
@@ -98,12 +111,6 @@
     if (state.data.secret_problem) return note(esc(state.data.secret_problem), "is-bad");
     return '<label class="sw-field"><span>' + label + '</span><input class="sw-in" type="password" autocomplete="new-password" data-secret="' + name + '" placeholder="' +
       (s.configured ? "已配置，留空就不改" : "粘贴到这里") + '"></label>';
-  }
-
-  function pick(value, title, desc) {
-    var on = state.form.mode === value;
-    return '<label class="sw-pick' + (on ? " is-on" : "") + '"><input type="radio" name="sw-mode" value="' + value + '"' + (on ? " checked" : "") +
-      (state.data.locked.mode ? " disabled" : "") + "><span><strong>" + title + "</strong><small>" + desc + "</small></span></label>";
   }
 
   function tzNames() {
@@ -118,28 +125,31 @@
   var VIEWS = {
     welcome: function () {
       return head("欢迎使用合天", "接下来几步把面板配成你自己的。每一步都能跳过，以后在左下角「设置 → 首次配置向导」里随时再改。") +
-        note("默认使用模拟盘，下单是关闭的。这个向导不会打开下单。") +
-        "<p>建议先在这台电脑上打开 IB Gateway，用模拟盘账户登录。还没装也可以先跳过。</p>";
-    },
-    mode: function () {
-      var askLive = state.form.mode === "live" && state.data.settings.mode !== "live";
-      return head("用模拟盘还是实盘？", "拿不准就选模拟盘。") + lockNote(["mode"]) +
-        pick("paper", "模拟盘（推荐）", "用 IBKR 的模拟账户，不涉及真钱。") +
-        pick("live", state.data.settings.mode === "live" && !state.data.settings.live_view_only ? "实盘" : "实盘，只看不下单", "看真实账户的持仓和盈亏。这样打开的实盘不能下单。") +
-        (askLive ? '<label class="sw-field"><span>确认要看实盘，请输入「' + CONFIRM_TEXT + '」</span><input class="sw-in" data-f="confirm" autocomplete="off" value="' + esc(state.form.confirm) + '"></label>' : "") +
-        (state.data.switch_problem ? note(esc(state.data.switch_problem)) : "") +
-        note("下单开关现在是" + (state.data.trading_enabled ? "打开的，由启动时的环境变量控制" : "关闭的") + "。向导不会改动它。");
+        "<p>先在这台电脑上打开 IB Gateway 并登录。用实盘还是模拟盘，看你登录的是哪个账户，合天会自动认出来。还没装也可以先跳过。</p>" +
+        note("合天能下单。每一笔都要你本人确认才会发出去，AI 和语音只能帮你填好，不能替你确认。");
     },
     gateway: function () {
       var L = state.data.locked, p = state.probe;
-      return head("连接 IB Gateway", "合天通过这台电脑上的 IB Gateway（或 TWS）读取账户。请先打开它并登录" + (state.form.mode === "live" ? "实盘" : "模拟盘") + "账户。") + lockNote(["terminal", "host", "port", "client_id"]) +
+      return head("连接 IB Gateway", "合天通过这台电脑上的 IB Gateway（或 TWS）读取账户。请先打开它并登录。") + lockNote(["terminal", "host", "port", "client_id"]) +
         '<div class="sw-grid"><label class="sw-field"><span>用的是哪个程序</span><select class="sw-in" data-f="terminal"' + (L.terminal ? " disabled" : "") + '><option value="ibgateway">IB Gateway</option><option value="tws"' +
         (state.form.terminal === "tws" ? " selected" : "") + ">TWS</option></select></label>" +
         field("地址（只能是本机）", "host", "", L.host) + field("端口", "port", 'inputmode="numeric"', L.port) + field("client id", "client_id", 'inputmode="numeric"', L.client_id) + "</div>" +
-        "<p>client id 是给合天的编号，一般不用改。如果有别的程序也连 Gateway，各用各的数字。</p>" +
+        "<p>端口要和 Gateway 里 API 设置的 Socket port 一样。没改过的话，" + (state.form.terminal === "tws" ? "TWS 登录实盘是 7496，模拟盘是 7497" : "Gateway 登录实盘是 4001，模拟盘是 4002") + "。client id 是给合天的编号，一般不用改。</p>" +
         '<div class="sw-row"><button type="button" class="sw-btn" data-sw="probe"' + (state.busy ? " disabled" : "") + ">" + (state.busy ? "正在测试…" : "测试连接") + "</button></div>" +
-        '<div role="status">' + (p ? note("<strong>" + esc(p.title) + "</strong>" + esc(p.hint || ""), p.passed ? "is-ok" : "is-bad") : "") + "</div>" +
-        "<p>建议在 Gateway 的 API 设置里勾选 Read-Only API，多一道保护。</p>";
+        '<div role="status">' + (p ? note("<strong>" + esc(p.title) + "</strong>" + esc(p.hint || ""), p.passed ? "is-ok" : "is-bad") + (p.passed && p.account ? accountCard() : "") : "") + "</div>" +
+        (state.data.follow ? "<p>实盘和模拟盘分开记账，不会混。以后换账户登录 Gateway，面板会自动重启一次，换到对应的账本。</p>" : "");
+    },
+    trading: function () {
+      var row = function (on, text, extra, here) { return "<div" + (here ? ' class="is-here"' : "") + '><i aria-hidden="true">' + (on ? "✓" : "") + "</i>" + text + "<em>" + extra + "</em></div>"; };
+      return head("能不能下单，看 Gateway", "合天里没有下单开关。Gateway 勾着 Read-Only API（只读）时，任何订单都发不出去；取消勾选就能下单。") + accountCard() +
+        (!state.data.trading_enabled ? note("启动时的设置把下单关掉了（环境变量 IBKR_ENGINE_TRADING_ENABLED）。不管 Gateway 怎么设，现在都不能下单。", "is-bad") : "") +
+        '<ol class="sw-steps"><li>在 ' + (state.form.terminal === "tws" ? "TWS 里打开 File → Global Configuration → API → Settings" : "IB Gateway 里打开 Configure → Settings → API → Settings") + "。</li><li>取消勾选 Read-Only API。</li><li>点 Apply，再点 OK。</li></ol>" +
+        '<figure class="sw-shot" role="img" aria-label="示意图：API 设置里 Read-Only API 那一项不要打勾"><figcaption>示意图：API → Settings</figcaption>' +
+        row(false, "Read-Only API", "这一项不要打勾", true) + row(true, "Allow connections from localhost only", "保持打勾") + "</figure>" +
+        (state.data.readonly_confirmed
+          ? note("<strong>Gateway 现在是只读</strong>上一次操作被 Gateway 以只读为由退回了。取消勾选后，要重启一次面板才会重新检查。", "is-bad")
+          : note("<strong>合天没法提前查到这一项</strong>Gateway 不会主动告诉合天有没有勾只读，只有订单被退回时才知道。请自己看一眼。")) +
+        "<p>不想下单，就一直勾着它，看持仓和盈亏不受影响。</p>";
     },
     timezone: function () {
       return head("你在哪个时区？", "顶栏会显示美东时间和你的本地时间。") + lockNote(["timezone"]) +
@@ -150,7 +160,7 @@
         "<p>成交记录、报告里标着「香港」的时间列暂时不跟着变。</p>";
     },
     people: function () {
-      return head("人员与分账", "只有你自己用，直接下一步。和别人合用一个账户时，在这里加人，就能分开算各自的盈亏。") +
+      return head("人员与分账", "只有你自己用，直接下一步。和别人合用一个账户时，在这里加人，就能分开算各自的盈亏。" + (state.data.follow ? "实盘和模拟盘各有一份名单，换账本后要各自加。" : "")) +
         state.people.map(function (p) {
           return '<div class="sw-row"><input class="sw-in" data-person="' + esc(p.id) + '" aria-label="名称" value="' + esc(p.name) + '"><button type="button" class="sw-btn" data-sw="rename" data-id="' + esc(p.id) + '">改名</button><span class="sw-tag">' + (p.id === state.owner ? "默认" : "") + "</span></div>";
         }).join("") +
@@ -161,7 +171,7 @@
     },
     flex: function () {
       var intro = head("IBKR 对账单（可选）", "填了 Flex 令牌和查询编号，合天会每天自动取官方对账单，补齐历史成交和盈亏。");
-      if (state.data.settings.mode !== "live") return intro + note("模拟盘不使用对账单，这一步直接跳过。以后改看实盘时再回来填。");
+      if (state.data.mode !== "live") return intro + note("只有实盘有对账单。现在打开的是模拟盘账本，这一步直接跳过。以后用实盘账户登录 Gateway，再从设置里回来填。");
       var f = state.data.flex;
       return intro + "<p>在 IBKR 网站的 Performance &amp; Reports → Flex Queries 里创建查询、打开 Flex Web Service，就能拿到令牌和编号。</p>" +
         note("令牌：" + secretText("flex-token")) + secretInput("flex-token", "Flex 令牌") +
@@ -177,25 +187,26 @@
     finish: function () {
       var s = state.data.settings;
       var rows = [
-        ["账户", modeName(s.mode)], ["下单", state.data.trading_enabled && !s.live_view_only ? "已打开（由环境变量控制）" : "关闭"],
+        ["账户", accountNow().label], ["能不能下单", tradingText()],
         ["连接", (s.terminal === "tws" ? "TWS" : "IB Gateway") + " " + s.host + ":" + s.port + "，client id " + s.client_id],
         ["时区", s.timezone], ["人员", state.people.map(function (p) { return p.name; }).join("、")],
         ["Flex 令牌", secretText("flex-token")], ["AI 密钥", secretText("gemini-api-key")]
       ];
-      return head(state.data.restart_needed ? "最后一步：重启面板" : "配好了", state.data.restart_needed ? "设置已经存好，重启后生效，只要几秒钟。" : "可以开始用了。") +
+      return head(needRestart() ? "最后一步：重启面板" : "配好了", needRestart() ? "设置已经存好，重启后生效，只要几秒钟。" : "可以开始用了。") +
         '<table class="sw-sum"><tbody>' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</tbody></table>" +
-        (state.data.restart_needed && !state.data.restart_supported ? note("当前启动方式不支持自动重启，请手动关掉面板再打开。", "is-bad") : "");
+        (needRestart() && !state.data.restart_supported ? note("当前启动方式不支持自动重启，请手动关掉面板再打开。", "is-bad") : "");
     }
   };
 
+  function needRestart() { return state.data.restart_needed || state.data.readonly_confirmed; }
   function head(title, desc) { return '<h3 tabindex="-1">' + title + "</h3><p>" + desc + "</p>"; }
 
   function footer() {
     var btn = function (act, label, cls) { return '<button type="button" class="sw-btn ' + (cls || "") + '" data-sw="' + act + '"' + (state.busy ? " disabled" : "") + ">" + label + "</button>"; };
     if (state.at === "welcome") return btn("skip-all", "全部跳过，直接进面板", "is-text") + '<span class="sw-sp"></span>' + btn("next", "开始配置", "is-primary");
     var html = btn("back", "上一步") + btn("later", state.first ? "稍后再配" : "关闭", "is-text") + '<span class="sw-sp"></span>';
-    if (state.at !== "finish") return (state.at === "mode" && !state.first ? html.replace(/^<button.*?<\/button>/, "") : html) + btn("skip", "跳过这步", "is-text") + btn("next", "下一步", "is-primary");
-    return html + (state.data.restart_needed && state.data.restart_supported ? btn("restart", "重启并完成", "is-primary") : btn("done", "进入面板", "is-primary"));
+    if (state.at !== "finish") return (state.at === "gateway" && !state.first ? html.replace(/^<button.*?<\/button>/, "") : html) + btn("skip", "跳过这步", "is-text") + btn("next", "下一步", "is-primary");
+    return html + (needRestart() && state.data.restart_supported ? btn("restart", "重启并完成", "is-primary") : btn("done", "进入面板", "is-primary"));
   }
 
   function paint() {
@@ -226,9 +237,6 @@
   }
 
   var SAVES = {
-    mode: function () {
-      return changed(["mode"]) ? put("/api/setup/settings", { mode: state.form.mode, confirm: state.form.confirm }) : true;
-    },
     gateway: function () {
       var keys = ["terminal", "host", "port", "client_id"], f = state.form;
       return changed(keys) ? put("/api/setup/settings", { terminal: f.terminal, host: f.host, port: f.port, client_id: f.client_id }) : true;
@@ -247,7 +255,7 @@
       return work.then(function (ok) { return ok && extra ? addPerson(extra) : ok; });
     },
     flex: function () {
-      if (state.data.settings.mode !== "live") return true;
+      if (state.data.mode !== "live") return true;
       var token = secretValue("flex-token"), body = {}, dirty = false;
       el().querySelectorAll("[data-flex]").forEach(function (i) {
         var k = i.getAttribute("data-flex");
@@ -308,10 +316,11 @@
   function probe() {
     var f = state.form;
     state.probe = null;
-    return api("/api/setup/test-connection", "POST", { host: f.host, port: f.port, client_id: f.client_id, mode: f.mode }).then(function (r) {
+    return api("/api/setup/test-connection", "POST", { host: f.host, port: f.port, client_id: f.client_id }).then(function (r) {
       if (!r.ok) return fail(r);
       state.probe = r;
-      return true;
+      state.seen = r.passed ? r.account : "";
+      return api("/api/setup").then(function (d) { if (d.ok) state.data = d; return true; });
     });
   }
 
@@ -342,9 +351,22 @@
   };
 
   function autoPort() {
-    /* 还是标准端口时才跟着换；自己填过的不动。 */
-    var ports = Object.keys(DEFAULT_PORTS).map(function (k) { return DEFAULT_PORTS[k]; });
-    if (ports.indexOf(Number(state.form.port)) >= 0 && !state.data.locked.port) state.form.port = DEFAULT_PORTS[state.form.mode + "/" + state.form.terminal];
+    /* 还是默认端口时才跟着程序换；自己填过的不动。 */
+    var pair = PORT_PAIRS.filter(function (p) { return p.indexOf(Number(state.form.port)) >= 0; })[0];
+    if (pair && !state.data.locked.port) state.form.port = pair[state.form.terminal === "tws" ? 1 : 0];
+  }
+
+  /* 顶栏：现在连的是实盘还是模拟盘。只有跟随账户的新安装有这个标记。 */
+  var ledger = "";
+  function account(st) {
+    var b = document.getElementById("account-badge"), a = st.account_follow;
+    if (!b || !a) return;
+    if (ledger && ledger !== st.account_mode && el().hidden) { root.location.reload(); return; }
+    ledger = ledger || st.account_mode;
+    b.setAttribute("data-state", a.state);
+    b.setAttribute("data-kind", a.kind);
+    b.title = a.hint;
+    if (b.textContent !== a.label) b.textContent = a.label;
   }
 
   function bind() {
@@ -359,8 +381,7 @@
     });
     el().addEventListener("change", function (ev) {
       var t = ev.target;
-      if (t.name === "sw-mode") { state.form.mode = t.value; paint(); }
-      else if (t.getAttribute("data-f") === "terminal") { state.form.terminal = t.value; autoPort(); state.probe = null; paint(); }
+      if (t.getAttribute("data-f") === "terminal") { state.form.terminal = t.value; autoPort(); state.probe = null; paint(); }
       else if (t.getAttribute("data-f") === "timezone") { state.form.timezone = t.value; paint(); }
       else if (t.hasAttribute("data-owner")) run(function () { return peopleCall("/api/bookkeeping/default-owner", "PUT", { person_id: t.value }); });
     });
@@ -376,5 +397,5 @@
     bind();
     if (el().getAttribute("data-pending") === "1") open(true);
   }
-  root.SetupWizard = { open: open };
+  root.SetupWizard = { open: open, account: account };
 })(typeof window !== "undefined" ? window : globalThis);

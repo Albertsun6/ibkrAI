@@ -16,6 +16,8 @@ tags:
 
 > **一句结论**：将所有真实委托能力物理收口到唯一模块 `trading/submit.py`，并强制执行「环境变量锁 + 一次性确认与 `preview_id` 摘要锁 + Gateway Read-Only 硬件锁」三重门禁；AI 副驾与语音通道物理上永不拥有发单权，只能通过 `prepare_order_preview` 走 4 道安全门弹窗由操盘人手动确认提交。
 
+> **2026-12-27 修订（[ADR-0038](0038-first-run-setup-wizard.md)，按用户决定）**：跟随账户的新安装去掉「环境变量锁」这一道，下单开关默认打开。剩下的关：账户核对、逐单确认凭证、风控检查、Gateway Read-Only、唯一出口 `submit.py`。环境变量写了 `false` 仍然强制关闭；老安装和写死账户模式的安装，三重锁不变。
+
 ---
 
 ## 1. 背景与问题陈述（Context & Problem Statement）
@@ -29,7 +31,7 @@ tags:
 
 ## 2. 决策驱动因素与硬约束（Decision Drivers）
 
-- **默认零报单铁律**：除非显式开启交易开关并完成人工单次授权，系统在任何代码路径上均不得向券商发单。
+- **零静默报单铁律**：除非交易开关打开（新安装默认打开，见 ADR-0038）并完成人工单次授权，系统在任何代码路径上均不得向券商发单。
 - **不信任提示词约束（Deterministic > Prompt）**：安全边界不能靠模型“遵守系统提示词”保证，必须在架构、进程边界与静态测试层做到物理不可达。
 - **人机责任清晰**：AI 只负责意图解析、行情测算与填单预览；最终资金责任必须停留在操盘人本人的显式确认动作。
 
@@ -50,7 +52,7 @@ tags:
 ### 4.1 唯一报单口与三重报单安全锁
 1. **代码物理隔离**：`placeOrder(`、`.transmit = True` 与 `reqGlobalCancel(` 在全仓库只允许出现在 `restart/engine/src/ibkr_engine/trading/submit.py`（`SafeBroker` 包装拦截所有非武装线程调用并抛出 `OrderSubmitForbidden`）。
 2. **三重同时生效开关**：
-   - **环境变量锁**：仅认 `IBKR_ENGINE_TRADING_ENABLED`（`1`/`true`/`yes`/`on`），`config/engine.yaml` 的 `trading.enabled` 加载器不读；
+   - **环境变量锁**：仅认 `IBKR_ENGINE_TRADING_ENABLED`（`1`/`true`/`yes`/`on`），`config/engine.yaml` 的 `trading.enabled` 加载器不读；没写时老安装为关，跟随账户的新安装为开；
    - **单次武装凭证锁**：经人工触发后由 `submit.py` 校验 `confirm_token` 并通过线程局部 `arm_submit(SubmitPermit)` 临时放行，结束即 `clear_submit()`；
    - **网关硬件开关**：IB Gateway / TWS `Read-Only API` 勾选时网关直接拒绝写请求（回 `error 321`）。
 3. **手工单物理隔离**：引擎固定使用非零 `client_id=71` / `master_client_id=71`，对来自 TWS / App / 网页的手工挂单只读展示，前端与 AI 接口一律拒绝改价与撤单。

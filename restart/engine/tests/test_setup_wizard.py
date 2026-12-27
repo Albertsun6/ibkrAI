@@ -16,12 +16,12 @@ from fastapi.testclient import TestClient
 
 from helpers import write_user_settings as seed_user_yaml
 from ibkr_engine import secrets
+from ibkr_engine.account_ledger import remember_account
 from ibkr_engine.config import load_config
 from ibkr_engine.ib.gateway_probe import probe_gateway
 from ibkr_engine.order_preview import panel_csrf_token
-from ibkr_engine.personal import prepare_personal_dir, set_live_view_confirmed, setup_state, user_dir
+from ibkr_engine.personal import prepare_personal_dir, setup_state, user_dir
 from ibkr_engine.runtime import Engine
-from ibkr_engine.state_machine import EngineStore
 from ibkr_engine.web.app import create_app
 
 FAKE_SECRET = "FAKE-SECRET-0123456789"
@@ -57,11 +57,13 @@ def _put(client, path, body, code=200):
 # ---------- 新用户、老用户 ----------
 
 
-def test_fresh_install_is_asked_and_defaults_are_safe(fresh):
+def test_fresh_install_is_asked_and_has_no_mode_or_trading_choice(fresh):
     data, engine, client = fresh
     assert 'id="setup-wizard" data-pending="1"' in client.get("/").text
     st = client.get("/api/setup").json()
-    assert (st["pending"], st["step"], st["settings"]["mode"], st["trading_enabled"]) == (True, "welcome", "paper", False)
+    assert (st["pending"], st["step"], st["follow"], st["trading_enabled"]) == (True, "welcome", True, True)
+    assert "mode" not in st["settings"] and st["account"]["state"] == "offline"
+    assert 'id="account-badge"' in client.get("/").text
     assert st["settings"]["timezone"] == "Europe/London" and not st["restart_needed"]
     assert 'data-local-label="伦敦"' in client.get("/").text
 
@@ -85,8 +87,10 @@ def test_old_install_is_never_asked_and_files_stay_identical(tmp_path, clean_env
     _, client = _open(data, fake, clock)
     page = client.get("/").text
     assert "data-pending" not in page and 'data-local-tz="Asia/Hong_Kong"' in page and 'data-local-label="香港"' in page
-    s = client.get("/api/setup").json()["settings"]
-    _put(client, "settings", {k: s[k] for k in ("mode", "terminal", "host", "port", "client_id", "timezone")})
+    st = client.get("/api/setup").json()
+    assert (st["follow"], st["account"], st["trading_enabled"]) == (False, None, False) and "account-badge" not in page
+    s = st["settings"]
+    _put(client, "settings", {k: s[k] for k in ("terminal", "host", "port", "client_id", "timezone")})
     _put(client, "progress", {"step": "finish", "done": True})
     assert {p.name: p.read_bytes() for p in user_dir(data).iterdir()} == before
 
@@ -108,88 +112,31 @@ def test_connection_settings_apply_after_restart(fresh):
         {"host": "10.0.0.5", "port": 4002, "client_id": 71},
         {"host": "127.0.0.1.evil.test", "port": 4002, "client_id": 71},
         {"host": "127.0.0.1", "port": 22, "client_id": 71},
-        {"host": "127.0.0.1", "port": 4001, "client_id": 71},
         {"host": "127.0.0.1", "port": 4002, "client_id": 0},
         {"host": "127.0.0.1", "port": 8787, "client_id": 71},
         {"timezone": "Mars/Base"},
-        {"mode": "LIVE"},
-        {"mode": "live"},
-        {"mode": "live", "confirm": "好"},
     ],
 )
 def test_bad_values_are_refused_before_writing(fresh, body):
     data, _, client = fresh
     assert _put(client, "settings", body, 400)["error"]
     assert not (user_dir(data) / "engine.yaml").exists()
-    assert load_config(data_dir=data, load_dotenv=False).account_mode == "paper"
+
+
+def test_mode_and_trading_cannot_be_set_from_the_page(fresh):
+    data, _, client = fresh
+    _put(client, "settings", {"mode": "live", "trading_enabled": False, "timezone": "Asia/Tokyo"})
+    saved = yaml.safe_load((user_dir(data) / "engine.yaml").read_text(encoding="utf-8"))
+    assert saved == {"web": {"display_timezone": "Asia/Tokyo"}}
 
 
 def test_env_values_are_locked(fresh, monkeypatch):
     data, _, client = fresh
     monkeypatch.setenv("IBKR_ENGINE_IB_CLIENT_ID", "90")
-    monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "paper")
     st = client.get("/api/setup").json()
-    assert st["locked"]["client_id"] and st["locked"]["mode"] and not st["locked"]["port"]
-    _put(client, "settings", {"mode": "live", "confirm": "只看实盘"}, 400)
-    set_live_view_confirmed(data, True)
-    seed_user_yaml(data)
-    assert load_config(data_dir=data, load_dotenv=False).account_mode == "paper", "环境变量写了模拟盘，网页确认不算数"
-
-
-# ---------- 实盘只看 ----------
-
-
-def test_live_view_needs_both_files(tmp_path, clean_env):
-    seed_user_yaml(tmp_path)
-    assert load_config(data_dir=tmp_path, load_dotenv=False).account_mode == "paper"
-    (user_dir(tmp_path) / "engine.yaml").unlink()
-    set_live_view_confirmed(tmp_path, True)
-    assert load_config(data_dir=tmp_path, load_dotenv=False).account_mode == "paper"
-
-
-def test_live_view_can_go_back_to_paper(fresh):
-    data, _, client = fresh
-    st = _put(client, "settings", {"mode": "live", "confirm": "只看实盘"})
-    assert (st["settings"]["mode"], st["settings"]["port"], st["settings"]["live_view_only"]) == ("live", 4001, True)
-    st = _put(client, "settings", {"mode": "paper"})
-    assert (st["settings"]["mode"], st["settings"]["port"]) == ("paper", 4002)
-    assert not (user_dir(data) / ".live_view.json").exists()
-
-
-def test_mode_cannot_switch_once_the_ledger_has_records(fresh):
-    data, engine, client = fresh
-    assert client.get("/api/setup").json()["switch_problem"] == ""
-    _put(client, "settings", {"mode": "live", "confirm": "只看实盘"})
-    engine.store.upsert_daily_nav("2026-01-05", 1000.0, 0.0)
-    assert _put(client, "settings", {"mode": "paper"})["settings"]["mode"] == "paper", "还没重启，换回现在的模式不受限"
-    body = _put(client, "settings", {"mode": "live", "confirm": "只看实盘"}, 400)
-    assert "已经有模拟盘的净值或成交" in body["error"]
-    assert client.get("/api/setup").json()["settings"]["mode"] == "paper"
-    assert not (user_dir(data) / ".live_view.json").exists()
-
-
-@pytest.mark.parametrize("env_live", [False, True])
-def test_live_view_cannot_place_even_with_trading_switch_on(fresh, env_live, monkeypatch, fake, clock):
-    """同一张草稿、同样的确认：网页打开的实盘下不了单；环境变量写了 live 的能下（对照组）。"""
-    from test_confirmed_submit import MockGateway, _arm_quote, _engine, _pending, _voice
-
-    data, _, client = fresh
-    _put(client, "settings", {"mode": "live", "confirm": "只看实盘"})
-    monkeypatch.setenv("IBKR_ENGINE_TRADING_ENABLED", "true")
-    if env_live:
-        monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "live")
-    cfg = load_config(data_dir=data, load_dotenv=False)
-    assert (cfg.account_mode, cfg.trading_enabled, cfg.live_view_only) == ("live", env_live, not env_live)
-    store = EngineStore.open(data / "submit.db", clock=clock)
-    gateway = MockGateway()
-    engine = _engine(cfg, store, clock, gateway, fake, enabled=cfg.trading_enabled)
-    _arm_quote(fake, clock)
-    draft = _pending(store, clock)
-    result = engine.confirm_and_submit(draft.id, _voice(draft, clock))
-    if env_live:
-        assert result["status"] == "submitted" and gateway.calls
-    else:
-        assert result["status"] == "disabled" and gateway.calls == []
+    assert st["locked"]["client_id"] and not st["locked"]["port"]
+    _put(client, "settings", {"host": "127.0.0.1", "port": 4002, "client_id": 55})
+    assert load_config(data_dir=data, load_dotenv=False).ib_client_id == 90
 
 
 # ---------- 写接口的门 ----------
@@ -282,10 +229,10 @@ def test_env_secret_is_reported_and_not_overwritten(fresh, fake_security, monkey
     assert fake_security[0] == {}
 
 
-def test_flex_queries_stay_off_in_paper(fresh):
-    _, engine, client = fresh
+def test_flex_queries_are_for_the_live_ledger_only(fresh, fake, clock):
+    data, engine, client = fresh
     _put(client, "flex-queries", {"query_id": "123456"}, 400)
-    _put(client, "settings", {"mode": "live", "confirm": "只看实盘"})
+    remember_account(data, "live")
     assert _put(client, "flex-queries", {"query_id": "123456"})["flex"]["query_id"] == "123456"
     _put(client, "flex-queries", {"query_id": "12ab"}, 400)
 
@@ -335,7 +282,9 @@ ERR_326 = _msg("4", "2", "-1", "326", "Unable to connect as the client id is alr
         (_says(_msg("9", "1", "5"), _msg("15", "1", "DU000")), "paper", "ok"),
         (_says(_msg("15", "1", "U000")), "paper", "account_mismatch"),
         (_says(_msg("15", "1", "U000,")), "live", "ok"),
-        (_says(_msg("15", "1", "DU000,U000")), "paper", "account_mismatch"),
+        (_says(_msg("15", "1", "DU000,U000")), "", "account_unknown"),
+        (_says(_msg("15", "1", "U000")), "", "ok"),
+        (_says(_msg("15", "1", "DU000")), "", "ok"),
         (_says(ERR_326), "paper", "client_id_in_use"),
         (_says(_msg("15", "1", "")), "paper", "no_account"),
         (lambda c: c.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n"), "paper", "not_ib"),

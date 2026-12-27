@@ -377,6 +377,9 @@ class FakeBroker:
             confirmed=self._readonly_confirmed,
         )
 
+    def managed_accounts(self) -> list[str]:
+        return list(self._accounts)
+
     def managed_accounts_masked(self) -> list[str]:
         return [mask_account(a) for a in self._accounts]
 

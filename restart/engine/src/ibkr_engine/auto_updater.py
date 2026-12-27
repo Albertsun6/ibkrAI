@@ -660,7 +660,9 @@ class AutoUpdater:
 
             # 3) 写入 pending_upgrade 并执行升级前库快照（Fail-Closed）+ 快进合并
             pre_upgrade_backup = ""
-            db_path = self.data_dir / "engine.db"
+            # 新安装的实盘和模拟盘各有账本，要备份的是正在用的那个。
+            ledger = Path(getattr(getattr(engine, "cfg", None), "data_dir", None) or self.data_dir)
+            db_path = ledger / "engine.db"
             has_live_store = getattr(getattr(engine, "store", None), "conn", None) is not None
             must_backup = self.require_db_backup or has_live_store or db_path.exists() or db_path.is_symlink()
             if must_backup:
@@ -670,7 +672,7 @@ class AutoUpdater:
                     from ibkr_engine.backup import create_backup
 
                     snap = create_backup(
-                        self.data_dir,
+                        ledger,
                         config_dir=(self.repo_root / "restart" / "engine" / "config") if self.repo_root is not None else None,
                         tag=f"pre-upgrade-{old_sha[:7]}",
                         repo_root=self.repo_root,

@@ -1,7 +1,8 @@
 """首次配置向导的后端（ADR-0038）：读现状、校验后写个人设置、存密钥。
 
 - 只写 ``user/engine.yaml`` 里白名单内的几项，密钥只进系统钥匙串。
-- 不写环境变量、不碰下单开关。环境变量固定住的项，网页只显示、不改。
+- 不选实盘还是模拟盘，也没有下单开关：账户种类跟着 Gateway 登录的账户走，能不能下单看 Gateway。
+- 不写环境变量。环境变量固定住的项，网页只显示、不改。
 - 写之前用 load_config 按同一套规则试读一遍。试读不过就不写，否则下次会启动不了，也没有页面可改。
 """
 
@@ -17,14 +18,12 @@ from typing import Any
 import yaml
 
 from ibkr_engine.config import ConfigError, EngineConfig, _default_port, load_config
-from ibkr_engine.constants import LOCAL_HOSTS, PORT_GATEWAY_LIVE, PORT_GATEWAY_PAPER, PORT_TWS_LIVE, PORT_TWS_PAPER
+from ibkr_engine.constants import LOCAL_HOSTS
 from ibkr_engine.personal import (
     DEFAULT_ENGINE_YAML,
     LAYOUT_FILE,
-    live_view_confirmed,
     read_user_settings,
     save_setup_state,
-    set_live_view_confirmed,
     setup_state,
     system_timezone_name,
     user_dir,
@@ -38,9 +37,8 @@ from ibkr_engine.secrets import (
     save_secret,
 )
 
-STEPS = ("welcome", "mode", "gateway", "timezone", "people", "flex", "ai", "finish")
+STEPS = ("welcome", "gateway", "trading", "timezone", "people", "flex", "ai", "finish")
 _CONFIG_ENV = {
-    "mode": "IBKR_ENGINE_ACCOUNT_MODE",
     "terminal": "IBKR_ENGINE_IB_TERMINAL",
     "host": "IBKR_ENGINE_IB_HOST",
     "port": "IBKR_ENGINE_IB_PORT",
@@ -49,9 +47,7 @@ _CONFIG_ENV = {
 }
 # 网页能存的密钥。环境变量里还有哪些别名也算「已配置」。
 _SECRETS = {"flex-token": (), "gemini-api-key": ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
-_STANDARD_PORTS = {PORT_GATEWAY_LIVE, PORT_GATEWAY_PAPER, PORT_TWS_LIVE, PORT_TWS_PAPER}
 _MAX_CLIENT_ID = 999_999
-LIVE_CONFIRM_TEXT = "只看实盘"
 _write_lock = threading.Lock()
 
 
@@ -77,7 +73,7 @@ def _saved_config(cfg: EngineConfig) -> EngineConfig:
     return load_config(cfg.config_path, data_dir=cfg.data_dir, load_dotenv=False)
 
 
-def _try_config(cfg: EngineConfig, settings: dict[str, Any], live_view: bool) -> EngineConfig:
+def _try_config(cfg: EngineConfig, settings: dict[str, Any]) -> EngineConfig:
     with tempfile.TemporaryDirectory(prefix="hetian-setup-") as tmp:
         home = user_dir(tmp)
         home.mkdir()
@@ -85,7 +81,6 @@ def _try_config(cfg: EngineConfig, settings: dict[str, Any], live_view: bool) ->
         layout = user_dir(cfg.data_dir) / LAYOUT_FILE
         if layout.is_file():
             shutil.copy2(layout, home / LAYOUT_FILE)
-        set_live_view_confirmed(tmp, live_view)
         return load_config(cfg.config_path, data_dir=Path(tmp), load_dotenv=False)
 
 
@@ -107,15 +102,6 @@ def _secret_status(entry: str) -> dict[str, Any]:
     return {"configured": False, "source": ""}
 
 
-def _switch_problem(engine: Any) -> str:
-    """净值按天存、报告不分账户：模拟盘和实盘记进同一个账本会算错盈亏，且拆不开。"""
-    store = engine.store
-    if not store.list_observed_executions() and not store.list_daily_nav():
-        return ""
-    have, other = ("模拟盘", "实盘") if engine.cfg.is_paper else ("实盘", "模拟盘")
-    return f"这份账本里已经有{have}的净值或成交，和{other}混在一起会算错盈亏，所以这里不能换成{other}。"
-
-
 def setup_status(engine: Any) -> dict[str, Any]:
     cfg = engine.cfg
     saved = _saved_config(cfg)
@@ -127,8 +113,6 @@ def setup_status(engine: Any) -> dict[str, Any]:
         "pending": state.get("status") == "pending",
         "step": state.get("step") if state.get("step") in STEPS else STEPS[0],
         "settings": {
-            "mode": saved.account_mode,
-            "live_view_only": saved.live_view_only,
             "terminal": saved.ib_terminal,
             "host": saved.ib_host,
             "port": saved.ib_port,
@@ -136,9 +120,11 @@ def setup_status(engine: Any) -> dict[str, Any]:
             "timezone": saved.display_timezone,
         },
         "locked": _locked(cfg),
-        "running_mode": cfg.account_mode,
-        "switch_problem": _switch_problem(engine),
+        "follow": saved.follow_account,
+        "mode": saved.account_mode,
+        "account": engine.account.public() if cfg.follow_account else None,
         "trading_enabled": bool(cfg.trading_enabled),
+        "readonly_confirmed": bool(engine.broker.readonly_status().confirmed),
         "connected": bool(engine.broker.is_connected()),
         "system_timezone": system_timezone_name(),
         "secret_problem": keychain_problem(),
@@ -170,7 +156,7 @@ def check_endpoint(cfg: EngineConfig, body: dict[str, Any]) -> tuple[str, int, i
 
 
 def save_settings(engine: Any, body: dict[str, Any]) -> list[str]:
-    """body 可带 mode / terminal / host+port+client_id / timezone。返回这次写了哪几项。"""
+    """body 可带 terminal / host+port+client_id / timezone。返回这次写了哪几项。"""
     cfg = engine.cfg
     if _uses_custom_file(cfg):
         raise SetupError("面板启动时指定了单独的配置文件，网页里不能改这些设置。")
@@ -181,21 +167,6 @@ def save_settings(engine: Any, body: dict[str, Any]) -> list[str]:
         settings = read_user_settings(cfg.data_dir)
         account = dict(settings.get("account") or {})
         web = dict(settings.get("web") or {})
-        live_view = live_view_confirmed(cfg.data_dir)
-        mode = before.account_mode
-        if "mode" in asked and body.get("mode") != mode:
-            if locked["mode"]:
-                raise SetupError("账户模式由启动时的环境变量固定，网页里不能改。")
-            mode = str(body.get("mode") or "")
-            if mode != cfg.account_mode and (problem := _switch_problem(engine)):
-                raise SetupError(problem)
-            if mode == "live":
-                if str(body.get("confirm") or "").strip() != LIVE_CONFIRM_TEXT:
-                    raise SetupError(f"要看实盘，请在确认框里输入「{LIVE_CONFIRM_TEXT}」。")
-            elif mode != "paper":
-                raise SetupError("账户模式只能选模拟盘或实盘。")
-            account["mode"] = mode
-            live_view = mode == "live"
         if "port" in asked:
             host, port, client_id = check_endpoint(cfg, body)
             terminal = str(body.get("terminal") or before.ib_terminal)
@@ -206,8 +177,9 @@ def save_settings(engine: Any, body: dict[str, Any]) -> list[str]:
             if not locked["host"]:
                 _put(account, "host", host, before.ib_host)
             if not locked["port"]:
-                # 等于这种组合的默认端口就留空，以后换模式时端口会自动跟着换。
-                default = _default_port(mode, before.ib_terminal if locked["terminal"] else terminal)
+                # 跟随账户时端口一定写下来：它决定连哪个 Gateway，不能靠账户种类去猜。
+                # 写死了模式的，等于默认端口就留空，以后换模式时端口会自动跟着换。
+                default = None if before.follow_account else _default_port(before.account_mode, before.ib_terminal if locked["terminal"] else terminal)
                 if port != default:
                     account["port"] = port
                 elif account.get("port"):
@@ -216,21 +188,15 @@ def save_settings(engine: Any, body: dict[str, Any]) -> list[str]:
                 account["client_id"] = client_id
                 if before.master_client_id == before.ib_client_id:
                     account["master_client_id"] = client_id
-        elif "mode" in asked and mode != before.account_mode and account.get("port") in _STANDARD_PORTS:
-            account["port"] = None
         if "timezone" in asked and not locked["timezone"]:
             _put(web, "display_timezone", str(body.get("timezone") or "").strip(), before.display_timezone)
         for key, section in (("account", account), ("web", web)):
             if section:
                 settings[key] = section
         try:
-            planned = _try_config(cfg, settings, live_view)
+            _try_config(cfg, settings)
         except ConfigError as exc:
             raise SetupError(str(exc)) from exc
-        if "mode" in asked and planned.account_mode != body.get("mode"):
-            raise SetupError("账户模式没有改成功，请检查启动时的环境变量。")
-        if live_view != live_view_confirmed(cfg.data_dir):
-            set_live_view_confirmed(cfg.data_dir, live_view)
         write_user_settings(cfg.data_dir, settings)
     return [k for k in asked if not locked[k]]
 
@@ -254,7 +220,7 @@ def save_wizard_secret(name: str, value: str) -> None:
 
 def save_flex_queries(engine: Any, body: dict[str, Any]) -> None:
     if _saved_config(engine.cfg).account_mode != "live":
-        raise SetupError("模拟盘不使用 Flex 对账单。改成实盘后再填。")
+        raise SetupError("模拟盘不使用 Flex 对账单。用实盘账户登录 Gateway 后再填。")
     ids = {}
     for key, label in (("query_id", "Activity 查询编号"), ("trade_confirm_query_id", "成交确认查询编号")):
         text = str(body.get(key) or "").strip()

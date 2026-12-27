@@ -23,7 +23,7 @@ from typing import Any, Iterator
 import uuid
 
 from ibkr_engine import __version__
-from ibkr_engine.personal import LAYOUT_FILE, LIVE_VIEW_FILE, PERSONAL_FILES, user_dir
+from ibkr_engine.personal import LAYOUT_FILE, PERSONAL_FILES, user_dir
 from ibkr_engine.version_info import get_build_info
 
 logger = logging.getLogger(__name__)
@@ -70,7 +70,7 @@ CONFIG_DIR_WHITELIST = (
 )
 
 # 个人目录（数据目录/user/）。带上布局标记，恢复后不会被误判成拆分前的老安装。
-USER_DIR_WHITELIST = ("engine.yaml", *PERSONAL_FILES, LAYOUT_FILE, LIVE_VIEW_FILE)
+USER_DIR_WHITELIST = ("engine.yaml", *PERSONAL_FILES, LAYOUT_FILE)
 
 CORE_TABLES = (
     "drafts",

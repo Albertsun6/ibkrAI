@@ -14,7 +14,7 @@ from typing import Any
 from ibkr_engine.market_hours import london_local, london_session_open
 
 # 卡片上的固定说明。引擎不调用 whatIf，也不提供屏蔽预防性提示的开关。
-HOW_TO_PLACE_ZH = "本人确认后，由合天经 Gateway 下单。预览警告会原文停在这里。交易开关默认关着。"
+HOW_TO_PLACE_ZH = "本人确认后，由合天经 Gateway 下单。预览警告会原文停在这里。"
 MARGIN_UNAVAILABLE_ZH = "拿不到"
 GTC_REMINDER_ZH = (
     "GTC 自动撤销提醒：季度末、90 天未登录、拆股或换股、"

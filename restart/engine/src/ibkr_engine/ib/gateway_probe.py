@@ -11,6 +11,7 @@ import struct
 import time
 from typing import Any
 
+from ibkr_engine.account_ledger import KIND_ZH, classify_accounts
 from ibkr_engine.constants import LOCAL_HOSTS
 
 _VERSIONS = "v100..176"
@@ -54,14 +55,6 @@ def _recv_fields(sock: socket.socket, deadline: float) -> list[str]:
     return _recv_exact(sock, size, deadline).decode("utf-8", "replace").split("\0")
 
 
-def _account_kind(accounts: str) -> str:
-    """IBKR 模拟账号以 D 开头。混着就按实盘算，宁可多提醒。"""
-    ids = [a.strip().upper() for a in accounts.split(",") if a.strip()]
-    if not ids:
-        return ""
-    return "paper" if all(a.startswith("D") for a in ids) else "live"
-
-
 def probe_gateway(host: str, port: int, client_id: int, *, mode: str, timeout: float = 6.0) -> dict[str, Any]:
     if host not in LOCAL_HOSTS:
         raise ValueError("只能测试本机（127.0.0.1）上的 IB Gateway / TWS。")
@@ -83,7 +76,7 @@ def probe_gateway(host: str, port: int, client_id: int, *, mode: str, timeout: f
                         "换一个数字再试，例如 72。每个连到 Gateway 的程序都要用不同的数字。",
                     )
                 if fields[0] == _MSG_MANAGED_ACCOUNTS:
-                    return _judge_account(_account_kind(fields[2] if len(fields) > 2 else ""), mode)
+                    return _judge_account(fields[2] if len(fields) > 2 else "", mode)
     except ConnectionRefusedError:
         return _result(
             False, "refused", f"端口 {port} 上没有程序在听",
@@ -110,14 +103,21 @@ def probe_gateway(host: str, port: int, client_id: int, *, mode: str, timeout: f
         )
 
 
-def _judge_account(account: str, mode: str) -> dict[str, Any]:
-    if not account:
+def _judge_account(accounts: str, mode: str) -> dict[str, Any]:
+    """mode 为空表示登录什么账户就用什么。"""
+    ids = [a for a in accounts.split(",") if a.strip()]
+    if not ids:
         return _result(False, "no_account", "Gateway 有回应，但没给出账户", "请先在 Gateway 里登录，再测一次。")
-    if account != mode:
-        have, want = ("实盘", "模拟盘") if account == "live" else ("模拟盘", "实盘")
+    account = classify_accounts(ids)
+    if not account:
         return _result(
-            False, "account_mismatch", f"连上了，但 Gateway 登录的是{have}账户，你这里选的是{want}",
-            f"用{want}账户重新登录 Gateway，或回到上一步改选{have}。", account,
+            False, "account_unknown", "连上了，但认不出登录的是实盘还是模拟盘",
+            "合天不会猜，所以不会记账，也不能下单。请确认 Gateway 里只登录了一种账户。",
         )
-    return _result(True, "ok", f"连接成功，Gateway 登录的是{'模拟盘' if account == 'paper' else '实盘'}账户", "", account)
-
+    if mode and account != mode:
+        have, want = KIND_ZH[account], KIND_ZH[mode]
+        return _result(
+            False, "account_mismatch", f"连上了，但 Gateway 登录的是{have}账户，启动设置里写的是{want}",
+            f"用{want}账户重新登录 Gateway，或修改启动时的账户模式。", account,
+        )
+    return _result(True, "ok", f"连接成功，Gateway 登录的是{KIND_ZH[account]}账户", "", account)

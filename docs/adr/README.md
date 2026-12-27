@@ -49,7 +49,7 @@
 | 编号 | 标题 | 状态 | 决策日期 | 关联模块 | 替代 / 被替代 |
 |---|---|---|---|---|---|
 | [ADR-0001](0001-local-engine-and-ib-gateway-runtime.md) | 本地常驻引擎 `restart/engine` 与本机 IB Gateway 运行架构 | `Accepted` | 2026-10-05 | 支撑域 7–8（运行拓扑） | 替代 [2026-09-11 架构决策 A](../架构决策_2026-09-11.md) |
-| [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) | 唯一报单入口物理隔离与 `prepare_order_preview` 四道安全门 | `Accepted` | 2026-12-04 | 模块 3（交易）/ AI 横切层 | 承接 [2026-09-11 门禁裁决](../门禁裁决_workflow_2026-09-11.md) |
+| [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) | 唯一报单入口物理隔离与 `prepare_order_preview` 四道安全门 | `Accepted` | 2026-12-04 | 模块 3（交易）/ AI 横切层 | 承接 [2026-09-11 门禁裁决](../门禁裁决_workflow_2026-09-11.md) · 「环境变量锁」由 [ADR-0038](0038-first-run-setup-wizard.md) 对新安装局部修订 |
 | [ADR-0003](0003-ai-copilot-multi-engine-and-auto-routing.md) | AI 操控副驾多引擎集成、17 项受控工具与 `Auto` 确定性路由基线 | `Superseded by ADR-0004` | 2026-12-05 | AI 横切层（副驾与语音） | 已被 [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) 替代 |
 | [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) | AI 副驾全线 Gemini 4 原生多模态与底部悬浮命令胶囊架构 | `Accepted` | 2026-12-06 | AI 横切层（副驾与语音） | 替代 [ADR-0003](0003-ai-copilot-multi-engine-and-auto-routing.md) |
 | [ADR-0005](0005-ai-tier0-fastpath-and-readonly-tools.md) | AI 副驾二期 Tier-0 确定性快车道与只读工具扩展（17→20） | `Accepted` | 2026-12-06 | AI 横切层（快车道与交易台只读扩展） | 基于 [ADR-0004](0004-ai-copilot-gemini4-multimodal-dock.md) 增量演进 · `Auto` 本地白名单条款由 [ADR-0022](0022-unified-order-preview-and-local-ai-toolset.md) 局部演进替代 |
@@ -85,6 +85,6 @@
 | [ADR-0035](0035-us-equity-24x7-early-session-day-only-tif.md) | 美股 24/7 周末时段（`includeEarly`）实盘契约收敛为仅限 `DAY` 与前端双向互斥联动 | `Accepted` | 2026-12-21 | 模块 3（预设 / 预检 / 策略 / 语音）/ 支撑域（`api_health`）/ 前端票据 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · 局部修订 [ADR-0032](0032-us-equity-24x7-weekend-trading-and-ibapi-1054.md) 第 2.2 条 `GTC` 条款 |
 | [ADR-0036](0036-whole-order-unity-and-open-driven-close-attribution.md) | 原始挂单整单归属统一、开仓驱动平仓分项核算与期初缺口防膨胀加固 | `Accepted` | 2026-12-26 | 报告 / 成交明细 / 最佳时段 / 记账总账 / 人工匹配 | 承接 [ADR-0033](0033-reports-manual-lot-matching-and-residual-fifo.md) · 局部修订 [ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md) 第 3.2.2 条平仓腿归属条款 |
 | [ADR-0037](0037-personal-dir-and-neutral-defaults.md) | 个人目录与程序中性默认值分离 | `Accepted` | 2026-12-27 | 配置 / 名单 / 归属默认值 / 备份 / 升级启动 | 承接 [ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md) 归属默认值；老库行为不变 |
-| [ADR-0038](0038-first-run-setup-wizard.md) | 网页首次配置向导与「实盘只看」 | `Accepted` | 2026-12-27 | 首次配置 / 账户模式 / 密钥存储 / 顶栏时区 | 承接 [ADR-0037](0037-personal-dir-and-neutral-defaults.md) · [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md)；补充「两处都写 live」规则 |
+| [ADR-0038](0038-first-run-setup-wizard.md) | 网页首次配置向导，账户自动识别，实盘与模拟盘分账本 | `Accepted` | 2026-12-27 | 首次配置 / 账户模式 / 下单开关 / 账本 / 密钥存储 / 顶栏时区 | 承接 [ADR-0037](0037-personal-dir-and-neutral-defaults.md) · [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md)；修订 ADR-0002 的「环境变量锁」（只对新安装） |
 
 > **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0039`。

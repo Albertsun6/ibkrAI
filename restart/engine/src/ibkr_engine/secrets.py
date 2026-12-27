@@ -121,6 +121,14 @@ def _put_env(env_name: str, value: str) -> None:
     os.environ[KEYCHAIN_LOADED_ENV] = ",".join(sorted(names))
 
 
+def drop_keychain_env(env_name: str) -> None:
+    """忘掉从钥匙串读进环境的值。原地重启会带着环境变量，换到模拟盘账本时不能留着实盘的令牌。"""
+    if loaded_from_keychain(env_name):
+        os.environ.pop(env_name, None)
+        names = {n for n in os.environ[KEYCHAIN_LOADED_ENV].split(",") if n} - {env_name}
+        os.environ[KEYCHAIN_LOADED_ENV] = ",".join(sorted(names))
+
+
 def save_secret(entry: str, value: str) -> None:
     """写进钥匙串，并让当前进程和原地重启后的进程都用新值。"""
     write_keychain(entry, value)

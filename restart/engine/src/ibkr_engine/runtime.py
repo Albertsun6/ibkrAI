@@ -57,6 +57,7 @@ from ibkr_engine.engine_flex import EngineFlexMixin
 from ibkr_engine.engine_snapshot import EngineSnapshotMixin
 from ibkr_engine.engine_ticket_facade import EngineTicketFacadeMixin
 from ibkr_engine.engine_watchlist import EngineWatchlistMixin
+from ibkr_engine.account_ledger import AccountFollower
 from ibkr_engine.flex import FlexClient
 from ibkr_engine.decision.engine import decide
 from ibkr_engine.ib.fake import FakeBroker
@@ -149,9 +150,12 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         prompts.bind_data_dir(cfg.data_dir)
         self._order_previews = OrderPreviewStore(clock=self.clock)
         self._panel_csrf_token = panel_csrf_token(self)
+        self.account = AccountFollower(self)
         self._install_order_observer()
 
     def _on_broker_order_event(self, kind: str, arg1: Any, arg2: Any = None, from_status: bool = False) -> None:
+        if not self.account.matches():
+            return
         from ibkr_engine.order_history_store import handle_broker_order_event
 
         handle_broker_order_event(
@@ -271,7 +275,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             )
 
     def _announce_readonly(self) -> None:
-        log.info("只读状态：%s", self._readonly.warning)
+        log.info("只读状态：%s", self.account.readonly_note(self._readonly))
 
     def pause(self, actor: str, ip: str = "") -> None:
         self.store.set_paused(True)
@@ -1014,6 +1018,9 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         in_window = bool(maint.get("in_window"))
         leaving = self._in_maintenance and not in_window
         self._in_maintenance = in_window
+        if self.account.switching_to:
+            self.account.ready()
+            return
         if leaving:
             self._after_maintenance()
 
@@ -1102,6 +1109,10 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         else:
             self._maint_hb_silent_since = None
         self._last_heartbeat_utc = self.clock.now_utc().isoformat()
+
+        # 账户认出来、并且和账本是同一种，才往下走。下面都会把 Gateway 的数据写进账本。
+        if not self.account.ready():
+            return
 
         self._queue_daily_bars()
         try:

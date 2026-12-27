@@ -157,6 +157,7 @@
         if (global.DeskPanel && global.DeskPanel.renderStatus) global.DeskPanel.renderStatus();
       }
     }
+    if (global.SetupWizard && global.SetupWizard.account) global.SetupWizard.account(st);
     return { st: st, modeCls: modeCls, isLive: isLive, verDisp: verDisp };
   }
 

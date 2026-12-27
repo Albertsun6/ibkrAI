@@ -27,7 +27,8 @@ LEGACY_CONFIG_DIR = ENGINE_ROOT / "config"
 DEFAULT_ENGINE_YAML = DEFAULTS_DIR / "engine.yaml"
 USER_DIR_NAME = "user"
 LAYOUT_FILE = ".layout.json"
-LIVE_VIEW_FILE = ".live_view.json"
+# 数据目录里有这个文件，说明它是同一安装的另一个账本，个人设置在上两级目录（见 account_ledger）。
+SHARED_USER_MARK = ".shares_user_dir"
 LAYOUT_VERSION = 1
 USER_YAML_HEADER = "# 个人设置：只写和程序默认不同的项。升级不会改这个文件。\n"
 
@@ -47,7 +48,9 @@ class PersonalDirError(RuntimeError):
 
 
 def user_dir(data_dir: Path | str) -> Path:
-    return Path(data_dir) / USER_DIR_NAME
+    data = Path(data_dir)
+    root = data.parent.parent if (data / SHARED_USER_MARK).is_file() else data
+    return root / USER_DIR_NAME
 
 
 def content_path(data_dir: Path | str, name: str) -> Path:
@@ -176,7 +179,9 @@ def setup_state(data_dir: Path | str) -> dict[str, Any] | None:
     return dict(state) if isinstance(state, dict) else None
 
 
-def save_setup_state(data_dir: Path | str, *, step: str | None = None, status: str | None = None) -> None:
+def save_setup_state(
+    data_dir: Path | str, *, step: str | None = None, status: str | None = None, account: str | None = None
+) -> None:
     """老安装没有这项，不写，文件保持原样。"""
     if setup_state(data_dir) is None:
         return
@@ -187,26 +192,11 @@ def save_setup_state(data_dir: Path | str, *, step: str | None = None, status: s
             state["step"] = step
         if status is not None:
             state["status"] = status
+        if account is not None:
+            state["account"] = account
         return {**mark, "setup": state}
 
     atomic_update_json(user_dir(data_dir) / LAYOUT_FILE, _update, default={})
-
-
-def live_view_confirmed(data_dir: Path | str) -> bool:
-    """本人在网页里手动确认过「实盘只看」。和 engine.yaml 分开存，只改其中一处不算数。"""
-    mark = read_json_safe(user_dir(data_dir) / LIVE_VIEW_FILE, {})
-    return isinstance(mark, dict) and mark.get("live_view") is True
-
-
-def set_live_view_confirmed(data_dir: Path | str, confirmed: bool) -> None:
-    path = user_dir(data_dir) / LIVE_VIEW_FILE
-    if confirmed:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(
-            path, {"live_view": True, "confirmed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-        )
-    else:
-        path.unlink(missing_ok=True)
 
 
 def read_user_settings(data_dir: Path | str) -> dict[str, Any]:

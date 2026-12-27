@@ -48,7 +48,8 @@ def effective_flex_report_meta(engine: Any, *, nav_count_fallback: int = 0) -> d
 
 class EngineFlexMixin:
     def _flex_blocked_in_paper(self) -> bool:
-        return bool(getattr(self.cfg, "is_paper", True))
+        account = getattr(self, "account", None)
+        return bool(getattr(self.cfg, "is_paper", True)) or (account is not None and account.flex_blocked())
 
     def _after_hhmm(self, raw: str, default: tuple[int, int]) -> bool:
         now = self.clock.now_et()

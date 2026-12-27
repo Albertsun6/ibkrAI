@@ -21,16 +21,12 @@
 .sw-btn.is-primary:hover { background: var(--c-brand-hover); }
 .sw-btn.is-text { border-color: transparent; background: transparent; color: var(--c-text-meta); }
 .sw-btn:disabled { opacity: .55; cursor: default; }
-.sw-btn:focus-visible, .sw-in:focus-visible, .sw-pick:focus-within { outline: 2px solid var(--c-brand); outline-offset: 1px; }
+.sw-btn:focus-visible, .sw-in:focus-visible { outline: 2px solid var(--c-brand); outline-offset: 1px; }
 .sw-field { display: block; margin: 0 0 14px; }
 .sw-field > span { display: block; margin-bottom: 4px; font-weight: 600; font-size: 13px; }
 .sw-in { box-sizing: border-box; width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-bg); color: var(--c-text); font-size: 14px; }
 #setup-wizard .sw-in:disabled { background: var(--c-muted); color: var(--c-text-meta); cursor: not-allowed; }
 .sw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.sw-pick { display: flex; gap: 10px; margin: 0 0 10px; padding: 14px; border: 1px solid var(--c-border); border-radius: 8px; cursor: pointer; }
-.sw-pick.is-on { border-color: var(--c-brand); background: var(--c-brand-soft); }
-.sw-pick strong { display: block; }
-.sw-pick small { color: var(--c-text-meta); font-size: 13px; }
 .sw-note { margin: 0 0 14px; padding: 10px 12px; border-radius: 6px; background: var(--c-muted); font-size: 13px; }
 .sw-note.is-ok { background: var(--c-up-bg); }
 .sw-note.is-bad { background: var(--c-warn-soft); border: 1px solid var(--c-warn-border); }
@@ -41,6 +37,23 @@
 .sw-sum { width: 100%; margin: 0 0 14px; border-collapse: collapse; }
 .sw-sum th, .sw-sum td { padding: 8px 0; border-bottom: 1px solid var(--c-line); text-align: left; font-size: 14px; }
 .sw-sum th { width: 150px; color: var(--c-text-meta); font-weight: 400; }
+
+/* 现在连的是实盘还是模拟盘。实盘用警示色，不靠颜色一种提示，字也写明。 */
+.acct-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-muted); color: var(--c-text); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.acct-badge[data-state="ok"][data-kind="live"] { background: var(--c-down); border-color: var(--c-down); color: var(--c-bg); }
+.acct-badge[data-state="ok"][data-kind="paper"] { background: var(--c-brand-soft); border-color: var(--c-brand); }
+.acct-badge[data-state="unknown"], .acct-badge[data-state="switching"], .acct-badge[data-state="offline"] { background: var(--c-warn-soft); border-color: var(--c-warn-border); }
+.sw-acct { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; padding: 14px; border: 1px solid var(--c-border); border-radius: 8px; }
+.sw-acct .acct-badge { height: 32px; padding: 0 14px; font-size: 16px; }
+.sw-acct span:last-child { font-size: 13px; color: var(--c-text-meta); }
+.sw-steps { margin: 0 0 14px; padding-left: 20px; }
+.sw-steps li { margin: 0 0 6px; }
+.sw-shot { margin: 0 0 14px; border: 1px solid var(--c-border); border-radius: 8px; overflow: hidden; font-size: 13px; }
+.sw-shot figcaption { padding: 6px 12px; background: var(--c-muted); color: var(--c-text-meta); }
+.sw-shot div { display: flex; gap: 8px; align-items: center; padding: 8px 12px; }
+.sw-shot div.is-here { background: var(--c-warn-soft); outline: 2px solid var(--c-warn-border); outline-offset: -2px; font-weight: 600; }
+.sw-shot i { flex: none; width: 14px; height: 14px; border: 1px solid var(--c-text-meta); border-radius: 3px; font-style: normal; font-size: 12px; line-height: 14px; text-align: center; }
+.sw-shot em { margin-left: auto; font-style: normal; color: var(--c-text); }
 
 @media (max-width: 720px) {
   .sw-mask { padding: 0; }
