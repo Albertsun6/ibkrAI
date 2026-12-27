@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`203` 个业务模块（共 `100515` 行） · 前端静态 JS：`74` 个文件（共 `51604` 行）
-- HTTP/WS 路由：`154` 条 · SQLite 表：`34` 张 · 自动化测试：`178` 个文件 · 架构 ADR：`37` 篇
+- 后端 Python：`203` 个业务模块（共 `100515` 行） · 前端静态 JS：`74` 个文件（共 `51618` 行）
+- HTTP/WS 路由：`154` 条 · SQLite 表：`34` 张 · 自动化测试：`179` 个文件 · 架构 ADR：`37` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -303,7 +303,7 @@
 - `restart/engine/src/ibkr_engine/web/static/ledger-matching.js` (577L) [`LedgerMatching`] — 报告页挂单级人工匹配工作台弹窗（window.LedgerMatching，ADR-0033）：双入口唤起、自动按差额填量、解绑恢复 FIFO。
 - `restart/engine/src/ibkr_engine/web/static/ledger-schemas.js` (218L) [`LedgerSchemas`] — 报告与记账统一 DeskTable 列定义与跨页渲染辅助（window.LedgerSchemas）。
 - `restart/engine/src/ibkr_engine/web/static/ledger-time.js` (424L) [`LedgerTimeView`] — 报告页「最佳时间 & 盈亏分析」子模块（window.LedgerTimeView，ADR-0019）。100% 经由 window.Desk…
-- `restart/engine/src/ibkr_engine/web/static/ledger.js` (1092L) [`LedgerPage, LedgerBoard`] — 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现 / 个股 / 成交明细 / 时段，统一 DeskTab…
+- `restart/engine/src/ibkr_engine/web/static/ledger.js` (1106L) [`LedgerPage, LedgerBoard`] — 多归属分账报告工作台（#returns，ADR-0024 v11）：已实现 / 未实现 / 个股 / 成交明细 / 时段，统一 DeskTab…
 - `restart/engine/src/ibkr_engine/web/static/list-table.js` (2647L) [`ListTable`] — 统一列表：排序（含绝对值）、各页分开的排序状态、搜索、盈亏筛选、导出 CSV、分组、合计行、千分位、数量 / 成本金额 / 市值 / 未实现盈…
 - `restart/engine/src/ibkr_engine/web/static/news-alerts.js` (257L) [`DeskNewsAlerts`] — 合天实时股市新闻预警前端控制器（window.DeskNewsAlerts，ADR-0020）：
 - `restart/engine/src/ibkr_engine/web/static/news.js` (696L) [`NewsPage`] — 新闻页（ADR-0020）。100% 复用 window.DeskUI 紧凑两行顶栏，支持付费/免费源状态、S/A/B 分级筛选与统一自然女声…
