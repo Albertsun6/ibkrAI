@@ -94,6 +94,7 @@ _PAGE_NAV_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("历史", "trades", "", "交易历史页"),
     ("多人记账", "bookkeeping", "", "多人记账页"),
     ("记账", "bookkeeping", "", "多人记账页"),
+    ("自动交易", "auto-trade", "", "自动交易页"),
     ("挂单", "orders", "", "活动挂单页"),
     ("委托", "orders", "", "活动挂单页"),
     ("新闻", "news", "", "新闻全景页"),
@@ -128,7 +129,7 @@ _PROMPTS_FOCUS_KEYS = frozenset({"提示词与翻译", "提示词", "翻译设�
 _PAGE_NAV_KEYS = frozenset(k for k, _, _, _ in _PAGE_NAV_SPECS)
 
 _DIRECT_HASH_PAGE_RE = re.compile(
-    r"^[#/]?(overview|positions|picks|screener|watchlist|follow|desk|orders|trades|bookkeeping|news|returns|ledger|pnl|attr|ops|fills|best_time|reports|risk|pacing|status|help)$",
+    r"^[#/]?(overview|positions|picks|screener|watchlist|follow|desk|orders|trades|bookkeeping|auto-trade|news|returns|ledger|pnl|attr|ops|fills|best_time|reports|risk|pacing|status|help)$",
     re.IGNORECASE,
 )
 _DIRECT_HASH_STOCK_RE = re.compile(r"^[#/]?stock/([A-Za-z][A-Za-z0-9.]{0,9})$", re.IGNORECASE)

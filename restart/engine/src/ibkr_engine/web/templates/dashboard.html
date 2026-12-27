@@ -25,7 +25,7 @@
       if (raw === "drafts" || raw === "ai-drafts" || raw === "place") raw = "orders";
       if (!raw{% if not feature_on('news') %} || raw === "news"{% endif %}) raw = "positions";
       if (raw === "picks") raw = "desk";
-      var ok = ["overview","positions","options","orders","fills","trades","bookkeeping","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
+      var ok = ["overview","positions","options","orders","fills","trades","bookkeeping","auto-trade","risk","pacing","returns","reports","news","picks","follow","status","help","stock","watch","desk"];
       document.documentElement.setAttribute("data-page", ok.indexOf(raw) >= 0 ? raw : "positions");
       try {
         if (localStorage.getItem("desk.navCollapsed") === "true") document.documentElement.classList.add("nav-collapsed");
@@ -46,13 +46,13 @@
     <button type="button" class="nv" data-nav="overview" data-ai-exempt="route-nav" title="报告"><svg viewBox="0 0 20 20"><path d="M3 16V9M8 16V4M13 16v-6M17 16V7"/></svg><span class="nvl">报告</span></button>
     {% if feature_on('ai') %}<button type="button" class="nv" data-nav="ai" data-ai-action="global.set_layout" title="AI 投研助手 (Cmd+J)"><svg viewBox="0 0 20 20"><path d="M10 3l1.7 4.3L16 9l-4.3 1.7L10 15l-1.7-4.3L4 9l4.3-1.7z"/><path d="M15.5 14l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><span class="nvl">AI</span></button>{% endif %}
     <button type="button" class="nv" data-nav="orders" data-ai-exempt="route-nav" title="挂单"><svg viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h8"/></svg><span class="nvl">挂单</span></button>
+    {% if feature_on('grid') %}<button type="button" class="nv" data-nav="auto-trade" data-ai-exempt="route-nav" title="自动交易"><svg viewBox="0 0 20 20"><path d="M3 13.5l4-4 3 3 6.5-7"/><path d="M12.5 5.5h4v4"/><path d="M3 16.5h14"/></svg><span class="nvl">自动交易</span></button>{% endif %}
     <button type="button" class="nv" data-nav="bookkeeping" data-ai-exempt="route-nav" title="记账"><svg viewBox="0 0 20 20"><rect x="4" y="3.5" width="12" height="13" rx="1.5"/><path d="M7 7.5h6M7 10.5h6M7 13.5h4"/></svg><span class="nvl">记账</span></button>
     {% if feature_on('news') %}<button type="button" class="nv" data-nav="news" data-ai-exempt="route-nav" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>{% endif %}
     <div class="nv-sp"></div>
     <button type="button" class="nv" data-nav="reports" title="设置" data-ai-exempt="route-nav"><svg viewBox="0 0 20 20"><path d="M8.38 4.70L8.58 3.10A0.55 0.55 0 0 1 9.13 2.55L10.87 2.55A0.55 0.55 0 0 1 11.42 3.10L11.62 4.70A1.45 1.45 0 0 0 13.78 5.95L15.27 5.32A0.55 0.55 0 0 1 16.02 5.52L16.89 7.03A0.55 0.55 0 0 1 16.69 7.78L15.40 8.75A1.45 1.45 0 0 0 15.40 11.25L16.69 12.22A0.55 0.55 0 0 1 16.89 12.97L16.02 14.48A0.55 0.55 0 0 1 15.27 14.68L13.78 14.05A1.45 1.45 0 0 0 11.62 15.30L11.42 16.90A0.55 0.55 0 0 1 10.87 17.45L9.13 17.45A0.55 0.55 0 0 1 8.58 16.90L8.38 15.30A1.45 1.45 0 0 0 6.22 14.05L4.73 14.68A0.55 0.55 0 0 1 3.98 14.48L3.11 12.97A0.55 0.55 0 0 1 3.31 12.22L4.60 11.25A1.45 1.45 0 0 0 4.60 8.75L3.31 7.78A0.55 0.55 0 0 1 3.11 7.03L3.98 5.52A0.55 0.55 0 0 1 4.73 5.32L6.22 5.95A1.45 1.45 0 0 0 8.38 4.70Z"/><circle cx="10" cy="10" r="2.25"/></svg><span class="nvl">设置</span></button>
     <div class="nv-fly" id="fly-reports" hidden>
       <a href="#reports" data-page="reports">日报</a>
-      {% if feature_on('grid') %}<a href="/auto-trade">自动交易</a>{% endif %}
       <a href="#risk" data-page="risk">保证金提醒</a>
       <a href="#status" data-page="status">状态</a>
       <a href="#status" data-page="status" data-focus-box="feature-settings-box">功能</a>
@@ -204,6 +204,7 @@
       <section class="desk-view" id="vScreener"><div class="scr" id="scr"></div></section>
       <section class="desk-view" id="vTrades"><div class="dui-page" id="trades-root"></div></section>
       <section class="desk-view" id="vBookkeeping"><div class="dui-page" id="bookkeeping-root"></div></section>
+      {% if feature_on('grid') %}<section class="desk-view" id="vAutoTrade"><div class="dui-page" id="auto-trade-root"></div></section>{% endif %}
       <section class="desk-view" id="vBooks">
         <div class="lbody">
           <div class="center">
@@ -778,7 +779,7 @@
         </section>
         <section class="help-section" id="help-shortcuts">
           <h3>全局导航与快捷键</h3>
-          <p class="small">左侧图标栏从上到下：持仓、{{ '选股' if feature_on('picks') else '关注' }}、报告、{% if feature_on('ai') %}AI、{% endif %}挂单、记账、{% if feature_on('news') %}新闻、{% endif %}设置。设置里有日报、{% if feature_on('grid') %}高低点预测、{% endif %}保证金提醒、状态、功能、首次配置向导、{% if packaged() %}备份与恢复、版本与升级、{% endif %}{{ '归属管理' if feature_on('owners') else '对账配置' }}、出站节奏、{{ '提示词与翻译' if feature_on('ai') else '拒单翻译' }}、说明。左上角按钮收起或展开左栏。</p>
+          <p class="small">左侧图标栏从上到下：持仓、{{ '选股' if feature_on('picks') else '关注' }}、报告、{% if feature_on('ai') %}AI、{% endif %}挂单、{% if feature_on('grid') %}自动交易、{% endif %}记账、{% if feature_on('news') %}新闻、{% endif %}设置。设置里有日报、保证金提醒、状态、功能、首次配置向导、{% if packaged() %}备份与恢复、版本与升级、{% endif %}{{ '归属管理' if feature_on('owners') else '对账配置' }}、出站节奏、{{ '提示词与翻译' if feature_on('ai') else '拒单翻译' }}、说明。左上角按钮收起或展开左栏。</p>
           <p class="small">顶栏左边是关注的快捷切票（点一下直达个股详情，「+」添加关注）；右边依次是实盘或模拟盘标记（新安装才有）、美股时段、美东时间和本地时间、配色、消息铃铛、反馈。</p>
           <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 开关右侧交易抽屉；{% if feature_on('ai') %}Cmd/Ctrl+J 开关底部 AI 对话框；{% if feature_on('voice') %}按住空格或 Option+空格说话，松开发送；{% endif %}{% endif %}持仓与选股列表双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
         </section>
@@ -1025,6 +1026,7 @@
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/trades-history.js?v={{ asset_v() }}"></script>
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
+  {% if feature_on('grid') %}<script src="/static/auto-trade.js?v={{ asset_v() }}"></script>{% endif %}
   <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
   <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
   {% include "feedback_box.html" %}

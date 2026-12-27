@@ -240,6 +240,9 @@
     if (page === "bookkeeping") {
       if (window.BookkeepingPage && BookkeepingPage.refresh) { BookkeepingPage.refresh(); return; }
     }
+    if (page === "auto-trade") {
+      if (window.AutoTradePage) { AutoTradePage.refresh(); return; }
+    }
     if (page === "news") {
       var nr = $("news-refresh");
       if (nr) nr.click();

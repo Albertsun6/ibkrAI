@@ -87,6 +87,19 @@
         { k: "person_name", t: "归属", w: 112, l: true, group: "归属", sort: function (r) { return r.person_name || r.person_id || ""; } },
         { k: "act", t: "操作", w: 62, group: "操作" }
       ]
+    },
+    auto_trade: {
+      columns: [
+        { k: "symbol", t: "标的", w: 110, l: true, group: "预测", sort: function (r) { return r.symbol; } },
+        { k: "start_ts", t: "开始", w: 106, l: true, group: "预测", sort: function (r) { return r.start_ts; } },
+        { k: "end_ts", t: "截止", w: 106, l: true, group: "预测", sort: function (r) { return r.end_ts; } },
+        { k: "low", t: "预测最低", w: 86, group: "预测", sort: function (r) { return r.low; } },
+        { k: "high", t: "预测最高", w: 86, group: "预测", sort: function (r) { return r.high; } },
+        { k: "strategy", t: "策略", w: 88, l: true, group: "策略", sort: function (r) { return r.strategy; } },
+        { k: "state", t: "状态", w: 84, l: true, group: "状态", sort: function (r) { return r.state; } },
+        { k: "net", t: "模拟盈亏", w: 90, group: "状态" },
+        { k: "act", t: "操作", w: 106, l: true, group: "操作" }
+      ]
     }
   };
 
