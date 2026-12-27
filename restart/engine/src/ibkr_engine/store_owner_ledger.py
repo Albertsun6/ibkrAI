@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from ibkr_engine.db import dumps, loads, transaction
 from ibkr_engine.fill_notices import exec_family
+from ibkr_engine.gifted_stock import clean_gifted_stocks
 from ibkr_engine.owner_defaults import owner_defaults
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
@@ -133,6 +134,7 @@ class EngineOwnerLedgerMixin:
             "symbol_defaults": {},
             "position_overrides": {},
             "self_symbols": list(base.self_symbols),
+            "gifted_stocks": {},
         }
         raw = loads(self.get_meta("trader.config", ""))
         names = base.names
@@ -190,6 +192,7 @@ class EngineOwnerLedgerMixin:
             "symbol_defaults": sym_defs,
             "position_overrides": pos_ovr,
             "self_symbols": list(base.self_symbols),
+            "gifted_stocks": clean_gifted_stocks(raw.get("gifted_stocks")),
         }
 
     def _db_backups_dir(self) -> Path | None:
@@ -335,6 +338,8 @@ class EngineOwnerLedgerMixin:
                         self.record_owner_rule_history("symbol_default", tid, symbol=sym, effective_from_ts=now)
                     else:
                         raise ValueError(f"无效或已停用的归属标识：{tid}")
+            if isinstance(patch.get("gifted_stocks"), dict):
+                cur["gifted_stocks"] = clean_gifted_stocks(patch["gifted_stocks"])
             if isinstance(patch.get("position_overrides"), dict):
                 cleaned_pos: dict[str, str] = {}
                 for k, v in patch["position_overrides"].items():
