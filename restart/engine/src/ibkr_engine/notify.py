@@ -42,8 +42,10 @@ class WebhookNotifier:
             resp = client.post(self.url, content=body, headers=headers)
             resp.raise_for_status()
             return True
-        except Exception:
-            log.exception("webhook 发送失败 event=%s", event_type)
+        except Exception as exc:
+            # 地址本身就是凭据，而 httpx 的报错原文带着地址，所以只记类型和状态码。
+            status = getattr(getattr(exc, "response", None), "status_code", "")
+            log.error("webhook 发送失败 event=%s %s %s", event_type, type(exc).__name__, status)
             return False
         finally:
             if own:

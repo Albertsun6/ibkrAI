@@ -14,12 +14,14 @@ import tempfile
 import threading
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
 from ibkr_engine import features
 from ibkr_engine.config import ConfigError, EngineConfig, _default_port, load_config
 from ibkr_engine.constants import LOCAL_HOSTS
+from ibkr_engine.news.fetch import forget_source_failures
 from ibkr_engine.personal import (
     DEFAULT_ENGINE_YAML,
     LAYOUT_FILE,
@@ -38,7 +40,7 @@ from ibkr_engine.secrets import (
     save_secret,
 )
 
-STEPS = ("welcome", "gateway", "trading", "timezone", "features", "people", "flex", "ai", "finish")
+STEPS = ("welcome", "gateway", "trading", "timezone", "features", "people", "flex", "ai", "news", "push", "finish")
 _CONFIG_ENV = {
     "terminal": "IBKR_ENGINE_IB_TERMINAL",
     "host": "IBKR_ENGINE_IB_HOST",
@@ -47,7 +49,13 @@ _CONFIG_ENV = {
     "timezone": "IBKR_ENGINE_DISPLAY_TIMEZONE",
 }
 # 网页能存的密钥。环境变量里还有哪些别名也算「已配置」。
-_SECRETS = {"flex-token": (), "gemini-api-key": ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+_SECRETS = {
+    "flex-token": (), "gemini-api-key": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "finnhub-api-key": (), "benzinga-api-key": (), "polygon-api-key": (), "alpaca-api-key": (), "alpaca-api-secret": (),
+    "webhook-url": (), "webhook-secret": (),
+}
+_ALPACA = ("alpaca-api-key", "alpaca-api-secret")
+_NEWS_VENDORS = ("finnhub", "benzinga", "polygon", "alpaca")
 _MAX_CLIENT_ID = 999_999
 _write_lock = threading.Lock()
 
@@ -88,7 +96,7 @@ def _try_config(cfg: EngineConfig, settings: dict[str, Any]) -> EngineConfig:
 def _restart_needed(running: EngineConfig, saved: EngineConfig) -> bool:
     keys = (
         "account_mode", "ib_host", "ib_port", "ib_terminal", "ib_client_id", "master_client_id",
-        "display_timezone", "flex_token",
+        "display_timezone", "flex_token", "webhook_url", "webhook_secret",
     )
     return any(getattr(running, k) != getattr(saved, k) for k in keys)
 
@@ -233,15 +241,40 @@ def _put(section: dict[str, Any], key: str, value: Any, current: Any) -> None:
         section[key] = value
 
 
-def save_wizard_secret(name: str, value: str) -> None:
+def _checked_secret(name: str, value: Any) -> str:
     if name not in _SECRETS:
         raise SetupError("不认识的密钥名称。")
-    text = value.strip()
+    text = value.strip() if isinstance(value, str) else ""
     if not 8 <= len(text) <= 512 or not text.isascii() or not text.isprintable() or " " in text:
         raise SetupError("这不像一个有效的密钥。请重新复制，注意不要带空格或换行。")
+    if name == "webhook-url" and not _is_https_url(text):
+        raise SetupError("推送地址要以 https:// 开头，请把整段地址复制过来。")
     if _secret_status(name)["source"] == "env":
         raise SetupError("这个密钥由环境变量提供，网页里不能改。")
-    save_secret(name, text)
+    return text
+
+
+def _is_https_url(text: str) -> bool:
+    try:
+        parsed = urlsplit(text)
+        return parsed.scheme == "https" and bool(parsed.hostname) and (parsed.port is None or parsed.port > 0)
+    except ValueError:
+        return False
+
+
+def save_wizard_secrets(values: Any) -> list[str]:
+    """{名称: 密钥}。全部检查过才开始存，有一个不对就一个都不存。"""
+    if not isinstance(values, dict) or not values:
+        raise SetupError("没有收到要保存的密钥。")
+    checked = {name: _checked_secret(name, value) for name, value in values.items()}
+    if 0 < sum(name in checked for name in _ALPACA) < len(_ALPACA):
+        raise SetupError("Alpaca 的 Key ID 和 Secret Key 是一对，要一起填。")
+    for name, text in checked.items():
+        save_secret(name, text)
+        vendor = name.split("-")[0]
+        if vendor in _NEWS_VENDORS:
+            forget_source_failures(vendor)
+    return list(checked)
 
 
 def save_flex_queries(engine: Any, body: dict[str, Any]) -> None:
