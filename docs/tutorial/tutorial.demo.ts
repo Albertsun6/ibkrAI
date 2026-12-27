@@ -1,8 +1,20 @@
 // 教程视频的录制脚本。按钮改名或搬走时这里会直接报错，那就是该更新教程了。
-import { test, cursorHighlight, withOverlay } from '@argo-video/cli';
+import { readFileSync } from 'node:fs';
+import { test, cursorHighlight } from '@argo-video/cli';
 
 const PANEL = process.env.HT_PANEL!, DOC = process.env.HT_DOC!, VERSION = process.env.HT_VERSION!;
+const SCENES = JSON.parse(readFileSync(process.env.HT_SCENES!, 'utf-8').replaceAll('{VERSION}', VERSION)) as { scene: string; text: string; cap: string }[];
 const DEMO_NOW = new Date('2026-12-23T15:40:00Z').getTime();   // 和 demo_panel.py 的时间一致：盘中
+
+/* 旁白切成一句句字幕，每句不超过 24 个字；按字数分配显示时间。 */
+function lines(text: string) {
+  const out: string[] = [];
+  for (const part of text.match(/[^，。；！？]+[，。；！？]?/g) || []) {
+    const last = out[out.length - 1];
+    if (last && !/[。！？]$/.test(last) && (last + part).length <= 24) out[out.length - 1] = last + part; else out.push(part);
+  }
+  return out;
+}
 
 test('tutorial', async ({ page, narration }) => {
   test.setTimeout(12 * 60 * 1000);
@@ -20,9 +32,30 @@ test('tutorial', async ({ page, narration }) => {
     document.addEventListener('DOMContentLoaded', tag); setInterval(tag, 500);
   }, { off: DEMO_NOW - Date.now(), ver: VERSION });
 
+  // 字幕由这边定时写进页面，换页以后也会接着显示。
+  const show = (cap: string, line: string) => page.evaluate(([c, t]) => {
+    let e = document.getElementById('ht-sub');
+    if (!e) {
+      e = document.createElement('div'); e.id = 'ht-sub'; e.append(document.createElement('small'), document.createElement('div'));
+      e.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483000;padding:8px 20px 10px;border-radius:10px;background:rgba(18,28,28,.9);color:#fff;font:600 24px/1.35 -apple-system,"PingFang SC",sans-serif;text-align:center;white-space:nowrap;pointer-events:none';
+      (e.firstChild as HTMLElement).style.cssText = 'font-size:14px;font-weight:500;color:#8fd6cf';
+    }
+    const box = document.querySelector('dialog[open]') || document.body;   // 弹窗会盖住外面的字幕
+    if (e.parentNode !== box) box.appendChild(e);
+    e.firstChild!.textContent = c; e.lastChild!.textContent = t;
+  }, [cap, line]).catch(() => {});   // 正在换页时会失败，下一次再写
   const scene = async (name: string, act: () => Promise<void>) => {
+    const { cap, text } = SCENES.find(s => s.scene === name)!;
     narration.mark(name);
-    await withOverlay(page, name, async () => { await act(); await page.waitForTimeout(narration.durationFor(name)); });
+    const start = Date.now(), total = narration.sceneDuration(name), all = lines(text), size = all.reduce((n, l) => n + l.length + 2, 0);
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (busy) return; busy = true;
+      let at = (Date.now() - start) / total * size, i = 0;
+      while (i < all.length - 1 && at > all[i].length + 2) at -= all[i++].length + 2;
+      await show(cap, all[i].replace(/[，。；]$/, '')); busy = false;
+    }, 150);
+    try { await act(); await page.waitForTimeout(narration.durationFor(name)); } finally { clearInterval(timer); }
   };
   const wait = (ms: number) => page.waitForTimeout(ms);
   const cursor = () => cursorHighlight(page, { color: '#0d9488', radius: 16, pulse: true, clickRipple: true });

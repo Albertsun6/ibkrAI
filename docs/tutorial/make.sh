@@ -12,7 +12,7 @@ cp "$HERE/title.html" doc/; cp "$REPO/docs/images/home/logo.svg" doc/; cp "$REPO
 python3 - "$HERE/scenes.json" "$VER" > demos/tutorial.scenes.json <<'P'
 import json, sys
 rows = json.loads(open(sys.argv[1], encoding="utf-8").read().replace("{VERSION}", sys.argv[2]))
-print(json.dumps([{"scene": r["scene"], "text": r["text"], "overlay": {"type": "lower-third", "text": r["cap"], "placement": "bottom-center", "motion": "fade-in", "autoBackground": True}} for r in rows], ensure_ascii=False))
+print(json.dumps([{"scene": r["scene"], "text": r["text"]} for r in rows], ensure_ascii=False))
 P
 if [ ! -d node_modules/@argo-video ]; then
   [ -f package.json ] || npm init -y >/dev/null; npm pkg set type=module >/dev/null; PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -D @argo-video/cli@0.42.1 >/dev/null
@@ -29,7 +29,7 @@ export PLAYWRIGHT_BROWSERS_PATH="$WORK/pw"
 FF=$(node -e 'const b=JSON.parse(require("fs").readFileSync("node_modules/playwright-core/browsers.json")).browsers.find(x=>x.name==="ffmpeg");console.log("ffmpeg-"+b.revision)')
 case "$(uname)" in Darwin) BIN=ffmpeg-mac ;; *) BIN=ffmpeg-linux ;; esac
 mkdir -p "pw/$FF"; ln -sf "$(command -v ffmpeg)" "pw/$FF/$BIN"; touch "pw/$FF/INSTALLATION_COMPLETE"
-export HT_PANEL="http://127.0.0.1:$PORT/" HT_DOC="file://$WORK/doc" HT_VERSION="$VER" HT_TTS="$WORK/ttsenv/bin/edge-tts"
+export HT_PANEL="http://127.0.0.1:$PORT/" HT_DOC="file://$WORK/doc" HT_VERSION="$VER" HT_SCENES="$HERE/scenes.json" HT_TTS="$WORK/ttsenv/bin/edge-tts"
 npx argo pipeline tutorial
 cp videos/tutorial.mp4 "$OUT/hetian-tutorial-$VER.mp4"
 echo "成片：$OUT/hetian-tutorial-$VER.mp4"
