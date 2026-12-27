@@ -132,14 +132,18 @@ def test_core_pages_work_with_everything_off(boot):
 
 
 def test_no_news_thread_and_no_ai_key_when_off(boot, monkeypatch):
-    from ibkr_engine.news.analyze import news_gemini_api_key
+    from ibkr_engine.news.analyze import LlmAnalyzer, llm_api_key, news_gemini_api_key
 
     monkeypatch.setenv("IBKR_ENGINE_GEMINI_API_KEY", "FAKE-KEY-0123456789")
     monkeypatch.setenv("GEMINI_API_KEY", "FAKE-KEY-0123456789")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_API_KEY", "FAKE-KEY-0123456789")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_BASE", "https://llm.invalid/v1")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_MODEL", "fake-model")
     monkeypatch.delenv("IBKR_ENGINE_NEWS_MONITOR_DISABLE")
     engine, client = boot(ALL_OFF)
     engine._start_news_monitor()
     assert getattr(engine, "news_monitor", None) is None and news_gemini_api_key() == ""
+    assert llm_api_key() == "" and not LlmAnalyzer().is_ai_ready()
     try:
         assert client.put("/api/setup/features", json={"news": True, "ai": True}).status_code == 200
         first = engine.news_monitor
@@ -209,3 +213,32 @@ def test_subbook_ignores_the_person_filter_when_owners_is_off(boot):
     assert client.get("/api/reports/subbook?trader=me").json()["active_trader"] == "all"
     client.put("/api/setup/features", json={"owners": True})
     assert client.get("/api/reports/subbook?trader=me").json()["active_trader"] == "me"
+
+
+def test_ai_cannot_change_owners_when_owners_is_off(boot):
+    from ibkr_engine.ai_actions import AIActionBroker
+    from ibkr_engine.ai_local_tools import execute_confirmed_proposal, prepare_bookkeeping_proposal
+
+    engine, _ = boot("features:\n  owners: false\n")
+    broker = AIActionBroker()
+    move = {"op": "assign_trader", "exec_ids": ["FAKE-1"], "person_id": "me"}
+    assert prepare_bookkeeping_proposal(broker, engine, "r", move)["code"] == "feature_off"
+    done = execute_confirmed_proposal(engine, "bookkeeping_assign_trader", {"exec_ids": ["FAKE-1"], "person_id": "me"})
+    assert done["code"] == "feature_off"
+    # 记账照样能用，不用说是谁的
+    entry = {"op": "add_entry", "kind": "expense", "raw_amount": 12, "entry_date": "2026-01-05", "category": "虚构"}
+    assert prepare_bookkeeping_proposal(broker, engine, "r", entry)["ok"]
+
+
+def test_second_ledger_does_not_reset_the_switches(boot, tmp_path):
+    """换账户用的第二个账本和原来共用个人目录；没写过开关的安装不能因此变成保守默认。"""
+    from ibkr_engine.personal import SHARED_USER_MARK
+
+    engine, _ = boot("web:\n  display_timezone: Asia/Tokyo\n")
+    root = engine.cfg.data_dir
+    (user_dir(root) / ".layout.json").write_text(json.dumps({"setup": {"status": "done"}}), encoding="utf-8")
+    second = root / "accounts" / "paper"
+    second.mkdir(parents=True)
+    (second / SHARED_USER_MARK).write_text("", encoding="utf-8")
+    assert user_dir(second) == user_dir(root) and prepare_personal_dir(second) == "ready"
+    assert "features" not in yaml.safe_load((user_dir(root) / "engine.yaml").read_text(encoding="utf-8"))

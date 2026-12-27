@@ -12,6 +12,7 @@ import logging
 import math
 from typing import Any
 
+from ibkr_engine import features
 from ibkr_engine.bookkeeping import (
     add_bookkeeping_entry,
     build_bookkeeping_summary,
@@ -488,6 +489,8 @@ def prepare_bookkeeping_proposal(broker: Any, engine: Any, run_id: str, a: dict[
         if kind not in {"expense", "dividend", "income", "payout"}:
             return {"ok": False, "error": "kind 必须是 expense / dividend / income / payout"}
         person_id = str(a.get("person_id") or "").strip()
+        if not person_id and not features.on("owners"):  # 不分账时不必问是谁的，和页面「记一笔」一样记默认归属
+            person_id = next((p["id"] for p in active_people.values() if p["is_default"]), "")
         if person_id not in active_people:
             return {"ok": False, "error": f"交易人/归属人不存在或已停用：{person_id}"}
         try:
@@ -557,6 +560,8 @@ def prepare_bookkeeping_proposal(broker: Any, engine: Any, run_id: str, a: dict[
         return {"ok": True, "requires_user_click": True, "proposal_id": card["proposal_id"], "confirm_card": card, "message": "已在聊天框弹出删除记账确认卡片，请点击「确认执行」。"}
 
     if op == "assign_trader":
+        if not features.on("owners"):
+            return features.closed_body("owners")
         eids = [str(x).strip() for x in (a.get("exec_ids") or []) if str(x).strip()]
         if not eids:
             return {"ok": False, "error": "缺少待归属的成交 exec_ids 列表"}
@@ -720,6 +725,8 @@ def execute_confirmed_proposal(
         return {"ok": ok, "message": f"已删除记账记录 #{eid}" if ok else f"记账记录 #{eid} 已不存在", "ui_action": {"refresh": ["reports"]}}
 
     if act == "bookkeeping_assign_trader":
+        if not features.on("owners"):
+            return features.closed_body("owners")
         try:
             eids = [str(x).strip() for x in (params.get("exec_ids") or []) if str(x).strip()]
             pid = str(params.get("person_id") or "").strip()
