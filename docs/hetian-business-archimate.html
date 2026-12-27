@@ -526,7 +526,7 @@
 
           <g id="app-report" class="archi-node" data-id="app-report" data-layer="application" data-vp="all">
             <rect x="954" y="606" width="334" height="74" rx="8" class="node-app" stroke-width="1.6" />
-            <text x="968" y="630" font-size="13" font-weight="700" class="txt-main">5 页签收益账本、调仓配对与总账引擎</text>
+            <text x="968" y="630" font-size="13" font-weight="700" class="txt-main">6 页签收益账本、调仓配对与总账引擎</text>
             <text x="968" y="650" font-size="12" class="txt-sub">ledger.py · trader_reports.py · bookkeeping.py</text>
             <text x="968" y="668" font-size="12" class="txt-sub">入口：#returns · #bookkeeping · #reports</text>
           </g>
@@ -656,8 +656,8 @@
           badge: "业务域 · 模块 6",
           title: "6. 报告（Value Stream Stage）",
           stereo: "<<ValueStream>>",
-          desc: "以券商清算数据为唯一真值底账，收敛为 5 页签收益账本与独立财务总账/明细账，回答「赚亏从哪来、归属谁、成本扣了多少」。",
-          caps: "• 整户 FIFO 先行 + 多归属分账总账恒等（不改整户真实盈亏），覆盖 TWR 净值、盈亏日历与美东时段归因\n• 报告/历史/记账三并二收敛（#returns 5 页签 + #bookkeeping 总账/明细账，全量接入 DeskTable）\n• 实盘 Activity Flex 追平、本地收盘 Markdown 日报与防公式注入 CSV 导出（明细见 hetian-manual.html）",
+          desc: "以券商清算数据为唯一真值底账，收敛为 6 页签收益账本与独立财务总账/明细账，回答「赚亏从哪来、归属谁、成本扣了多少」。",
+          caps: "• 整户 FIFO 先行 + 多归属分账总账恒等（不改整户真实盈亏），覆盖 TWR 净值、盈亏日历与美东时段归因\n• 报告/历史/记账三并二收敛（#returns 6 页签 + #bookkeeping 总账/明细账，全量接入 DeskTable）\n• 实盘 Activity Flex 追平、本地收盘 Markdown 日报与防公式注入 CSV 导出（明细见 hetian-manual.html）",
           refs: "界面：#returns（已实现/未实现/个股/成交明细/时段）· #bookkeeping · #reports\n代码：ledger.py · trader_reports.py · pnl_reports.py · bookkeeping.py"
         },
         "role-ai": {
@@ -774,7 +774,7 @@
         },
         "app-report": {
           badge: "应用组件",
-          title: "5 页签收益账本、调仓配对与总账引擎",
+          title: "6 页签收益账本、调仓配对与总账引擎",
           stereo: "<<ApplicationComponent>>",
           desc: "承接成交流水去重、跨日 FIFO/手动配对、多归属恒等分账、统一财务总账与日报生成。",
           caps: "• 跨源去重（实时 + 实盘 Flex 回填）与整户总账恒等守门\n• 美东时段盈亏分析与独立多人记账明细账同源联动",

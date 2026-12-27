@@ -1,6 +1,6 @@
 # 合天
 
-> **现行权威规程提示（`v1.28.0`）**：本文保留早期启动基线说明；最新全模块架构、双环境隔离与操作规程请以 [docs/现行架构.md](../../docs/现行架构.md)、[docs/合天功能规格_WBS.md](../../docs/合天功能规格_WBS.md) 与 [docs/合天操作手册.md](../../docs/合天操作手册.md) 为准。
+> **现行权威规程提示（`v1.34.0`）**：本文保留早期启动基线说明；最新全模块架构、双环境隔离与操作规程请以 [docs/现行架构.md](../../docs/现行架构.md)、[docs/合天功能规格_WBS.md](../../docs/合天功能规格_WBS.md) 与 [docs/合天操作手册.md](../../docs/合天操作手册.md) 为准。
 
 > 名字：给人看的名字统一叫「合天」（峰哥 2026-10-05 定，旧称「炒股助手」「IBKR 引擎」），后台英文名**不变**：目录 `restart/engine`、MacBook 上的 `~/ibkr-engine`、后台服务 `com.fengge.ibkr-engine`、钥匙串项 `ibkr-engine.*`、命令 `ibkr-engine`、Python 包 `ibkr_engine`、环境变量 `IBKR_ENGINE_*`。
 
@@ -147,7 +147,7 @@ account:
 5. 选 paper 还是 live：默认是模拟盘。连实盘见上面「个人目录」。
 6. 炒股小助仍要 token 或 HMAC。面板本身不登录：`token` 模式打开即进；部署用的 Tailscale 模式只认身份头，不必填面板 token。
 7. `tailscale funnel reset`，再 `tailscale serve --bg 8787`。不要开 Funnel，不要开路由器端口。
-8. **下单**：默认不报单。面板「确认下单」只有在交易环境变量打开、本次确认武装守卫、且 Gateway 未勾 Read-Only API 时才会 `placeOrder`。yaml 的 `trading.enabled` 加载器不读。
+8. **下单**：老安装默认不报单，新安装默认能下单，每一笔都要本人确认（见文首）。面板「确认下单」只有在交易环境变量打开、本次确认武装守卫、且 Gateway 未勾 Read-Only API 时才会 `placeOrder`。yaml 的 `trading.enabled` 加载器不读。
 
 ---
 
@@ -175,7 +175,7 @@ cd /path/to/ibkrAI/restart/engine
 bash scripts/install.sh
 ```
 
-脚本会：建 venv、先装 `vendor/ibapi-10.50.02`（官方 TWS API 10.50.02 的 Python 客户端，PyPI 没有这个版本）、再装本包和测试依赖、复制 `.env.example` → `.env`、跑测试。来源、校验和、客户端版本见 [`vendor/PROVENANCE.md`](vendor/PROVENANCE.md)。然后：
+脚本会：建 venv、先装 `vendor/ibapi-10.54.01`（官方 TWS API 10.54.01 的 Python 客户端，PyPI 没有这个版本）、再装本包和测试依赖、复制 `.env.example` → `.env`、跑测试。来源、校验和、客户端版本见 [`vendor/PROVENANCE.md`](vendor/PROVENANCE.md)。然后：
 
 ```bash
 # 密钥（任选其一）。面板不登录，不必设 panel-token。
@@ -207,12 +207,12 @@ bash scripts/uninstall.sh
 
 ```bash
 cd ~/ibkr-engine
-.venv/bin/python -m pip install --upgrade "./vendor/ibapi-10.50.02"
+.venv/bin/python -m pip install --upgrade "./vendor/ibapi-10.54.01"
 .venv/bin/python -c "import ibapi; from ibapi.server_versions import MAX_CLIENT_VER; print(ibapi.__version__, MAX_CLIENT_VER)"
 launchctl kickstart -k "gui/$(id -u)/com.fengge.ibkr-engine"
 ```
 
-打印应为 `10.50.2 226`。当初若是 `pip install -e .`，同步过来的源码在这一次 launchd 重启后生效。`ibapi` 装在 `.venv` 里，必须单独执行上面的 pip。`pip install -e .` 不会从 PyPI 再装 `ibapi`。launchd 只重启这一次。
+打印应为 `1054.1 228`。当初若是 `pip install -e .`，同步过来的源码在这一次 launchd 重启后生效。`ibapi` 装在 `.venv` 里，必须单独执行上面的 pip。`pip install -e .` 不会从 PyPI 再装 `ibapi`。launchd 只重启这一次。
 
 Linux 备选：`deploy/systemd/ibkr-engine.service`。Mac mini 用 launchd，不用 systemd。
 
@@ -237,8 +237,8 @@ Linux 备选：`deploy/systemd/ibkr-engine.service`。Mac mini 用 launchd，不
 - **没有**「提交到 IBKR」按钮。
 - 顶栏从左到右是「合天」、导航、日间夜间、消息，然后美东时间和本地时间（时区在首次配置向导里选，老安装仍是香港）（12px，比导航 14px 略小），最右是盘段（盘前 / 盘中 / 盘后 / 夜盘 / 休市·周末 / 休市·假日 / 早收盘）。账户模式、连接、告警在「状态」页。live 是小灰标 **真实**，不再显示「真实·可下单」。访问方式（**Tailscale 内网免登录** 或 **内网直接打开**）也在状态页。
 - 顶上灰色说明：未确认时写「软件锁已生效…请峰哥自查已勾选」；若 Gateway **自己**回 error 321（中英文「只读模式」）则写「网关只读已确认（收到 321）」。合天**不会**再发绑定类请求去「探测」只读——`reqOpenOrders` / `reqAutoOpenOrders` 会让 Gateway 弹「API 客户端试图获取写权限」。未确认只读不标连接降级、不发报警。
-- 无实时权限时状态页出现 **延时行情**，持仓现价旁标「延时」。行情类型默认请求冻结（2）：盘中仍是实时，收盘后是冻结数据；没有实时权限才切一次到延时冻结（4）。冻结不当作延时，也不当作下单用的实时参考价。现价列只显示一个主价格。盘外时市值和盈亏仍按盘外价计算。全部正股另订 OVERNIGHT 夜盘。休市时市值和当日盈亏变灰。当日盈亏列说明在「说明」页：IB 口径和美东 23:55 重置；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是当日盈亏相对市值，不是价格涨跌幅。业务页不写「行情截至」「报价时间」这类说明。
-- IB 订阅节奏：持仓 / PnL / 账户摘要 / `reqAccountUpdates` 每个连接只订一次。2 秒 tick 只跑状态机 / 风险 / 面板，不向 IB 发请求。心跳读配置 `heartbeat_sec`（默认 30）发 `reqCurrentTime`，2 倍间隔无回复判过期。对账默认 30 秒一次（可配 30–60，超出收到边界），只用 `reqAllOpenOrders` + `reqExecutions`（不绑定 client，不用 `reqOpenOrders` / `reqAutoOpenOrders`，clientId 不能是 0）。成交默认按时间增量（`ib.executions_full_replay: false`）：`ExecutionFilter.time` 用 `yyyymmdd-hh:mm:ss`，钟面是 `ib.gateway_timezone`（默认香港，Gateway 按本机当地时间比较这个字段）。只拉上次见到的成交时间再往前 2 分钟之后的新成交；进程里还没有水位时，第一次只看 `executions_lookback_hours`（默认 24 小时）。配成 true 才恢复空过滤器的全量回放。1102（连接恢复、数据仍在）会立刻再拉一次未成交单。挂单页有「立即刷新」，5 秒内最多一次。手动单的实时回调不靠这 30 秒，30 秒只是兜底。期权 Greeks 额外 `reqMktData` 上限默认 12 路。出站预算 40 条/秒 + 120 条/分钟，稳定后每分钟大约心跳 2 条 + 对账 4 条，远低于 120。计数在 `/healthz` 和面板。
+- 无实时权限时状态页出现 **延时行情**，持仓现价旁标「延时」。行情类型默认请求冻结（2）：盘中仍是实时，收盘后是冻结数据；没有实时权限才切一次到延时冻结（4）。冻结不当作延时，也不当作下单用的实时参考价。现价列只显示一个主价格。盘外时市值和盈亏仍按盘外价计算。夜盘和盘前盘后都走同一条 SMART 行情，不再另订 OVERNIGHT（`ADR-0010`）。休市时市值和当日盈亏变灰。当日盈亏列说明在「说明」页：IB 口径和美东 23:55 重置；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是当日盈亏相对市值，不是价格涨跌幅。业务页不写「行情截至」「报价时间」这类说明。
+- IB 订阅节奏：持仓 / PnL / 账户摘要 / `reqAccountUpdates` 每个连接只订一次。2 秒 tick 只跑状态机 / 风险 / 面板，不向 IB 发请求。心跳读配置 `heartbeat_sec`（默认 30）发 `reqCurrentTime`，2 倍间隔无回复判过期。对账默认 60 秒一次（可配 30–60，超出收到边界），只用 `reqAllOpenOrders` + `reqExecutions`（不绑定 client，不用 `reqOpenOrders` / `reqAutoOpenOrders`，clientId 不能是 0）。成交默认按时间增量（`ib.executions_full_replay: false`）：`ExecutionFilter.time` 用 `yyyymmdd-hh:mm:ss`，钟面是 `ib.gateway_timezone`（默认跟随这台电脑的时区，Gateway 按本机当地时间比较这个字段）。只拉上次见到的成交时间再往前 2 分钟之后的新成交；进程里还没有水位时，第一次只看 `executions_lookback_hours`（默认 24 小时）。配成 true 才恢复空过滤器的全量回放。1102（连接恢复、数据仍在）会立刻再拉一次未成交单。挂单页有「立即刷新」，5 秒内最多一次。手动单的实时回调不靠这次对账，对账只是兜底。期权 Greeks 额外 `reqMktData` 上限默认 12 路。出站预算 40 条/秒 + 360 条/分钟（分钟预算只算新开的行情订阅）。计数在 `/healthz` 和面板。
 - 维护窗（美东）：每天 00:15–01:45、周六 00:00–02:00，外加可选的 Gateway 自重启窗口。窗内暂停心跳掉线判定、不刷断开告警；窗后重连并对账。周日约 01:00 ET 面板标「需要峰哥 2FA」，不当成故障风暴。
 - 首页不再每 5 秒整页刷新。打开页面后浏览器连 `GET /api/stream`（SSE，只出不进）。合天每次 tick 后若账户 / 持仓 / 挂单 / 成交 / 保证金 / 草稿 / 提醒 / 连接状态有变化，才推一份全量快照；没变化不推，页面也不发请求。各页（账户概览 / 持仓 / 期权 / 挂单 / 成交 / 保证金提醒 / 收益曲线 / 日报）共用一条推送，表格内翻页会在推送后重建。成交存在本地库，新成交按 execId 写入，佣金回报到了再补上。
 - `GET /api/snapshot` **仍保留**，给 curl 和其它程序用。
@@ -269,6 +269,8 @@ tailscale serve status
 ---
 
 ## 炒股小助命令 API
+
+> 默认停用：`defaults/engine.yaml` 里 `assistant.enabled: false`，请求一律返回 `403`。设 `IBKR_ENGINE_ASSISTANT_ENABLED=1` 才会打开，下面说的是打开以后的规则。
 
 只读查询是 `status`、`positions`、`orders`、`executions`、`pnl`、`drafts`，另有 `pause`、`resume`、`veto`。`confirm_and_submit` / `confirm_and_cancel` / `confirm_and_amend` 与面板确认走同一个 `trading/submit.py`：默认不报单，三把条件见文首。
 
@@ -407,10 +409,10 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 - live 不加载示例策略。`config/example_strategy.yaml` 两条规则都是 `enabled: false`。
 - 真实规则写在个人目录的 `order_rules.yaml`。没有 `owner_confirmed_at` 或不启用就不生效。当前默认没有启用的规则，合天空跑，面板显示「规则未启用」。字段见 `order_rules.template.yaml`。
 - 草稿带 TIF、盘前盘后、期权合约、生成时 bid/ask/last/时间/是否延时、风控逐项、过期时间。
-- 引擎单可以按 `orderRef`、订单号，或 `con_id` + 方向 + 数量 + 限价 + 时间窗对上草稿。手动单（clientId 不是本引擎）只在 `orderRef` 正好等于草稿号时显示对应关系，不参与模糊匹配，也不会把草稿订单号写成 0。期权和正股同名不会对上。对不上的挂单显示「无对应草稿」。挂单页有来源列。手动单没有「确认撤单」「确认改价」，面板和助手的改单、撤单接口也会拒绝。
+- 引擎单可以按 `orderRef`、订单号，或 `con_id` + 方向 + 数量 + 限价 + 时间窗对上草稿。手动单（clientId 不是本引擎）只在 `orderRef` 正好等于草稿号时显示对应关系，不参与模糊匹配，也不会把草稿订单号写成 0。期权和正股同名不会对上。对不上的挂单显示「无对应草稿」。挂单页有来源列。手动单可以在挂单页逐张改价、撤单，每次都要本人二次确认；助手接口动不了手动单。
 - 每天最多 5 张草稿（`drafts.max_per_day`），同一规则有冷却（`drafts.cooldown_sec`）。
 - 断线或行情超过 `drafts.quote_max_age_sec`（默认 120 秒）不出新草稿。MacBook 睡醒后，超过 TTL 的草稿作废，不补发。
-- 面板第 8 页 `#drafts`：待确认、已提交可撤可改、今日已处理、规则列表。待确认可以否决、延后（不能超过创建后 15 分钟）、「我已下单」（只改本地状态）。已提交的单要再确认一次才能撤或改。新草稿、过期、观察到下单走现有 SSE 快照。
+- 待确认草稿并在挂单页（旧链接 `#drafts` 会跳到 `#orders`）：待确认、已提交可撤可改、今日已处理、规则列表。待确认可以否决、延后（不能超过创建后 15 分钟）、「我已下单」（只改本地状态）。已提交的单要再确认一次才能撤或改。新草稿、过期、观察到下单走现有 SSE 快照。
 - 9 条默认挂单规则在出草稿时执行：只限价、期权按最小报价单位、默认 DAY、默认不勾盘前盘后、隔夜要显式打开、卡片带预览且保证金拿不到就写「拿不到」、不提供屏蔽预防性提示的开关、保护性止损用 STP LMT、VWRA 只在伦敦时段（`Europe/London`）的 LSE USD 线。
 
 ### 部署到 MacBook 时注意
@@ -425,7 +427,7 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 
 面板「确认下单 / 确认撤单 / 确认改价」（再弹一次确认，弹窗里有标的、方向、数量、订单类型、价格、有效期、预计金额）和炒股小助命令 `confirm_and_submit` / `confirm_and_cancel` / `confirm_and_amend`（`channel=voice`，带具体草稿号或订单号、确认时间、峰哥原话摘要，以及和这张单一致的七项）最后都进同一个确认入口。一次确认只动一张单；「最新」这种说法会拒绝。待确认草稿超过 15 分钟作废。重复确认不会再下一笔。提交前重查 9 条默认规则和风控。现价相对草稿快照偏离超过 `trading.price_deviation_pct`（默认 1%）或行情过期，就拒绝并要求重新确认。先 whatIf，警告原文留下并推 Grok Bot，有警告就停下等峰哥再确认，不屏蔽预防性提示。然后才报单，`orderRef` 写草稿号，只允许 LMT 和规则里的 STP LMT。成交和挂单状态可以用助手命令 `orders`、`executions`、`drafts` 查。
 
-改单、撤单同样要再确认，而且只能动合天自己提交的单。`reqGlobalCancel` 仍然永远禁止。出入金、转账、账户权限接口不接。
+改单、撤单同样要再确认。助手接口只能动合天自己提交的单；面板上可以逐张改撤手动单，也可以「全账户撤单」（`reqGlobalCancel`，要一次性令牌加二次确认）。AI 和助手都不能全撤。出入金、转账、账户权限接口不接。
 
 老安装的 `IBKR_ENGINE_TRADING_ENABLED` 不设，或不是 `1` / `true` / `yes` / `on` 时，确认也不会报单；新安装不设就是打开。yaml 的 `trading.enabled` 加载器不读。老安装要在 Mac 上启用，峰哥本人先取消 IB Gateway 的 Read-Only API，再在本机环境变量设 `IBKR_ENGINE_TRADING_ENABLED=true`，并且本次确认要武装守卫。whatIf 如果没有同步结果，提交会拒绝，不会盲下。
 
@@ -457,7 +459,7 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 2. **当前行情**：用账户现有行情（reqMktData，不订任何付费数据），标明「实时 / 延时 / 冻结 / 无」。没连上时退回持仓里的市价或最近一根日 K 收盘价，并写明来源。
 3. **走势图**：可在分时（价格线、均价线、昨收、成交量）、五日、日 K / 周 K / 月 K，以及 1/2/3/5/10/15/30/60 分钟 K 之间切换。日 K 仍默认显示近半年（约 126 根）。K 线可叠 MA、EMA、BOLL，副图可切 VOL、MACD、KDJ、RSI，这些都用 K 线自己算。十字线读开高低收和涨跌，能放大缩小、拖动平移。数据只用 IB reqHistoricalData（TRADES），按周期分开缓存在 `数据目录/market_cache/代码.json`。日 / 周 / 月：盘中 20 分钟、收盘后 6 小时内不重取；分钟线盘中 60 秒、收盘后同样 6 小时。没选中的周期不预取。同一代码 20 秒内不重复请求、10 分钟内最多 50 次、同时最多 2 个、同一只同时只挂一条、60 秒没回就取消；权限 / 频率错误自动退避（30 分钟 / 10 分钟），页面写明取不到，不换别的数据源。涨绿跌红，和面板盈亏同一套。
 
-   分时、五日和分钟 K 默认四段画在一张图上。取数发两条 `reqHistoricalData`，都走上面的缓存和频率预算（所以这一档的请求量会加倍）：一条合约是 SMART、`useRTH=0`，覆盖盘前 04:00–09:30、盘中 09:30–16:00、盘后 16:00–20:00（美东）；另一条 `exchange=OVERNIGHT`、`primaryExchange` 用合约详情里的主交易所、`useRTH=0`，只要夜盘。两条按时间合并，同一分钟去重。夜盘几点到几点只看 OVERNIGHT 合约的 `tradingHours`（时区 US/Eastern），不把 20:00 写死；周日夜盘从这份时段里读（常见是 18:00）。一个交易日从前一晚夜盘算到当天盘后。没有夜盘（合约详情失败、请求失败或没有数据）只画三段，页面不报错，说明里写「这只没有夜盘数据，只画盘前、盘中、盘后。」夜盘失败不影响 SMART 那段。
+   分时、五日和分钟 K 默认四段画在一张图上。主要取数是一条 SMART、`useRTH=0` 的 `reqHistoricalData`，覆盖盘前、盘中、盘后和夜盘（`ADR-0010`）；Gateway 支持时再补一条 `exchange=EARLY` 的只读历史，补周末和工作日 20:00–21:00 那段（`ADR-0034`）。都走上面的缓存和频率预算，按时间合并，同一分钟去重。一个交易日从前一晚夜盘算到当天盘后。没有夜盘（合约详情失败、请求失败或没有数据）只画三段，页面不报错，说明里写「这只没有夜盘数据，只画盘前、盘中、盘后。」补盲那条失败不影响 SMART 那段。
 
    图上盘中沿用原来的背景，盘前和盘后浅灰，夜盘深一档并偏蓝。04:00、09:30、16:00、20:00 以及周日夜盘起点画细竖线，图顶标「夜盘 / 盘前 / 盘中 / 盘后」。十字线读数带时段名。昨收线用常规时段收盘价。均价线只累计盘中 09:30–16:00，盘前、盘后、夜盘不计入。
 
@@ -481,7 +483,7 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 | 模式 | paper（yaml 或 env 缺一项就回落） | live（两处都写 live） |
 | Gateway 端口 | 4002 | **4001** |
 | TWS 端口 | 7497 | **7496** |
-| 面板字样 | PAPER 模拟 | **真实**（下单开关开着时为 **真实·可下单**） |
+| 面板字样 | PAPER 模拟 | **真实**（以前的「真实·可下单」字样已取消） |
 | 报单 | 默认不调用 `placeOrder` | 默认不调用 `placeOrder`。环境变量打开、确认已武装、网关非只读时才会 |
 
 `.env.example` 里账户模式和连接项默认是注释，新安装不用写；写了就以 `.env` 为准。不要把填好的 `.env` 提交进 Git。
@@ -499,9 +501,9 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-会检查：`placeOrder` 只出现在守卫里、不调用 `reqOpenOrders` / `reqAutoOpenOrders`、EClient 允许名单、每 tick 不重订流、对账 30 秒、心跳读配置、1100/1101/1102、维护窗抑制、风险门、崩溃恢复、幂等、面板无提交按钮、命令 API 防重放、账户模式回落、密钥扫描。若本机有 `gitleaks` 也会跑。
+会检查：`placeOrder` 只出现在守卫里、不调用 `reqOpenOrders` / `reqAutoOpenOrders`、EClient 允许名单、每 tick 不重订流、对账间隔、心跳读配置、1100/1101/1102、维护窗抑制、风险门、崩溃恢复、幂等、面板无提交按钮、命令 API 防重放、账户模式回落、密钥扫描。若本机有 `gitleaks` 也会跑。
 
-只读探针（**不要**在合天运行时做 321 探测；合天从不调用 `reqOpenOrders` / `reqAutoOpenOrders` / `reqCompletedOrders`）。在已经打开只读 Gateway 的 **MacBook** 上对着 `127.0.0.1:4001` 跑几分钟：
+只读探针（**不要**在合天运行时做 321 探测；合天从不调用 `reqOpenOrders` / `reqAutoOpenOrders`）。在已经打开只读 Gateway 的 **MacBook** 上对着 `127.0.0.1:4001` 跑几分钟：
 
 ```bash
 cd restart/engine
@@ -514,4 +516,4 @@ bash scripts/verify-readonly.sh --host 127.0.0.1 --port 4001 --minutes 5 --clien
 
 ## 示例策略
 
-`config/example_strategy.yaml` 只用来把「信号 → 决策 → 草稿」跑通。文件头和决策理由都写着：**这不是峰哥的真实交易规则。** 2026-10-04 起 live **不再加载**它，两条规则都是 `enabled: false`。峰哥的规则用 `config/order_rules.yaml`，模板在 `order_rules.template.yaml`。
+`config/example_strategy.yaml` 只用来把「信号 → 决策 → 草稿」跑通。文件头和决策理由都写着：**这不是峰哥的真实交易规则。** 2026-10-04 起 live **不再加载**它，两条规则都是 `enabled: false`。自己的规则用 `<数据目录>/user/order_rules.yaml`，模板在 `order_rules.template.yaml`。
