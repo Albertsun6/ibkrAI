@@ -353,6 +353,20 @@ CREATE TABLE IF NOT EXISTS grid_forecasts (
     actor TEXT NOT NULL DEFAULT ''
 );
 
+-- 两小时窗口的高低点预测。只追加，同一窗口取最后一条；不和上面的整天预测混用。
+CREATE TABLE IF NOT EXISTS grid_window_forecasts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    contract TEXT NOT NULL DEFAULT '',
+    start_ts INTEGER NOT NULL,
+    end_ts INTEGER NOT NULL,
+    low REAL NOT NULL,
+    high REAL NOT NULL,
+    created_at TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
     target_kind TEXT NOT NULL,
     target_id TEXT NOT NULL,

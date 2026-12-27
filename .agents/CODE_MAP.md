@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`218` 个业务模块（共 `103362` 行） · 前端静态 JS：`78` 个文件（共 `52427` 行）
-- HTTP/WS 路由：`168` 条 · SQLite 表：`34` 张 · 自动化测试：`187` 个文件 · 架构 ADR：`40` 篇
+- 后端 Python：`219` 个业务模块（共 `103511` 行） · 前端静态 JS：`78` 个文件（共 `52427` 行）
+- HTTP/WS 路由：`169` 条 · SQLite 表：`35` 张 · 自动化测试：`188` 个文件 · 架构 ADR：`40` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -56,7 +56,7 @@
 - `restart/engine/src/ibkr_engine/config.py` (566L) — 引擎配置加载器：合并程序默认、个人目录 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。
 - `restart/engine/src/ibkr_engine/constants.py` (320L) — 安全边界与端口常量。改这里等于改铁律。
 - `restart/engine/src/ibkr_engine/daily_backfill.py` (96L) — 选股、关注、持仓要补的日 K。
-- `restart/engine/src/ibkr_engine/db.py` (907L) — SQLite WAL 数据库连接管理、Schema 建表与渐进式表结构迁移。
+- `restart/engine/src/ibkr_engine/db.py` (921L) — SQLite WAL 数据库连接管理、Schema 建表与渐进式表结构迁移。
 - `restart/engine/src/ibkr_engine/display_tz.py` (63L) — 顶栏本地时间的时区与显示名。只管显示，不影响成交时间换算（那是 ib.gateway_timezone）。
 - `restart/engine/src/ibkr_engine/draft_card.py` (507L) — 挂单草稿卡片。一张卡片里放主单、止盈、止损，并标出数量、金额、最大亏损、字段来源。
 - `restart/engine/src/ibkr_engine/engine_chat_draft.py` (385L) — 自然语言对话下单草稿与股票合约/参考价解析 Mixin（从 runtime.py 拆出）。
@@ -79,6 +79,7 @@
 - `restart/engine/src/ibkr_engine/grid/experiment.py` (286L) — 网格第 1 步的回测实验：前段选参数，后段只验证一次。
 - `restart/engine/src/ibkr_engine/grid/forecasts.py` (168L) — 峰哥每天的高低点预测：开盘前记录，开盘后锁定，收盘后打分。
 - `restart/engine/src/ibkr_engine/grid/strategy.py` (129L) — 单日网格的策略内核：纯状态机，不碰行情来源，也不下单。
+- `restart/engine/src/ibkr_engine/grid/window_forecasts.py` (111L) — 两小时窗口的高低点预测：窗口开始前可改，开始那一刻锁定。
 - `restart/engine/src/ibkr_engine/grokbot.py` (221L) — Grok Bot 提醒。向可配置的 HTTPS webhook POST JSON。
 - `restart/engine/src/ibkr_engine/ib_time.py` (133L) — 把 IB 回报里的时间字符串收成 UTC。
 - `restart/engine/src/ibkr_engine/ledger.py` (229L) — 每日交易账本与绩效归因统计（纯只读聚合，不下单、不访问 IBKR）。
@@ -209,7 +210,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (363L) — 统一总账/明细账、多归属管理、交易流水与时段分析路由模块（ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (482L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (384L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
-- `restart/engine/src/ibkr_engine/web/routes_grid.py` (58L) — 高低点预测页（网格第 1 步的后续）。只读写 grid_forecasts 表，不碰订单与草稿。
+- `restart/engine/src/ibkr_engine/web/routes_grid.py` (82L) — 高低点预测页（网格第 1 步的后续）。只读写 grid_forecasts 和 grid_window_forecasts 表，不碰订单与草稿。
 - `restart/engine/src/ibkr_engine/web/routes_ledger.py` (439L) — 交易账本、日报、区间盈亏报告、命名操作报告与跨日 FIFO 批次改配路由模块（纯只读与本地复盘标注）。
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (114L) — 日内高低点期权定量选优与受控预览子路由。
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (796L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
@@ -357,7 +358,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (`13` 条)：`/api/bookkeeping`, `/api/reports`
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (`24` 条)：`/api/desk-tables`, `/api/list-columns`, `/api/picks`, `/api/stock`, `/api/watchlist`
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (`19` 条)：`/actions/pause`, `/actions/resume`, `/api/diagnostics`, `/api/fill-notices`, `/api/market-lines`, `/api/news`, `/api/system`, `/api/version`
-- `restart/engine/src/ibkr_engine/web/routes_grid.py` (`2` 条)：`/api/grid`, `/grid-forecast`
+- `restart/engine/src/ibkr_engine/web/routes_grid.py` (`3` 条)：`/api/grid`, `/grid-forecast`
 - `restart/engine/src/ibkr_engine/web/routes_ledger.py` (`22` 条)：`/api/ledger`, `/api/reports`, `/reports`, `/reports/{day_et}`
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (`4` 条)：`/api/options`
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (`31` 条)：`/api/order-ticket`, `/api/orders`, `/api/voice-order`
@@ -384,10 +385,11 @@
 - `exec_trader_assignments` (`db.py:252`) → `bookkeeping.py`, `owner_change.py`, `store_ledger_reports.py`, `store_owner_ledger.py`, `store_owner_migration.py`
 - `fill_notices` (`db.py:116`) → `store_notices_events.py`
 - `flex_borrow_fees` (`db.py:267`) → `bookkeeping.py`, `store_flex_vouchers.py`, `store_ledger_reports.py`
-- `flex_dividends` (`db.py:394`) → `bookkeeping.py`, `store_flex_vouchers.py`, `store_ledger_reports.py`
-- `flex_interest_vouchers` (`db.py:416`) → `bookkeeping.py`, `store_flex_vouchers.py`, `store_ledger_reports.py`
+- `flex_dividends` (`db.py:408`) → `bookkeeping.py`, `store_flex_vouchers.py`, `store_ledger_reports.py`
+- `flex_interest_vouchers` (`db.py:430`) → `bookkeeping.py`, `store_flex_vouchers.py`, `store_ledger_reports.py`
 - `grid_forecasts` (`db.py:346`) → `forecasts.py`
-- `ledger_owner_assignments` (`db.py:356`) → `bookkeeping.py`, `owner_change.py`, `store_flex_vouchers.py`, `store_ledger_reports.py`, `store_owner_ledger.py`, `store_owner_migration.py`
+- `grid_window_forecasts` (`db.py:357`) → `window_forecasts.py`
+- `ledger_owner_assignments` (`db.py:370`) → `bookkeeping.py`, `owner_change.py`, `store_flex_vouchers.py`, `store_ledger_reports.py`, `store_owner_ledger.py`, `store_owner_migration.py`
 - `manual_lot_pairings` (`db.py:217`) → `store_ledger_reports.py`
 - `manual_match_groups` (`db.py:228`) → `bookkeeping.py`, `owner_change.py`, `store_ledger_reports.py`, `store_manual_matches.py`
 - `manual_match_legs` (`db.py:241`) → `store_ledger_reports.py`, `store_manual_matches.py`
@@ -396,9 +398,9 @@
 - `op_reports` (`db.py:203`) → `store_ledger_reports.py`
 - `order_change_log` (`db.py:186`) → `ai_tools_core.py`, `order_archive_query.py`, `order_history_store.py`
 - `outbound_events` (`db.py:62`) → `store_notices_events.py`
-- `owner_change_log` (`db.py:374`) → `owner_change.py`
-- `owner_default_history` (`db.py:365`) → `bookkeeping.py`, `store_ledger_reports.py`, `store_owner_ledger.py`, `store_owner_migration.py`
-- `owner_migration_log` (`db.py:382`) → `store_owner_migration.py`
+- `owner_change_log` (`db.py:388`) → `owner_change.py`
+- `owner_default_history` (`db.py:379`) → `bookkeeping.py`, `store_ledger_reports.py`, `store_owner_ledger.py`, `store_owner_migration.py`
+- `owner_migration_log` (`db.py:396`) → `store_owner_migration.py`
 - `panel_audit` (`db.py:75`) → `store_notices_events.py`, `reconcile.py`
 - `replay_nonces` (`db.py:70`) → `store_notices_events.py`
 - `submit_log` (`db.py:173`) → `order_archive_query.py`, `order_history_store.py`, `bracket.py`, `submit.py`
