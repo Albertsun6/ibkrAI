@@ -38,7 +38,7 @@
 | 写巡检报告 | [CLAUDE.md](CLAUDE.md)、[last_run 约定](docs/last_run.md) | `tests/test_last_run_json.py` |
 <!-- 任务表:END -->
 
-「做页面」最要紧的两条：控件一律用 `window.DeskUI`，缺组件先扩组件库；页面上不放说明文字。
+「做页面」最要紧的三条：控件一律用 `window.DeskUI`，缺组件先扩组件库；名字尽量短，两三个字优先；页面上不放说明文字。
 
 「改下单」分清两件事：
 
