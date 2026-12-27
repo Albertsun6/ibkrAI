@@ -756,6 +756,18 @@
               tag.textContent = "⚡ " + (TOOL_LABELS_ZH[msg.tool] || msg.tool);
               toolsEl.appendChild(tag);
             }
+          } else if (msg.type === "ui_done") {
+            // 界面操作成功：模型不出声，响一声单音提示；气泡就地收尾，免得下一句回答接在后面
+            if (root.DeskAILiveAudio.playReadyChime([880]) && sess.echoGuard) sess.echoGuard.markChime();
+            if (liveBotTurn && !liveBotBuf) {
+              var doneBub = liveBotTurn.querySelector(".ai-bub");
+              if (doneBub) { doneBub.hidden = false; doneBub.textContent = "✓ 已完成"; }
+              var doneSt = liveBotTurn.querySelector(".ai-status");
+              if (doneSt) doneSt.hidden = true;
+              liveBotTurn = null;
+            }
+          } else if (msg.type === "unbacked_claim") {
+            appendSysNotice("刚才这句没有对应的实际操作，请以屏幕显示为准，或再说一遍。");
           } else if (msg.type === "ui_action") {
             touchLiveActivity(sess);
             if (!liveBotTurn) liveBotTurn = createAssistantTurn();
