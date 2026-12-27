@@ -57,6 +57,8 @@
       <a href="#status" data-page="status">状态</a>
       <a href="#status" data-page="status" data-focus-box="feature-settings-box">功能</a>
       <a href="#" data-open-setup="1">首次配置向导</a>
+      {% if packaged() %}<a href="#status" data-page="status" data-focus-box="backup-box">备份与恢复</a>
+      <a href="#status" data-page="status" data-focus-box="version-info-box">版本与升级</a>{% endif %}
       <a href="#status" data-page="status" data-focus-box="owner-settings-box">{{ '归属管理' if feature_on('owners') else '对账配置' }}</a>
       <a href="#pacing" data-page="pacing">出站节奏</a>
       <a href="#status" data-page="status" data-focus-box="prompts-admin-box">{{ '提示词与翻译' if feature_on('ai') else '拒单翻译' }}</a>
@@ -70,10 +72,12 @@
         <strong id="upd-boot-title">正在平滑升级…</strong>
       </div>
       <div class="upd-steps mono">
-        <span data-upd-step="0">1. 离体预检</span>
+        {% if packaged() %}<span data-upd-step="0">1. 下载并检查</span>
+        <span data-upd-step="2">2. 备份</span>
+        <span data-upd-step="3">3. 试运行</span>{% else %}<span data-upd-step="0">1. 离体预检</span>
         <span data-upd-step="1">2. 排空闸门</span>
         <span data-upd-step="2">3. 快进切换</span>
-        <span data-upd-step="3">4. boot_id 探活</span>
+        <span data-upd-step="3">4. boot_id 探活</span>{% endif %}
       </div>
     </div>
     <div class="topbar">
@@ -626,6 +630,7 @@
           <p class="small">不用的可以关掉。关掉后入口收起、后台不再运行，已有的数据都留着，再打开就回来。持仓、挂单、报告、记账和手动下单一直都在。</p>
           <div id="feature-settings-body"></div>
         </div>
+        {% if packaged() %}{% include "backup_box.html" %}{% endif %}
         <div class="grokbot-box" id="grokbot-box">
           <h3>Grok Bot webhook</h3>
           <p class="small">Webhook：<span id="grokbot-configured">{{ status.grokbot.configured_zh }}</span></p>
@@ -696,12 +701,12 @@
         <div class="grokbot-box" id="version-info-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <h3 style="margin:0">系统版本与自动升级</h3>
+              <h3 style="margin:0">{{ '版本与升级' if packaged() else '系统版本与自动升级' }}</h3>
               <span class="pill mono" id="version-tag-badge">{{ status.version_display or ('v' ~ status.version) }}</span>
               <span class="pill upd-pill is-muted" id="update-state-pill">已是最新</span>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <label class="upd-auto-toggle small"><input type="checkbox" id="auto-open-toggle" checked><span>每次打开自动升级</span></label>
+              <label class="upd-auto-toggle small"{% if packaged() %} style="display:none"{% endif %}><input type="checkbox" id="auto-open-toggle" checked><span>每次打开自动升级</span></label>
               <button class="btn" type="button" id="version-check-btn" data-ai-exempt="destructive">检查更新</button>
               <button class="btn primary" type="button" id="version-upgrade-btn" data-ai-exempt="destructive" hidden>立即升级</button>
               <button class="btn" type="button" id="version-toggle-btn" data-ai-action="status.control_card" aria-expanded="false">展开更新日志</button>
@@ -709,7 +714,7 @@
           </div>
           <div class="small" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">
             <span id="version-meta">版本：v{{ status.version }}{% if status.git_sha %} · 提交：{{ status.git_sha }}{% endif %}{% if status.git_commit_date %} · 日期：{{ status.git_commit_date }}{% endif %}</span>
-            <span class="mono" style="color:var(--muted)">追踪：origin/main</span>
+            <span class="mono" style="color:var(--muted)"{% if packaged() %} hidden{% endif %}>追踪：origin/main</span>
             <span class="mono" id="upd-checked-meta" style="color:var(--muted)"></span>
           </div>
           <div class="upd-guard is-warn" id="upd-guard-notice" hidden>
@@ -1023,6 +1028,7 @@
   <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
   <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
   <div id="setup-wizard"{% if setup_pending %} data-pending="1"{% endif %} hidden></div>
+  {% if packaged() %}<script src="/static/backup-settings.js?v={{ asset_v() }}"></script>{% endif %}
   <script src="/static/setup-wizard.js?v={{ asset_v() }}"></script>
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('voice') %}<script src="/static/ai-tts.js?v={{ asset_v() }}"></script>{% endif %}

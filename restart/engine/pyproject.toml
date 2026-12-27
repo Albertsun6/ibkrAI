@@ -8,6 +8,7 @@ version = "1.33.2"
 description = "合天：默认不向 IBKR 报单。仅当 IBKR_ENGINE_TRADING_ENABLED 打开、本次确认已武装、且 Gateway 非只读时才 placeOrder"
 readme = "README.md"
 requires-python = ">=3.11"
+license = {text = "GPL-3.0-only"}
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
