@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/static/ai-drag.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/ai-wake.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/desk-ui.css?v={{ asset_v() }}">
+  <link rel="stylesheet" href="/static/desk-ui-plan.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/order-ticket.css?v={{ asset_v() }}">
   <link rel="stylesheet" href="/static/setup-wizard.css?v={{ asset_v() }}">
   <script>
@@ -788,6 +789,12 @@
           <p class="small">左侧「报告」（#returns）有六个页签：已实现、按日、未实现、个股、成交明细、时段；成交明细也可从「订单 → 成交明细」直达。统一按美东交易日与全美金口径核算：顶部总数显示四舍五入整数（悬停显示 2 位精确小数），明细行统一显示 2 位小数。先按整户真实券商已实现盈亏锚定总账，切换归属人绝不改变总账，正常买单（已实现盈亏为 0）绝不误判为平空。</p>
           <p class="small">盘中由 IB Gateway 实时采集并全量回放成交，Flex 日结对账单与可选 T+0 成交确认单用于权威核验及离线补漏（状态区分为「已对账」「补齐」「待结单」；过了 3 个交易日仍不在对账单里的标「待核」并提醒）。「未实现」页签展示还没平仓的浮盈浮亏。{% if feature_on('owners') %}持仓可以改归属；做空借券费按当日空头持仓归到个人，融资利息归「我」并单独列示。{% endif %}</p>
         </section>
+        {% if feature_on('grid') %}<section class="help-section" id="help-auto-trade">
+          <h3>自动交易</h3>
+          <p class="small">给一段时间填上预测的最高、最低价和股数，就能看到要挂哪些价位、大约赚多少亏多少。现在只有模拟，模拟程序还没接上，不下单，也没有成交和盈亏。</p>
+          <p class="small">区间：靠近最低价分三档买，靠近最高价分三档卖。网格：两头用七成，剩下三成在中间分几格来回做。防单边：和网格一样挂，一路往一个方向走时减量或停手。</p>
+          <p class="small">容差是离最高、最低还差多少就动手，占区间的百分比。止损「固定」按盈亏比算；「推荐」放在支撑、阻力位外面一点，太远就按「至少」截住。改设置只影响之后新建的。</p>
+        </section>{% endif %}
         <section class="help-section" id="help-stock">
           <h3>个股详情与双层投研档案</h3>
           <p class="small">个股详情页（#stock/代码）有七个页签：图表（分时 / 5 日 / 日周月季年 K / 分钟 K，支持滚轮缩放、拖拽平移与双击重置）、期权链、今日（基于隐含波动率 IV 或历史波动率 HV 计算 ±0.5σ 至 ±2σ 波动带、枢轴支撑阻力梯队与多空判词）、财务、估值、档案（第二层 SEC 结构化投研档案，只覆盖部分股票，含拆股复权校准、收入结构、关键事件与多空客观事实对照）、简况。</p>
@@ -1018,6 +1025,7 @@
   <script src="/static/desk-books.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-longbridge.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-ui.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-ui-plan.js?v={{ asset_v() }}"></script>
   <script src="/static/ledger-schemas.js?v={{ asset_v() }}"></script>
   <script src="/static/ledger-time.js?v={{ asset_v() }}"></script>
   <script src="/static/owner-change.js?v={{ asset_v() }}"></script>
@@ -1026,7 +1034,7 @@
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/trades-history.js?v={{ asset_v() }}"></script>
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
-  {% if feature_on('grid') %}<script src="/static/auto-trade.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('grid') %}<script src="/static/auto-trade-math.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-form.js?v={{ asset_v() }}"></script><script src="/static/auto-trade.js?v={{ asset_v() }}"></script>{% endif %}
   <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
   <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
   {% include "feedback_box.html" %}

@@ -1,4 +1,4 @@
-"""自动交易计划：开始即锁定、可改可撤、资金校验、老表迁移、不碰草稿。"""
+"""自动交易计划：开始即锁定、可改可撤、固定编号、股数和止损校验、设置、老表迁移、实盘不开放、不碰草稿。"""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ibkr_engine.clock import UTC, FrozenClock
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
 from ibkr_engine.grid.auto_trade import (
-    DEFAULT_TESTED,
+    DEFAULT_SETTINGS,
     RESULTS,
     PlanError,
     cancel,
@@ -24,18 +24,18 @@ from ibkr_engine.grid.auto_trade import (
     latest,
     mnq_contract,
     page_data,
-    listed_symbols,
+    settings,
 )
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.web.app import create_app
 
 START = datetime(2026, 12, 28, 13, 30, tzinfo=UTC)
 BEFORE = START - timedelta(seconds=1)
-SIM = {"strategy": "2", "capital": 40000, "dev": 0.5, "stop_low": 149.5, "stop_high": "155"}
+SIM = {"strategy": "2", "shares": 300, "dev": 0.5, "stop_low": 149.5, "stop_high": "155", "own": True}
 
 
-def save(conn, data_dir, now, body, tested=DEFAULT_TESTED):
-    return auto_trade.save(conn, data_dir, now, body, tested)
+def save(conn, data_dir, now, body):
+    return auto_trade.save(conn, data_dir, now, body)
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def conn(tmp_path):
 
 def item(symbol="SPCX", start=START, minutes=120, low=150, high=154.5, **more):
     ts = int(start.timestamp())
-    return {"symbol": symbol, "start": ts, "end": ts + minutes * 60, "low": low, "high": high, **more}
+    return {"symbol": symbol, "start": ts, "end": ts + minutes * 60, "low": low, "high": high, **SIM, **more}
 
 
 def test_default_starts():
@@ -70,11 +70,11 @@ def test_mnq_contract_rolls_eight_days_before_expiry(day, contract):
 
 
 def test_edit_and_cancel_only_before_the_start(conn, tmp_path):
-    first = save(conn, tmp_path, BEFORE - timedelta(hours=1), item(**SIM))
-    later = {**item(low=151, start=START + timedelta(minutes=5)), "plan_id": first}
+    first = save(conn, tmp_path, BEFORE - timedelta(hours=1), item())
+    later = {**item(low=151, strategy="1", start=START + timedelta(minutes=5)), "plan_id": first}
     assert save(conn, tmp_path, BEFORE, later) == first
     [plan] = latest(conn)
-    assert (plan["low"], plan["start_ts"], plan["strategy"], plan["capital"]) == (151, later["start"], "", 0)
+    assert (plan["low"], plan["start_ts"], plan["strategy"], plan["num"]) == (151, later["start"], "1", 1)
     after = START + timedelta(minutes=5)
     for attempt in (
         lambda: save(conn, tmp_path, after, {**item(start=after + timedelta(hours=1)), "plan_id": first}),
@@ -91,29 +91,27 @@ def test_edit_and_cancel_only_before_the_start(conn, tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM grid_window_forecasts").fetchone()[0] == 3
 
 
-def test_same_symbol_cannot_overlap(conn, tmp_path):
-    first = save(conn, tmp_path, BEFORE, item())
-    for minutes in (-60, 0, 119):
-        with pytest.raises(PlanError, match="已经有一条"):
-            save(conn, tmp_path, BEFORE - timedelta(hours=2), item(start=START + timedelta(minutes=minutes)))
-    save(conn, tmp_path, BEFORE, item("TSLA", low=300, high=310))  # 别的标的不受影响
-    second = save(conn, tmp_path, BEFORE, item(start=START + timedelta(hours=2)))  # 首尾相接不算重叠
-    with pytest.raises(PlanError, match="已经有一条"):  # 改到别人的时间里也不行
-        save(conn, tmp_path, BEFORE, {**item(), "plan_id": second})
-    cancel(conn, BEFORE, first)
-    save(conn, tmp_path, BEFORE, {**item(), "plan_id": second})
-    assert sorted(p["symbol"] for p in latest(conn)) == ["SPCX", "TSLA"]
+def test_numbers_are_fixed_and_never_reused(conn, tmp_path):
+    ids = [save(conn, tmp_path, BEFORE, item()) for _ in range(3)]  # 同一时段可以再建几条来比
+    save(conn, tmp_path, BEFORE, {**item(high=154), "plan_id": ids[0]})
+    cancel(conn, BEFORE, ids[2])
+    fourth = save(conn, tmp_path, BEFORE, item("brk b", low=480, high=490, stop_low=479, stop_high=491))
+    assert {p["plan_id"]: p["num"] for p in latest(conn)} == {ids[0]: 1, ids[1]: 2, fourth: 4}
+    assert [p["symbol"] for p in latest(conn) if p["num"] == 4] == ["BRK.B"]
 
 
-def test_any_us_stock_can_be_predicted_but_only_listed_ones_get_a_strategy(conn, tmp_path):
-    save(conn, tmp_path, BEFORE, item("brk b", low=480, high=490))
-    assert latest(conn)[0]["symbol"] == "BRK.B"
-    sim = {**SIM, "stop_low": 299, "stop_high": 311}
-    with pytest.raises(PlanError, match="回测清单"):
-        save(conn, tmp_path, BEFORE, item("TSLA", low=300, high=310, **sim))
-    save(conn, tmp_path, BEFORE, item("TSLA", low=300, high=310, **sim), {"TSLA": 2.0})
-    [plan] = [p for p in latest(conn) if p["symbol"] == "TSLA"]
-    assert {k: plan[k] for k in sim} == {**sim, "capital": 40000.0}
+def test_every_real_change_is_logged(conn, tmp_path):
+    plan_id = save(conn, tmp_path, BEFORE - timedelta(hours=1), item())
+    save(conn, tmp_path, BEFORE, {**item(), "plan_id": plan_id})  # 没改东西不留记录
+    save(conn, tmp_path, BEFORE, {**item(high=154, shares=600), "plan_id": plan_id})
+    [plan] = page_data(conn, tmp_path, BEFORE)["plans"]
+    assert [e["changes"] for e in plan["edits"]] == [[], [["high", 154.5, 154.0], ["shares", 300, 600]]]
+
+
+def test_live_is_refused(conn, tmp_path):
+    with pytest.raises(PlanError, match="还没开放"):
+        save(conn, tmp_path, BEFORE, item(live=True))
+    assert latest(conn) == []
 
 
 @pytest.mark.parametrize(
@@ -122,11 +120,11 @@ def test_any_us_stock_can_be_predicted_but_only_listed_ones_get_a_strategy(conn,
         item(low=155), item(low="x"), item(low=float("nan")), item(low=-1), item(low=0), item(low=15), item("0700"), item("ABC'27C"),
         item(minutes=29), item(minutes=-60), item(minutes=24 * 60 + 1), item(start=START - timedelta(days=1)),
         item(start=START + timedelta(days=15)), {}, {**item(), "start": "abc"}, {**item(), "plan_id": "没有这条"},
-        *(item(**{**SIM, **wrong}) for wrong in (
-            {"strategy": "4"}, {"capital": 0}, {"capital": "x"}, {"capital": 1e12}, {"dev": 0}, {"dev": ""},
-            {"stop_low": 150}, {"stop_low": 0}, {"stop_high": 154.5}, {"stop_high": 999},
+        *(item(**wrong) for wrong in (
+            {"strategy": "4"}, {"strategy": ""}, {"shares": 0}, {"shares": "x"}, {"shares": 100}, {"shares": 1e12}, {"shares": 12},
+            {"dev": 0}, {"dev": ""}, {"dev": 2}, {"stop_low": 150}, {"stop_low": 0}, {"stop_high": 154.5}, {"stop_high": 999},
         )),
-        item("MNQ", low=21000, high=21100, strategy="1", capital=10, dev=20, stop_low=20980, stop_high=21120),
+        item("MNQ", low=21000, high=21100, strategy="1", shares=303, dev=20, stop_low=20980, stop_high=21120),
     ],
 )  # fmt: skip
 def test_bad_input_saves_nothing(conn, tmp_path, bad):
@@ -140,7 +138,7 @@ def test_far_from_the_last_close_is_refused(conn, tmp_path):
     bars = [{"date": "2026-12-24", "close": 150}]
     (tmp_path / "market_cache" / "SPCX.json").write_text(json.dumps({"bars": bars, "bars_at": BEFORE.timestamp()}))
     with pytest.raises(PlanError, match="150.00"):
-        save(conn, tmp_path, BEFORE, item(low=15, high=16))
+        save(conn, tmp_path, BEFORE, item(low=15, high=17, stop_low=14, stop_high=18))
     save(conn, tmp_path, BEFORE, item())
 
 
@@ -161,7 +159,7 @@ def test_first_version_rows_are_kept(tmp_path):
     raw.close()
     for _ in range(2):  # 重启一次也不变
         [plan] = latest(init_db(path))
-        assert (plan["plan_id"], plan["low"], plan["strategy"], plan["dev"]) == ("SPCX-100", 151, "", 0)
+        assert (plan["plan_id"], plan["low"], plan["strategy"], plan["num"], plan["shares"]) == ("SPCX-100", 151, "", 1, 0)
 
 
 def test_page_and_api(engine):
@@ -171,13 +169,13 @@ def test_page_and_api(engine):
     assert client.post(url, json=item()).status_code == 403
     assert client.post(url + "/cancel", json={"plan_id": "x"}).status_code == 403
     headers = {"X-CSRF-Token": panel_csrf_token(engine)}
-    assert client.post(url, json=item(**SIM), headers=headers).json() == {"ok": True}
+    assert client.post(url, json=item(), headers=headers).json() == {"ok": True}
     for old in ("/grid-forecast", "/auto-trade"):  # 老地址跳到面板里的页
         assert client.get(old, follow_redirects=False).headers["location"] == "/#auto-trade"
     old = client.get("/auto-trade?symbol=BRK.B", follow_redirects=False)
     assert old.headers["location"] == "/#auto-trade?symbol=BRK.B"
     [shown] = client.get(url).json()["plans"]
-    assert (shown["high"], shown["capital"], shown["state"]) == (154.5, 40000, "未开始")
+    assert (shown["high"], shown["shares"], shown["state"]) == (154.5, 300, "待开")
     conn, data_dir = engine.store.conn, engine.cfg.data_dir
     [plan] = latest(conn)
     engine.clock = FrozenClock(START)
@@ -187,23 +185,22 @@ def test_page_and_api(engine):
     strategies = {k: {"net": 1234.4 if k == "2" else -56.0, "skipped": k == "3"} for k in "123"}
     result = {"low": 149.5, "high": 155, "note": "", "strategies": strategies}
     (data_dir / RESULTS).write_text(json.dumps({plan["plan_id"]: result}))
-    assert page_data(conn, data_dir, START, DEFAULT_TESTED)["plans"][0]["result"] is None
+    assert page_data(conn, data_dir, START)["plans"][0]["result"] is None
     engine.clock = FrozenClock(START + timedelta(hours=2))
     assert client.get(url).json()["plans"][0]["result"] == result
     assert conn.execute("SELECT COUNT(*) FROM drafts").fetchone()[0] == 0
 
 
-def test_tested_list_is_editable(engine):
+def test_settings(engine):
     client = TestClient(create_app(engine))
-    url, headers = "/api/auto-trade/symbols", {"X-CSRF-Token": panel_csrf_token(engine)}
-    assert listed_symbols(engine.store) == DEFAULT_TESTED
-    rows = [{"symbol": "spcx", "dev": "0.8"}, {"symbol": "TSLA", "dev": 2}]
-    assert client.post(url, json={"symbols": rows}).status_code == 403
-    assert client.post(url, json={"symbols": rows}, headers=headers).json() == {"ok": True}
-    for bad in ([], "x", [{"symbol": "TSLA", "dev": 0}], [rows[0], rows[0]], [{"symbol": "", "dev": 1}]):
-        assert client.post(url, json={"symbols": bad}, headers=headers).status_code == 400
-    assert listed_symbols(engine.store) == {"SPCX": 0.8, "TSLA": 2.0}
-    assert list(client.get("/api/auto-trade/plans").json()["tested"].items()) == [("SPCX", 0.8), ("TSLA", 2.0)]
+    url, headers = "/api/auto-trade/settings", {"X-CSRF-Token": panel_csrf_token(engine)}
+    assert settings(engine.store) == DEFAULT_SETTINGS
+    good = {"tol": 10, "stop": "levels", "ratio": 3, "floor": 1.5}
+    assert client.post(url, json=good).status_code == 403
+    assert client.post(url, json=good, headers=headers).json() == {"ok": True}
+    for bad in ({}, {**good, "tol": 25}, {**good, "stop": "x"}, {**good, "ratio": 99}, {**good, "floor": 0}):
+        assert client.post(url, json=bad, headers=headers).status_code == 400
+    assert client.get("/api/auto-trade/plans").json()["settings"] == good
 
 
 def test_page_uses_the_shared_components():
@@ -217,3 +214,27 @@ def test_voice_can_open_the_page_only_when_it_is_on(monkeypatch):
     assert validate_ui_route("auto-trade") == ("#auto-trade", None)
     monkeypatch.setattr("ibkr_engine.ai_actions.features.on", lambda name: name != "grid")
     assert validate_ui_route("auto-trade")[0] is None
+
+
+def test_upgrade_numbers_old_plans_by_first_seen(tmp_path):
+    """旧版的表没有编号、股数这些列：升级后补上，编号按最早一条排，再开一次不变。"""
+    import sqlite3
+
+    from ibkr_engine.db import init_db
+
+    path = tmp_path / "engine.db"
+    init_db(path).close()
+    raw = sqlite3.connect(path)
+    for name in ("num", "shares", "live", "own"):
+        raw.execute(f"ALTER TABLE grid_window_forecasts DROP COLUMN {name}")
+    for plan_id in ("b-first", "a-second", "b-first"):
+        raw.execute(
+            "INSERT INTO grid_window_forecasts (day, symbol, start_ts, end_ts, low, high, created_at, plan_id)"
+            " VALUES ('2026-12-23', 'AAPL', 1, 2, 100, 104, '2026-12-23T00:00:00+00:00', ?)", (plan_id,))
+    raw.commit()
+    raw.close()
+    for _ in range(2):
+        conn = init_db(path)
+        rows = conn.execute("SELECT DISTINCT plan_id, num, shares, live, own FROM grid_window_forecasts ORDER BY num").fetchall()
+        assert [tuple(r) for r in rows] == [("b-first", 1, 0, 0, 1), ("a-second", 2, 0, 0, 1)]
+        conn.close()
