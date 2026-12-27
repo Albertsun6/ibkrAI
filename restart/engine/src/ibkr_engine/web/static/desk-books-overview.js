@@ -73,13 +73,13 @@
   }
 
   /* 每日净值，半小时取一次，取到再重画 */
-  var navDays = [], navFlows = 0, navAt = 0;
+  var navDays = [], navFlows = [], navAt = 0;
   function loadNav(onReady) {
     if (typeof fetch !== "function" || Date.now() - navAt < 1800000) return;
     navAt = Date.now();
     fetch("/api/nav-history", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
       navDays = (d && d.days) || [];
-      navFlows = Number(d && d.flows) || 0;
+      navFlows = (d && d.flows) || [];
       if (navDays.length && onReady) onReady();
     }).catch(function () {});
   }
@@ -90,7 +90,8 @@
     var vals = navDays.map(function (d) { return Number(d[1]); }).concat(now);
     var money = function (v) { return "$" + Math.round(v).toLocaleString("en-US"); };
     return window.DeskUI.spark(vals, "净值走势，" + navDays[0][0] + " 到现在；最低 " + money(Math.min.apply(null, vals)) + "，最高 " + money(Math.max.apply(null, vals)) +
-      (navFlows ? "；其中" + (navFlows > 0 ? "入金 " : "出金 ") + money(Math.abs(navFlows)) : ""));
+      navFlows.map(function (f) { return "；" + f[0].slice(5) + (f[1] > 0 ? " 入金 " : " 出金 ") + money(Math.abs(f[1])); }).join(""),
+      navFlows.map(function (f) { var i = navDays.findIndex(function (d) { return d[0] >= f[0]; }); return i < 0 ? navDays.length : i; }));
   }
 
   function renderOverview(ctx) {
