@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`218` 个业务模块（共 `103312` 行） · 前端静态 JS：`77` 个文件（共 `52352` 行）
+- 后端 Python：`218` 个业务模块（共 `103314` 行） · 前端静态 JS：`77` 个文件（共 `52352` 行）
 - HTTP/WS 路由：`168` 条 · SQLite 表：`34` 张 · 自动化测试：`185` 个文件 · 架构 ADR：`40` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -96,7 +96,7 @@
 - `restart/engine/src/ibkr_engine/packaged/archive.py` (245L) — 安装版的备份：整个数据目录打成一个 zip，拷到哪台电脑都能恢复。
 - `restart/engine/src/ibkr_engine/packaged/boot.py` (244L) — 安装版的启动入口：run.sh 总是用「当前版本」的 Python 调它。
 - `restart/engine/src/ibkr_engine/packaged/installer.py` (153L) — 安装的后半段：install.sh 把程序解开并核对好以后，用新版本自己的 Python 调它。
-- `restart/engine/src/ibkr_engine/packaged/release.py` (121L) — 找新版本、下载、核对、解开。更新地址可配置，不依赖 git，也不写死任何仓库。
+- `restart/engine/src/ibkr_engine/packaged/release.py` (123L) — 找新版本、下载、核对、解开。更新地址可配置，不依赖 git，也不写死任何仓库。
 - `restart/engine/src/ibkr_engine/packaged/service.py` (71L) — 开机自启动。别处只用 start / stop / forget 三个动作，以后加 Windows、Linux 时在这里各加一个类。
 - `restart/engine/src/ibkr_engine/packaged/updater.py` (190L) — 安装版的升级器：接口和 AutoUpdater 一样，所以页面、向导、账本切换都不用改。
 - `restart/engine/src/ibkr_engine/personal.py` (244L) — 个人目录：把属于使用者本人的设置和名单，与程序自带的中性默认值分开（ADR-0037）。

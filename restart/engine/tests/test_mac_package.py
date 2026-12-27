@@ -89,6 +89,18 @@ def test_manual_is_clean(builder) -> None:
     assert builder.suspicious((REPO / "docs" / "hetian-install.html").read_text("utf-8")) == []
 
 
+@pytest.mark.parametrize(("text", "ok"), [("MIT", True), ("MPL-2.0", True), ("Proprietary", False), ("", False)])
+def test_dependency_license_must_fit_gpl(builder, tmp_path: Path, text: str, ok: bool) -> None:
+    info = tmp_path / "demo-1.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: demo\nVersion: 1.0\nLicense: {text}\n")
+    if ok:
+        assert f"demo 1.0：{text}" in builder.third_party(tmp_path)
+    else:
+        with pytest.raises(builder.BuildError, match="demo"):
+            builder.third_party(tmp_path)
+
+
 def test_hashed_requirements_match_lock() -> None:
     """两份依赖清单要一致，否则别人装到的版本和测试过的不一样。"""
     pins = lambda path: dict(re.findall(r"(?m)^([A-Za-z0-9_.\-]+)(?:\[[^\]]*\])?==([^\s\\;]+)", path.read_text("utf-8")))  # noqa: E731
@@ -257,6 +269,15 @@ def test_download_must_match_checksum(tmp_path: Path, monkeypatch: pytest.Monkey
     with pytest.raises(PackagedError, match="不一致"):
         release.download("https://example.com/", item, tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_default_source_is_usable_and_empty_release_page_is_explained(builder, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    assert release.SOURCE_RE.fullmatch(builder.DEFAULT_SOURCE)
+    monkeypatch.setattr(release, "_client", lambda *a: httpx.Client(transport=httpx.MockTransport(lambda _req: httpx.Response(404))))
+    with pytest.raises(PackagedError, match="还没有发布"):
+        release.fetch_manifest(builder.DEFAULT_SOURCE)
 
 
 @pytest.mark.parametrize("url", ["http://example.com/", "https://example.com", "ftp://example.com/", "https://a b/", "file:///tmp/"])

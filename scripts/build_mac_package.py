@@ -3,7 +3,7 @@
 
     python3 scripts/build_mac_package.py                         # 两种芯片都打
     python3 scripts/build_mac_package.py --arch arm64            # 只打一种
-    python3 scripts/build_mac_package.py --source https://…/     # 把更新地址写进包里
+    python3 scripts/build_mac_package.py --source https://…/     # 更新地址换成别处（默认是本仓库的 Releases）
 
 产物：
     hetian-<编号>-<芯片>.tar.gz   程序本体，自带 Python 和全部依赖
@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+from importlib.metadata import distributions
 import json
 from pathlib import Path
 import re
@@ -53,6 +54,10 @@ _SUSPICIOUS = {
     "内网域名": re.compile(r"\b[\w-]+\.[\w-]+\.ts\.net\b"),
 }
 CHANGELOG_SECTIONS = 3
+# 仓库最新一次 Release 的附件。只是默认值，--source 可以换成别处或留空。
+DEFAULT_SOURCE = "https://github.com/Albertsun6/ibkrAI/releases/latest/download/"
+# 整个包按 GPL-3.0 发出去，依赖的许可证必须和它兼容。出现别的就停下来由人看。
+_GPL_OK = re.compile(r"\b(MIT|BSD|Apache|MPL|PSF)\b")
 
 
 class BuildError(RuntimeError):
@@ -142,6 +147,25 @@ def _download(url: str, sha256: str, cache: Path) -> Path:
     return dest
 
 
+def third_party(site: Path) -> str:
+    """第三方许可清单，直接从装进去的包里读，不会和实际内容对不上。"""
+    rows = []
+    for dist in distributions(path=[str(site)]):
+        meta = dist.metadata
+        kinds = [c.rsplit(" :: ", 1)[1] for c in meta.get_all("Classifier", []) if c.startswith("License ::")]
+        text = meta.get("License-Expression") or (meta.get("License") or "").strip().split("\n")[0] or " / ".join(kinds)
+        if not _GPL_OK.search(text):
+            raise BuildError(f"{meta['Name']} 的许可证是「{text or '没写'}」，要先确认能不能和 GPL-3.0 一起分发")
+        rows.append(f"{meta['Name']} {meta['Version']}：{text}")
+    return "\n".join([
+        "合天按 GPL-3.0 提供，全文见 LICENSE。包里还有下面这些别人写的软件，各按自己的许可证提供。", "",
+        "ibapi 10.54.01（Interactive Brokers LLC）：GPL-3.0-or-later，全文见 licenses/ibapi-GPL.txt",
+        "Python 3.12 和它自带的库：全文见 licenses/python-runtime.rst", "",
+        *sorted(rows, key=str.lower), "",
+        "以上各包的许可全文在程序文件里的 python/lib/python3.12/site-packages/<包名>.dist-info/。", "",
+    ])
+
+
 def build_tree(tree: Path, arch: str, meta: dict, cache: Path) -> None:
     pin = json.loads((MAC_DIR / "python.json").read_text("utf-8"))
     archive = _download(pin[arch]["url"], pin[arch]["sha256"], cache)
@@ -173,6 +197,8 @@ def build_tree(tree: Path, arch: str, meta: dict, cache: Path) -> None:
     (tree / "licenses").mkdir()
     for src, name in ((vendor / "ibapi-10.54.01" / "LICENSE", "ibapi-GPL.txt"), (vendor / "ibapi-10.54.01" / "NOTICE", "ibapi-NOTICE.txt"), (vendor / "PROVENANCE.md", "ibapi-PROVENANCE.md")):
         shutil.copyfile(src, tree / "licenses" / name)
+    shutil.copyfile(_download(pin["licenses"]["url"], pin["licenses"]["sha256"], cache), tree / "licenses" / "python-runtime.rst")
+    (tree / "licenses" / "THIRD-PARTY.txt").write_text(third_party(site), encoding="utf-8")
     (tree / "package.json").write_text(json.dumps({**meta, "arch": arch}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -211,6 +237,7 @@ def build(out: Path, arches: list[str], source: str, *, allow_dirty: bool, cache
             build_tree(tree, arch, meta, cache)
             if problems := audit(tree):
                 raise BuildError("包里有不该带的内容，没有出包：\n  " + "\n  ".join(problems))
+            notices = (tree / "licenses" / "THIRD-PARTY.txt").read_text("utf-8")
             dest = out / f"hetian-{meta['id']}-{arch}.tar.gz"
             pack(tree, dest, mtime)
         files[arch] = {"name": dest.name, "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(), "size": dest.stat().st_size}
@@ -219,10 +246,10 @@ def build(out: Path, arches: list[str], source: str, *, allow_dirty: bool, cache
     (out / "latest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     script = (MAC_DIR / "install.sh").read_text("utf-8").replace('SOURCE_DEFAULT=""', f'SOURCE_DEFAULT="{source}"')
     (out / "install.sh").write_text(script, encoding="utf-8")
-    return pack_zip(out, version, files)
+    return pack_zip(out, version, files, notices)
 
 
-def pack_zip(out: Path, version: str, files: dict) -> Path:
+def pack_zip(out: Path, version: str, files: dict, notices: str) -> Path:
     bundle = out / f"hetian-{version}-mac.zip"
     top = f"合天-{version}"
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_STORED) as zf:
@@ -238,6 +265,7 @@ def pack_zip(out: Path, version: str, files: dict) -> Path:
             raise BuildError("说明书里有不该带的内容，没有出包：" + "、".join(found))
         put("使用说明.html", manual.encode())
         put("LICENSE.txt", (ROOT / "LICENSE").read_bytes())
+        put("第三方许可清单.txt", notices.encode())
         put("程序文件/latest.json", (out / "latest.json").read_bytes())
         for item in files.values():
             put(f"程序文件/{item['name']}", (out / item["name"]).read_bytes())
@@ -249,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="打 Mac 安装包，只写到本地目录，不发布")
     parser.add_argument("--out", type=Path, default=ROOT / ENGINE / "dist")
     parser.add_argument("--arch", choices=sorted(ARCHES), action="append")
-    parser.add_argument("--source", default="", help="更新地址（放 latest.json 的网址），可留空")
+    parser.add_argument("--source", default=DEFAULT_SOURCE, help="更新地址（放 latest.json 的网址）；写 \"\" 就是不联网升级")
     parser.add_argument("--allow-dirty", action="store_true", help="有没提交的改动也打，只用于测试")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "hetian-build")
     args = parser.parse_args(argv)

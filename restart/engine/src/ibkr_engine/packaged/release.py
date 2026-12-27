@@ -54,6 +54,8 @@ def fetch_manifest(source: str) -> dict[str, Any]:
     try:
         with _client(source, 15) as client:
             raw = _get(client, source + "latest.json").json()
+    except httpx.HTTPStatusError as exc:
+        raise PackagedError("更新地址上还没有发布安装包。" if exc.response.status_code == 404 else _NETWORK) from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise PackagedError(_NETWORK) from exc
     item = (raw.get("files") or {}).get(arch()) if isinstance(raw, dict) else None
