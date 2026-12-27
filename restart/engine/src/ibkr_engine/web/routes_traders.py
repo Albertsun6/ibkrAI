@@ -6,7 +6,7 @@ import logging
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from ibkr_engine.bookkeeping import fetch_live_positions_safe, list_people
 from ibkr_engine.engine_flex import effective_flex_report_meta
@@ -148,6 +148,18 @@ def register_trader_routes(
         rep = _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
         fname = f"hetian-daily-{rep['active_trader']}-{rep['start_date']}-{rep['end_date']}.csv"
         return csv_attachment_response(export_daily_csv(rep), fname)
+
+    @app.get("/api/reports/subbook.html", response_class=HTMLResponse)
+    def api_reports_subbook_html(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
+        from ibkr_engine.web.report_html import export_report_html
+
+        rep = _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
+        fname = f"hetian-report-{rep['active_trader']}-{rep['start_date']}-{rep['end_date']}.html"
+        # 只许下载：在面板同源下直接打开的话，页内脚本就能调面板接口。
+        return HTMLResponse(
+            export_report_html(rep),
+            headers={"Content-Disposition": f'attachment; filename="{fname}"', "X-Content-Type-Options": "nosniff"},
+        )
 
     @app.get("/api/reports/traders/config")
     def api_traders_config_get() -> dict[str, Any]:
