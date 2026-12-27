@@ -211,9 +211,9 @@
       {% for t in trips %}
       <template>
         <table>
-          <tr><td class="l">编号</td><td class="l">买卖</td><td class="l">作用</td><td class="l">香港时间</td><td>用在这笔的股数</td><td>整张单股数</td><td>成交均价</td></tr>
+          <tr><td class="l">编号</td><td class="l">买卖</td><td class="l">作用</td><td class="l">香港时间</td><td>股数</td><td>成交均价</td><td class="l"></td></tr>
           {% for o in t.linked_orders %}
-          <tr><td class="l">{{ t.seq }}-{{ loop.index }}</td><td class="l"><strong class="{{ "up" if o.side == "BOT" else "down" }}">{{ "买" if o.side == "BOT" else "卖" }}</strong></td><td class="l">{{ o.leg_role_zh }}</td><td class="l">{{ o.time_hkt }}</td><td>{{ (o.qty if o.matched_qty is none else o.matched_qty)|qty }}</td><td>{{ o.qty|qty }}</td><td>{{ o.avg_price|num }}</td></tr>
+          <tr><td class="l">{{ t.seq }}-{{ loop.index }}</td><td class="l"><strong class="{{ "up" if o.side == "BOT" else "down" }}">{{ "买" if o.side == "BOT" else "卖" }}</strong></td><td class="l">{{ o.leg_role_zh }}</td><td class="l">{{ o.time_hkt }}</td><td>{{ (o.qty if o.matched_qty is none else o.matched_qty)|qty }}</td><td>{{ o.avg_price|num }}</td><td class="l muted">{% if o.matched_qty is not none and o.qty - o.matched_qty > 1e-6 %}这张单共 {{ o.qty|qty }} 股，另外 {{ (o.qty - o.matched_qty)|qty }} 股不算在这笔{% endif %}</td></tr>
           {% endfor %}
         </table>
       </template>

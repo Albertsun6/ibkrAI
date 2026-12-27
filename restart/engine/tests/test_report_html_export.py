@@ -112,7 +112,8 @@ def test_each_matched_trade_is_listed_with_the_orders_behind_it(client: TestClie
     ]
     details = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)) for x in re.findall(r"<template>(.*?)</template>", html, re.S)]
     assert len(details) == len(trips)
-    assert re.search(r"1-1 买 开仓 \S+ \S+ 100 100 100\.00 1-2 卖 平仓 \S+ \S+ 100 100 105\.00", details[1]) and re.search(r"2-1 买 开仓 \S+ \S+ 50 50 200\.00", details[0])
+    assert not any("不算在这笔" in x for x in details)  # 整张单都用上时不加说明
+    assert re.search(r"1-1 买 开仓 \S+ \S+ 100 100\.00 1-2 卖 平仓 \S+ \S+ 100 105\.00", details[1]) and re.search(r"2-1 买 开仓 \S+ \S+ 50 200\.00", details[0])
 
 
 def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClient, engine) -> None:
@@ -120,7 +121,7 @@ def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClien
     engine.store.observe_execution(_ex("fakeexec-d2", 907, "KO", "SLD", 120, 61.0, 5, 118.0))
     html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DKO").text
     detail = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r"<template>(.*?)</template>", html, re.S).group(1)))
-    assert re.search(r"3-1 买 开仓 \S+ \S+ 120 300 60\.00 3-2 卖 平仓 \S+ \S+ 120 120 61\.00", detail)
+    assert re.search(r"3-1 买 开仓 \S+ \S+ 120 60\.00 这张单共 300 股，另外 180 股不算在这笔 3-2 卖 平仓 \S+ \S+ 120 61\.00", detail)
 
 
 def test_trade_number_does_not_change_with_filters(client: TestClient) -> None:
