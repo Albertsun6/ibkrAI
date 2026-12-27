@@ -55,6 +55,23 @@
     if (root.BookkeepingPage && typeof root.BookkeepingPage.refresh === "function") root.BookkeepingPage.refresh();
   }
 
+  function giftText(cfg) {
+    var g = (cfg && cfg.gifted_stocks) || {};
+    return Object.keys(g).map(function (k) { return k + " " + g[k]; }).join(", ");
+  }
+
+  function parseGifts(text) {
+    var out = {};
+    var ok = String(text || "").split(/[,，]/).every(function (part) {
+      var bits = part.trim().split(/\s+/);
+      if (!bits[0]) return true;
+      if (bits.length !== 2 || !(Number(bits[1]) > 0)) return false;
+      out[bits[0].toUpperCase()] = Number(bits[1]);
+      return true;
+    });
+    return ok ? out : null;
+  }
+
   function load() {
     state.loading = true;
     state.error = "";
@@ -76,6 +93,7 @@
       state.people = pRes.people || [];
       state.defaultOwner = pRes.default_owner || pRes.default_trader || "";
       state.config = cRes.config || sRes.config || {};
+      state.giftText = giftText(state.config);
       var fm = sRes.flex_meta || {};
       state.flexQueryId = fm.query_id || "";
       state.tcQueryId = fm.trade_confirm_query_id || "";
@@ -191,6 +209,7 @@
           : "") +
         '<label class="small">Activity ID ' + U.input({ type: "text", dataAttr: 'data-os-cfg="flex_query_id"', placeholder: "Query ID", value: state.flexQueryId, tip: "IBKR Activity Flex Query ID（4–12位数字）" }) + "</label>" +
         '<label class="small">Trade ID ' + U.input({ type: "text", dataAttr: 'data-os-cfg="trade_confirm_query_id"', placeholder: "确认 ID", value: state.tcQueryId, tip: "IBKR TradeConfirm Flex Query ID" }) + "</label>" +
+        '<label class="small">赠股 ' + U.input({ type: "text", dataAttr: 'data-os-cfg="gifted_stocks"', placeholder: "代码 股数", value: state.giftText, tip: "券商赠送的股票，如 ABC 5.5；多只用逗号隔开。不计入交易盈亏，卖出记其他收入" }) + "</label>" +
         U.button({ label: "保存配置", primary: true, attr: 'data-os-save-cfg="1"', tip: "保存分账与 Flex 对账配置" }) +
       "</div>";
 
@@ -217,6 +236,7 @@
       if (t.getAttribute("data-os-new") === "name") state.newName = t.value;
       else if (t.getAttribute("data-os-new") === "role") state.newRole = t.value;
       else if (t.getAttribute("data-os-cfg") === "coop_start_date" && state.config) state.config.coop_start_date = t.value;
+      else if (t.getAttribute("data-os-cfg") === "gifted_stocks") state.giftText = t.value;
       else if (t.getAttribute("data-os-cfg") === "flex_query_id") state.flexQueryId = t.value;
       else if (t.getAttribute("data-os-cfg") === "trade_confirm_query_id") state.tcQueryId = t.value;
     });
@@ -358,10 +378,13 @@
       }
       if (t.closest("[data-os-save-cfg]")) {
         var cfg = state.config || {};
+        var gifts = parseGifts(state.giftText);
+        if (!gifts) { toast("赠股请按「代码 股数」填写，多只用逗号隔开", "error"); return; }
         apiJson("/api/reports/traders/config", {
           method: "PUT",
           json: Object.assign(
             {
+              gifted_stocks: gifts,
               pre_start_trader: cfg.pre_start_trader || "me",
               flex_query_id: (state.flexQueryId || "").trim(),
               trade_confirm_query_id: (state.tcQueryId || "").trim()
@@ -371,6 +394,7 @@
         }).then(function (r) {
           if (r && r.ok) {
             state.config = r.config || state.config;
+            state.giftText = giftText(state.config);
             toast("对账配置已保存");
             paint();
             notifyConsumers();
