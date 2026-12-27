@@ -25,7 +25,7 @@ FEATURES = (
     ("owners", "分账", "和别人合用一个账户时，分开算各自的盈亏。关掉就按一个人显示。", ""),
     ("ai", "AI 助手", "用一句话查行情、看持仓、帮你填单。下单仍要你自己确认。", "需要 Google Gemini 密钥。"),
     ("voice", "语音", "按住说话填单、朗读消息。", "需要 Gemini 密钥，或本机的语音识别服务。唤醒词要同时打开 AI 助手。"),
-    ("grid", "网格", "高低点预测，给网格交易参考。还在试验，准不准不保证。", ""),
+    ("grid", "自动交易", "记下某段时间的最高最低价预测，可以选一套策略。还在试验，现在不下单。", ""),
 )
 NAMES = tuple(row[0] for row in FEATURES)
 LABELS = {row[0]: row[1] for row in FEATURES}
@@ -112,7 +112,7 @@ _ROUTES = tuple(
         (".*", r"/api/ai/(live-ws|wake-config|wake-ticket|wake-ws)", ("ai", "voice")),
         (".*", r"/api/voice-order/local-dispatch", ("ai",)),
         (".*", r"/api/picks/(groups|scan|screening-config(/.*)?|universe|universe-scan)", ("picks",)),
-        (".*", r"/grid-forecast|/api/grid/.*", ("grid",)),
+        (".*", r"/auto-trade|/grid-forecast|/api/auto-trade/.*", ("grid",)),
         (_WRITE, r"/api/bookkeeping/(people(/.*)?|default-owner|entries/batch-owner(/.*)?)", ("owners",)),
     )
 )
