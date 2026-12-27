@@ -11,6 +11,8 @@ import os
 import tempfile
 from typing import Any
 
+from ibkr_engine import features
+
 _SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -83,6 +85,8 @@ def _json_from_text(text: str) -> dict | None:
 
 def ask_cursor(sentence: str) -> dict:
     """返回 {ok: False, message} 或 {ok: True, fields}。失败不出草稿。"""
+    if not features.on("ai"):
+        return {"ok": False, "message": features.closed_body("ai")["error"] + "没有草稿，也没有下单。"}
     key = cursor_api_key()
     if not key:
         return {"ok": False, "message": "Cursor 还没配置，这句话没能解析。没有草稿，也没有下单。"}

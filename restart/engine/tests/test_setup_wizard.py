@@ -119,14 +119,16 @@ def test_connection_settings_apply_after_restart(fresh):
 )
 def test_bad_values_are_refused_before_writing(fresh, body):
     data, _, client = fresh
+    before = (user_dir(data) / "engine.yaml").read_text(encoding="utf-8")
     assert _put(client, "settings", body, 400)["error"]
-    assert not (user_dir(data) / "engine.yaml").exists()
+    assert (user_dir(data) / "engine.yaml").read_text(encoding="utf-8") == before
 
 
 def test_mode_and_trading_cannot_be_set_from_the_page(fresh):
     data, _, client = fresh
     _put(client, "settings", {"mode": "live", "trading_enabled": False, "timezone": "Asia/Tokyo"})
     saved = yaml.safe_load((user_dir(data) / "engine.yaml").read_text(encoding="utf-8"))
+    assert saved.pop("features")  # 新安装自带的功能默认值，见 test_features
     assert saved == {"web": {"display_timezone": "Asia/Tokyo"}}
 
 

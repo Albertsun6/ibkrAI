@@ -89,6 +89,16 @@
     }
   };
 
+  /* 分账关着时，表里不出现归属列；只为批量改归属而设的勾选列也一起去掉（成交明细的勾选还要用于人工匹配）。 */
+  var OWNER_COLS = { trader_name: 1, person_name: 1, owners_summary: 1 };
+  if (root.featureOn && !root.featureOn("owners")) {
+    Object.keys(SCHEMAS).forEach(function (pid) {
+      SCHEMAS[pid].columns = SCHEMAS[pid].columns.filter(function (c) {
+        return !OWNER_COLS[c.k] && !(c.chk && pid !== "ledger_fills");
+      });
+    });
+  }
+
   function registerAll() {
     var DT = root.DeskTable;
     if (!DT || typeof DT.register !== "function") return;

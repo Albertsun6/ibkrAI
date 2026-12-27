@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
+from ibkr_engine import features
 from ibkr_engine.constants import PANEL_AUTH_TAILSCALE
 from ibkr_engine.runtime import Engine
 from ibkr_engine.web.auth import (
@@ -71,6 +72,9 @@ class AuthMiddleware:
         self.engine = engine
 
     async def __call__(self, scope: dict[str, object], receive: object, send: object) -> None:
+        if scope["type"] == "websocket":
+            await self._websocket(scope, receive, send)
+            return
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -79,6 +83,22 @@ class AuthMiddleware:
         with prompts.use_data_dir(self.engine.cfg.data_dir):
             await self._dispatch(scope, receive, send)
 
+    async def _websocket(self, scope: dict[str, object], receive: object, send: object) -> None:
+        """功能关着就不接；接上以后被关掉的，当作对方断开来收尾。"""
+        path = str(scope.get("path") or "")
+        if features.closed_for("GET", path):
+            await receive()
+            await send({"type": "websocket.close", "code": 1008, "reason": "feature_off"})
+            return
+
+        async def receive_while_on() -> dict[str, object]:
+            message = await receive()
+            if features.closed_for("GET", path):
+                return {"type": "websocket.disconnect", "code": 1008}
+            return message
+
+        await self.app(scope, receive_while_on, send)
+
     async def _dispatch(self, scope: dict[str, object], receive: object, send: object) -> None:
         request = StarletteRequest(scope, receive)
         denied = panel_gate_response(self.engine, request)
@@ -86,6 +106,13 @@ class AuthMiddleware:
             await denied(scope, receive, send)
             return
         path = request.url.path
+        closed = features.closed_for(request.method, path)
+        if closed:
+            body = features.closed_body(closed)
+            page = not path.startswith(("/api/", ASSISTANT_PREFIX))
+            blocked = HTMLResponse(body["error"], status_code=403) if page else JSONResponse(body, status_code=403)
+            await blocked(scope, receive, send)
+            return
         if path.startswith("/static/"):
             # 允许浏览器保存 ETag 缓存但每次必须重验：未变更文件 0.5ms 返回 304，修改后立即拿到新版。
             async def send_static_revalidate(message: dict[str, object]) -> None:

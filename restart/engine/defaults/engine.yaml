@@ -6,6 +6,9 @@
 # 要连实盘须同时满足：user/engine.yaml 里 account.mode: live，
 # 并且环境变量 IBKR_ENGINE_ACCOUNT_MODE=live。任一不是 live 就是模拟盘。
 
+# 可选功能的开关写在个人设置的 features: 下（news、picks、owners、ai、voice、grid，值为 true / false），
+# 这里不写就是全开。平时在「设置 → 功能」里改，见 docs/adr/0039。
+
 account:
   mode: paper
   host: 127.0.0.1

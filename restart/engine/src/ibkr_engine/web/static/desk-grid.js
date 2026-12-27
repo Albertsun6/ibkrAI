@@ -808,7 +808,8 @@
   function gridSourceItems(st) {
     if (st && typeof st.getGridSources === "function") return st.getGridSources() || [];
     var groups = (st && st.getBoot && st.getBoot().groups) || [];
-    return ["custom"].concat(["全部"].concat(groups).concat(["关注"])).map(function (name) {
+    var lists = window.featureOn && !window.featureOn("picks") ? ["关注"] : ["全部"].concat(groups).concat(["关注"]);
+    return ["custom"].concat(lists).map(function (name) {
       return { id: name, label: name === "custom" ? "自定义" : name };
     });
   }

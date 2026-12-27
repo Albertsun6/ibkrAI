@@ -4,7 +4,7 @@
   "use strict";
 
   var STEPS = [
-    ["welcome", "开始"], ["gateway", "连接 IB Gateway"], ["trading", "能不能下单"], ["timezone", "时区"],
+    ["welcome", "开始"], ["gateway", "连接 IB Gateway"], ["trading", "能不能下单"], ["timezone", "时区"], ["features", "要用哪些功能"],
     ["people", "人员与分账"], ["flex", "对账单（可选）"], ["ai", "AI 密钥（可选）"], ["finish", "完成"]
   ];
   /* 同一种账户在两个程序里的默认端口。 */
@@ -18,7 +18,14 @@
     return root.DeskCore.apiJson(url, method ? { method: method, json: json || {} } : {});
   }
   function fail(res) { state.note = { bad: true, text: (res && res.error) || "没有成功，请重试。" }; return false; }
-  function index() { return STEPS.findIndex(function (s) { return s[0] === state.at; }); }
+  function isOn(name) { return state.data.features.some(function (f) { return f.name === name && f.on; }); }
+  /* 关着的功能用不到的步骤不出现：不分账就不问人员，AI 和语音都不用就不问密钥。 */
+  function steps() {
+    return STEPS.filter(function (s) {
+      return s[0] === "people" ? isOn("owners") : s[0] === "ai" ? isOn("ai") || isOn("voice") : true;
+    });
+  }
+  function index() { return steps().findIndex(function (s) { return s[0] === state.at; }); }
 
   function open(first) {
     state.first = !!first;
@@ -35,7 +42,8 @@
       }
       takePeople(r[1]);
       take(r[0]);
-      go(first ? r[0].step : "gateway");
+      state.at = first ? r[0].step : "gateway";
+      go(index() < 0 ? "features" : state.at);
     });
   }
 
@@ -54,6 +62,8 @@
     freeze(false);
     el().innerHTML = "";
     state.form = {};
+    /* 换过功能：导航和页面要重新出。 */
+    if (state.data && root.FeatureSettings.stale(state.data.features)) root.location.reload();
   }
 
   function take(data) {
@@ -159,6 +169,10 @@
         }).join("") + "</select></label>" + note("这个时区现在是 " + esc(tzTime(state.form.timezone))) +
         "<p>成交记录、报告里标着「香港」的时间列暂时不跟着变。</p>";
     },
+    features: function () {
+      return head("要用哪些功能？", "不用的先关着，以后在「设置 → 功能」里随时打开。持仓、挂单、报告、记账和手动下单一直都在。") +
+        root.FeatureSettings.listHtml(state.data.features);
+    },
     people: function () {
       return head("人员与分账", "只有你自己用，直接下一步。和别人合用一个账户时，在这里加人，就能分开算各自的盈亏。" + (state.data.follow ? "实盘和模拟盘各有一份名单，换账本后要各自加。" : "")) +
         state.people.map(function (p) {
@@ -179,7 +193,7 @@
         '<label class="sw-field"><span>成交确认查询编号（可空）</span><input class="sw-in" data-flex="trade_confirm_query_id" inputmode="numeric" autocomplete="off" value="' + esc(f.trade_confirm_query_id) + '"></label></div>';
     },
     ai: function () {
-      return head("AI 密钥（可选）", "AI 助手、语音和新闻分析用的是 Google Gemini。不填也能用面板的其他功能。") +
+      return head("AI 密钥（可选）", "AI 助手、语音和新闻翻译用的是 Google Gemini。不填也能用面板的其他功能。") +
         '<p>在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 登录后可以创建密钥。</p>' +
         note("Gemini 密钥：" + secretText("gemini-api-key")) + secretInput("gemini-api-key", "Gemini 密钥") +
         "<p>密钥只存进这台 Mac 的钥匙串，不写进文件，页面上也不会再显示。</p>";
@@ -189,9 +203,10 @@
       var rows = [
         ["账户", accountNow().label], ["能不能下单", tradingText()],
         ["连接", (s.terminal === "tws" ? "TWS" : "IB Gateway") + " " + s.host + ":" + s.port + "，client id " + s.client_id],
-        ["时区", s.timezone], ["人员", state.people.map(function (p) { return p.name; }).join("、")],
-        ["Flex 令牌", secretText("flex-token")], ["AI 密钥", secretText("gemini-api-key")]
-      ];
+        ["时区", s.timezone], ["打开的功能", state.data.features.filter(function (f) { return f.on; }).map(function (f) { return f.label; }).join("、") || "都没打开"],
+        isOn("owners") && ["人员", state.people.map(function (p) { return p.name; }).join("、")],
+        ["Flex 令牌", secretText("flex-token")], (isOn("ai") || isOn("voice")) && ["AI 密钥", secretText("gemini-api-key")]
+      ].filter(Boolean);
       return head(needRestart() ? "最后一步：重启面板" : "配好了", needRestart() ? "设置已经存好，重启后生效，只要几秒钟。" : "可以开始用了。") +
         '<table class="sw-sum"><tbody>' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</tbody></table>" +
         (needRestart() && !state.data.restart_supported ? note("当前启动方式不支持自动重启，请手动关掉面板再打开。", "is-bad") : "");
@@ -212,7 +227,7 @@
   function paint() {
     var at = index(), box = el().querySelector(".sw-body"), top = box ? box.scrollTop : 0;
     el().innerHTML = '<div class="sw-mask' + (state.first ? "" : " is-over") + '"><div class="sw-card" role="dialog" aria-modal="true" aria-label="首次配置向导"><div class="sw-side"><h2>配置合天</h2><ol>' +
-      STEPS.map(function (s, i) { return '<li class="' + (i === at ? "is-on" : i < at ? "is-done" : "") + '"' + (i === at ? ' aria-current="step"' : "") + ">" + (i + 1) + ". " + s[1] + "</li>"; }).join("") +
+      steps().map(function (s, i) { return '<li class="' + (i === at ? "is-on" : i < at ? "is-done" : "") + '"' + (i === at ? ' aria-current="step"' : "") + ">" + (i + 1) + ". " + s[1] + "</li>"; }).join("") +
       '</ol></div><div class="sw-main"><div class="sw-body">' + VIEWS[state.at]() +
       '<div role="alert">' + (state.note ? note(esc(state.note.text), state.note.bad ? "is-bad" : "is-ok") : "") + "</div></div>" +
       '<div class="sw-foot">' + footer() + "</div></div></div></div>";
@@ -243,6 +258,10 @@
     },
     timezone: function () {
       return changed(["timezone"]) ? put("/api/setup/settings", { timezone: state.form.timezone }) : true;
+    },
+    features: function () {
+      var body = root.FeatureSettings.changes(el(), state.data.features);
+      return Object.keys(body).length ? put("/api/setup/features", body) : true;
     },
     people: function () {
       /* 改了名字或填了新成员却没点旁边的按钮，下一步时一并存上。 */
@@ -324,7 +343,7 @@
     });
   }
 
-  function move(delta) { state.note = null; go(STEPS[index() + delta][0]); }
+  function move(delta) { state.note = null; go(steps()[index() + delta][0]); }
 
   var ACTIONS = {
     next: function () {

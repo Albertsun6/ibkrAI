@@ -66,3 +66,12 @@
   .sw-foot { padding: 12px 16px; flex-wrap: wrap; }
   .sw-grid { grid-template-columns: 1fr; }
 }
+
+/* 功能列表：设置页和向导共用 */
+.ft-row { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 8px 0; color: var(--c-text); cursor: pointer; }
+.ft-row + .ft-row { border-top: 1px solid var(--c-line); }
+.ft-row input { flex: none; margin: 4px 0 0; }
+.ft-row > span { margin: 0; }
+.ft-row > span > span, .ft-row small { display: block; margin: 0; font-size: 12px; line-height: 1.5; }
+.ft-row small { color: var(--c-text-meta); }
+.ft-row em { margin-left: 8px; font-size: 12px; font-style: normal; color: var(--c-text-meta); }

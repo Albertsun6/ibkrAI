@@ -7,7 +7,8 @@
 })(typeof window !== "undefined" ? window : globalThis, function () {
   "use strict";
 
-  var TABS = ["行情", "资讯", "简况"];
+  function newsOn() { return typeof window === "undefined" || !window.featureOn || window.featureOn("news"); }
+  var TABS = newsOn() ? ["行情", "资讯", "简况"] : ["行情", "简况"];
   var QUOTE_CFG_KEY = "desk.quoteFields.v1";
   var QUOTE_ORDER_KEY = "desk.quoteFieldsOrder.v1";
   var QUOTE_FIELD_CATALOG = [
@@ -759,6 +760,7 @@
   }
 
   function importantNewsHtml(items) {
+    if (!newsOn()) return "";
     var list = Array.isArray(items) ? items : [];
     var ranked = [];
     list.forEach(function (it) {

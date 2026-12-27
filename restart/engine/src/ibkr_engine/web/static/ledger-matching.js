@@ -138,8 +138,25 @@
     return legs;
   }
 
+  function ownersOn() { return !root.featureOn || root.featureOn("owners"); }
+
+  /* 分账关着时不问归属：所选成交原本同属一人就跟着他，否则记在默认归属名下。 */
+  function quietOwner() {
+    var ids = {};
+    Object.keys(st.qtyMap || {}).forEach(function (k) {
+      var c = Number(st.qtyMap[k] || 0) > EPS && candByKey(k);
+      if (c) ids[String(c.trader_id || "")] = true;
+    });
+    var active = (st.people || []).map(function (p) { return p.id; });
+    var sole = Object.keys(ids);
+    if (sole.length === 1 && active.indexOf(sole[0]) >= 0) return sole[0];
+    var def = (st.people || []).filter(function (p) { return p.is_default; })[0];
+    return (def && def.id) || active[0] || "";
+  }
+
   function syncSelectedOwner() {
     if (!st || st.ownerTouched) return;
+    if (!ownersOn()) { st.ownerId = quietOwner(); st.ownerAmbiguous = ""; return; }
     var activeSet = {};
     (st.people || []).forEach(function (p) { if (p && p.active !== false && p.id) activeSet[p.id] = true; });
     var chosen = [];
@@ -307,6 +324,8 @@
     });
   }
 
+  function notOwner(c) { return ownersOn() || (c.label !== "归属" && !c.owner); }
+
   function renderSidePanel(items, title, sideCls, U) {
     var rows = items.map(function (c) {
       var avail = Number(c.avail_qty || 0);
@@ -321,9 +340,9 @@
           { html: U.esc(c.time_hkt || c.trade_date || "--") },
           { html: Number(c.avg_price || 0).toFixed(2) },
           { html: U.fmtQty(avail) + '<span class="dui-muted">/' + U.fmtQty(c.qty) + "</span>", tip: "可配余量 / 原挂单数量" },
-          { html: '<span class="dui-badge">' + U.esc(c.trader_name || c.trader_id || "--") + "</span>" },
+          { html: '<span class="dui-badge">' + U.esc(c.trader_name || c.trader_id || "--") + "</span>", owner: 1 },
           { html: inp }
-        ]
+        ].filter(notOwner)
       };
     });
     return '<div style="flex:1;min-width:0">' +
@@ -337,7 +356,7 @@
             { label: "可配", align: "right" },
             { label: "归属" },
             { label: "配数", align: "right" }
-          ],
+          ].filter(notOwner),
           rows: rows,
           emptyText: "当前范围无候选挂单"
         }) +
@@ -377,8 +396,8 @@
           '<span class="dui-stat"><span class="dui-stat-lbl">预估净盈亏</span><strong class="' + (pv.estNet != null ? U.pnlCls(pv.estNet) : "") + '">' + (pv.estNet != null ? U.fmtNum(pv.estNet, true) : "--") + "</strong></span>" +
         "</div>" +
         '<div style="display:flex;align-items:center;gap:6px">' +
-          '<span class="dui-stat-lbl">归属</span>' +
-          U.select({ dataAttr: 'data-lm-owner="1"', value: st.ownerId, options: ownerOpts, tip: "指定本组人工匹配的最终归属" }) +
+          (ownersOn() ? '<span class="dui-stat-lbl">归属</span>' +
+          U.select({ dataAttr: 'data-lm-owner="1"', value: st.ownerId, options: ownerOpts, tip: "指定本组人工匹配的最终归属" }) : "") +
           U.button({ label: "补齐差额", attr: 'data-lm-balance="1"', tip: "自动调整对侧最后勾选单数量至买卖平衡" }) +
           U.button({ label: "清空", attr: 'data-lm-clear="1"', tip: "清空当前已填配对数" }) +
         "</div>" +
@@ -407,9 +426,9 @@
             { html: Number(g.buy_avg_price || 0).toFixed(2) },
             { html: Number(g.sell_avg_price || 0).toFixed(2) },
             { html: U.fmtNum(g.net_pnl_usd, true), cls: U.pnlCls(g.net_pnl_usd) },
-            { html: U.esc(g.owner_name || g.owner_id || "--") },
+            { html: U.esc(g.owner_name || g.owner_id || "--"), owner: 1 },
             { html: U.button({ label: "解除", attr: 'data-lm-unbind="' + U.esc(g.match_id) + '"', tip: "解除本组人工匹配，恢复默认 FIFO" }) }
-          ]
+          ].filter(notOwner)
         };
       });
       groupsHtml =
@@ -429,7 +448,7 @@
               { label: "净盈亏", align: "right" },
               { label: "归属" },
               { label: "操作", align: "right" }
-            ],
+            ].filter(notOwner),
             rows: gRows,
             emptyText: ""
           }) +

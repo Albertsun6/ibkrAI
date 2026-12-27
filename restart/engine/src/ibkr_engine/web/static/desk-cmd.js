@@ -92,13 +92,21 @@
     } }
   ];
 
+  function actionName(a) {
+    if (a.id === "nav:picks" && window.featureOn && !window.featureOn("picks")) return "关注列表";
+    if (a.id === "nav:returns" && window.featureOn && !window.featureOn("owners")) return "收益报告";
+    return a.name;
+  }
+
   function actionItems(rawText) {
     var q = String(rawText || "").trim().slice(1).trim().toLowerCase();
+    var closed = { "nav:news": "news", "nav:screener": "picks" };
     return CMD_ACTIONS.filter(function (a) {
+      if (closed[a.id] && window.featureOn && !window.featureOn(closed[a.id])) return false;
       if (!q) return true;
-      return (a.name + " " + a.hint + " " + a.kw).toLowerCase().indexOf(q) >= 0;
+      return (actionName(a) + " " + a.hint + " " + a.kw).toLowerCase().indexOf(q) >= 0;
     }).map(function (a) {
-      return { kind: "action", symbol: a.id, name: a.name, hint: a.hint, run: a.run };
+      return { kind: "action", symbol: a.id, name: actionName(a), hint: a.hint, run: a.run };
     });
   }
 
@@ -378,6 +386,7 @@
         var curFollow = (ctx.getFollowSymbols && ctx.getFollowSymbols()) || [];
         if (curFollow.indexOf(clean) < 0) ctx.toggleFollowSymbol(clean);
       }
+      if (window.featureOn && !window.featureOn("picks")) { added({ ok: true, symbol: clean }); return; }
       var gTok = (window.DeskCore && window.DeskCore.csrfToken && window.DeskCore.csrfToken()) || "";
       fetch("/api/picks/groups", {
         method: "POST",
@@ -386,7 +395,9 @@
         body: JSON.stringify({ symbol: symbol, name: name || "", group: target })
       }).then(function (res) {
         return res.json();
-      }).then(function (data) {
+      }).then(added).catch(function () {});
+
+      function added(data) {
         if (!data || !data.ok) return;
         ensureRow(data.symbol || symbol, data.name || name || symbol, data.group || target);
         ctx.setSelected(data.symbol || symbol);
@@ -396,7 +407,7 @@
         var detail = $("detail");
         if (detail && detail.classList.contains("on")) ctx.renderDetail();
         ctx.syncPresence();
-      }).catch(function () {});
+      }
     }
 
     function takeSugg(row) {

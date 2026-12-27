@@ -86,5 +86,6 @@
 | [ADR-0036](0036-whole-order-unity-and-open-driven-close-attribution.md) | 原始挂单整单归属统一、开仓驱动平仓分项核算与期初缺口防膨胀加固 | `Accepted` | 2026-12-26 | 报告 / 成交明细 / 最佳时段 / 记账总账 / 人工匹配 | 承接 [ADR-0033](0033-reports-manual-lot-matching-and-residual-fifo.md) · 局部修订 [ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md) 第 3.2.2 条平仓腿归属条款 |
 | [ADR-0037](0037-personal-dir-and-neutral-defaults.md) | 个人目录与程序中性默认值分离 | `Accepted` | 2026-12-27 | 配置 / 名单 / 归属默认值 / 备份 / 升级启动 | 承接 [ADR-0024](0024-reports-history-bookkeeping-3to2-consolidation.md) 归属默认值；老库行为不变 |
 | [ADR-0038](0038-first-run-setup-wizard.md) | 网页首次配置向导，账户自动识别，实盘与模拟盘分账本 | `Accepted` | 2026-12-27 | 首次配置 / 账户模式 / 下单开关 / 账本 / 密钥存储 / 顶栏时区 | 承接 [ADR-0037](0037-personal-dir-and-neutral-defaults.md) · [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md)；修订 ADR-0002 的「环境变量锁」（只对新安装） |
+| [ADR-0039](0039-optional-features-on-demand.md) | 可选功能按需开关 | `Accepted` | 2026-12-27 | 新闻 / 选股 / 分账 / AI / 语音 / 网格 / 首次配置 / 设置页 | 承接 [ADR-0037](0037-personal-dir-and-neutral-defaults.md) 的优先级与个人目录 · [ADR-0038](0038-first-run-setup-wizard.md) 的向导 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0039`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0040`。

@@ -95,15 +95,18 @@
     return false;
   }
 
+  /* 按住空格说话的录音条在 AI 面板里；AI 助手关着时只留下单票据里的麦克风。 */
+  function pttOff() { return !!(root.featureOn && !root.featureOn("ai")); }
+
   function canTriggerOptionSpace(ev) {
-    if (!ev || !isSpaceEvent(ev)) return false;
+    if (!ev || !isSpaceEvent(ev) || pttOff()) return false;
     if (ev.isComposing || ev.keyCode === 229) return false;
     if (!ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return false;
     return !isOrderModalOpen();
   }
 
   function canTriggerSpaceKey(ev) {
-    if (!ev) return false;
+    if (!ev || pttOff()) return false;
     if (ev.code !== "Space" && ev.key !== " ") return false;
     if (ev.isComposing || ev.keyCode === 229) return false;
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return false;

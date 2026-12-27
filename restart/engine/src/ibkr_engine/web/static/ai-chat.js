@@ -828,11 +828,12 @@
   function renderEmptyHint() {
     var log = $("ai-log");
     if (!log || log.children.length) return;
+    var voice = !root.featureOn || root.featureOn("voice");
     log.innerHTML = '<div class="ai-welcome">' +
-      '<div class="ai-wt">AI 副驾 · 本机语音 + 多模态</div>' +
-      '<div class="ai-ws">• <b>全局空格按住说</b>：在非输入区按住 <b>Space</b> 说话，松开即自动发送执行<br>' +
-      '• <b>文字与贴图</b>：支持 Cmd+V 粘贴或点左 <b>+</b> 上传截图<br>' +
-      '• <b>实时双工通话</b>：点 <b>✦</b> 启动 Gemini 4 Live</div>' +
+      '<div class="ai-wt">AI 副驾' + (voice ? " · 本机语音 + 多模态" : "") + "</div>" +
+      '<div class="ai-ws">' + (voice ? "• <b>全局空格按住说</b>：在非输入区按住 <b>Space</b> 说话，松开即自动发送执行<br>" : "") +
+      "• <b>文字与贴图</b>：支持 Cmd+V 粘贴或点左 <b>+</b> 上传截图" +
+      (voice ? "<br>• <b>实时双工通话</b>：点 <b>✦</b> 启动 Gemini 4 Live" : "") + "</div>" +
       "</div>";
   }
 

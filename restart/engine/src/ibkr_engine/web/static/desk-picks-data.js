@@ -407,7 +407,7 @@
     if (!host) return;
     var group = ctx.getGroup();
     var rows = (ctx.getRows && ctx.getRows()) || [];
-    var names = ["关注"].concat((ctx.getBoot().groups || [])).concat(["全部"]);
+    var names = window.featureOn && !window.featureOn("picks") ? ["关注"] : ["关注"].concat((ctx.getBoot().groups || [])).concat(["全部"]);
     host.innerHTML = names.map(function (name) {
       var cnt = 0;
       if (name === "关注") cnt = ctx.followDisplayList ? ctx.followDisplayList().length : 0;

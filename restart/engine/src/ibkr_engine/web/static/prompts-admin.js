@@ -29,7 +29,7 @@
   }
 
   var state = {
-    tab: "prompts",
+    tab: root.featureOn && !root.featureOn("ai") ? "ibkr" : "prompts",
     domain: "all",
     onlyModified: false,
     query: "",

@@ -17,6 +17,7 @@ from typing import Any
 
 import yaml
 
+from ibkr_engine import features
 from ibkr_engine.config import ConfigError, EngineConfig, _default_port, load_config
 from ibkr_engine.constants import LOCAL_HOSTS
 from ibkr_engine.personal import (
@@ -37,7 +38,7 @@ from ibkr_engine.secrets import (
     save_secret,
 )
 
-STEPS = ("welcome", "gateway", "trading", "timezone", "people", "flex", "ai", "finish")
+STEPS = ("welcome", "gateway", "trading", "timezone", "features", "people", "flex", "ai", "finish")
 _CONFIG_ENV = {
     "terminal": "IBKR_ENGINE_IB_TERMINAL",
     "host": "IBKR_ENGINE_IB_HOST",
@@ -120,6 +121,7 @@ def setup_status(engine: Any) -> dict[str, Any]:
             "timezone": saved.display_timezone,
         },
         "locked": _locked(cfg),
+        "features": features.public(cfg),
         "follow": saved.follow_account,
         "mode": saved.account_mode,
         "account": engine.account.public() if cfg.follow_account else None,
@@ -199,6 +201,30 @@ def save_settings(engine: Any, body: dict[str, Any]) -> list[str]:
             raise SetupError(str(exc)) from exc
         write_user_settings(cfg.data_dir, settings)
     return [k for k in asked if not locked[k]]
+
+
+def save_features(engine: Any, body: dict[str, Any]) -> list[str]:
+    """body 是 {功能: true/false}。存好就生效，不用重启。返回真正变了的几项。"""
+    cfg = engine.cfg
+    if not body or not all(name in features.NAMES and isinstance(value, bool) for name, value in body.items()):
+        raise SetupError("不认识的功能，或者开关的值不对。")
+    if _uses_custom_file(cfg):
+        raise SetupError("面板启动时指定了单独的配置文件，网页里不能改这些设置。")
+    for name in body:
+        if features.env_value(name) is not None:
+            raise SetupError(f"「{features.LABELS[name]}」由环境变量固定，网页里不能改。")
+    with _write_lock:
+        changed = [name for name, value in body.items() if features.on(name) != value]
+        if changed:
+            settings = read_user_settings(cfg.data_dir)
+            section = settings.get("features")
+            section = section if isinstance(section, dict) else {}
+            settings["features"] = {**section, **{name: body[name] for name in changed}}
+            write_user_settings(cfg.data_dir, settings)
+            features.load(cfg)
+            for name in changed:
+                engine.apply_feature_change(name)
+    return changed
 
 
 def _put(section: dict[str, Any], key: str, value: Any, current: Any) -> None:

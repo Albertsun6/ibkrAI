@@ -20,6 +20,7 @@ from typing import Any
 
 import httpx
 
+from ibkr_engine import features
 from ibkr_engine.atomic_json import atomic_write_json, read_json_safe
 from ibkr_engine.news.fetch import _fixture_mode
 from ibkr_engine.news.items import NewsItem
@@ -454,7 +455,7 @@ class StubAnalyzer:
 
 def news_gemini_api_key() -> str:
     """解析本机 Gemini API Key（fixture 模式关闭；走 secrets.resolve_secret 确保 pytest 隔离）。"""
-    if _fixture_mode():
+    if _fixture_mode() or not features.on("ai"):
         return ""
     for env_name in ("IBKR_ENGINE_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
         val = (os.environ.get(env_name) or "").strip()
@@ -464,6 +465,8 @@ def news_gemini_api_key() -> str:
 
 
 def llm_api_key() -> str:
+    if not features.on("ai"):
+        return ""
     return resolve_secret("IBKR_ENGINE_NEWS_LLM_API_KEY", "news-llm-api-key")
 
 

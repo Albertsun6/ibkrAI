@@ -49,6 +49,7 @@
     var ta = d.time_analytics || {};
     var meta = ta.meta || {};
     var people = d.people || [];
+    var ownersOn = !U.ownersOn || U.ownersOn();
 
     var exclParts = [];
     if (meta.excluded_no_time_count) exclParts.push("无精确时刻 " + meta.excluded_no_time_count + " 笔");
@@ -100,12 +101,12 @@
         start: state.start || d.start_date || "",
         end: state.end || d.end_date || ""
       }) +
-      U.select({
+      (ownersOn ? U.select({
         id: "lt-trader",
         value: state.trader,
         tip: "按交易人筛选",
         options: traderOpts
-      }) +
+      }) : "") +
       U.input({
         id: "lt-sym",
         cls: "dui-inp-sym",
@@ -173,7 +174,7 @@
             { html: U.fmtNum(r.comm_usd, false) },
             { html: '<span class="' + U.pnlCls(r.net_pnl_usd) + '">' + U.fmtNum(r.net_pnl_usd, true) + "</span>" },
             { html: U.esc(r.trader_name || "") }
-          ]
+          ].slice(0, ownersOn ? 9 : 8)
         };
       });
       bodyHtml = U.expandableTable({
@@ -187,7 +188,7 @@
           { label: "费用", align: "right" },
           { label: "净盈亏", align: "right" },
           { label: "交易人" }
-        ],
+        ].slice(0, ownersOn ? 9 : 8),
         rows: pRows,
         emptyText: "暂无已平仓记录"
       });

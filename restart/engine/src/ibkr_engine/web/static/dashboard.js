@@ -147,6 +147,7 @@
       if (window.PanelRender && PanelRender.refreshStatusDiagnostics) PanelRender.refreshStatusDiagnostics(true);
       if (window.StatusAudit && StatusAudit.onPage) StatusAudit.onPage(id);
       if (window.OwnerSettings && OwnerSettings.onPage) OwnerSettings.onPage(id);
+      if (window.FeatureSettings) FeatureSettings.onPage();
       if (window.__deskFocusBox) {
         var fbox = document.getElementById(window.__deskFocusBox);
         window.__deskFocusBox = "";
@@ -165,7 +166,7 @@
     if (id === "stock") {
       if (window.StockDetail && window.StockDetail.title) document.title = window.StockDetail.title();
     } else if (id === "picks") {
-      document.title = "选股";
+      document.title = !window.featureOn || window.featureOn("picks") ? "选股" : "关注";
     } else if (id === "watch") {
       document.title = "重点关注";
     } else if (id === "follow") {

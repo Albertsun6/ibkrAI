@@ -221,7 +221,7 @@
   }
 
   function loadNewsEnrich(symbol, row, body, ctx) {
-    if (!symbol || !body) return;
+    if (!symbol || !body || (window.featureOn && !window.featureOn("news"))) return;
     var sym = String(symbol).trim().toUpperCase();
     var now = Date.now();
     if (_newsCache.items && (now - _newsCache.at) < 60000) {

@@ -30,6 +30,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from ibkr_engine import features
 from ibkr_engine.atomic_json import atomic_write_json
 
 from ibkr_engine.bar_freshness import bars_cover_returns
@@ -450,7 +451,9 @@ def refresh_fundamentals(
 
 
 def maybe_start_refresh(symbols: list[str], data_dir: Path | str, now: datetime | None = None) -> bool:
-    """有密钥且缓存过期时，后台拉一次。页面不等待。没有密钥返回 False。"""
+    """有密钥且缓存过期时，后台拉一次。页面不等待。没有密钥、或选股功能关着，返回 False。"""
+    if not features.on("picks"):
+        return False
     key = finnhub_key()
     if not key:
         return False

@@ -60,6 +60,16 @@ def register_setup_routes(
 
         return await _write(request, work)
 
+    @app.put("/api/setup/features")
+    async def api_setup_features(request: Request) -> Any:
+        def work(body: dict[str, Any]) -> Any:
+            changed = wizard.save_features(engine, body)
+            if changed:
+                _audit(request, "setup.features", ",".join(f"{name}={'on' if body[name] else 'off'}" for name in changed))
+            return wizard.setup_status(engine)
+
+        return await _write(request, work)
+
     @app.post("/api/setup/test-connection")
     async def api_setup_test_connection(request: Request) -> Any:
         def work(body: dict[str, Any]) -> Any:

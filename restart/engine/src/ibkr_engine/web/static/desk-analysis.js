@@ -77,6 +77,8 @@
   var NEWS_BULL_RE = /\b(beat|beats|surge|surges|surged|rally|rallies|jump|jumps|soar|soars|upgrade|upgraded|raises?\s+guidance|record\s+revenue|tops?\s+estimates|outperform|breakout|bullish|approv(?:al|ed)|partnership|deal|strong\s+demand|profit\s+jumps?|revenue\s+grows?)\b|利好|上调|超预期|大涨|飙升|创新高|获批|增长/i;
   var NEWS_BEAR_RE = /\b(miss|misses|missed|plunge|plunges|plunged|drop|drops|fall|falls|slump|slumps|downgrade|downgraded|cuts?\s+guidance|lawsuit|probe|investigation|scandal|recall|layoffs?|tariffs?|bankruptcy|bearish|selloff|decline|warning|warns?|loss\s+widens?|spying|spy)\b|利空|下调|不及预期|大跌|暴跌|裁员|起诉|调查|丑闻|警告|破产|衰退/i;
 
+  function newsOn() { return typeof window === "undefined" || !window.featureOn || window.featureOn("news"); }
+
   function classifyNewsSentiment(it) {
     var an = it && it.analysis ? it.analysis : null;
     var rawStance = (an && (an.stance || an.stance_zh)) || it.sentiment_zh || it.sentiment || "";
@@ -207,7 +209,7 @@
         { k: "支撑阻力空间比(25%)", v: fSpace, note: fSpaceNote },
         { k: "消息面情绪(25%)", v: fNews, note: fNewsNote },
         { k: "事件排雷(15%)", v: fEv, note: fEvNote }
-      ]
+      ].filter(function (f) { return newsOn() || f.k !== "消息面情绪(25%)"; })
     };
   }
 
@@ -373,6 +375,7 @@
       var neutPct = (counts.neutral / totalMood * 100).toFixed(1);
       var bearPct = (counts.bearish / totalMood * 100).toFixed(1);
 
+      if (newsOn()) {
       tHtml += '<div class="an-sec"><div class="td-nhead"><div class="an-h">' + esc(gT("market.today_news", "当日新闻")) + '</div><div class="td-nact"><span class="an-meta">' +
         esc(fetchedStamp) + '</span><button type="button" class="b-btn" data-refresh-news>刷新新闻</button></div></div>';
       tHtml += '<div class="td-sbar">' +
@@ -393,6 +396,7 @@
       tHtml += '<div class="td-col"><div class="td-subh">整体市场与行业要闻（' + marketNews.length + "）</div>" +
         renderNewsListHtml(marketNews, todayNewsFeed ? "当前筛选条件下暂无市场要闻" : "正在加载全市场新闻...") + "</div>";
       tHtml += "</div></div>";
+      }
 
       info.innerHTML = tHtml;
       if (!info._anSeedBound) {

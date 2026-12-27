@@ -3,6 +3,9 @@
   "use strict";
 
   function ui() { return root.DeskUI; }
+  function ownersOn() { var U = ui(); return !U || !U.ownersOn || U.ownersOn(); }
+  /* 分账关着时，去掉归属那一列的表头和单元格。 */
+  function notOwner(c) { return ownersOn() || (c.label !== "归属" && !c.owner); }
 
   function renderReconcileTag(kind, U) {
     if (kind === "verified") return '<span class="dui-badge is-ok" data-tip="与 IBKR Flex 日结对账单核平">已对账</span>';
@@ -53,7 +56,7 @@
       { label: "对账" },
       { label: "归属" },
       { label: "匹配", align: "right" }
-    ];
+    ].filter(notOwner);
     var rows = linked.map(function (lo) {
       var mid = lo.manual_match_id || "";
       var legKind = mid ? "manual_match" : (lo.leg_target_kind || "exec");
@@ -92,9 +95,9 @@
           { html: lo.avg_price != null ? Number(lo.avg_price).toFixed(2) : "--" },
           { html: U.fmtNum(-Math.abs(lo.comm_usd || 0), true), cls: "dui-muted" },
           { html: renderReconcileTag(lo.source_kind, U) },
-          { html: ownerHtml },
+          { html: ownerHtml, owner: 1 },
           { html: matchHtml }
-        ]
+        ].filter(notOwner)
       };
     });
 
@@ -105,7 +108,7 @@
     var ownerPickHtml =
       '<div style="display:flex;align-items:center;gap:8px">' +
         matchBtnHtml +
-        (canHeaderOwner
+        (!ownersOn() ? "" : canHeaderOwner
           ? ('<span class="dui-stat" data-tip="修改此笔记录归属">' +
               '<span class="dui-stat-lbl">归属</span>' +
               U.select({ dataAttr: 'data-ld-owner="1"', value: item.trader_id || "", options: ownerOpts }) +
@@ -157,7 +160,7 @@
       { label: "对账" },
       { label: "状态" },
       { label: "归属" }
-    ];
+    ].filter(notOwner);
     var isCloseLegCtx = fill.leg_target_kind === "close_leg";
     var wholeKind = isCloseLegCtx ? "close_leg" : "exec";
     var wholeIdsList = [];
@@ -208,8 +211,8 @@
           { html: d.broker_rpnl_usd != null ? U.fmtNum(d.broker_rpnl_usd, true) : "--", cls: d.broker_rpnl_usd != null ? U.pnlCls(d.broker_rpnl_usd) : "" },
           { html: renderReconcileTag(d.source_kind || fill.source_kind, U) },
           { html: U.esc(d.position_status_zh || fill.position_status_zh || "—") },
-          { html: U.esc(childOwnerTxt) }
-        ]
+          { html: U.esc(childOwnerTxt), owner: 1 }
+        ].filter(notOwner)
       };
     });
 
@@ -226,7 +229,7 @@
       wide: true,
       title: (fill.symbol || "") + " 成交拆单明细（共 " + details.length + " 笔）",
       bodyHtml:
-        '<div class="small" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--c-text-2)"><span>美东交易日：' + U.esc(fill.trade_date || "--") + "</span><span>·</span><span>整单归属：</span>" + headerOwnerHtml + "</div>" +
+        '<div class="small" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--c-text-2)"><span>美东交易日：' + U.esc(fill.trade_date || "--") + "</span>" + (ownersOn() ? "<span>·</span><span>整单归属：</span>" + headerOwnerHtml : "") + "</div>" +
         U.expandableTable({ columns: cols, rows: rows, emptyText: "暂无逐笔执行记录" }),
       footerHtml: footActs.join("")
     });

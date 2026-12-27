@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from ibkr_engine import features
 from ibkr_engine.bookkeeping import (
     IdempotencyConflictError,
     add_bookkeeping_entry,
@@ -80,6 +81,8 @@ def register_bookkeeping_routes(
         symbol: str = "",
         time_basis: str = "entry",
     ) -> dict[str, Any]:
+        if not features.on("owners"):
+            trader = "all"
         raw_execs, manual = _raw_execs_and_pairings()
         people = list_people(engine.store, include_inactive=True)
         return build_pnl_time_report(
@@ -113,6 +116,8 @@ def register_bookkeeping_routes(
         kind: str = "all",
         q: str = "",
     ) -> dict[str, Any]:
+        if not features.on("owners"):
+            person = "all"
         raw_execs, manual = _raw_execs_and_pairings()
         positions, val_ok, val_err = fetch_live_positions_safe(engine)
         return build_bookkeeping_summary(
