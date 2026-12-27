@@ -4,7 +4,7 @@
 
   var ESC_ID = "auto-trade-modal", HALF = 1800;
   var ctx = null, form = null;
-  /* form：null | { kind: "settings" } | { kind: "plan", plan, symbol, start, len, ownLow, ownHigh, ownTime, ownShares, stops } */
+  /* form：null | { kind: "settings" } | { kind: "plan", plan, symbol, start, len, ownLow, ownHigh, ownTime, ownShares, setLow, setHigh, wasOwn }；own* 表示不要再用默认值覆盖，set* 表示这次亲手填过 */
 
   function $(id) { return document.getElementById(id); }
   function esc(v) { return root.DeskCore.esc(v); }
@@ -78,7 +78,7 @@
         '<div class="dui-spacer"><span class="dui-muted" id="at-now" data-tip="当前时间"></span></div>');
     Object.assign(form, {
       plan: plan, symbol: from.symbol || "", start: from.start_ts || 0, len: from.start_ts ? from.end_ts - from.start_ts : 7200,
-      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, stops: [0, 0]
+      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own
     });
     if (!form.start) defaultTime();
     if (form.start <= ctx.now()) form.start = nextHalf();
@@ -183,7 +183,7 @@
   }
   function pick(symbol) {
     asked++;
-    if (symbol !== form.symbol) form.ownLow = form.ownHigh = form.ownShares = false;
+    if (symbol !== form.symbol) form.ownLow = form.ownHigh = form.ownShares = form.setLow = form.setHigh = form.wasOwn = false;
     say("");
     choose(symbol);
   }
@@ -197,7 +197,7 @@
     }
     var p = values();
     if (!p) { say("最高价要大于最低价"); return focusOn("at-high"); }
-    send("/api/auto-trade/plans", Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.ownLow && form.ownHigh }));
+    send("/api/auto-trade/plans", Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.wasOwn || (form.setLow && form.setHigh) }));
   }
   function send(url, body) {
     var current = form;
@@ -256,8 +256,8 @@
       if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; calc(); }
       return suggest();
     }
-    if (t.id === "at-high") form.ownHigh = true;
-    if (t.id === "at-low") form.ownLow = true;
+    if (t.id === "at-high") form.ownHigh = form.setHigh = true;
+    if (t.id === "at-low") form.ownLow = form.setLow = true;
     if (t.id === "at-shares") form.ownShares = true;
     if (t.id === "at-start" || t.id === "at-end" || t.id === "at-date") {
       form.ownTime = true;

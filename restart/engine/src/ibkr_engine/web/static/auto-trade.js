@@ -58,18 +58,35 @@
 
   /* ---------- 行情 ---------- */
   function lastOf(symbol) { var q = quotes[symbol]; return q && q.last > 0 ? Number(q.last) : null; }
+  /* 行情接口只读已经订了的线；没关注的股票要自己租，75 秒不续自动退，离开页面马上退 */
+  var lease = { id: "at_" + Math.random().toString(36).slice(2, 10), key: "", at: 0 }, pulling = false;
+  function rent(symbols) {
+    var key = symbols.join(","), t = Date.now();
+    if (key === lease.key && (!key || t - lease.at < 30000)) return;
+    lease.key = key;
+    lease.at = t;
+    root.DeskCore.apiJson("/api/picks/presence", { method: "POST", keepalive: true, json: { tab_id: lease.id, active: !!key, symbols: symbols, indices: false, book: "" } });
+  }
+  /* 不是实时价：没连上，或只有收盘价 */
+  function isOld(symbol) {
+    var q = quotes[symbol];
+    return !!q && (!!q.stale || /^(bar_close|ib_close|stale_cache|stale_quote|none)?$/.test(q.price_source || ""));
+  }
   function pull(extra) {
     var id = detailId(), want = extra ? [extra] : [];
     if (root.AutoTradeForm.symbol()) want.push(root.AutoTradeForm.symbol());
     plans().forEach(function (p) { if (id ? p.plan_id === id : p.state !== "已结束") want.push(p.symbol); });
-    want = want.filter(function (s, i) { return s !== "MNQ" && want.indexOf(s) === i; });
-    if (!want.length) return Promise.resolve();
+    want = want.filter(function (s, i) { return s !== "MNQ" && want.indexOf(s) === i; }).slice(0, 40);
+    rent(want);
+    if (!want.length || (pulling && !extra)) return Promise.resolve();
+    pulling = true;
     return root.DeskCore.apiJson("/api/picks/quotes?symbols=" + encodeURIComponent(want.join(","))).then(function (res) {
+      pulling = false;
       (res.rows || []).forEach(function (r) {
         if (want.indexOf(r.symbol) < 0) return;
         quotes[r.symbol] = r;
         var c = charts[r.symbol];
-        if (c && r.last > 0) { c.points.push(Number(r.last)); if (c.points.length > 160) c.points.shift(); }
+        if (c && r.last > 0 && !isOld(r.symbol)) { c.points.push(Number(r.last)); if (c.points.length > 160) c.points.shift(); }
       });
       tick();
       root.AutoTradeForm.onQuote();
@@ -110,7 +127,7 @@
       case "start": return { html: clock(p.start_ts) };
       case "end": return { html: clock(p.end_ts) + nextDay(p) };
       case "low": case "high": return { html: money(p[col.k]) };
-      case "last": return { html: last == null ? "--" : money(last) };
+      case "last": return { html: last == null ? "--" : isOld(p.symbol) ? '<span class="dui-muted" data-tip="不是实时价">' + money(last) + "</span>" : money(last) };
       case "pos": return { html: p.state === "进行中" ? U.rangeBar(last, p.low, p.high) : "--" };
       case "net": return { html: netHtml(p) };
       default: return { html: kindName(p) };
@@ -197,7 +214,7 @@
       '<div class="dui-split"><div class="dui-detail-box"><div class="dui-head-line"><strong>' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
         '<span class="dui-kind' + (p.live ? " is-live" : "") + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + "</span></div>" +
         '<div class="dui-figures"><div><span class="dui-muted">盈亏</span><span class="dui-figure is-big">' + netHtml(p) + "</span></div>" +
-        (ended ? "" : '<div><span class="dui-muted">现价</span><span class="dui-figure" id="at-last">--</span></div><dl id="at-gap"></dl>') + "</div>" +
+        (ended ? "" : '<div><span class="dui-muted" id="at-last-name">现价</span><span class="dui-figure" id="at-last">--</span></div><dl id="at-gap"></dl>') + "</div>" +
         '<div id="at-chart"></div></div>' +
         '<div class="dui-detail-box"><b>成交</b><div class="dui-muted">' + esc(ended ? r.note || (netOf(p) == null ? "没有模拟结果" : "没有逐笔记录") : p.state === "进行中" ? "模拟程序还没接上，没有成交" : "还没开始") + "</div></div></div>" +
       '<div class="dui-kv-row">' + U.kvCard("计划", plan) + (guess.length ? U.kvCard("预计", guess) : "") + real + "</div>" +
@@ -233,7 +250,10 @@
     if (!left) return;
     left.classList.toggle("is-soon", p.state === "进行中" && sec <= 300);
     left.innerHTML = p.state === "已结束" ? "<b>已结束</b>" : p.state === "进行中" ? "距截止 <b>" + span(sec) + "</b>" : "距开始 <b>" + span(p.start_ts - now()) + "</b>";
-    if ($("at-last")) $("at-last").textContent = last == null ? "--" : money(last);
+    if ($("at-last")) {
+      $("at-last").textContent = last == null ? "--" : money(last);
+      $("at-last-name").textContent = last != null && isOld(p.symbol) ? "旧价" : "现价";
+    }
     if ($("at-gap")) {
       $("at-gap").innerHTML = last == null ? "" : "<dt>距低</dt><dd>" + (last < p.low ? "破 " : "") + money(Math.abs(last - p.low)) + "</dd><dt>距高</dt><dd>" + (last > p.high ? "超 " : "") + money(Math.abs(p.high - last)) + "</dd>";
     }
@@ -317,7 +337,9 @@
       if (ev.key === "Enter" && ev.target.tagName === "TR" && ev.target.hasAttribute("data-at-row")) go(ev.target.getAttribute("data-at-row"));
     });
     host.addEventListener("input", function (ev) { if (ev.target.id === "at-find") { state.find = ev.target.value; paintTable(); tick(); } });
-    root.addEventListener("hashchange", function () { if (!onPage()) root.AutoTradeForm.close(); });
+    root.addEventListener("hashchange", function () { if (!onPage()) { root.AutoTradeForm.close(); rent([]); } });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) rent([]); });
+    root.addEventListener("pagehide", function () { rent([]); });
     root.addEventListener("resize", tick);
     var busy = function () { return !onPage() || document.hidden; };
     root.setInterval(function () { if (!busy()) tick(); }, 1000);

@@ -214,3 +214,27 @@ def test_voice_can_open_the_page_only_when_it_is_on(monkeypatch):
     assert validate_ui_route("auto-trade") == ("#auto-trade", None)
     monkeypatch.setattr("ibkr_engine.ai_actions.features.on", lambda name: name != "grid")
     assert validate_ui_route("auto-trade")[0] is None
+
+
+def test_upgrade_numbers_old_plans_by_first_seen(tmp_path):
+    """旧版的表没有编号、股数这些列：升级后补上，编号按最早一条排，再开一次不变。"""
+    import sqlite3
+
+    from ibkr_engine.db import init_db
+
+    path = tmp_path / "engine.db"
+    init_db(path).close()
+    raw = sqlite3.connect(path)
+    for name in ("num", "shares", "live", "own"):
+        raw.execute(f"ALTER TABLE grid_window_forecasts DROP COLUMN {name}")
+    for plan_id in ("b-first", "a-second", "b-first"):
+        raw.execute(
+            "INSERT INTO grid_window_forecasts (day, symbol, start_ts, end_ts, low, high, created_at, plan_id)"
+            " VALUES ('2026-12-23', 'AAPL', 1, 2, 100, 104, '2026-12-23T00:00:00+00:00', ?)", (plan_id,))
+    raw.commit()
+    raw.close()
+    for _ in range(2):
+        conn = init_db(path)
+        rows = conn.execute("SELECT DISTINCT plan_id, num, shares, live, own FROM grid_window_forecasts ORDER BY num").fetchall()
+        assert [tuple(r) for r in rows] == [("b-first", 1, 0, 0, 1), ("a-second", 2, 0, 0, 1)]
+        conn.close()

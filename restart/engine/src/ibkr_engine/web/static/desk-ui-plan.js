@@ -71,11 +71,18 @@
   }
 
   /* 双击列边线，列宽贴合内容 */
+  var lastPress = { key: "", at: 0 };
   function bindFitColumns(theadId, pageId, schema, onChange) {
     var thead = document.getElementById(theadId), DT = root.DeskTable;
     if (!thead || !DT || !DT.setState) return;
-    thead.addEventListener("dblclick", function (ev) {
+    // 自己数两次按下，不用 dblclick：拖列宽会吞掉鼠标事件，松开时表头也会重画，dblclick 落不到这里
+    thead.addEventListener("pointerdown", function (ev) {
       if (!ev.target.classList.contains("rz")) return;
+      var pressed = ev.target.closest("th[data-k]").getAttribute("data-k"), twice = lastPress.key === pressed && Date.now() - lastPress.at < 400;
+      lastPress = { key: twice ? "" : pressed, at: Date.now() };
+      if (!twice) return;
+      ev.preventDefault();
+      ev.stopPropagation();
       var th = ev.target.closest("th[data-k]"), key = th.getAttribute("data-k"), most = 0;
       thead.closest("table").querySelectorAll('[data-k="' + key + '"]').forEach(function (el) {
         var range = document.createRange();
@@ -87,7 +94,7 @@
       widths[key] = Math.max(44, Math.min(520, Math.ceil(most) + 22));
       DT.setState(pageId, { widths: widths }, schema);
       onChange();
-    });
+    }, true);
   }
 
   Object.assign(U, {
