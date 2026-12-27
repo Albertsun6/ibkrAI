@@ -14,6 +14,9 @@
     .gf-row input { width: 100%; min-height: 44px; box-sizing: border-box; font-size: 16px; font-variant-numeric: tabular-nums; }
     .gf-row small, .gf-note { color: var(--muted); }
     .gf-row small { display: block; font-variant-numeric: tabular-nums; }
+    .gw-form + .gw-form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .gw-form h3 { margin: 0 0 8px; font-size: 16px; }
+    .gw-form .gf-row { grid-template-columns: 1fr 1fr; }
     .gf-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; }
     .gf-actions .btn { min-height: 44px; }
     .gf-scroll { overflow-x: auto; }
@@ -32,7 +35,47 @@
   </header>
   <main class="wrap">
     <section class="panel">
-      <h2>{{ day.month }} 月 {{ day.day }} 日（美东）的预测</h2>
+      <h2>两小时窗口的预测</h2>
+      <p class="gf-note">填这两小时里的最高价和最低价。窗口开始前可以反复改，一开始就锁定。不想猜的不填。</p>
+      {% for f in windows.form %}
+      <form class="gw-form" data-symbol="{{ f.symbol }}" data-start="{{ f.start_ts }}" data-csrf="{{ csrf }}">
+        <h3>{{ f.symbol }}{% if f.contract %} {{ f.contract[:4] }} 年 {{ f.contract[4:]|int }} 月合约{% endif %}</h3>
+        <p class="gf-note">{{ f.day.month }} 月 {{ f.day.day }} 日，{{ f.label }}。你当地时间 <span data-ts="{{ f.start_ts }}"></span> 锁定。</p>
+        <div class="gf-row">
+          <label>最低<input name="low" type="number" inputmode="decimal" step="{{ f.tick }}" min="0" required autocomplete="off" value="{{ '%.2f'|format(f.zone.low) if f.zone else '' }}"></label>
+          <label>最高<input name="high" type="number" inputmode="decimal" step="{{ f.tick }}" min="0" required autocomplete="off" value="{{ '%.2f'|format(f.zone.high) if f.zone else '' }}"></label>
+        </div>
+        <div class="gf-actions">
+          <button class="btn primary" type="submit">保存 {{ f.symbol }}</button>
+          <span class="gw-msg" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+      {% endfor %}
+    </section>
+    <section class="panel">
+      <h2>窗口预测记录</h2>
+      <p class="gf-note">这里只记录，还不打分。</p>
+      {% if windows.rows %}
+      <div class="gf-scroll">
+        <table>
+          <thead><tr><th>日期</th><th>标的</th><th>最低</th><th>最高</th><th>最后修改</th><th>窗口</th></tr></thead>
+          <tbody>
+            {% for r in windows.rows[:100] %}
+            <tr>
+              <td>{{ r.day }}</td><td>{{ r.symbol }}{% if r.contract %} {{ r.contract }}{% endif %}</td>
+              <td>{{ "%.2f"|format(r.low) }}</td><td>{{ "%.2f"|format(r.high) }}</td>
+              <td data-ts="{{ r.saved_ts }}"></td><td>{{ r.state }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="gf-note">还没有记录。</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>{{ day.month }} 月 {{ day.day }} 日（美东）的整天预测</h2>
       <p class="gf-note">填当天常规时段的最高价和最低价。开盘前可以反复改，<span id="gf-open"></span>开盘后锁定。不想猜的留空。</p>
       <form id="gf-form" data-day="{{ day.isoformat() }}" data-open="{{ opens_ts }}" data-csrf="{{ csrf }}">
         <div class="gf-form">
@@ -51,7 +94,7 @@
       </form>
     </section>
     <section class="panel">
-      <h2>成绩</h2>
+      <h2>整天预测的成绩</h2>
       {% if total.count %}
       <p>已打分 <strong>{{ total.days }}</strong> / {{ target_days }} 个交易日，共 {{ total.count }} 条。
         你的平均误差 <strong>{{ "%.0f"|format(total.miss * 100) }}%</strong>，目标是 {{ "%.0f"|format(target_miss * 100) }}% 以内{% if total.reference is not none %}；只看过去 5 天波幅的误差是 {{ "%.0f"|format(total.reference * 100) }}%{% endif %}。</p>
@@ -81,6 +124,30 @@
     </section>
   </main>
   <script>
+    (function () {
+      document.querySelectorAll("[data-ts]").forEach(function (el) {
+        el.textContent = new Date(Number(el.dataset.ts) * 1000).toLocaleString("zh-CN",
+          { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      });
+      document.querySelectorAll(".gw-form").forEach(function (form) {
+        var msg = form.querySelector(".gw-msg"), btn = form.querySelector("button");
+        form.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          btn.disabled = true;
+          msg.textContent = "正在保存…";
+          fetch("/api/grid/window-forecasts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRF-Token": form.dataset.csrf },
+            body: JSON.stringify({ symbol: form.dataset.symbol, start: Number(form.dataset.start),
+              low: form.elements.low.value, high: form.elements.high.value })
+          }).then(function (r) { return r.json(); }).then(function (res) {
+            msg.textContent = res.ok ? "已保存，窗口开始前还能改" : "没有保存：" + (res.error || "未知错误");
+          }).catch(function () {
+            msg.textContent = "没有保存：连不上合天，请重试";
+          }).then(function () { btn.disabled = false; });
+        });
+      });
+    })();
     (function () {
       var form = document.getElementById("gf-form"), msg = document.getElementById("gf-msg");
       var opens = new Date(Number(form.dataset.open) * 1000);
