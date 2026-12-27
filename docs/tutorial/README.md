@@ -13,3 +13,5 @@ bash docs/tutorial/make.sh
 - `demo_panel.py`：录像用的面板，账户、持仓、价格全是虚构的，不连 Gateway，也发不出订单。
 
 界面改了要不要重录：视频里点到的按钮改名或删掉时，`test_docs_facts.py` 会报错。别的改动（比如多了功能）要自己判断。
+
+发布：把成片传到对应版本的 Release，再改仓库首页「先看视频」里的链接和版本号。
