@@ -270,6 +270,27 @@ def rth_close_dt(day_str: str) -> datetime | None:
     return datetime.combine(d, time(close_min // 60, close_min % 60), tzinfo=ET)
 
 
+def bars_missed_close(fetched_at: str, moment: datetime) -> bool:
+    """K 线抓取时间早于最近一次已完成的常规收盘：图上至少缺一个交易日的走势。"""
+    day = completed_rth_date(moment)
+    close_dt = rth_close_dt(day.isoformat()) if day else None
+    if not fetched_at or close_dt is None:
+        return False
+    return datetime.fromisoformat(fetched_at) < close_dt
+
+
+def bars_stale_until(last_bar: dict, fetched: str, *, minute: bool, rth: int, failing: bool, moment: datetime) -> str:
+    """旧 K 线停在哪一刻（美东）；不算旧时返回空串。
+
+    两种算旧：缺了已收盘的交易日；或分钟线在开市时段里取不到新数据。周末取不到不算，因为没有新的常规走势。
+    """
+    open_kinds = {"rth"} if rth else {"overnight", "pre", "rth", "post"}
+    stuck = minute and failing and str(session_status(moment).get("kind") or "") in open_kinds
+    if not fetched or not (stuck or bars_missed_close(fetched, moment)):
+        return ""
+    return " ".join(x for x in (str(last_bar.get("date") or "")[:10], str(last_bar.get("time") or "") if minute else "") if x)
+
+
 def is_completed_daily_bar(day_str: str, bars_at: float) -> bool:
     """当日 K 带真实抓取时间戳 bars_at 时，拦截收盘前(如 15:50 ET)抓到的未完成当日快照。"""
     raw = str(day_str or "").strip()[:10]

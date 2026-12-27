@@ -308,7 +308,7 @@
       }).join("") + "</tr></tfoot>";
     }
 
-    var wAttr = tableElStyle.width ? (' style="min-width:' + esc(tableElStyle.width) + '"') : "";
+    var wAttr = tableElStyle.width ? (' style="' + (tableElStyle.minWidth === "0" ? "width:" + esc(tableElStyle.width) + ";" : "") + "min-width:" + esc(tableElStyle.width) + '"') : "";
     return '<div class="dui-tablewrap"><table class="qt dui-dt"' + (o.tableId ? (' id="' + esc(o.tableId) + '"') : "") + wAttr + ">" +
       '<thead' + (o.theadId ? (' id="' + esc(o.theadId) + '"') : "") + ">" + headHtml + "</thead>" +
       "<tbody>" + bodyHtml + "</tbody>" + footHtml + "</table></div>";

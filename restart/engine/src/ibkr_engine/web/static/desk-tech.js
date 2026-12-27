@@ -290,13 +290,14 @@
       var wantLbl = TF_LABELS[wantP];
       var chartObj = detail && detail.chart && String(detail.chart.view || "").toLowerCase() === wantP ? detail.chart : null;
       var chartMatchedOk = !!(chartObj && chartObj.status === "ok");
-      var waitBadge = chartMatchedOk ? "数据不足" : "加载中";
-      var waitMsg = chartMatchedOk ? "RTH K 线不足 20 根" : "正在同步周期 K 线";
+      var staleAt = chartMatchedOk ? String(chartObj.stale_until || "") : "";
+      var waitBadge = staleAt ? "数据已旧" : chartMatchedOk ? "数据不足" : "加载中";
+      var waitMsg = staleAt ? "停在 " + staleAt + "，不评分" : chartMatchedOk ? "RTH K 线不足 20 根" : "正在同步周期 K 线";
       var dayAnchor = (d && d.ok && d.score != null) ? ("日K " + Math.round(num(d.score)) + "分") : "";
       var waitTip = "跟随当前图表周期：" + wantLbl + "（" + waitBadge + "）";
       var waitRsiLbl = MINUTE_TF_SET[wantP] ? "RSI(6)/14" : "RSI(14)";
       return '<div class="lb-sec lb-sec-row"><span class="ta-insp-ttl" title="' + esc(waitTip) + '">技术面涨跌评估<span class="ta-tf-pill">' + esc(wantLbl) + "</span></span>" +
-        '<span class="ta-insp-badges"><span class="ta-pill is-neut">' + esc(waitBadge) + "</span></span></div>" +
+        '<span class="ta-insp-badges"><span class="ta-pill ' + (staleAt ? "is-warn" : "is-neut") + '">' + esc(waitBadge) + "</span></span></div>" +
         '<div class="ta-insp-box num">' +
           '<div class="ta-insp-cells">' +
             '<div class="ta-insp-c"><span class="k">' + waitRsiLbl + "</span><b>" + MISSING + "</b></div>" +

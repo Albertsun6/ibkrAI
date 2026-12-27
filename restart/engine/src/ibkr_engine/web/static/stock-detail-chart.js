@@ -750,6 +750,7 @@
     parts.push('<line class="sd-cross sd-cross-y" id="sd-cross-y" x1="' + plotL + '" x2="' + plotR + '" y1="0" y2="0" visibility="hidden"/>');
     parts.push('<rect class="sd-hit" id="sd-hit" x="' + plotL + '" y="0" width="' + plotW + '" height="' + (subTop + SH) + '"/>');
     if (lastTagHtml) parts.push(lastTagHtml);
+    if (chart && chart.stale_until) parts.push(staleTag(chart, plotL, plotR, PH - botInset));
     if (!compact && box && Array.isArray(box.barFills) && box.barFills.length && typeof window !== "undefined" && window.DeskChartTrading && window.DeskChartTrading.renderBarFillsSvg) {
       window.DeskChartTrading.renderBarFillsSvg(parts, box.barFills, bars, { plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, xAt: xAt, yPrice: yPrice });
     }
@@ -814,6 +815,17 @@
     var prefix = outTop ? "↑ " : (outBot ? "↓ " : "");
     parts.push(lastPill(plotR + 4, yPill, prefix + money(lastPx), "right", svgW));
     return tagHtml;
+  }
+
+  /* K 线过旧时在图左下角标明停在哪一刻，原因放悬停提示。 */
+  function staleTag(chart, plotL, plotR, bottom) {
+    var full = "旧数据 · 停在 " + chart.stale_until;
+    var label = plotR - plotL >= 210 ? full : "旧数据";
+    var w = Math.ceil(label.replace(/[^\x00-\x7f]/g, "aa").length * 7) + 14, y = bottom - 24;
+    var tip = full + "（美东）。" + (chart.message || "");
+    return '<g class="sd-last-tag sd-stale-tag" data-tip="' + esc(tip) + '"><title>' + esc(tip) + "</title>" +
+      '<rect class="sd-last-tag-bg" x="' + (plotL + 6).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w + '" height="20" rx="4"/>' +
+      '<text class="sd-last-tag-t" text-anchor="middle" dominant-baseline="middle" x="' + (plotL + 6 + w / 2).toFixed(1) + '" y="' + (y + 10).toFixed(1) + '">' + esc(label) + "</text></g>";
   }
 
   function lastPill(edge, y, label, side, svgW) {
