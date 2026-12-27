@@ -68,12 +68,12 @@
     lastPress = { key: twice ? "" : press, at: Date.now() };
     if (!twice) return false;
     thead.closest("table").querySelectorAll('[data-k="' + key + '"]').forEach(function (el) {
-      var range = document.createRange(), box = el.querySelector(".th-t") || el, kid = box.children.length === 1 ? box.firstElementChild : null;
+      var range = document.createRange(), box = el.querySelector(".th-t") || el, kid = box.children.length === 1 ? box.firstElementChild : null, own = kid && kid.style.width;
       if (kid) kid.style.width = "max-content";  // 有的内容块永远撑满格子，先放开再量
       range.selectNodeContents(box);
       var css = root.getComputedStyle(el);
       most = Math.max(most, range.getBoundingClientRect().width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight));
-      if (kid) kid.style.width = "";
+      if (kid) kid.style.width = own;
     });
     var widths = Object.assign({}, DT.getState(pageId, schema).widths);
     widths[key] = Math.max(44, Math.min(520, Math.ceil(most) + 3));
