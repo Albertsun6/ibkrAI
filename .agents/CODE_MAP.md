@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`208` 个业务模块（共 `101355` 行） · 前端静态 JS：`75` 个文件（共 `52009` 行）
+- 后端 Python：`208` 个业务模块（共 `101367` 行） · 前端静态 JS：`75` 个文件（共 `52010` 行）
 - HTTP/WS 路由：`162` 条 · SQLite 表：`34` 张 · 自动化测试：`181` 个文件 · 架构 ADR：`38` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -103,7 +103,7 @@
 - `restart/engine/src/ibkr_engine/sec_edgar_dossier.py` (827L) — SEC EDGAR 半自动投研档案（stock_dossiers.json）拉取与无损合并工具。
 - `restart/engine/src/ibkr_engine/secrets.py` (150L) — 从环境变量和 macOS 钥匙串读密钥。仓库里不放真实值。
 - `restart/engine/src/ibkr_engine/session_bands.py` (308L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
-- `restart/engine/src/ibkr_engine/setup_wizard.py` (273L) — 首次配置向导的后端（ADR-0038）：读现状、校验后写个人设置、存密钥。
+- `restart/engine/src/ibkr_engine/setup_wizard.py` (285L) — 首次配置向导的后端（ADR-0038）：读现状、校验后写个人设置、存密钥。
 - `restart/engine/src/ibkr_engine/state_machine.py` (838L) — 草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。
 - `restart/engine/src/ibkr_engine/stock_detail.py` (971L) — 个股详情页（#52 第一版，#81 走势图，#96 四时段）的数据拼装。只读：不发单、不改单、不撤单。
 - `restart/engine/src/ibkr_engine/stock_detail_live.py` (346L) — 个股详情实时分时/K 线合入与 SSE event: stock 增量推送拼装（只读，从 stock_detail.py 拆出）。
@@ -325,7 +325,7 @@
 - `restart/engine/src/ibkr_engine/web/static/panel-live.js` (463L) — 面板数据订阅：WebSocket 长连接主通道（/api/ws/panel） + SSE/快照兜底。
 - `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1070L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
 - `restart/engine/src/ibkr_engine/web/static/prompts-admin.js` (371L) [`PromptsAdmin`] — 系统状态页：全局提示词热覆写与 IBKR 拒单自定义翻译管理面板（#prompts-admin-box）。
-- `restart/engine/src/ibkr_engine/web/static/setup-wizard.js` (379L) [`SetupWizard`] — 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 首次配置向导」重新打开。
+- `restart/engine/src/ibkr_engine/web/static/setup-wizard.js` (380L) [`SetupWizard`] — 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 首次配置向导」重新打开。
 - `restart/engine/src/ibkr_engine/web/static/status-audit.js` (717L)
 - `restart/engine/src/ibkr_engine/web/static/stock-detail-chart.js` (986L) [`StockDetailChart`] — 个股详情与工作台共用 SVG K 线/分时图表引擎（从 stock-detail.js 拆离）。纯渲染，不发请求。
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (1318L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。

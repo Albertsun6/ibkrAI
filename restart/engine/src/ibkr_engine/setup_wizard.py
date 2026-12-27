@@ -107,6 +107,15 @@ def _secret_status(entry: str) -> dict[str, Any]:
     return {"configured": False, "source": ""}
 
 
+def _switch_problem(engine: Any) -> str:
+    """净值按天存、报告不分账户：模拟盘和实盘记进同一个账本会算错盈亏，且拆不开。"""
+    store = engine.store
+    if not store.list_observed_executions() and not store.list_daily_nav():
+        return ""
+    have, other = ("模拟盘", "实盘") if engine.cfg.is_paper else ("实盘", "模拟盘")
+    return f"这份账本里已经有{have}的净值或成交，和{other}混在一起会算错盈亏，所以这里不能换成{other}。"
+
+
 def setup_status(engine: Any) -> dict[str, Any]:
     cfg = engine.cfg
     saved = _saved_config(cfg)
@@ -128,6 +137,7 @@ def setup_status(engine: Any) -> dict[str, Any]:
         },
         "locked": _locked(cfg),
         "running_mode": cfg.account_mode,
+        "switch_problem": _switch_problem(engine),
         "trading_enabled": bool(cfg.trading_enabled),
         "connected": bool(engine.broker.is_connected()),
         "system_timezone": system_timezone_name(),
@@ -177,6 +187,8 @@ def save_settings(engine: Any, body: dict[str, Any]) -> list[str]:
             if locked["mode"]:
                 raise SetupError("账户模式由启动时的环境变量固定，网页里不能改。")
             mode = str(body.get("mode") or "")
+            if mode != cfg.account_mode and (problem := _switch_problem(engine)):
+                raise SetupError(problem)
             if mode == "live":
                 if str(body.get("confirm") or "").strip() != LIVE_CONFIRM_TEXT:
                     raise SetupError(f"要看实盘，请在确认框里输入「{LIVE_CONFIRM_TEXT}」。")

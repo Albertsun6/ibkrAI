@@ -156,6 +156,18 @@ def test_live_view_can_go_back_to_paper(fresh):
     assert not (user_dir(data) / ".live_view.json").exists()
 
 
+def test_mode_cannot_switch_once_the_ledger_has_records(fresh):
+    data, engine, client = fresh
+    assert client.get("/api/setup").json()["switch_problem"] == ""
+    _put(client, "settings", {"mode": "live", "confirm": "只看实盘"})
+    engine.store.upsert_daily_nav("2026-01-05", 1000.0, 0.0)
+    assert _put(client, "settings", {"mode": "paper"})["settings"]["mode"] == "paper", "还没重启，换回现在的模式不受限"
+    body = _put(client, "settings", {"mode": "live", "confirm": "只看实盘"}, 400)
+    assert "已经有模拟盘的净值或成交" in body["error"]
+    assert client.get("/api/setup").json()["settings"]["mode"] == "paper"
+    assert not (user_dir(data) / ".live_view.json").exists()
+
+
 @pytest.mark.parametrize("env_live", [False, True])
 def test_live_view_cannot_place_even_with_trading_switch_on(fresh, env_live, monkeypatch, fake, clock):
     """同一张草稿、同样的确认：网页打开的实盘下不了单；环境变量写了 live 的能下（对照组）。"""
@@ -241,11 +253,16 @@ def test_secret_only_reaches_the_keychain(fresh, fake_security, caplog):
     assert os.environ["IBKR_ENGINE_GEMINI_API_KEY"] == FAKE_SECRET
 
 
-def test_failed_keychain_write_is_reported_without_the_secret(fresh, fake_security, monkeypatch):
+def test_failed_keychain_write_is_reported_without_the_secret(fresh, fake_security, monkeypatch, caplog):
     _, _, client = fresh
     monkeypatch.setattr(secrets, "read_keychain", lambda entry: None)
     r = client.put("/api/setup/secret", json={"name": "gemini-api-key", "value": FAKE_SECRET})
     assert r.status_code == 400 and "写入钥匙串失败" in r.json()["error"] and FAKE_SECRET not in r.text
+    for name, value in (("no-such-entry", FAKE_SECRET), ("flex-token", FAKE_SECRET * 1000), ("flex-token", FAKE_SECRET + "\n二行")):
+        r = client.put("/api/setup/secret", json={"name": name, "value": value})
+        assert r.status_code == 400 and FAKE_SECRET not in r.text
+    seen = caplog.text.lower()
+    assert FAKE_SECRET.lower() not in seen and FAKE_SECRET.encode().hex() not in seen
 
 
 def test_without_keychain_nothing_is_stored(fresh):
@@ -315,10 +332,10 @@ ERR_326 = _msg("4", "2", "-1", "326", "Unable to connect as the client id is alr
 @pytest.mark.parametrize(
     "reply,mode,code",
     [
-        (_says(_msg("9", "1", "5"), _msg("15", "1", "DU0000000")), "paper", "ok"),
-        (_says(_msg("15", "1", "U0000000")), "paper", "account_mismatch"),
-        (_says(_msg("15", "1", "U0000000,")), "live", "ok"),
-        (_says(_msg("15", "1", "DU0000000,U0000000")), "paper", "account_mismatch"),
+        (_says(_msg("9", "1", "5"), _msg("15", "1", "DU000")), "paper", "ok"),
+        (_says(_msg("15", "1", "U000")), "paper", "account_mismatch"),
+        (_says(_msg("15", "1", "U000,")), "live", "ok"),
+        (_says(_msg("15", "1", "DU000,U000")), "paper", "account_mismatch"),
         (_says(ERR_326), "paper", "client_id_in_use"),
         (_says(_msg("15", "1", "")), "paper", "no_account"),
         (lambda c: c.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n"), "paper", "not_ib"),
@@ -329,7 +346,7 @@ ERR_326 = _msg("4", "2", "-1", "326", "Unable to connect as the client id is alr
 def test_probe_outcomes(reply, mode, code):
     res = probe_gateway("127.0.0.1", _gateway(reply), 77, mode=mode, timeout=0.8)
     assert res["code"] == code and res["passed"] is (code == "ok")
-    assert "U0000000" not in json.dumps(res), "不返回账号"
+    assert "U000" not in json.dumps(res), "不返回账号"
     assert res["title"] and (res["passed"] or res["hint"])
 
 

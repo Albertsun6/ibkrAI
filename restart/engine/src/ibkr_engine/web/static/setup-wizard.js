@@ -127,6 +127,7 @@
         pick("paper", "模拟盘（推荐）", "用 IBKR 的模拟账户，不涉及真钱。") +
         pick("live", state.data.settings.mode === "live" && !state.data.settings.live_view_only ? "实盘" : "实盘，只看不下单", "看真实账户的持仓和盈亏。这样打开的实盘不能下单。") +
         (askLive ? '<label class="sw-field"><span>确认要看实盘，请输入「' + CONFIRM_TEXT + '」</span><input class="sw-in" data-f="confirm" autocomplete="off" value="' + esc(state.form.confirm) + '"></label>' : "") +
+        (state.data.switch_problem ? note(esc(state.data.switch_problem)) : "") +
         note("下单开关现在是" + (state.data.trading_enabled ? "打开的，由启动时的环境变量控制" : "关闭的") + "。向导不会改动它。");
     },
     gateway: function () {
