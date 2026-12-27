@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 import yaml
 from fastapi.testclient import TestClient
@@ -19,6 +20,7 @@ from ibkr_engine import secrets
 from ibkr_engine.account_ledger import remember_account
 from ibkr_engine.config import load_config
 from ibkr_engine.ib.gateway_probe import probe_gateway
+from ibkr_engine.news import fetch
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.personal import prepare_personal_dir, setup_state, user_dir
 from ibkr_engine.runtime import Engine
@@ -229,6 +231,52 @@ def test_env_secret_is_reported_and_not_overwritten(fresh, fake_security, monkey
     _put(client, "secret", {"name": "gemini-api-key", "value": "ANOTHER-FAKE-KEY"}, 400)
     _put(client, "secret", {"name": "panel-token", "value": "ANOTHER-FAKE-KEY"}, 400)
     assert fake_security[0] == {}
+
+
+def test_news_keys_are_used_without_restart_and_revive_a_stopped_source(fresh, fake_security):
+    _, _, client = fresh
+    fetch.reset_fetch_circuit_state()
+    for source in ("finnhub-general", "finnhub-company", "polygon-news"):
+        fetch._note_http_status(source, 401, {})
+    r = _put(client, "secret", {"secrets": {"finnhub-api-key": FAKE_SECRET, "alpaca-api-key": "FAKE-ID-1", "alpaca-api-secret": "FAKE-SECRET-2"}})
+    assert r["secrets"]["finnhub-api-key"]["configured"] and not r["restart_needed"]
+    assert fetch.finnhub_key() == FAKE_SECRET and fetch.alpaca_keys() == ("FAKE-ID-1", "FAKE-SECRET-2")
+    assert fetch._check_source_circuit("finnhub-general") is None and fetch._check_source_circuit("finnhub-company") is None
+    assert fetch._check_source_circuit("polygon-news") == "disabled_401", "没换密钥的那家不能跟着恢复"
+    fetch.reset_fetch_circuit_state()
+
+
+@pytest.mark.parametrize("bad", [
+    {"alpaca-api-key": "FAKE-ID-1"},
+    {"alpaca-api-secret": "FAKE-SECRET-2"},
+    {"webhook-url": "http://hook.test/abc"},
+    {"webhook-url": "https:///no-host"},
+    {"webhook-url": "https://hook.test:port/"},
+    {"finnhub-api-key": ["not", "text"]},
+    {"panel-token": FAKE_SECRET},
+])
+def test_one_bad_secret_means_nothing_is_saved(fresh, fake_security, bad):
+    _, _, client = fresh
+    _put(client, "secret", {"secrets": {"benzinga-api-key": FAKE_SECRET, **bad}}, 400)
+    _put(client, "secret", {"secrets": []}, 400)
+    assert fake_security[0] == {}
+
+
+def test_push_address_is_kept_secret_and_used_after_restart(fresh, fake_security, fake, clock, caplog):
+    data, engine, client = fresh
+    url = "https://hook.test/services/PRIVATE-PATH"
+    assert _put(client, "secret", {"secrets": {"webhook-url": url, "webhook-secret": FAKE_SECRET}})["restart_needed"]
+    assert "PRIVATE-PATH" not in client.get("/api/setup").text + client.get("/api/snapshot").text
+    os.environ.pop("IBKR_ENGINE_WEBHOOK_URL")
+    engine.store.conn.close()
+    again, client = _open(data, fake, clock)
+    assert (again.notifier.url, again.notifier.secret) == (url, FAKE_SECRET), "只剩钥匙串时，重启也要读得到"
+    assert not client.get("/api/setup").json()["restart_needed"]
+    seen = []
+    again.notifier._client = httpx.Client(transport=httpx.MockTransport(lambda req: seen.append(req) or httpx.Response(404)))
+    assert again.notifier.send("ib.execution", {"symbol": "FAKE"}) is False
+    assert str(seen[0].url) == url and seen[0].headers["X-Engine-Signature"]
+    assert "404" in caplog.text and "PRIVATE-PATH" not in caplog.text
 
 
 def test_flex_queries_are_for_the_live_ledger_only(fresh, fake, clock):

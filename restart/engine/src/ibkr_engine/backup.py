@@ -932,8 +932,8 @@ def maybe_daily_backup(
     sync: bool = False,
 ) -> dict[str, Any] | None:
     """盘后每个美东交易日仅执行一次在线热备；默认后台线程执行不阻塞主循环。"""
-    if store is None or data_dir is None or not day_et:
-        return None
+    if store is None or data_dir is None or not day_et or os.environ.get("HETIAN_BASE"):
+        return None  # 安装包版由 packaged/ 每天整份备份，不重复做
     db_path = Path(data_dir) / "engine.db"
     if not db_path.is_file():
         return None

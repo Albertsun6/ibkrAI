@@ -118,6 +118,14 @@ def reset_fetch_circuit_state() -> None:
         _SOURCE_DISABLED.clear()
 
 
+def forget_source_failures(vendor: str) -> None:
+    """换了密钥：这一家因为旧密钥被停用或限流的状态作废，下次抓取重新试。"""
+    with _HTTP_STATE_LOCK:
+        for source_id in [s for s in {*_SOURCE_DISABLED, *_SOURCE_BACKOFF_UNTIL} if s.startswith(f"{vendor}-")]:
+            _SOURCE_DISABLED.discard(source_id)
+            _SOURCE_BACKOFF_UNTIL.pop(source_id, None)
+
+
 @dataclass
 class SourceReport:
     id: str

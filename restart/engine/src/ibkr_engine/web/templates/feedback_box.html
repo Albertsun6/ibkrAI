@@ -1,0 +1,26 @@
+<dialog class="fb-box" id="feedback-box" aria-labelledby="fb-head">
+  <h3 id="fb-head">提建议 / 报问题</h3>
+  <p class="small">在这里写好，点按钮会打开 GitHub，内容已经填好，在那边点提交就行。需要有 GitHub 账号，没有的话可以当场注册。</p>
+  <div class="fb-form">
+    <div class="fb-kind" role="radiogroup" aria-label="类型">
+      <label><input type="radio" name="fb-kind" value="问题" checked data-ai-exempt="pure-visual"> 问题</label>
+      <label><input type="radio" name="fb-kind" value="建议" data-ai-exempt="pure-visual"> 建议</label>
+    </div>
+    <input id="fb-title" maxlength="80" autocomplete="off" aria-label="标题" placeholder="一句话说清楚" data-ai-exempt="pure-visual">
+    <textarea id="fb-text" rows="5" maxlength="500" aria-label="详细说明" placeholder="问题：做了什么、看到什么、本来应该怎样。建议：想要什么、为什么。" data-ai-exempt="pure-visual"></textarea>
+    <p class="small"><strong>提交后所有人都能看到。</strong>不要写账户号、密钥、持仓和金额；截图可以在 GitHub 页面里拖进去，先遮住这些。会自动附上合天版本和浏览器信息，提交前都能改。</p>
+    <div class="fb-foot"><button class="btn primary" type="button" id="fb-go" data-ai-exempt="destructive">去 GitHub 提交</button> <a class="small" href="https://github.com/Albertsun6/ibkrAI/issues" target="_blank" rel="noopener noreferrer">看看别人提过什么</a><button class="btn" type="button" id="fb-close" data-ai-exempt="pure-visual">关闭</button></div>
+    <div class="small" id="fb-msg" role="status" aria-live="polite"></div>
+  </div>
+</dialog>
+<style>
+.fb-open{flex:none;height:26px;padding:0 14px;margin-left:6px;border:0;border-radius:13px;background:var(--c-brand);color:#fff;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.fb-open:hover{background:var(--c-brand-hover)}
+.fb-box{width:min(560px,calc(100vw - 32px));box-sizing:border-box;padding:20px 24px;background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-border);border-radius:10px}
+.fb-box::backdrop{background:rgba(0,0,0,.35)}
+.fb-box h3{margin:0 0 8px}
+.fb-form{display:grid;gap:10px}.fb-kind{display:flex;gap:16px}.fb-form p{margin:0}
+.fb-form input:not([type=radio]),.fb-form textarea{width:100%;box-sizing:border-box;padding:7px 10px;font:inherit;border:1px solid var(--c-border);border-radius:6px;background:transparent;color:inherit}
+.fb-foot #fb-go{background:var(--c-brand);border-color:var(--c-brand);color:#fff}
+.fb-foot{display:flex;gap:12px;align-items:center}.fb-foot #fb-close{margin-left:auto}
+</style>
