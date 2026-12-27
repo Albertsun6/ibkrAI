@@ -321,7 +321,12 @@ def network(dist: Path, work: Path, port: int) -> list[str]:
     try:
         code, text = mac.run(script, HETIAN_SOURCE=source)
         assert code == 1 and "连不上下载地址" in text, text
-        code, text = mac.run(script)
+        # 打包时没写更新地址（--source ""）的安装脚本：说清楚缺程序文件，不去联网。
+        no_source = work / "network" / "no_source.sh"
+        plain = re.sub(r"(?m)^SOURCE_DEFAULT=.*$", 'SOURCE_DEFAULT=""', (dist / "install.sh").read_text())
+        (work / "network" / "install.sh").write_text(plain)
+        no_source.write_text(f'cat "{work / "network" / "install.sh"}" | /bin/bash\n')
+        code, text = mac.run(no_source)
         assert code == 1 and "程序文件" in text, text
         code, text = mac.run(script, HETIAN_SOURCE="http://example.com/")
         assert code == 1 and "https://" in text, text
