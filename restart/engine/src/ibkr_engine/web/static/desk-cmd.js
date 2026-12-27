@@ -75,6 +75,7 @@
     { id: "nav:screener", name: "市场筛选器", hint: "#screener", kw: "screener 筛选 扫描", run: function () { location.hash = "screener"; } },
     { id: "nav:returns", name: "收益与分账报告", hint: "#returns", kw: "returns 收益 报告 分账 净值", run: function () { location.hash = "returns"; } },
     { id: "nav:news", name: "新闻资讯", hint: "#news", kw: "news 新闻 资讯", run: function () { location.hash = "news"; } },
+    { id: "nav:auto-trade", name: "自动交易", hint: "#auto-trade", kw: "auto trade 自动交易 预测 高低点", run: function () { location.hash = "auto-trade"; } },
     { id: "nav:status", name: "系统与风控状态", hint: "#status", kw: "status risk 系统 状态 风控", run: function () { location.hash = "status"; } },
     { id: "act:ticket", name: "打开交易票据", hint: "Shift+T", kw: "trade ticket 下单 买入 卖出 票据", run: function () {
       if (window.OrderHub && OrderHub.openGlobalDrawer) OrderHub.openGlobalDrawer({ symbol: (window.DeskPanel && DeskPanel.activeSymbol && DeskPanel.activeSymbol()) || "" });
@@ -100,7 +101,7 @@
 
   function actionItems(rawText) {
     var q = String(rawText || "").trim().slice(1).trim().toLowerCase();
-    var closed = { "nav:news": "news", "nav:screener": "picks" };
+    var closed = { "nav:news": "news", "nav:screener": "picks", "nav:auto-trade": "grid" };
     return CMD_ACTIONS.filter(function (a) {
       if (closed[a.id] && window.featureOn && !window.featureOn(closed[a.id])) return false;
       if (!q) return true;
