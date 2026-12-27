@@ -30,7 +30,7 @@
 <!-- 任务表:START -->
 | 任务 | 必读 | 必跑 |
 |---|---|---|
-| 做页面 | [架构与前端统一设计准则](docs/架构与前端统一设计准则.md)（重点看「DeskUI 组件清单」和「页面文案」）、[ADR-0019](docs/adr/0019-desk-ui-kit-trades-time-analytics-and-bookkeeping.md)、[前端交互稳定原则](.agents/rules/frontend-interaction-stability.md) | 改过的 JS 跑 `node --check`；`python3 scripts/audit_ai_ui_coverage.py --check`；在浏览器里实际看一遍 |
+| 做页面 | [架构与前端统一设计准则](docs/架构与前端统一设计准则.md)（重点看「DeskUI 组件清单」和「页面文案」）、[ADR-0019](docs/adr/0019-desk-ui-kit-trades-time-analytics-and-bookkeeping.md)、[前端交互稳定原则](.agents/rules/frontend-interaction-stability.md) | 改过的 JS 跑 `node --check`；`python3 scripts/check_desk_ui_usage.py --check`；`python3 scripts/audit_ai_ui_coverage.py --check`；在浏览器里实际看一遍 |
 | 改下单 | [ADR-0002](docs/adr/0002-physical-order-isolation-and-four-gate-safety.md)、[ADR-0026](docs/adr/0026-voice-sidecar-and-submit-fail-closed-hardening.md)、[主干链路图](docs/FLOW_MAP.md)第 2 节 | `restart/engine/tests/test_no_place_order.py`、`restart/engine/tests/test_submit_failclosed_and_reconcile.py` |
 | 改数据库 | [架构与前端统一设计准则](docs/架构与前端统一设计准则.md)的「改数据库」 | `restart/engine/tests/test_pr3_store_ledger_contracts.py`，再加一条用老库升级的测试 |
 | 改语音或 AI 工具 | [主干链路图](docs/FLOW_MAP.md)第 1 节、[ADR-0025](docs/adr/0025-declarative-ui-control-registry-and-drift-gates.md)、[ADR-0031](docs/adr/0031-registry-driven-two-tier-intent-router.md) | `restart/engine/tests/test_ai_ui_control_registry.py`、`restart/engine/tests/test_voice_intent_router.py` |
