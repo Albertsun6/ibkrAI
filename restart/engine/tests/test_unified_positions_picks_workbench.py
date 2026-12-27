@@ -269,6 +269,7 @@ assert.strictEqual(nodes["books-gridview"].classList.contains("on"), false);
 //    - Deduplicates NVDA STK+OPT into 1 card, keeps option-only TSLA (using boot name 特斯拉) and AAPL => 3 cards
 //    - Auto-collapses right detail without breaking list-mode restore
 (nodes["books-grid-btn"].listeners.click || []).forEach((fn) => fn({}));
+assert.strictEqual(nodes["books-grid-btn"].getAttribute("data-tip"), "列表");
 assert.strictEqual(DB.isGridOn(), true);
 assert.strictEqual(nodes["books-gridview"].classList.contains("on"), true);
 assert.strictEqual(nodes["books-wrap"].classList.contains("off"), true);

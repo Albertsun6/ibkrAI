@@ -3919,3 +3919,5 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
   cursor: pointer;
 }
 .ver-upd-pill.is-busy { opacity: 0.85; cursor: default; }
+.ib .v-list, .ib.in-grid .v-grid { display: none; }
+.ib.in-grid .v-list { display: block; }

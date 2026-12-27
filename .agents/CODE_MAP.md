@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`220` 个业务模块（共 `104011` 行） · 前端静态 JS：`82` 个文件（共 `53412` 行）
+- 后端 Python：`220` 个业务模块（共 `104011` 行） · 前端静态 JS：`82` 个文件（共 `53419` 行）
 - HTTP/WS 路由：`173` 条 · SQLite 表：`35` 张 · 自动化测试：`192` 个文件 · 架构 ADR：`40` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -295,7 +295,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-analysis.js` (828L) [`_sTab, DeskAnalysis`] — 个股深度分析面板（今日/财务/估值/档案/简况）与底部交易/持仓/订单面板（window.DeskAnalysis）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (756L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-overview.js` (170L) [`DeskBooksOverview`] — 持仓页顶部「组合概览 + 仓位分布条」（从 desk-books-orders.js 抽离，挂于 window.DeskBooksOvervi…
-- `restart/engine/src/ibkr_engine/web/static/desk-books.js` (1973L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
+- `restart/engine/src/ibkr_engine/web/static/desk-books.js` (1972L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-config.js` (349L) [`DeskChartConfig`] — 全站图表统一配置中心（window.DeskChartConfig）。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-trading.js` (1082L) [`DeskChartTrading`] — 个股主图交易交互层（window.DeskChartTrading）：
 - `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2193L) [`DeskChartConfig, requestAnimationFrame, _sTab`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
@@ -303,7 +303,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-core.js` (923L) [`DeskCore, DeskGlossary, featureOn`] — 合天前端统一基础底座（window.DeskCore）。
 - `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (789L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-follow.js` (279L) [`_sTab, DeskFollow`] — 桌面端关注快捷栏、星标切换、顺序调整与全局刷新协作模块。只读与关注列表写盘，绝不触发报单。
-- `restart/engine/src/ibkr_engine/web/static/desk-grid.js` (1048L) [`fetch, DeskGrid`] — 多图宫格（1/2/4/6/9 联动与拖拽换位）及选股筛选器（#vScreener + DeskTable）（window.DeskGrid）。
+- `restart/engine/src/ibkr_engine/web/static/desk-grid.js` (1056L) [`fetch, DeskGrid`] — 多图宫格（1/2/4/6/9 联动与拖拽换位）及选股筛选器（#vScreener + DeskTable）（window.DeskGrid）。
 - `restart/engine/src/ibkr_engine/web/static/desk-inspector.js` (1285L) [`fetch, _sTab, DeskInspector`] — 合天右侧统一无遮挡检视与内嵌交易坞（window.DeskInspector）及人工改价 Diff/穿盘口提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-logos.js` (96L) [`DeskLogos`] — 公司徽标与官网图标解析（window.DeskLogos）。
 - `restart/engine/src/ibkr_engine/web/static/desk-longbridge.js` (982L) [`DeskLongbridge`] — 个股右边详情的长桥版式。只拼已经拿到的行情和财务缓存。

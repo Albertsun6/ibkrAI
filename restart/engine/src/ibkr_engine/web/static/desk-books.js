@@ -1063,7 +1063,6 @@
     if (gridBtn) {
       var gridEnabled = openId === "positions" && (!(wb() && wb().PAGE_CONFIGS && wb().PAGE_CONFIGS.positions) || wb().PAGE_CONFIGS.positions.features.multiChart !== false);
       gridBtn.hidden = !gridEnabled;
-      if (gridBtn.classList && gridBtn.classList.toggle) gridBtn.classList.toggle("on", gridEnabled && !!(posGrid && posGrid.isGridOn()));
     }
     if (sideBtn) {
       sideBtn.hidden = !hasDrawer;

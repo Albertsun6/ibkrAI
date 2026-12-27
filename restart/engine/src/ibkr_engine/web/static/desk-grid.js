@@ -78,6 +78,14 @@
     host.querySelectorAll(".gch").forEach(function (node) { DeskChart.stopChartRequest(node); });
   }
 
+  /* 切换按钮写的是「点了去哪」：在列表时是多图，在多图时是列表 */
+  function markGridBtn(btn, gridOn) {
+    if (!btn) return;
+    btn.classList.toggle("in-grid", gridOn);
+    btn.setAttribute("data-tip", gridOn ? "列表" : "多图");
+    btn.setAttribute("aria-label", gridOn ? "列表" : "多图");
+  }
+
   function renderGrid(ctx) {
     var d = domOf(ctx);
     var stKeys = storageOf(ctx);
@@ -89,7 +97,7 @@
     var gridOn = !forceOff && !!ctx.getGridOn();
     view.classList.toggle("on", gridOn);
     var gridBtn = $(d.gridBtnId);
-    if (gridBtn) gridBtn.classList.toggle("on", gridOn);
+    markGridBtn(gridBtn, gridOn);
     if (table) table.classList.toggle("off", gridOn);
     if (!gridOn) {
       stopGridCharts(host);
