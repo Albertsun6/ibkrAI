@@ -57,6 +57,12 @@
     .empty { text-align: center; color: var(--muted); padding: 20px; }
     .sub { color: var(--muted); font-size: 11px; margin-left: 6px; font-weight: 400; }
     .hidden { display: none; }
+    #t-trips > tbody > tr:not(.detail) { cursor: pointer; }
+    #t-trips > tbody > tr:not(.detail) > td.l:first-child::before { content: "▸ "; color: var(--muted); }
+    #t-trips > tbody > tr.open > td.l:first-child::before { content: "▾ "; }
+    .detail > td { padding: 4px 14px 12px 28px; background: var(--bg); text-align: left; white-space: normal; }
+    .detail table { width: auto; }
+    .detail table tr:first-child td { color: var(--muted); }
     @media print { .btn, .seg { display: none; } .card { break-inside: auto; } }
   </style>
 </head>
@@ -76,12 +82,13 @@
         <div class="seg" data-seg="view">
           <button type="button" data-v="all" class="on">总览（全部）</button>
           <button type="button" data-v="open">未实现持仓 ({{ lots|length }})</button>
+          <button type="button" data-v="trips">每一笔买卖 ({{ trips|length }})</button>
           <button type="button" data-v="daily">按日统计 ({{ days|length }})</button>
           <button type="button" data-v="symbol">按个股汇总 ({{ symbols|length }})</button>
         </div>
         <div class="spacer" id="stats">
           <span><span class="stat-l">天数</span><span class="stat-v">{{ card.active_days }}</span></span>
-          <span title="挂单 {{ card.order_count }}（底层拆单 {{ card.raw_fill_count }}）· 平仓 {{ card.trade_count }}"><span class="stat-l">挂单/平仓</span><span class="stat-v">{{ card.order_count }}/{{ card.trade_count }}</span></span>
+          <span title="成交 {{ card.order_count }}（底层拆单 {{ card.raw_fill_count }}）· 平仓 {{ card.trade_count }}"><span class="stat-l">成交单数/平仓笔数</span><span class="stat-v">{{ card.order_count }}/{{ card.trade_count }}</span></span>
           <span title="买 {{ card.buy_qty|qty }} / 卖 {{ card.sell_qty|qty }}"><span class="stat-l">股数</span><span class="stat-v">{{ card.total_qty|qty }}</span></span>
           <span title="买 {{ card.buy_notional_usd|num }} / 卖 {{ card.sell_notional_usd|num }}"><span class="stat-l">成交额</span><span class="stat-v">{{ card.total_notional_usd|num }}</span></span>
           <span><span class="stat-l">佣金</span><span class="stat-v">{{ (-card.total_comm_usd)|num }}</span></span>
@@ -174,12 +181,51 @@
       {% endfor %}
     </div>
 
+    <div class="card" data-sec="trips">
+      <div class="sec-hd"><strong>每一笔买卖</strong><span class="muted">开仓和平仓配成一笔，盈亏已扣佣金 · 点一行看是哪几张单子配成的</span></div>
+      <div class="tbl-wrap">
+        <table id="t-trips">
+          <thead><tr>
+            <th class="l">编号</th><th class="l">平仓日期</th><th class="l">股票</th><th class="l">方向</th>{% if is_all %}<th class="l">归属</th>{% endif %}<th>股数</th><th>开仓均价</th><th>平仓均价</th><th>佣金</th><th>盈亏</th>
+          </tr></thead>
+          <tbody>
+            {% for t in trips %}
+            <tr>
+              <td class="l" data-n="{{ t.seq }}">{{ t.seq }}</td>
+              <td class="l"><strong>{{ t.trade_date }}</strong></td>
+              <td class="l" data-s="{{ t.symbol }}">{{ t.symbol }}<span class="sub">{{ t.name_zh }}</span></td>
+              <td class="l">{{ t.direction_zh }}</td>
+              {% if is_all %}<td class="l">{{ t.trader_name }}</td>{% endif %}
+              <td data-n="{{ t.qty }}">{{ t.qty|qty }}</td>
+              <td data-n="{{ t.open_avg_price }}">{{ t.open_avg_price|num }}</td>
+              <td data-n="{{ t.close_avg_price }}">{{ t.close_avg_price|num }}</td>
+              <td data-n="{{ -t.comm_usd }}">{{ (-t.comm_usd)|num }}</td>
+              <td data-n="{{ t.net_pnl_usd }}" class="{{ t.net_pnl_usd|cls }}"><strong>{{ t.net_pnl_usd|num(true) }}</strong></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="10" class="empty">当前筛选下没有平仓</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% for t in trips %}
+      <template>
+        <table>
+          <tr><td class="l">编号</td><td class="l">买卖</td><td class="l">作用</td><td class="l">香港时间</td><td>用在这笔的股数</td><td>整张单股数</td><td>成交均价</td></tr>
+          {% for o in t.linked_orders %}
+          <tr><td class="l">{{ t.seq }}-{{ loop.index }}</td><td class="l"><strong class="{{ "up" if o.side == "BOT" else "down" }}">{{ "买" if o.side == "BOT" else "卖" }}</strong></td><td class="l">{{ o.leg_role_zh }}</td><td class="l">{{ o.time_hkt }}</td><td>{{ (o.qty if o.matched_qty is none else o.matched_qty)|qty }}</td><td>{{ o.qty|qty }}</td><td>{{ o.avg_price|num }}</td></tr>
+          {% endfor %}
+        </table>
+      </template>
+      {% endfor %}
+    </div>
+
     <div class="card" data-sec="daily">
-      <div class="sec-hd"><strong>按日交易统计明细</strong><span class="muted">美东交易日 · 盈亏不含借券费</span></div>
+      <div class="sec-hd"><strong>按日交易统计明细</strong><span class="muted">按美东日期 · 盈亏记在平仓那天，不含借券费 ·「未平仓」表示当天没有平仓，还没有盈亏</span></div>
       <div class="tbl-wrap">
         <table id="t-daily">
           <thead><tr>
-            <th class="l">日期</th><th>挂单</th><th>平仓</th><th>股数</th><th>成交额</th><th>佣金</th><th>当日盈亏</th><th>累计盈亏</th><th class="l">交易股票</th>
+            <th class="l">日期</th><th title="当天有成交的单子数">成交单数</th><th title="当天平掉了几笔">平仓笔数</th><th>股数</th><th>成交额</th><th>佣金</th><th>当日盈亏</th><th>累计盈亏</th><th class="l">交易股票</th>
           </tr></thead>
           <tbody>
             {% for d in days %}
@@ -190,7 +236,8 @@
               <td data-n="{{ d.total_qty }}" title="买 {{ d.buy_qty|qty }} / 卖 {{ d.sell_qty|qty }}">{{ d.total_qty|qty }}</td>
               <td data-n="{{ d.total_notional_usd }}" title="买 {{ d.buy_notional_usd|num }} / 卖 {{ d.sell_notional_usd|num }}">{{ d.total_notional_usd|num }}</td>
               <td data-n="{{ -d.comm_usd }}">{{ (-d.comm_usd)|num }}</td>
-              <td data-n="{{ d.net_pnl_usd }}" class="{{ d.net_pnl_usd|cls }}"><strong>{{ d.net_pnl_usd|num(true) }}</strong></td>
+              {% if not d.closed_count and d.net_pnl_usd|abs < 0.005 %}<td data-n="0" class="muted" title="当天没有平仓，盈亏记在以后平仓那天">未平仓</td>
+              {% else %}<td data-n="{{ d.net_pnl_usd }}" class="{{ d.net_pnl_usd|cls }}"><strong>{{ d.net_pnl_usd|num(true) }}</strong></td>{% endif %}
               <td data-n="{{ d.cum_net_pnl_usd }}" class="{{ d.cum_net_pnl_usd|cls }}"><strong>{{ d.cum_net_pnl_usd|num(true) }}</strong></td>
               <td class="l muted">{{ d.symbols_summary }}</td>
             </tr>
@@ -271,11 +318,27 @@
     document.querySelectorAll("[data-tip]").forEach(function (el) {
       el.addEventListener("mouseenter", function () { document.getElementById("hover").textContent = el.dataset.tip; });
     });
+    function closeTrip(tr) { tr.classList.remove("open"); tr.nextElementSibling.remove(); }
+    var tripTpls = document.querySelectorAll("[data-sec=trips] template");
+    Array.from(document.getElementById("t-trips").tBodies[0].rows).forEach(function (tr, i) {
+      if (!tripTpls[i]) return;
+      function toggle() {
+        if (tr.classList.contains("open")) { closeTrip(tr); return; }
+        var row = document.createElement("tr"), cell = row.insertCell();
+        row.className = "detail"; cell.colSpan = tr.cells.length;
+        cell.appendChild(tripTpls[i].content.cloneNode(true));
+        tr.after(row); tr.classList.add("open");
+      }
+      tr.tabIndex = 0;
+      tr.addEventListener("click", function () { if (!String(getSelection())) toggle(); });
+      tr.addEventListener("keydown", function (e) { if (e.key === "Enter") toggle(); });
+    });
     document.querySelectorAll("th").forEach(function (th) {
       var desc = false;
       th.addEventListener("click", function () {
         var body = th.closest("table").tBodies[0], i = th.cellIndex;
         if (body.querySelector(".empty")) return;
+        Array.from(body.querySelectorAll("tr.open")).forEach(closeTrip);
         desc = !desc;
         var key = function (tr) {
           var c = tr.cells[i];
