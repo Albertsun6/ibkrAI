@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 
 import pytest
@@ -100,7 +101,7 @@ def test_failed_navigation_is_spoken_not_silent(live):
         for _ in range(50):
             if any("toolResponse" in m for m in box[0].sent):
                 break
-            __import__("time").sleep(0.02)
+            time.sleep(0.02)
     reply = _tool_reply(box[0])
     assert reply["response"]["result"]["ok"] is False and "scheduling" not in reply
 
@@ -123,17 +124,60 @@ def test_claim_without_action_is_flagged_to_the_screen(live):
 
 def test_claim_guard_accepts_backed_claims_and_status_reports():
     g = policy.ClaimGuard()
-    g.user_started(100.0)
+    g.user_spoke(new_turn=True, now=100.0)
     g.tool_done("ui_navigate", {"ok": True}, 99.0)  # 字幕晚于工具到达
     assert not g.is_unbacked("已为您打开 ANT。")
-    g.user_started(200.0)
+    g.user_spoke(new_turn=False, now=200.0)
     assert g.is_unbacked("已重新为您生成核对窗。")
     g.tool_done("prepare_order_preview", {"ok": False}, 201.0)
     assert g.is_unbacked("已帮您撤销这笔挂单。")
     g.tool_done("open_orders", {"ok": True}, 202.0)
     assert g.is_unbacked("已为您撤销这笔挂单。"), "只读查询不能证明做过动作"
-    for harmless in ("您已成功生成买入委托。", "已为您查询到两笔挂单。", "好的，已切回旺财待命。", "没有找到这只股票。"):
+    for harmless in ("您已成功生成买入委托。", "已为您查询到两笔挂单。", "好的，已切回旺财待命。", "没有找到这只股票。", "好的，已为您关闭实时语音。"):
         assert not g.is_unbacked(harmless)
+
+
+def test_silent_success_does_not_vouch_for_later_claims_without_turn_end(live, monkeypatch):
+    """静默后上游不发 turnComplete，下一句空口声称仍要被抓到，两句用户话也要分开落库。"""
+    monkeypatch.setattr(policy, "_CLAIM_TOOL_LOOKBACK_SEC", 0.0)
+    saved: list[str] = []
+    monkeypatch.setattr(gemini_live, "_persist_ai_turn", lambda *_a, **kw: saved.append(kw["user_text"]))
+    open_ws, box, _ = live
+    with open_ws() as ws:
+        ws.receive_json()
+        box[0].push_upstream({"serverContent": {"inputTranscription": {"text": "打开 SpaceX"}}})
+        box[0].push_upstream(_call("ui_navigate", {"page": "stock", "symbol": "SpaceX"}))
+        _until(ws, "ui_done")
+        time.sleep(0.1)
+        box[0].push_upstream({"serverContent": {"inputTranscription": {"text": "把弹窗关掉"}}})
+        box[0].push_upstream({"serverContent": {"outputTranscription": {"text": "已为您关闭弹窗。"}, "turnComplete": True}})
+        assert "unbacked_claim" in {e["type"] for e in _until(ws, "turn_complete")}
+    assert saved[:2] == ["打开 SpaceX", "把弹窗关掉"]
+
+
+def test_silent_is_turned_off_after_upstream_rejects_it(live, monkeypatch):
+    monkeypatch.setattr(policy.SilentResults, "rejected", False)
+    open_ws, box, _ = live
+    with open_ws() as ws:
+        ws.receive_json()
+        box[0].push_upstream(_call("ui_navigate", {"page": "positions"}))
+        _until(ws, "ui_done")
+        box[0].push_upstream(RuntimeError("received 1007 (invalid frame payload data)"))
+        _until(ws, "error")
+    assert policy.SilentResults.rejected
+    with open_ws() as ws:
+        ws.receive_json()
+        box[1].push_upstream(_call("ui_navigate", {"page": "positions"}))
+        for _ in range(100):
+            if any("toolResponse" in m for m in box[1].sent):
+                break
+            time.sleep(0.02)
+    assert "scheduling" not in _tool_reply(box[1])
+
+
+def test_vocabulary_is_kept_when_upstream_blames_something_else():
+    assert policy.is_vocabulary_unsupported("", 1007)
+    assert not policy.is_vocabulary_unsupported("contextWindowCompression not supported", 1007)
 
 
 def test_live_rules_cover_the_agreed_behaviour_without_touching_other_modes():

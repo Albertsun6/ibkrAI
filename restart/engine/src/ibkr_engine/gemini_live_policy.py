@@ -10,6 +10,7 @@ from ibkr_engine.mcp_readonly import ACTION_TOOL_NAMES, PURE_UI_TOOL_NAMES
 
 LIVE_DIRECTORY_MAX = 60
 _CLAIM_TOOL_LOOKBACK_SEC = 3.0
+_NEW_UTTERANCE_GAP_SEC = 2.0
 
 # 只抓「已为您/已帮您 + 动作」这类明确邀功的说法；「您已成功提交」是转述委托状态，不算。
 _CLAIM_RE = re.compile(
@@ -75,7 +76,10 @@ def _is_compression_unsupported(err: Any, close_code: int | None = None) -> bool
 
 def is_vocabulary_unsupported(err: Any, close_code: int | None = None) -> bool:
     low = str(err or "").lower()
-    return close_code == 1007 or "customvocabulary" in low or "custom_vocabulary" in low or "inputaudiotranscription" in low
+    if any(t in low for t in ("customvocabulary", "custom_vocabulary", "inputaudiotranscription")):
+        return True
+    # 只报 1007 没说原因时才怀疑名词表；明说是压缩或主动音频的，交给原有降级处理
+    return close_code == 1007 and not any(t in low for t in ("compression", "slidingwindow", "proactiv", "realtimeinput", "activitydetection", "sensitivity"))
 
 
 def supports_silent_result(model: str) -> bool:
@@ -88,15 +92,41 @@ def is_quiet_success(tool: str, result: Any) -> bool:
     return tool in PURE_UI_TOOL_NAMES and isinstance(result, dict) and result.get("ok") is True
 
 
+class SilentResults:
+    """界面操作成功时把工具结果标成静默。上游一旦因此断线，本进程后续改回普通方式。"""
+
+    rejected = False
+
+    def __init__(self, model: str) -> None:
+        self._supported = supports_silent_result(model)
+        self._used = False
+
+    def apply(self, tool: str, result: Any, entry: dict[str, Any]) -> bool:
+        if SilentResults.rejected or not self._supported or not is_quiet_success(tool, result):
+            return False
+        entry["scheduling"] = "SILENT"
+        self._used = True
+        return True
+
+    def note_closed(self, exc: BaseException) -> None:
+        if self._used and (getattr(exc, "code", None) == 1007 or "1007" in str(exc)):
+            SilentResults.rejected = True
+
+
 class ClaimGuard:
     """核对模型的「已为您…」是否有对应的成功操作；没有就让界面提示用户以屏幕为准。"""
 
     def __init__(self) -> None:
         self._utterance_at = 0.0
+        self._last_piece_at = float("-inf")
         self._last_ok_at = float("-inf")
 
-    def user_started(self, now: float | None = None) -> None:
-        self._utterance_at = time.monotonic() if now is None else now
+    def user_spoke(self, *, new_turn: bool, now: float | None = None) -> None:
+        """每收到一段用户字幕调用一次；静默后上游可能不发回合结束，所以停顿久了也算新的一句。"""
+        t = time.monotonic() if now is None else now
+        if new_turn or t - self._last_piece_at > _NEW_UTTERANCE_GAP_SEC:
+            self._utterance_at = t
+        self._last_piece_at = t
 
     def tool_done(self, tool: str, result: Any, now: float | None = None) -> None:
         if tool in ACTION_TOOL_NAMES and isinstance(result, dict) and result.get("ok") is True:
@@ -104,4 +134,7 @@ class ClaimGuard:
 
     def is_unbacked(self, bot_text: str) -> bool:
         # 字幕可能比工具调用晚到，往前放宽几秒，避免误报
-        return bool(_CLAIM_RE.search(bot_text or "")) and self._last_ok_at < self._utterance_at - _CLAIM_TOOL_LOOKBACK_SEC
+        text = bot_text or ""
+        if "实时语音" in text or "通话" in text:  # 道别不是业务操作
+            return False
+        return bool(_CLAIM_RE.search(text)) and self._last_ok_at < self._utterance_at - _CLAIM_TOOL_LOOKBACK_SEC

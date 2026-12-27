@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`220` 个业务模块（共 `103640` 行） · 前端静态 JS：`78` 个文件（共 `52439` 行）
+- 后端 Python：`220` 个业务模块（共 `103672` 行） · 前端静态 JS：`78` 个文件（共 `52442` 行）
 - HTTP/WS 路由：`169` 条 · SQLite 表：`35` 张 · 自动化测试：`189` 个文件 · 架构 ADR：`40` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -233,8 +233,8 @@
 - `restart/engine/src/ibkr_engine/ai_ui_catalog.py` (1079L) — 合天全站非下单界面操作单一真源注册表与统一校验网关（ADR-0025）。
 - `restart/engine/src/ibkr_engine/codex_ai.py` (338L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
 - `restart/engine/src/ibkr_engine/gemini_history.py` (223L) — Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。
-- `restart/engine/src/ibkr_engine/gemini_live.py` (935L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
-- `restart/engine/src/ibkr_engine/gemini_live_policy.py` (107L) — Gemini Live 实时语音的话术与命中策略：股票名单、名词表、静默调度与「没做却说做了」核对（纯函数，不碰报单）。
+- `restart/engine/src/ibkr_engine/gemini_live.py` (934L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
+- `restart/engine/src/ibkr_engine/gemini_live_policy.py` (140L) — Gemini Live 实时语音的话术与命中策略：股票名单、名词表、静默调度与「没做却说做了」核对（纯函数，不碰报单）。
 - `restart/engine/src/ibkr_engine/gemini_stream.py` (388L) — Google AI Studio · Gemini 4 文本/多模态 SSE 流式问答子系统（从 gemini_live.py 拆出）。
 - `restart/engine/src/ibkr_engine/local_llm.py` (309L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
 - `restart/engine/src/ibkr_engine/local_stt.py` (367L) — 本机回环语音转写客户端（仅连 127.0.0.1:18081 Qwen3-ASR / whisper-server，严禁静默上云）。
@@ -271,7 +271,7 @@
 
 ## 4. 前端静态 JS 模块索引（`restart/engine/src/ibkr_engine/web/static/`）
 
-- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1859L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
+- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1862L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
 - `restart/engine/src/ibkr_engine/web/static/ai-drag.js` (540L) [`removeEventListener, addEventListener, ResizeObserver`] — 合天 AI 副驾悬浮对话框自由拖拽、八向缩放与视口钳位控制器（双态可拖可缩、位置尺寸持久化、双击复位）。
 - `restart/engine/src/ibkr_engine/web/static/ai-history.js` (130L) [`DeskAIHistory`] — 合天 AI 副驾引擎状态绿点与 SQLite 历史会话菜单控制器（window.DeskAIHistory）。
 - `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js` (1113L) [`DeskAILiveAudio`] — 合天 Gemini 4 Live 主线程音频控制器：优先 AudioWorklet 独立线程，异常或旧环境平滑降级；严格隔离代际与静音 epo…
