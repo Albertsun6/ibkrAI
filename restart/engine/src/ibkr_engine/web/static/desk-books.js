@@ -810,7 +810,7 @@
     ],
     switches: [
       { key: "trunc_int", attr: "data-dt-trunc", label: gT("position.trunc_int", "总额取整"), checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: 2 }; } },
-      { key: "group_by", attr: "data-dt-group", label: gT("position.group_by", "按标的聚合"), checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
+      { key: "group_by", attr: "data-dt-group", label: gT("position.group_by", "合并同一标的"), checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
       { key: "hide_locked", attr: "data-dt-locked", label: gT("position.hide_locked", "隐藏未解禁"), checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } }
     ]
   };
@@ -1099,8 +1099,8 @@
       return '<button type="button" class="pill' + (seg === pair[0] ? " on" : "") + '" data-seg="' + pair[0] + '">' + pair[1] + "</button>";
     }).join("");
     html += '<span class="pill-sep"></span>';
-    html += '<button type="button" class="pill' + (grpMode === "flat" ? " on" : "") + '" data-grp="flat">平铺</button>';
-    html += '<button type="button" class="pill' + (grpMode === "underlying" ? " on" : "") + '" data-grp="underlying">按标的</button>';
+    html += '<button type="button" class="pill' + (grpMode === "flat" ? " on" : "") + '" data-grp="flat" data-tip="每笔持仓一行">逐笔</button>';
+    html += '<button type="button" class="pill' + (grpMode === "underlying" ? " on" : "") + '" data-grp="underlying" data-tip="同一只股票的正股和期权合成一组">合并</button>';
     var gk = lastSnap && lastSnap.greeks;
     if (gk && gk.ok && seg !== "stock") {
       html += ["delta", "gamma", "theta", "vega"].map(function (key) {

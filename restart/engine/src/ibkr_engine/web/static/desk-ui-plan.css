@@ -146,3 +146,9 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
   .dui-lg .dui-top-row .dui-spacer { justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .dui-dt td { animation: none !important; } }
+.dui-pie { display: flex; align-items: center; gap: 14px; font-size: var(--fs-detail); color: var(--c-text-2); }
+.dui-pie svg { width: 96px; height: 96px; flex: none; transform: rotate(-90deg); border-radius: 50%; }
+.dui-pie-leg { display: grid; gap: 2px; }
+.dui-pie-leg span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dui-pie-leg b { margin-left: auto; padding-left: 10px; font-weight: var(--fw-medium); color: var(--c-text); }
+.dui-pie-leg i { width: 8px; height: 8px; border-radius: 2px; }

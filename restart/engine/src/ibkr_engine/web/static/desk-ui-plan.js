@@ -82,6 +82,18 @@
     return true;
   }
 
+  /* 占比饼图加图例。items: [{label, pct（合计 100）, text, color}] */
+  function pie(items) {
+    var from = 0;
+    var arcs = items.map(function (it) {
+      var arc = '<circle r="25" cx="50" cy="50" fill="none" stroke="' + it.color + '" stroke-width="50" pathLength="100" stroke-dasharray="' + it.pct.toFixed(2) + ' 100" stroke-dashoffset="' + (-from).toFixed(2) + '" data-tip="' + U.esc(it.label + " " + it.text) + '"></circle>';
+      from += it.pct;
+      return arc;
+    }).join("");
+    var legend = items.map(function (it) { return '<span><i style="background:' + it.color + '"></i>' + U.esc(it.label) + "<b>" + U.esc(it.text) + "</b></span>"; }).join("");
+    return '<div class="dui-pie num"><svg viewBox="0 0 100 100" role="img" aria-label="占比">' + arcs + '</svg><div class="dui-pie-leg">' + legend + "</div></div>";
+  }
+
   /* 列固定、只调宽度的表头，给自己画表体的页面用 */
   function fixedHead(table, pageId, columns) {
     var DT = root.DeskTable, head = table && table.tHead, schema = { columns: columns };
@@ -116,6 +128,6 @@
 
   Object.assign(U, {
     switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, pie: pie, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

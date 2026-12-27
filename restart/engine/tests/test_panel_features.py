@@ -281,7 +281,7 @@ def test_dashboard_and_reports_routes(engine, fake, clock):
     page = client.get("/")
     assert page.status_code == 200
     assert "<h3>净值</h3>" in page.text
-    assert "<h3>超额流动性</h3>" in page.text
+    assert ">距强平</h3>" in page.text
     assert "近似上一交易日净值" in page.text
     assert "<h2>成交</h2>" in page.text
     assert "<h2>Flex</h2>" in page.text

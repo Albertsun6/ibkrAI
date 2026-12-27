@@ -180,7 +180,7 @@ _UI_EXTRA_SYNONYMS: dict[str, str] = {
     "list.set_sort": "排序 排个序 排一下 升降序 盈亏 赚多少 亏多少 市值 涨跌 涨幅",
     "list.set_columns": "列预设 列管理 调整列 显示列",
     "list.set_view_mode": "多图 宫格 网格 看盘 表格 列表 视图 模式 切换",
-    "list.set_filter": "筛选 过滤 清空筛选 正股 期权 分段 按标的 分组 平铺",
+    "list.set_filter": "筛选 过滤 清空筛选 正股 期权 分段 按标的 分组 平铺 逐笔 合并",
     "list.export_csv": "导出 CSV 下载表格",
     "stock.switch_tab": "页签 切换 图表 K线 期权链 今日 财务 财报 估值 档案 简况 概况",
     "chart.set_config": "主图 副图 指标 布林带 布林 BOLL 均线 MA EMA MACD RSI KDJ 成交量 VOL 蜡烛 折线 面积图 周期 分时 日线 周线 月线",

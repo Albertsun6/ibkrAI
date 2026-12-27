@@ -1751,7 +1751,7 @@
           var bits = [];
           if (block.source) bits.push(block.source);
           if (block.cadence) bits.push(block.cadence);
-          stamp.textContent = bits.join(" · ") + "。正股和期权在同一页。分段：全部 / 正股 / 期权。平铺列出当前分段；按标的把期权折进同一组。";
+          stamp.textContent = bits.join(" · ") + "。正股和期权在同一页。分段：全部 / 正股 / 期权。逐笔列出当前分段；合并把期权折进同一组。";
         }
       }
       if (snap && snap.status && root.document.getElementById("status-readonly")) {

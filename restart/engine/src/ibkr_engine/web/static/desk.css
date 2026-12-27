@@ -2291,10 +2291,12 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-tgl { height: 24px; padding: 0 9px; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); background: transparent; color: var(--c-text-2); font-size: var(--fs-detail); cursor: pointer; }
 .pos-ov-tgl:hover { color: var(--c-text); border-color: var(--c-brand); }
 .pos-ov-grid { display: flex; align-items: stretch; gap: 22px; flex-wrap: wrap; }
-.pos-ov-hero { min-width: 230px; padding-right: 22px; border-right: 1px solid var(--c-line); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.pos-ov-hero { min-width: 200px; padding-right: 22px; border-right: 1px solid var(--c-line); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .pos-ov-nav { font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--c-text); line-height: 1.2; }
 .pos-ov-day { font-size: var(--fs-detail); color: var(--c-text-2); }
-.pos-ov-metrics { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 18px; align-items: center; }
+.pos-ov-metrics { flex: 1 1 380px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.pos-ov-pair { flex: 1 0 auto; white-space: nowrap; display: flex; flex-direction: column; gap: 10px; }
+.pos-ov-pie { display: flex; align-items: center; }
 .pos-ov-cell { display: flex; flex-direction: column; gap: 3px; }
 .pos-ov-k { font-size: var(--fs-detail); color: var(--c-text-2); }
 .pos-ov-v { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); }
@@ -2622,32 +2624,6 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .cards .trunc-num {
   margin-right: 5px;
 }
-.pos-alloc {
-  margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px solid var(--c-line);
-}
-.pos-alloc-bar {
-  display: flex;
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--c-line);
-  gap: 1px;
-}
-.pos-alloc-seg { height: 100%; min-width: 2px; transition: opacity .15s; }
-.pos-alloc-seg:hover { opacity: .82; }
-.pos-alloc-leg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 6px;
-  font-size: var(--fs-detail);
-  color: var(--c-text-2);
-}
-.pos-alloc-lg { display: inline-flex; align-items: center; gap: 5px; }
-.pos-alloc-lg i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .pill-sep {
   display: inline-block;
   width: 1px;

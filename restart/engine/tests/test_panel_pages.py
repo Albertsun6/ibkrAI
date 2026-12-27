@@ -80,7 +80,7 @@ def test_dashboard_keeps_existing_fields():
     for needle in (
         "<h3>净值</h3>",
         "<h3>当日盈亏</h3>",
-        "<h3>超额流动性</h3>",
+        ">距强平</h3>",
         "<h3>保证金</h3>",
         "IB 出站节奏",
         "Greeks 汇总",

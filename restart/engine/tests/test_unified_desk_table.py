@@ -189,6 +189,9 @@ vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[2].replace("desk-table.js", "desk-table-modal.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
+const realUI = { DeskUI: { esc: String } };
+vm.runInNewContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-ui-plan.js"), "utf8"), { window: realUI });
+window.DeskUI = { pie: realUI.DeskUI.pie };
 vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-books-overview.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-books-orders.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), window);
@@ -200,12 +203,12 @@ DB.open("positions");
 // 1) 默认自动隐藏未解禁正股 IBKR（期权与 NVDA 仍正常显示），关闭开关后恢复显示 3.9862 碎股精度
 if (el("books-tb").innerHTML.indexOf("3.9862") >= 0) throw new Error("expected locked IBKR STK hidden by default");
 if (el("books-tb").innerHTML.indexOf("NVDA") < 0) throw new Error("expected NVDA visible");
-if (el("pos-overview").innerHTML.indexOf("2 仓") < 0) throw new Error("expected 2 仓 when IBKR STK hidden");
+if (el("pos-overview").innerHTML.indexOf("持仓市值") < 0) throw new Error("expected 持仓市值");
 DT.setState("positions", { hide_locked: false }, DB.posSchema);
 if (el("books-tb").innerHTML.indexOf("3.9862") < 0) throw new Error("expected IBKR fractional qty 3.9862 when hide_locked=false");
 if (el("books-tb").innerHTML.indexOf("wt-bar") < 0) throw new Error("expected wt-bar");
-if (el("pos-overview").innerHTML.indexOf("pos-alloc-bar") < 0) throw new Error("expected pos-alloc-bar");
-if (el("books-tabs").innerHTML.indexOf("按标的") < 0) throw new Error("expected underlying toggle");
+if (el("pos-overview").innerHTML.indexOf("stroke-dasharray") < 0) throw new Error("expected pie");
+if (el("books-tabs").innerHTML.indexOf("合并") < 0) throw new Error("expected underlying toggle");
 
 // 2) 默认开启总额整数截断：持仓数量保留完整碎股 3.9862，金额列截断并带 trunc-num 与精确值气泡
 if (el("books-tb").innerHTML.indexOf("trunc-num") < 0) throw new Error("expected trunc-num class by default");

@@ -448,7 +448,7 @@ const qa = (s) => document.querySelectorAll(s);
   const attHtml = q(".ot-att-bar").innerHTML;
   const noAttSub = attHtml.indexOf("括号单") < 0 && attHtml.indexOf("触发挂单") < 0;
   const footText = q(".otfoot").textContent;
-  const conciseFoot = footText.indexOf("USD") < 0 && footText.indexOf("超额流动") < 0 && footText.indexOf("金额") >= 0 && footText.indexOf("可用") >= 0;
+  const conciseFoot = footText.indexOf("USD") < 0 && footText.indexOf("距强平") < 0 && footText.indexOf("金额") >= 0 && footText.indexOf("可用") >= 0;
 
   // 2) ±50 步进 + 最低 1 点 + 回到 50
   q("[data-o='inc'][data-f='qty']").click();

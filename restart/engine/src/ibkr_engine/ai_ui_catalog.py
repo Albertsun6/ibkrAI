@@ -265,7 +265,7 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
         "ui_side_effect": "local_pref",
         "doc_title": "筛选持仓或选股分组、分段与关键词或清空筛选",
         "highlight_target": "#desk-filter, #books-q",
-        "narration_tpl": "通过顶部筛选条可按正股/期权分段、平铺/按标的分组或关键词过滤列表，随时一键清空恢复全量视图。",
+        "narration_tpl": "通过顶部筛选条可按正股/期权分段、逐笔/合并或关键词过滤列表，随时一键清空恢复全量视图。",
         "params_schema": {
             "query": {"type": "token", "max_len": 32},
             "clear": {"type": "bool"},
@@ -637,7 +637,7 @@ _SCOPE_PROMPT_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("returns_deep", re.compile(r"下钻|按入场|按出场|入场基准|出场基准|穿透返回|报告列设置|重置报告", re.I)),
     ("bookkeeping_modal", re.compile(r"记一笔|录入弹窗|预填记账|运营费用|借券成本|已分配分润", re.I)),
     ("status_cards", re.compile(r"更新日志|审计视图|工具调用|auto\s*路由|提示词筛选|拒单翻译|状态卡片", re.I)),
-    ("list", re.compile(r"排序|升序|降序|列预设|列管理|多图|宫格|网格|列表视图|导出\s*csv|清空筛选|筛选列表|正股|期权|按标的|平铺", re.I)),
+    ("list", re.compile(r"排序|升序|降序|列预设|列管理|多图|宫格|网格|列表视图|导出\s*csv|清空筛选|筛选列表|正股|期权|按标的|平铺|逐笔持仓|合并持仓", re.I)),
     ("ledger_news", re.compile(r"报告|盈亏|成交明细|最佳时间|总账|明细账|记账|新闻|快讯|突发|播报|朗读|弹窗提醒", re.I)),
 )
 
