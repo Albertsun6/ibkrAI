@@ -17,7 +17,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.chart_math import bollinger, macd, moving_average, rsi, spec_for
-from ibkr_engine.us_session import is_completed_daily_bar, rth_close_dt, session_status
+from ibkr_engine.us_session import bars_missed_close, is_completed_daily_bar, rth_close_dt, session_status
 
 ET = ZoneInfo("America/New_York")
 
@@ -1066,20 +1066,21 @@ def build_stock_technical_bundle(
     }
 
 
-def _lookup_cached_series_bars(state: dict[str, Any], raw_view: str) -> list[dict[str, Any]]:
+def _lookup_cached_series_bars(state: dict[str, Any], raw_view: str, now_et: datetime) -> list[dict[str, Any]]:
     if not isinstance(state, dict):
         return []
     spec = spec_for(raw_view)
     cached_map = state.get("cached_series")
+    fetched_map = state.get("cached_series_at") or {}
     if isinstance(cached_map, dict):
         for use_rth in (1, 0):
             key = spec.key(use_rth)
             bars = cached_map.get(key)
-            if isinstance(bars, list) and bars:
+            if isinstance(bars, list) and bars and not bars_missed_close(str(fetched_map.get(key) or ""), now_et):
                 return bars
     if str(state.get("chart_view") or "").strip().lower() == spec.id:
         cb = state.get("chart_bars")
-        if isinstance(cb, list) and cb:
+        if isinstance(cb, list) and cb and not bars_missed_close(str(state.get("chart_fetched_at") or ""), now_et):
             return cb
     return []
 
@@ -1102,11 +1103,13 @@ def enrich_board_with_cached_chart(
     tech = analysis.get("technical")
     if not isinstance(tech, dict) or not isinstance(tech.get("daily"), dict):
         return detail_data
+    from ibkr_engine.stock_detail_live import _engine_now_et
+
     broker = getattr(engine, "broker", None)
     cached_bars: list[dict[str, Any]] = []
     if broker is not None:
         try:
-            cached_bars = _lookup_cached_series_bars(broker.detail_state(symbol) or {}, raw)
+            cached_bars = _lookup_cached_series_bars(broker.detail_state(symbol) or {}, raw, _engine_now_et(engine))
         except Exception:
             cached_bars = []
     active_ta = _eval_timeframe_bars(cached_bars, raw, live_basis=False)

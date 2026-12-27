@@ -556,6 +556,7 @@ class DetailFeed:
                 "bars_at": float(st.bars_at or 0.0),
                 "bars_fetched_at": _iso(st.bars_at),
                 "cached_series": {k: list(ex.bars) for k, ex in st.extras.items() if ex.bars},
+                "cached_series_at": {k: _iso(ex.bars_at) for k, ex in st.extras.items() if ex.bars},
                 "bars_fresh": bool(st.bars_at and wall - st.bars_at < bars_ttl(wall)),
                 "bars_loading": st.bars_req is not None,
                 "bars_error": st.bars_error,

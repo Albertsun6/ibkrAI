@@ -129,6 +129,8 @@ html[data-theme="light"] .stock-detail {
 .sd-chart .sd-last-tag { cursor: help; pointer-events: auto; }
 .sd-chart .sd-last-tag-bg { fill: var(--c-bg, #ffffff); fill-opacity: 0.92; stroke: var(--chart-last-pill, #1565c0); stroke-width: 1; }
 .sd-chart .sd-last-tag-t { fill: var(--chart-last-pill, #1565c0); font-size: 13px; font-weight: 600; pointer-events: none; }
+.sd-chart .sd-stale-tag .sd-last-tag-bg { fill: var(--c-warn-soft); fill-opacity: 1; stroke: var(--c-warn); }
+.sd-chart .sd-stale-tag .sd-last-tag-t { fill: var(--c-warn); }
 /* 四时段背景区分：夜盘（暮靛蓝）、盘前（晨琥珀）、盘中（聚光主底）、盘后（暮青蓝），随 html[data-theme/data-palette] 联动。 */
 .sd-chart .sd-band-rth { fill: var(--chart-band-rth, transparent); }
 .sd-chart .sd-band-ext { fill: var(--chart-band-ext); }
