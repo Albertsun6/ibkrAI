@@ -8,6 +8,12 @@
 
 ![持仓页，图中为虚构数据](docs/images/home/positions.jpg)
 
+## 先看视频
+
+[![3 分钟快速上手视频，点开下载后播放](docs/images/home/tutorial.jpg)](https://github.com/Albertsun6/ibkrAI/releases/download/v1.34.0/hetian-tutorial-1.34.0.mp4)
+
+[3 分钟快速上手视频](https://github.com/Albertsun6/ibkrAI/releases/download/v1.34.0/hetian-tutorial-1.34.0.mp4)（对应 1.34.0 版，10 MB）：安装、首次配置、看持仓、下单、看报告。点开会下载，下载完双击就能看。
+
 ## 能做什么
 
 - **看持仓和盈亏：** 正股、期权放在一起，按标的归类。

@@ -45,7 +45,7 @@ def test_list_pages_put_toolbar_in_the_title_row_and_drop_long_notes():
         "只读。有中文名显示中文名",
         "顶部横幅在每一页都保留",
         "每天收盘后生成 Markdown",
-        "软件锁：报单接口已封死",
+        "下单开关关着，发不出订单",
     )
     help_sec = _section("help")
     for text in moved:
