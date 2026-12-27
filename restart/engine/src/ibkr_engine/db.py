@@ -342,18 +342,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping_entries (
     updated_at TEXT NOT NULL
 );
 
--- 网格：每天开盘前的高低点预测。只追加，同一天同一只取最后一条。
-CREATE TABLE IF NOT EXISTS grid_forecasts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    day TEXT NOT NULL,
-    symbol TEXT NOT NULL,
-    low REAL NOT NULL,
-    high REAL NOT NULL,
-    created_at TEXT NOT NULL,
-    actor TEXT NOT NULL DEFAULT ''
-);
-
--- 两小时窗口的高低点预测。只追加，同一窗口取最后一条；不和上面的整天预测混用。
+-- 预测（起止时间、最高最低价），要模拟时再带上策略、资金、偏差和止损。只追加，同一 plan_id 取最后一条。
 CREATE TABLE IF NOT EXISTS grid_window_forecasts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     day TEXT NOT NULL,
@@ -364,7 +353,14 @@ CREATE TABLE IF NOT EXISTS grid_window_forecasts (
     low REAL NOT NULL,
     high REAL NOT NULL,
     created_at TEXT NOT NULL,
-    actor TEXT NOT NULL DEFAULT ''
+    actor TEXT NOT NULL DEFAULT '',
+    plan_id TEXT NOT NULL DEFAULT '',
+    strategy TEXT NOT NULL DEFAULT '',
+    capital REAL NOT NULL DEFAULT 0,
+    dev REAL NOT NULL DEFAULT 0,
+    stop_low REAL NOT NULL DEFAULT 0,
+    stop_high REAL NOT NULL DEFAULT 0,
+    cancelled INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
@@ -599,6 +595,15 @@ def connect(path: Path) -> SerializedConnection:
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
+    # 第一版预测表没有编号和策略；已填过的按「标的 + 开始时刻」补上编号。
+    plan_cols = {row[1] for row in conn.execute("PRAGMA table_info(grid_window_forecasts)")}
+    if plan_cols and "plan_id" not in plan_cols:
+        conn.execute("ALTER TABLE grid_window_forecasts ADD COLUMN plan_id TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE grid_window_forecasts ADD COLUMN strategy TEXT NOT NULL DEFAULT ''")
+        for name in ("capital", "dev", "stop_low", "stop_high"):
+            conn.execute(f"ALTER TABLE grid_window_forecasts ADD COLUMN {name} REAL NOT NULL DEFAULT 0")
+        conn.execute("ALTER TABLE grid_window_forecasts ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0")
+        conn.execute("UPDATE grid_window_forecasts SET plan_id = symbol || '-' || start_ts")
     cols = {row[1] for row in conn.execute("PRAGMA table_info(daily_nav)")}
     if "source" not in cols:
         conn.execute("ALTER TABLE daily_nav ADD COLUMN source TEXT NOT NULL DEFAULT 'live'")

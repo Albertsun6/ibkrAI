@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "theme_boot.html" %}
+  <title>自动交易</title>
+  <link rel="icon" type="image/svg+xml" href="/static/brand/hetian-icon-16.svg">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v() }}">
+  <style>
+    .at-note, .at-form small { color: var(--muted); }
+    .at-form { display: grid; gap: 14px; max-width: 640px; }
+    .at-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .at-form [hidden] { display: none; }
+    .at-sim { display: grid; gap: 14px; }
+    .at-calc { margin: 0; font-variant-numeric: tabular-nums; }
+    .at-tested { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+    .at-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); align-content: end; min-width: 0; }
+    .at-form input, .at-form select { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font-size: 16px; font-variant-numeric: tabular-nums; }
+    .at-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .at-actions .btn, .at-plan .btn { min-height: 44px; }
+    .at-plan { padding: 14px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+    .at-plan p { margin: 4px 0; }
+    .at-plan table { width: 100%; max-width: 640px; margin-top: 8px; }
+    .at-plan th, .at-plan td { text-align: right; }
+    .at-plan th:first-child, .at-plan td:first-child { text-align: left; }
+    @media (max-width: 480px) { .at-row.when { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <strong>自动交易</strong>
+      <span>现在只记录，不下单</span>
+    </div>
+    <div class="row-actions"><a class="btn" href="/">返回面板</a></div>
+  </header>
+  <main class="wrap">
+    <section class="panel">
+      <h2 id="at-title">新预测</h2>
+      <form id="at-form" class="at-form" data-csrf="{{ csrf }}">
+        <label>标的（美股代码，或 MNQ）
+          <input name="symbol" list="at-symbols" required autocapitalize="characters" autocomplete="off" spellcheck="false">
+        </label>
+        <datalist id="at-symbols">{% for name in tested %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+        <small id="at-contract" hidden>MNQ 按 {{ mnq_contract[:4] }} 年 {{ mnq_contract[4:]|int }} 月合约算。</small>
+        <div class="at-row when">
+          <label>开始<input name="start" type="datetime-local" required></label>
+          <label>截止<input name="end" type="datetime-local" required></label>
+        </div>
+        <small>按你设备的当地时间填。开始前可以改、可以撤销，一开始就锁定。</small>
+        <div class="at-row">
+          <label>预测最低<input name="low" type="number" inputmode="decimal" step="any" min="0" required autocomplete="off"></label>
+          <label>预测最高<input name="high" type="number" inputmode="decimal" step="any" min="0" required autocomplete="off"></label>
+        </div>
+        <label>策略
+          <select name="strategy">
+            <option value="">只记预测，不选策略</option>
+            {% for key, name, what in strategies %}<option value="{{ key }}">{{ name }}：{{ what }}</option>{% endfor %}
+          </select>
+        </label>
+        <small id="at-untested" hidden>这只不在下面的回测清单里，只能记预测。想选策略，先把它加进清单。</small>
+        <div class="at-sim" id="at-sim" hidden>
+          <div class="at-row">
+            <label><span id="at-unit"></span><input name="capital" type="number" inputmode="decimal" step="any" min="0" autocomplete="off"></label>
+            <label><span>可能猜偏多少</span><input name="dev" type="number" inputmode="decimal" step="any" min="0" autocomplete="off"></label>
+          </div>
+          <div class="at-row">
+            <label>下方止损价<input name="stop_low" type="number" inputmode="decimal" step="any" min="0" autocomplete="off"></label>
+            <label>上方止损价<input name="stop_high" type="number" inputmode="decimal" step="any" min="0" autocomplete="off"></label>
+          </div>
+          <label>收益比：亏 1 赚多少（改它会重算两个止损价）<input name="ratio" type="number" inputmode="decimal" step="any" min="0" autocomplete="off"></label>
+          <p class="at-calc" id="at-low"></p>
+          <p class="at-calc" id="at-high"></p>
+          <small id="at-calc-note"></small>
+        </div>
+        <div class="at-actions">
+          <button class="btn primary" type="submit">保存</button>
+          <button class="btn" type="button" id="at-reset" hidden>不改了</button>
+          <span id="at-msg" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>记录</h2>
+      <p class="at-note">现在还不能模拟，先把预测和选好的策略记下来。模拟做好后，盈亏和猜得准不准会显示在这里。</p>
+      {% for p in plans[:100] %}
+      <div class="at-plan" data-plan='{{ p|tojson }}'>
+        <p><strong>{{ p.symbol }}{% if p.contract %} {{ p.contract }}{% endif %}</strong> · <span data-ts="{{ p.start_ts }}"></span> 至 <span data-ts="{{ p.end_ts }}"></span> · {{ p.state }}</p>
+        <p>预测 {{ "%.2f"|format(p.low) }} 到 {{ "%.2f"|format(p.high) }}{% if p.result and p.result.low is defined %}；实际 {{ "%.2f"|format(p.result.low) }} 到 {{ "%.2f"|format(p.result.high) }}，最低差 {{ "%.2f"|format((p.low - p.result.low)|abs) }}，最高差 {{ "%.2f"|format((p.high - p.result.high)|abs) }}{% endif %}</p>
+        {% for key, name, what in strategies if key == p.strategy %}
+        <p>{{ name }}：{{ what }} · {{ "{:,.0f}".format(p.capital) }} {{ "手" if p.symbol == "MNQ" else "美元" }} · 偏差 {{ "%g"|format(p.dev) }} · 止损 {{ "%.2f"|format(p.stop_low) }} / {{ "%.2f"|format(p.stop_high) }}</p>
+        {% endfor %}
+        {% if p.result and p.result.note %}<p class="at-note">{{ p.result.note }}</p>{% endif %}
+        {% if p.result and p.result.strategies %}
+        <table>
+          <thead><tr><th>策略</th><th>模拟盈亏</th></tr></thead>
+          <tbody>
+            {% for key, name, what in strategies %}
+            {% set r = p.result.strategies[key] %}
+            <tr><td>{{ name }}{{ "（你选的）" if key == p.strategy else "（对比）" }}</td><td>{% if r.skipped %}没做{% else %}{{ "{:+,.0f}".format(r.net) }} 美元{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+        {% if p.state == "未开始" %}
+        <div class="at-actions"><button class="btn" type="button" data-act="edit">修改</button><button class="btn" type="button" data-act="cancel">撤销</button></div>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="at-note">还没有记录。</p>
+      {% endfor %}
+    </section>
+    <section class="panel">
+      <h2>回测清单</h2>
+      <p class="at-note">放进来的标的才能选策略，以后也只模拟这些。所有美股都能记预测，不用放进来。回测过的只有 SPCX 和 MNQ。</p>
+      <form id="at-tested" class="at-form">
+        <div id="at-rows" class="at-sim"></div>
+        <div class="at-actions">
+          <button class="btn" type="button" id="at-add">加一个</button>
+          <button class="btn primary" type="submit">保存清单</button>
+          <span id="at-tested-msg" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var STARTS = {{ starts|tojson }}, ROWS = {{ tested.items()|list|tojson }}, TESTED = {};
+      ROWS.forEach(function (row) { TESTED[row[0]] = row[1]; });
+      var form = document.getElementById("at-form"), f = form.elements;
+      var $ = function (id) { return document.getElementById(id); };
+      var submit = form.querySelector("[type=submit]"), planId = "", touched = false, wanted = 0;  // touched：止损被动过；wanted：用户定的收益比
+      function local(ts) {
+        var d = new Date(ts * 1000);
+        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      }
+      function epoch(value) { return Math.floor(new Date(value).getTime() / 1000); }
+      function sym() { return f.symbol.value.trim().toUpperCase().replace(/ /g, "."); }
+      function isMnq() { return sym() === "MNQ"; }
+      function num(name) { return f[name].value === "" ? NaN : Number(f[name].value); }
+      function price(value) { var tick = isMnq() ? 0.25 : 0.01; return (Math.round(value / tick) * tick).toFixed(2); }
+
+      /* 三档进场均价在最低价上方半个偏差，三档止盈均价在最高价下方半个偏差；另一头对称。 */
+      function sides() {
+        var L = num("low"), H = num("high"), e = num("dev");
+        return { L: L, H: H, e: e, buy: L + e / 2, sell: H - e / 2, reward: H - L - e };
+      }
+      function defaultStops() {
+        var s = sides();
+        f.stop_low.value = s.L > 0 && s.e > 0 ? price(s.L - s.e) : "";
+        f.stop_high.value = s.H > 0 && s.e > 0 ? price(s.H + s.e) : "";
+      }
+      function units(s) {
+        if (isMnq()) return num("capital") * 2;
+        var share = f.strategy.value === "1" ? 1 : 0.7;
+        return Math.floor(num("capital") * 4 * share / ((s.L + s.H) / 2) / 3) * 3;
+      }
+      function calc(keepRatio) {
+        var s = sides(), note = "";
+        $("at-low").textContent = $("at-high").textContent = "";
+        if (!(s.L > 0 && s.H > s.L && s.e > 0)) {
+          if (!keepRatio) f.ratio.value = "";
+          $("at-calc-note").textContent = "填好最低价、最高价和偏差后，这里显示收益比。";
+          return;
+        }
+        var risks = [s.buy - num("stop_low"), num("stop_high") - s.sell], n = units(s);
+        var ok = num("stop_low") < s.L && num("stop_high") > s.H;
+        if (s.reward <= 0 || s.H - s.L < 4 * s.e) {
+          note = "高低点只差 " + (s.H - s.L).toFixed(2) + "，不到偏差的 4 倍（" + (4 * s.e).toFixed(2) + "），策略不会做。";
+        } else if (!ok) {
+          note = "下方止损价要低于最低价，上方止损价要高于最高价。";
+        } else {
+          [["at-low", "靠近最低价买入"], ["at-high", "靠近最高价做空"]].forEach(function (row, i) {
+            var text = row[1] + "：亏 1 赚 " + (s.reward / risks[i]).toFixed(1);
+            if (n > 0) text += "，止损一次约亏 " + Math.round(n * risks[i]).toLocaleString("en-US") + " 美元";
+            $(row[0]).textContent = text + "，赢 " + Math.round(100 * risks[i] / (risks[i] + s.reward)) + "% 以上才不亏。";
+          });
+          note = "按三档都成交、三档都止盈来算，没算手续费和滑点" + (f.strategy.value === "1" ? "" : "，也没算网格") +
+            (n > 0 ? "。两头都止损约亏 " + Math.round(n * (risks[0] + risks[1])).toLocaleString("en-US") + " 美元" : "") + "。";
+        }
+        $("at-calc-note").textContent = note;
+        if (!keepRatio) f.ratio.value = ok && s.reward > 0 && Math.abs(risks[0] - risks[1]) < 0.02 ? (s.reward / risks[0]).toFixed(1) : "";
+      }
+      function refresh() {
+        var listed = Object.prototype.hasOwnProperty.call(TESTED, sym());
+        if (!listed) f.strategy.value = "";
+        f.strategy.disabled = !listed;
+        $("at-untested").hidden = listed || !sym();
+        $("at-contract").hidden = !isMnq();
+        $("at-sim").hidden = !f.strategy.value;
+        ["capital", "dev", "stop_low", "stop_high"].forEach(function (name) { f[name].required = !!f.strategy.value; });
+        $("at-unit").textContent = isMnq() ? "主力手数（3 的倍数）" : "资金（美元，按 4 倍杠杆）";
+        if (f.strategy.value && f.dev.value === "") f.dev.value = TESTED[sym()];
+        if (!touched) defaultStops();
+        if (wanted) applyRatio(); else calc(false);
+      }
+      function applyRatio() {
+        var s = sides(), risk = s.reward / wanted;
+        if (risk > 0) {
+          touched = true;
+          f.stop_low.value = price(s.buy - risk);
+          f.stop_high.value = price(s.sell + risk);
+        }
+        calc(true);
+      }
+      function defaultTime() {
+        var ts = isMnq() ? STARTS.MNQ : STARTS[""];
+        f.start.value = local(ts);
+        f.end.value = local(ts + 7200);
+      }
+      function post(url, body, okText, msg, button) {
+        msg.textContent = "正在保存…";
+        button.disabled = true;
+        fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": form.dataset.csrf },
+          body: JSON.stringify(body)
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          msg.textContent = res.ok ? okText : "没有保存：" + (res.error || res.message || "未知错误");
+          if (res.ok) setTimeout(function () { location.href = "/auto-trade"; }, 700);
+          else button.disabled = false;
+        }).catch(function () {
+          msg.textContent = "没有保存：连不上合天，请重试";
+          button.disabled = false;
+        });
+      }
+      document.querySelectorAll("[data-ts]").forEach(function (el) {
+        el.textContent = new Date(Number(el.dataset.ts) * 1000).toLocaleString("zh-CN",
+          { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      });
+      form.reset();
+      f.symbol.value = new URLSearchParams(location.search).get("symbol") || ROWS[0][0];
+      defaultTime();
+      refresh();
+      f.symbol.addEventListener("change", function () {
+        f.symbol.value = sym();
+        if (!planId) defaultTime();
+        f.dev.value = f.capital.value = "";
+        touched = false;
+        wanted = 0;
+        refresh();
+      });
+      f.strategy.addEventListener("change", refresh);
+      ["low", "high", "dev", "capital"].forEach(function (name) { f[name].addEventListener("input", refresh); });
+      ["stop_low", "stop_high"].forEach(function (name) {
+        f[name].addEventListener("input", function () { touched = true; wanted = 0; calc(false); });
+      });
+      f.ratio.addEventListener("input", function () {
+        wanted = num("ratio") > 0 ? num("ratio") : 0;
+        if (wanted) applyRatio();
+      });
+      $("at-reset").addEventListener("click", function () { location.href = "/auto-trade"; });
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        post("/api/auto-trade/plans", {
+          plan_id: planId, symbol: sym(), start: epoch(f.start.value), end: epoch(f.end.value),
+          low: f.low.value, high: f.high.value, strategy: f.strategy.value, capital: f.capital.value,
+          dev: f.dev.value, stop_low: f.stop_low.value, stop_high: f.stop_high.value
+        }, "已保存，开始前还能改", $("at-msg"), submit);
+      });
+      document.querySelectorAll("[data-act]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var p = JSON.parse(btn.closest(".at-plan").dataset.plan);
+          if (btn.dataset.act === "cancel") {
+            if (confirm("撤销这条？")) post("/api/auto-trade/plans/cancel", { plan_id: p.plan_id }, "已撤销", $("at-msg"), btn);
+            return;
+          }
+          planId = p.plan_id;
+          f.symbol.value = p.symbol;
+          f.start.value = local(p.start_ts);
+          f.end.value = local(p.end_ts);
+          f.low.value = p.low;
+          f.high.value = p.high;
+          f.strategy.value = p.strategy;
+          ["capital", "dev", "stop_low", "stop_high"].forEach(function (name) { f[name].value = p[name] || ""; });
+          touched = !!p.strategy;
+          wanted = 0;
+          refresh();
+          $("at-title").textContent = "修改";
+          submit.textContent = "保存修改";
+          $("at-reset").hidden = false;
+          form.scrollIntoView({ block: "start" });
+        });
+      });
+
+      function addRow(symbol, dev) {
+        var row = document.createElement("div");
+        row.className = "at-tested";
+        row.innerHTML = '<label>标的<input name="symbol" required autocapitalize="characters" autocomplete="off"></label>' +
+          '<label>默认偏差<input name="dev" type="number" inputmode="decimal" step="any" min="0" required autocomplete="off"></label>' +
+          '<button class="btn" type="button">删掉</button>';
+        var inputs = row.querySelectorAll("input");
+        inputs[0].value = symbol;
+        inputs[1].value = dev;
+        row.querySelector("button").addEventListener("click", function () { row.remove(); });
+        $("at-rows").appendChild(row);
+        return inputs[0];
+      }
+      ROWS.forEach(function (row) { addRow(row[0], row[1]); });
+      $("at-add").addEventListener("click", function () { addRow("", "").focus(); });
+      $("at-tested").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var symbols = Array.prototype.map.call($("at-rows").children, function (row) {
+          var inputs = row.querySelectorAll("input");
+          return { symbol: inputs[0].value, dev: inputs[1].value };
+        });
+        post("/api/auto-trade/symbols", { symbols: symbols }, "已保存", $("at-tested-msg"), ev.target.querySelector("[type=submit]"));
+      });
+    })();
+  </script>
+</body>
+</html>

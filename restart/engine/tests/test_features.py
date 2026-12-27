@@ -78,7 +78,7 @@ CLOSED = [
     ("POST", "/api/ai/chat", "ai"), ("GET", "/api/ai/status", "ai"), ("GET", "/api/ai/audit", "ai"),
     ("POST", "/api/ai/live-ticket", "ai"), ("POST", "/api/voice-order/local-dispatch", "ai"),
     ("POST", "/api/ai/tts", "voice"), ("POST", "/api/voice-order/parse", "voice"),
-    ("GET", "/grid-forecast", "grid"), ("GET", "/api/grid/forecasts", "grid"),
+    ("GET", "/auto-trade", "grid"), ("GET", "/api/auto-trade/plans", "grid"),
     ("POST", "/api/bookkeeping/people", "owners"), ("PUT", "/api/bookkeeping/default-owner", "owners"),
 ]
 
@@ -113,7 +113,7 @@ def test_turning_one_on_does_not_wake_the_others(boot, only):
             assert got == (needs_two.get(path, "") if name == only else name)
     html = client.get("/").text
     shown = {
-        "news": 'data-nav="news"', "ai": 'data-nav="ai"', "grid": 'href="/grid-forecast"',
+        "news": 'data-nav="news"', "ai": 'data-nav="ai"', "grid": 'href="/auto-trade"',
         "voice": "/static/voice-ptt.js", "picks": '<span class="nvl">选股</span>', "owners": ">归属管理</a>",
     }
     assert {name for name, mark in shown.items() if mark in html} == {only}
@@ -161,7 +161,7 @@ def test_saving_applies_at_once_and_keeps_the_rest(boot):
     engine, client = boot(ALL_OFF + "web:\n  display_timezone: Asia/Tokyo\n")
     r = client.put("/api/setup/features", json={"grid": True})
     assert r.status_code == 200 and {f["name"] for f in r.json()["features"] if f["on"]} == {"grid"}
-    assert client.get("/api/grid/forecasts").status_code != 403
+    assert client.get("/api/auto-trade/plans").status_code != 403
     text = (user_dir(engine.cfg.data_dir) / "engine.yaml").read_text(encoding="utf-8")
     assert yaml.safe_load(text)["web"] == {"display_timezone": "Asia/Tokyo"}
     assert _saved(engine)["grid"] is True and _saved(engine)["news"] is False

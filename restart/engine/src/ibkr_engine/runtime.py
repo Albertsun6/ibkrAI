@@ -1209,14 +1209,10 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
         if not connected:
             return
-        from ibkr_engine import features
         from ibkr_engine.daily_backfill import symbols_missing_bars
-        from ibkr_engine.grid.download import SAMPLES
         from ibkr_engine.us_session import last_us_equity_session
 
-        # 高低点预测要用日线打分，这几只即使没关注也要补。
-        samples = SAMPLES if features.on("grid") else ()
-        syms = list(dict.fromkeys([*self.list_bar_symbols(), *samples]))
+        syms = self.list_bar_symbols()
         as_of = last_us_equity_session(self.clock.now_et())
         sig = (as_of, tuple(syms))
         now_mono = time.monotonic()
