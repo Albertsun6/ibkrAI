@@ -43,7 +43,7 @@
     return n > 0 ? "up" : "down";
   }
 
-  function renderAllocBar(rows, nlv, cleanSymbolFn) {
+  function renderAllocPie(rows, nlv, cleanSymbolFn) {
     var nav = Number(nlv);
     if (!isFinite(nav) || nav <= 0) return "";
     var bySym = {};
@@ -66,16 +66,10 @@
     if (totalPosPct < 99.5) top.push({ label: "现金/余量", pct: Math.max(0, 100 - totalPosPct), cash: true });
     var norm = top.reduce(function (acc, it) { return acc + it.pct; }, 0) || 100;
 
-    var segs = top.map(function (it, idx) {
-      var color = it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)];
-      var w = (it.pct / norm) * 100;
-      return '<span class="pos-alloc-seg" style="width:' + w.toFixed(2) + "%;background:" + color + '" data-tip="' + esc(it.label + " " + it.pct.toFixed(1) + "%") + '"></span>';
-    }).join("");
-    var legend = top.map(function (it, idx) {
-      var color = it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)];
-      return '<span class="pos-alloc-lg"><i style="background:' + color + '"></i>' + esc(it.label) + " " + it.pct.toFixed(1) + "%</span>";
-    }).join("");
-    return '<div class="pos-alloc"><div class="pos-alloc-bar">' + segs + '</div><div class="pos-alloc-leg num">' + legend + "</div></div>";
+    if (!window.DeskUI || !window.DeskUI.pie) return "";
+    return '<div class="pos-ov-pie">' + window.DeskUI.pie(top.map(function (it, idx) {
+      return { label: it.label, pct: (it.pct / norm) * 100, text: it.pct.toFixed(1) + "%", color: it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)] };
+    })) + "</div>";
   }
 
   function renderOverview(ctx) {
@@ -95,6 +89,9 @@
     var lockedRows = hideLocked ? rawPos.filter(function (r) { return isLocked(r); }) : [];
     var allPos = rawPos.filter(function (r) { return r && !r.is_total && !(hideLocked && isLocked(r)); });
     var posCount = allPos.length;
+    var priced = allPos.filter(function (r) { return r.market_value != null && isFinite(Number(r.market_value)); });
+    // 卖空记负数，和表里「合计」的市值一致；有一笔没价格就不给总数
+    var posVal = priced.length === posCount ? ovMoneyHtml(priced.reduce(function (acc, r) { return acc + Number(r.market_value); }, 0), false) : "--";
     var lockedUnreal = lockedRows.reduce(function (acc, r) { return acc + (Number(r.unrealized_pnl) || 0); }, 0);
     var adjUnreal = (p.unrealized != null && isFinite(Number(p.unrealized))) ? (Number(p.unrealized) - lockedUnreal) : p.unrealized;
     var nav = ovMoneyHtml(p.net_liquidation, false);
@@ -119,13 +116,15 @@
         '<div class="pos-ov-mini num">' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">净值</span><b>' + nav + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">持仓市值</span><b>' + posVal + "</b></span>" +
+          '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem" data-ov-k="daily"><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + unreal + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + "</span><b>" + liq + "</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + "</span><b>" + liq + " (" + esc(cush) + ")</b></span>" +
           '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
     } else {
@@ -145,15 +144,21 @@
             '<div class="pos-ov-day">当日盈亏 <b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></div>" +
           "</div>" +
           '<div class="pos-ov-metrics">' +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
+            '<div class="pos-ov-pair">' +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="全部持仓的市值相加，卖空记负数">持仓市值</span><b class="pos-ov-v"' + countTip + ">" + posVal + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
+            "</div>" +
+            '<div class="pos-ov-pair">' +
+              '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
+            "</div>" +
+            '<div class="pos-ov-pair">' +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="距强平占净值的比例">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
+            "</div>" +
           "</div>" +
-        "</div>" +
-        renderAllocBar(allPos, p.net_liquidation, cleanSym);
+          renderAllocPie(allPos, p.net_liquidation, cleanSym) +
+        "</div>";
     }
     if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.patchHtmlIfChanged) {
       if (window.DeskCore.bindTableInteraction) window.DeskCore.bindTableInteraction(box);
@@ -165,6 +170,6 @@
 
   window.DeskBooksOverview = {
     renderOverview: renderOverview,
-    renderAllocBar: renderAllocBar
+    renderAllocPie: renderAllocPie
   };
 })();

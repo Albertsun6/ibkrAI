@@ -842,12 +842,12 @@ async function run() {
   assert(appliedCanon && appliedCanon.p.con_id === 9988 && appliedCanon.opts.aiInitiated === true);
 
   // 5) Batch 1：选股精简 7 列 + 旧缓存迁移 + 切回选股回「关注」
-  assert.strictEqual(ctx.DeskPicksData.PICKS_SCHEMA.presets[0].columns.length, 7);
+  assert.strictEqual(ctx.DeskPicksData.PICKS_SCHEMA.presets[0].columns.length, 8);
   ctx.DeskTable.register("picks", ctx.DeskPicksData.PICKS_SCHEMA);
   await new Promise(r => setTimeout(r, 20));
   const picksState = ctx.DeskTable.getState("picks", ctx.DeskPicksData.PICKS_SCHEMA);
-  assert.strictEqual(picksState.hidden.length, ctx.DeskPicksData.PICKS_SCHEMA.columns.length - 7);
-  assert.strictEqual(ctx.DeskPicksData.visCols().length, 7);
+  assert.strictEqual(picksState.hidden.length, ctx.DeskPicksData.PICKS_SCHEMA.columns.length - 8);
+  assert.strictEqual(ctx.DeskPicksData.visCols().length, 8);
   let groupSet = "";
   ctx.location.hash = "#picks";
   if (!ctx.document.body.classList) ctx.document.body.classList = mkCls();

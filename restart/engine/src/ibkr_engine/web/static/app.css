@@ -698,9 +698,8 @@ html[data-page="positions"] .positions-table thead th {
 .panel-body .row-actions .btn { padding: 3px 8px; font-size: 12px; }
 .list-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .list-table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.list-table thead th, .positions-table thead th, .picks-table thead th {
-  position: sticky; top: 0; z-index: 2; background: var(--panel);
-}
+.list-table thead, .positions-table thead, .picks-table thead { position: sticky; top: 0; z-index: 2; }
+.list-table thead th, .positions-table thead th, .picks-table thead th { position: relative; background: var(--panel); }
 .product-cell, td[data-k="symbol"] { white-space: nowrap; }
 .product-symbol { font-weight: 700; font-size: 16px; color: var(--ink); }
 .product-name { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
@@ -980,7 +979,7 @@ html[data-theme="light"] .theme-icon-moon { display: block; }
   overflow: hidden; display: flex; flex-direction: column; min-height: 0;
 }
 .page-news .list-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.page-news .list-table { font-size: 14px; width: 100%; }
+.page-news .list-table { font-size: 14px; min-width: 100%; }
 .page-news .list-table th,
 .page-news .list-table td { font-size: 14px; }
 .page-news .news-time,

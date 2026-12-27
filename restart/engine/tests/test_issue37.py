@@ -244,9 +244,9 @@ def test_positions_qty_tooltip_totals_badge_and_stale(engine, fake):
     assert 'data-option-symbol="IBKR"' in pos
     assert "合计" in pos
     assert 'class="list-total"' in pos
-    assert "平铺" in pos and "按标的" in pos
+    assert "逐笔" in pos and "合并" in pos
     assert "更新于" not in pos
-    assert "超额流动性" not in pos
+    assert "距强平" not in pos
     # 测试钟钉在周六：休市时市值和当日盈亏变灰，和断线一样。数字仍在，不改成横杠。
     # 没有每秒盈亏的 IBKR 也变灰。NOK 的每秒盈亏是新鲜的，休市仍然变灰，市值用 32180。
     assert "stale" in pos

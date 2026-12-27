@@ -62,8 +62,8 @@ def test_sync_glossary_check_and_backend_api(engine):
         assert entry["domain"] in data["domains"], key
 
     assert glossary.validate_account_cards_alignment() == []
-    assert glossary.t("account.excess_liquidity") == "超额流动性"
-    assert glossary.t("account.excess_liquidity", short=True) == "超额流动"
+    assert glossary.t("account.excess_liquidity") == "距强平"
+    assert glossary.t("account.excess_liquidity", short=True) == "距强平"
     assert glossary.t("account.cushion", short=True) == "缓冲"
     assert glossary.order_status_zh("Submitted") == "已报"
     assert glossary.order_status_zh("ApiPending") == "待提交"
@@ -114,7 +114,7 @@ assert(G && ctx.window.DeskCore && ctx.window.DeskCore.glossary === G, "DeskGlos
 assert.strictEqual(G.hash, payload.hash);
 assert.strictEqual(G.t("nonexistent.key", "默认"), "默认");
 assert.strictEqual(G.s("account.cushion", ""), "缓冲");
-assert.strictEqual(G.s("account.excess_liquidity", ""), "超额流动");
+assert.strictEqual(G.s("account.excess_liquidity", ""), "距强平");
 
 for (const [k, entry] of Object.entries(raw.terms)) {
   assert.strictEqual(G.t(k, ""), entry.label, "t mismatch for " + k);
@@ -238,10 +238,10 @@ for (const file of process.argv.slice(1)) {
   vm.runInContext(fs.readFileSync(file, "utf8"), w);
 }
 
-// 1) 持仓概览展开与折叠态：excess_liquidity -> 超额流动，cushion -> 缓冲，绝不出现可用资金/安全垫
+// 1) 持仓概览展开与折叠态：excess_liquidity -> 距强平，cushion -> 缓冲，绝不出现可用资金/安全垫
 w.DeskBooks.open("positions");
 const ovExpanded = el("pos-overview").innerHTML;
-assert(ovExpanded.includes("超额流动") && ovExpanded.includes("缓冲"), ovExpanded);
+assert(ovExpanded.includes("距强平") && ovExpanded.includes("缓冲"), ovExpanded);
 assert(!ovExpanded.includes("可用资金") && !ovExpanded.includes("安全垫"), ovExpanded);
 w.DeskTable.applyPreset("positions", "risk", w.DeskBooks.posSchema);
 assert(el("books-th").innerHTML.includes(">DTE<") && !el("books-th").innerHTML.includes("离到期天数"), el("books-th").innerHTML);

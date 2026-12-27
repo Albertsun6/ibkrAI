@@ -840,7 +840,7 @@ def _positions_stamp(snap: dict) -> str:
     text = " · ".join(bits)
     if text:
         text += "。"
-    return text + "正股和期权在同一页。分段：全部 / 正股 / 期权。平铺列出当前分段的每一行；按标的把同一代码收成一组。"
+    return text + "正股和期权在同一页。分段：全部 / 正股 / 期权。逐笔列出当前分段的每一行；合并把同一代码收成一组。"
 
 
 def _session_badge(session: dict) -> str:
@@ -1247,8 +1247,8 @@ def list_toolbar(page_id: str, greeks: dict | None = None) -> str:
             '<button type="button" data-segment="option" aria-pressed="false">期权</button>'
             "</div>"
             '<div class="view-toggle" id="positions-view-toggle">'
-            '<button type="button" data-view="flat" aria-pressed="true">平铺</button>'
-            '<button type="button" data-view="underlying" aria-pressed="false">按标的</button>'
+            '<button type="button" data-view="flat" aria-pressed="true">逐笔</button>'
+            '<button type="button" data-view="underlying" aria-pressed="false">合并</button>'
             "</div>"
         )
     pnl = ""

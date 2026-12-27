@@ -38,6 +38,9 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
         "ledger_fills",
         "bk_journal",
         "auto_trade",
+        "order_archive",
+        "order_fills",
+        "news",
     }
     assert body0["tables"]["positions"]["trunc_int"] is True
     assert body0["tables"]["positions"]["trunc_v"] == 2
@@ -186,6 +189,9 @@ vm.createContext(window);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[2].replace("desk-table.js", "desk-table-modal.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
+const realUI = { DeskUI: { esc: String } };
+vm.runInNewContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-ui-plan.js"), "utf8"), { window: realUI });
+window.DeskUI = { pie: realUI.DeskUI.pie };
 vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-books-overview.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-books-orders.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), window);
@@ -197,12 +203,12 @@ DB.open("positions");
 // 1) 默认自动隐藏未解禁正股 IBKR（期权与 NVDA 仍正常显示），关闭开关后恢复显示 3.9862 碎股精度
 if (el("books-tb").innerHTML.indexOf("3.9862") >= 0) throw new Error("expected locked IBKR STK hidden by default");
 if (el("books-tb").innerHTML.indexOf("NVDA") < 0) throw new Error("expected NVDA visible");
-if (el("pos-overview").innerHTML.indexOf("2 仓") < 0) throw new Error("expected 2 仓 when IBKR STK hidden");
+if (el("pos-overview").innerHTML.indexOf("持仓市值") < 0) throw new Error("expected 持仓市值");
 DT.setState("positions", { hide_locked: false }, DB.posSchema);
 if (el("books-tb").innerHTML.indexOf("3.9862") < 0) throw new Error("expected IBKR fractional qty 3.9862 when hide_locked=false");
 if (el("books-tb").innerHTML.indexOf("wt-bar") < 0) throw new Error("expected wt-bar");
-if (el("pos-overview").innerHTML.indexOf("pos-alloc-bar") < 0) throw new Error("expected pos-alloc-bar");
-if (el("books-tabs").innerHTML.indexOf("按标的") < 0) throw new Error("expected underlying toggle");
+if (el("pos-overview").innerHTML.indexOf("stroke-dasharray") < 0) throw new Error("expected pie");
+if (el("books-tabs").innerHTML.indexOf("合并") < 0) throw new Error("expected underlying toggle");
 
 // 2) 默认开启总额整数截断：持仓数量保留完整碎股 3.9862，金额列截断并带 trunc-num 与精确值气泡
 if (el("books-tb").innerHTML.indexOf("trunc-num") < 0) throw new Error("expected trunc-num class by default");
@@ -249,18 +255,18 @@ if (el("books-side").hidden !== false) throw new Error("toggleDetail should reop
 DB.close({ keepLines: false });
 if (mounted[mounted.length - 1] !== "RESTORED") throw new Error("expected restoreSharedDetail on close");
 
-// 7) 持仓页与选股页统一：无锁定列（无 stk/pin）、无行内交易按钮、关注与位置调整统一置于最后一列「关注/排序」
-const posLocked = DB.posSchema.columns.filter((c) => c.stk || c.pin);
-if (posLocked.length !== 0) {
-  throw new Error("positions schema should not have locked stk/pin columns: " + JSON.stringify(posLocked));
+// 7) 持仓页与选股页统一：只有编号列固定在最前、无行内交易按钮、关注与位置调整统一置于最后一列「关注/排序」
+const posLocked = DB.posSchema.columns.filter((c) => c.stk || c.pin).map((c) => c.k).join();
+if (posLocked !== "no") {
+  throw new Error("positions schema should only pin the number column: " + JSON.stringify(posLocked));
 }
 const booksBodyHtml = (DB.open("positions"), el("books-tb").innerHTML);
 const booksHeadHtml = el("books-th").innerHTML;
 if (booksBodyHtml.indexOf("mini-buy") >= 0 || booksBodyHtml.indexOf('class="mini"') >= 0) {
   throw new Error("positions still uses .mini button class: " + booksBodyHtml);
 }
-if (booksHeadHtml.indexOf("stk") >= 0 || booksBodyHtml.indexOf("stk") >= 0) {
-  throw new Error("positions table should not render sticky .stk class");
+if (booksHeadHtml.replace(/<t[hd] data-k="no"[^>]*>/g, "").indexOf("stk") >= 0 || booksBodyHtml.replace(/<t[hd] data-k="no"[^>]*>/g, "").indexOf("stk") >= 0) {
+  throw new Error("only the number column may be sticky on positions");
 }
 if (booksHeadHtml.indexOf('data-k="act"') < 0 || booksHeadHtml.indexOf("关注/排序") < 0 || booksHeadHtml.indexOf("交易") >= 0) {
   throw new Error("positions header should have trailing 关注/排序 column without 交易: " + booksHeadHtml);
@@ -568,16 +574,16 @@ if (bodySlot.innerHTML.indexOf("市盈率") < 0 || bodySlot.innerHTML.indexOf("C
   throw new Error("search filter failed: " + bodySlot.innerHTML);
 }
 
-// 3) 真实选股列表（DeskPicksData）：无锁定列（无 stk/pin）、无行内交易按钮、关注星标与调序按钮统一置于最后一列
-const lockedCols = PD.COLS.filter((c) => c.stk || c.pin);
-if (lockedCols.length !== 0) {
-  throw new Error("picks COLS should not have locked stk/pin columns: " + JSON.stringify(lockedCols));
+// 3) 真实选股列表（DeskPicksData）：只有编号列固定在最前、无行内交易按钮、关注星标与调序按钮统一置于最后一列
+const lockedCols = PD.COLS.filter((c) => c.stk || c.pin).map((c) => c.k).join();
+if (lockedCols !== "no") {
+  throw new Error("picks COLS should only pin the number column: " + JSON.stringify(lockedCols));
 }
 DT.register("picks_real", PD.PICKS_SCHEMA);
 modal.classList.remove("on");
 DT.openConfigModal({ pageId: "picks_real", schema: PD.PICKS_SCHEMA });
-if (bodySlot.innerHTML.indexOf("is-lock") >= 0 || bodySlot.innerHTML.indexOf(">固定<") >= 0) {
-  throw new Error("picks config modal should not render locked columns: " + bodySlot.innerHTML);
+if (bodySlot.innerHTML.split("is-lock").length !== 2 || bodySlot.innerHTML.split(">固定<").length !== 2) {
+  throw new Error("picks config modal should lock only the number column: " + bodySlot.innerHTML);
 }
 
 const sampleRows = [
@@ -610,8 +616,8 @@ function makePicksCtx(grp) {
 // 关注分组：表头最后列为「关注/排序」、无 stk 类、无交易按钮、code 列无星标、最后列含星标与 ↑↓
 PD.renderHead(makePicksCtx("关注"));
 PD.renderBody(makePicksCtx("关注"));
-if (deskTh.innerHTML.indexOf("stk") >= 0 || deskTb.innerHTML.indexOf("stk") >= 0) {
-  throw new Error("picks table should not render sticky .stk class");
+if (deskTh.innerHTML.replace(/<t[hd] data-k="no"[^>]*>/g, "").indexOf("stk") >= 0 || deskTb.innerHTML.replace(/<t[hd] data-k="no"[^>]*>/g, "").indexOf("stk") >= 0) {
+  throw new Error("only the number column may be sticky on picks");
 }
 if (deskTh.innerHTML.indexOf("关注/排序") < 0 || deskTh.innerHTML.indexOf("交易") >= 0) {
   throw new Error("unexpected follow header: " + deskTh.innerHTML);
@@ -636,7 +642,7 @@ if (
 // 全部分组：表头最后列为「关注」、最后列含星标且不含 ↑↓ 排序按钮
 PD.renderHead(makePicksCtx("全部"));
 PD.renderBody(makePicksCtx("全部"));
-if (deskTh.innerHTML.indexOf(">关注<span class=\"rz\"></span></th>") < 0 || deskTh.innerHTML.indexOf("关注/排序") >= 0) {
+if (deskTh.innerHTML.indexOf(">关注</span><span class=\"rz\"></span></th>") < 0 || deskTh.innerHTML.indexOf("关注/排序") >= 0) {
   throw new Error("unexpected all-group header: " + deskTh.innerHTML);
 }
 if (deskTb.innerHTML.indexOf("data-follow-move") >= 0 || deskTb.innerHTML.indexOf("data-picks-trade") >= 0) {

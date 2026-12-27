@@ -507,7 +507,7 @@ def _build_close_round_trips(
             }
         )
     round_trips.sort(key=lambda r: (r["trade_date"], r["sort_ts"], r["symbol"]), reverse=True)
-    return [dict(r, seq=len(round_trips) - i) for i, r in enumerate(round_trips)]  # seq 按全部历史从最早排起，不受筛选影响
+    return round_trips
 
 
 def _short_owners_on_value_date(
@@ -1712,12 +1712,12 @@ def build_subbook_report(
 def export_subbook_csv(report: dict[str, Any]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["日期", "股票", "名称", "买均价", "卖均价", "数量", "佣金", "盈亏", "归属"])
+    writer.writerow(["编号", "日期", "股票", "名称", "买均价", "卖均价", "数量", "佣金", "盈亏", "归属"])
     for rt in report.get("round_trips") or ():
         b_px = f"{rt['buy_avg_price']:.2f}" if rt.get("buy_avg_price") is not None else ""
         s_px = f"{rt['sell_avg_price']:.2f}" if rt.get("sell_avg_price") is not None else ""
         row = [
-            rt.get("trade_date", ""),
+            rt.get("no", ""), rt.get("trade_date", ""),
             rt.get("symbol", ""),
             rt.get("name_zh", ""),
             b_px,
@@ -1734,11 +1734,11 @@ def export_subbook_csv(report: dict[str, Any]) -> str:
 def export_fills_csv(report: dict[str, Any]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["美东交易日", "时间(香港)", "股票", "名称", "方向", "数量", "成交价", "成交额", "佣金", "券商盈亏", "来源", "归属", "状态"])
+    writer.writerow(["编号", "美东交易日", "时间(香港)", "股票", "名称", "方向", "数量", "成交价", "成交额", "佣金", "券商盈亏", "来源", "归属", "状态"])
     for fl in report.get("fills") or ():
         rpnl = "" if fl.get("broker_rpnl_usd") is None else f"{float(fl['broker_rpnl_usd']):.2f}"
         row = [
-            fl.get("trade_date", ""),
+            fl.get("no", ""), fl.get("trade_date", ""),
             fl.get("time_hkt", ""),
             fl.get("symbol", ""),
             fl.get("name_zh", ""),
@@ -1759,11 +1759,11 @@ def export_fills_csv(report: dict[str, Any]) -> str:
 def export_positions_csv(report: dict[str, Any]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["股票", "名称", "方向", "数量", "成本价", "现价", "市值", "浮盈", "浮盈%", "开仓日", "来源", "归属"])
+    writer.writerow(["编号", "股票", "名称", "方向", "数量", "成本价", "现价", "市值", "浮盈", "浮盈%", "开仓日", "来源", "归属"])
     for lot in report.get("open_lots") or ():
         upct = "" if lot.get("unrealized_pct") is None else f"{float(lot['unrealized_pct']):.2f}%"
         row = [
-            lot.get("symbol", ""),
+            lot.get("no", ""), lot.get("symbol", ""),
             lot.get("name_zh", ""),
             lot.get("direction_zh", "多"),
             f"{lot.get('qty', 0):g}",
@@ -1783,12 +1783,12 @@ def export_positions_csv(report: dict[str, Any]) -> str:
 def export_symbols_csv(report: dict[str, Any]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["股票", "名称", "平仓笔数", "胜率", "总盈利", "总亏损", "借券费", "已实现", "未实现", "总盈亏", "归属分布"])
+    writer.writerow(["编号", "股票", "名称", "平仓笔数", "胜率", "总盈利", "总亏损", "借券费", "已实现", "未实现", "总盈亏", "归属分布"])
     for s in report.get("by_symbol") or ():
         wr = "" if s.get("win_rate_pct") is None else f"{float(s['win_rate_pct']):.1f}%"
         tot = float(s["total_pnl_usd"]) if s.get("total_pnl_usd") is not None else (float(s.get("net_pnl_usd") or 0.0) + float(s.get("unrealized_pnl_usd") or 0.0))
         row = [
-            s.get("symbol", ""),
+            s.get("no", ""), s.get("symbol", ""),
             s.get("name_zh", ""),
             str(s.get("closed_count") if s.get("closed_count") is not None else s.get("trade_count", 0)),
             wr,

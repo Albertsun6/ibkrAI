@@ -559,6 +559,12 @@
     return st.dir > 0 ? " ▲" : " ▼";
   }
 
+  /* 编号的大小：EX12-3 排在 EX12-2 后面，没有编号的算缺值 */
+  function rowNum(no) {
+    var m = /(\d+)(?:-(\d+))?$/.exec(no || "");
+    return m ? Number(m[1]) + Number(m[2] || 0) / 10000 : null;
+  }
+
   function ariaSort(st, key) {
     if (!st || st.key !== key || !st.dir) return "none";
     return st.dir > 0 ? "ascending" : "descending";
@@ -583,7 +589,7 @@
       var w = col.act ? col.w : colWidth(col, state, widthFn);
       sum += w;
       if (col.act) {
-        return '<th data-k="act" data-dt-drag-th="1" class="' + esc(col.cls) + '" style="width:' + w + "px;min-width:" + w + 'px">' + esc(col.t) +
+        return '<th data-k="act" data-dt-drag-th="1" class="' + esc(col.cls) + '" style="width:' + w + "px;min-width:" + w + 'px"><span class="th-t">' + esc(col.t) + "</span>" +
           (opts.resizable === false ? "" : '<span class="rz"></span>') + "</th>";
       }
       var cls = [];
@@ -600,7 +606,7 @@
       return '<th data-k="' + esc(col.k) + '"' + dragAttr
         + (cls.length ? ' class="' + cls.join(" ") + '"' : "")
         + ' aria-sort="' + aria + '" style="' + style + '">'
-        + esc(col.t + mark) + rz + "</th>";
+        + '<span class="th-t">' + esc(col.t + mark) + "</span>" + rz + "</th>";
     }).join("");
     html += "</tr>";
     if (opts.tableEl && opts.tableEl.style) {
@@ -1044,6 +1050,7 @@
         if (!rth) return;
         event.preventDefault();
         event.stopPropagation();
+        if (window.DeskUI && DeskUI.fitColumn && DeskUI.fitColumn(theadEl, rth, pageId, schema, opts.onChange)) return;
         var rkey = rth.getAttribute("data-k");
         var startX = event.clientX;
         var tbl = theadEl.closest && theadEl.closest("table"), frozen = {}, ths = [];
@@ -1069,7 +1076,7 @@
 
       // 2) 表头拖拽换序
       var th = event.target && event.target.closest ? event.target.closest("th[data-k]") : null;
-      if (!th || th.classList.contains("stk")) return;
+      if (!th || opts.fixedOrder || th.classList.contains("stk")) return;
       var drag = { k: th.getAttribute("data-k"), x: event.clientX, on: false, over: null, side: "l" };
       function clearDrop() {
         if (drag.over && drag.over.classList) drag.over.classList.remove("dt-th-drop-l", "dt-th-drop-r");
@@ -1128,7 +1135,7 @@
     register: register, getState: getState, setState: setState, resetState: resetState,
     applyPreset: applyPreset, subscribe: subscribe, orderedColumns: orderedColumns,
     visibleColumns: visibleColumns, nextSortState: nextSortState, sortIndicator: sortIndicator,
-    ariaSort: ariaSort, colWidth: colWidth, renderHeaderHtml: renderHeaderHtml,
+    ariaSort: ariaSort, rowNum: rowNum, colWidth: colWidth, renderHeaderHtml: renderHeaderHtml,
     renderBodyHtml: renderBodyHtml, flashPriceCell: flashPriceCell, ingestQuotes: ingestQuotes,
     clearQuotes: clearQuotes, bumpViewGen: bumpViewGen, getViewGen: getViewGen,
     getQuote: getQuote, getQuotes: getQuotes, ingestMetrics: ingestMetrics,

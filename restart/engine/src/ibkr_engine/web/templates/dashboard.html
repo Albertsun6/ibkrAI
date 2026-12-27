@@ -136,11 +136,10 @@
           <div class="center">
             <div class="titlebar">
               <div class="tl-row">
-                <div class="title">{{ '选股' if feature_on('picks') else '关注' }}</div>
-                <div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="desk-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"><div class="sugg" id="desk-sugg"></div></div></div>
-                <div class="tools"><button type="button" class="ib sidebtn" data-side data-ai-action="global.set_layout" data-tip="隐藏" aria-label="隐藏"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
+                <div class="title">{{ '选股' if feature_on('picks') else '关注' }}</div><span class="dui-muted" id="desk-count" data-tip="总条数"></span>
+                <div class="tools"><button type="button" class="ib" id="btn-picks-csv" data-ai-action="list.export_csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button><button type="button" class="ib" id="btn-filter" data-ai-exempt="route-nav" data-tip="筛选器" aria-label="筛选器"><svg viewBox="0 0 20 20"><path d="M3 4h14l-5.5 6.5V16l-3-1.5v-4z"/></svg></button><button type="button" class="ib" id="btn-grid" data-ai-action="list.set_view_mode" data-tip="多图" aria-label="多图"><svg class="v-grid" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="5" height="5" rx=".8"/><rect x="11.5" y="3.5" width="5" height="5" rx=".8"/><rect x="3.5" y="11.5" width="5" height="5" rx=".8"/><rect x="11.5" y="11.5" width="5" height="5" rx=".8"/></svg><svg class="v-list" viewBox="0 0 20 20"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg></button><button type="button" class="ib sidebtn" data-side data-ai-action="global.set_layout" data-tip="隐藏" aria-label="隐藏"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
               </div>
-              <div class="tb-row"><div class="tabs" id="desk-tabs"></div><button type="button" class="ib" id="btn-cols" data-cols data-dt-cols-btn data-ai-action="list.set_columns" data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button><button type="button" class="ib" id="btn-picks-csv" data-ai-action="list.export_csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button><button type="button" class="ib" id="btn-filter" data-ai-exempt="route-nav" data-tip="筛选器" aria-label="筛选器"><svg viewBox="0 0 20 20"><path d="M3 4h14l-5.5 6.5V16l-3-1.5v-4z"/></svg></button><button type="button" class="ib" id="btn-grid" data-ai-action="list.set_view_mode" data-tip="多图" aria-label="多图"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="5" height="5" rx=".8"/><rect x="11.5" y="3.5" width="5" height="5" rx=".8"/><rect x="3.5" y="11.5" width="5" height="5" rx=".8"/><rect x="11.5" y="11.5" width="5" height="5" rx=".8"/></svg></button></div>
+              <div class="tb-row"><div class="tabs" id="desk-tabs"></div><div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="desk-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"><div class="sugg" id="desk-sugg"></div></div></div><button type="button" class="ib" id="btn-cols" data-cols data-dt-cols-btn data-ai-action="list.set_columns" data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button></div>
               <div class="desk-filter" id="desk-filter" hidden></div>
             </div>
             <div class="tablewrap" id="desk-tablewrap"><table class="qt" id="desk-tbl"><thead id="desk-th"></thead><tbody id="desk-tb"></tbody></table></div>
@@ -211,15 +210,11 @@
           <div class="center">
             <div class="titlebar">
               <div class="tl-row" id="books-top-slot">
-                <div class="title" id="books-title">持仓</div>
-                <div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="books-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"></div></div>
-                <div class="tools"><button type="button" class="ib sidebtn" id="books-side-btn" data-books-side data-ai-action="global.set_layout" data-tip="展开详情" aria-label="展开详情"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
+                <div class="title" id="books-title">持仓</div><span class="dui-muted" id="books-count" data-tip="总条数"></span>
+                <div class="tools"><button type="button" class="ib" id="books-csv" data-ai-action="list.export_csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button><button type="button" class="ib" id="books-grid-btn" data-ai-action="list.set_view_mode" data-tip="多图" aria-label="多图"><svg class="v-grid" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="5" height="5" rx=".8"/><rect x="11.5" y="3.5" width="5" height="5" rx=".8"/><rect x="3.5" y="11.5" width="5" height="5" rx=".8"/><rect x="11.5" y="11.5" width="5" height="5" rx=".8"/></svg><svg class="v-list" viewBox="0 0 20 20"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg></button><button type="button" class="ib sidebtn" id="books-side-btn" data-books-side data-ai-action="global.set_layout" data-tip="展开详情" aria-label="展开详情"><svg viewBox="0 0 20 20"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M12 4.5v11"/></svg></button></div>
               </div>
               <div class="tb-row">
-                <div class="tabs" id="books-tabs"></div>
-                <button type="button" class="ib" id="books-cols" data-dt-cols-btn data-ai-action="list.set_columns" data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button>
-                <button type="button" class="ib" id="books-csv" data-ai-action="list.export_csv" data-tip="导出 CSV" aria-label="导出 CSV"><svg viewBox="0 0 20 20"><path d="M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5"/></svg></button>
-                <button type="button" class="ib" id="books-grid-btn" data-ai-action="list.set_view_mode" data-tip="多图" aria-label="多图"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="5" height="5" rx=".8"/><rect x="11.5" y="3.5" width="5" height="5" rx=".8"/><rect x="3.5" y="11.5" width="5" height="5" rx=".8"/><rect x="11.5" y="11.5" width="5" height="5" rx=".8"/></svg></button>
+                <div class="tabs" id="books-tabs"></div><div class="sslot"><div class="search"><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l3.5 3.5"/></svg><input id="books-q" autocomplete="off" spellcheck="false" placeholder="代码/名称"></div></div><button type="button" class="ib" id="books-cols" data-dt-cols-btn data-ai-action="list.set_columns" data-tip="列设置" aria-label="列设置"><svg viewBox="0 0 20 20"><path d="M4 6h8M15 6h1M4 14h1M8 14h8"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="6.5" cy="14" r="1.6"/></svg></button>
               </div>
             </div>
             <div class="pos-ov" id="pos-overview" hidden></div>
@@ -275,7 +270,7 @@
         </p>
       </div>
       <div class="card" data-card="excess" data-default-on="1">
-        <h3>超额流动性</h3>
+        <h3 data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">距强平</h3>
         <div class="num" id="card-excess">{{ "%.2f"|format(snap.pnl.excess_liquidity) }}</div>
       </div>
       <div class="card" data-card="margin" data-default-on="1">
@@ -358,7 +353,7 @@
         <p class="stamp" id="risk-threshold">{{ snap.cushion_thresholds.phrase }}</p>
       </div>
       <div class="card">
-        <h3>超额流动性</h3>
+        <h3 data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">距强平</h3>
         <div class="num" id="risk-excess">{{ "%.2f"|format(snap.pnl.excess_liquidity) }}</div>
       </div>
       <div class="card">
@@ -483,15 +478,16 @@
       <p class="muted small"><a href="/reports">查看全部</a></p>
       <div class="table-wrap">
       <table class="paged-table" data-page-size="10" id="reports-table">
-        <thead><tr><th>日期</th><th>生成时间</th></tr></thead>
+        <thead><tr><th>编号</th><th>日期</th><th>生成时间</th></tr></thead>
         <tbody id="reports-body">
           {% for r in snap.reports %}
           <tr>
+            <td class="mono">{{ r.no }}</td>
             <td><a href="/reports/{{ r.day_et }}">{{ r.day_et }}</a></td>
             <td class="muted small">{{ r.created_at }}</td>
           </tr>
           {% else %}
-          <tr class="empty-row"><td colspan="2" class="muted">还没有日报</td></tr>
+          <tr class="empty-row"><td colspan="3" class="muted">还没有日报</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -516,10 +512,10 @@
         <div class="list-scroll" id="news-scroll">
           <table class="list-table" id="news-table">
             <thead>
-              <tr><th>时间</th><th>来源</th><th>标题</th><th>相关</th></tr>
+              <tr><th>编号</th><th>时间</th><th>来源</th><th>标题</th><th>相关</th></tr>
             </thead>
             <tbody id="news-body">
-              <tr class="empty-row" data-empty="1"><td colspan="4" class="muted">暂无新闻</td></tr>
+              <tr class="empty-row" data-empty="1"><td colspan="5" class="muted">暂无新闻</td></tr>
             </tbody>
           </table>
         </div>
@@ -746,9 +742,9 @@
         </section>
         <section class="help-section" id="help-positions">
           <h3>持仓</h3>
-          <p class="small">同一代码的股票和期权在这一页。用「全部 / 正股 / 期权」分段，默认全部。平铺把当前分段的每一行都列出来；「按标的」把同一代码收成一组，期权子行缩进并标「期」。期权名字用 OCC 风格短写，不带中文：「代码 月-日 行权价C/P」，如「NOK 10-9 11C」「AAPL 10-16 182.5P」，C 是看涨、P 是看跌；到期年不是今年时前面加两位年份，如「TSLA 27-1-15 400C」。鼠标停在名字上看原始代码。期权均价按每股，停上去看每张成本和乘数。离到期天数按美东日期，到期当天是 0，正股是 —。Delta、Gamma、Theta、Vega 在「列设置」里，默认先藏着，正股这些格子是 —。合计按当前分段里的行加总。总成本里空头记负数，每行和合计都是「市值 − 总成本 = 未实现盈亏」；盈亏% 的分母仍是 |成本|。合计行的未实现盈亏前面写「未实现盈亏」，数字放大加粗，红亏绿盈。数量、成本金额、市值、未实现盈亏只显示整数（直接去掉小数，不四舍五入）；不足 1 的亏损截断后显示 0。带灰蓝虚线的是截掉了小数的，鼠标停上去看精确值。</p>
+          <p class="small">同一代码的股票和期权在这一页。用「全部 / 正股 / 期权」分段，默认全部。「逐笔」把当前分段的每一行都列出来；「合并」把同一代码收成一组，期权子行缩进并标「期」。期权名字用 OCC 风格短写，不带中文：「代码 月-日 行权价C/P」，如「NOK 10-9 11C」「AAPL 10-16 182.5P」，C 是看涨、P 是看跌；到期年不是今年时前面加两位年份，如「TSLA 27-1-15 400C」。鼠标停在名字上看原始代码。期权均价按每股，停上去看每张成本和乘数。离到期天数按美东日期，到期当天是 0，正股是 —。Delta、Gamma、Theta、Vega 在「列设置」里，默认先藏着，正股这些格子是 —。合计按当前分段里的行加总。总成本里空头记负数，每行和合计都是「市值 − 总成本 = 未实现盈亏」；盈亏% 的分母仍是 |成本|。合计行的未实现盈亏前面写「未实现盈亏」，数字放大加粗，红亏绿盈。数量、成本金额、市值、未实现盈亏只显示整数（直接去掉小数，不四舍五入）；不足 1 的亏损截断后显示 0。带灰蓝虚线的是截掉了小数的，鼠标停上去看精确值。</p>
           <p class="small">顶栏右侧是美股时段：盘前、盘中、盘后、夜盘、24/7·周末、休市·周末、休市·假日、早收盘。它旁边是美东时间和本地时间（时区在「设置 → 首次配置向导」里改），字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘和盘前盘后走同一条行情。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、订单、成交、选股或本页名称对照里点代码或公司名打开。</p>
-          <p class="small">统一表格与 IBKR 持仓增强：持仓、选股、订单共用同一套列配置引擎，配置自动双写本地与后端。持仓页的「列设置」里可以选列，并提供 4 套预设（标准看盘 / 技术分析 / 风控全景 / 期权 Greeks），支持表头拖拽换序、边缘拖拽调宽、三态排序（降序 → 升序 → 绝对值降序）与 CSV 导出；默认隐藏未解禁赠股（IBKR），保留 IBKR 原生小数精度（碎股最多 4 位、金额 2 位），可在列设置里一键切换「总额取整」「按标的聚合」与「隐藏未解禁」。顶部概览附带仓位与现金分布条；右侧迷你详情默认展开，点右上角侧栏按钮可以收起（可拖拽调宽），单击持仓行切换到那只股票，双击持仓行直达个股页。</p>
+          <p class="small">统一表格与 IBKR 持仓增强：持仓、选股、订单共用同一套列配置引擎，配置自动双写本地与后端。持仓页的「列设置」里可以选列，并提供 4 套预设（标准看盘 / 技术分析 / 风控全景 / 期权 Greeks），支持表头拖拽换序、边缘拖拽调宽、三态排序（降序 → 升序 → 绝对值降序）与 CSV 导出；默认隐藏未解禁赠股（IBKR），保留 IBKR 原生小数精度（碎股最多 4 位、金额 2 位），可在列设置里一键切换「总额取整」「合并同一标的」与「隐藏未解禁」。顶部概览附带仓位与现金占比饼图；右侧迷你详情默认展开，点右上角侧栏按钮可以收起（可拖拽调宽），单击持仓行切换到那只股票，双击持仓行直达个股页。</p>
         </section>
         <section class="help-section" id="help-options">
           <h3>期权</h3>

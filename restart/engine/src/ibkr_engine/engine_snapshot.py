@@ -37,6 +37,7 @@ from ibkr_engine.fills import (
 )
 from ibkr_engine.grokbot import panel_grokbot_status
 from ibkr_engine.listfmt import cost_amount, is_fresh
+from ibkr_engine.row_numbers import number_executions, number_orders, number_positions
 from ibkr_engine.flex_confirm import FLEX_ALARM_PREFIX, flex_alarm_items
 from ibkr_engine.models import AccountPnL, EngineStatus, Position, is_manual_order, order_source_zh
 from ibkr_engine.position_protection import summarize_position_protection
@@ -151,6 +152,7 @@ class EngineSnapshotMixin:
         else:
             rows = list(stored_by_id.values())
         rows.sort(key=lambda item: item.get("time_sort") or "", reverse=True)
+        number_executions(self.store, rows)
         wrapped = CachedFillsList(rows)
         self._full_fills_cache = (full_key, wrapped)
         return wrapped
@@ -470,6 +472,8 @@ class EngineSnapshotMixin:
             return _draft(draft, now=card_now, cfg=self.cfg, cushion=card_cushion)
 
         open_order_rows = self._open_order_rows(orders, amend_counts=amend_counts)
+        execs_today = [_exec(e) for e in self._executions_today()]
+        number_executions(self.store, execs_today)
         return {
             "snapshot_seq": snap_seq,
             "snapshot_epoch": _SNAP_EPOCH,
@@ -526,7 +530,7 @@ class EngineSnapshotMixin:
             ),
             "day_ranges": self._day_ranges(),
             "open_orders": open_order_rows,
-            "executions_today": [_exec(e) for e in self._executions_today()],
+            "executions_today": execs_today,
             "fills": fills,
             "fills_default_day": fills_day,
             "fill_notices": fill_notices,
@@ -641,6 +645,7 @@ class EngineSnapshotMixin:
                         "order_id": pa["order_id"],
                     }
             rows.append(row)
+        number_orders(self.store, rows)
         return rows
 
     def _order_row(
@@ -971,6 +976,7 @@ class EngineSnapshotMixin:
             view["protection"] = prot
             view["available_close_qty"] = prot["available_close_qty"]
             views.append(view)
+        number_positions(self.store, views)
         return views
 
     def _position_view(self, p: Position, nlv: float = 0.0) -> dict:

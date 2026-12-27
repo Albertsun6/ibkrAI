@@ -248,7 +248,7 @@
 
 | WBS 编号 | 所属能力 | 功能点 | 功能描述（仅定义做什么，不含操作步骤） | 现状与开发缺口（经代码交叉核验） |
 |---|---|---|---|---|
-| **4.1.1** | 持仓与净值 | 投资组合概览、权重分布条与持仓 `DeskTable` 看板 | 实时展示 USD 净清算、今日/未实现/当日已实现盈亏、剩余流动性与权重色条；持仓表支持 25 基础列（融合跨页共享行情/技术列）、4 套预设（标准/技术分析/风控/Greeks）、按标的聚合、总额取整与默认隐藏未解禁赠股（`IBKR`） | **已上线**（`ib/ibapi_portfolio.py` + `quote_display.py` + `account_cards.py` + `desk-workbench.js` + `desk-books.js`） |
+| **4.1.1** | 持仓与净值 | 投资组合概览、占比饼图与持仓 `DeskTable` 看板 | 实时展示 USD 净清算、今日/未实现/当日已实现盈亏、持仓市值、距强平与占比饼图；持仓表支持 25 基础列（融合跨页共享行情/技术列）、4 套预设（标准/技术分析/风控/Greeks）、按标的聚合、总额取整与默认隐藏未解禁赠股（`IBKR`） | **已上线**（`ib/ibapi_portfolio.py` + `quote_display.py` + `account_cards.py` + `desk-workbench.js` + `desk-books.js`） |
 | **4.1.2** | 持仓与净值 | 持仓期权模型帧 Greeks（`tick 13/83`）同源跟踪 | 在 `greeks_max_subs`（默认 12 路）预算内以模型帧（`13/83`）优先维护持仓 `Delta/Gamma/Theta/Vega/IV`，防止非模型帧或 `None` 覆盖 | **已上线**（闭环 `#21`，`ib/ibapi_session.py` + `ib/ibapi_portfolio.py`） |
 | **4.1.3** | 持仓与净值 | 主图本地价格预警线与成交/挂单浮层 | 在个股主图叠加去重历史成交标记、活动挂单胶囊/远端边缘浮标及本地自定义价格触达预警提示 | **已上线**（`desk-chart-trading.js`） |
 | **4.2.1** | 安全垫与消息 | 保证金安全垫三色预警、临期提醒与 `2148` 治理 | 按 `超额流动性 ÷ 净清算价值` 执行黄 `5%` / 橙 `2.5%` / 红 `1.25%` 三级告警与 `option_expiry_alert_days`（3 天）临期提醒，纳管脱敏 IB `2148` 并与 `margin:*` 去重 | **已上线**（`ib/ibapi_errors_alarms.py` + `alarm_notices.py`） |

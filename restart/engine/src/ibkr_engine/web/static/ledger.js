@@ -212,44 +212,8 @@
     var cutoff = (d && d.cutoff_date) || "";
     var curPid = TAB_TO_PID[activeTab] || "";
     var colsBtnHtml = curPid
-      ? U.button({ label: "列设置", attr: 'data-lg-cols-btn="1" data-dt-cols-btn="1"', tip: "自定义显示列、列序与恢复默认" })
+      ? U.button({ label: "列", attr: 'data-lg-cols-btn="1" data-dt-cols-btn="1"', tip: "列设置" })
       : "";
-    var row1 =
-      U.dateQuick({
-        preset: datePreset,
-        presetAttr: "data-sb-preset",
-        startId: "lg-start",
-        endId: "lg-end",
-        start: startDate || (d && d.start_date) || "",
-        end: endDate || cutoff || ""
-      }) +
-      U.sessionPicker({
-        selectId: "lg-session",
-        dataAttr: 'data-sb-session="1"',
-        value: sessionFilter,
-        fromId: "lg-tfrom",
-        toId: "lg-tto",
-        from: timeFrom,
-        to: timeTo,
-        tip: "按美东交易时段筛选成交明细"
-      }) +
-      U.input({
-        type: "text",
-        dataAttr: 'data-sb-sym="1"',
-        cls: "dui-inp-sym",
-        placeholder: "代码",
-        value: symbolFilter.replace(/^=/, ""),
-        tip: "按代码或公司中文简称筛选"
-      }) +
-      U.button({ label: "重置", attr: 'data-sb-reset="1"', tip: "清空筛选条件" }) +
-      '<div class="dui-spacer">' +
-        colsBtnHtml +
-        U.button({ label: syncing ? "对账中…" : "对账", attr: 'data-sb-sync="1"', tip: "同步当前会话实时成交" }) +
-        U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +
-        U.button({ label: "导出 CSV", href: csvHref(), tip: "导出当前视图 CSV" }) +
-        U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前筛选导出整份报告，断网可看，可直接发给别人" }) +
-      "</div>";
-
     var curKey = curOwner();
     var card = (d && d.cards && (d.cards[curKey] || d.cards.all)) || {};
     var owners = (ownersOn() && d && d.owners) || [];
@@ -282,7 +246,17 @@
       { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" }
     );
 
-    var row2 =
+    var listed = d && { pnl: d.round_trips, daily: d.by_day, positions: d.open_lots, symbol: d.by_symbol, fills: d.fills }[activeTab];
+    return U.pageHead({
+      title: "报告",
+      count: listed ? listed.length : null,
+      metaHtml: U.inlineStats(statItems),
+      actionsHtml:
+        U.button({ label: "导出 CSV", href: csvHref(), tip: "导出当前视图 CSV" }) +
+        U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前筛选导出整份报告，断网可看，可直接发给别人" }) +
+        U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +
+        U.button({ label: syncing ? "对账中…" : "对账", attr: 'data-sb-sync="1"', tip: "同步当前会话实时成交" }),
+      filtersHtml:
       U.segmented({
         attr: "data-lg-tab",
         value: activeTab,
@@ -302,9 +276,36 @@
         options: ownerDropdownOptions(d)
       }) : "") +
       basisHtml +
-      '<div class="dui-spacer">' + U.inlineStats(statItems) + "</div>";
-
-    return U.topPanel([row1, row2]);
+      U.dateQuick({
+        preset: datePreset,
+        presetAttr: "data-sb-preset",
+        startId: "lg-start",
+        endId: "lg-end",
+        start: startDate || (d && d.start_date) || "",
+        end: endDate || cutoff || ""
+      }) +
+      U.sessionPicker({
+        selectId: "lg-session",
+        dataAttr: 'data-sb-session="1"',
+        value: sessionFilter,
+        fromId: "lg-tfrom",
+        toId: "lg-tto",
+        from: timeFrom,
+        to: timeTo,
+        tip: "按美东交易时段筛选成交明细"
+      }),
+      toolsHtml:
+      U.input({
+        type: "text",
+        dataAttr: 'data-sb-sym="1"',
+        cls: "dui-inp-sym",
+        placeholder: "代码",
+        value: symbolFilter.replace(/^=/, ""),
+        tip: "按代码或公司中文简称筛选"
+      }) +
+      U.button({ label: "重置", attr: 'data-sb-reset="1"', tip: "清空筛选条件" }) +
+      colsBtnHtml
+    });
   }
 
   function csvHref() {
@@ -333,14 +334,7 @@
 
   function getSchemaFor(pid) {
     if (LS() && typeof LS().getSchema === "function") return LS().getSchema(pid);
-    var fallback = {
-      ledger_pnl: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "seq", t: "编号", w: 58, l: true }, { k: "trade_date", t: "日期", w: 96, l: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "buy_avg_price", t: "买均价", w: 84 }, { k: "sell_avg_price", t: "卖均价", w: 84 }, { k: "comm_usd", t: "佣金", w: 74, absSort: true }, { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
-      ledger_daily: [{ k: "trade_date", t: "日期", w: 102, l: true, pin: true }, { k: "order_count", t: "成交单数", w: 84 }, { k: "closed_count", t: "平仓笔数", w: 84 }, { k: "total_qty", t: "股数", w: 88 }, { k: "total_notional_usd", t: "成交额", w: 112 }, { k: "comm_usd", t: "佣金", w: 80, absSort: true }, { k: "net_pnl_usd", t: "当日盈亏", w: 104, absSort: true }, { k: "cum_net_pnl_usd", t: "累计盈亏", w: 104, absSort: true }, { k: "symbols_summary", t: "交易股票", w: 190, l: true }],
-      ledger_pos: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "cost_price", t: "成本价", w: 84 }, { k: "market_price", t: "现价", w: 84 }, { k: "market_value_usd", t: "市值", w: 102, absSort: true }, { k: "unrealized_pnl_usd", t: "浮动盈亏", w: 100, absSort: true }, { k: "unrealized_pct", t: "浮盈%", w: 82, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
-      ledger_symbol: [{ k: "symbol", t: "股票", w: 146, l: true, pin: true }, { k: "closed_count", t: "笔数", w: 68 }, { k: "win_rate_pct", t: "胜率", w: 74 }, { k: "gross_win_usd", t: "总盈利", w: 96 }, { k: "gross_loss_usd", t: "总亏损", w: 96, absSort: true }, { k: "borrow_fee_usd", t: "借券费", w: 82, absSort: true }, { k: "net_pnl_usd", t: "已实现", w: 98, absSort: true }, { k: "unrealized_pnl_usd", t: "未实现", w: 96, absSort: true }, { k: "total_pnl_usd", t: "总盈亏", w: 102, absSort: true }, { k: "owners_summary", t: "归属分布", w: 184, l: true }],
-      ledger_fills: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "trade_date", t: "美东交易日", w: 98, l: true }, { k: "time_hkt", t: "时间(香港)", w: 118, l: true }, { k: "symbol", t: "代码", w: 146, l: true }, { k: "side_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 70 }, { k: "avg_price", t: "成交价", w: 82 }, { k: "amount_usd", t: "成交额", w: 102, absSort: true }, { k: "comm_usd", t: "佣金", w: 70, absSort: true }, { k: "reconcile_zh", t: "对账", w: 76, l: true }, { k: "position_status_zh", t: "状态", w: 106, l: true }, { k: "trader_name", t: "归属", w: 112, l: true }]
-    };
-    return { columns: fallback[pid] || [] };
+    return { columns: [] };
   }
 
   function rtTargets(rt) {
@@ -371,7 +365,6 @@
           var canChk = rtTargets(rt).length > 0;
           return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="pnl" data-sb-chk-id="' + U.esc(rt.round_trip_id) + '"' + (selMap[rt.round_trip_id] && canChk ? " checked" : "") + (canChk ? "" : " disabled") + ">" };
         }
-        if (col.k === "seq") return { html: U.esc(String(rt.seq || "--")) };
         if (col.k === "trade_date") return { html: U.esc(rt.trade_date || "--") };
         if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + (rt.has_manual_match ? ' <span class="dui-badge is-ok" data-tip="含人工匹配">人工</span>' : "") + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") };
         if (col.k === "direction_zh") return { html: U.esc(rt.direction_zh || "--") };

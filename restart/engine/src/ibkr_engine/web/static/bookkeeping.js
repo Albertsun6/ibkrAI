@@ -318,13 +318,13 @@
       allPeople().map(function (p) { return { id: p.id, label: p.name + (p.active === false ? " (已停用)" : "") }; })
     );
 
-    var row1Acts = state.tab === "journal"
-      ? (U.button({ label: "列设置", attr: 'data-bk-cols-btn="1" data-dt-cols-btn="1"', tip: "自定义显示列、列序与恢复默认" }) +
-         U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) +
-         U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }))
-      : U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间台账 CSV" });
-
-    var row1 =
+    var journal = state.tab === "journal";
+    var topHtml = U.pageHead({
+      title: "记账",
+      count: journal ? (d.journal || d.entries || []).length : null,
+      actionsHtml: U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }) +
+        (journal ? U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) : ""),
+      filtersHtml:
       U.segmented({
         attr: "data-bk-tab",
         value: state.tab,
@@ -347,10 +347,7 @@
         tip: "按归属汇总或过滤",
         options: personOpts
       }) : "") +
-      '<div class="dui-spacer">' + row1Acts + "</div>";
-
-    var row2 = state.tab === "journal" ? (
-      U.select({
+      (journal ? U.select({
         dataAttr: 'data-bk-kind="1"',
         value: state.kind,
         tip: "按科目筛选明细流水",
@@ -364,12 +361,13 @@
           { id: "expense", label: "订阅与运营费用" },
           { id: "payout", label: "已分配分润" }
         ]
-      }) +
-      U.input({ type: "text", dataAttr: 'data-bk-q="1"', placeholder: "代码或备注", value: state.query, tip: "按代码、科目或备注搜索" }) +
-      U.button({ label: "重置", attr: 'data-bk-reset="1"', tip: "重置过滤条件" })
-    ) : null;
-
-    var topHtml = U.topPanel(row2 ? [row1, row2] : [row1]);
+      }) : ""),
+      toolsHtml: journal
+        ? U.input({ type: "text", dataAttr: 'data-bk-q="1"', placeholder: "代码或备注", value: state.query, tip: "按代码、科目或备注搜索" }) +
+          U.button({ label: "重置", attr: 'data-bk-reset="1"', tip: "重置过滤条件" }) +
+          U.button({ label: "列", attr: 'data-bk-cols-btn="1" data-dt-cols-btn="1"', tip: "列设置" })
+        : ""
+    });
     var bodyHtml = "";
     if (state.error) {
       bodyHtml = U.errorBlock({ message: state.error, retryAttr: 'data-bk-retry="1"' });

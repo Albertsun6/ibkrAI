@@ -21,6 +21,7 @@ def _pos(p: Position) -> dict:
         "unrealized_pnl": p.unrealized_pnl,
         "unrealized_pnl_pct": p.unrealized_pnl_pct,
         "sec_type": p.sec_type,
+        "currency": getattr(p, "currency", "USD") or "USD",
         "delayed": bool(getattr(p, "delayed", False)),
         "price_source": getattr(p, "price_source", "last"),
         "expiry": p.expiry,

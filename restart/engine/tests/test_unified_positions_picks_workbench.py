@@ -252,7 +252,7 @@ const pickKeys = PD.COLS.map((c) => c.k);
 ["pos_qty", "pos_mv", "pos_pnl", "pos_pnl_pct"].forEach((k) => {
   assert(pickKeys.indexOf(k) >= 0, "PICKS COLS missing holding field: " + k);
 });
-assert.strictEqual(PD.PICKS_SCHEMA.presets[0].columns.length, 7);
+assert.strictEqual(PD.PICKS_SCHEMA.presets[0].columns.length, 8);
 // Verify picks holding column computes aggregated NVDA holding (100 STK shares, $14,300 MV, +$1,700 PnL)
 const nvdaRow = { symbol: "NVDA", name: "英伟达" };
 assert.strictEqual(PD.cellText(nvdaRow, { k: "pos_qty" }, {}, {}), "100");
@@ -269,6 +269,7 @@ assert.strictEqual(nodes["books-gridview"].classList.contains("on"), false);
 //    - Deduplicates NVDA STK+OPT into 1 card, keeps option-only TSLA (using boot name 特斯拉) and AAPL => 3 cards
 //    - Auto-collapses right detail without breaking list-mode restore
 (nodes["books-grid-btn"].listeners.click || []).forEach((fn) => fn({}));
+assert.strictEqual(nodes["books-grid-btn"].getAttribute("data-tip"), "列表");
 assert.strictEqual(DB.isGridOn(), true);
 assert.strictEqual(nodes["books-gridview"].classList.contains("on"), true);
 assert.strictEqual(nodes["books-wrap"].classList.contains("off"), true);

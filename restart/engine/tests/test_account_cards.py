@@ -172,7 +172,7 @@ def test_overview_page_renders_cards_and_keeps_old_copy(engine, fake):
     page = client.get("/")
     assert page.status_code == 200
     overview = page.text.split('id="page-overview"', 1)[1].split('id="page-positions"', 1)[0]
-    for title in ("可用资金", "购买力", "现金", "已结算现金", "股票市值", "期权市值", "预估超额流动性"):
+    for title in ("可用资金", "购买力", "现金", "已结算现金", "股票市值", "期权市值", "预估距强平"):
         assert title in overview
     assert "1500.50" in overview
     assert "生效 16:00:00" in overview
@@ -183,7 +183,7 @@ def test_overview_page_renders_cards_and_keeps_old_copy(engine, fake):
     assert "各币种" not in overview
     assert "汇率" not in overview
     assert "黄 5% / 橙 2.5% / 红 1.25%" in overview
-    assert "超额流动性" in page.text
+    assert "距强平" in page.text
     js = (STATIC / "panel-render.js").read_text(encoding="utf-8")
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     assert "ibkr-overview-cards" in js

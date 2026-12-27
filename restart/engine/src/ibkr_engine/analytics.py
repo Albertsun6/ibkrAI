@@ -103,7 +103,7 @@ def daily_report_markdown(
         f"- 净值：{getattr(pnl, 'net_liquidation', 0.0):,.2f}",
         f"- 当日盈亏：{getattr(pnl, 'daily_pnl', 0.0):,.2f}（{pct_txt}；口径：当日盈亏 ÷ (净值 − 当日盈亏)）",
         f"- 未实现：{getattr(pnl, 'unrealized_pnl', 0.0):,.2f} · 已实现：{getattr(pnl, 'realized_pnl', 0.0):,.2f}",
-        f"- 超额流动性：{getattr(pnl, 'excess_liquidity', 0.0):,.2f}",
+        f"- 距强平：{getattr(pnl, 'excess_liquidity', 0.0):,.2f}",
         f"- 初始 / 维持保证金：{getattr(pnl, 'init_margin', 0.0):,.2f} / {getattr(pnl, 'maint_margin', 0.0):,.2f}",
         f"- 保证金缓冲：{cush_txt}",
         f"- 最大回撤：{dd_txt}",

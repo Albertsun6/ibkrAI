@@ -386,6 +386,7 @@ def query_orders_archive(
 
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _CSV_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("no", "编号"),
     ("updated_at", "结束时间"),
     ("created_at", "创建/首次捕获时间"),
     ("symbol", "代码"),

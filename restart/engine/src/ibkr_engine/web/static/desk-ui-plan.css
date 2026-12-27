@@ -12,17 +12,8 @@
 .dui-meta b { color: var(--c-text); font-weight: var(--fw-semibold); }
 .dui-meta:hover { color: var(--c-text); }
 
-/* 列名那一行一直有竖线，靠近时变粗变色；第一列固定；实盘浅蓝底加深蓝条，模拟灰底灰字 */
-/* 吸顶放在整行上：放在每格上时，后一格会盖住前一格拖动柄的右半边 */
-table.qt.dui-dt.is-ruled thead { position: sticky; top: 0; z-index: 3; }
-table.qt.dui-dt.is-ruled thead th { position: relative; z-index: auto; overflow: visible; }
+/* 自动交易的列表：行高一点；实盘浅蓝底加深蓝条，模拟灰底灰字 */
 table.qt.dui-dt.is-ruled :is(th, td) { padding: 9px 10px; height: auto; }
-table.qt.dui-dt.is-ruled .rz { right: -8px; width: 16px; z-index: 2; touch-action: none; }
-table.qt.dui-dt.is-ruled .rz::after { content: ""; position: absolute; top: 7px; bottom: 7px; left: 7px; width: 1px; background: var(--c-border); }
-table.qt.dui-dt.is-ruled .rz:hover::after { top: 0; bottom: 0; left: 6px; width: 3px; background: var(--c-brand); }
-table.qt.dui-dt.is-ruled th:last-child .rz { right: 0; }
-table.qt.dui-dt.is-ruled :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
-table.qt.dui-dt.is-ruled thead th:first-child { position: sticky; left: 0; z-index: 4; }
 table.qt.dui-dt.is-ruled tr.is-sim td { background: var(--c-muted); color: var(--c-text-2); }
 table.qt.dui-dt.is-ruled tr.is-live td { background: color-mix(in srgb, var(--c-market) 16%, var(--c-bg)); }
 table.qt.dui-dt.is-ruled tr.is-live td:first-child { box-shadow: inset 4px 0 var(--c-market); }
@@ -155,3 +146,9 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
   .dui-lg .dui-top-row .dui-spacer { justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .dui-dt td { animation: none !important; } }
+.dui-pie { display: flex; align-items: center; gap: 14px; font-size: var(--fs-detail); color: var(--c-text-2); }
+.dui-pie svg { width: 96px; height: 96px; flex: none; transform: rotate(-90deg); border-radius: 50%; }
+.dui-pie-leg { display: grid; gap: 2px; }
+.dui-pie-leg span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dui-pie-leg b { margin-left: auto; padding-left: 10px; font-weight: var(--fw-medium); color: var(--c-text); }
+.dui-pie-leg i { width: 8px; height: 8px; border-radius: 2px; }

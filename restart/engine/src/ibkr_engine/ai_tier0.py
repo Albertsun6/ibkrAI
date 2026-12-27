@@ -814,7 +814,7 @@ def _format_account_md(ov: dict[str, Any]) -> str:
         f"| 净清算价值 (NLV) | ${_fmt_num(pnl.get('net_liquidation'))} |\n"
         f"| 当日盈亏 | ${_fmt_num(pnl.get('daily'))} |\n"
         f"| 浮动盈亏 | ${_fmt_num(pnl.get('unrealized'))} |\n"
-        f"| 超额流动性 | ${_fmt_num(pnl.get('excess_liquidity'))} |\n"
+        f"| 距强平 | ${_fmt_num(pnl.get('excess_liquidity'))} |\n"
         f"| 保证金安全垫 | {cush_txt}（{pnl.get('severity_level') or 'normal'}） |\n"
         f"| 当前持仓数 | {pos_cnt} 条 |"
     )

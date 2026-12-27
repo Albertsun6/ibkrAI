@@ -167,11 +167,10 @@
     });
   }
   function paintTable() {
-    var U = root.DeskUI, schema = root.LedgerSchemas.getSchema("auto_trade");
+    var U = root.DeskUI;
     if (!$("at-table")) return;
     $("at-table").innerHTML = tableHtml(U);
     root.LedgerSchemas.bindTable("auto-trade-thead", "auto_trade", state.sort, function (next) { state.sort = next; paintTable(); }, paintTable);
-    U.bindFitColumns("auto-trade-thead", "auto_trade", schema, paintTable);
   }
 
   /* ---------- 监控页 ---------- */

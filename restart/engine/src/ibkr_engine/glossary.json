@@ -44,8 +44,8 @@
       "deprecated": []
     },
     "account.excess_liquidity": {
-      "label": "超额流动性",
-      "short": "超额流动",
+      "label": "距强平",
+      "short": "距强平",
       "domain": "account",
       "kind": "metric",
       "max_len": 6,
@@ -172,8 +172,8 @@
       "deprecated": []
     },
     "account.card.lookahead_excess": {
-      "label": "预估超额流动性",
-      "short": "预估超额流动",
+      "label": "预估距强平",
+      "short": "预估距强平",
       "domain": "account",
       "kind": "card",
       "max_len": 8,
@@ -468,8 +468,8 @@
       "deprecated": ["总额仅显示整数"]
     },
     "position.group_by": {
-      "label": "按标的聚合",
-      "short": "按标的",
+      "label": "合并同一标的",
+      "short": "合并",
       "domain": "position",
       "kind": "toggle",
       "max_len": 6,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, Callable
 
@@ -199,6 +200,23 @@ def register_desk_routes(
         """选股行和底栏指数的现价。没有实时成交时用日 K 收盘。支持按需附加查询代码以免疫多标签页覆盖。"""
         extra = [s.strip() for s in str(symbols or "").split(",") if s.strip()][:60] if symbols else None
         return engine.desk_quotes(extra_symbols=extra)
+
+    @app.post("/api/row-numbers")
+    async def api_row_numbers(request: Request):
+        """给页面自己拼出来的列表（关注、筛选器、新闻、日报）发固定编号。keys 从旧到新。"""
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
+        if sec is not None:
+            return sec
+        body, err = await _json_body_or_400(request, require_dict=True)
+        if err is not None:
+            return err
+        from ibkr_engine.row_numbers import PAGE_KINDS, number_page_rows
+
+        kind, keys = str(body.get("kind") or ""), body.get("keys")
+        if kind not in PAGE_KINDS or not isinstance(keys, list) or len(keys) > 5000:
+            return JSONResponse({"ok": False, "error": "编号请求无效"}, status_code=400)
+        keys = [str(k)[:300] for k in keys if k]
+        return {"ok": True, "numbers": await asyncio.to_thread(number_page_rows, engine.store, kind, keys)}
 
     @app.get("/api/picks/metrics")
     def api_picks_metrics() -> dict[str, Any]:
