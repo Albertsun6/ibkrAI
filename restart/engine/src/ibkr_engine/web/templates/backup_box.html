@@ -1,0 +1,15 @@
+<div class="grokbot-box" id="backup-box">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <h3 style="margin:0">备份与恢复</h3>
+    <div style="display:flex;gap:8px">
+      <button class="btn primary" type="button" id="backup-now-btn" data-ai-exempt="destructive">现在备份</button>
+      <button class="btn" type="button" id="backup-import-btn" data-ai-exempt="destructive">从文件导入</button>
+      <input type="file" id="backup-file" accept=".zip" hidden data-ai-exempt="destructive">
+    </div>
+  </div>
+  <p class="small">每天自动备份一次，保留最近 14 份；升级和恢复之前也会先备份。换电脑时点「存到别处」，把文件拷到新电脑，再用「从文件导入」。备份里有你的交易记录，没有密钥，密钥要在新电脑上重新填。</p>
+  <div class="small" id="backup-msg" role="status" aria-live="polite"></div>
+  <div id="backup-list" style="margin-top:8px"></div>
+  <p class="small" style="color:var(--muted)">备份放在：<span class="mono" id="backup-folder"></span></p>
+</div>
+<style>.bk-row{display:grid;grid-template-columns:10em 6em 5em auto auto 1fr;gap:10px;align-items:center;padding:4px 0}</style>

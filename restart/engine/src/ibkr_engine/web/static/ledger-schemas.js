@@ -6,6 +6,7 @@
     ledger_pnl: {
       columns: [
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
+        { k: "seq", t: "编号", w: 58, l: true, group: "基础", sort: function (r) { return Number(r.seq || 0); } },
         { k: "trade_date", t: "日期", w: 96, l: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
         { k: "symbol", t: "股票", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "direction_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.direction_zh || ""; } },
@@ -20,8 +21,8 @@
     ledger_daily: {
       columns: [
         { k: "trade_date", t: "日期", w: 102, l: true, pin: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
-        { k: "order_count", t: "委托", w: 68, group: "统计", sort: function (r) { return Number(r.order_count || 0); } },
-        { k: "closed_count", t: "平仓", w: 68, group: "统计", sort: function (r) { return Number(r.closed_count || 0); } },
+        { k: "order_count", t: "成交单数", w: 84, group: "统计", sort: function (r) { return Number(r.order_count || 0); } },
+        { k: "closed_count", t: "平仓笔数", w: 84, group: "统计", sort: function (r) { return Number(r.closed_count || 0); } },
         { k: "total_qty", t: "股数", w: 88, group: "成交", sort: function (r) { return Number(r.total_qty || 0); } },
         { k: "total_notional_usd", t: "成交额", w: 112, group: "成交", sort: function (r) { return Number(r.total_notional_usd || 0); } },
         { k: "comm_usd", t: "佣金", w: 80, absSort: true, group: "盈亏", sort: function (r) { return -Math.abs(Number(r.comm_usd || 0)); } },
@@ -195,6 +196,7 @@
           var c = Math.abs(Number(r.comm_usd || 0));
           return { html: U.fmtNum(-c, true), cls: c > 0.004 ? "dui-down" : "dui-muted" };
         }
+        if (col.k === "net_pnl_usd" && !Number(r.closed_count || 0) && Math.abs(Number(r.net_pnl_usd || 0)) < 0.005) return { html: "未平仓", cls: "dui-muted", tip: "当天没有平仓，盈亏记在以后平仓那天" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(r.net_pnl_usd || 0, true), cls: U.pnlCls(r.net_pnl_usd || 0) };
         if (col.k === "cum_net_pnl_usd") return { html: U.fmtNum(r.cum_net_pnl_usd || 0, true), cls: U.pnlCls(r.cum_net_pnl_usd || 0) };
         if (col.k === "symbols_summary") return { html: '<span class="dui-muted">' + U.esc(r.symbols_summary || "--") + "</span>" };

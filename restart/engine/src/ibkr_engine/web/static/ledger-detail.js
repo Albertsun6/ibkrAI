@@ -26,6 +26,7 @@
     });
 
     var stats = isRealized ? [
+      { label: "编号", value: String(item.seq || "--"), tip: "与导出报告里的编号一致" },
       { label: "美东交易日", value: item.trade_date || "--", tip: "平仓归属的美东交易日" },
       { label: "代码", value: item.symbol + (item.name_zh ? " " + item.name_zh : ""), tip: "股票与中文名称" },
       { label: "方向", value: item.direction_zh || "--", tip: "做多或做空平仓" },
@@ -45,7 +46,7 @@
     ];
 
     var linked = item.linked_orders || [];
-    var cols = [
+    var cols = (isRealized ? [{ label: "编号" }] : []).concat([
       { label: "美东交易日" },
       { label: "时间(香港)" },
       { label: "角色" },
@@ -56,8 +57,8 @@
       { label: "对账" },
       { label: "归属" },
       { label: "匹配", align: "right" }
-    ].filter(notOwner);
-    var rows = linked.map(function (lo) {
+    ]).filter(notOwner);
+    var rows = linked.map(function (lo, i) {
       var mid = lo.manual_match_id || "";
       var legKind = mid ? "manual_match" : (lo.leg_target_kind || "exec");
       var eids = mid ? [mid] : (lo.exec_ids || []);
@@ -86,7 +87,7 @@
         rowCls: "is-click",
         rowAttr: 'data-ld-open-order="' + U.esc(lo.order_key || "") + '"',
         tip: "点击弹出本挂单逐笔成交明细",
-        cells: [
+        cells: (isRealized ? [{ html: U.esc(item.seq + "-" + (i + 1)) }] : []).concat([
           { html: U.esc(lo.trade_date || "--") },
           { html: U.esc(lo.time_hkt || "--") },
           { html: roleHtml },
@@ -97,7 +98,7 @@
           { html: renderReconcileTag(lo.source_kind, U) },
           { html: ownerHtml, owner: 1 },
           { html: matchHtml }
-        ].filter(notOwner)
+        ]).filter(notOwner)
       };
     });
 

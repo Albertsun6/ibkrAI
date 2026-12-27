@@ -17,6 +17,7 @@ from ibkr_engine.list_layout import layout_path, load_layouts
 from ibkr_engine.list_metrics import build_metrics, quote_lasts
 from ibkr_engine.news.service import NewsService
 from ibkr_engine.personal import setup_state
+from ibkr_engine.packaged import active as packaged_active
 from ibkr_engine.picks_manual import load_members, manual_path, search_catalog
 from ibkr_engine.runtime import Engine
 from ibkr_engine.stock_detail import build_stock_push, normalize_symbol
@@ -61,6 +62,7 @@ def _asset_ver() -> str:
 TEMPLATES.env.globals["asset_v"] = _asset_ver
 TEMPLATES.env.globals["g"] = glossary_t
 TEMPLATES.env.globals["feature_on"] = features.on
+TEMPLATES.env.globals["packaged"] = packaged_active
 TEMPLATES.env.globals["features_off"] = features.off_names
 TEMPLATES.env.globals["tz_label"] = timezone_label
 TEMPLATES.env.globals["tz_tip"] = timezone_tip
@@ -276,6 +278,10 @@ def create_app(engine: Engine) -> FastAPI:
 
     from ibkr_engine.web.routes_setup import register_setup_routes
     register_setup_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
+    if packaged_active():
+        from ibkr_engine.web.routes_backup import register_backup_routes
+
+        register_backup_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
 
     register_core_aux_routes(
         app,

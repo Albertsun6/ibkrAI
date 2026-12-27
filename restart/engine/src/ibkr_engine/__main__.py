@@ -12,10 +12,12 @@ import sys
 import uvicorn
 
 from ibkr_engine.account_ledger import ledger_dir
-from ibkr_engine.auto_updater import AutoUpdater, set_upgrade_draining
+from ibkr_engine.auto_updater import set_upgrade_draining
 from ibkr_engine.backup import engine_runtime_lock
 from ibkr_engine.config import load_config, resolve_data_dir
 from ibkr_engine.logging_setup import setup_logging
+from ibkr_engine.packaged import RESTART_CODE, active as is_packaged
+from ibkr_engine.packaged.updater import make_updater
 from ibkr_engine.personal import prepare_personal_dir, user_dir
 from ibkr_engine.runtime import Engine
 from ibkr_engine.web.app import create_app
@@ -53,7 +55,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # 接管旧设置必须早于读配置。它失败时不能拿默认值顶上，所以升级回滚守卫还要排在它前面。
     data_dir = resolve_data_dir(args.data_dir or None)
-    updater = AutoUpdater(data_dir=data_dir)
+    updater = make_updater(data_dir)
     if updater.reconcile_startup_upgrade_before_serve():
         logging.getLogger("ibkr_engine").warning("冷启动崩溃守卫已回滚至旧版本，立即原地重启")
         set_upgrade_draining(False)
@@ -149,6 +151,8 @@ def main(argv: list[str] | None = None) -> None:
         finally:
             loop.close()
 
+    if restart_requested and is_packaged():
+        raise SystemExit(RESTART_CODE)  # 由 packaged/boot.py 接着做升级、恢复或重新启动
     if restart_requested:
         logger.info("平滑升级重启：os.execv 切换新版本进程")
         set_upgrade_draining(False)

@@ -9,6 +9,8 @@ from typing import Iterable
 
 KEYCHAIN_SERVICE_PREFIX = "ibkr-engine"
 KEYCHAIN_ACCOUNT = "ibkr-engine"
+# 安装包装出来的合天用自己的前缀（ADR-0040），同一台电脑上不会读到或改掉老安装的密钥。
+KEYCHAIN_PREFIX_ENV = "IBKR_ENGINE_KEYCHAIN_PREFIX"
 # 哪些环境变量是程序自己从钥匙串灌进来的。原地重启会带着环境变量走，靠它区分「用户设的」和「钥匙串来的」。
 KEYCHAIN_LOADED_ENV = "IBKR_ENGINE_KEYCHAIN_LOADED"
 
@@ -17,12 +19,17 @@ KEYCHAIN_MAP = {
     "panel-token": "IBKR_ENGINE_PANEL_TOKEN",
     "assistant-token": "IBKR_ENGINE_ASSISTANT_TOKEN",
     "assistant-hmac": "IBKR_ENGINE_ASSISTANT_HMAC_SECRET",
+    "webhook-url": "IBKR_ENGINE_WEBHOOK_URL",
     "webhook-secret": "IBKR_ENGINE_WEBHOOK_SECRET",
     "flex-token": "IBKR_ENGINE_FLEX_TOKEN",
     "grokbot-webhook-url": "IBKR_ENGINE_GROKBOT_WEBHOOK_URL",
     "grokbot-webhook-key": "IBKR_ENGINE_GROKBOT_WEBHOOK_KEY",
     "cursor-api-key": "IBKR_ENGINE_CURSOR_API_KEY",
     "finnhub-api-key": "IBKR_ENGINE_FINNHUB_API_KEY",
+    "polygon-api-key": "IBKR_ENGINE_POLYGON_API_KEY",
+    "alpaca-api-key": "IBKR_ENGINE_ALPACA_API_KEY",
+    "alpaca-api-secret": "IBKR_ENGINE_ALPACA_API_SECRET",
+    "benzinga-api-key": "IBKR_ENGINE_BENZINGA_API_KEY",
     "news-llm-api-key": "IBKR_ENGINE_NEWS_LLM_API_KEY",
     "gemini-api-key": "IBKR_ENGINE_GEMINI_API_KEY",
 }
@@ -30,6 +37,10 @@ KEYCHAIN_MAP = {
 
 class SecretError(RuntimeError):
     pass
+
+
+def _service(entry: str) -> str:
+    return f"{(os.environ.get(KEYCHAIN_PREFIX_ENV) or '').strip() or KEYCHAIN_SERVICE_PREFIX}.{entry}"
 
 
 def _keychain_available() -> bool:
@@ -41,7 +52,7 @@ def read_keychain(entry: str) -> str | None:
         return None
     if not _keychain_available():
         return None
-    service = f"{KEYCHAIN_SERVICE_PREFIX}.{entry}"
+    service = _service(entry)
     try:
         proc = subprocess.run(
             [
@@ -81,7 +92,7 @@ def has_keychain(entry: str) -> bool:
         return False
     try:
         proc = subprocess.run(
-            ["security", "find-generic-password", "-s", f"{KEYCHAIN_SERVICE_PREFIX}.{entry}", "-a", KEYCHAIN_ACCOUNT],
+            ["security", "find-generic-password", "-s", _service(entry), "-a", KEYCHAIN_ACCOUNT],
             check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -98,7 +109,7 @@ def write_keychain(entry: str, value: str) -> None:
     if problem:
         raise SecretError(problem)
     line = (
-        f"add-generic-password -U -s {KEYCHAIN_SERVICE_PREFIX}.{entry} -a {KEYCHAIN_ACCOUNT} "
+        f"add-generic-password -U -s {_service(entry)} -a {KEYCHAIN_ACCOUNT} "
         f"-X {value.encode('utf-8').hex()}\n"
     )
     try:

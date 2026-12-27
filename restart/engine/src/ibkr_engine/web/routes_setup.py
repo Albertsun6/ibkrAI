@@ -96,9 +96,8 @@ def register_setup_routes(
     @app.put("/api/setup/secret")
     async def api_setup_secret(request: Request) -> Any:
         def work(body: dict[str, Any]) -> Any:
-            name = str(body.get("name") or "")
-            wizard.save_wizard_secret(name, str(body.get("value") or ""))
-            _audit(request, "setup.secret", name)
+            values = body["secrets"] if "secrets" in body else {str(body.get("name") or ""): body.get("value")}
+            _audit(request, "setup.secret", ",".join(wizard.save_wizard_secrets(values)))
             return wizard.setup_status(engine)
 
         return await _write(request, work)

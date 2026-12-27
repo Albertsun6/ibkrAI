@@ -107,6 +107,7 @@
     if (!receipt || !receipt.upgraded_at) return;
     var sig = String(receipt.upgraded_at) + ":" + String(receipt.to_sha || "");
     if (_readSession(RECEIPT_KEY) === sig) return;
+    if (receipt.kind) { _notifyPackageReceipt(receipt, sig); return; }
     var ts = Date.parse(receipt.upgraded_at);
     if (!isNaN(ts) && (Date.now() - ts) > 180000) return;
     _writeSession(RECEIPT_KEY, sig);
@@ -115,6 +116,15 @@
     } else if (receipt.to_version || receipt.to_sha) {
       toast("已升级至 v" + (receipt.to_version || "") + (receipt.to_sha ? " · " + receipt.to_sha : ""), "ok");
     }
+  }
+
+  /* 安装版：升级或恢复结束后，页面刷新回来说一声结果。 */
+  function _notifyPackageReceipt(receipt, sig) {
+    _writeSession(RECEIPT_KEY, sig);
+    if (Date.now() - Date.parse(receipt.upgraded_at) > 180000) return;
+    var what = receipt.kind === "restore" ? "恢复" : "升级";
+    if (receipt.rolled_back) toast(what + "没有成功，已自动退回，数据没有变。原因：" + receipt.reason, "error");
+    else toast(receipt.kind === "restore" ? "已恢复成备份时的样子" : "已升级到 v" + receipt.to_version, "ok");
   }
 
   function render(data) {
@@ -170,6 +180,8 @@
       } else if (st === "ineligible") {
         pillText = "受保护分支";
         tone = "muted";
+      } else if (st === "no_source") {
+        pillText = "没有设置更新地址";
       } else if (st === "fetch_failed") {
         pillText = "检测失败";
         tone = "err";
@@ -199,6 +211,17 @@
         showGuard = true;
         gTitle = "检测到第三方 PyPI 依赖变更";
         gDesc = "打开时不静默执行 pip 安装，请核对后点击「立即升级」。";
+      } else if (_state.package) {
+        if (st === "no_source") {
+          showGuard = true;
+          gTitle = "怎么升级";
+          gDesc = _state.message;
+        } else if (_state.last_receipt && _state.last_receipt.rolled_back && _state.last_receipt.kind === "upgrade") {
+          showGuard = true;
+          gTone = "err";
+          gTitle = "上次升级到 v" + _state.last_receipt.tried_version + " 没有成功，已自动退回";
+          gDesc = "数据没有变。原因：" + _state.last_receipt.reason;
+        }
       } else if (st === "quarantined" || (_state.last_receipt && _state.last_receipt.rolled_back)) {
         showGuard = true;
         gTone = "err";
@@ -223,12 +246,15 @@
             (_state.commits_behind ? ("（落后 " + _state.commits_behind + " 个提交）") : "");
         }
         if (inDeps) {
+          inDeps.hidden = !!_state.package;
           inDeps.textContent = depsChanged ? "新增 PyPI 依赖" : "免 pip";
           inDeps.className = "pill mono upd-deps-tag " + (depsChanged ? "is-warn" : "is-ok");
         }
         if (inCommits) {
           var list = Array.isArray(_state.commits) ? _state.commits : [];
-          inCommits.innerHTML = list.map(function (c) {
+          inCommits.innerHTML = _state.package ? (_state.notes || []).map(function (n) {
+            return '<div class="upd-commit-row">· ' + esc(n) + "</div>";
+          }).join("") : list.map(function (c) {
             return '<div class="upd-commit-row mono">· ' + esc(c.sha || "") + " · " + esc(c.date || "") + " · " + esc(c.subject || "") + "</div>";
           }).join("");
         }
@@ -298,6 +324,29 @@
     }, 500);
   }
 
+  /* 安装版：旧版本会先备份、再试运行新版本，约半分钟到两分钟。等它定下来（换好或退回）再刷新。 */
+  function waitForPackage(oldBootId, title) {
+    _busy = true;
+    _setBanner(true, title + "，请不要关电脑…", 2);
+    var started = Date.now();
+    var timer = root.setInterval(function () {
+      if (Date.now() - started > 330000) {
+        root.clearInterval(timer);
+        _setBanner(false);
+        _busy = false;
+        toast("等了很久还没好。请刷新页面看看；打不开就重启电脑。", "error");
+        return;
+      }
+      apiJson("/api/system/update/status", { method: "GET" }).then(function (s) {
+        if (!s || !s.ok || s.boot_id === oldBootId) return;
+        _setBanner(true, title + "，正在试运行…", 3);
+        if (s.pending_upgrade || s.draining) return;
+        root.clearInterval(timer);
+        root.location.reload();
+      });
+    }, 1000);
+  }
+
   function refreshStatus() {
     return apiJson("/api/system/update/status", { method: "GET" }).then(function (data) {
       if (data && data.ok) {
@@ -313,7 +362,7 @@
     _busy = true;
     var chkBtn = $("version-check-btn");
     if (chkBtn) chkBtn.disabled = true;
-    toast("正在检测 origin/main 更新…", "info");
+    toast(_state && _state.package ? "正在检查更新…" : "正在检测 origin/main 更新…", "info");
     return apiJson("/api/system/update/check", { method: "POST", json: {} }).then(function (res) {
       _busy = false;
       if (chkBtn) chkBtn.disabled = false;
@@ -333,7 +382,7 @@
   function manualApply() {
     if (_busy) return Promise.resolve(null);
     _busy = true;
-    _setBanner(true, "正在执行离体预检与安全排空…", 0);
+    _setBanner(true, _state && _state.package ? "正在下载新版本并检查，可能要几分钟…" : "正在执行离体预检与安全排空…", 0);
     var expectedSha = (_state && _state.remote_sha_full) ? _state.remote_sha_full : "";
     return apiJson("/api/system/update/apply", {
       method: "POST",
@@ -341,6 +390,10 @@
     }).then(function (res) {
       if (res && res.ok && res.restarting) {
         render(Object.assign({}, _state || {}, { restarting: true }));
+        if (_state.package) {
+          waitForPackage(res.old_boot_id, "正在升级到 " + res.target_display);
+          return res;
+        }
         waitForRestart(res.old_boot_id || (_state && _state.boot_id) || "", res.target_display || "", res.target_sha || "");
         return res;
       }
@@ -420,6 +473,7 @@
     manualApply: manualApply,
     bootAutoCheck: bootAutoCheck,
     waitForRestart: waitForRestart,
+    waitForPackage: waitForPackage,
     isClientTradingBusy: isClientTradingBusy,
   };
 

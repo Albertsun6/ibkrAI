@@ -50,7 +50,7 @@
 
 **连不上怎么办？** 先看 IB Gateway 是不是开着、登录了没有，再到配置向导里点「测试连接」，它会告诉你哪里不对。
 
-**遇到问题找谁？** 到 [Issues](https://github.com/Albertsun6/ibkrAI/issues) 里留言。那里是公开的，请不要贴账号、密钥和真实的持仓截图。
+**遇到问题、想提建议？** 点面板右上角的「反馈」，或者到 [Issues](https://github.com/Albertsun6/ibkrAI/issues) 里留言。那里是公开的，请不要贴账号、密钥和真实的持仓截图。
 
 ## 请先了解
 
@@ -60,4 +60,4 @@
 
 ## 给开发者
 
-当前版本 `v1.33.2`。代码在 [`restart/engine`](restart/engine/README.md)，架构见 [docs/现行架构.md](docs/现行架构.md)，仓库的历史和目录说明见 [docs/仓库说明.md](docs/仓库说明.md)。
+当前版本 `v1.34.0`。代码在 [`restart/engine`](restart/engine/README.md)，架构见 [docs/现行架构.md](docs/现行架构.md)，仓库的历史和目录说明见 [docs/仓库说明.md](docs/仓库说明.md)。

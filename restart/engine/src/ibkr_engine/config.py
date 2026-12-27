@@ -515,7 +515,7 @@ def load_config(
         panel_token=resolve_secret("IBKR_ENGINE_PANEL_TOKEN", "panel-token"),
         assistant_token=resolve_secret("IBKR_ENGINE_ASSISTANT_TOKEN", "assistant-token"),
         assistant_hmac_secret=resolve_secret("IBKR_ENGINE_ASSISTANT_HMAC_SECRET", "assistant-hmac"),
-        webhook_url=(os.environ.get("IBKR_ENGINE_WEBHOOK_URL") or "").strip(),
+        webhook_url=resolve_secret("IBKR_ENGINE_WEBHOOK_URL", "webhook-url"),
         webhook_secret=resolve_secret("IBKR_ENGINE_WEBHOOK_SECRET", "webhook-secret"),
         grokbot_webhook_url=resolve_secret("IBKR_ENGINE_GROKBOT_WEBHOOK_URL", "grokbot-webhook-url"),
         grokbot_webhook_key=resolve_secret("IBKR_ENGINE_GROKBOT_WEBHOOK_KEY", "grokbot-webhook-key"),
