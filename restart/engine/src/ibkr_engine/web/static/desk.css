@@ -2282,7 +2282,7 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pr-gapbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 9px 14px; border: 1px solid rgba(234, 179, 8, .45); border-radius: var(--r-md); background: rgba(234, 179, 8, .10); color: var(--c-text); font-size: var(--fs-detail); }
 
 /* 持仓页顶部可收放账户概览（参考 IBKR Client Portal Portfolio） */
-.pos-ov { flex: none; padding: 12px 16px; border-bottom: 1px solid var(--c-head-line); background: var(--c-bg); }
+.pos-ov { container-type: inline-size; flex: none; padding: 12px 16px; border-bottom: 1px solid var(--c-head-line); background: var(--c-bg); }
 .pos-ov.is-collapsed { padding: 5px 12px; }
 .pos-ov-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .pos-ov-ttl { font-size: var(--fs-detail); font-weight: var(--fw-semibold); color: var(--c-text-2); letter-spacing: .02em; }
@@ -2297,6 +2297,12 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-metrics { flex: 1 1 380px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .pos-ov-pair { flex: 1 0 auto; white-space: nowrap; display: flex; flex-direction: column; gap: 10px; }
 .pos-ov-pie { display: flex; align-items: center; }
+/* 右侧详情开着、地方不够一行时：净值和饼图并排，数字放下面一行 */
+@container (max-width: 760px) {
+  .pos-ov-grid { gap: 12px 22px; }
+  .pos-ov-hero { flex: 1; }
+  .pos-ov-metrics { order: 1; flex-basis: 100%; }
+}
 .pos-ov-cell { display: flex; flex-direction: column; gap: 3px; }
 .pos-ov-k { font-size: var(--fs-detail); color: var(--c-text-2); }
 .pos-ov-v { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); }

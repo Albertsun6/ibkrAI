@@ -152,7 +152,7 @@ const samplePositions = [
 ];
 el("list-rows-positions").textContent = JSON.stringify(samplePositions);
 el("books-pnl-json").textContent = JSON.stringify({ net_liquidation: 3000, daily: 2.85, daily_pct: 0.001, unrealized: 271.79, realized: 0, excess_liquidity: 1500, init_margin: 400, maint_margin: 300, cushion: 0.5 });
-["vBooks", "books-th", "books-tb", "books-title", "books-tabs", "books-q", "pos-overview", "books-cols", "books-csv", "books-side-btn", "books-side", "books-place", "books-detail-slot", "books-split"].forEach(el);
+["vBooks", "books-th", "books-tb", "books-title", "books-tabs", "books-q", "books-count", "pos-overview", "books-cols", "books-csv", "books-side-btn", "books-side", "books-place", "books-detail-slot", "books-split"].forEach(el);
 
 const window = {
   location: { hash: "#positions" },
@@ -204,6 +204,7 @@ DB.open("positions");
 if (el("books-tb").innerHTML.indexOf("3.9862") >= 0) throw new Error("expected locked IBKR STK hidden by default");
 if (el("books-tb").innerHTML.indexOf("NVDA") < 0) throw new Error("expected NVDA visible");
 if (el("pos-overview").innerHTML.indexOf("持仓市值") < 0) throw new Error("expected 持仓市值");
+if (el("books-count").textContent !== "2") throw new Error("hidden locked stock must not be counted: " + el("books-count").textContent);
 DT.setState("positions", { hide_locked: false }, DB.posSchema);
 if (el("books-tb").innerHTML.indexOf("3.9862") < 0) throw new Error("expected IBKR fractional qty 3.9862 when hide_locked=false");
 if (el("books-tb").innerHTML.indexOf("wt-bar") < 0) throw new Error("expected wt-bar");

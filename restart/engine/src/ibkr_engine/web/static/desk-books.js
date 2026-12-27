@@ -1210,7 +1210,8 @@
     var body = $("books-tb");
     if (!body || !openId) return;
     var total = $("books-count"), all = ordMode === "archive" ? ordArchiveRows : (ordMode === "fills" ? fillsSource() : source());
-    if (total) total.textContent = String((openId === "orders" ? all : source()).filter(function (r) { return r && !r.is_total; }).length);
+    var skipLocked = openId === "positions" && posTableState().hide_locked !== false;
+    if (total) total.textContent = String((openId === "orders" ? all : source()).filter(function (r) { return r && !r.is_total && !(skipLocked && isLockedStock(r)); }).length);
     if (openId === "orders" && ordMode === "archive" && ordHelper()) {
       writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query), opts);
       return;
@@ -1380,6 +1381,8 @@
       hideLocked: posTableState().hide_locked !== false,
       isLockedStock: isLockedStock,
       cleanSymbol: cleanSymbol,
+      cushionWarn: Number(((lastSnap || {}).cushion_thresholds || {}).yellow),
+      onNav: renderOverview,
       gT: gT
     });
   }
@@ -1577,7 +1580,7 @@
     var pnl = snap.pnl || {};
     var posState = posTableState();
     var ovFp = openId + "|" + (ovCollapsed ? "1" : "0") + "|" + (posState.hide_locked !== false ? "1" : "0") + "|" +
-      [pnl.net_liquidation, pnl.daily, pnl.daily_pct, pnl.unrealized, pnl.realized, pnl.excess_liquidity, pnl.cushion, (snap.positions || []).length].join(",");
+      [pnl.net_liquidation, pnl.daily, pnl.daily_pct, pnl.unrealized, pnl.realized, pnl.excess_liquidity, pnl.cushion, sumOf(snap.positions || [], "market_value"), (snap.positions || []).length].join(",");
     if (openId === "positions" && ovFp !== lastOverviewFp) {
       lastOverviewFp = ovFp;
       renderOverview();

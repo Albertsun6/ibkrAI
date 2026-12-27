@@ -94,6 +94,20 @@
     return '<div class="dui-pie num"><svg viewBox="0 0 100 100" role="img" aria-label="占比">' + arcs + '</svg><div class="dui-pie-leg">' + legend + "</div></div>";
   }
 
+  /* 小走势线。values 从旧到新 */
+  function spark(values, tipText) {
+    if (values.length < 2) return "";
+    var lo = Math.min.apply(null, values), span = Math.max.apply(null, values) - lo || 1, last = values.length - 1;
+    var pts = values.map(function (v, i) { return (i / last * 100).toFixed(1) + "," + (22 - (v - lo) / span * 20).toFixed(1); }).join(" ");
+    return '<svg class="dui-spark ' + (values[last] >= values[0] ? "up" : "down") + '" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="走势"' + tip(tipText) + '><polyline points="' + pts + '"></polyline></svg>';
+  }
+
+  /* 余量条，越满越安全。pct、warn 都是 0 到 100；warn 以下是红色警戒区 */
+  function levelBar(pct, warn, tipText) {
+    var w = Math.max(0, Math.min(100, pct));
+    return '<span class="dui-level' + (pct <= warn ? " is-low" : "") + '"' + tip(tipText) + '><i style="width:' + w.toFixed(1) + '%"></i><u style="width:' + warn + '%"></u></span>';
+  }
+
   /* 列固定、只调宽度的表头，给自己画表体的页面用 */
   function fixedHead(table, pageId, columns) {
     var DT = root.DeskTable, head = table && table.tHead, schema = { columns: columns };
@@ -128,6 +142,6 @@
 
   Object.assign(U, {
     switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, pie: pie, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);
