@@ -112,7 +112,7 @@ def test_each_matched_trade_is_listed_with_the_orders_behind_it(client: TestClie
     ]
     details = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)) for x in re.findall(r"<template>(.*?)</template>", html, re.S)]
     assert len(details) == len(trips)
-    assert "开仓 买入 100 100 100.00" in details[1] and "平仓 卖出 100 100 105.00" in details[1] and "开仓 买入 50 50 200.00" in details[0]
+    assert re.search(r"买 开仓 \S+ \S+ 100 100 100\.00 卖 平仓 \S+ \S+ 100 100 105\.00", details[1]) and re.search(r"买 开仓 \S+ \S+ 50 50 200\.00", details[0])
 
 
 def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClient, engine) -> None:
@@ -120,7 +120,15 @@ def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClien
     engine.store.observe_execution(_ex("fakeexec-d2", 907, "KO", "SLD", 120, 61.0, 5, 118.0))
     html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DKO").text
     detail = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r"<template>(.*?)</template>", html, re.S).group(1)))
-    assert "开仓 买入 120 300 60.00" in detail and "平仓 卖出 120 120 61.00" in detail
+    assert re.search(r"买 开仓 \S+ \S+ 120 300 60\.00 卖 平仓 \S+ \S+ 120 120 61\.00", detail)
+
+
+def test_short_trade_shows_open_price_first(client: TestClient, engine) -> None:
+    engine.store.observe_execution(_ex("fakeexec-e1", 908, "KO", "SLD", 80, 62.0, 4))
+    engine.store.observe_execution(_ex("fakeexec-e2", 909, "KO", "BOT", 80, 60.0, 5, 158.0))
+    html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DKO").text
+    trips, _ = _table(html, "t-trips")
+    assert [r[2:] for r in trips] == [["空", "80", "62.00", "60.00", "-2.00", "+158.00"]]
 
 
 def test_html_follows_symbol_filter_including_unrealized(client: TestClient) -> None:
