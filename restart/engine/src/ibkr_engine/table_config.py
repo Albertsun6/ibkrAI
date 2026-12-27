@@ -23,6 +23,7 @@ DESK_TABLE_PAGES = (
     "ledger_symbol",
     "ledger_fills",
     "bk_journal",
+    "auto_trade",
 )
 FILE_NAME = "desk_tables.json"
 MIN_COL_WIDTH = 34

@@ -119,13 +119,14 @@ def test_all_six_desk_table_pages_api_supported(engine):
         "ledger_symbol",
         "ledger_fills",
         "bk_journal",
+        "auto_trade",
     }
     assert set(DESK_TABLE_PAGES) == expected_pages
     r0 = client.get("/api/desk-tables")
     assert r0.status_code == 200
     assert set(r0.json()["tables"].keys()) == set(DESK_TABLE_PAGES)
 
-    for pid in ("orders", "screener", "ledger_attr", "ledger_pnl", "ledger_daily", "ledger_pos", "ledger_symbol", "ledger_fills", "bk_journal"):
+    for pid in ("orders", "screener", "ledger_attr", "ledger_pnl", "ledger_daily", "ledger_pos", "ledger_symbol", "ledger_fills", "bk_journal", "auto_trade"):
         r_put = client.put(f"/api/desk-tables/{pid}", json={"preset": "compact", "hidden": ["comm"]})
         assert r_put.status_code == 200
         assert r_put.json()["config"]["preset"] == "compact"
