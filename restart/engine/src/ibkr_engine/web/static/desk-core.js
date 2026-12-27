@@ -915,6 +915,7 @@
   function leaveClosedPage() {
     var page = String((window.location && window.location.hash) || "").replace(/^#/, "").split(/[?&/]/)[0];
     if (page === "news" && !featureOn("news")) window.location.replace("#positions");
+    if (page === "auto-trade" && !featureOn("grid")) window.location.replace("#positions");
     if ((page === "screener" || page === "watch") && !featureOn("picks")) window.location.replace("#picks");
   }
   if (window.addEventListener) window.addEventListener("hashchange", leaveClosedPage);

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from ibkr_engine.ai_actions import validate_ui_route
 from ibkr_engine.clock import UTC, FrozenClock
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
@@ -169,8 +172,12 @@ def test_page_and_api(engine):
     assert client.post(url + "/cancel", json={"plan_id": "x"}).status_code == 403
     headers = {"X-CSRF-Token": panel_csrf_token(engine)}
     assert client.post(url, json=item(**SIM), headers=headers).json() == {"ok": True}
-    page = client.get("/grid-forecast")  # 老地址跳到新页
-    assert page.status_code == 200 and "154.50" in page.text and "40,000 美元" in page.text
+    for old in ("/grid-forecast", "/auto-trade"):  # 老地址跳到面板里的页
+        assert client.get(old, follow_redirects=False).headers["location"] == "/#auto-trade"
+    old = client.get("/auto-trade?symbol=BRK.B", follow_redirects=False)
+    assert old.headers["location"] == "/#auto-trade?symbol=BRK.B"
+    [shown] = client.get(url).json()["plans"]
+    assert (shown["high"], shown["capital"], shown["state"]) == (154.5, 40000, "未开始")
     conn, data_dir = engine.store.conn, engine.cfg.data_dir
     [plan] = latest(conn)
     engine.clock = FrozenClock(START)
@@ -182,8 +189,7 @@ def test_page_and_api(engine):
     (data_dir / RESULTS).write_text(json.dumps({plan["plan_id"]: result}))
     assert page_data(conn, data_dir, START, DEFAULT_TESTED)["plans"][0]["result"] is None
     engine.clock = FrozenClock(START + timedelta(hours=2))
-    text = client.get("/auto-trade").text
-    assert "+1,234 美元" in text and "-56 美元" in text and "没做" in text and "最低差 0.50" in text
+    assert client.get(url).json()["plans"][0]["result"] == result
     assert conn.execute("SELECT COUNT(*) FROM drafts").fetchone()[0] == 0
 
 
@@ -197,4 +203,17 @@ def test_tested_list_is_editable(engine):
     for bad in ([], "x", [{"symbol": "TSLA", "dev": 0}], [rows[0], rows[0]], [{"symbol": "", "dev": 1}]):
         assert client.post(url, json={"symbols": bad}, headers=headers).status_code == 400
     assert listed_symbols(engine.store) == {"SPCX": 0.8, "TSLA": 2.0}
-    assert '["TSLA", 2.0]' in client.get("/auto-trade").text
+    assert list(client.get("/api/auto-trade/plans").json()["tested"].items()) == [("SPCX", 0.8), ("TSLA", 2.0)]
+
+
+def test_page_uses_the_shared_components():
+    """ADR-0019：业务页只用 DeskUI 组件，不自带样式。"""
+    static = Path(auto_trade.__file__).parents[1] / "web" / "static"
+    source = (static / "auto-trade.js").read_text(encoding="utf-8")
+    assert "style=" not in source and set(re.findall(r'class="([a-z]+)-', source)) <= {"dui", "is"}
+
+
+def test_voice_can_open_the_page_only_when_it_is_on(monkeypatch):
+    assert validate_ui_route("auto-trade") == ("#auto-trade", None)
+    monkeypatch.setattr("ibkr_engine.ai_actions.features.on", lambda name: name != "grid")
+    assert validate_ui_route("auto-trade")[0] is None

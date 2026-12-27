@@ -41,6 +41,7 @@ ALLOWED_PAGES = frozenset(
         "orders",
         "trades",
         "bookkeeping",
+        "auto-trade",
         "drafts",
         "ai-drafts",
         "place",
@@ -84,7 +85,7 @@ def validate_ui_route(
         p = "returns"
     if tab == "ops":
         tab = "fills"
-    if p not in ALLOWED_PAGES:
+    if p not in ALLOWED_PAGES or (p == "auto-trade" and not features.on("grid")):
         return None, f"不支持跳转到未注册页面：{page}"
     if p == "stock":
         sym = normalize_symbol(symbol) or ""

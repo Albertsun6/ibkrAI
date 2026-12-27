@@ -331,7 +331,7 @@ def create_app(engine: Engine) -> FastAPI:
     from ibkr_engine.web.routes_wake import register_wake_routes
     register_wake_routes(app, engine, deny_panel_api=deny_panel_api)
     from ibkr_engine.web.routes_auto_trade import register_auto_trade_routes
-    register_auto_trade_routes(app, engine, templates=TEMPLATES, deny_panel_api=deny_panel_api, actor_of=actor_of)
+    register_auto_trade_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of)
 
     return app
 

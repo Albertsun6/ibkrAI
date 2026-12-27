@@ -113,7 +113,7 @@ def test_turning_one_on_does_not_wake_the_others(boot, only):
             assert got == (needs_two.get(path, "") if name == only else name)
     html = client.get("/").text
     shown = {
-        "news": 'data-nav="news"', "ai": 'data-nav="ai"', "grid": 'href="/auto-trade"',
+        "news": 'data-nav="news"', "ai": 'data-nav="ai"', "grid": 'data-nav="auto-trade"',
         "voice": "/static/voice-ptt.js", "picks": '<span class="nvl">选股</span>', "owners": ">归属管理</a>",
     }
     assert {name for name, mark in shown.items() if mark in html} == {only}
