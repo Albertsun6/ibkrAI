@@ -10,10 +10,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from autotrade.runner import Market
 from autotrade.referee import settle
+from autotrade.rules import Rules, box_grid
+from autotrade.runner import Market
 from autotrade.simulate import run_job, simulate
 from autotrade.spec import MNQ, SPCX, Plan, Session, lots, spec_for
+from autotrade.strategy import TwoEnds
 
 T0 = 1_780_000_200 // 7200 * 7200
 
@@ -89,7 +91,47 @@ def test_takes_the_worse_order_inside_a_bar():
     assert simulate(SPCX, s, plan(), 1)["net"] == lh
 
 
-def test_grid_round_trip():
+def grid(pts):
+    # 两头内侧档 151 和 157，格子线 152、153、154、155、156，每格 100 股；止损 149、159
+    r = play(session(pts), version=2, shares=1334, high=158.0, sig={T0 + 60 * i: (None, 0, 0) for i in range(121)})
+    return [(t["side"], t["open"], t["close"]) for t in r["trades"] if t["grid"]]
+
+
+def test_fixed_grid_buys_the_lower_two_and_sells_the_upper_two():
+    # 配对按先进先出：先买的 153 配先卖的 153，合起来和每格赚 1 一样
+    assert grid([(0, 153.5), (30, 151.9), (60, 154.5), (120, 154.5)]) == [(1, 153, 153), (1, 152, 154)]
+    assert grid([(0, 154.5), (30, 156.1), (60, 153.5), (120, 153.5)]) == [(-1, 155, 155), (-1, 156, 154)]
+
+
+def test_fixed_grid_cell_works_again_after_a_round():
+    back = [(0, 153.5), (20, 152.9), (40, 154.1), (60, 152.9), (80, 154.1), (120, 154.1)]
+    assert [t for t in grid(back) if t[0] == 1] == [(1, 153, 154)] * 2
+
+
+@pytest.mark.parametrize(("out", "back"), [(148.5, 155), (159.5, 153)])
+def test_fixed_grid_is_over_once_a_stop_is_hit(out, back):
+    # 冲过止损价再回到格子里来回走，不再开新格
+    once = grid([(0, 154), (30, out), (120, out)])
+    again = grid([(0, 154), (30, out), (50, back), (70, 153.5), (90, 154.5), (120, 153.5)])
+    assert once and sorted(once) == sorted(again)
+
+
+def test_no_new_cells_when_the_stop_was_passed_while_the_grid_was_off():
+    # 防单边：顺势信号先把格子收了，这期间价格冲过止损价又回来，信号没了也不再开格
+    pts = [(0, 154), (20, 154), (30, 148.5), (40, 154), (60, 152.9), (80, 154.1), (120, 153.5)]
+    sig = {T0 + 60 * i: (None, -1 if 10 <= i < 45 else 0, 0) for i in range(121)}
+    r = play(session(pts), version=3, shares=1334, high=158.0, sig=sig)
+    assert not [t for t in r["trades"] if t["grid"]]
+
+
+def test_fixed_grid_uses_the_lines_drawn_on_the_page():
+    js = Path(__file__).parents[2] / "engine/src/ibkr_engine/web/static/auto-trade-math.js"
+    line = next(x for x in js.read_text(encoding="utf-8").splitlines() if 'kind: "grid"' in x)
+    assert "i < 6" in line and "p.low + p.dev + (p.high - p.low - 2 * p.dev) * i / 6" in line
+
+
+def test_old_box_grid_round_trip(monkeypatch):
+    monkeypatch.setattr(TwoEnds, "setup", lambda self, *a: Rules.setup(self, *a, grid_rule=box_grid))
     # 箱子 151.3–152.1，格距 0.2。151.5→151.7 来回一次赚 0.2；151.7 买的到截止按 151.75 平
     s = session([(0, 151.7), (5, 151.65), (10, 151.85), (15, 151.45), (20, 151.75), (120, 151.75)])
     r = play(s, version=2, shares=4000, sig={T0: ((151.3, 152.1), 0, 0)})

@@ -18,8 +18,23 @@ class Cell:
         self.todo = 0
 
 
+def fixed_grid(rules, box, c):
+    """网格怎么开：两头内侧档之间六等分，中间五条线四格，下两格先买、上两格先卖（用户 2026-12-28 定）。
+
+    和页面图上的格子线同一算法。不看箱子；任一头到过止损价，这一轮就不再开。
+    """
+    p = rules.p
+    lo = p.L + p.eL
+    g = (p.H - p.eH - lo) / 6
+    if rules.broke or g < rules.spec.gmin or not p.stop_low < c < p.stop_high:
+        return None
+    cells = [Cell(lo + (i + 1) * g, lo + (i + 2) * g, B if i < 2 else S) for i in range(4)]
+    # 收工的线是边界外一格，凑成正好在止损价
+    return dict(cells=cells, bot=p.stop_low + g, top=p.stop_high - g, g=g, dirs={B, S}, once=True)
+
+
 def box_grid(rules, box, c):
-    """网格怎么开：认出来回震荡的箱子，分四格。返回格子和边界，不开就返回 None。换规则时换掉这个函数。"""
+    """以前的开法，只留着重放旧回测：认出来回震荡的箱子，分四格。"""
     if not box:
         return None
     p, (bot, top) = rules.p, box
@@ -39,7 +54,7 @@ def box_grid(rules, box, c):
 
 
 class Rules:
-    def setup(self, spec, rounds, version, grid_rule=box_grid):
+    def setup(self, spec, rounds, version, grid_rule=fixed_grid):
         self.spec, self.rounds, self.ver, self.grid_rule = spec, rounds, version, grid_rule
         self.k = -1
         self.active = False
@@ -87,7 +102,7 @@ class Rules:
         self.off = {B: False, S: False}
         self.done = False
         self._reset_trade()
-        self.grid, self.gpos = None, 0
+        self.grid, self.gpos, self.broke = None, 0, False
         self.beyond, self.block_grid = 0, False
         self.st = self.info[p.day] = dict(entered=0, tp=0, stop=0, be=0, timed=0, boxes=0, cells=0.0, mae=[],
                                           trend1=0, trend2=0)
@@ -194,11 +209,14 @@ class Rules:
         self.grid = None
 
     def grid_step(self, hi, lo, c, t, allow):
+        if lo < self.p.stop_low or hi > self.p.stop_high:
+            self.broke = True       # 格子没开着的时候也要记
         G = self.grid
         if G is None:
             return
-        # 破箱：不管哪边，超出一格就收工。反向时平掉持仓，顺向时持仓早已在格线上了结。
-        if lo < G["bot"] - G["g"] or hi > G["top"] + G["g"]:
+        # 出了边界：不管哪边，超出一格就收工。反向时平掉持仓，顺向时持仓早已在格线上了结。
+        if (self.broke and G.get("once")) or lo < G["bot"] - G["g"] or hi > G["top"] + G["g"]:
+            self.broke = True
             self.grid_close()
             return
         for x in G["cells"]:
@@ -281,7 +299,9 @@ class Rules:
                     self.kill(self.stp)
         else:
             self.gpos += sg * q
-            if k == "GE":
+            if k == "GS":           # 盈透那边的止损，碰到就触发，不等穿过
+                self.broke = True
+            elif k == "GE":
                 r[1].pos += sg * q
                 r[1].todo += q
             elif k == "GX":

@@ -351,3 +351,44 @@ def test_grid_runs_and_ends_flat(tmp_path):
     assert rig.ib.pos == 0 and not rig.ib.active()
     assert sum(t["net"] for t in rig.t.view()["plans"]["p" * 32]["trades"]) == pytest.approx(
         sum(-f.side * f.qty * f.price - f.fee for f in rig.r.fills), abs=0.5)  # fmt: skip
+
+
+def grid_rig(tmp_path):
+    p = plan(strategy="2", shares=600)
+    rig = Rig(Store(tmp_path), plans=[p])
+    for k in range(60):
+        rig.t.feeds["ABCD"].minutes.append([T0 - 60 * (61 - k), 102, 102, 102, 102, 9000, 102.0])
+    rig.go()
+    rig.bar(102.0)  # 格子在开始后第一根 5 秒线挂出
+    return rig
+
+
+def cells(rig):
+    return [round(x.price, 2) for x in rig.live("entry") if x.price not in (100.0, 100.2, 100.4, 103.6, 103.8, 104.0)]
+
+
+def test_fixed_grid_is_on_the_lines_with_stops_at_the_plan_stop(tmp_path):
+    rig = grid_rig(tmp_path)
+    assert sorted(cells(rig)) == [100.93, 101.47, 102.53, 103.07]
+    assert {x.trigger for x in rig.live("guard")} == {98.0, 106.0}
+
+
+@pytest.mark.parametrize("stop", [98.0, 97.9, 106.0, 106.1])
+@pytest.mark.parametrize("restart", [False, True])
+def test_grid_does_not_reopen_after_a_stop(tmp_path, stop, restart):
+    """正好碰到止损价也算：盈透那边碰到就触发，规则不能当没发生。"""
+    rig = grid_rig(tmp_path)
+    for q in ([101.4, 100.9] if stop < 102 else [102.6, 103.1]):
+        rig.bar(q)
+    assert abs(rig.ib.pos) == 90
+    rig.bar(stop)
+    rig.wait(20, stop)
+    if restart:
+        old = rig
+        old.drop()
+        rig = Rig(Store(tmp_path), old.ib, plans=[])
+        rig.ts, rig.ib.now = old.ts, float(old.ts)
+    n = len(rig.r.fills)
+    rig.wait(180, 102.0)
+    assert not cells(rig) and not any(f.grid and f.kind == "entry" for f in rig.r.fills[n:])
+    assert rig.r.net == rig.ib.pos and rig.r.rules.gpos == 0
