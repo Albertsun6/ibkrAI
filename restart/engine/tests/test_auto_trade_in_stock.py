@@ -1,4 +1,4 @@
-"""个股里的自动交易：语音只填表不保存、缺什么就问、个股页认当前这只。"""
+"""个股里的自动交易：语音只填表、弹确认框，不提交、缺什么就问、个股页认当前这只。"""
 
 import json
 import subprocess
@@ -95,7 +95,7 @@ console.log(JSON.stringify([
 
 
 def test_filling_never_saves():
-    """填表这条路上没有保存：存只发生在表单里点「保存」。"""
+    """填表这条路上没有保存：存只发生在确认框里点「确认提交」。"""
     src = (STATIC / "auto-trade-pane.js").read_text(encoding="utf-8")
     assert "fetch(" not in src and "/api/" not in src and ".click(" not in src
 
@@ -132,9 +132,10 @@ console.log(JSON.stringify([
     assert json.loads(out.stdout) == [True] * 6
 
 
-def test_paper_account_asks_before_saving():
-    """选了会真发单的模拟盘，点「保存」先出确认框，点「下单」才发请求。"""
+def test_nothing_is_sent_without_the_confirm_box():
+    """和挂单一样：点「提交」或 AI 填完都只弹确认框，鼠标点「确认提交」才发请求。"""
     form = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
-    call_it = 'send("/api/auto-trade/plans", p)'
-    assert form.count(call_it) == 2
-    assert f"if (!form.live) return {call_it};" in form and f"if (yes) {call_it};" in form
+    assert form.count('"/api/auto-trade/plans"') == 1
+    ask = form.split("function ask(")[1].split("\n  }\n")[0]
+    assert ask.index("if (yes && !ev.detail) return") < ask.index('if (yes) send("/api/auto-trade/plans", p);')
+    assert '(ai ? " disabled" : "")' in ask

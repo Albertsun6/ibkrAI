@@ -244,7 +244,7 @@
         return '<button type="button" class="dui-btn' + (x === p ? " is-on" : "") + '" data-at-row="' + esc(x.plan_id) + '" data-ai-exempt="route-nav">AT' + x.num + " " + esc(strategyName(x.strategy)) + "&nbsp; " + netHtml(x) + "</button>";
       }).join("") + "</div>" : "") +
       (editsHtml(p) ? '<div class="dui-detail-box">' + editsHtml(p) + "</div>" : "") +
-      '<div class="dui-foot-line"><button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再保存">复制</button></div>';
+      '<div class="dui-foot-line"><button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再提交">复制</button></div>';
   }
 
   /* 每秒和每次来行情时只改会变的那几处，不重画整页 */

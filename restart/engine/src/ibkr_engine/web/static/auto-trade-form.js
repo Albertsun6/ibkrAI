@@ -38,7 +38,7 @@
     $("at-modal").innerHTML = U.modal({
       title: title, cls: "dui-lg " + cls, headHtml: headHtml || " ", maskAttr: 'data-at-mask="1"', bodyHtml: bodyHtml,
       footerHtml: (footHtml || '<div class="dui-spacer"></div>') + U.button({ label: "取消", attr: attr }) +
-        saveButton()
+        saveButton(kind)
     });
     form = { kind: kind, kept: kept };
     ctx.onOpen();
@@ -75,7 +75,7 @@
   function box(id, cls, attrs, value) {
     return root.DeskUI.input({ id: id, cls: cls, dataAttr: 'autocomplete="off" ' + (attrs || ""), value: value });
   }
-  function saveButton() { return root.DeskUI.button({ label: "保存", primary: true, id: "at-save", attr: 'data-at-save="1" data-ai-exempt="destructive"' }); }
+  function saveButton(kind) { return root.DeskUI.button({ label: kind === "settings" ? "保存" : "提交", primary: true, id: "at-save", attr: 'data-at-save="1" data-ai-exempt="destructive"' }); }
   /* 左边是真发单的那一档：连着盈透模拟账户时叫「模拟盘」、可以选；否则是还没开放的「实盘」 */
   function paper() { var p = ctx.data().paper; return !!(p && p.ready); }
   function kindSwitch(live) {
@@ -96,7 +96,7 @@
     var ready = !!from.low;
     Object.assign(form, {
       plan: plan, symbol: from.symbol || "", start: from.start_ts || 0, len: from.start_ts ? from.end_ts - from.start_ts : 7200,
-      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own
+      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own, ai: !!from.ai
     });
     setLive(live);
     if (!form.start) defaultTime();
@@ -153,8 +153,9 @@
     if (!form.ownTime) { defaultTime(); paintTime(); }
     calc();
     if (!form.dock) focusOn("at-high");  // 右栏里不抢焦点，手机上会弹出键盘
-    ctx.chartOf(symbol).then(function () { if (form === sameForm) fill(); });
-    ctx.pull(symbol).then(function () { if (form === sameForm) fill(); });
+    Promise.all([ctx.chartOf(symbol), ctx.pull(symbol)].map(function (got) { return got.then(function () { if (form === sameForm) fill(); }); })).then(function () {
+      if (form === sameForm && form.ai) savePlan();  // AI 填完直接弹确认框；这会儿用户已经动手改了就不弹
+    });
   }
   /* 没动过的最高、最低、股数先填一个默认的 */
   function fill() {
@@ -251,35 +252,39 @@
     if (form.start <= ctx.now()) {
       form.start = nextHalf();
       paintTime();
-      return say("开始已过，已改到 " + ctx.clock(form.start) + "，再点保存");
+      return say("开始已过，已改到 " + ctx.clock(form.start) + "，再点提交");
     }
     var p = values();
     if (!p) { say("最高价要大于最低价"); return focusOn("at-high"); }
+    if (!(p.shares > 0) || p.shares % 3) { say("数量要是 3 的倍数，因为分三档挂单"); return focusOn("at-shares"); }
     Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.wasOwn || (form.setLow && form.setHigh) });
-    if (!form.live) return send("/api/auto-trade/plans", p);
-    p.live = true;
-    ask(p);
+    if (form.live) p.live = true;
+    ask(p, form.ai);
+    form.ai = false;
   }
-  /* 模拟盘会真的往盈透模拟账户发单，保存前再问一次 */
-  function ask(p) {
-    var U = root.DeskUI, el = document.createElement("div");
+  /* 提交前的确认框，规矩和挂单的核对窗一样：只有点「确认提交」才存，键盘不算；AI 填的先锁一秒 */
+  function ask(p, ai) {
+    var U = root.DeskUI, el = document.createElement("div"), o = root.AutoTradeMath.outcome(p);
     closeAsk();
     el.id = "at-ask";
     el.innerHTML = U.modal({
-      title: "确认下单", cls: "dui-lg is-fit", headHtml: " ", maskAttr: 'data-at-no="1"',
-      bodyHtml: U.kvCard(p.symbol + " " + ctx.strategyName(p.strategy), [["账户", "盈透模拟账户"], ["最高", ctx.money(p.high)], ["最低", ctx.money(p.low)],
-        ["时间", ctx.day(p.start) + " " + ctx.clock(p.start) + " ~ " + ctx.clock(p.end) + (ctx.day(p.end) !== ctx.day(p.start) ? "<sup>+1</sup>" : "")], [$("at-unit").textContent, p.shares.toLocaleString("en-US")]]),
-      footerHtml: '<div class="dui-spacer"></div>' + U.button({ label: "取消", attr: 'data-at-no="1" data-ai-exempt="pure-visual"' }) + U.button({ label: "下单", primary: true, attr: 'data-at-yes="1" data-ai-exempt="destructive"' })
+      title: form.plan ? "确认修改" : "确认自动交易", cls: "dui-lg is-fit", headHtml: " ", maskAttr: 'data-at-no="1"',
+      bodyHtml: (ai ? '<div class="ot-ai-strip"><span class="ot-ai-strip-txt">由 AI 发起 — 请核对后确认</span></div>' : "") + U.kvCard(p.symbol + " " + ctx.strategyName(p.strategy), [["账户", p.live ? "盈透模拟账户" : "模拟，不下单"], ["最高", ctx.money(p.high)], ["最低", ctx.money(p.low)],
+        ["时间", ctx.day(p.start) + " " + ctx.clock(p.start) + " ~ " + ctx.clock(p.end) + (ctx.day(p.end) !== ctx.day(p.start) ? "<sup>+1</sup>" : "")], [$("at-unit").textContent, p.shares.toLocaleString("en-US")],
+        ["赚约", ctx.signed(o.win)], ["亏约", ctx.signed(-Math.max(o.down, o.up))]]),
+      footerHtml: '<div class="dui-spacer"></div>' + U.button({ label: "取消", attr: 'data-at-no="1" data-ai-exempt="pure-visual"' }) + U.button({ label: ai ? "请核对 (1s)" : "确认提交", primary: true, attr: 'data-at-yes="1" data-ai-exempt="destructive"' + (ai ? " disabled" : "") })
     });
     el.addEventListener("click", function (ev) {
       var yes = ev.target.closest("[data-at-yes]");
       if (!yes && !ev.target.closest("button[data-at-no]") && !ev.target.hasAttribute("data-at-no")) return;
+      if (yes && !ev.detail) return ctx.toast("防误触：请用鼠标或触控点击确认提交");
       closeAsk();
       if (yes) send("/api/auto-trade/plans", p);
     });
     document.body.appendChild(el);
     root.DeskCore.pushEsc(ASK_ID, closeAsk);
-    el.querySelector("[data-at-yes]").focus();
+    el.querySelector(ai ? "button[data-at-no]" : "[data-at-yes]").focus();
+    if (ai) root.setTimeout(function () { var ok = el.querySelector("[data-at-yes]"); ok.disabled = false; ok.textContent = "确认提交"; }, 1000);
   }
   function closeAsk() {
     var el = $("at-ask");
@@ -291,10 +296,10 @@
     $("at-save").disabled = true;
     api(url, body).then(function (res) {
       if (form !== current) return res.ok && ctx.reload();
-      if (!res.ok) { $("at-save").disabled = false; return say(res.error || res.message || "没有保存"); }
-      var done = form.onSaved;
+      if (!res.ok) { $("at-save").disabled = false; return say(res.error || res.message || "提交失败"); }
+      var done = form.onSaved, isSettings = !isPlan();
       close(!!done);
-      if (!done) ctx.toast("已保存");
+      if (!done) ctx.toast(isSettings ? "已保存" : "已提交");
       ctx.reload().then(function () { if (done) done(ctx.plans().find(function (p) { return p.plan_id === res.plan_id; })); });
     });
   }
@@ -339,6 +344,7 @@
     var t = ev.target;
     if (!form || !t.closest || !t.closest(FORMS)) return;
     say("");
+    form.ai = false;
     if (form.kind === "settings") return paintSettings(t.id === "at-stop");
     if (t.id === "at-symbol") {
       if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; calc(); }
@@ -356,7 +362,7 @@
     }
     calc();
   });
-  /* 回车：标的 → 最高 → 最低 → 保存按钮，再回车才存 */
+  /* 回车：标的 → 最高 → 最低 → 提交按钮，再回车出确认框 */
   document.addEventListener("keydown", function (ev) {
     if (ev.key !== "Enter" || ev.isComposing || !form || !ev.target.closest(FORMS) || ev.target.tagName !== "INPUT") return;
     ev.preventDefault();

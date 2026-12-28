@@ -1,5 +1,5 @@
 /* 个股右栏的「自动交易」：和「挂单」一样，这一格永远是新建表单，标的就是当前这只。
-   建好的放在「总览」分页，进行中的另外一直挂在股价下面，列表里那一行也跟着闪；全部的在自动交易页。语音也走这里：填好表单，存不存由用户点「保存」。 */
+   建好的放在「总览」分页，进行中的另外一直挂在股价下面，列表里那一行也跟着闪；全部的在自动交易页。语音也走这里：填好表单再弹出确认框，存不存由用户点「确认提交」。 */
 (function (root) {
   "use strict";
 
@@ -81,7 +81,7 @@
     });
   }
   function saved(p) {
-    root.DeskCore.toast(p ? "AT" + p.num + " 已建" : "已保存");
+    root.DeskCore.toast(p ? "AT" + p.num + " 已建" : "已提交");
     if (host) openForm();
   }
   function resume(from) { if (host && shown) openForm(from && from.symbol === sym ? from : null); }
@@ -130,7 +130,7 @@
       root.DeskCore.toast("开始时间已过", "error");
       return { ok: false, error: "开始时间已过" };
     }
-    var from = { symbol: p.symbol, high: p.high, low: p.low, start_ts: t[0], end_ts: t[1], own: 1 };
+    var from = { symbol: p.symbol, high: p.high, low: p.low, start_ts: t[0], end_ts: t[1], own: 1, ai: 1 };
     // 右栏正开着这只，或就在它的个股页：填在右栏；否则弹框
     var here = function () { return shown && !!host.offsetParent && sym === p.symbol; };
     if (!here() && root.location.hash === "#stock/" + p.symbol) root.DeskInspector.openAuto(p.symbol);
