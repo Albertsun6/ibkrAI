@@ -394,6 +394,17 @@ vm.runInThisContext(fs.readFileSync(process.env.TICKET_JS, "utf8"), { filename: 
   global.DeskPanel.toggleStockWatch();
   if (global._sTab !== "估值") fail("完整没有回到估值");
   if (document.documentElement.classList.contains("stock-simple")) fail("回到估值后还停在简洁");
+
+  // 语音切换走 DeskNav.setStockSimpleMode：真的要切过去，重复说不能切反
+  global.addEventListener = global.addEventListener || (() => {});
+  delete global.DeskBooks;
+  (docListeners.DOMContentLoaded || []).forEach((fn) => fn());
+  [[true, "true"], [true, "true"], [false, "false"], [false, "false"]].forEach(([want, saved]) => {
+    const res = global.DeskNav.setStockSimpleMode(want);
+    if (!res.ok) fail("语音切简洁报错 " + JSON.stringify(res));
+    if (document.documentElement.classList.contains("stock-simple") !== want) fail("语音没切到 " + want);
+    if (mem["desk.stockSimple"] !== saved) fail("语音切完没记住 " + mem["desk.stockSimple"]);
+  });
   global.PageLifecycle.closeView("desk-stock");
 
   // 验证 #s-split-d 拖拽调整宽度（含右侧 AI 栏展开时 rightEdge < innerWidth）与双击复位

@@ -313,8 +313,10 @@
     if (Object.keys(patch).length && typeof cfg.update === "function") {
       cfg.update(patch);
     }
-    if (typeof p.simple_mode === "boolean" && root.DeskNav && typeof root.DeskNav.setStockSimpleMode === "function") {
-      root.DeskNav.setStockSimpleMode(p.simple_mode);
+    if (typeof p.simple_mode === "boolean") {
+      var simpleRes = root.DeskNav && typeof root.DeskNav.setStockSimpleMode === "function" ? root.DeskNav.setStockSimpleMode(p.simple_mode) : null;
+      if (!simpleRes || !simpleRes.ok) return { ok: false, error: (simpleRes && simpleRes.error) || "简洁看盘切换未就绪" };
+      patch.simple_mode = p.simple_mode;
     }
     if (p.reset_zoom && root.DeskNav && typeof root.DeskNav.resetBigChartZoom === "function") {
       root.DeskNav.resetBigChartZoom();

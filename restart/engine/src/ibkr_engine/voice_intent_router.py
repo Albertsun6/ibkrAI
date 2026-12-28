@@ -183,7 +183,7 @@ _UI_EXTRA_SYNONYMS: dict[str, str] = {
     "list.set_filter": "筛选 过滤 清空筛选 正股 期权 分段 按标的 分组 平铺 逐笔 合并",
     "list.export_csv": "导出 CSV 下载表格",
     "stock.switch_tab": "页签 切换 图表 K线 期权链 今日 财务 财报 估值 档案 简况 概况",
-    "chart.set_config": "主图 副图 指标 布林带 布林 BOLL 均线 MA EMA MACD RSI KDJ 成交量 VOL 蜡烛 折线 面积图 周期 分时 日线 周线 月线",
+    "chart.set_config": "主图 副图 指标 布林带 布林 BOLL 均线 MA EMA MACD RSI KDJ 成交量 VOL 蜡烛 折线 面积图 周期 分时 日线 周线 月线 简洁看盘 完整看盘",
     "options.set_filter": "期权链 期权 只看 看涨 看跌 认购 认沽 Call Put 双边 到期日 平值居中",
     "returns.set_view": "报告 盈亏 已实现 未实现 成交明细 最佳时间 归属 时间段",
     "bookkeeping.set_view": "记账 总账 明细账 分账 归属",
