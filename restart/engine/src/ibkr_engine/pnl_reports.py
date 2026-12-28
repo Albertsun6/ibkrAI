@@ -665,6 +665,19 @@ def compute_twr_series(
     }
 
 
+def account_return(
+    nav_rows: list[tuple[date, float]], flow_rows: list[tuple[date, float]], start_iso: str, end_iso: str
+) -> dict[str, Any]:
+    """报告页的账户收益率：转入转出不算在内。开始日早于第一条净值时，从第一条净值算起。"""
+    start, end = date.fromisoformat(start_iso), date.fromisoformat(end_iso)
+    nav_days = [d for d, n in nav_rows if n and float(n) > 0]
+    if nav_days:
+        start = max(start, min(nav_days) + timedelta(days=1))
+    twr = compute_twr_series(nav_rows, flow_rows, start, end)
+    pct, dd = (None if v is None else round(v * 100, 2) for v in (twr["period_twr"], twr["max_drawdown"]))
+    return {"pct": pct, "max_drawdown_pct": dd, "start": start.isoformat(), "end": end.isoformat()}
+
+
 def _build_daily_pnl_rows(
     *,
     fills: list[dict[str, Any]],

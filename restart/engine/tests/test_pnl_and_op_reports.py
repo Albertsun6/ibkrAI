@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from ibkr_engine.order_preview import panel_csrf_token
 
 from ibkr_engine.models import ObservedExecution
-from ibkr_engine.pnl_reports import build_pnl_report, compute_twr_series
+from ibkr_engine.pnl_reports import account_return, build_pnl_report, compute_twr_series
 from ibkr_engine.web.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +89,23 @@ def test_twr_handles_flows_and_missing_baseline():
     )
     assert res_ok["ok"] is True
     assert abs(res_ok["period_twr"] - 0.21) < 1e-9
+
+
+def test_account_return_excludes_deposits_and_clamps_start(engine):
+    navs = [(date(2026, 12, 1), 100.0), (date(2026, 12, 2), 220.0), (date(2026, 12, 3), 198.0)]
+    flows = [(date(2026, 12, 2), 100.0)]
+    # 12-02 入金 100 后 220（+10%），12-03 跌到 198（−10%）；开始日早于第一条净值就从它算起
+    assert account_return(navs, flows, "2026-01-01", "2026-12-03") == {
+        "pct": -1.0, "max_drawdown_pct": -10.0, "start": "2026-12-02", "end": "2026-12-03",
+    }
+    assert account_return([], [], "2026-12-01", "2026-12-03")["pct"] is None
+    # 入金那天没有净值，算不准就不给数
+    assert account_return([navs[0], navs[2]], flows, "2026-12-02", "2026-12-03")["pct"] is None
+
+    engine.store.merge_flex_nav([(d.isoformat(), n) for d, n in navs], [(d.isoformat(), a) for d, a in flows])
+    client = TestClient(create_app(engine))
+    rep = client.get("/api/reports/subbook?start=2026-12-02&end=2026-12-03&trader=all").json()
+    assert rep["account_return"]["pct"] == -1.0
 
 
 def test_op_reports_dedup_partial_selection_and_isolation(engine):

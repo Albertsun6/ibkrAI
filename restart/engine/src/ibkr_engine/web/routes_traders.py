@@ -113,7 +113,11 @@ def register_trader_routes(
 
     @app.get("/api/reports/subbook")
     def api_reports_subbook(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
-        return _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
+        from ibkr_engine.pnl_reports import account_return
+
+        rep = _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
+        rep["account_return"] = account_return(*nav_and_flow_dates(), rep["start_date"], rep["end_date"])
+        return rep
 
     @app.get("/api/reports/subbook.csv")
     def api_reports_subbook_csv(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
