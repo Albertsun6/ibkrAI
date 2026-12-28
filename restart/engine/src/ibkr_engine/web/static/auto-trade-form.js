@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
 
-  var ESC_ID = "auto-trade-modal", HALF = 1800, FORMS = "#at-modal, .insp-auto-host";
+  var ESC_ID = "auto-trade-modal", FORMS = "#at-modal, .insp-auto-host";
   var ctx = null, form = null, asking = null;
   /* form：null | { kind: "settings" } | { kind: "plan", live, dock（嵌在哪个容器，弹框没有）, onSaved, plan, symbol, start, len, ownLow, ownHigh, ownTime, ownShares, setLow, setHigh, wasOwn }；own* 表示不要再用默认值覆盖，set* 表示这次亲手填过 */
 
@@ -45,19 +45,29 @@
     root.DeskCore.pushEsc(ESC_ID, function () { close(); });
   }
 
-  /* ---------- 时间：半小时一档，开始列未来 24 小时，截止列开始之后 24 小时 ---------- */
+  /* ---------- 时间：填到分钟。截止不晚于开始就算第二天 ---------- */
   function ymd(ts) { var d = new Date(ts * 1000); return d.getFullYear() + "-" + ctx.two(d.getMonth() + 1) + "-" + ctx.two(d.getDate()); }
   function nextHalf() { var d = new Date(ctx.now() * 1000), late = d.getMinutes() >= 30; d.setMinutes(late ? 60 : 30, 0, 0); return d.getTime() / 1000; }
   function midnight(date) { return new Date(date + "T00:00").getTime() / 1000; }
-  function option(ts, on, date) { return '<option value="' + ts + '"' + (on ? " selected" : "") + ">" + ctx.clock(ts) + (ymd(ts) !== date ? " +1天" : "") + "</option>"; }
+  function hm(ts) { var d = new Date(ts * 1000); return ctx.two(d.getHours()) + ":" + ctx.two(d.getMinutes()); }
+  function clock(id) { return box(id, "", 'inputmode="numeric" maxlength="5" placeholder="21:30"'); }
+  /* 21:30、2130、9:05 都认；不对就返回空，框里恢复原来的 */
+  function parseTime(text) {
+    var m = /^(\d{1,2})[:：]?(\d{2})$/.exec(text.trim());
+    return m && m[1] < 24 && m[2] < 60 ? ("0" + m[1]).slice(-2) + ":" + m[2] : "";
+  }
+  function at(date, value) { return new Date(date + "T" + value).getTime() / 1000; }
   function paintTime() {
-    var date = ymd(form.start), first = nextHalf(), from = date === ymd(first) ? first : midnight(date), starts = "", ends = "", ts;
-    for (ts = from; ts < (from === first ? first + 86400 : from + 86400); ts += HALF) starts += option(ts, ts === form.start, date);
-    for (ts = form.start + HALF; ts <= form.start + 86400; ts += HALF) ends += option(ts, ts === form.start + form.len, date);
+    var date = ymd(form.start), end = form.start + form.len;
     $("at-date").value = date;
-    $("at-date").min = ymd(first);
-    $("at-start").innerHTML = starts;
-    $("at-end").innerHTML = ends;
+    $("at-date").min = ymd(ctx.now());
+    $("at-start").value = hm(form.start);
+    $("at-end").value = hm(end);
+    $("at-end-label").textContent = ymd(end) === date ? "截止" : "次日";
+  }
+  function setEnd(value) {
+    var end = at(ymd(form.start), value);
+    form.len = end > form.start ? end - form.start : end + 86400 - form.start;
   }
   function setDate(value) {
     if (!value) return paintTime();
@@ -113,8 +123,8 @@
         '<label for="at-symbol">标的</label><span class="dui-suggest">' + box("at-symbol", "is-code", 'placeholder="代码" autocapitalize="characters" spellcheck="false"', from.symbol) + '<span id="at-found"></span></span><div class="dui-side" id="at-quote"></div>' +
         '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
         '<div class="dui-side"><label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") + "</div>" +
-        '<label for="at-start">开始</label>' + U.select({ id: "at-start" }) +
-        '<div class="dui-side"><label for="at-end">截止</label>' + U.select({ id: "at-end", cls: "is-end" }) + U.input({ id: "at-date", type: "date", cls: "is-date", dataAttr: 'aria-label="日期"' }) + "</div>" +
+        '<label for="at-start">开始</label>' + clock("at-start") +
+        '<div class="dui-side"><label for="at-end" id="at-end-label">截止</label>' + clock("at-end") + U.input({ id: "at-date", type: "date", cls: "is-date", dataAttr: 'aria-label="日期"' }) + "</div>" +
         '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") + '<div class="dui-side" id="at-most"></div>' +
         '<div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div>' +
         (plan ? '<div class="is-full">' + ctx.editsHtml(plan) + "</div>" : "") +
@@ -132,8 +142,8 @@
       '<form id="at-form" class="dui-rows is-four" autocomplete="off">' +
         '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
         '<label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") +
-        '<label for="at-start">开始</label>' + U.select({ id: "at-start" }) +
-        '<label for="at-end">截止</label>' + U.select({ id: "at-end", cls: "is-end" }) +
+        '<label for="at-start">开始</label>' + clock("at-start") +
+        '<label for="at-end" id="at-end-label">截止</label>' + clock("at-end") +
         '<label for="at-date">日期</label>' + U.input({ id: "at-date", type: "date", cls: "is-date" }) +
         '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") +
         '<div class="is-full dui-side" id="at-most"></div><div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div></form>' +
@@ -322,6 +332,21 @@
     } else return false;
     return true;
   }
+  function retime(change) {
+    form.ownTime = true;
+    change();
+    paintTime();
+    if (!form.ownHigh || !form.ownLow) fill(); else calc();
+  }
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (!form || (t.id !== "at-start" && t.id !== "at-end")) return;
+    var typed = parseTime(t.value);
+    retime(function () {
+      if (typed && t.id === "at-start") form.start = at(ymd(form.start), typed);
+      else if (typed) setEnd(typed);
+    });
+  });
   document.addEventListener("input", function (ev) {
     var t = ev.target;
     if (!form || !t.closest || !t.closest(FORMS)) return;
@@ -335,13 +360,8 @@
     if (t.id === "at-high") form.ownHigh = form.setHigh = true;
     if (t.id === "at-low") form.ownLow = form.setLow = true;
     if (t.id === "at-shares") form.ownShares = true;
-    if (t.id === "at-start" || t.id === "at-end" || t.id === "at-date") {
-      form.ownTime = true;
-      if (t.id === "at-start") form.start = Number(t.value);
-      if (t.id === "at-end") form.len = Number(t.value) - form.start;
-      if (t.id === "at-date") setDate(t.value); else paintTime();
-      if (!form.ownHigh || !form.ownLow) return fill();
-    }
+    if (t.id === "at-start" || t.id === "at-end") return;  // 打完离开再认，见下面的 change
+    if (t.id === "at-date") return retime(function () { setDate(t.value); });
     calc();
   });
   /* 回车：标的 → 最高 → 最低 → 提交按钮，再回车出确认框 */
