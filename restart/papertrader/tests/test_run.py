@@ -477,8 +477,8 @@ def test_grid_runs_and_ends_flat(tmp_path):
         sum(-f.side * f.qty * f.price - f.fee for f in rig.r.fills), abs=0.5)  # fmt: skip
 
 
-def grid_rig(tmp_path):
-    p = plan(strategy="2", shares=600)
+def grid_rig(tmp_path, strategy="2"):
+    p = plan(strategy=strategy, shares=600)
     rig = Rig(Store(tmp_path), plans=[p])
     for k in range(60):
         rig.t.feeds["ABCD"].minutes.append([T0 - 60 * (61 - k), 102, 102, 102, 102, 9000, 102.0])
@@ -525,3 +525,26 @@ def test_page_gets_a_time_for_every_point(rig):
     assert len(v["times"]) == len(v["points"]) > 3
     assert v["times"][-1] == rig.ts // 60 * 60
     assert {b - a for a, b in zip(v["times"], v["times"][1:], strict=False)} == {60}
+
+
+@pytest.mark.parametrize("out", [97.5, 106.5])
+def test_grid_stays_off_when_the_stop_was_passed_while_it_was_closed(tmp_path, out):
+    """防单边：网格先因趋势收掉，价格冲过止损价再回来，也不再开格。"""
+    rig = grid_rig(tmp_path, "3")
+    assert len(cells(rig)) == 4
+    rig.r.rules.grid_close()
+    rig.r.sync(rig.t)
+    rig.settle()
+    rig.bar(out)
+    rig.wait(180, 102.0)
+    assert not cells(rig)
+
+
+def test_grid_reopens_after_a_trend_without_a_stop(tmp_path):
+    rig = grid_rig(tmp_path, "3")
+    rig.r.rules.grid_close()
+    rig.r.sync(rig.t)
+    rig.settle()
+    assert not cells(rig)
+    rig.wait(180, 102.0)
+    assert len(cells(rig)) == 4
