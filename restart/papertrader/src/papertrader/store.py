@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from autotrade import rules, signals, spec
 from ibkr_engine.grid.auto_trade import latest
 
 SCHEMA = """
@@ -21,7 +22,8 @@ CREATE TABLE IF NOT EXISTS commands (
 );
 CREATE TABLE IF NOT EXISTS sent (at REAL NOT NULL, oid INTEGER NOT NULL, what TEXT NOT NULL, body TEXT NOT NULL);
 """
-CODE = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(Path(__file__).parent.glob("*.py")))).hexdigest()
+SOURCES = [*sorted(Path(__file__).parent.glob("*.py")), *(Path(m.__file__) for m in (rules, signals, spec))]  # 和模拟共用的规则也算
+CODE = hashlib.sha256(b"".join(p.read_bytes() for p in SOURCES)).hexdigest()
 COMMAND_TTL = 60  # 程序没开时点的，过一分钟就不算了
 
 

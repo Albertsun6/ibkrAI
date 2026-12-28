@@ -5,6 +5,7 @@ import time
 
 import pytest
 from fakeib import T0, Rig, plan
+from papertrader import store
 from papertrader.__main__ import App
 from papertrader.store import Store
 
@@ -101,6 +102,11 @@ def test_reconnects_by_itself(world):
     app.next_connect = 0
     turn()
     assert rig.t.ready
+
+
+def test_shared_rules_count_as_code():
+    names = {p.name for p in store.SOURCES}
+    assert {"runner.py", "guard.py", "rules.py", "signals.py", "spec.py"} <= names
 
 
 def test_code_change_pauses_running_plans(tmp_path, monkeypatch):
