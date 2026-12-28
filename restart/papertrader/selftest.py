@@ -145,15 +145,19 @@ def main() -> int:
         print("还有计划在等或在跑，先结束它")
         return 2
     lasts = [p["last"] for p in status["plans"].values() if p.get("last", 0) > 10000]
-    if not lasts:
-        print("没有 MNQ 的现价")
-        return 2
     b = read_broker()
     if b["pos"] or b["orders"]:
         print(f"盈透还有 MNQ 持仓 {b['pos']}、挂单 {b['orders']}，先清掉")
         return 2
-    text = input(f"MNQ 价格（回车用 {lasts[-1]:.2f}，延迟的）：").strip()
-    plan = make_plan(float(text or lasts[-1]), time.time())
+    text = input("MNQ 现价" + (f"（回车用 {lasts[-1]:.2f}，延迟的）" if lasts else "（看行情软件填）") + "：").strip().replace(",", "")
+    try:
+        price = float(text or (lasts[-1] if lasts else 0))
+    except ValueError:
+        price = 0.0
+    if not 10000 < price < 100000:
+        print("价格不对，没有开始")
+        return 1
+    plan = make_plan(price, time.time())
     print(f"\n模拟账户，MNQ {QTY} 手，{plan['low']:.2f} ~ {plan['high']:.2f}，止损 {plan['stop_low']:.2f} / {plan['stop_high']:.2f}。\n"
           f"{LEAD} 秒后开始，成交后依次测：不开仓、恢复开仓、限价平、市价平。最坏大约亏 {int((STOP + 10) * QTY * 2):,} 美元（模拟资金）。")
     if input("输入「开始」才会发单：").strip() != "开始":
