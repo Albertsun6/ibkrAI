@@ -1357,6 +1357,10 @@ def test_panel_render_and_books_toolbar_hotspots():
     const rowActions = env.addEl(env.bodyEl, "DIV", "row-actions");
     const cardAcct = env.addEl(env.bodyEl, "P", "card-account");
     const deskStatus = env.addEl(env.bodyEl, "DIV", "desk-status");
+    deskStatus.setAttribute("data-git-sha", "abc1234");
+    const staleBar = env.addEl(env.bodyEl, "DIV", "page-stale-bar");
+    staleBar.hidden = true;
+    env.addEl(staleBar, "BUTTON", "page-stale-reload");
     let renderStatusCalls = 0;
     env.win.DeskPanel = { renderStatus() { renderStatusCalls += 1; } };
     loadScripts(env, ["desk-core.js", "panel-render.js"]);
@@ -1377,6 +1381,16 @@ def test_panel_render_and_books_toolbar_hotspots():
     env.win.PanelRender.apply(Object.assign({}, snap1, { positions: [{ symbol: "NVDA", sec_type: "STK", qty: 20 }] }));
     assert.strictEqual(renderStatusCalls, 1, "identical version/account snapshot must not re-invoke DeskPanel.renderStatus");
     assert.strictEqual(holder.textContent, initJson, "second snapshot must not overwrite #list-rows-positions");
+
+    // 后台换了版本：旧页面一直提示刷新；退回原版本就收起
+    assert.strictEqual(staleBar.hidden, true, "same version must not ask for a refresh");
+    const upgraded = Object.assign({}, snap1, { status: Object.assign({}, snap1.status, { git_sha: "def5678", version_display: "v1.29.0 · def5678" }) });
+    env.win.PanelRender.apply(upgraded);
+    env.win.PanelRender.apply(upgraded);
+    assert.strictEqual(staleBar.hidden, false, "stale page must keep asking for a refresh");
+    env.win.PanelRender.apply(snap1);
+    assert.strictEqual(staleBar.hidden, true, "rollback to the loaded version must hide the notice");
+    renderStatusCalls = 1;
 
     // 切入 .desk-legacy 后 flushDeferred 立即补绘 #pills 与 #row-actions
     env.bodyEl.classList.add("desk-legacy");

@@ -147,6 +147,15 @@
     setText("card-account", "账户 " + (acctMasked || "（未返回）"));
     var verDisp = st.version_display || (st.version ? "v" + st.version : "");
     var statusBar = $("desk-status");
+    /* 页面打开时的版本和后台现在的不一样，说明升级过了、这一页还是旧代码 */
+    if (statusBar && st.git_sha) {
+      if (!statusBar._loadedSha) statusBar._loadedSha = statusBar.getAttribute("data-git-sha") || st.git_sha;
+      var staleBar = $("page-stale-bar");
+      if (staleBar) {
+        staleBar.hidden = statusBar._loadedSha === st.git_sha;
+        $("page-stale-reload").onclick = function () { global.location.reload(); };
+      }
+    }
     if (statusBar && verDisp) {
       var statusSig = (st.version || "") + "|" + (st.git_sha || "") + "|" + verDisp + "|" + acctMasked;
       if (statusBar._prStatusSig !== statusSig) {
