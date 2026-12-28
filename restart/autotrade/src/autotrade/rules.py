@@ -30,7 +30,7 @@ def fixed_grid(rules, box, c):
         return None
     cells = [Cell(lo + (i + 1) * g, lo + (i + 2) * g, B if i < 2 else S) for i in range(4)]
     # 收工的线是边界外一格，凑成正好在止损价
-    return dict(cells=cells, bot=p.stop_low + g, top=p.stop_high - g, g=g, dirs={B, S})
+    return dict(cells=cells, bot=p.stop_low + g, top=p.stop_high - g, g=g, dirs={B, S}, once=True)
 
 
 def box_grid(rules, box, c):
@@ -209,11 +209,13 @@ class Rules:
         self.grid = None
 
     def grid_step(self, hi, lo, c, t, allow):
+        if lo < self.p.stop_low or hi > self.p.stop_high:
+            self.broke = True       # 格子没开着的时候也要记
         G = self.grid
         if G is None:
             return
         # 出了边界：不管哪边，超出一格就收工。反向时平掉持仓，顺向时持仓早已在格线上了结。
-        if self.broke or lo < G["bot"] - G["g"] or hi > G["top"] + G["g"]:
+        if (self.broke and G.get("once")) or lo < G["bot"] - G["g"] or hi > G["top"] + G["g"]:
             self.broke = True
             self.grid_close()
             return

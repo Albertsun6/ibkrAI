@@ -116,6 +116,14 @@ def test_fixed_grid_is_over_once_a_stop_is_hit(out, back):
     assert once and sorted(once) == sorted(again)
 
 
+def test_no_new_cells_when_the_stop_was_passed_while_the_grid_was_off():
+    # 防单边：顺势信号先把格子收了，这期间价格冲过止损价又回来，信号没了也不再开格
+    pts = [(0, 154), (20, 154), (30, 148.5), (40, 154), (60, 152.9), (80, 154.1), (120, 153.5)]
+    sig = {T0 + 60 * i: (None, -1 if 10 <= i < 45 else 0, 0) for i in range(121)}
+    r = play(session(pts), version=3, shares=1334, high=158.0, sig=sig)
+    assert not [t for t in r["trades"] if t["grid"]]
+
+
 def test_fixed_grid_uses_the_lines_drawn_on_the_page():
     js = Path(__file__).parents[2] / "engine/src/ibkr_engine/web/static/auto-trade-math.js"
     line = next(x for x in js.read_text(encoding="utf-8").splitlines() if 'kind: "grid"' in x)
