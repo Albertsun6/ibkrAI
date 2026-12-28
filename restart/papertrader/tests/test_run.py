@@ -123,6 +123,16 @@ def test_stop_rejected_flattens(rig):
     assert "止损" in rig.r.holds["trouble"]
 
 
+def test_exit_rejected_stops_opening(rig):
+    rig.go()
+    rig.ib.reject["take"] = (201, "no")
+    rig.bar(100.4)
+    rig.wait(3, 100.6)
+    assert "止盈单被拒" in rig.r.holds["trouble"] and rig.ib.pos == 100
+    assert not rig.live("entry")  # 不再开新仓，止损还在
+    assert rig.live("solo") or rig.live("stop") or rig.live("guard")
+
+
 def test_disconnect_and_catch_up(rig):
     rig.go()
     rig.drop()

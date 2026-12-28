@@ -20,7 +20,7 @@
   /* 一句话说清现在什么情况。warn 的要让人看见 */
   function status(p) {
     var r = p.run, on = paper().running, left = p.left || {};
-    if (p.state === "待开" && (left.pos || left.orders)) {
+    if (p.state === "待开" && !active(p) && (left.pos || left.orders)) {
       return { warn: true, html: "待清零：" + (left.pos ? '<a href="#positions" data-ai-exempt="route-nav">持仓 ' + left.pos.toLocaleString("en-US") + "</a> " : "") +
         (left.orders ? '<a href="#orders" data-ai-exempt="route-nav">挂单 ' + left.orders + "</a>" : "") + "，不清零到点不会做" };
     }
@@ -33,7 +33,8 @@
     if (p.state === "已结束") return { warn: true, html: "没做：到点时没启动" };
     if (!on) return { warn: true, html: "没启动，到点不会挂单" + (paper().error ? "。" + esc(paper().error) : "") };
     if (!paper().connected) return { warn: true, html: "没连上盈透，程序在重试" };
-    return p.state === "待开" ? { html: "已启动，到点自动挂单" } : { warn: true, html: "没做：开始时没启动" };
+    if (p.state === "待开") return { html: "已启动，到点自动挂单" };
+    return ctx.now() < p.start_ts + 75 ? { html: "正在开始" } : { warn: true, html: "没做：开始时没启动" };
   }
   function buttons(p) {
     var U = root.DeskUI, id = esc(p.plan_id);
@@ -58,10 +59,10 @@
       (r.pos ? '<dt>浮动</dt><dd class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + '</dd></dl><dl><dt data-tip="现在这些打到止损再赚亏多少">止损时</dt><dd class="' + root.DeskUI.pnlCls(r.at_stop) + '">' + ctx.signed(r.at_stop) + "</dd>" : "") + "</dl>";
     return (dl ? '<div class="dui-figures">' + dl + "</div>" : "") + '<div class="' + (s.warn ? "dui-warn-text" : "dui-muted") + '" aria-live="polite">' + s.html + "</div>";
   }
-  /* 价位图：程序在跑时画盈透那边真的挂单 */
+  /* 价位图：开始后画盈透那边真的挂单；程序停了就画它最后一次报来的 */
   function levels(p) {
     var TAG = { stop: "止损", take: "止盈", close: "平仓" };
-    if (!active(p) || !p.run.orders.length) return null;
+    if (!p.run || p.run.state !== "运行" || !p.run.orders.length) return null;
     return p.run.orders.map(function (o) {
       return { p: o.price, kind: o.kind === "stop" ? "stop" : o.side > 0 ? "buy" : "sell", qty: o.kind === "stop" ? 0 : o.qty, tag: (TAG[o.kind] || "") + " " + count(o.qty) };
     }).sort(function (a, b) { return (b.kind === "stop") - (a.kind === "stop"); });

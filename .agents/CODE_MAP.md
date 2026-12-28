@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`223` 个业务模块（共 `104503` 行） · 前端静态 JS：`84` 个文件（共 `53970` 行）
+- 后端 Python：`223` 个业务模块（共 `104503` 行） · 前端静态 JS：`84` 个文件（共 `53971` 行）
 - HTTP/WS 路由：`178` 条 · SQLite 表：`35` 张 · 自动化测试：`196` 个文件 · 架构 ADR：`41` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -291,7 +291,7 @@
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-form.js` (291L) [`AutoTradeForm`] — 自动交易的弹框：新建、修改、设置。最快的填法：标的、最高、最低，其余用默认。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-math.js` (67L) [`AutoTradeMath`] — 自动交易的算术：挂单价位、止损、赚约亏约。只算数，不碰页面，样稿和合天用同一套公式。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js` (107L) [`AutoTradePane`] — 个股右栏的「自动交易」：只列这只股票的计划，点一行进监控页；新建用自动交易页同一个弹框。
-- `restart/engine/src/ibkr_engine/web/static/auto-trade-run.js` (200L) [`AutoTradeRun`] — 自动交易的模拟盘部分：启动和停止下单程序，监控页上的真实挂单、成交、持仓，以及「不开仓」「平仓」。
+- `restart/engine/src/ibkr_engine/web/static/auto-trade-run.js` (201L) [`AutoTradeRun`] — 自动交易的模拟盘部分：启动和停止下单程序，监控页上的真实挂单、成交、持仓，以及「不开仓」「平仓」。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade.js` (428L) [`AutoTradePage`] — 自动交易（#auto-trade）：列表页，点一行进监控页 #auto-trade/编号；新建、修改、设置的弹框在 auto-trade-fo…
 - `restart/engine/src/ibkr_engine/web/static/auto-update.js` (490L) [`DeskUpdater, setTimeout`] — 合天自动升级与人工检测升级前端控制器（window.DeskUpdater）。
 - `restart/engine/src/ibkr_engine/web/static/backup-settings.js` (70L) — 备份与恢复（ADR-0040）：只有安装包装出来的合天才有这一块。

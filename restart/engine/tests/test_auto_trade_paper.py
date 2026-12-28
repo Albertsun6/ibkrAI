@@ -149,3 +149,47 @@ def test_ai_cannot_press_the_buttons():
             assert "ATTR" in line, line
     for path in (*SRC.glob("ai_*.py"), *SRC.glob("voice_*.py")):
         assert "auto-trade/paper" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_real_command_loads_and_refuses_a_live_port(tmp_path, monkeypatch):
+    """用真的启动命令和环境跑一次：代码都加载得到，端口不对就退出，不连任何网关。"""
+    p = Paper(tmp_path)
+    real = Paper.command
+    monkeypatch.setattr(p, "command", lambda cfg: real(p, NS(ib_port=1)))
+    with pytest.raises(PlanError):
+        p.start(PAPER)
+    assert p.proc.returncode == 2, (p.folder / "paper.log").read_text()
+    assert "Traceback" not in (p.folder / "paper.log").read_text()
+
+
+@pytest.fixture
+def web(engine, monkeypatch):
+    from starlette.testclient import TestClient
+
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.web.app import create_app
+
+    monkeypatch.setattr("ibkr_engine.grid.paper.subprocess.Popen", lambda *a, **k: pytest.fail("启动了"))
+    return TestClient(create_app(engine)), {"X-CSRF-Token": panel_csrf_token(engine)}
+
+
+@pytest.mark.parametrize("name", ["start", "stop", "act"])
+def test_buttons_need_csrf(web, name):
+    assert web[0].post(f"/api/auto-trade/paper/{name}", json={}).status_code == 403
+
+
+def test_live_engine_refuses_over_http(engine, web, monkeypatch):
+    client, headers = web
+    monkeypatch.setattr(engine.auto_trade_paper, "ready", lambda cfg: Paper.ready(NS(is_paper=False, ib_port=4001)))
+    assert client.get("/api/auto-trade/plans").json()["paper"]["ready"] is False
+    res = client.post("/api/auto-trade/paper/start", json={}, headers=headers)
+    assert res.status_code == 400 and "模拟盘" in res.json()["error"]
+    start = engine.clock.now_utc() + timedelta(hours=1)
+    res = client.post("/api/auto-trade/plans", json=item(start=start.replace(minute=0, second=0, microsecond=0)), headers=headers)
+    assert res.status_code == 400 and "还没开放" in res.json()["error"]
+
+
+@pytest.mark.parametrize("body", [{"action": "quit"}, {"action": "buy"}, {"action": "flat", "price": -1}, {"action": "flat", "price": "9"}])
+def test_bad_commands_are_refused(web, monkeypatch, engine, body):
+    monkeypatch.setattr(engine.auto_trade_paper, "ask", lambda *a, **k: pytest.fail("传过去了"))
+    assert web[0].post("/api/auto-trade/paper/act", json=body, headers=web[1]).status_code == 400
