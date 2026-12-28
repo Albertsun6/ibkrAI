@@ -3855,6 +3855,7 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
   color: var(--c-text);
   font-size: var(--fs-sm);
 }
+#page-stale-bar { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); z-index: 60; background: var(--c-body); border: 1px solid var(--c-brand); border-radius: var(--r-sm); }
 .upd-boot-banner[hidden] { display: none; }
 .upd-boot-head { display: inline-flex; align-items: center; gap: 8px; }
 .upd-boot-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-brand); display: inline-block; }
