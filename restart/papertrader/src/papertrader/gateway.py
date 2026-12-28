@@ -129,7 +129,7 @@ class Gateway(EWrapper):
         self.up = True
         self.t.on_connected(next_id)
         c = self.client
-        c.reqMarketDataType(1)
+        c.reqMarketDataType(3)  # 有实时就给实时，没订阅就给延迟（只有模拟盘这样用）
         c.reqAccountSummary(self._next("account"), "All", TAGS)
         c.reqPositions()
         f = ExecutionFilter()
@@ -298,12 +298,12 @@ class Gateway(EWrapper):
             f.kind = kind
 
     def tickPrice(self, reqId, tickType, price, attrib) -> None:  # noqa: N802, N803
-        if tickType in (1, 2):
-            self._put(self._tick, reqId, int(tickType), float(price))
+        if kind := {1: "bid", 2: "ask", 66: "bid", 67: "ask", 68: "trade"}.get(int(tickType)):  # 66–68 是延迟的
+            self._put(self._tick, reqId, kind, float(price))
 
-    def _tick(self, rid: int, kind: int, price: float) -> None:
+    def _tick(self, rid: int, kind: str, price: float) -> None:
         if f := self.t.feeds.get(self._symbol(rid)):
-            setattr(f, "bid" if kind == 1 else "ask", max(0.0, price))
+            f.quote(kind, max(0.0, price), self.t.now())
 
     def realtimeBar(self, reqId, time, open_, high, low, close, volume, wap, count) -> None:  # noqa: A002, N802, N803
         self._put(self._bar, reqId, int(time), *(float(x) for x in (open_, high, low, close, volume, wap)))

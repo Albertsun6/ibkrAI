@@ -13,6 +13,7 @@ from papertrader.pnl import summary
 from papertrader.runner import LATE, Fill, Order, Runner, cross_price
 
 log = logging.getLogger("papertrader")
+DELAYED = 3         # 盈透的延迟行情，晚 10 到 15 分钟，只在模拟盘用
 STALE = 15          # 行情多久没动静算过期
 CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
@@ -29,10 +30,22 @@ class Feed:
     last: float = 0.0
     bid: float = 0.0
     ask: float = 0.0
-    kind: int = 0       # 1 实时，其余不算
+    kind: int = 0       # 1 实时，3 延迟；其余不算
     bar_at: float = 0.0
     error: str = ""
     points: list[float] = field(default_factory=list)
+    trades: list[float] = field(default_factory=list)  # 延迟行情没有现成的 5 秒线，用这几秒的成交价拼
+    price: float = 0.0
+    tick_at: float = 0.0
+    made: int = 0       # 拼到哪一根
+
+    def quote(self, kind: str, price: float, now: float) -> None:
+        self.tick_at = now
+        if kind != "trade":
+            setattr(self, kind, price)
+        elif price:
+            self.price = price
+            self.trades.append(price)
 
 
 class Trader:
@@ -143,7 +156,7 @@ class Trader:
 
     def cross(self, r: Runner, side: int) -> float:
         f = self.feeds.get(r.plan["symbol"])
-        return cross_price(side, f.bid, f.ask, f.last, r.tick) if f else 0.0
+        return cross_price(side, f.bid, f.ask, f.last, r.tick, f.kind == DELAYED) if f else 0.0
 
     def flush(self) -> None:
         """先把账落盘，再真的发。这样发出去的每一张单，重启后都认得。"""
@@ -295,6 +308,16 @@ class Trader:
                 self._jump(r, f)
                 r.step(self, end, h, lo, c, closed)
 
+    def _delayed_bars(self) -> None:
+        """延迟行情拼成 5 秒线，按收到的时间算。15 秒没有新报价就不拼，照行情没动静处理。"""
+        now = self.now()
+        end = int(now) // 5 * 5
+        for symbol, f in self.feeds.items():
+            if f.kind != DELAYED or not f.price or end <= f.made or now - f.tick_at >= STALE:
+                continue
+            f.made, got, f.trades = end, f.trades or [f.price], []
+            self.on_bar(symbol, end - 5, got[0], max(got), min(got), got[-1], 0.0, got[-1])
+
     def _jump(self, r: Runner, f: Feed) -> None:
         """5 分钟走完整个区间宽度，且成交量是前半小时平均的 3 倍以上：停开新仓。"""
         ts = f.recent[-1][0]
@@ -324,8 +347,8 @@ class Trader:
             return error
         if not self.ready:
             return "开始时没连上 Gateway"
-        if f.kind != 1:
-            return "拿不到实时行情，不做"
+        if f.kind not in (1, DELAYED):
+            return "拿不到行情，不做"
         n = self.held.get(r.con_id, 0)
         w = [x for x in self.others.values() if x["con_id"] == r.con_id]
         if n or w:
@@ -361,6 +384,7 @@ class Trader:
     # ---------- 每秒 ----------
     def tick(self) -> None:
         now, cushion = self.now(), self._cushion()
+        self._delayed_bars()
         for r in self.runners.values():
             if r.state == "待开" and now > r.plan["start_ts"] + LATE:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
@@ -370,8 +394,8 @@ class Trader:
             why = "" if self.ready else "断线"
             if not why and now - f.bar_at >= STALE:
                 why = "行情没动静"
-            if not why and f.kind != 1:
-                why = "不是实时行情"
+            if not why and f.kind not in (1, DELAYED):
+                why = "拿不到行情"
             if why:
                 r.holds["feed"] = why
             else:
@@ -458,7 +482,7 @@ class Trader:
             doing = "不开仓"
         elif r.holds or r.pauses:
             doing = "暂停开仓"
-        alone = r.holds.get("trouble") or r.holds.get("feed") or ""
+        alone = r.holds.get("trouble") or r.holds.get("feed") or ("行情是延迟的" if f.kind == DELAYED else "")
         return {
             "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds,
             "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points[-160:], "feed_error": f.error,

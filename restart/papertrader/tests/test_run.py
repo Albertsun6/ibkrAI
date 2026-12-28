@@ -190,11 +190,44 @@ def test_stale_quotes_pull_entries_then_resume(rig):
     assert len(rig.live("entry")) == 6 and not rig.r.holds
 
 
-def test_delayed_quotes_never_start(tmp_path):
+@pytest.mark.parametrize("kind", [0, 2, 4])
+def test_frozen_or_missing_quotes_never_start(tmp_path, kind):
     rig = Rig(Store(tmp_path))
-    rig.t.feeds["ABCD"].kind = 3
+    rig.t.feeds["ABCD"].kind = kind
     rig.go()
-    assert rig.r.state == "没跑" and "实时" in rig.r.note and not rig.ib.sent
+    assert rig.r.state == "没跑" and "拿不到行情" in rig.r.note and not rig.ib.sent
+
+
+def delayed(rig, price, sec=5, quiet=False):
+    """盈透只给延迟报价，没有 5 秒线。"""
+    rid = next(iter(rig.gw.watching.values()))[0]
+    for _ in range(sec // 5):
+        rig.ib.trade(price)
+        if not quiet:
+            for t, p in ((66, price - 0.01), (67, price + 0.01), (68, price)):
+                rig.gw.tickPrice(rid, t, p, None)
+        rig.gw.pump(0)
+        rig.ts += 5
+        rig.ib.now = float(rig.ts)
+        rig.settle()
+
+
+def test_delayed_quotes_run_a_whole_round(tmp_path):
+    rig = Rig(Store(tmp_path))
+    rig.gw.watch("ABCD", 77, "STK")
+    rig.gw.marketDataType(rig.gw.watching["ABCD"][0], 3)
+    delayed(rig, 102.0, 70)
+    assert rig.r.state == "运行" and len(rig.live("entry")) == 6
+    assert "延迟" in rig.t.view()["plans"]["p" * 32]["why"]
+    delayed(rig, 100.4)
+    assert rig.ib.pos == 100 and rig.covered() == 100
+    delayed(rig, 100.4, 20, quiet=True)
+    assert not rig.live("entry") and rig.r.holds["feed"] == "行情没动静" and rig.covered() == 100
+    delayed(rig, 100.6, 10)
+    assert rig.live("entry") and not rig.r.holds
+    assert rig.t.command("p" * 32, "flat") == ""
+    delayed(rig, 100.6, 15)
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
 
 
 def test_not_clean_never_starts(tmp_path):

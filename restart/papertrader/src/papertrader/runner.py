@@ -561,10 +561,10 @@ class Runner:
         self.sync(t)
 
 
-def cross_price(side: int, bid: float, ask: float, last: float, tick: float) -> float:
-    """平仓单的限价：越过对手价 0.5%，等于市价，但不会成交在离谱的价上。没有报价时放宽到 2%。"""
+def cross_price(side: int, bid: float, ask: float, last: float, tick: float, delayed: bool = False) -> float:
+    """平仓单的限价：越过对手价 0.5%，等于市价，但不会成交在离谱的价上。没有报价或报价是延迟的，放宽到 2%。"""
     base = ask if side > 0 else bid
-    wide = 0.005 if base > 0 else 0.02
+    wide = 0.005 if base > 0 and not delayed else 0.02
     base = base if base > 0 else last
     if base <= 0 or not math.isfinite(base):
         return 0.0
