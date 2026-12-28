@@ -1,0 +1,470 @@
+"""总管：记账、行情、对账、用户的指令。不直接碰网络，网络由 gateway.Gateway 做；测试时换成假的。"""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from ibkr_engine.grid.auto_trade import session_error
+from papertrader import guard
+from papertrader.pnl import summary
+from papertrader.runner import LATE, Fill, Order, Runner, cross_price
+
+log = logging.getLogger("papertrader")
+STALE = 15          # 行情多久没动静算过期
+CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
+OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
+PAUSE = 30          # 平仓框开着多久没动就恢复
+
+
+@dataclass
+class Feed:
+    con_id: int = 0
+    sec_type: str = "STK"
+    tick: float = 0.01
+    minutes: list[list[float]] = field(default_factory=list)  # ts o h l c v wap
+    recent: list[tuple[float, float, float, float]] = field(default_factory=list)  # 近 35 分钟的 5 秒线：ts h l v
+    last: float = 0.0
+    bid: float = 0.0
+    ask: float = 0.0
+    kind: int = 0       # 1 实时，其余不算
+    bar_at: float = 0.0
+    error: str = ""
+    points: list[float] = field(default_factory=list)
+
+
+class Trader:
+    def __init__(self, store: Any, clock: Any = time.time) -> None:
+        self.store, self.now = store, clock
+        self.gw: Any = None
+        self.runners: dict[str, Runner] = {}
+        self.orders: dict[int, Order] = {}
+        self.seen: dict[str, tuple[int, int]] = {}      # 成交编号 → (单号, 数量)
+        self.next_id = 1
+        self.feeds: dict[str, Feed] = {}
+        self.held: dict[int, int] = {}                  # 盈透那边的持仓：合约 → 数量
+        self.others: dict[int, dict[str, Any]] = {}     # 盈透那边不是自己的挂单：永久编号 → 合约、来源
+        self.account: dict[str, float] = {}
+        self.connected = False
+        self.synced = False                             # 连上后对过账了
+        self.error = ""
+        self.outbox: list[tuple[str, Order]] = []
+        self.off_since: dict[str, float] = {}
+        self.moved: list[str] = []
+
+    # ---------- 给 Runner 和 guard 用的 ----------
+    @property
+    def ready(self) -> bool:
+        return self.connected and self.synced
+
+    def last(self, symbol: str) -> float:
+        f = self.feeds.get(symbol)
+        return f.last if f and self.now() - f.bar_at < STALE else 0.0
+
+    def max_qty(self, sec_type: str) -> int:
+        return guard.MAX_QTY[sec_type]
+
+    def pos_of(self, o: Order) -> int:
+        r = self.runners[o.plan_id]
+        if o.book == "flat":
+            return sum(r.pos.get(k, 0) for k in r.books(r.job.what if r.job else "all"))
+        return r.pos.get(o.book, 0)
+
+    def net_liq(self) -> float:
+        return self.account.get("NetLiquidation", 0.0)
+
+    def _value(self, r: Runner, qty: int, price: float) -> float:
+        return abs(qty) * price * (2 if r.sec_type == "FUT" else 1)
+
+    def room_error(self, o: Order) -> str:
+        """进场单：不超过计划的股数，全部计划加起来不超过净值的 2 倍。"""
+        r = self.runners[o.plan_id]
+        if not r.running or r.holds or r.pauses or r.job:
+            return "现在不开新仓"
+        if self.now() >= r.plan["end_ts"]:
+            return "已经到截止时间"
+        side = [x for x in r.open(self) if x.kind == "entry" and x.side == o.side and x.oid != o.oid]
+        have = sum(max(0, v * o.side) for v in r.pos.values())
+        if have + sum(x.left for x in side) + o.left > r.plan["shares"]:
+            return "超过这条计划的股数"
+        nav = self.net_liq()
+        if nav <= 0:
+            return "还不知道账户净值"
+        total = 0.0
+        for x in self.runners.values():
+            if not x.running:
+                continue
+            up = down = 0.0
+            for q in x.pos.values():
+                v = self._value(x, q, self.last(x.plan["symbol"]) or x.plan["high"])
+                up, down = (up + v, down) if q > 0 else (up, down + v)
+            for y in x.open(self):
+                if y.kind == "entry":
+                    v = self._value(x, y.left, y.price)
+                    up, down = (up + v, down) if y.side > 0 else (up, down + v)
+            total += max(up, down)  # 两头的单只会成交一头，按大的那头算
+        if total > nav * guard.MAX_LEVERAGE:
+            return "总仓位会超过净值的 2 倍"
+        return ""
+
+    def new(self, r: Runner, kind: str, book: str, side: int, qty: int, price: float, **more: Any) -> Order:
+        oid = self.next_id
+        self.next_id += 1
+        ref = f"HTAT{r.plan['num']}-{oid}-{kind}"
+        o = Order(oid, r.plan["plan_id"], kind, book, side, int(qty), price, ref, r.con_id, born=self.now(), changed=self.now(), **more)
+        self.orders[oid] = o
+        return o
+
+    def send(self, *orders: Order) -> None:
+        self.outbox.extend(("place", o) for o in orders)
+
+    def change(self, o: Order, **new: Any) -> None:
+        if o.ending or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
+            return
+        for k, v in new.items():
+            setattr(o, k, int(v) if k == "qty" else v)
+        o.changed = self.now()
+        self.outbox.append(("place", o))
+
+    def cancel(self, o: Order) -> None:
+        if o.done or (o.ending and self.now() - o.asked < 5):
+            return
+        o.ending, o.asked = True, self.now()
+        self.outbox.append(("cancel", o))
+
+    def closable(self, r: Runner, net: int) -> int:
+        """盈透那边同方向实际有多少。刚成交、持仓消息还没到的那几秒，信自己的账。"""
+        have = self.held.get(r.con_id, 0)
+        if have == r.net or self.now() - self.off_since.get(r.plan["plan_id"], self.now()) < OFF_WAIT:
+            return abs(net)
+        return min(abs(net), abs(have)) if have * net > 0 else 0
+
+    def cross(self, r: Runner, side: int) -> float:
+        f = self.feeds.get(r.plan["symbol"])
+        return cross_price(side, f.bid, f.ask, f.last, r.tick) if f else 0.0
+
+    def flush(self) -> None:
+        """先把账落盘，再真的发。这样发出去的每一张单，重启后都认得。"""
+        for _ in range(10):
+            if not self.outbox:
+                return
+            box, self.outbox = self.outbox, []
+            self.store.save(self)
+            for what, o in box:
+                r = self.runners[o.plan_id]
+                if what == "place" and o.kind == "entry" and (r.holds or r.pauses or r.job):  # 排队时刚好停了开仓
+                    self._unsent(o)
+                    continue
+                try:
+                    if what == "cancel":
+                        self.gw.cancel(o)
+                    elif not o.done and o.state != "dead":
+                        self.gw.place(o, r, transmit=o.kind != "entry")
+                except guard.Refused as exc:
+                    log.warning("没发：%s %s", o.ref, exc)
+                    if what == "place" and o.state == "new":
+                        self._unsent(o)
+                        if o.kind == "guard":  # 进场单已经交过去、还没放行，撤掉
+                            self.cancel(self.orders[o.parent])
+                        r.retry_at = self.now() + 5
+                    r.trouble(str(exc))
+        self.store.save(self)
+
+    def _unsent(self, o: Order) -> None:
+        for x in (o, *(g for g in self.orders.values() if g.parent == o.oid)):
+            x.state, x.ending = "dead", True
+
+    # ---------- 盈透来的消息 ----------
+    def on_connected(self, next_id: int) -> None:
+        self.connected, self.synced, self.error = True, False, ""
+        self.next_id = max(self.next_id, next_id)
+
+    def on_disconnected(self, why: str = "") -> None:
+        self.connected = self.synced = False
+        self.error = why or "和 Gateway 断开了"
+        for f in self.feeds.values():
+            f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
+
+    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0) -> None:
+        o = self.orders.get(oid)
+        if o is None:
+            return
+        o.ib_filled = max(o.ib_filled, filled)
+        if status in ("PreSubmitted", "Submitted") and o.state != "dead":
+            o.state = "live"
+            if qty and not o.ending and self.now() - o.changed > 1:
+                o.qty = qty  # 二选一的另一边成交后，盈透会自己改数量
+        elif status in ("Cancelled", "ApiCancelled", "Inactive") and o.state != "dead":
+            self._dead(o, "")
+        self.runners[o.plan_id].sync(self)
+
+    def on_error(self, oid: int, code: int, text: str) -> None:
+        o = self.orders.get(oid)
+        if o is None or o.done:
+            return
+        if code in (202, 10147, 135):           # 撤掉了 / 本来就不在了
+            self._dead(o, "")
+        elif code in (161, 10148):              # 撤不了，多半是刚成交，等成交消息
+            log.info("%s 撤不了 %s %s", o.ref, code, text)
+        elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
+            log.info("%s 提示 %s %s", o.ref, code, text)
+        elif o.state == "new":
+            self._dead(o, f"{code} {text}"[:120])
+        else:                                   # 改单没成，原来的单还在
+            log.warning("%s 改单被拒 %s %s", o.ref, code, text)
+            self.runners[o.plan_id].trouble(f"改单被拒：{code} {text}"[:120])
+
+    def _dead(self, o: Order, why: str) -> None:
+        mine, o.state = o.ending, "dead"
+        r = self.runners[o.plan_id]
+        if not mine and o.filled < o.qty and r.running:
+            r.on_dead(self, o, why)
+        else:
+            r.sync(self)
+
+    def on_exec(self, oid: int, exec_id: str, side: int, qty: int, price: float, ts: float) -> None:
+        if exec_id in self.seen:
+            return
+        o = self.orders.get(oid)
+        if o is None:
+            return
+        r = self.runners[o.plan_id]
+        stem = exec_id.rsplit(".", 1)[0]
+        if any(k.rsplit(".", 1)[0] == stem for k in self.seen):
+            r.trouble("盈透更正过成交，请核对")
+            self.seen[exec_id] = (oid, qty)
+            return
+        self.seen[exec_id] = (oid, qty)
+        kind = {"solo": "stop", "guard": "stop"}.get(o.kind, o.kind)
+        f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"))
+        r.on_fill(self, o, f)
+
+    def on_fee(self, exec_id: str, fee: float) -> None:
+        for r in self.runners.values():
+            for f in r.fills:
+                if f.exec_id == exec_id:
+                    f.fee = fee
+
+    def on_snapshot(self, mine: set[int], others: dict[int, dict[str, Any]]) -> None:
+        """盈透那边现在的全部挂单。自己账上有、那边没有的，算结束。"""
+        self.others = others
+        for o in list(self.orders.values()):
+            if not o.done and o.state != "dead" and o.oid not in mine and self.now() - o.changed > 5:
+                self._dead(o, "")
+        for x in others.values():
+            if x["client"] == guard.CLIENT_ID:
+                for r in self.runners.values():
+                    if r.running and r.con_id == x["con_id"]:
+                        r.trouble("盈透那边有一张没记过账的单，请核对")
+
+    def on_synced(self) -> None:
+        self.synced = True
+        for r in self.runners.values():
+            r.sync(self)
+
+    # ---------- 行情 ----------
+    def on_minutes(self, symbol: str, rows: list[list[float]]) -> None:
+        f = self.feeds[symbol]
+        first = rows[-1][0] if rows else 0
+        f.minutes = rows + [m for m in f.minutes if m[0] > first]
+
+    def on_bar(self, symbol: str, ts: int, o: float, h: float, lo: float, c: float, v: float, wap: float) -> None:
+        """一根 5 秒线，ts 是起始时刻。"""
+        f, end, v = self.feeds[symbol], ts + 5, max(0.0, v)
+        f.last, f.bar_at, f.error = c, self.now(), ""
+        minute = ts // 60 * 60
+        if f.minutes and f.minutes[-1][0] == minute:
+            m = f.minutes[-1]
+            pv = m[6] * m[5] + wap * v
+            m[2], m[3], m[4], m[5] = max(m[2], h), min(m[3], lo), c, m[5] + v
+            m[6] = pv / m[5] if m[5] > 0 else c
+        elif not f.minutes or f.minutes[-1][0] < minute:
+            f.minutes.append([minute, o, h, lo, c, v, wap])
+        f.recent = [x for x in f.recent if x[0] > ts - 35 * 60] + [(ts, h, lo, v)]
+        if end % 60 == 0:
+            f.points = (f.points + [c])[-160:]
+        for r in self.runners.values():
+            if r.plan["symbol"] != symbol:
+                continue
+            closed = [m for m in f.minutes if m[0] + 60 <= end]
+            if r.state == "待开" and end >= r.plan["start_ts"]:
+                self._start(r, [m for m in closed if m[0] + 60 <= r.plan["start_ts"]], c)
+            elif r.running:
+                self._jump(r, f)
+                r.step(self, end, h, lo, c, closed)
+
+    def _jump(self, r: Runner, f: Feed) -> None:
+        """5 分钟走完整个区间宽度，且成交量是前半小时平均的 3 倍以上：停开新仓。"""
+        ts = f.recent[-1][0]
+        near = [x for x in f.recent if x[0] > ts - 300]
+        old = [x for x in f.recent if x[0] <= ts - 300]
+        if len(old) < 60:
+            return
+        wide = max(x[1] for x in near) - min(x[2] for x in near)
+        usual = sum(x[3] for x in old) / len(old)
+        if wide >= r.plan["high"] - r.plan["low"] and sum(x[3] for x in near) / len(near) >= 3 * usual > 0:
+            r.trouble("急涨急跌")
+
+    # ---------- 开始前的检查 ----------
+    def add(self, plan: dict[str, Any], con_id: int, sec_type: str, tick: float) -> Runner:
+        r = Runner(dict(plan), con_id, sec_type, tick)
+        self.runners[plan["plan_id"]] = r
+        self.feeds.setdefault(plan["symbol"], Feed()).__dict__.update(con_id=con_id, sec_type=sec_type, tick=tick)
+        return r
+
+    @staticmethod
+    def feed_for(r: Runner) -> Feed:
+        return Feed(con_id=r.con_id, sec_type=r.sec_type, tick=r.tick)
+
+    def start_error(self, r: Runner) -> str:
+        p, f = r.plan, self.feeds[r.plan["symbol"]]
+        if error := session_error(p):
+            return error
+        if not self.ready:
+            return "开始时没连上 Gateway"
+        if f.kind != 1:
+            return "拿不到实时行情，不做"
+        n = self.held.get(r.con_id, 0)
+        w = [x for x in self.others.values() if x["con_id"] == r.con_id]
+        if n or w:
+            return f"没清零：手里 {n}，挂单 {len(w)} 张"
+        if any(x.running and x.con_id == r.con_id for x in self.runners.values()):
+            return "同一只已经有一条在跑"
+        nav = self.net_liq()
+        if nav <= 0:
+            return "还不知道账户净值"
+        if self._cushion() < CUSHION_BACK:
+            return "保证金余量不够"
+        third = p["shares"] // 3
+        if third > self.max_qty(r.sec_type):
+            return f"数量太大，每档不能超过 {self.max_qty(r.sec_type):,}"
+        if self._value(r, p["shares"], p["high"]) > nav * guard.MAX_LEVERAGE:
+            return "数量太大，超过净值的 2 倍"
+        return ""
+
+    def _start(self, r: Runner, minutes: list, price: float) -> None:
+        now = self.now()
+        error = "过了开始时间，没有启动" if now > r.plan["start_ts"] + LATE else self.start_error(r)
+        if error == "开始时没连上 Gateway" and now <= r.plan["start_ts"] + LATE:
+            return
+        if error:
+            r.state, r.note = "没跑", error
+            return
+        r.begin(self, minutes, price)
+
+    def _cushion(self) -> float:
+        nav = self.net_liq()
+        return self.account.get("ExcessLiquidity", 0.0) / nav if nav > 0 else 1.0
+
+    # ---------- 每秒 ----------
+    def tick(self) -> None:
+        now, cushion = self.now(), self._cushion()
+        for r in self.runners.values():
+            if r.state == "待开" and now > r.plan["start_ts"] + LATE:
+                r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
+            if not r.running:
+                continue
+            f = self.feeds[r.plan["symbol"]]
+            why = "" if self.ready else "断线"
+            if not why and now - f.bar_at >= STALE:
+                why = "行情没动静"
+            if not why and f.kind != 1:
+                why = "不是实时行情"
+            if why:
+                r.holds["feed"] = why
+            else:
+                r.holds.pop("feed", None)
+            if self.ready:
+                self._compare(r)
+                if cushion < CUSHION_FLAT:
+                    if not (r.job and r.job.what == "all" and not r.job.price):
+                        r.note = "保证金不够，已平掉"
+                        r.rules.active = False
+                        r.close("all")
+                elif cushion < CUSHION_STOP:
+                    r.trouble("保证金余量低于 10%")
+            r.beat(self)
+
+    def _compare(self, r: Runner) -> None:
+        pid = r.plan["plan_id"]
+        if self.held.get(r.con_id, 0) == r.net:
+            self.off_since.pop(pid, None)
+        elif self.now() - self.off_since.setdefault(pid, self.now()) > OFF_WAIT:
+            r.trouble(f"持仓对不上：程序 {r.net}，盈透 {self.held.get(r.con_id, 0)}")
+
+    # ---------- 用户的指令 ----------
+    def command(self, plan_id: str, action: str, price: float = 0.0, token: str = "") -> str:
+        """返回空字符串表示照办，否则是不能办的原因。"""
+        r = self.runners.get(plan_id)
+        if r is None or not r.running:
+            return "这条没在跑"
+        if action == "pause":
+            r.pauses[token] = self.now() + PAUSE
+        elif action == "unpause":
+            r.pauses.pop(token, None)
+        elif action == "hold":
+            r.holds["user"] = "不开仓"
+        elif action == "resume":
+            if r.job:
+                return "正在平仓，不能恢复"
+            if self._cushion() < CUSHION_BACK:
+                return "保证金余量还不够，不能恢复"
+            if self.held.get(r.con_id, 0) != r.net:
+                return "持仓和盈透还对不上，不能恢复"
+            r.holds.pop("user", None)
+            r.holds.pop("trouble", None)
+            r.lost.clear()
+        elif action == "flat":
+            if price:
+                f = self.feeds[r.plan["symbol"]]
+                if not f.last or abs(price / f.last - 1) > 0.2:
+                    return "限价离现价太远"
+                if r.flat:
+                    price = 0.0
+            r.pauses.pop(token, None)
+            r.rules.active = False
+            r.note = ""
+            r.close("all", price)
+        else:
+            return "不认识的指令"
+        r.sync(self)
+        return ""
+
+    def busy(self) -> bool:
+        return any(r.running for r in self.runners.values())
+
+    # ---------- 给页面看的 ----------
+    def view(self) -> dict[str, Any]:
+        return {
+            "at": self.now(), "connected": self.ready, "error": self.error,
+            "plans": {pid: self._view(r) for pid, r in self.runners.items()},
+        }  # fmt: skip
+
+    def _view(self, r: Runner) -> dict[str, Any]:
+        f = self.feeds.get(r.plan["symbol"], Feed())
+        orders: dict[tuple, int] = {}
+        for o in r.open(self):
+            if o.ending or (o.kind == "guard" and not self.orders[o.parent].filled):
+                continue
+            kind = {"guard": "stop", "solo": "stop"}.get(o.kind, o.kind)
+            key = (o.trigger or o.price, o.side, kind)
+            orders[key] = orders.get(key, 0) + o.left
+        doing = ""
+        if r.job:
+            doing = "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
+        elif "user" in r.holds:
+            doing = "不开仓"
+        elif r.holds or r.pauses:
+            doing = "暂停开仓"
+        alone = r.holds.get("trouble") or r.holds.get("feed") or ""
+        return {
+            "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds,
+            "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points[-160:], "feed_error": f.error,
+            "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q} for k, q in sorted(orders.items())],
+            **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),
+        }  # fmt: skip
+
+
+__all__ = ["Feed", "Trader"]

@@ -89,6 +89,11 @@ jobs:
         working-directory: restart/engine
         run: python -m pytest ../gateway/tests -q
 
+      - name: Pytest restart/papertrader
+        working-directory: restart/engine
+        # 模拟盘下单程序。全程用假的盈透，只连本机随机端口上的假服务。
+        run: python -m pytest ../papertrader/tests -q
+
   autotrade:
     name: restart/autotrade pytest
     runs-on: ubuntu-latest

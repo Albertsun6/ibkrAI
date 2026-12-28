@@ -1,0 +1,343 @@
+"""一条计划从头跑到尾，中间出各种意外。每条都看假盈透那边真实的单和持仓，不看程序自己的说法。"""
+
+import pytest
+from fakeib import T0, FakeIB, Rig, plan
+from papertrader.store import Store
+
+
+@pytest.fixture
+def rig(tmp_path):
+    return Rig(Store(tmp_path))
+
+
+def test_places_both_sides_with_stops(rig):
+    rig.go()
+    es, gs = rig.live("entry"), rig.live("guard")
+    assert sorted(x.price for x in es) == [100.0, 100.2, 100.4, 103.6, 103.8, 104.0]
+    assert len(gs) == 6 and {x.trigger for x in gs} == {98.0, 106.0}
+    assert all(x.tif == "GTD" and x.gtd == "20260106-17:00:00" and x.rth for x in es)
+    assert all(x.tif == "GTC" and x.type == "STP LMT" and x.parent for x in gs)
+    assert not any(x.account != "DU0000001" for x in rig.ib.book.values())
+
+
+def test_round_trip_ends_flat(rig):
+    rig.go()
+    rig.bar(100.4)
+    assert rig.ib.pos == 100 and not [x for x in rig.live("entry") if x.side < 0]  # 一头成交，另一头撤掉
+    rig.wait(10, 100.6)
+    assert rig.ib.pos == 100 == rig.covered()
+    assert sum(x.qty for x in rig.live("take")) == 100
+    rig.wait(10, 104.1)
+    assert rig.ib.pos == 0 and rig.r.net == 0 and not rig.ib.active()
+    v = rig.t.view()["plans"]["p" * 32]
+    assert v["realized"] > 300 and v["count"] == len(rig.ib.execs)
+
+
+def test_stop_hit_then_other_side(rig):
+    rig.go()
+    rig.bar(100.0)
+    rig.bar(100.1)
+    assert rig.ib.pos == 300 == rig.covered()
+    rig.wait(10, 97.9)
+    assert rig.ib.pos == 0
+    assert {x.side for x in rig.live("entry")} == {-1}  # 只剩另一头
+
+
+def test_gap_through_stop_is_chased(rig):
+    rig.go()
+    rig.bar(100.0)
+    rig.bar(100.1)
+    rig.wait(30, 95.0)  # 跳过止损的限价，止损单成交不了
+    assert rig.ib.pos == 0
+    assert any(x.ref.endswith("close") for x in rig.ib.book.values())
+
+
+def test_partial_fill_gets_its_own_stop(rig):
+    rig.go()
+    rig.ib.cap = 40
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    assert rig.ib.pos == 40 == rig.covered()
+    rig.wait(60, 100.4)
+    assert rig.ib.pos == 100 == rig.covered()
+
+
+@pytest.mark.parametrize("cap", [1, 7, 33, 99])
+def test_never_uncovered_and_never_reversed(tmp_path, cap):
+    rig = Rig(Store(tmp_path))
+    rig.go()
+    rig.ib.cap = cap
+    for i, p in enumerate([100.4, 100.2, 100.5, 101.9, 102.3, 103.6, 103.7, 104.1, 103.5, 101, 99.5, 97.9, 97.9, 97.9, 103.6, 106.2] * 6):
+        rig.bar(p)
+        assert abs(rig.ib.pos) <= 300, i
+        assert rig.r.net == rig.ib.pos, i
+        if 98.2 < p < 105.8 and rig.r.job is None:
+            assert rig.covered() >= abs(rig.ib.pos), (i, p)
+    rig.ib.cap = 10**9
+    while rig.ts < T0 + 7260:
+        rig.bar(102.0)
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+
+
+def test_deadline_flattens(rig):
+    rig.go()
+    rig.bar(100.4)
+    while rig.ts < T0 + 7230:
+        rig.bar(101.0)
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+    assert rig.t.view()["plans"]["p" * 32]["pos"] == 0
+
+
+def test_entry_rejected_stops_opening(rig):
+    rig.go()
+    rig.ib.reject["entry"] = (201, "Order rejected")
+    rig.bar(97.0)
+    rig.r.holds.clear()
+    n = len(rig.ib.sent)
+    rig.bar(100.0)
+    rig.wait(60, 101.0)
+    assert len(rig.ib.sent) - n < 20  # 不会一直重发
+
+
+def test_reject_at_start_shows_reason(tmp_path):
+    ib = FakeIB()
+    ib.reject["entry"] = (201, "Order rejected - reason:margin")
+    rig = Rig(Store(tmp_path), ib)
+    rig.go()
+    rig.wait(60, 102.0)
+    assert "被拒" in rig.r.holds["trouble"] or "没了" in rig.r.holds["trouble"]
+    assert len(ib.sent) <= 12 and not ib.active()
+
+
+def test_stop_rejected_flattens(rig):
+    rig.go()
+    rig.ib.cap = 40
+    rig.ib.reject["solo"] = rig.ib.reject["stop"] = (201, "no")
+    for x in rig.ib.book.values():
+        if x.ref.endswith("guard"):
+            x.state = "dead"  # 盈透那边附带的止损也没了
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.wait(60, 100.5)
+    assert rig.ib.pos == 0 and rig.r.state == "已结束"
+    assert "止损" in rig.r.holds["trouble"]
+
+
+def test_disconnect_and_catch_up(rig):
+    rig.go()
+    rig.drop()
+    rig.ib.trade(100.2)  # 断线时成交了两档，附带的止损在盈透那边生效
+    assert rig.ib.pos == 200 == rig.covered()
+    rig.settle()
+    assert rig.r.net == 0 and rig.r.holds["feed"] == "断线"
+    n = len(rig.ib.sent)
+    rig.connect()
+    rig.bar(100.5)
+    assert rig.r.net == 200 == rig.covered() and "feed" not in rig.r.holds
+    rig.wait(10, 100.6)
+    assert len(rig.ib.execs) == len(rig.r.fills) and len(rig.ib.sent) > n
+    assert not [x for x in rig.live("entry") if x.side < 0]
+
+
+def test_restart_takes_over(tmp_path):
+    a = Rig(Store(tmp_path))
+    a.go()
+    a.bar(100.4)
+    a.bar(100.6)
+    before = {x.oid for x in a.ib.active()}
+    a.drop()
+    a.ib.trade(100.2)  # 程序不在的时候又成交一档
+    b = Rig(Store(tmp_path), a.ib)
+    b.ts = a.ts
+    b.ib.now = float(a.ts)
+    assert b.r.net == b.ib.pos == 200
+    b.bar(100.6)
+    b.bar(100.6)
+    assert b.covered() == 200 and before & {x.oid for x in b.ib.active()}
+    b.wait(15, 104.1)
+    assert b.ib.pos == 0 and not b.ib.active()
+
+
+def test_crash_between_save_and_send(tmp_path):
+    a = Rig(Store(tmp_path))
+    a.go()
+    ids = [x.oid for x in a.live("entry")]
+    a.ib.book = {k: v for k, v in a.ib.book.items() if k != ids[0] and v.parent != ids[0]}  # 记了账、没真的发出去
+    b = Rig(Store(tmp_path), a.ib)
+    b.ts, b.ib.now = a.ts + 10, float(a.ts + 10)
+    b.settle()
+    assert b.t.orders[ids[0]].done
+    assert len(b.ib.book) == len(set(b.ib.book))
+
+
+def test_stale_quotes_pull_entries_then_resume(rig):
+    rig.go()
+    rig.ib.now += 20
+    rig.settle()
+    assert not rig.live("entry") and rig.r.holds["feed"] == "行情没动静"
+    rig.ts += 20
+    rig.wait(10, 102.0)
+    assert len(rig.live("entry")) == 6 and not rig.r.holds
+
+
+def test_delayed_quotes_never_start(tmp_path):
+    rig = Rig(Store(tmp_path))
+    rig.t.feeds["ABCD"].kind = 3
+    rig.go()
+    assert rig.r.state == "没跑" and "实时" in rig.r.note and not rig.ib.sent
+
+
+def test_not_clean_never_starts(tmp_path):
+    ib = FakeIB()
+    ib.pos = 50
+    rig = Rig(Store(tmp_path), ib)
+    rig.go()
+    assert rig.r.state == "没跑" and "没清零" in rig.r.note and not ib.sent
+
+
+def test_manual_trade_stops_opening_and_is_left_alone(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.ib.pos += 500  # 用户自己又买了 500
+    rig.ib.positions()
+    rig.gw.pump(0)
+    rig.wait(15, 100.6)
+    assert "持仓对不上" in rig.r.holds["trouble"] and not rig.live("entry")
+    assert rig.t.command("p" * 32, "flat") == ""
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 500 and rig.r.state == "已结束"  # 只平自己的 100
+
+
+def test_manual_sell_never_reversed(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.ib.pos = 0  # 用户自己在别处卖掉了
+    rig.ib.positions()
+    rig.gw.pump(0)
+    rig.wait(15, 100.6)
+    rig.t.command("p" * 32, "flat")
+    rig.wait(30, 100.6)
+    assert rig.ib.pos == 0
+
+
+def test_flat_waits_for_cancel_confirmation(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.bar(100.6)
+    rig.ib.hang_cancel = True
+    rig.t.command("p" * 32, "flat")
+    rig.wait(30, 100.6)
+    assert rig.ib.pos == 100 and not [x for x in rig.ib.book.values() if x.ref.endswith("close")]
+    assert "没确认" in rig.r.note
+    rig.ib.hang_cancel = False
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 0 and rig.r.state == "已结束" and not rig.ib.active()
+
+
+def test_fill_during_cancel_is_counted(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.bar(100.6)
+    rig.ib.hang_cancel = True
+    rig.t.command("p" * 32, "flat")
+    rig.settle()
+    rig.ib.trade(100.2)  # 撤单路上又成交一档
+    rig.ib.hang_cancel = False
+    rig.wait(30, 100.6)
+    assert rig.ib.pos == 0 and rig.r.net == 0 and not rig.ib.active()
+
+
+def test_limit_flat_keeps_stop_then_market(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.bar(100.6)
+    assert rig.t.command("p" * 32, "flat", 200.0) == "限价离现价太远"
+    assert rig.t.command("p" * 32, "flat", 101.5) == ""
+    rig.wait(20, 100.6)
+    assert [x.price for x in rig.live("close")] == [101.5] and rig.covered() == 100
+    assert rig.t.command("p" * 32, "flat", 101.2) == ""
+    rig.wait(20, 100.6)
+    assert [x.price for x in rig.live("close")] == [101.2] and rig.covered() == 100
+    assert rig.t.command("p" * 32, "flat") == ""
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 0 and rig.r.state == "已结束"
+
+
+def test_pause_lease_expires(rig):
+    rig.go()
+    rig.t.command("p" * 32, "pause", token="a")
+    rig.settle()
+    assert not rig.live("entry")
+    rig.wait(35, 102.0)
+    assert len(rig.live("entry")) == 6
+
+
+def test_hold_keeps_exits_and_resume(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.bar(100.6)
+    rig.t.command("p" * 32, "hold")
+    rig.wait(10, 100.6)
+    assert not rig.live("entry") and rig.live("take") and rig.covered() == 100
+    assert rig.t.command("p" * 32, "resume") == ""
+    rig.wait(10, 100.6)
+    assert len(rig.live("entry")) == 2  # 同一头剩下的两档挂回来
+
+
+def test_low_cushion(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.t.account["ExcessLiquidity"] = 8000
+    rig.settle()
+    assert "10%" in rig.r.holds["trouble"] and rig.ib.pos == 100
+    assert "保证金" in rig.t.command("p" * 32, "resume")
+    rig.t.account["ExcessLiquidity"] = 4000
+    rig.wait(15, 100.6)
+    assert rig.ib.pos == 0
+
+
+def test_both_sides_fill_at_once(rig):
+    """一根线扫过两头：最后必须是空仓，不能两边都留着。"""
+    rig.go()
+    rig.ib.hang_cancel = True
+    rig.ib.trade(100.4)
+    rig.ib.trade(103.6)
+    rig.gw.pump(0)
+    rig.ib.hang_cancel = False
+    rig.wait(40, 102.0)
+    assert rig.ib.pos == 0 and rig.r.net == 0 and not rig.ib.active()
+
+
+def test_fast_market_stops_opening(rig):
+    rig.go()
+    rig.wait(900, 102.0)
+    rig.bar(98.5, high=102.6, v=90000)
+    for _ in range(59):
+        rig.bar(98.5, v=9000)
+    assert "trouble" in rig.r.holds and not rig.live("entry")
+
+
+def test_foreign_and_unknown_orders(rig):
+    rig.go()
+    rig.t.on_snapshot({o.oid for o in rig.t.orders.values()}, {5: {"con_id": 77, "client": 75}})
+    assert "没记过账" in rig.r.holds["trouble"]
+
+
+def test_grid_runs_and_ends_flat(tmp_path):
+    p = plan(strategy="2", shares=600)
+    rig = Rig(Store(tmp_path), plans=[p])
+    path = [102.0, 102.2, 102.4, 102.6, 102.4, 102.2, 102.0, 101.8, 101.6, 101.4, 101.6, 101.8]
+    for k in range(60):  # 先走出一段来回震荡
+        rig.t.feeds["ABCD"].minutes.append([T0 - 60 * (61 - k), 102, 102.6, 101.4, path[k % 12], 9000, 102.0])
+    rig.go()
+    for i in range(1300):
+        rig.bar(path[i // 4 % 12])
+        assert abs(rig.ib.pos) <= 600 and rig.r.net == rig.ib.pos
+        if rig.r.job is None:
+            assert rig.covered() >= abs(rig.ib.pos), i
+    assert any(f.grid for f in rig.r.fills)
+    while rig.ts < T0 + 7260:
+        rig.bar(102.0)
+    assert rig.ib.pos == 0 and not rig.ib.active()
+    assert sum(t["net"] for t in rig.t.view()["plans"]["p" * 32]["trades"]) == pytest.approx(
+        sum(-f.side * f.qty * f.price - f.fee for f in rig.r.fills), abs=0.5)  # fmt: skip

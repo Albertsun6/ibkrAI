@@ -1,0 +1,292 @@
+"""假的盈透。只换掉网络那一层：下单程序照常把报文编码出来，这里解开、撮合、按盈透的回调回话。
+
+账户、价格、数量全是编的。规则按盈透文档写：附带单等主单整张成交才生效；二选一（类型 2）一边成交多少，
+另一边减多少；止损限价单到价后变成限价单。盈透真实行为和文档不一致的地方，这里测不出来。
+"""
+
+from __future__ import annotations
+
+import struct
+from datetime import UTC, datetime
+from decimal import Decimal
+from types import SimpleNamespace as NS
+from typing import Any
+
+from ibapi.client import EClient
+from ibapi.message import OUT
+from ibapi.protobuf import CancelOrderRequest_pb2, PlaceOrderRequest_pb2
+
+from papertrader import guard
+from papertrader.gateway import Gateway
+from papertrader.trader import Feed, Trader
+
+PLACE, CANCEL = int(OUT.PLACE_ORDER), int(OUT.CANCEL_ORDER)
+T0 = int(datetime(2026, 1, 6, 15, 0, tzinfo=UTC).timestamp())  # 周二美东 10:00
+
+
+def plan(**over: Any) -> dict[str, Any]:
+    return {
+        "plan_id": "p" * 32, "num": 1, "day": "2026-01-06", "symbol": "ABCD", "contract": "", "live": True, "strategy": "1", "shares": 300,
+        "start_ts": T0, "end_ts": T0 + 7200, "low": 100.0, "high": 104.0, "dev": 0.4, "stop_low": 98.0, "stop_high": 106.0, **over,
+    }  # fmt: skip
+
+
+class Conn:
+    def __init__(self, ib: "FakeIB", port: int) -> None:
+        self.ib, self.up = ib, True
+        self.socket = NS(getpeername=lambda: ("127.0.0.1", port))
+
+    def isConnected(self) -> bool:  # noqa: N802
+        return self.up
+
+    def disconnect(self) -> None:
+        self.up = False
+
+    def sendMsg(self, raw: bytes) -> None:  # noqa: N802
+        size, mid = struct.unpack(">II", raw[:8])
+        assert size == len(raw) - 4
+        self.ib.receive(mid % 200, raw[8:], proto=mid > 200)
+
+
+class FakeIB:
+    def __init__(self, accounts: str = "DU0000001", port: int = 4002) -> None:
+        self.accounts, self.port = accounts, port
+        self.wire: list[int] = []           # 每条真发出去的报文编号
+        self.sent: list[Any] = []           # 真发出去的下单报文
+        self.book: dict[int, NS] = {}
+        self.pos = 0
+        self.price = 102.0
+        self.execs: list[tuple] = []
+        self.mute = False                   # 网断了：盈透照常撮合，程序收不到
+        self.hang_cancel = self.lag_pos = self.slow = False
+        self.late: list[tuple] = []
+        self.reject: dict[str, tuple[int, str]] = {}   # 单子种类 → 拒单
+        self.gw: Gateway | None = None
+        self.now = float(T0)
+        self.cap = 10**9                    # 一次最多成交多少
+
+    # ---------- 网络那头 ----------
+    def receive(self, mid: int, body: bytes, proto: bool) -> None:
+        self.wire.append(mid)
+        if mid == PLACE:
+            assert proto
+            r = PlaceOrderRequest_pb2.PlaceOrderRequest()
+            r.ParseFromString(body)
+            self.sent.append(r)
+            self._place(r)
+        elif mid == CANCEL:
+            r = CancelOrderRequest_pb2.CancelOrderRequest()
+            r.ParseFromString(body)
+            self._cancel(r.orderId)
+        elif mid == int(OUT.REQ_ALL_OPEN_ORDERS):
+            self.snapshot()
+
+    def say(self, name: str, *args: Any) -> None:
+        if self.slow:
+            self.late.append((name, args))
+        elif not self.mute:
+            getattr(self.gw, name)(*args)
+
+    def deliver(self) -> None:
+        """迟到的消息一次送到。"""
+        box, self.late = self.late, []
+        for name, args in box:
+            getattr(self.gw, name)(*args)
+
+    def _place(self, r: Any) -> None:
+        o, old = r.order, self.book.get(r.orderId)
+        x = NS(oid=r.orderId, side=1 if o.action == "BUY" else -1, qty=int(Decimal(o.totalQuantity)), type=o.orderType, price=o.lmtPrice,
+               trigger=o.auxPrice, parent=o.parentId, oca=o.ocaGroup, ref=o.orderRef, transmit=o.transmit, filled=0, hit=False,
+               state="held", con=r.contract.conId, tif=o.tif, gtd=o.goodTillDate, rth=o.outsideRth, account=o.account)  # fmt: skip
+        kind = x.ref.rsplit("-", 1)[-1]
+        if kind in self.reject:
+            code, text = self.reject[kind]
+            return self.say("error", x.oid, 0, code, text, "")
+        if x.parent and x.parent not in self.book:
+            return self.say("error", x.oid, 0, 10006, "Missing parent order.", "")
+        if old is not None:
+            if old.state in ("dead", "filled"):
+                return self.say("error", x.oid, 0, 104, "Cannot modify a filled order", "")
+            x.filled, x.hit, x.state = old.filled, old.hit, old.state
+            if x.qty <= x.filled:  # 改到比已成交的还少：就算成交完了
+                x.state = "filled"
+        self.book[x.oid] = x
+        if x.transmit and x.state == "held":
+            for y in (x, self.book.get(x.parent)):
+                if y and y.state == "held":
+                    y.state = "live"
+        for y in (self.book.get(x.parent), x):
+            if y and y.state == "live":
+                self._open(y)
+
+    def _cancel(self, oid: int) -> None:
+        x = self.book.get(oid)
+        if x is None or x.state in ("dead", "filled"):
+            return self.say("error", oid, 0, 10148, "OrderId that needs to be cancelled cannot be cancelled", "")
+        if not self.hang_cancel:
+            self.kill(x)
+
+    def kill(self, x: NS, code: int = 202) -> None:
+        x.state = "dead"
+        self.say("orderStatus", x.oid, "Cancelled", Decimal(x.filled), Decimal(0), 0.0, 0, 0, 0.0, guard.CLIENT_ID, "", 0.0)
+        self.say("error", x.oid, 0, code, "Order Canceled - reason:", "")
+        for y in self.book.values():
+            if y.parent == x.oid and y.state == "live" and not x.filled:
+                self.kill(y)
+
+    def _open(self, x: NS) -> None:
+        s = "Submitted" if not x.trigger else "PreSubmitted"
+        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=guard.CLIENT_ID, permId=9000 + x.oid, totalQuantity=Decimal(x.qty),
+                 auxPrice=x.trigger, lmtPrice=x.price), NS(status=s))  # fmt: skip
+        self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, guard.CLIENT_ID, "", 0.0)
+
+    # ---------- 撮合 ----------
+    def active(self) -> list[NS]:
+        return [x for x in self.book.values() if x.state == "live" and (not x.parent or self.book[x.parent].state == "filled")]
+
+    def trade(self, price: float) -> None:
+        self.price = price
+        for x in list(self.active()):
+            if x.state != "live":
+                continue
+            if x.trigger and not x.hit:
+                x.hit = (price - x.trigger) * x.side >= 0
+            if (not x.trigger or x.hit) and (x.price - price) * x.side >= -1e-9:
+                self.fill(x, min(self.cap, x.qty - x.filled), x.price if not x.trigger else price)
+
+    def fill(self, x: NS, q: int, price: float) -> None:
+        if q <= 0:
+            return
+        x.filled += q
+        self.pos += x.side * q
+        done = x.filled >= x.qty
+        x.state = "filled" if done else x.state
+        n = len(self.execs) + 1
+        at = datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S UTC").replace("-", " ", 1)
+        self.execs.append((x.oid, f"e{n:04d}.01.01", "BOT" if x.side > 0 else "SLD", q, price, at))
+        self.say("orderStatus", x.oid, "Filled" if done else "Submitted", Decimal(x.filled), Decimal(x.qty - x.filled), price, 0, 0, price, guard.CLIENT_ID, "", 0.0)  # fmt: skip
+        self._exec(self.execs[-1])
+        if not self.lag_pos:
+            self.positions()
+        for y in list(self.book.values()):
+            if x.oca and y.oca == x.oca and y is not x and y.state == "live":
+                y.qty -= q
+                if y.qty - y.filled <= 0:
+                    self.kill(y)
+                else:
+                    self._open(y)
+
+    def _exec(self, e: tuple) -> None:
+        oid, eid, side, q, price, at = e
+        self.say("execDetails", -1, None, NS(clientId=guard.CLIENT_ID, orderId=oid, execId=eid, side=side, shares=Decimal(q), price=price, time=at))
+        self.say("commissionAndFeesReport", NS(execId=eid, commissionAndFees=1.0))
+
+    def positions(self) -> None:
+        self.say("position", "x", NS(conId=77), Decimal(self.pos), 0.0)
+
+    def answer_all(self) -> None:
+        """连上以后程序要的那几样，一次给全。"""
+        for tag, v in (("NetLiquidation", "100000"), ("ExcessLiquidity", str(self.excess))):
+            self.say("accountSummary", 1, "x", tag, v, "USD")
+        self.say("accountSummaryEnd", 1)
+        self.positions()
+        self.say("positionEnd")
+        for e in self.execs:
+            self._exec(e)
+        self.say("execDetailsEnd", 1)
+        self.snapshot()
+
+    excess = 90000
+
+    def snapshot(self) -> None:
+        for x in self.book.values():
+            if x.state in ("live", "held"):
+                self._open(x)
+        self.say("openOrderEnd")
+
+
+class Rig:
+    """假盈透 + 真的 Gateway、guard、Trader。时间由测试拨。"""
+
+    def __init__(self, store: Any, ib: FakeIB | None = None, plans: list[dict] | None = None, port: int = 4002) -> None:
+        self.ib = ib or FakeIB()
+        self.store = store
+        self.t = Trader(store, lambda: self.ib.now)
+        self.port, self.asked = port, 0.0
+        self.ts = T0 - 60
+        self.ib.now = float(self.ts)
+        store.load(self.t)
+        for r in self.t.runners.values():
+            self.t.feeds.setdefault(r.plan["symbol"], Trader.feed_for(r))
+        self.gw = self.t.gw = Gateway(self.t, port)
+        self.ib.gw = self.gw
+        self.connect()
+        for p in plans if plans is not None else [plan()]:
+            if p["plan_id"] not in self.t.runners:
+                self.t.add(p, 77, "STK", 0.01)
+        for f in self.t.feeds.values():
+            f.kind = 1
+
+    def connect(self) -> None:
+        c = self.gw.client = guard.GuardedClient(self.gw, self.t)
+        c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, guard.CLIENT_ID, 222
+        c.setConnState(EClient.CONNECTED)
+        self.gw.up, self.gw.missing = False, {"positions", "account", "execs", "orders"}
+        self.ib.mute = False
+        self.gw.managedAccounts(self.ib.accounts)
+        self.gw.nextValidId(1)
+        self.gw.pump(0)
+        if self.gw.up:
+            self.ib.answer_all()
+            self.gw.pump(0)
+
+    def drop(self) -> None:
+        self.gw.client.conn.up = False
+        self.t.on_disconnected()
+        self.ib.mute = True
+
+    def bar(self, price: float, high: float = 0, low: float = 0, v: float = 1000) -> None:
+        """过 5 秒：先撮合，再收到这根 5 秒线。"""
+        for p in [x for x in (low, high) if x] + [price]:
+            self.ib.trade(p)
+            self.gw.pump(0)
+        for f in self.t.feeds.values():
+            f.bid, f.ask = price - 0.01, price + 0.01
+        self.ts += 5
+        self.ib.now = float(self.ts)
+        if self.t.connected:
+            for s in self.t.feeds:
+                self.t.on_bar(s, self.ts - 5, price, high or price, low or price, price, v, price)
+        self.settle()
+
+    def settle(self) -> None:
+        if self.t.ready and self.ib.now - self.asked >= 20:  # 和 __main__.App 一样定时要一份全部挂单
+            self.asked = self.ib.now
+            self.gw.refresh()
+        for _ in range(4):
+            self.t.tick()
+            self.t.flush()
+            self.gw.pump(0)
+
+    def go(self, price: float = 102.0) -> None:
+        """走到开始，挂出六档。"""
+        while self.ts < T0:
+            self.bar(price)
+
+    def wait(self, sec: int, price: float) -> None:
+        for _ in range(sec // 5):
+            self.bar(price)
+
+    @property
+    def r(self) -> Any:
+        return next(iter(self.t.runners.values()))
+
+    def live(self, kind: str) -> list[NS]:
+        return [x for x in self.ib.book.values() if x.state == "live" and x.ref.endswith(kind)]
+
+    def covered(self) -> int:
+        """盈透那边现在真能生效的止损一共多少股（二选一算止损那张）。"""
+        return sum(x.qty - x.filled for x in self.ib.active() if x.trigger and x.side * self.ib.pos < 0)
+
+
+__all__ = ["CANCEL", "PLACE", "T0", "FakeIB", "Feed", "Rig", "plan"]

@@ -131,6 +131,10 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-trade > div > div { display: grid; grid-template-columns: 20px 78px 1fr auto; gap: 8px; }
 .dui-trade .is-buy { color: var(--c-up); }
 .dui-trade .is-sell { color: var(--c-down); }
+.dui-warn-text { color: var(--c-warn); }
+.dui-warn-text a { color: inherit; text-decoration: underline; }
+.dui-acts { display: inline-flex; gap: 8px; }
+.dui-acts:empty { display: none; }
 .dui-foot-line { display: flex; justify-content: flex-end; gap: 18px; }
 
 @media (max-width: 960px) {
@@ -147,6 +151,9 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
   .dui-rows .dui-sel.is-end { width: 124px; }
   .dui-side { margin-left: 2px; gap: 8px 12px; }
   .dui-figure.is-big { font-size: 44px; }
+  .dui-acts { position: fixed; z-index: 30; left: 72px; right: 12px; bottom: 36px; } /* 手机上放到大拇指够得着的地方，让开左边侧栏 */
+  .dui-body:has(.dui-acts:not(:empty)) { padding-bottom: 96px; }
+  .dui-acts .dui-btn { flex: 1; justify-content: center; text-align: center; min-height: 46px; font-size: 17px; box-shadow: var(--shadow-dropdown); }
   .dui-trade { grid-template-columns: 34px minmax(0, 1fr); gap: 4px; padding: 6px; }
   .dui-trade > div > div { grid-template-columns: 16px 54px minmax(0, 1fr) auto; gap: 5px; }
   .dui-lg .dui-trade > div, .dui-lg .dui-trade .dui-muted { font-size: 14px; }

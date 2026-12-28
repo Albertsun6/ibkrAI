@@ -1,0 +1,115 @@
+"""主循环：从合天的库里接计划、听指令、断线重连、停得下来。"""
+
+import json
+import time
+
+import pytest
+from fakeib import T0, Rig, plan
+from papertrader.__main__ import App
+from papertrader.store import Store
+
+from ibkr_engine.db import init_db
+from ibkr_engine.grid.auto_trade import FIELDS
+
+
+def put(conn, **over):
+    p = {**plan(), "own": 0, "live": 1, **over}
+    conn.execute(f"INSERT INTO grid_window_forecasts ({', '.join(FIELDS)}, cancelled, created_at, actor) VALUES ({','.join('?' * len(FIELDS))}, ?, '', '')",
+                 (*(p[k] for k in FIELDS), over.get("cancelled", 0)))  # fmt: skip
+    conn.commit()
+    return p
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    conn = init_db(tmp_path / "engine.db")
+    rig = Rig(Store(tmp_path), plans=[])
+    app = App(rig.store, rig.t, rig.gw)
+    app.next_connect = 0
+    monkeypatch.setattr(rig.gw, "resolve", lambda p, then: then(77, "STK", 0.01, ""))
+    monkeypatch.setattr(rig.gw, "watch", lambda s, *_: rig.gw.watching.setdefault(s, [1, 2, 3]) and None)
+    monkeypatch.setattr(rig.gw, "unwatch", lambda s: rig.gw.watching.pop(s, None))
+    monkeypatch.setattr(rig.gw, "connect", rig.connect)
+
+    def turn(n=1):
+        for _ in range(n):
+            app.next_plans = 0
+            app.once(0)
+
+    return conn, rig, app, turn
+
+
+def ask(rig, action, price=0.0, at=None):
+    c = rig.store.conn
+    cid = c.execute("INSERT INTO commands (at, plan_id, action, price) VALUES (?,?,?,?)", (at or rig.ib.now, "p" * 32, action, price)).lastrowid
+    return lambda: c.execute("SELECT reply FROM commands WHERE id=?", (cid,)).fetchone()[0]
+
+
+def test_only_live_plans_and_edits_before_start(world):
+    conn, rig, app, turn = world
+    put(conn, live=0, plan_id="s" * 32)
+    put(conn)
+    turn()
+    assert list(rig.t.runners) == ["p" * 32] and "ABCD" in rig.gw.watching
+    put(conn, shares=600)
+    turn()
+    assert rig.r.plan["shares"] == 600
+    put(conn, cancelled=1)
+    turn()
+    assert not rig.t.runners and not rig.gw.watching
+
+
+def test_far_or_late_plans_are_not_picked_up(world):
+    conn, rig, app, turn = world
+    put(conn, start_ts=T0 + 3600, end_ts=T0 + 7200)
+    turn()
+    assert not rig.t.runners
+    put(conn, start_ts=T0 - 600, end_ts=T0 + 7200)  # 程序启动晚了，已经开始 9 分钟
+    turn()
+    assert not rig.t.runners
+
+
+def test_commands_and_quit(world):
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    rig.go()
+    late = ask(rig, "flat", at=rig.ib.now - 100)
+    no = ask(rig, "quit")
+    hold = ask(rig, "hold")
+    turn()
+    assert "没有执行" in late() and "还有计划在跑" in no() and hold() == ""
+    assert not app.quit and not rig.live("entry")
+    turn()
+    yes = ask(rig, "quit")
+    turn()
+    assert yes() == "" and app.quit
+    assert json.loads((rig.store.folder / "paper_status.json").read_text())["stopped"]
+
+
+def test_reconnects_by_itself(world):
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    rig.go()
+    rig.drop()
+    app.next_connect = time.monotonic() + 60
+    turn()
+    assert not rig.t.ready
+    app.next_connect = 0
+    turn()
+    assert rig.t.ready
+
+
+def test_code_change_pauses_running_plans(tmp_path, monkeypatch):
+    a = Rig(Store(tmp_path))
+    a.go()
+    monkeypatch.setattr("papertrader.store.CODE", "new")
+    b = Rig(Store(tmp_path), a.ib)
+    assert "更新过" in b.r.holds["trouble"]
+    b.ts = a.ts
+    b.wait(10, 102.0)
+    assert not b.live("entry")
+    assert b.t.command("p" * 32, "resume") == ""

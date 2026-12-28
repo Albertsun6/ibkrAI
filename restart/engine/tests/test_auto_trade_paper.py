@@ -1,0 +1,151 @@
+"""模拟盘下单程序的开关和传话：只在模拟账户能开，合天自己不发单，不照办要说原因。数据都是编的。"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+from ibkr_engine.db import init_db
+from ibkr_engine.grid import auto_trade
+from ibkr_engine.grid.auto_trade import PlanError, latest, session_error
+from ibkr_engine.grid.paper import Paper, leftovers
+
+SRC = Path(__file__).resolve().parents[1] / "src/ibkr_engine"
+START = datetime(2026, 12, 29, 14, 0, tzinfo=UTC)  # 周二美东 9:00
+PAPER = NS(is_paper=True, ib_port=4002)
+
+
+def item(symbol="ABCD", start=START, minutes=120, **more):
+    ts = int(start.timestamp())
+    return {"symbol": symbol, "start": ts, "end": ts + minutes * 60, "low": 100, "high": 104, "strategy": "1", "shares": 300, "dev": 0.4,
+            "stop_low": 98, "stop_high": 106, "live": True, **more}  # fmt: skip
+
+
+def save(conn, tmp, body, paper=True):
+    return auto_trade.save(conn, tmp, START - timedelta(hours=1), body, paper=paper)
+
+
+def test_live_plan_only_on_paper(tmp_path):
+    conn = init_db(tmp_path / "engine.db")
+    with pytest.raises(PlanError, match="还没开放"):
+        save(conn, tmp_path, item(), paper=False)
+    pid = save(conn, tmp_path, item())
+    assert [p["live"] for p in latest(conn)] == [1]
+    save(conn, tmp_path, {**item(live=False), "plan_id": pid}, paper=False)
+    assert [p["live"] for p in latest(conn)] == [0]
+    with pytest.raises(PlanError, match="6,000"):
+        save(conn, tmp_path, item(shares=6003))
+
+
+@pytest.mark.parametrize(
+    ("symbol", "start", "minutes", "ok"),
+    [
+        ("ABCD", START, 120, True),
+        ("ABCD", START.replace(hour=23), 120, True),            # 18:00–20:00
+        ("ABCD", START.replace(hour=23), 150, False),           # 碰到 20:00–21:00
+        ("ABCD", datetime(2026, 12, 30, 2, 0, tzinfo=UTC), 240, True),   # 夜盘 21:00–1:00
+        ("ABCD", datetime(2027, 1, 2, 15, 0, tzinfo=UTC), 60, False),    # 周六
+        ("ABCD", datetime(2027, 1, 1, 15, 0, tzinfo=UTC), 60, False),    # 元旦
+        ("MNQ", START.replace(hour=20), 120, True),
+        ("MNQ", START.replace(hour=21, minute=30), 60, False),  # 碰到 17:00
+        ("MNQ", datetime(2027, 1, 2, 15, 0, tzinfo=UTC), 60, False),
+    ],
+)  # fmt: skip
+def test_hours(symbol, start, minutes, ok):
+    ts = int(start.timestamp())
+    assert (session_error({"symbol": symbol, "start_ts": ts, "end_ts": ts + minutes * 60}) == "") is ok
+
+
+@pytest.mark.parametrize("cfg", [NS(is_paper=False, ib_port=4002), NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4001), NS(is_paper=True, ib_port=7496)])
+def test_never_starts_off_paper(tmp_path, monkeypatch, cfg):
+    monkeypatch.setattr("ibkr_engine.grid.paper.subprocess.Popen", lambda *a, **k: pytest.fail("启动了"))
+    assert not Paper.ready(cfg)
+    with pytest.raises(PlanError, match="模拟盘"):
+        Paper(tmp_path).start(cfg)
+
+
+FAKE = """
+import json,os,sys,time,pathlib
+d=pathlib.Path(sys.argv[1])/'auto_trade'
+(d/'env.json').write_text(json.dumps(dict(os.environ)))
+for _ in range(30):
+    (d/'paper_status.json').write_text(json.dumps({'at':time.time(),'stopped':False,'connected':True,'plans':{}})); time.sleep(.1)
+"""
+
+
+def test_start_hands_over_no_secrets(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOME_API_KEY", "x")
+    p = Paper(tmp_path)
+    assert p.command(PAPER)[1:] == ["-m", "papertrader", "--data-dir", str(tmp_path), "--port", "4002"]
+    monkeypatch.setattr(p, "command", lambda cfg: [sys.executable, "-c", FAKE, str(tmp_path)])
+    p.start(PAPER)
+    try:
+        assert p.status()["running"] and p.status()["connected"]
+        env = json.loads((tmp_path / "auto_trade/env.json").read_text())
+        assert "SOME_API_KEY" not in env and not [k for k in env if k.startswith("IBKR_ENGINE")]
+        with pytest.raises(PlanError, match="已经在跑"):
+            p.start(PAPER)
+    finally:
+        p.proc.kill()
+        p.proc.wait()
+
+
+def test_exit_reason_reaches_the_user(tmp_path, monkeypatch):
+    p = Paper(tmp_path)
+    monkeypatch.setattr(p, "command", lambda cfg: [sys.executable, "-c", "raise SystemExit(3)"])
+    with pytest.raises(PlanError, match="已经有一个"):
+        p.start(PAPER)
+
+
+def test_ask_waits_for_the_reply(tmp_path):
+    p = Paper(tmp_path)
+    with pytest.raises(PlanError, match="没在跑"):
+        p.ask("flat", "x")
+    p.folder.mkdir()
+    (p.folder / "paper_status.json").write_text(json.dumps({"at": time.time(), "stopped": False}))
+    import sqlite3
+
+    db = sqlite3.connect(p.folder / "paper.db", isolation_level=None, check_same_thread=False)
+    db.execute("CREATE TABLE commands (id INTEGER PRIMARY KEY, at REAL, plan_id TEXT, action TEXT, price REAL, token TEXT, actor TEXT, reply TEXT)")
+
+    def answer(text):
+        time.sleep(0.2)
+        db.execute("UPDATE commands SET reply=? WHERE reply IS NULL", (text,))
+
+    for text in ("", "限价离现价太远"):
+        t = threading.Thread(target=answer, args=(text,))
+        t.start()
+        if text:
+            with pytest.raises(PlanError, match="太远"):
+                p.ask("flat", "x", 9.0)
+        else:
+            p.ask("flat", "x")
+        t.join()
+    assert db.execute("SELECT action, price FROM commands").fetchall() == [("flat", 0.0), ("flat", 9.0)]
+
+
+def test_leftovers_ignore_options_and_done_orders():
+    pos = [NS(symbol="BRK B", sec_type="STK", qty=5), NS(symbol="BRK B", sec_type="OPT", qty=1), NS(symbol="ABCD", sec_type="STK", qty=9)]
+    orders = [NS(symbol="BRK B", sec_type="STK", remaining=3), NS(symbol="BRK B", sec_type="STK", remaining=0)]
+    broker = NS(positions=lambda: pos, open_orders=lambda: orders)
+    assert leftovers(broker, "BRK.B") == {"pos": 5, "orders": 1}
+    assert leftovers(broker, "ZZZZ") == {"pos": 0, "orders": 0}
+
+
+def test_ai_cannot_press_the_buttons():
+    """启动、停止、不开仓、平仓都标了不许 AI 点；AI 的工具里也没有这几个接口。"""
+    js = (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8")
+    assert 'ATTR = \' data-ai-exempt="destructive"\'' in js
+    for line in js.splitlines():
+        if re.search(r"attr: .*data-atr-(start|stop|hold|flat|go)", line):
+            assert "ATTR" in line, line
+    for path in (*SRC.glob("ai_*.py"), *SRC.glob("voice_*.py")):
+        assert "auto-trade/paper" not in path.read_text(encoding="utf-8"), path.name

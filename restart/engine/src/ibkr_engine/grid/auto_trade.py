@@ -1,6 +1,7 @@
 """自动交易：记下标的、起止时间和预测的最高最低价，选一套策略、填股数，按设置算出容差和止损。
 
-不下单，也不生成草稿；实盘没开放，保存时会拒绝。开始前可改可撤，开始那一刻锁定；每次改动都留底。
+这里不下单，也不生成草稿。live=1 的计划由模拟盘下单程序做（paper.py、ADR-0041），只有连着模拟盘时能存；
+真的实盘没开放，保存时会拒绝。开始前可改可撤，开始那一刻锁定；每次改动都留底。
 截止后由 simulate.py 算模拟，结果文件放数据目录，这里只读。
 """
 
@@ -17,7 +18,7 @@ from ibkr_engine.clock import ET, UTC
 from ibkr_engine.db import transaction
 from ibkr_engine.grid.bars_store import session_close
 from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
-from ibkr_engine.us_session import is_us_equity_session
+from ibkr_engine.us_session import is_us_equity_session, session_status
 from ibkr_engine.watchlist_panel import parse_watch_symbol
 
 STRATEGIES = (
@@ -35,6 +36,8 @@ FIELDS = (
 )  # fmt: skip
 SHOWN_EDITS = ("symbol", "high", "low", "start_ts", "end_ts", "shares", "strategy")
 SHORTEST, LONGEST, AHEAD = 30 * 60, 24 * 3600, 14 * 86400
+MOST_EACH = {"MNQ": 10}  # 真下单时单笔最多几手 / 几股
+MOST_EACH_STOCK = 2000
 
 
 class PlanError(ValueError):
@@ -161,9 +164,25 @@ def _insert(conn: Any, now: datetime, actor: str, plan: dict[str, Any], cancelle
     )
 
 
-def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], actor: str = "") -> str:
-    """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。"""
-    if item.get("live"):
+def session_error(plan: dict[str, Any]) -> str:
+    """这段时间能不能真下单。股票不做 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
+    for ts in range(plan["start_ts"], plan["end_ts"] + 1, 300):
+        at = datetime.fromtimestamp(min(ts, plan["end_ts"] - 1), UTC)
+        s = session_status(at)
+        if plan["symbol"] == "MNQ":
+            local = at.astimezone(ET)
+            hour, day = local.hour, local.weekday()
+            if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
+                return "这段时间里 MNQ 会停盘"
+        elif s["closed"] or s["ats_only"]:
+            return "这段时间里有不开放的时段（美东 20:00–21:00、周末、休市日、提前收盘后）"
+    return ""
+
+
+def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], actor: str = "", paper: bool = False) -> str:
+    """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。paper：现在连着模拟盘，可以存成真下单的。"""
+    live = bool(item.get("live"))
+    if live and not paper:
         raise PlanError("实盘还没开放，先用模拟")
     symbol = _symbol(item.get("symbol"))
     plan_id = str(item.get("plan_id") or "")
@@ -189,8 +208,14 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
     plan = {
         "plan_id": plan_id or uuid.uuid4().hex, "day": day.isoformat(), "symbol": symbol,
         "contract": mnq_contract(day) if symbol == "MNQ" else "", "start_ts": start, "end_ts": end,
-        "low": low, "high": high, "live": 0, "own": int(bool(item.get("own"))), **_simulation(item, symbol, low, high),
+        "low": low, "high": high, "live": int(live), "own": int(bool(item.get("own"))), **_simulation(item, symbol, low, high),
     }  # fmt: skip
+    if live:
+        if error := session_error(plan):
+            raise PlanError(error)
+        most = MOST_EACH.get(symbol, MOST_EACH_STOCK)
+        if plan["shares"] // 3 > most:
+            raise PlanError(f"真下单时数量最多 {most * 3:,}")
     with transaction(conn):
         if plan_id:
             plan["num"] = _editable(conn, now, plan_id)["num"]
