@@ -134,7 +134,7 @@
     {{ lists.session_badge }}
   </header>
     <div class="desk-stage">
-      <div class="banners" id="status-banners">{% if not status.connected %}<div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>{% endif %}{% if status.needs_owner_2fa %}<div class="warnbar">周日维护：需要本人在 IB Gateway 做 2FA，不是合天故障。</div>{% endif %}{% if status.in_maintenance and not status.needs_owner_2fa %}<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>{% endif %}{% if status.account_ready is defined and not status.account_ready %}<div class="warnbar">AccountReady=false：账户数值暂不可信。</div>{% endif %}</div>
+      <div class="offline-bar" id="offline-bar" role="alert"{% if status.connected %} hidden{% endif %}>网关断线，价格不准</div><div class="banners" id="status-banners">{% if status.needs_owner_2fa %}<div class="warnbar">周日维护：需要本人在 IB Gateway 做 2FA，不是合天故障。</div>{% endif %}{% if status.in_maintenance and not status.needs_owner_2fa %}<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>{% endif %}{% if status.connected and status.account_ready is defined and not status.account_ready %}<div class="warnbar">AccountReady=false：账户数值暂不可信。</div>{% endif %}</div>
       <section class="desk-view on" id="vList">
         <div class="lbody">
           <div class="center">

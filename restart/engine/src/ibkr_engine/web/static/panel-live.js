@@ -199,13 +199,15 @@
             if (global.PageLifecycle) global.PageLifecycle.releaseAll();
             return null;
           }
-          if (!res.ok) return null;
+          if (!res.ok) throw new Error("snapshot " + res.status);
           return res.json();
         })
         .then(function (snap) {
-          if (snap) applySnap(snap);
+          if (!snap || stopped || live) return;
+          emitStatus("fallback", "推送断开，已改兜底刷新");
+          applySnap(snap);
         })
-        .catch(function () {});
+        .catch(function () { if (!stopped && !live) emitStatus("offline", ""); });
     }
 
     function startFallback() {

@@ -42,6 +42,9 @@ html[data-page="place"] #vBooks { display: flex; }
   height: auto;
   flex-direction: column;
 }
+.offline-bar { flex: none; padding: 8px 12px; background: var(--c-trade-sell); color: #fff; font-size: 15px; font-weight: 700; text-align: center; }
+.offline-bar[hidden] { display: none; }
+@media (max-width: 768px) { .offline-bar { text-align: left; } }
 .desk-body .banners:empty { display: none; }
 .desk-body .banners { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px; background: var(--c-head); border-bottom: 1px solid var(--c-head-line); flex: none; }
 .desk-body .banners .warnbar { margin: 0; padding: 3px 8px; border-radius: var(--r-sm); font-size: var(--fs-sm); line-height: 1.4; color: var(--c-warn); background: var(--c-down-bg); border: 1px solid var(--c-border); }
