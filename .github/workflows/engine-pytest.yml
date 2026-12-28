@@ -88,3 +88,19 @@ jobs:
       - name: Pytest restart/gateway
         working-directory: restart/engine
         run: python -m pytest ../gateway/tests -q
+
+  autotrade:
+    name: restart/autotrade pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and test
+        working-directory: restart/autotrade
+        run: |
+          python -m pip install uv
+          uv sync --locked
+          .venv/bin/pytest

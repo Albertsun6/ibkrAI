@@ -121,6 +121,9 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
 
         self.api_health = getattr(self.broker, "api_health", None) or ApiHealthTracker(cfg.data_dir)
         self._daily_cache = DailyPnlCache(Path(cfg.data_dir) / "daily_pnl_cache.json")
+        from ibkr_engine.grid.simulate import Simulator
+
+        self.auto_trade_sim = Simulator(cfg.data_dir, cfg.ib_host, cfg.ib_port)
         self._flex_client = flex_client
         self._last_heartbeat_utc: str | None = None
         self._readonly = broker.readonly_status()
@@ -1134,6 +1137,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
 
         self._queue_daily_bars()
+        self._run_auto_trade_sim()
         try:
             self.broker.request_refresh()
         except Exception:
@@ -1227,6 +1231,17 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 queue(missing)
             except Exception:
                 log.exception("日 K 回填排队失败")
+
+    def _run_auto_trade_sim(self) -> None:
+        """自动交易的计划截止后算一遍模拟。假 broker 没有 queue_daily_bars，跳过，免得去连真的 Gateway。"""
+        from ibkr_engine import features
+
+        if getattr(self.broker, "queue_daily_bars", None) is None or not features.on("grid"):
+            return
+        try:
+            self.auto_trade_sim.kick(self.store.conn, self.clock.now_utc())
+        except Exception:
+            log.exception("自动交易模拟没启动")
 
     def _panel_url(self) -> str:
         base = (self.cfg.panel_public_url or f"http://{self.cfg.panel_host}:{self.cfg.panel_port}").rstrip("/")

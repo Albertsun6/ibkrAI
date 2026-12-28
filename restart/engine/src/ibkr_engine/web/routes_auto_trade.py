@@ -10,7 +10,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from ibkr_engine.grid import auto_trade
+from ibkr_engine.grid import auto_trade, simulate
 from ibkr_engine.web.http_helpers import guard_panel_write, require_json_dict
 
 
@@ -42,6 +42,8 @@ def register_auto_trade_routes(
         data = auto_trade.page_data(engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc())
         data["settings"] = auto_trade.settings(engine.store)
         data["funds"] = available_funds()
+        sim = engine.auto_trade_sim
+        data["sim"] = {"ready": simulate.installed(), "running": sim.running(), "error": sim.error}
         return JSONResponse({"ok": True, **data}, headers={"Cache-Control": "no-store"})
 
     async def write(request: Request, action: Callable[[dict[str, Any]], Any]):
