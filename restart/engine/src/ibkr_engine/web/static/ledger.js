@@ -246,6 +246,14 @@
       { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" }
     );
 
+    /* 整个账户的收益率：筛了归属、代码或时段就对不上，不显示 */
+    var ret = d && d.account_return;
+    if (ret && curKey === "all" && !symbolFilter && sessionFilter === "all") {
+      statItems.push({ label: "收益率", value: ret.pct == null ? "--" : (ret.pct > 0 ? "+" : "") + ret.pct.toFixed(2) + "%", cls: U.pnlCls(ret.pct), tip: ret.pct == null
+        ? "这段时间的净值不全，算不出"
+        : "整个账户 " + ret.start + " ～ " + ret.end + " 的收益率，转入转出不算在内" + (ret.max_drawdown_pct ? "；中途最多跌过 " + Math.abs(ret.max_drawdown_pct).toFixed(2) + "%" : "") });
+    }
+
     var listed = d && { pnl: d.round_trips, daily: d.by_day, positions: d.open_lots, symbol: d.by_symbol, fills: d.fills }[activeTab];
     return U.pageHead({
       title: "报告",
