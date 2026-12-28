@@ -312,7 +312,7 @@
     var id = String(actionId || "").trim();
     var fn = handlers[id];
     if (typeof fn !== "function") {
-      return { ok: false, code: "unregistered_action", error: "前端未注册界面动作：" + id };
+      return { ok: false, code: "unregistered_action", error: "这个页面还不认识这个操作，请刷新页面再说一次（" + id + "）" };
     }
     try {
       var out = fn(params || {}, meta || {});
