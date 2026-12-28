@@ -1,6 +1,6 @@
 /* 自动交易（#auto-trade）：列表页，点一行进监控页 #auto-trade/编号；新建、修改、设置的弹框在 auto-trade-form.js。
    个股右栏那一格在 auto-trade-pane.js，和这页共用数据、行情和同一个弹框。
-   界面全用 DeskUI 组件。现在只记录，不下单；模拟还没接上，没有的数写「--」，不放假数。 */
+   界面全用 DeskUI 组件。不下单；模拟在截止后才算，没有的数写「--」，不放假数。 */
 (function (root) {
   "use strict";
 
@@ -190,6 +190,26 @@
       }).join("，") : "新建") + "</span></div>";
     }).join("") + "</details>";
   }
+  /* 没有成交时写明为什么 */
+  function whyEmpty(p, r) {
+    var sim = state.data.sim || {};
+    if (p.state === "待开") return "还没开始";
+    if (r.note) return r.note;
+    if (r.strategies) return "一笔都没成交";
+    if (!sim.ready) return "还不能模拟：这台电脑没装模拟程序";
+    if (p.state === "进行中") return "截止后几分钟出结果";
+    if (sim.running) return "正在算，几分钟后出结果";
+    return sim.error ? "还没算出来，10 分钟内再试：" + sim.error : "还没算，连着盈透时会自动算";
+  }
+  var WHY = { S: "止损", X: "到点平", GF: "网格收", T: "", GX: "" };
+  function tradesHtml(U, p) {
+    var r = p.result || {}, list = (r.trades || []).slice().sort(function (a, b) { return a.close_ts - b.close_ts || a.open_ts - b.open_ts; });
+    return '<div class="dui-detail-box"><b>成交' + (list.length ? ' <span class="dui-muted">已平 ' + list.length + "</span>" : "") + "</b>" +
+      (list.length ? U.tradePairs(list.map(function (t, i) {
+        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""),
+          open: money(t.open), openAt: clock(t.open_ts, true), close: money(t.close), closeAt: clock(t.close_ts, true) };
+      }).reverse()) : '<div class="dui-muted">' + esc(whyEmpty(p, r)) + "</div>") + "</div>";
+  }
   function deleteButton(p) {
     return root.DeskUI.button({ label: state.armed === p.plan_id ? "确认删除" : "删除", attr: 'data-at-del="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' });
   }
@@ -220,7 +240,7 @@
         '<div class="dui-figures"><div><span class="dui-muted">盈亏</span><span class="dui-figure is-big">' + netHtml(p) + "</span></div>" +
         (ended ? "" : '<div><span class="dui-muted" id="at-last-name">现价</span><span class="dui-figure" id="at-last">--</span></div><dl id="at-gap"></dl>') + "</div>" +
         '<div id="at-chart"></div></div>' +
-        '<div class="dui-detail-box"><b>成交</b><div class="dui-muted">' + esc(ended ? r.note || (netOf(p) == null ? "没有模拟结果" : "没有逐笔记录") : p.state === "进行中" ? "模拟程序还没接上，没有成交" : "还没开始") + "</div></div></div>" +
+        tradesHtml(U, p) + "</div>" +
       '<div class="dui-kv-row">' + U.kvCard("计划", plan) + (guess.length ? U.kvCard("预计", guess) : "") + real + "</div>" +
       (twins.length > 1 ? '<div class="dui-detail-box is-line"><span class="dui-muted" data-tip="同一标的、同一时间段，不同的几条各赚多少；点一下切过去">对比</span>' + twins.map(function (x) {
         return '<button type="button" class="dui-btn' + (x === p ? " is-on" : "") + '" data-at-row="' + esc(x.plan_id) + '" data-ai-exempt="route-nav">AT' + x.num + " " + esc(strategyName(x.strategy)) + "&nbsp; " + netHtml(x) + "</button>";
@@ -264,7 +284,7 @@
     }
     if (!$("at-chart") || !p.shares) return;
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
-    var html = U.priceLevels({ id: "at-live", width: wide, height: wide < 500 ? 330 : 390, levels: root.AutoTradeMath.levels(p), points: pointsOf(p.symbol), last: last, label: "价位图" });
+    var html = U.priceLevels({ id: "at-live", width: wide, height: wide < 500 ? 330 : 390, levels: root.AutoTradeMath.levels(p), points: p.result ? p.result.points : pointsOf(p.symbol), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
   }
 

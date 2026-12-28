@@ -83,6 +83,19 @@
     return true;
   }
 
+  /* 一买一卖放一个框：先做的在上、后做的在下，右边股数和赚亏。items: [{no, side（1 先买 / -1 先卖）, qty, net, note, open, openAt, close, closeAt}] */
+  function tradePairs(items) {
+    var line = function (buy, price, at, right) {
+      return '<div><span class="' + (buy ? "is-buy" : "is-sell") + '">' + (buy ? "买" : "卖") + "</span><b>" + esc(price) + '</b><span class="dui-muted">' + esc(at) + "</span><span>" + right + "</span></div>";
+    };
+    return '<div class="dui-trades num">' + items.map(function (t) {
+      var net = Math.round(t.net);
+      return '<div class="dui-trade"><small>' + esc(t.no) + (t.note ? "<br>" + esc(t.note) : "") + "</small><div>" +
+        line(t.side > 0, t.open, t.openAt, t.qty.toLocaleString("en-US")) +
+        line(t.side < 0, t.close, t.closeAt, '<b class="' + U.pnlCls(net) + '">' + (net > 0 ? "+" : net < 0 ? "−" : "") + Math.abs(net).toLocaleString("en-US") + "</b>") + "</div></div>";
+    }).join("") + "</div>";
+  }
+
   /* 占比饼图加图例。items: [{label, pct（合计 100）, text, color}] */
   function pie(items) {
     var from = 0;
@@ -156,6 +169,6 @@
 
   Object.assign(U, {
     miniTable: miniTable, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

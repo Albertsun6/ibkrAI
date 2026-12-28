@@ -116,7 +116,7 @@ class HistoryClient:
     def disconnect(self) -> None:
         self.client.disconnect()
 
-    def fetch(self, symbol: str, end: datetime, trading_days: int, timeout: float = 120.0) -> list[Bar]:
+    def fetch(self, symbol: str, end: datetime, trading_days: int) -> list[Bar]:
         from ibapi.contract import Contract
 
         contract = Contract()
@@ -125,6 +125,9 @@ class HistoryClient:
         contract.exchange = "SMART"
         contract.primaryExchange = "NASDAQ"
         contract.currency = "USD"
+        return self.history(contract, end, f"{trading_days} D", "1 min", rth=True)
+
+    def history(self, contract, end: datetime, duration: str, bar_size: str, *, rth: bool, timeout: float = 120.0) -> list[Bar]:
         self._req += 1
         self._buf = []
         self._error = None
@@ -133,10 +136,10 @@ class HistoryClient:
             self._req,
             contract,
             end.astimezone(UTC).strftime("%Y%m%d-%H:%M:%S"),
-            f"{trading_days} D",
-            "1 min",
+            duration,
+            bar_size,
             "TRADES",
-            1,
+            int(rth),
             2,
             False,
             [],

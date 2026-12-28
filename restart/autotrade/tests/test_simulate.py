@@ -1,0 +1,170 @@
+"""手算例子：全用人造行情，答案按规则手算。数据都是编的。"""
+
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from autotrade.runner import Market
+from autotrade.referee import settle
+from autotrade.simulate import run_job, simulate
+from autotrade.spec import MNQ, SPCX, Plan, Session, lots, spec_for
+
+T0 = 1_780_000_200 // 7200 * 7200
+
+
+def session(points, step=60, minutes=120, vol=10**6):
+    """points: [(分钟, 价格)]，中间按直线走；一根线内单向。"""
+    n = minutes * 60 // step
+    x = np.interp(np.arange(n + 1) * step / 60, *zip(*points)).round(2)
+    b = np.array([[T0 + i * step, x[i], max(x[i], x[i + 1]), min(x[i], x[i + 1]), x[i + 1], vol] for i in range(n)])
+    m = np.column_stack([b, b[:, 4]])
+    return Session(T0, T0 + minutes * 60, step, b, m[:0], m)
+
+
+def plan(version=1, shares=300, low=150.0, high=154.5, dev=1.0, stop_low=None, stop_high=None):
+    return Plan("d", low, high, dev, dev, stop_low or low - dev, stop_high or high + dev, *lots(str(version), shares))
+
+
+def play(s, version=1, spec=SPCX, path="HL", sig=None, **kw):
+    info, fills, pnl = Market(spec, s, path).run(plan(version, **kw), sig or {}, version)
+    return {**settle(spec, fills, pnl), "info": info, "tags": [f[1] for f in fills]}
+
+
+def test_buy_low_sell_high():
+    # 150、150.5、151 各买 100，153.5、154、154.5 各卖 100：每股赚 3.5，来回手续费每股 0.01
+    r = play(session([(0, 152), (30, 149.9), (90, 154.6), (120, 154.6)]))
+    assert r["gross"] == pytest.approx(1050, abs=0.5) and r["net"] == pytest.approx(1047, abs=0.5)
+    assert r["info"]["tp"] == 1 and sum(t["qty"] for t in r["trades"]) == 300 and all(t["side"] == 1 for t in r["trades"])
+
+
+def test_sell_high_buy_low():
+    r = play(session([(0, 152), (30, 154.6), (90, 149.9), (120, 149.9)]))
+    assert r["net"] == pytest.approx(1047, abs=0.5) and all(t["side"] == -1 for t in r["trades"])
+
+
+def test_own_stop_price_is_used():
+    # 均价 150.5。默认止损 149 亏 1.5；自己填 147.5 就亏 3。另扣手续费 0.01 和止损滑点 0.03
+    s = session([(0, 152), (30, 149.9), (60, 147), (120, 147)])
+    assert play(s)["net"] == pytest.approx(-300 * 1.54, abs=0.5)
+    assert play(s, stop_low=147.5)["net"] == pytest.approx(-300 * 3.04, abs=0.5)
+    # 填得更远就没打到，到截止按 148 平
+    s = session([(0, 152), (30, 149.9), (60, 148), (120, 148)])
+    r = play(s, stop_low=147.5)
+    assert r["info"]["timed"] == 1 and r["net"] == pytest.approx(-300 * 2.52, abs=0.5)
+
+
+def test_upper_stop():
+    r = play(session([(0, 152), (30, 154.6), (60, 158), (120, 158)]), stop_high=157.0)
+    assert r["info"]["stop"] == 1 and r["net"] == pytest.approx(-300 * 3.04, abs=0.5)
+
+
+def test_breakeven_after_mid():
+    r = play(session([(0, 152), (30, 149.9), (60, 152.6), (90, 148), (120, 148)]))
+    assert r["info"]["be"] == 1 and r["gross"] == pytest.approx(0, abs=4)
+
+
+def test_gap_through_stop_fills_at_open():
+    s = session([(0, 152), (30, 149.9), (120, 149.9)])
+    s.bars[60:, 1:5] = 147.0
+    assert play(s)["gross"] == pytest.approx(-300 * 3.5, abs=0.5)
+
+
+def test_touch_is_not_a_fill():
+    r = play(session([(0, 152), (30, 151.0), (120, 151.0)]))
+    assert r["trades"] == [] and r["net"] == 0
+
+
+def test_takes_the_worse_order_inside_a_bar():
+    s = session([(0, 152), (30, 149.9), (120, 149.9)])
+    s.bars[60, 1:5] = [150.2, 155.0, 148.5, 154.0]
+    s.bars[61:, 1:5] = 154.0
+    hl, lh = play(s, path="HL")["net"], play(s, path="LH")["net"]
+    assert lh < -400 < 0 < hl
+    assert simulate(SPCX, s, plan(), 1)["net"] == lh
+
+
+def test_grid_round_trip():
+    # 箱子 151.3–152.1，格距 0.2。151.5→151.7 来回一次赚 0.2；151.7 买的到截止按 151.75 平
+    s = session([(0, 151.7), (5, 151.65), (10, 151.85), (15, 151.45), (20, 151.75), (120, 151.75)])
+    r = play(s, version=2, shares=4000, sig={T0: ((151.3, 152.1), 0, 0)})
+    assert r["info"]["cells"] == 1 and all(t["grid"] for t in r["trades"])
+    assert r["net"] == pytest.approx(300 * (0.2 + 0.05 - 0.02 - 0.01), abs=1)
+
+
+def test_two_trend_signals_stop_the_short_side():
+    s = session([(0, 152), (60, 156), (120, 156)])
+    sig = {T0 + 600: (None, 1, 1)}
+    assert play(s, version=3, sig=sig)["trades"] == []
+    assert play(s, version=2, sig=sig)["trades"]
+
+
+def test_mnq_points_are_two_dollars():
+    kw = dict(spec=MNQ, shares=15, low=20000.0, high=20080.0, dev=15.0)
+    up = play(session([(0, 20040), (30, 19999), (90, 20081), (120, 20081)]), **kw)
+    assert up["gross"] == pytest.approx(65 * 15 * 2, abs=30)
+
+
+def job(points, minutes=120, **kw):
+    s = session(points, minutes=minutes)
+    p = dict(day="d", symbol="SPCX", start_ts=s.start, end_ts=s.end, low=150.0, high=154.5, dev=1.0, stop_low=149.0,
+             stop_high=155.5, strategy="1", shares=300, **kw)  # fmt: skip
+    return {"plan": p, "step": 60, "bars": s.bars.tolist(), "minutes": s.mins.tolist()}
+
+
+@pytest.mark.parametrize("minutes", [30, 360])
+def test_any_length(minutes):
+    m = minutes
+    r = run_job(job([(0, 152), (m / 5, 149.9), (m * 0.8, 154.6), (m, 154.6)], minutes=m))
+    assert r["strategies"]["1"]["net"] == pytest.approx(1047, abs=1)
+    assert (r["low"], r["high"]) == (149.9, 154.6)
+    assert sum(t["net"] for t in r["trades"]) == pytest.approx(r["strategies"]["1"]["net"], abs=0.05)
+
+
+def test_missing_bars_give_no_number():
+    j = job([(0, 152), (120, 152)])
+    j["bars"] = j["bars"][:100]
+    r = run_job(j)
+    assert r["skipped"] and "83%" in r["note"] and "strategies" not in r
+
+
+def test_last_bar_missing_still_closes_out():
+    j = job([(0, 152), (30, 149.9), (60, 151.5), (120, 151.5)])
+    j["bars"] = j["bars"][:-1]
+    assert run_job(j)["strategies"]["1"]["net"] == pytest.approx(300 * 0.98, abs=1)
+
+
+def test_other_stocks_scale_with_price():
+    s = spec_for("ABC", 15.0, 0.2)
+    assert (s.gmin, s.slip_stop, s.hop) == pytest.approx((0.02, 0.01, 0.01))
+    assert spec_for("SPCX", 15.0, 1.0) == SPCX
+
+
+def test_command_line(tmp_path):
+    (tmp_path / "in.json").write_text(json.dumps(job([(0, 152), (30, 149.9), (90, 154.6), (120, 154.6)])))
+    subprocess.run([sys.executable, "-m", "autotrade.simulate", tmp_path / "in.json", tmp_path / "out.json"], check=True)
+    assert json.loads((tmp_path / "out.json").read_text())["strategies"]["1"]["net"] > 0
+
+
+def test_cannot_reach_a_broker():
+    """这套环境里没有盈透的接口，NautilusTrader 的盈透模块也装不起来；也不会带进实盘节点。"""
+    assert importlib.util.find_spec("ibapi") is None
+    with pytest.raises(ImportError):
+        importlib.import_module("nautilus_trader.adapters.interactive_brokers.execution")
+    code = "import sys, autotrade.simulate; print([m for m in sys.modules if m.startswith(('nautilus_trader.live.node', 'nautilus_trader.adapters', 'ibapi'))])"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    assert out.strip() == "[]"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="没有 node")
+def test_same_lots_as_the_page():
+    math = Path(__file__).parents[2] / "engine/src/ibkr_engine/web/static/auto-trade-math.js"
+    js = f"require({json.dumps(str(math))}); const out = {{}}; for (const k of ['1', '2', '3']) out[k] = Array.from({{length: 4000}}, (_, i) => {{ const n = AutoTradeMath.lots({{strategy: k, shares: 3 * i + 3}}); return [n.edge, n.cell]; }}); console.log(JSON.stringify(out))"
+    page = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    for k, rows in page.items():
+        assert rows == [list(lots(k, 3 * i + 3)) for i in range(4000)]
