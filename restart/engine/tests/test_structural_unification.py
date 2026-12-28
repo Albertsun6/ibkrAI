@@ -991,7 +991,7 @@ def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
     )
     assert audit_proc.returncode == 0, f"AI-UI 控件覆盖门禁失败:\n{audit_proc.stdout}\n{audit_proc.stderr}"
 
-    # /api/ai/status 必须下发同源 prompt_catalog（含 20 项 UI_CONTROL_CATALOG 自动派生）且静态模板含新控件
+    # /api/ai/status 必须下发同源 prompt_catalog（含 21 项 UI_CONTROL_CATALOG 自动派生）且静态模板含新控件
     engine.start()
     client = TestClient(create_app(engine))
     st = client.get("/api/ai/status").json()

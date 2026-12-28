@@ -691,7 +691,7 @@ def parse_range_voice_query(
 ) -> dict[str, Any] | None:
     """识别「股票日内高低点 -> 计算最优 Call/Put 买卖价」语音口令。"""
     raw = (utterance or "").strip()
-    if not raw:
+    if not raw or "自动交易" in raw:  # 自动交易也报高低点，那是填计划，不是算期权
         return None
     norm = normalize_spoken_text(raw)
     has_range_cue = any(w in norm for w in ("高低点", "日内区间", "高点", "低点", "日高", "日低")) or (

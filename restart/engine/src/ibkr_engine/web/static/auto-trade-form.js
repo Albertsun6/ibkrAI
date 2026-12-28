@@ -26,6 +26,7 @@
         U.button({ label: "保存", primary: true, id: "at-save", attr: 'data-at-save="1" data-ai-exempt="destructive"' })
     });
     form = { kind: kind };
+    ctx.onOpen();
     root.DeskCore.pushEsc(ESC_ID, close);
   }
 

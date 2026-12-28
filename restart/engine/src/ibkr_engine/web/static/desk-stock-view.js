@@ -338,10 +338,7 @@
       } else {
         var back = '<button type="button" class="ib" id="s-back">返回</button><span class="sym">' + esc(sym) + "</span>";
         var starBtn = '<button type="button" class="sq-star' + (isFollowed ? " on" : "") + '" data-follow-toggle="' + esc(sym) + '" title="加入/移出顶部「关注」快捷栏">' +
-          (isFollowed ? "★ 已关注" : "☆ 关注") + "</button>" +
-          (!window.featureOn || window.featureOn("grid")
-            ? '<a class="sq-star" style="display:inline-flex;align-items:center;text-decoration:none" href="#auto-trade?symbol=' + encodeURIComponent(sym) + '" title="用这只新建自动交易">预测</a>'
-            : "");
+          (isFollowed ? "★ 已关注" : "☆ 关注") + "</button>";
         if (ctx.getStockSimple()) {
           head.innerHTML = back +
             '<span class="snm">' + esc(named && named.name ? named.name : "--") + "</span>" +

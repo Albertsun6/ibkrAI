@@ -1261,7 +1261,7 @@
     rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
     onQuotes: applyQuotesPayload, onSnapshot: function (snap) { latestSnap = snap || latestSnap; return onSnapshot(snap); }, latestSnapshot: function () { return latestSnap; }, syncFollow: applyFollowList, renderStatus: renderStatus,
     onTicketCommitted: onTicketCommitted, applyOptimisticOrderMutation: applyOptimisticOrderMutation, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
-    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI, showSideForDock: showSideForDock,
+    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI, showSideForDock: showSideForDock, exitStockSimple: function () { if (stockSimple) toggleStockWatch(); },
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
     toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml,
     getPositions: getPositions, graceSymbols: function () { return lastListSymbols.slice(); }, openCmd: openCmd, loadChart: loadChart, syncProfile: function () { if (isListHash(hashPage())) renderList(); },

@@ -1,4 +1,4 @@
-/* 合天全站 9 大业务域（20 项幂等纯视图动作）声明式处理器注册（ADR-0025 一二期全量）。
+/* 合天全站 10 大业务域（21 项幂等纯视图动作）声明式处理器注册（ADR-0025 一二期全量）。
  * 严守安全红线：零交易句柄引用，零模拟点击，仅调用业务模块显式公开 API。
  */
 (function (root) {
@@ -416,6 +416,12 @@
       return root.BookkeepingPage.prefillEntry(p || {});
     }
     return { ok: false, error: "记账预填控制器未就绪" };
+  });
+
+  // ---------------- 域 10：auto_trade（右栏切到自动交易，或填好新建弹框，1 项） ----------------
+  reg("auto_trade.prefill", function (p) {
+    if (root.AutoTradePane) return root.AutoTradePane.prefill(p || {});
+    return { ok: false, error: "自动交易没有打开" };
   });
 
   // ---------------- 域 9：status_cards（状态设置页卡片只读操控，1 项） ----------------

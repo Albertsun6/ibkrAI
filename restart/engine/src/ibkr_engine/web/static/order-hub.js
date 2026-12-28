@@ -100,7 +100,7 @@
         host.innerHTML = "";
       }
       if (det) {
-        if (det.classList && det.classList.remove) det.classList.remove("is-ticket-mode");
+        if (det.classList && det.classList.remove) det.classList.remove("is-ticket-mode", "is-auto-mode");
         if (det.querySelectorAll) {
           det.querySelectorAll("[data-insp-mode]").forEach(function (btn) {
             var isQ = btn.getAttribute("data-insp-mode") === "quote";
