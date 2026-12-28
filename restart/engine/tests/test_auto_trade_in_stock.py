@@ -137,5 +137,16 @@ def test_nothing_is_sent_without_the_confirm_box():
     form = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
     assert form.count('"/api/auto-trade/plans"') == 1
     ask = form.split("function ask(")[1].split("\n  }\n")[0]
-    assert ask.index("if (yes && !ev.detail) return") < ask.index('if (yes) send("/api/auto-trade/plans", p);')
-    assert '(ai ? " disabled" : "")' in ask
+    assert 'onOk: function () { send("/api/auto-trade/plans", p); }' in ask
+    confirm = (STATIC / "desk-ui-plan.js").read_text(encoding="utf-8").split("function confirm(")[1].split("\n  }\n")[0]
+    assert confirm.index("if (yes && !ev.detail) return") < confirm.index("if (yes) opts.onOk();")
+    assert '(opts.ai ? " disabled" : "")' in confirm
+
+
+def test_every_dialog_uses_the_shared_shells():
+    """弹窗只有两个外壳：下单核对窗 .otdlg 和 DeskUI.modal；不用浏览器自带的确认框。"""
+    for path in STATIC.glob("*.js"):
+        src = path.read_text(encoding="utf-8")
+        assert "root.confirm(" not in src and "window.confirm(" not in src, path.name
+        if 'aria-modal="true"' in src:
+            assert path.name in {"desk-ui.js", "order-modal.js", "order-modal-views.js", "setup-wizard.js"}, path.name

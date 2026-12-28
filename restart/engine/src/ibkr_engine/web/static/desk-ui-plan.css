@@ -5,7 +5,6 @@
 .dui-lg .dui-top, .dui-lg .dui-btn, .dui-lg .dui-seg button, .dui-lg .dui-muted, .dui-lg table.qt.dui-dt, .dui-lg .dui-top .dui-inp { font-size: 15px; }
 .dui-lg .dui-btn, .dui-lg .dui-seg button, .dui-lg .dui-top-row .dui-inp { height: 32px; line-height: 30px; padding: 0 11px; }
 .dui-lg .dui-top-row { gap: 8px; min-height: 40px; }
-.dui-lg .dui-modal-title { font-size: 18px; }
 .dui-page-title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); white-space: nowrap; }
 .dui-top-row input.dui-inp.dui-inp-find { width: 130px; }
 .dui-meta { border: 0; padding: 4px 2px; background: none; color: var(--c-text-2); font: inherit; cursor: pointer; white-space: nowrap; }

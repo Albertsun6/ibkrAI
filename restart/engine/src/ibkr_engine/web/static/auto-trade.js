@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, armed: "", skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
+  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
   var quotes = {}, charts = {}, asking = {};  // 代码 → 行情行 / { bars, ladder, points } / 正在取
   var RANK = { "进行中": 0, "待开": 1, "已结束": 2 };
 
@@ -209,7 +209,7 @@
       }).reverse()) : '<div class="dui-muted">' + esc(whyEmpty(p, r)) + "</div>") + "</div>";
   }
   function deleteButton(p) {
-    return root.DeskUI.button({ label: state.armed === p.plan_id ? "确认删除" : "删除", attr: 'data-at-del="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' });
+    return root.DeskUI.button({ label: "删除", attr: 'data-at-del="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' });
   }
   function detailHtml(U, id) {
     var p = planOf(id), back = U.button({ label: "返回", attr: 'data-at-back="1" data-ai-exempt="route-nav"' });
@@ -321,7 +321,6 @@
     });
   }
   function open() {
-    state.armed = "";
     var m = /[?&]symbol=([^&]+)/.exec(root.location.hash || "");
     if (!m) return load();
     root.history.replaceState(null, "", "#auto-trade");
@@ -346,12 +345,22 @@
     });
   }
   function remove(id) {
-    if (state.armed !== id) { state.armed = id; paint(); return; }
-    state.armed = "";
-    cancel(id).then(function (ok) {
-      if (ok && detailId() === id) back();
-      else load();
+    var p = planOf(id);
+    root.DeskUI.confirm({
+      title: "删除自动交易 AT" + p.num, okLabel: "确认删除", warn: true, bodyHtml: planCard(p, kindName(p)),
+      onOk: function () {
+        cancel(id).then(function (ok) {
+          if (ok && detailId() === id) back();
+          else load();
+        });
+      }
     });
+  }
+  /* 确认框里的那张卡：提交和删除共用 */
+  function planCard(p, account, more) {
+    return root.DeskUI.kvCard(p.symbol + " " + strategyName(p.strategy), [["账户", root.DeskCore.esc(account)], ["最高", money(p.high)], ["最低", money(p.low)],
+      ["时间", day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")],
+      [p.symbol === "MNQ" ? "数量" : "股数", (p.shares || 0).toLocaleString("en-US")]].concat(more || []));
   }
 
   function bindOnce(host) {
@@ -401,7 +410,7 @@
     root.setInterval(function () { if (!busy()) tick(); }, 1000);
     root.setInterval(function () { if (!busy()) pull(); }, 2000);
     // 状态会随时间变（待开 → 进行中 → 已结束），开着页面时跟着刷新
-    root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen() && !state.armed) load(); }, 30000);
+    root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen()) load(); }, 30000);
   }
 
   var ctx = {
@@ -409,7 +418,7 @@
     nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, chartOf: chartOf, chart: function (s) { return charts[s]; },
     pointsOf: pointsOf, pull: pull, reload: load, toast: toast,
     onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, span: span, netHtml: netHtml,
-    error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, cancel: cancel,
+    error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, remove: remove, planCard: planCard,
     edit: function (id) { root.AutoTradeForm.openPlan(ctx, planOf(id), null); }
   };
   root.AutoTradePage = { open: open, refresh: load, ctx: ctx };

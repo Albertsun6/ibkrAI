@@ -3,8 +3,8 @@
 (function (root) {
   "use strict";
 
-  var ESC_ID = "auto-trade-modal", ASK_ID = "auto-trade-ask", HALF = 1800, FORMS = "#at-modal, .insp-auto-host";
-  var ctx = null, form = null;
+  var ESC_ID = "auto-trade-modal", HALF = 1800, FORMS = "#at-modal, .insp-auto-host";
+  var ctx = null, form = null, asking = null;
   /* form：null | { kind: "settings" } | { kind: "plan", live, dock（嵌在哪个容器，弹框没有）, onSaved, plan, symbol, start, len, ownLow, ownHigh, ownTime, ownShares, setLow, setHigh, wasOwn }；own* 表示不要再用默认值覆盖，set* 表示这次亲手填过 */
 
   function $(id) { return document.getElementById(id); }
@@ -36,7 +36,7 @@
     var kept = !form ? null : form.dock ? draft() : form.kept;
     close(true);
     $("at-modal").innerHTML = U.modal({
-      title: title, cls: "dui-lg " + cls, headHtml: headHtml || " ", maskAttr: 'data-at-mask="1"', bodyHtml: bodyHtml,
+      title: title, cls: "dui-lg " + cls, headHtml: headHtml, maskAttr: 'data-at-mask="1"', closeAttr: attr, bodyHtml: bodyHtml,
       footerHtml: (footHtml || '<div class="dui-spacer"></div>') + U.button({ label: "取消", attr: attr }) +
         saveButton(kind)
     });
@@ -262,35 +262,16 @@
     ask(p, form.ai);
     form.ai = false;
   }
-  /* 提交前的确认框，规矩和挂单的核对窗一样：只有点「确认提交」才存，键盘不算；AI 填的先锁一秒 */
+  /* 点「提交」或 AI 填完都先弹确认框，点「确认提交」才存 */
   function ask(p, ai) {
-    var U = root.DeskUI, el = document.createElement("div"), o = root.AutoTradeMath.outcome(p);
+    var o = root.AutoTradeMath.outcome(p);
     closeAsk();
-    el.id = "at-ask";
-    el.innerHTML = U.modal({
-      title: form.plan ? "确认修改" : "确认自动交易", cls: "dui-lg is-fit", headHtml: " ", maskAttr: 'data-at-no="1"',
-      bodyHtml: (ai ? '<div class="ot-ai-strip"><span class="ot-ai-strip-txt">由 AI 发起 — 请核对后确认</span></div>' : "") + U.kvCard(p.symbol + " " + ctx.strategyName(p.strategy), [["账户", p.live ? "盈透模拟账户" : "模拟，不下单"], ["最高", ctx.money(p.high)], ["最低", ctx.money(p.low)],
-        ["时间", ctx.day(p.start) + " " + ctx.clock(p.start) + " ~ " + ctx.clock(p.end) + (ctx.day(p.end) !== ctx.day(p.start) ? "<sup>+1</sup>" : "")], [$("at-unit").textContent, p.shares.toLocaleString("en-US")],
-        ["赚约", ctx.signed(o.win)], ["亏约", ctx.signed(-Math.max(o.down, o.up))]]),
-      footerHtml: '<div class="dui-spacer"></div>' + U.button({ label: "取消", attr: 'data-at-no="1" data-ai-exempt="pure-visual"' }) + U.button({ label: ai ? "请核对 (1s)" : "确认提交", primary: true, attr: 'data-at-yes="1" data-ai-exempt="destructive"' + (ai ? " disabled" : "") })
+    asking = root.DeskUI.confirm({
+      title: form.plan ? "确认修改" : "确认自动交易", okLabel: "确认提交", ai: ai, bodyHtml: ctx.planCard(Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), p.live ? "盈透模拟账户" : "模拟，不下单", [["赚约", ctx.signed(o.win)], ["亏约", ctx.signed(-Math.max(o.down, o.up))]]),
+      onOk: function () { send("/api/auto-trade/plans", p); }
     });
-    el.addEventListener("click", function (ev) {
-      var yes = ev.target.closest("[data-at-yes]");
-      if (!yes && !ev.target.closest("button[data-at-no]") && !ev.target.hasAttribute("data-at-no")) return;
-      if (yes && !ev.detail) return ctx.toast("防误触：请用鼠标或触控点击确认提交");
-      closeAsk();
-      if (yes) send("/api/auto-trade/plans", p);
-    });
-    document.body.appendChild(el);
-    root.DeskCore.pushEsc(ASK_ID, closeAsk);
-    el.querySelector(ai ? "button[data-at-no]" : "[data-at-yes]").focus();
-    if (ai) root.setTimeout(function () { var ok = el.querySelector("[data-at-yes]"); ok.disabled = false; ok.textContent = "确认提交"; }, 1000);
   }
-  function closeAsk() {
-    var el = $("at-ask");
-    if (el) el.remove();
-    root.DeskCore.popEsc(ASK_ID);
-  }
+  function closeAsk() { if (asking) asking(); asking = null; }
   function send(url, body) {
     var current = form;
     $("at-save").disabled = true;

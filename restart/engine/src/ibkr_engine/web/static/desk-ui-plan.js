@@ -155,8 +155,37 @@
     });
   }
 
+  /* 确认类弹窗，规矩和下单核对窗一样：键盘不算，只有点确认才执行；ai 为真时标明并先锁一秒。
+     opts：title、bodyHtml、okLabel、warn（删除、恢复这类）、ai、onOk。返回关闭函数 */
+  function confirm(opts) {
+    var el = document.createElement("div"), escId = "dui-confirm", core = root.DeskCore, no = 'data-dui-no="1" data-ai-exempt="pure-visual"';
+    var old = document.getElementById(escId);
+    if (old) old._close();
+    function close() { el.remove(); core.popEsc(escId); }
+    el.id = escId;
+    el._close = close;
+    el.innerHTML = U.modal({
+      title: opts.title, cls: "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
+      bodyHtml: (opts.ai ? '<div class="ot-ai-strip"><span class="ot-ai-strip-txt">由 AI 发起 — 请核对后确认</span></div>' : "") + opts.bodyHtml,
+      footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
+    });
+    el.addEventListener("click", function (ev) {
+      var yes = ev.target.closest("[data-dui-yes]");
+      if (!yes && !ev.target.closest("button[data-dui-no]") && !ev.target.hasAttribute("data-dui-no")) return;
+      if (yes && !ev.detail) return core.toast("防误触：请用鼠标或触控点击确认", "warn");
+      close();
+      if (yes) opts.onOk();
+    });
+    document.body.appendChild(el);
+    core.pushEsc(escId, close);
+    var ok = el.querySelector("[data-dui-yes]");
+    (opts.ai || opts.warn ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
+    if (opts.ai) root.setTimeout(function () { ok.disabled = false; ok.textContent = opts.okLabel; }, 1000);
+    return close;
+  }
+
   Object.assign(U, {
-    switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
+    confirm: confirm, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
     priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

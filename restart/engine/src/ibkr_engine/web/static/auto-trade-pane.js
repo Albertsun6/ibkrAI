@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
 
-  var host = null, sym = "", shown = false, turn = 0, armed = "", asked = 0;
+  var host = null, sym = "", shown = false, turn = 0, asked = 0;
 
   function esc(v) { return root.DeskCore.esc(v); }
   function C() { return root.AutoTradePage.ctx; }
@@ -25,7 +25,7 @@
         '<div class="ot-ord-meta">AT' + p.num + " · " + esc(c.kindName(p)) + " · " + c.day(p.start_ts) + " " + c.clock(p.start_ts) + " ~ " + c.clock(p.end_ts) + "</div></div></div>" +
         '<div class="ot-ord-acts">' + (st === "run" ? '<b class="ot-ord-left num" data-at-until="' + p.end_ts + '"></b>' : st === "end" ? "<span>盈亏 " + c.netHtml(p) + "</span>" :
           '<button type="button" class="ot-ord-btn" data-at-top-edit="' + id + '" data-ai-exempt="destructive">改</button>' +
-          '<button type="button" class="ot-ord-btn del" data-at-top-del="' + id + '" data-ai-exempt="destructive">' + (armed === p.plan_id ? "确认" : "撤") + "</button>") + "</div></div>";
+          '<button type="button" class="ot-ord-btn del" data-at-top-del="' + id + '" data-ai-exempt="destructive">撤</button>') + "</div></div>";
     }).join("") + "</div></div>";
   }
   /* run 是股价下面那条，只放进行中的；auto 是「总览」分页里的全部 */
@@ -48,20 +48,13 @@
     var waiting = !c.data() || c.plans().some(function (p) { return !p.result && now > p.end_ts && now < p.end_ts + KEEP; });
     if (waiting && !document.hidden && Date.now() - asked > 30000) { asked = Date.now(); c.reload(); }
   }
-  function arm(id) { armed = id; paintTop(); }
   function onTop(ev) {
     var t = ev.target, row = t.closest && t.closest("[data-at-top]"), id = row && row.getAttribute("data-at-top");
     if (t.closest && t.closest('[data-dh-more="auto"]')) return C().showOnly(t.closest(".detail").getAttribute("data-sym"));
     if (!row) return;
     if (t.closest("[data-at-top-edit]")) return C().edit(id);
-    if (!t.closest("[data-at-top-del]")) return C().openFrom(id);
-    if (armed !== id) {
-      arm(id);
-      root.setTimeout(function () { if (armed === id) arm(""); }, 4000);
-      return;
-    }
-    arm("");
-    C().cancel(id).then(C().reload);
+    if (t.closest("[data-at-top-del]")) return C().remove(id);
+    C().openFrom(id);
   }
   if (root.document) {
     root.setInterval(function () { if (!document.hidden) paintTop(); }, 1000);
