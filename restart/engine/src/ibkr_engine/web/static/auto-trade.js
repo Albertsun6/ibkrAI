@@ -347,7 +347,7 @@
   function remove(id) {
     var p = planOf(id);
     root.DeskUI.confirm({
-      title: "删除自动交易 AT" + p.num, okLabel: "确认删除", warn: true, bodyHtml: planCard(p, kindName(p)),
+      title: "删除 AT" + p.num, tag: [kindName(p), p.live], okLabel: "确认删除", warn: true, bodyHtml: planCard(p),
       onOk: function () {
         cancel(id).then(function (ok) {
           if (ok && detailId() === id) back();
@@ -357,10 +357,11 @@
     });
   }
   /* 确认框里的那张卡：提交和删除共用 */
-  function planCard(p, account, more) {
-    return root.DeskUI.kvCard(p.symbol + " " + strategyName(p.strategy), [["账户", root.DeskCore.esc(account)], ["最高", money(p.high)], ["最低", money(p.low)],
-      ["时间", day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")],
-      [p.symbol === "MNQ" ? "数量" : "股数", (p.shares || 0).toLocaleString("en-US")]].concat(more || []));
+  function planCard(p, footHtml) {
+    return root.DeskUI.heroCard({
+      badge: (p.shares || 0).toLocaleString("en-US") + " " + unit(p), symbol: p.symbol, amount: money(p.low) + " ~ " + money(p.high), note: strategyName(p.strategy), footHtml: footHtml,
+      subHtml: day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")
+    });
   }
 
   function bindOnce(host) {

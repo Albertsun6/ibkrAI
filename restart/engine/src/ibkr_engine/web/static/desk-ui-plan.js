@@ -156,7 +156,7 @@
   }
 
   /* 确认类弹窗，规矩和下单核对窗一样：键盘不算，只有点确认才执行；ai 为真时标明并先锁一秒。
-     opts：title、bodyHtml、okLabel、warn（删除、恢复这类）、ai、onOk。返回关闭函数 */
+     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、ai、onOk。返回关闭函数 */
   function confirm(opts) {
     var el = document.createElement("div"), escId = "dui-confirm", core = root.DeskCore, no = 'data-dui-no="1" data-ai-exempt="pure-visual"';
     var old = document.getElementById(escId);
@@ -165,8 +165,8 @@
     el.id = escId;
     el._close = close;
     el.innerHTML = U.modal({
-      title: opts.title, cls: "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
-      bodyHtml: (opts.ai ? '<div class="ot-ai-strip"><span class="ot-ai-strip-txt">由 AI 发起 — 请核对后确认</span></div>' : "") + opts.bodyHtml,
+      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
+      bodyHtml: opts.bodyHtml,
       footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
     });
     el.addEventListener("click", function (ev) {
@@ -184,8 +184,15 @@
     return close;
   }
 
+  /* 确认框里的主角：左边数量和代码、右边价格是大字，时间和策略是小字，footHtml 放最下面一行 */
+  function heroCard(o) {
+    return '<div class="ot-ticket-card"><div class="dlg-hero num"><div class="dlg-hero-l"><div class="dlg-hd-l"><span class="dlg-badge is-plain">' + esc(o.badge) + '</span><span class="dlg-sym">' + esc(o.symbol) + "</span></div>" +
+      '<div class="dlg-hero-sub">' + o.subHtml + '</div></div><div class="dlg-hero-r"><div class="dlg-hero-amt">' + esc(o.amount) + '</div><div class="dlg-hero-sub">' + esc(o.note) + "</div></div></div>" +
+      (o.footHtml ? '<div class="dui-hero-foot num">' + o.footHtml + "</div>" : "") + "</div>";
+  }
+
   Object.assign(U, {
-    confirm: confirm, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
+    confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
     priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

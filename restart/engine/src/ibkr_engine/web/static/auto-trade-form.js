@@ -262,12 +262,13 @@
     ask(p, form.ai);
     form.ai = false;
   }
-  /* 点「提交」或 AI 填完都先弹确认框，点「确认提交」才存 */
+  /* 点「提交」或 AI 填完都先弹确认框，点确认才存 */
   function ask(p, ai) {
     var o = root.AutoTradeMath.outcome(p);
     closeAsk();
     asking = root.DeskUI.confirm({
-      title: form.plan ? "确认修改" : "确认自动交易", okLabel: "确认提交", ai: ai, bodyHtml: ctx.planCard(Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), p.live ? "盈透模拟账户" : "模拟，不下单", [["赚约", ctx.signed(o.win)], ["亏约", ctx.signed(-Math.max(o.down, o.up))]]),
+      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [p.live ? "模拟盘" : "模拟", p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
+      bodyHtml: ctx.planCard(Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
       onOk: function () { send("/api/auto-trade/plans", p); }
     });
   }

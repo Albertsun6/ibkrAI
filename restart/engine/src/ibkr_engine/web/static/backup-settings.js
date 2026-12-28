@@ -46,7 +46,7 @@
   function restore(btn) {
     root.DeskUI.confirm({
       title: "恢复备份", okLabel: "确认恢复", warn: true,
-      bodyHtml: "<div>把账本和设置换成 " + root.DeskCore.esc(btn.getAttribute("data-when")) + " 的样子。</div><div>现在的内容会先自动备份一份，换错了还能换回来。面板会重启，约半分钟。</div>",
+      bodyHtml: '<b class="dlg-hero-main">' + root.DeskCore.esc(btn.getAttribute("data-when")) + '</b><div class="dui-muted">现在的账本和设置会先备份；面板重启约半分钟。</div>',
       onOk: function () {
         run("正在恢复，请不要关电脑…", function () {
           return root.DeskCore.apiJson("/api/backups/restore", { method: "POST", json: { name: btn.getAttribute("data-restore") } });
