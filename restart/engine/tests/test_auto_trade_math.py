@@ -87,6 +87,19 @@ def test_chart_times_across_midnight_and_few_points():
     assert [t for _, t in axis([5])] == ["22:05"]
 
 
+def test_chart_without_a_price_uses_the_whole_height():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    ui = JS.with_name("desk-ui-plan.js")
+    opts = {"id": "x", "width": 700, "height": 400, "last": None, "levels": [{"p": 98, "kind": "stop"}, {"p": 102, "kind": "stop"}]}
+    code = (
+        f"globalThis.DeskUI = {{ esc: String }}; require({json.dumps(str(ui))}); const o = {json.dumps(opts)};"
+        "console.log(DeskUI.priceLevels(o) === DeskUI.priceLevels({...o, times: []}))"
+    )
+    assert subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout.strip() == "true"
+
+
 def test_plan_the_paper_program_closed_early_shows_as_ended():
     run_js = JS.with_name("auto-trade-run.js")
     node = shutil.which("node")

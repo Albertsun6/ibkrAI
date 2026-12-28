@@ -159,9 +159,9 @@ class Trader:
         f = self.feeds.get(symbol)
         return f is not None and f.kind == DELAYED
 
-    def cross(self, r: Runner, side: int) -> float:
+    def cross(self, r: Runner, side: int, wider: int = 0) -> float:
         f = self.feeds.get(r.plan["symbol"])
-        return cross_price(side, f.bid, f.ask, f.last, r.tick, f.kind == DELAYED) if f else 0.0
+        return cross_price(side, f.bid, f.ask, f.last, r.tick, f.kind == DELAYED, wider) if f else 0.0
 
     def flush(self) -> None:
         """先把账落盘，再真的发。这样发出去的每一张单，重启后都认得。"""

@@ -157,6 +157,7 @@ class Job:
     phase: str = "cancel"           # cancel → close
     since: float = 0.0
     tried: int = 0
+    wider: int = 0                  # 行情延迟时改过几次价，每次再放宽一点
 
 
 @dataclass
@@ -497,9 +498,12 @@ class Runner:
             self._limit_close(t, side, room, live)
         elif live:
             for o in live:
-                if now - o.changed > REPRICE and (p := t.cross(self, side)) and p != o.price:
+                if o.state != "live" or o.ending or now - o.changed <= REPRICE:
+                    continue
+                j.wider += 1
+                if (p := t.cross(self, side, j.wider)) and p != o.price:
                     t.change(o, price=p)
-        elif p := t.cross(self, side):
+        elif p := t.cross(self, side, j.wider):
             j.tried += 1
             if j.tried > 20:
                 self.note = "平不掉，请用盈透软件平"
@@ -574,10 +578,11 @@ class Runner:
         self.sync(t)
 
 
-def cross_price(side: int, bid: float, ask: float, last: float, tick: float, delayed: bool = False) -> float:
-    """平仓单的限价：越过对手价 0.5%，等于市价，但不会成交在离谱的价上。没有报价或报价是延迟的，放宽到 2%。"""
+def cross_price(side: int, bid: float, ask: float, last: float, tick: float, delayed: bool = False, wider: int = 0) -> float:
+    """平仓单的限价：越过对手价 0.5%，等于市价，但不会成交在离谱的价上。没有报价或报价是延迟的，放宽到 2%；
+    延迟的报价可能已经离真实价很远，没成交就每次再放宽 2%，最多 10%。"""
     base = ask if side > 0 else bid
-    wide = 0.005 if base > 0 and not delayed else 0.02
+    wide = 0.02 * (1 + min(wider, 4)) if delayed else 0.005 if base > 0 else 0.02
     base = base if base > 0 else last
     if base <= 0 or not math.isfinite(base):
         return 0.0

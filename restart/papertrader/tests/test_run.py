@@ -307,6 +307,20 @@ def test_old_quotes_never_move_the_stop_or_close(tmp_path):
         assert {o.trigger for o in rig.live("stop") + rig.live("guard") if o.side < 0} == before
 
 
+@pytest.mark.parametrize("real", [96.0, 92.0])
+def test_flat_reaches_the_real_price_when_quotes_are_old(tmp_path, real):
+    """旧价停在 100.6，真实价已经跌了 5%、9%：平仓单一步步放宽，直到平掉。"""
+    rig = Rig(Store(tmp_path), plans=[plan(stop_low=80.0)])
+    rig.gw.watch("ABCD", 77, "STK")
+    rig.gw.marketDataType(rig.gw.watching["ABCD"][0], 3)
+    delayed(rig, 102.0, 70)
+    delayed(rig, 100.4, 10)
+    assert rig.ib.pos == 100
+    assert rig.t.command("p" * 32, "flat") == ""
+    delayed(rig, 100.6, 60, real=real)
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+
+
 def test_not_clean_never_starts(tmp_path):
     ib = FakeIB()
     ib.pos = 50

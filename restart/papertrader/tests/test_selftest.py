@@ -6,12 +6,13 @@ from pathlib import Path
 import pytest
 from fakeib import Rig, plan
 from papertrader.store import Store
+from test_run import delayed
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import selftest  # noqa: E402
 
 
-def drive(tmp_path, prices, breaks=None):
+def drive(tmp_path, prices, breaks=None, lag=0):
     p = plan(low=100.0, high=104.0, stop_low=60.0, stop_high=140.0)
     rig, said, sent, path = Rig(Store(tmp_path), plans=[p]), [], [], iter(prices)
 
@@ -28,8 +29,18 @@ def drive(tmp_path, prices, breaks=None):
             return None  # 指令丢了
         assert rig.t.command(p["plan_id"], action, price) == ""
 
+    past = []
+
     def sleep(_):
-        rig.bar(next(path, 100.6))
+        past.append(next(path, 100.6))
+        if lag:  # 程序看到的是 lag 步以前的价，盈透按真实价撮合
+            delayed(rig, past[max(0, len(past) - 1 - lag)], real=past[-1])
+        else:
+            rig.bar(past[-1])
+
+    if lag:
+        rig.gw.watch("ABCD", 77, "STK")
+        rig.gw.marketDataType(rig.gw.watching["ABCD"][0], 3)
 
     run = lambda: rig.t.view()["plans"][p["plan_id"]]  # noqa: E731
     return rig, said, sent, lambda: selftest.steps(run, act, broker, sleep, said.append)
@@ -39,6 +50,14 @@ def test_walks_through_every_button(tmp_path, monkeypatch):
     rig, said, sent, go = drive(tmp_path, [102.0] * 14 + [100.4])
     go()
     assert sent == ["hold", "resume", "flat", "flat"] and len(said) == 6 and all(x.startswith("通过") for x in said)
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+
+
+@pytest.mark.parametrize("real", [100.4, 99.0, 103.7, 105.0])
+def test_works_when_the_program_sees_old_prices(tmp_path, real):
+    rig, said, sent, go = drive(tmp_path, [102.0] * 14 + [real] * 500, lag=120)
+    go()
+    assert sent[:2] == ["hold", "resume"] and sent[-1] == "flat" and all(x.startswith("通过") for x in said)
     assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
 
 

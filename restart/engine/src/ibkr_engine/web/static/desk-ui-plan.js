@@ -55,7 +55,8 @@
     return svg;
   }
   function priceLevels(opts) {
-    var o = opts, W = o.width, H = o.height - (o.times ? 20 : 0), last = o.last, fmt = function (v) { return v.toFixed(2); };
+    var o = opts, W = o.width, last = o.last, H = o.height - (o.times && last != null ? 20 : 0),  // 没现价就没有时间轴，不留空
+      fmt = function (v) { return v.toFixed(2); };
     var ps = o.levels.map(function (l) { return l.p; }).concat(o.fit || []), V = (o.move && views[o.id]) || { kx: 1, ky: 1, dx: 0, dy: 0 };
     var min = Math.min.apply(null, ps), max = Math.max.apply(null, ps), far = (max - min) * 1.5;
     // 走势和现价都装进来；离得太远就不装，免得挂单挤成一条，标签停在图边上
