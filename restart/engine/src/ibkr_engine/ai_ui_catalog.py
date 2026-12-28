@@ -634,7 +634,7 @@ def format_extended_context_bits(raw_context: dict[str, Any] | None) -> list[str
 
 _SCOPE_PROMPT_CUES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("options", re.compile(r"期权链|只看\s*(?:call|put|看涨|看跌|认购|认沽)|平值居中|到期日", re.I)),
-    ("stock_chart", re.compile(r"图表|页签|简况|财务|估值|档案|今日|主图|副图|均线|布林|蜡烛|折线|面积图|对数|周期|分时|日\s*k|周\s*k|月\s*k|分钟|小时|简洁模式|回到最新|\b(?:ma|ema|boll|macd|kdj|rsi|vol)\b", re.I)),
+    ("stock_chart", re.compile(r"图表|页签|简况|财务|估值|档案|今日|主图|副图|均线|布林|蜡烛|折线|面积图|对数|周期|分时|日\s*k|周\s*k|月\s*k|分钟|小时|(?:简洁|完整)(?:看盘|模式|视图|布局)|(?:切到|切换到?|换成|退出)(?:简洁|完整)|回到最新|\b(?:ma|ema|boll|macd|kdj|rsi|vol)\b", re.I)),
     ("orders_view", re.compile(r"挂单|活动委托|历史归档|委托状态|已报|预提交|已撤单|来源筛选", re.I)),
     ("returns_deep", re.compile(r"下钻|按入场|按出场|入场基准|出场基准|穿透返回|报告列设置|重置报告", re.I)),
     ("bookkeeping_modal", re.compile(r"记一笔|录入弹窗|预填记账|运营费用|借券成本|已分配分润", re.I)),
@@ -730,7 +730,7 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
                         "rth_only": {"type": "boolean"},
                         "show_bands": {"type": "boolean"},
                         "show_holdings": {"type": "boolean"},
-                        "simple_mode": {"type": "boolean"},
+                        "simple_mode": {"type": "boolean", "description": "个股页看盘：true 切到简洁，false 切到完整"},
                         "reset_zoom": {"type": "boolean"},
                         "expiry": {"type": "string"},
                         "side": {"type": "string", "enum": list(OPTION_SIDE_CHOICES)},
@@ -1035,6 +1035,8 @@ _T0_CHART_IND_RULES: tuple[tuple[re.Pattern[str], dict[str, Any], str], ...] = (
     (re.compile(r"^(?:请|帮我)?(?:打开|切到|切换|显示)(?:副图)?rsi$", re.I), {"sub": "rsi"}, "副图切换 RSI"),
     (re.compile(r"^(?:请|帮我)?(?:打开|切到|切换|显示)(?:副图)?kdj$", re.I), {"sub": "kdj"}, "副图切换 KDJ"),
     (re.compile(r"^(?:请|帮我)?(?:打开|切到|切换|显示)(?:副图)?(?:成交量|vol)$", re.I), {"sub": "vol"}, "副图切换成交量"),
+    (re.compile(r"^(?:请|帮我)?(?:(?:打开|切到|切换到?|换成|换到|进入)简洁(?:看盘|模式|视图|布局)?|简洁(?:看盘|模式|视图|布局))$"), {"simple_mode": True}, "切到简洁看盘"),
+    (re.compile(r"^(?:请|帮我)?(?:(?:打开|切到|切换到?|换成|换到|回到|恢复)完整(?:看盘|模式|视图|布局)?|完整(?:看盘|模式|视图|布局)|(?:退出|关闭|取消)简洁(?:看盘|模式|视图|布局)?)$"), {"simple_mode": False}, "切到完整看盘"),
 )
 
 

@@ -806,9 +806,8 @@
     var c = _lastChromeCtx || _lastBridgeCtx;
     var btn = $("s-watch");
     var isOn = !!(btn && btn.getAttribute && btn.getAttribute("aria-pressed") === "true");
-    if (Boolean(wantSimple) !== isOn && c && typeof c.toggleStockWatch === "function") {
-      c.toggleStockWatch();
-    }
+    if (!btn || !c || typeof c.toggleStockWatch !== "function") return { ok: false, error: "简洁看盘切换未就绪" };
+    if (Boolean(wantSimple) !== isOn) c.toggleStockWatch();
     return { ok: true, simple_mode: Boolean(wantSimple) };
   }
 

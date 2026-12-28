@@ -1174,7 +1174,7 @@
       stepGridPage: function (d) { gridPage = Math.max(0, gridPage + d); renderGrid(); syncPresence(); },
       replaceGridCell: replaceGridCell, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; }, bindGridDrag: bindGridDrag,
       getSPeriod: getPeriod, setSPeriod: setPeriod, getGridPeriod: getPeriod, setGridPeriod: function (gp) { setPeriod(gp); renderGrid(); },
-      renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleFollowSymbol: toggleFollowSymbol,
+      renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleStockWatch: toggleStockWatch, toggleFollowSymbol: toggleFollowSymbol,
       getDTab: function () { return dTab; }, setDTab: function (t) { dTab = t; },
       activeDetailRow: function () {
         var activeSym = sharedDetailSym || selected;

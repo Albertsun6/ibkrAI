@@ -673,7 +673,10 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 ch_cfg_state = page.evaluate(
                     "() => (window.DeskChartConfig && window.DeskChartConfig.get ? window.DeskChartConfig.get() : {})"
                 )
+                simple_js = "() => document.documentElement.classList.contains('stock-simple')"
+                ch_simple_on = page.evaluate(simple_js)
                 dispatch_uc("chart.set_config", {"simple_mode": False})
+                ch_simple_off = not page.evaluate(simple_js)
                 st_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('stock')")
                 report["checks"]["stock_and_options"] = {
                     "stock_tab": st_res,
@@ -684,6 +687,8 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "chart": ch_res,
                     "chart_overlay": ch_cfg_state.get("overlay"),
                     "chart_sub": ch_cfg_state.get("sub"),
+                    "simple_on": ch_simple_on,
+                    "simple_off": ch_simple_off,
                     "ready": bool(st_ready),
                 }
                 if not (
@@ -695,6 +700,8 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     and ch_res.get("ok")
                     and ch_cfg_state.get("overlay") == "boll"
                     and ch_cfg_state.get("sub") == "macd"
+                    and ch_simple_on
+                    and ch_simple_off
                     and st_ready
                 ):
                     failures.append(f"个股/期权链/图表操控或真实 DOM 校验异常: {report['checks']['stock_and_options']}")

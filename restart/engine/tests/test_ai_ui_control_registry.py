@@ -946,3 +946,29 @@ def test_audit_e2e_mutating_git_probe_handles_dash_c_flags():
     assert mod._is_mutating_git_cmd(["git", "-c", "core.autocrlf=false", "reset", "--hard", "HEAD"]) is True
     assert mod._is_mutating_git_cmd(["git", "-C", "/tmp/repo", "rev-parse", "HEAD"]) is False
     assert mod._is_mutating_git_cmd(["git", "-C", "/tmp/repo", "log", "-n", "5"]) is False
+
+
+@pytest.mark.parametrize(
+    ("said", "simple"),
+    [
+        ("切到简洁看盘", True), ("切换到简洁模式", True), ("简洁看盘", True), ("换成简洁", True),
+        ("切到完整看盘", False), ("完整看盘", False), ("回到完整模式", False), ("退出简洁", False), ("关闭简洁看盘", False),
+    ],
+)
+def test_spoken_simple_view_switch(said, simple):
+    from ibkr_engine.ai_tier0 import match_tier0_command
+
+    for natural in (False, True):
+        hit = match_tier0_command(said, context={"page": "stock", "symbol": "AAPL"}, allow_natural_quote=natural)
+        assert hit is not None, said
+        assert hit.ui_action["_ui_control_req"] == {"action_id": "chart.set_config", "params": {"simple_mode": simple}}
+
+
+@pytest.mark.parametrize("said", ["简洁", "完整", "回答简洁一点", "给我完整报告", "不要简洁看盘"])
+def test_other_uses_of_simple_and_full_do_not_switch(said):
+    from ibkr_engine.ai_ui_catalog import match_tier0_ui_control
+    from ibkr_engine.ai_tier0 import match_tier0_command
+
+    ctx = {"page": "stock", "symbol": "AAPL"}
+    assert match_tier0_ui_control(said, context=ctx) is None
+    assert match_tier0_command(said, context=ctx, allow_natural_quote=True) is None
