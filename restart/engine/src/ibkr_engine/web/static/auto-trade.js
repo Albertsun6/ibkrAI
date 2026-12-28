@@ -91,7 +91,7 @@
         if (want.indexOf(r.symbol) < 0) return;
         quotes[r.symbol] = r;
         var c = charts[r.symbol];
-        if (c && r.last > 0 && !isOld(r.symbol)) { c.points.push(Number(r.last)); if (c.points.length > 160) c.points.shift(); }
+        if (c && r.last > 0 && !isOld(r.symbol)) { c.points.push(Number(r.last)); c.times.push(now()); if (c.points.length > 160) { c.points.shift(); c.times.shift(); } }
       });
       tick();
       root.AutoTradeForm.onQuote();
@@ -101,7 +101,7 @@
   function chartOf(symbol) {
     if (charts[symbol] || asking[symbol] || symbol === "MNQ") return asking[symbol] || Promise.resolve(charts[symbol]);
     var get = function (view) { return root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + view + "&rth=0&watch=0&chart_req=1"); };
-    var got = { bars: [], ladder: [], points: [] };
+    var got = { bars: [], ladder: [], points: [], times: [] };
     var daily = get("day").then(function (res) {
       if (!res.ok) return;
       got.bars = (res.chart && res.chart.bars) || [];
@@ -111,11 +111,26 @@
     asking[symbol] = daily.then(function () { charts[symbol] = got; delete asking[symbol]; return got; });
     get("5min").then(function (res) {
       var c = res.ok && res.chart;
-      if (c && c.view === "5min" && !c.error && !c.stale_until) got.points = (c.bars || []).slice(-110).map(function (b) { return Number(b.close); }).concat(got.points).slice(-160);
+      if (c && c.view === "5min" && !c.error && !c.stale_until) {
+        var bars = (c.bars || []).slice(-110);
+        got.points = bars.map(function (b) { return Number(b.close); }).concat(got.points).slice(-160);
+        got.times = bars.map(function (b) { return fromEt(b.ts); }).concat(got.times).slice(-160);
+      }
       tick();
       root.AutoTradeForm.onQuote();
     });
     return asking[symbol];
+  }
+  /* 美东的 "2026-12-28 13:15" 换成时间戳 */
+  function fromEt(text) {
+    var utc = Date.parse(text.replace(" ", "T") + ":00Z"), ny = Date.parse(new Date(utc).toLocaleString("sv-SE", { timeZone: "America/New_York" }).replace(" ", "T") + "Z");
+    return (2 * utc - ny) / 1000;
+  }
+  /* 走势每个点的时间，末尾多一个给现价。做完的计划只存了价格，按开始到截止平均排 */
+  function timesOf(p, own) {
+    if (p.result && p.result.points) return p.result.points.map(function (v, i, all) { return p.start_ts + (p.end_ts - p.start_ts) * i / Math.max(1, all.length - 1); });
+    if (own && !own.times) return own.points.map(function (v, i, all) { return Math.floor(now() / 60) * 60 - (all.length - 1 - i) * 60; }).concat(now());  // 旧版下单程序不报时间，一分钟一个点往回数
+    return ((own || charts[p.symbol] || {}).times || []).concat(now());
   }
   function pointsOf(symbol) { return (charts[symbol] && charts[symbol].points) || []; }
 
@@ -287,7 +302,7 @@
     }
     if (!$("at-chart") || !p.shares) return;
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
-    var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: wide < 500 ? 330 : 390, levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result ? p.result.points : own ? own.points : pointsOf(p.symbol), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
+    var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: wide < 500 ? 350 : 410, levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
   }
 
@@ -426,7 +441,7 @@
   var ctx = {
     data: function () { return state.data; }, now: now, clock: clock, day: day, money: money, signed: signed, unit: unit, two: two, editsHtml: editsHtml,
     nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, chartOf: chartOf, chart: function (s) { return charts[s]; },
-    pointsOf: pointsOf, pull: pull, reload: load, toast: toast,
+    pointsOf: pointsOf, timesOf: timesOf, pull: pull, reload: load, toast: toast,
     onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, span: span, netHtml: netHtml,
     error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, remove: remove, planCard: planCard,
     edit: function (id) { root.AutoTradeForm.openPlan(ctx, planOf(id), null); }

@@ -37,6 +37,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-levels line { stroke: currentColor; stroke-width: 1.2; stroke-opacity: .6; }
 .dui-levels text { fill: currentColor; }
 .dui-levels .is-end { text-anchor: end; }
+.dui-levels .is-time line { stroke: var(--c-chart-grid); stroke-width: 1; stroke-opacity: 1; }
+.dui-levels .is-time text { fill: var(--chart-axis); font-size: 13px; text-anchor: middle; }
 .dui-levels .is-stop { color: var(--c-text-2); }
 .dui-levels .is-stop line { stroke-opacity: 1; }
 .dui-levels .is-sell { color: var(--c-down); }
@@ -122,7 +124,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-trade > div { display: grid; grid-template-columns: 68px 84px 1fr; gap: 8px; }
 .dui-trade > .dui-trade-top { grid-template-columns: auto auto 1fr auto; align-items: baseline; }
 .dui-orders { display: grid; gap: 4px; }
-.dui-orders > div { display: grid; grid-template-columns: 28px 68px 84px 48px 1fr; gap: 8px; align-items: baseline; padding: 5px 10px; border: 1px solid var(--c-line); border-radius: var(--r); }
+.dui-orders > div { display: grid; grid-template-columns: 28px 62px 78px 46px 1fr; gap: 6px; white-space: nowrap; align-items: baseline; padding: 5px 10px; border: 1px solid var(--c-line); border-radius: var(--r); }
 .dui-orders .is-buy { color: var(--c-up); }
 .dui-orders .is-sell { color: var(--c-down); }
 #at-trades { display: grid; gap: 14px; align-content: start; }

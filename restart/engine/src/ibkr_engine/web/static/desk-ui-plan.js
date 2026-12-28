@@ -32,8 +32,30 @@
      levels: [{ p, kind: "stop"|"sell"|"buy"|"grid", qty, tag }]，排在前面的先写字，写不下的只画线。
      fit: 还要装进图里的价。move: 能像看盘软件那样滚轮缩放、拖动、双击复原（在左边价格上滚只缩放价格）。 */
   var views = {}, drawn = {}, drag = null;
+  /* 底下的时间，和股票图表一个样：隔一段标一个，配一条淡竖线，隔天带日期。at(i) 是第 i 个点的横坐标 */
+  function timeAxis(times, at, left, right, H) {
+    var two = function (n) { return String(n).padStart(2, "0"); }, n = times.length, svg = "", edge = -Infinity;
+    var day = function (d) { return two(d.getMonth() + 1) + "-" + two(d.getDate()); }, multi = day(new Date(times[0] * 1000)) !== day(new Date(times[n - 1] * 1000));
+    var each = (times[n - 1] - times[0]) / 60 / Math.max(1, at(n - 1) - at(0)) * 72;  // 72 像素里过了几分钟
+    var hm = function (t) { return Math.floor(t / 60); };
+    var step = [1, 5, 10, 15, 30, 60, 120, 240, 720].find(function (m) { return m >= each; }) || 1440, was = "";
+    var put = function (i, force) {
+      var d = new Date(times[i] * 1000), x = at(i), date = day(d), min = d.getHours() * 60 + d.getMinutes();
+      if (x < left || x > right || (!force && hm(times[i]) === hm(times[n - 1])) || (!force && i && min % step && date === was)) return;
+      var text = (multi && date !== was ? date + " " : "") + two(d.getHours()) + ":" + two(d.getMinutes()), half = text.length * 4 + 4;
+      var X = Math.max(left + half, Math.min(right - half, x));
+      if (X - half < edge || (!force && X + half > stop)) return;
+      edge = X + half;
+      was = date;
+      svg += '<g class="is-time"><line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="0" y2="' + H + '"/><text x="' + X.toFixed(1) + '" y="' + (H + 16) + '">' + text + "</text></g>";
+    };
+    var end = at(n - 1), stop = end < left || end > right ? right : Math.min(end, right - 24) - 24;  // 给最后一个时间留位置
+    for (var i = 0; i < n - 1; i++) put(i);
+    put(n - 1, true);
+    return svg;
+  }
   function priceLevels(opts) {
-    var o = opts, W = o.width, H = o.height, last = o.last, fmt = function (v) { return v.toFixed(2); };
+    var o = opts, W = o.width, H = o.height - (o.times ? 20 : 0), last = o.last, fmt = function (v) { return v.toFixed(2); };
     var ps = o.levels.map(function (l) { return l.p; }).concat(o.fit || []), V = (o.move && views[o.id]) || { kx: 1, ky: 1, dx: 0, dy: 0 };
     var min = Math.min.apply(null, ps), max = Math.max.apply(null, ps), far = (max - min) * 1.5;
     // 走势和现价都装进来；离得太远就不装，免得挂单挤成一条，标签停在图边上
@@ -55,15 +77,17 @@
     if (last != null) {
       var tw = fmt(last).length * 8.5 + 10, cx = right - tw - 14, Yp = Math.max(12, Math.min(H - 12, y(last)));
       var pts = (o.points || []).concat(last), step = (cx - left - 8) / Math.max(1, pts.length - 1), id = o.id + "-clip";
+      var at = function (i) { return (left + 8 + step * i) * V.kx + V.dx; };
+      if (o.times && o.times.length === pts.length) svg = timeAxis(o.times, at, left, right - 4, H) + svg;
       svg += '<clipPath id="' + id + '"><rect x="' + left + '" y="0" width="' + (cx + 5 - left) + '" height="' + H + '"/></clipPath><g clip-path="url(#' + id + ')">' +
         '<polyline points="' + pts.map(function (v, i) {
-          return ((left + 8 + step * i) * V.kx + V.dx).toFixed(1) + "," + y(v).toFixed(1);
+          return at(i).toFixed(1) + "," + y(v).toFixed(1);
         }).join(" ") + '"/><circle cx="' + (cx * V.kx + V.dx).toFixed(1) + '" cy="' + y(last).toFixed(1) + '" r="4"/></g>' +
         '<rect class="dui-levels-tag" x="' + (cx + 7) + '" y="' + (Yp - 11).toFixed(1) + '" width="' + tw + '" height="22" rx="4"/>' +
         '<text class="dui-levels-last" x="' + (cx + 7 + tw / 2) + '" y="' + (Yp + 5).toFixed(1) + '">' + fmt(last) + "</text>";
     }
     if (o.move) drawn[o.id] = { o: o, left: left };
-    return '<svg class="dui-levels' + (o.move ? '" data-lv="' + esc(o.id) : "") + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.label || "价位图") + '">' + svg + "</svg>";
+    return '<svg class="dui-levels' + (o.move ? '" data-lv="' + esc(o.id) : "") + '" viewBox="0 0 ' + W + " " + o.height + '" role="img" aria-label="' + esc(o.label || "价位图") + '">' + svg + "</svg>";
   }
 
   /* 价位图的缩放和拖动。图随时会重画，所以听在 document 上，位置记在 views 里 */

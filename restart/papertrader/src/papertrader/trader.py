@@ -34,6 +34,7 @@ class Feed:
     bar_at: float = 0.0
     error: str = ""
     points: list[float] = field(default_factory=list)
+    times: list[int] = field(default_factory=list)  # 和 points 一一对应
     trades: list[float] = field(default_factory=list)  # 延迟行情没有现成的 5 秒线，用这几秒的成交价拼
     price: float = 0.0
     tick_at: float = 0.0
@@ -313,7 +314,7 @@ class Trader:
             f.minutes.append([minute, o, h, lo, c, v, wap])
         f.recent = [x for x in f.recent if x[0] > ts - 35 * 60] + [(ts, h, lo, v)]
         if end % 60 == 0:
-            f.points = (f.points + [c])[-160:]
+            f.points, f.times = (f.points + [c])[-160:], (f.times + [end])[-160:]
         for r in self.runners.values():
             if r.plan["symbol"] != symbol:
                 continue
@@ -504,7 +505,7 @@ class Trader:
         alone = r.holds.get("trouble") or r.holds.get("feed") or ("行情是延迟的" if f.kind == DELAYED else "")
         return {
             "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds,
-            "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points[-160:], "feed_error": f.error,
+            "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
             "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
             **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),
         }  # fmt: skip

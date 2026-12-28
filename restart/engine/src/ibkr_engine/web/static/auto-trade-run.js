@@ -76,12 +76,18 @@
     var U = root.DeskUI, r = p.run || {}, unit = p.symbol === "MNQ" ? "手" : "股";
     var part = function (name, n, body, none) { return "<div><b>" + name + (n ? ' <span class="dui-muted">' + n + "</span>" : "") + "</b>" + (n ? body() : '<div class="dui-muted">' + none + "</div>") + "</div>"; };
     var orders = (r.orders || []).slice().sort(function (a, b) { return b.price - a.price; }), lots = (r.lots || []).slice().reverse(), done = r.trades || [];
-    if (p.state === "待开") return part("挂单", 0, null, "到点才挂");
-    return part("挂单", orders.length, function () {
-      return U.orderRows(orders.map(function (o) {
-        return { no: o.no ? "#" + o.no : "", buy: o.side > 0, what: { entry: "开仓", take: "止盈", stop: "止损", close: "平仓" }[o.kind], price: ctx.money(o.price), qty: o.qty, unit: unit, note: o.stop ? "止损 " + ctx.money(o.stop) : "" };
+    var rows = function () {
+      return U.orderRows(orders.map(function (o, i) {
+        return { no: o.no ? "#" + o.no : p.state === "待开" ? i + 1 : "", buy: o.side > 0, what: { entry: "开仓", take: "止盈", stop: "止损", close: "平仓" }[o.kind], price: ctx.money(o.price), qty: o.qty, unit: unit, note: o.stop ? "止损 " + ctx.money(o.stop) : "" };
       }));
-    }, "没有") + part("持仓", lots.length, function () {
+    };
+    if (p.state === "待开") {  // 还没发，先列出到点要挂的
+      orders = root.AutoTradeMath.levels(p).filter(function (l) { return l.kind === "buy" || l.kind === "sell"; }).map(function (l) {
+        return { side: l.kind === "buy" ? 1 : -1, kind: "entry", price: l.p, qty: l.qty, stop: l.kind === "buy" ? p.stop_low : p.stop_high };
+      }).sort(function (a, b) { return b.price - a.price; });
+      return part("预挂", orders.length, rows, "没有");
+    }
+    return part("挂单", orders.length, rows, "没有") + part("持仓", lots.length, function () {
       return U.tradePairs(lots.map(function (l) {
         return { held: true, side: l.side, qty: l.qty, unit: unit, net: l.net, note: l.grid ? "网格" : "", open: ctx.money(l.open), openAt: ctx.clock(l.open_ts, true), close: r.last ? ctx.money(r.last) : "--", closeAt: "" };
       }));

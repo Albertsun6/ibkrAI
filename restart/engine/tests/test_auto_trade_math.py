@@ -1,6 +1,8 @@
 """自动交易的前端算术：价位、止损、赚约亏约。期望值是手算的，不从被测代码里抄。"""
 
 import json
+import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -56,3 +58,30 @@ def test_mnq_counts_two_dollars_a_point_and_quarter_ticks():
 def test_rough_buying_power_never_guesses_without_funds():
     assert js("M.most(10000, 100)") == {"buy": 400, "sell": 333}
     assert js("M.most(null, 100)") is None
+
+
+def axis(minutes, width=700, **more):
+    """价位图底下写了哪些时间。minutes 是每个点在 2026-12-28 22:00（香港）之后几分钟，最后一个是现价。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    ui = JS.with_name("desk-ui-plan.js")
+    opts = {"id": "x", "width": width, "height": 400, "last": 100, "levels": [{"p": 98, "kind": "stop"}, {"p": 102, "kind": "stop"}],
+            "points": [100] * (len(minutes) - 1), "times": [1798466400 + m * 60 for m in minutes], **more}  # fmt: skip
+    code = f"globalThis.DeskUI = {{ esc: String }}; require({json.dumps(str(ui))}); console.log(globalThis.DeskUI.priceLevels({json.dumps(opts)}))"
+    svg = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True, env={**os.environ, "TZ": "Asia/Hong_Kong"}).stdout
+    return re.findall(r'class="is-time">.*?x="([\d.]+)".*?>([^<]+)</text>', svg)
+
+
+def test_chart_shows_round_times_and_now():
+    seen = axis(range(3, 98))
+    assert [t for _, t in seen] == ["22:03", "22:15", "22:30", "22:45", "23:00", "23:15", "23:37"]
+    xs = [float(x) for x, _ in seen]
+    assert all(b - a > 40 for a, b in zip(xs, xs[1:], strict=False))  # 不会叠在一起
+
+
+def test_chart_times_across_midnight_and_few_points():
+    assert [t for _, t in axis(range(100, 141, 5))][0] == "12-28 23:40"
+    assert "12-29 00:00" in [t for _, t in axis(range(100, 141, 5))]
+    assert [t for _, t in axis([0, 1, 1.5])] == ["22:00", "22:01"]  # 同一分钟只写一次
+    assert [t for _, t in axis([5])] == ["22:05"]

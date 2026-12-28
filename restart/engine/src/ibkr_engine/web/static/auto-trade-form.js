@@ -207,7 +207,7 @@
       $("at-sum").innerHTML = o.win > 0 ? '<div class="dui-sum" data-tip="做成一轮约赚；打到止损约亏，不含手续费"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + "</b></span><span>亏约 <b class=\"dui-down\">" +
         ctx.signed(-o.down) + (same ? "" : " / " + ctx.signed(-o.up)) + "</b></span><span>盈亏比 <b>" + M.ratioText(o.win, Math.max(o.down, o.up)) + "</b></span></div>" : "";
     } else $("at-sum").innerHTML = "";
-    $("at-pic").innerHTML = p ? U.priceLevels({ id: "at-form", width: 420, height: form.dock ? 250 : 372, levels: M.levels(p), points: ctx.pointsOf(p.symbol), last: ctx.lastOf(p.symbol), label: "价位图" }) : "";
+    $("at-pic").innerHTML = p ? U.priceLevels({ id: "at-form", width: 420, height: form.dock ? 270 : 392, levels: M.levels(p), points: ctx.pointsOf(p.symbol), times: ctx.timesOf(p), last: ctx.lastOf(p.symbol), label: "价位图" }) : "";
     if (!form.dock) paintQuote();
   }
   function paintQuote() {

@@ -469,3 +469,12 @@ def test_grid_does_not_reopen_after_a_stop(tmp_path, stop, restart):
     rig.wait(180, 102.0)
     assert not cells(rig) and not any(f.grid and f.kind == "entry" for f in rig.r.fills[n:])
     assert rig.r.net == rig.ib.pos and rig.r.rules.gpos == 0
+
+
+def test_page_gets_a_time_for_every_point(rig):
+    rig.go()
+    rig.wait(180, 102.0)
+    v = next(iter(rig.t.view()["plans"].values()))
+    assert len(v["times"]) == len(v["points"]) > 3
+    assert v["times"][-1] == rig.ts // 60 * 60
+    assert {b - a for a, b in zip(v["times"], v["times"][1:], strict=False)} == {60}
