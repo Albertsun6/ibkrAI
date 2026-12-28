@@ -62,7 +62,8 @@
   /* 价位图：开始后画盈透那边真的挂单；程序停了就画它最后一次报来的 */
   function levels(p) {
     var TAG = { stop: "止损", take: "止盈", close: "平仓" };
-    if (!p.run || p.run.state !== "运行" || !p.run.orders.length) return null;
+    if (!p.run || p.run.state !== "运行") return null;
+    if (!p.run.orders.length) return root.AutoTradeMath.levels(p).map(function (l) { return { p: l.p, kind: l.kind, qty: 0, tag: "没挂" }; });
     return p.run.orders.map(function (o) {
       return { p: o.price, kind: o.kind === "stop" ? "stop" : o.side > 0 ? "buy" : "sell", qty: o.kind === "stop" ? 0 : o.qty, tag: (TAG[o.kind] || "") + " " + count(o.qty) };
     }).sort(function (a, b) { return (b.kind === "stop") - (a.kind === "stop"); });
@@ -99,6 +100,7 @@
       var was = JSON.stringify([paper().running, paper().ready]);
       ctx.data().paper = res.paper;
       ctx.plans().forEach(function (p) { if (p.live) p.run = res.runs[p.plan_id] || null; });
+      if (!box && ctx.plans().some(function (p) { return p.state === "待开" && active(p); })) ctx.reload();  // 刚开始：把「修改」「删除」收起来
       ctx.redraw(was !== JSON.stringify([res.paper.running, res.paper.ready]));
     });
   }
@@ -123,7 +125,7 @@
       el.addEventListener("click", function (ev) { onClick(ev); });
       el.addEventListener("input", function () { say(""); rest(); });
     }
-    $("at-run-modal").innerHTML = U.modal({ title: title, cls: "dui-lg is-fit is-sim", headHtml: " ", maskAttr: 'data-atr-close="1"', bodyHtml: body + '<div class="dui-error-text" id="atr-err" aria-live="polite"></div>',
+    $("at-run-modal").innerHTML = U.modal({ title: title, cls: "dui-lg is-fit is-sim", maskAttr: 'data-atr-close="1"', closeAttr: 'data-atr-close="1" data-ai-exempt="pure-visual"', bodyHtml: body + '<div class="dui-error-text" id="atr-err" aria-live="polite"></div>',
       footerHtml: '<span class="dui-muted" id="atr-left"></span><div class="dui-spacer"></div>' + U.button({ label: "取消", attr: 'data-atr-close="1" data-ai-exempt="pure-visual"' }) + foot });
     box = { kind: kind };
     root.DeskCore.pushEsc(ESC_ID, function () { close(); });
@@ -132,6 +134,12 @@
   function askStart() {
     show("start", "启动", '<div>到点会往盈透<b>模拟账户</b>自动发单，不再逐单确认。</div><div class="dui-muted">关掉网页也接着跑。电脑重启后要重新启动。</div>',
       root.DeskUI.button({ label: "启动", primary: true, attr: 'data-atr-go="start"' + ATTR }));
+  }
+  function askHold(id) {
+    var p = planOf(id), r = p.run, name = r.held ? "恢复开仓" : "不开仓";
+    show("hold", name + " " + p.symbol, "<div>" + (r.held ? "重新挂进场单。" : r.pos ? "撤掉没成交的进场单，手里的 " + count(r.pos) + " 照常等止盈止损，平完就结束。" : "手里没有持仓，这条会直接结束，不能恢复。") + "</div>",
+      root.DeskUI.button({ label: name, primary: true, attr: 'data-atr-go="' + (r.held ? "resume" : "hold") + '"' + ATTR }));
+    box.id = id;
   }
   /* 平仓框：打开就先停开新仓，30 秒没动自动关掉并恢复 */
   function askFlat(id) {
@@ -159,7 +167,7 @@
   function go(kind) {
     var mine = box, price = kind === "limit" ? Number($("atr-price").value) : 0;
     if (kind === "limit" && !(price > 0)) return say("限价要填一个大于 0 的数");
-    var call = kind === "start" ? post("start") : post("act", { plan_id: box.id, action: "flat", price: price, token: box.token });
+    var hold = kind === "hold" || kind === "resume", call = kind === "start" ? post("start") : hold ? post("act", { plan_id: box.id, action: kind }) : post("act", { plan_id: box.id, action: "flat", price: price, token: box.token });
     document.querySelectorAll("#at-run-modal [data-atr-go]").forEach(function (b) { b.disabled = true; });
     call.then(function (res) {
       if (box === mine) {
@@ -169,7 +177,7 @@
           document.querySelectorAll("#at-run-modal [data-atr-go]").forEach(function (b) { b.disabled = false; });
         }
       } else if (!res.ok) ctx.toast(res.error || "没办成", "error");
-      if (res.ok) ctx.toast(kind === "start" ? "已启动" : "正在平仓");
+      if (res.ok) ctx.toast({ start: "已启动", hold: "不再开新仓", resume: "已恢复开仓" }[kind] || "正在平仓");
       poll();
     });
   }
@@ -187,10 +195,8 @@
     else if (hit("start")) askStart();
     else if (hit("stop")) send("stop", {}, "已停止");
     else if ((id = hit("flat"))) askFlat(id);
-    else if ((id = hit("hold"))) {
-      var held = planOf(id).run.held;
-      send("act", { plan_id: id, action: held ? "resume" : "hold" }, held ? "已恢复开仓" : "不再开新仓");
-    } else return false;
+    else if ((id = hit("hold"))) askHold(id);
+    else return false;
     return true;
   }
 

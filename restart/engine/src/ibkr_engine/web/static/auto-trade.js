@@ -1,10 +1,10 @@
 /* 自动交易（#auto-trade）：列表页，点一行进监控页 #auto-trade/编号；新建、修改、设置的弹框在 auto-trade-form.js。
-   个股右栏那一格在 auto-trade-pane.js，和这页共用数据、行情和同一个弹框。
+   个股右栏那一格在 auto-trade-pane.js，只管新建，和这页共用数据、行情和同一张表单。
    界面全用 DeskUI 组件。不下单；模拟在截止后才算，没有的数写「--」，不放假数。模拟盘（live）的真实挂单和按钮在 auto-trade-run.js。 */
 (function (root) {
   "use strict";
 
-  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, armed: "", skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
+  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
   var quotes = {}, charts = {}, asking = {};  // 代码 → 行情行 / { bars, ladder, points } / 正在取
   var RANK = { "进行中": 0, "待开": 1, "已结束": 2 };
 
@@ -13,7 +13,6 @@
   function toast(msg, kind) { root.DeskCore.toast(msg, kind || "info"); }
   function onPage() { return /^#auto-trade([/?]|$)/.test(root.location.hash || ""); }
   function plans() { return (state.data && state.data.plans) || []; }
-  function paneSymbol() { return root.AutoTradePane ? root.AutoTradePane.symbol() : ""; }
   /* 换到别的页就算离开；自动交易页里面来回切不算 */
   function where() { return onPage() ? "#auto-trade" : root.location.hash; }
   function planOf(id) { return plans().find(function (p) { return p.plan_id === id; }); }
@@ -81,7 +80,6 @@
     var id = detailId(), want = extra ? [extra] : [];
     if (root.AutoTradeForm.symbol()) want.push(root.AutoTradeForm.symbol());
     if (onPage()) plans().forEach(function (p) { if (id ? p.plan_id === id : p.state !== "已结束") want.push(p.symbol); });
-    if (paneSymbol()) want.push(paneSymbol());
     want = want.filter(function (s, i) { return s !== "MNQ" && want.indexOf(s) === i; }).slice(0, 40);
     rent(want);
     if (!want.length || (pulling && !extra)) return Promise.resolve();
@@ -212,7 +210,7 @@
       }).reverse()) : '<div class="dui-muted">' + esc(whyEmpty(p, r)) + "</div>") + "</div>";
   }
   function deleteButton(p) {
-    return root.DeskUI.button({ label: state.armed === p.plan_id ? "确认删除" : "删除", attr: 'data-at-del="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' });
+    return root.DeskUI.button({ label: "删除", attr: 'data-at-del="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' });
   }
   function detailHtml(U, id) {
     var p = planOf(id), back = U.button({ label: "返回", attr: 'data-at-back="1" data-ai-exempt="route-nav"' });
@@ -247,13 +245,12 @@
         return '<button type="button" class="dui-btn' + (x === p ? " is-on" : "") + '" data-at-row="' + esc(x.plan_id) + '" data-ai-exempt="route-nav">AT' + x.num + " " + esc(strategyName(x.strategy)) + "&nbsp; " + netHtml(x) + "</button>";
       }).join("") + "</div>" : "") +
       (editsHtml(p) ? '<div class="dui-detail-box">' + editsHtml(p) + "</div>" : "") +
-      '<div class="dui-foot-line"><button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再保存">复制</button></div>';
+      '<div class="dui-foot-line"><button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再提交">复制</button></div>';
   }
 
   /* 每秒和每次来行情时只改会变的那几处，不重画整页 */
   function tick() {
     var p = planOf(detailId()), U = root.DeskUI;
-    if (paneSymbol()) root.AutoTradePane.tick();
     if (!onPage()) return;
     if (!p) {
       document.querySelectorAll("#at-table [data-at-row]").forEach(function (tr) {
@@ -323,13 +320,12 @@
       state.error = res.ok ? "" : (res.error || "读不到自动交易的记录");
       if (res.ok) { state.data = res; state.skew = res.now - Date.now() / 1000; }
       if (onPage()) paint();
-      if (paneSymbol()) root.AutoTradePane.paint();
+      root.AutoTradePane.paintTop();
       if (res.ok) pull();
       if (onPage() && root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("auto-trade");
     });
   }
   function open() {
-    state.armed = "";
     var m = /[?&]symbol=([^&]+)/.exec(root.location.hash || "");
     if (!m) return load();
     root.history.replaceState(null, "", "#auto-trade");
@@ -345,14 +341,31 @@
   function go(id) { root.location.hash = id ? "auto-trade/" + encodeURIComponent(id) : "auto-trade"; }
   /* 从个股右栏进监控页，返回时回到原来那页 */
   function openFrom(id) { state.from = root.location.hash; go(id); }
+  function showOnly(sym) { state.find = sym; state.filter = "all"; }
   function back() { if (state.from) root.location.hash = state.from; else go(""); }
-  function remove(id) {
-    if (state.armed !== id) { state.armed = id; paint(); return; }
-    state.armed = "";
-    root.DeskCore.apiJson("/api/auto-trade/plans/cancel", { method: "POST", json: { plan_id: id } }).then(function (res) {
+  function cancel(id) {
+    return root.DeskCore.apiJson("/api/auto-trade/plans/cancel", { method: "POST", json: { plan_id: id } }).then(function (res) {
       toast(res.ok ? "已删除" : (res.error || res.message || "删除失败"), res.ok ? "info" : "error");
-      if (res.ok && detailId() === id) back();
-      else load();
+      return res.ok;
+    });
+  }
+  function remove(id) {
+    var p = planOf(id);
+    root.DeskUI.confirm({
+      title: "删除 AT" + p.num, tag: [kindName(p), p.live], okLabel: "确认删除", warn: true, bodyHtml: planCard(p),
+      onOk: function () {
+        cancel(id).then(function (ok) {
+          if (ok && detailId() === id) back();
+          else load();
+        });
+      }
+    });
+  }
+  /* 确认框里的那张卡：提交和删除共用 */
+  function planCard(p, footHtml) {
+    return root.DeskUI.heroCard({
+      badge: (p.shares || 0).toLocaleString("en-US") + " " + unit(p), symbol: p.symbol, amount: money(p.low) + " ~ " + money(p.high), note: strategyName(p.strategy), footHtml: footHtml,
+      subHtml: day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")
     });
   }
 
@@ -394,27 +407,28 @@
     });
     root.addEventListener("hashchange", function () {
       root.AutoTradeRun.close();
-      if (where() !== state.formAt) root.AutoTradeForm.close();
+      if (where() !== state.formAt && !root.AutoTradePane.owns()) root.AutoTradeForm.close();
       if (!detailId()) state.from = "";
-      if (!onPage() && !paneSymbol()) rent([]);
+      if (!onPage() && !root.AutoTradeForm.symbol()) rent([]);
     });
     document.addEventListener("visibilitychange", function () { if (document.hidden) rent([]); });
     root.addEventListener("pagehide", function () { rent([]); });
     root.addEventListener("resize", tick);
-    var busy = function () { return document.hidden || !(onPage() || paneSymbol() || root.AutoTradeForm.isOpen()); };
+    var busy = function () { return document.hidden || !(onPage() || root.AutoTradeForm.isOpen()); };
     root.setInterval(function () { if (!busy()) tick(); }, 1000);
     root.setInterval(function () { if (!busy()) pull(); }, 2000);
     root.setInterval(function () { if (!document.hidden && onPage() && root.AutoTradeRun.wanted()) root.AutoTradeRun.poll(); }, 2000);
     // 状态会随时间变（待开 → 进行中 → 已结束），开着页面时跟着刷新
-    root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen() && !state.armed) load(); }, 30000);
+    root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen()) load(); }, 30000);
   }
 
   var ctx = {
     data: function () { return state.data; }, now: now, clock: clock, day: day, money: money, signed: signed, unit: unit, two: two, editsHtml: editsHtml,
     nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, chartOf: chartOf, chart: function (s) { return charts[s]; },
     pointsOf: pointsOf, pull: pull, reload: load, toast: toast,
-    onOpen: function () { state.formAt = where(); }, plans: plans, span: span, netHtml: netHtml, strategyName: strategyName, kindName: kindName,
-    error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom
+    onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, span: span, netHtml: netHtml,
+    error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, remove: remove, planCard: planCard,
+    edit: function (id) { root.AutoTradeForm.openPlan(ctx, planOf(id), null); }
   };
   /* 模拟盘的新数来了：开关变了才重画整页，平时只改会变的几处 */
   ctx.redraw = function (all) {

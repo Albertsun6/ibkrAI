@@ -53,6 +53,7 @@
     var split = (pv.rows || []).some(function (r) { return r.partial; });
     return U.modal({
       wide: true,
+      cls: "is-confirm",
       title: "改为「" + (pv.owner_name || pv.owner_id) + "」会一起变动",
       maskAttr: 'data-oc-cancel="1"',
       closeAttr: 'data-oc-cancel="1"',

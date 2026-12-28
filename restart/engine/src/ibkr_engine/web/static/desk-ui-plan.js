@@ -15,8 +15,7 @@
   }
 
   /* 现价在最低和最高之间的位置，左最低右最高 */
-  function rangeBar(value, low, high, blank) {
-    if (blank && value == null) return '<span class="dui-range-bar"></span>';  // 只画两头，不放现价
+  function rangeBar(value, low, high) {
     if (value == null || !(high > low)) return "--";
     var pct = Math.max(0, Math.min(100, (value - low) / (high - low) * 100));
     return '<span class="dui-range-bar"' + tip("距低 " + (value - low).toFixed(2) + "，距高 " + (high - value).toFixed(2)) +
@@ -156,19 +155,44 @@
     });
   }
 
-  /* 窄栏里的小表：列宽固定、撑满容器，不能拖。cols: [{ k, t, w（像素，不写就占剩下的）, num }]，cell(row, col) 返回 html */
-  function miniTable(opts) {
-    var o = opts, cls = function (c) { return c.num ? "num" : "l"; };
-    if (!o.rows.length) return '<div class="dui-empty">' + esc(o.emptyText || "没有") + "</div>";
-    return '<table class="qt dui-dt is-ruled dui-mini"><thead><tr>' + o.cols.map(function (c) {
-      return '<th class="' + cls(c) + '"' + (c.w ? ' style="width:' + c.w + 'px"' : "") + ">" + esc(c.t) + "</th>";
-    }).join("") + "</tr></thead><tbody>" + o.rows.map(function (r) {
-      return "<tr " + (o.rowAttr ? o.rowAttr(r) : "") + ">" + o.cols.map(function (c) { return '<td data-k="' + esc(c.k) + '" class="' + cls(c) + '">' + o.cell(r, c) + "</td>"; }).join("") + "</tr>";
-    }).join("") + "</tbody></table>";
+  /* 确认类弹窗，规矩和下单核对窗一样：键盘不算，只有点确认才执行；ai 为真时标明并先锁一秒。
+     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、ai、onOk。返回关闭函数 */
+  function confirm(opts) {
+    var el = document.createElement("div"), escId = "dui-confirm", core = root.DeskCore, no = 'data-dui-no="1" data-ai-exempt="pure-visual"';
+    var old = document.getElementById(escId);
+    if (old) old._close();
+    function close() { el.remove(); core.popEsc(escId); }
+    el.id = escId;
+    el._close = close;
+    el.innerHTML = U.modal({
+      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
+      bodyHtml: opts.bodyHtml,
+      footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
+    });
+    el.addEventListener("click", function (ev) {
+      var yes = ev.target.closest("[data-dui-yes]");
+      if (!yes && !ev.target.closest("button[data-dui-no]") && !ev.target.hasAttribute("data-dui-no")) return;
+      if (yes && !ev.detail) return core.toast("防误触：请用鼠标或触控点击确认", "warn");
+      close();
+      if (yes) opts.onOk();
+    });
+    document.body.appendChild(el);
+    core.pushEsc(escId, close);
+    var ok = el.querySelector("[data-dui-yes]");
+    (opts.ai || opts.warn ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
+    if (opts.ai) root.setTimeout(function () { ok.disabled = false; ok.textContent = opts.okLabel; }, 1000);
+    return close;
+  }
+
+  /* 确认框里的主角：左边数量和代码、右边价格是大字，时间和策略是小字，footHtml 放最下面一行 */
+  function heroCard(o) {
+    return '<div class="ot-ticket-card"><div class="dlg-hero num"><div class="dlg-hero-l"><div class="dlg-hd-l"><span class="dlg-badge is-plain">' + esc(o.badge) + '</span><span class="dlg-sym">' + esc(o.symbol) + "</span></div>" +
+      '<div class="dlg-hero-sub">' + o.subHtml + '</div></div><div class="dlg-hero-r"><div class="dlg-hero-amt">' + esc(o.amount) + '</div><div class="dlg-hero-sub">' + esc(o.note) + "</div></div></div>" +
+      (o.footHtml ? '<div class="dui-hero-foot num">' + o.footHtml + "</div>" : "") + "</div>";
   }
 
   Object.assign(U, {
-    miniTable: miniTable, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
+    confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
     priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

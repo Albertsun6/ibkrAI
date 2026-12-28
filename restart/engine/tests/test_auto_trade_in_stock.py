@@ -1,4 +1,4 @@
-"""个股里的自动交易：语音只填表不保存、缺什么就问、个股页认当前这只。"""
+"""个股里的自动交易：语音只填表、弹确认框，不提交、缺什么就问、个股页认当前这只。"""
 
 import json
 import subprocess
@@ -95,7 +95,7 @@ console.log(JSON.stringify([
 
 
 def test_filling_never_saves():
-    """填表这条路上没有保存：存只发生在弹框里点「保存」。"""
+    """填表这条路上没有保存：存只发生在确认框里点「确认提交」。"""
     src = (STATIC / "auto-trade-pane.js").read_text(encoding="utf-8")
     assert "fetch(" not in src and "/api/" not in src and ".click(" not in src
 
@@ -106,3 +106,47 @@ def test_simple_view_is_left_before_showing_the_pane():
     body = inspector.split("function openAuto(sym)")[1].split("\n  }\n")[0]
     assert "exitStockSimple()" in body
     assert "exitStockSimple: function" in (STATIC / "desk.js").read_text(encoding="utf-8")
+
+
+def test_cards_follow_start_and_end():
+    """待开能改能撤；进行中不能改、有倒计时；结束留一小时；股价下面只放进行中的。"""
+    script = """
+const fs = require("fs"); global.window = global;
+eval(fs.readFileSync(process.argv[1], "utf8"));
+let now = 0;
+const plan = { plan_id: "p1", num: 7, symbol: "AAPL", low: 100, high: 110, shares: 300, start_ts: 1000, end_ts: 2000 };
+window.DeskCore = { esc: String };
+window.AutoTradePage = { ctx: { now: () => now, data: () => ({}), plans: () => [plan], money: String, strategyName: () => "区间", kindName: () => "模拟", day: String, clock: String, netHtml: () => "+5" } };
+const see = (t, sym, only) => { now = t; return window.AutoTradePane.topHtml(sym || "AAPL", only); };
+console.log(JSON.stringify([
+  see(999).includes("is-wait") && see(999).includes("data-at-top-edit") && see(999).includes("data-at-top-del"),
+  see(1000).includes("is-run") && see(1000).includes('data-at-until="2000"') && !see(1000).includes("data-at-top-del"),
+  see(2000).includes("is-end") && see(2000).includes("+5") && !see(2000).includes("is-run"),
+  see(5599) !== "" && see(5600) === "",
+  see(999, "AAPL", true) === "" && see(1000, "AAPL", true) !== "" && see(2000, "AAPL", true) === "",
+  see(1000, "MSFT") === "",
+]));
+"""
+    out = subprocess.run(["node", "-e", script, str(STATIC / "auto-trade-pane.js")], capture_output=True, text=True, timeout=20)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == [True] * 6
+
+
+def test_nothing_is_sent_without_the_confirm_box():
+    """和挂单一样：点「提交」或 AI 填完都只弹确认框，鼠标点「确认提交」才发请求。"""
+    form = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
+    assert form.count('"/api/auto-trade/plans"') == 1
+    ask = form.split("function ask(")[1].split("\n  }\n")[0]
+    assert 'onOk: function () { send("/api/auto-trade/plans", p); }' in ask
+    confirm = (STATIC / "desk-ui-plan.js").read_text(encoding="utf-8").split("function confirm(")[1].split("\n  }\n")[0]
+    assert confirm.index("if (yes && !ev.detail) return") < confirm.index("if (yes) opts.onOk();")
+    assert '(opts.ai ? " disabled" : "")' in confirm
+
+
+def test_every_dialog_uses_the_shared_shells():
+    """弹窗只有两个外壳：下单核对窗 .otdlg 和 DeskUI.modal；不用浏览器自带的确认框。"""
+    for path in STATIC.glob("*.js"):
+        src = path.read_text(encoding="utf-8")
+        assert "root.confirm(" not in src and "window.confirm(" not in src, path.name
+        if 'aria-modal="true"' in src:
+            assert path.name in {"desk-ui.js", "order-modal.js", "order-modal-views.js", "setup-wizard.js"}, path.name

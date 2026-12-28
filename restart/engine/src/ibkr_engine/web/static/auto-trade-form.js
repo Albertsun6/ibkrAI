@@ -1,10 +1,11 @@
-/* 自动交易的弹框：新建、修改、设置。最快的填法：标的、最高、最低，其余用默认。 */
+/* 自动交易的表单：弹框里新建、修改、设置，也能嵌进个股右栏（openDock）只管新建。字段、默认值、算法、保存只有这一套。
+   最快的填法：标的、最高、最低，其余用默认。页面上同时只有一张表单。 */
 (function (root) {
   "use strict";
 
-  var ESC_ID = "auto-trade-modal", HALF = 1800;
-  var ctx = null, form = null;
-  /* form：null | { kind: "settings" } | { kind: "plan", plan, symbol, start, len, ownLow, ownHigh, ownTime, ownShares, setLow, setHigh, wasOwn }；own* 表示不要再用默认值覆盖，set* 表示这次亲手填过 */
+  var ESC_ID = "auto-trade-modal", HALF = 1800, FORMS = "#at-modal, .insp-auto-host";
+  var ctx = null, form = null, asking = null;
+  /* form：null | { kind: "settings" } | { kind: "plan", live, dock（嵌在哪个容器，弹框没有）, onSaved, plan, symbol, start, len, ownLow, ownHigh, ownTime, ownShares, setLow, setHigh, wasOwn }；own* 表示不要再用默认值覆盖，set* 表示这次亲手填过 */
 
   function $(id) { return document.getElementById(id); }
   function esc(v) { return root.DeskCore.esc(v); }
@@ -12,22 +13,36 @@
   function say(text) { if ($("at-err")) $("at-err").textContent = text || ""; }
   function isPlan() { return !!form && form.kind === "plan"; }
 
-  function close() {
+  function close(replacing) {
     if (!form) return;
+    var dock = form.dock, kept = form.kept;
+    closeAsk();
     form = null;
-    $("at-modal").innerHTML = "";
+    (dock || $("at-modal")).innerHTML = "";
+    if (dock) return;
     root.DeskCore.popEsc(ESC_ID);
+    if (!replacing) root.AutoTradePane.resume(kept);  // 弹框占用了右栏那张表单，关掉后还回去
   }
+  /* 填到一半的内容；什么都没动过就是 null */
+  function draft() {
+    if (!(form.ownLow || form.ownHigh || form.ownTime || form.ownShares)) return null;
+    return { symbol: form.symbol, high: Number($("at-high").value) || 0, low: Number($("at-low").value) || 0, shares: Number($("at-shares").value) || 0,
+      start_ts: form.start, end_ts: form.start + form.len, strategy: $("at-strategy").value, live: form.live, own: form.wasOwn || (form.setLow && form.setHigh) };
+  }
+  /* 右栏的表单切走后还留着，看不见时不算开着 */
+  function isOpen() { return !!form && (!form.dock || !!form.dock.offsetParent); }
   function show(kind, title, cls, headHtml, bodyHtml, footHtml) {
     var U = root.DeskUI, attr = 'data-at-close="1" data-ai-exempt="pure-visual"';
+    var kept = !form ? null : form.dock ? draft() : form.kept;
+    close(true);
     $("at-modal").innerHTML = U.modal({
-      title: title, cls: "dui-lg " + cls, headHtml: headHtml || " ", maskAttr: 'data-at-mask="1"', bodyHtml: bodyHtml,
+      title: title, cls: "dui-lg " + cls, headHtml: headHtml, maskAttr: 'data-at-mask="1"', closeAttr: attr, bodyHtml: bodyHtml,
       footerHtml: (footHtml || '<div class="dui-spacer"></div>') + U.button({ label: "取消", attr: attr }) +
-        U.button({ label: "保存", primary: true, id: "at-save", attr: 'data-at-save="1" data-ai-exempt="destructive"' })
+        saveButton(kind)
     });
-    form = { kind: kind };
+    form = { kind: kind, kept: kept };
     ctx.onOpen();
-    root.DeskCore.pushEsc(ESC_ID, close);
+    root.DeskCore.pushEsc(ESC_ID, function () { close(); });
   }
 
   /* ---------- 时间：半小时一档，开始列未来 24 小时，截止列开始之后 24 小时 ---------- */
@@ -60,44 +75,87 @@
   function box(id, cls, attrs, value) {
     return root.DeskUI.input({ id: id, cls: cls, dataAttr: 'autocomplete="off" ' + (attrs || ""), value: value });
   }
-  function openPlan(context, plan, like) {
-    ctx = context;
-    var U = root.DeskUI, from = plan || like || {}, ready = !!from.low, set = ctx.data().strategies;
-    show("plan", plan ? "修改" : "新建", "is-fit is-sim",
-      U.switcher({ left: "实盘", right: "模拟", on: true, disabled: true, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"', tip: "实盘还没开放，先用模拟" }),
-      '<div class="dui-plan"><form id="at-form" class="dui-rows" autocomplete="off">' +
-        '<label for="at-symbol">标的</label><span class="dui-suggest">' + box("at-symbol", "is-code", 'placeholder="代码" autocapitalize="characters" spellcheck="false"', from.symbol) + '<span id="at-found"></span></span><div class="dui-side" id="at-quote"></div>' +
-        '<label for="at-high" class="is-high" data-tip="预测最高价">最高</label>' + box("at-high", "is-high", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
-        '<div class="dui-side"><label for="at-low" class="is-low" data-tip="预测最低价">最低</label>' + box("at-low", "is-low", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") + "</div>" +
-        '<label for="at-start" class="is-start">开始</label>' + U.select({ id: "at-start", cls: "is-start" }) +
-        '<div class="dui-side"><label for="at-end" class="is-end">截止</label>' + U.select({ id: "at-end", cls: "is-end" }) + U.input({ id: "at-date", type: "date", cls: "is-date", dataAttr: 'aria-label="日期"' }) + "</div>" +
-        '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") + '<div class="dui-side" id="at-most"></div>' +
-        '<div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div>' +
-        (plan ? '<div class="is-full">' + ctx.editsHtml(plan) + "</div>" : "") +
-      '</form><div class="dui-plan-chart" id="at-pic"></div></div>',
-      U.select({ id: "at-strategy", cls: "is-quiet", value: from.strategy || "1", tip: "策略", options: set.map(function (s) { return { id: s[0], label: s[1] }; }) }) +
-        '<div class="dui-spacer"><span class="dui-muted" id="at-now" data-tip="当前时间"></span></div>');
+  function saveButton(kind) { return root.DeskUI.button({ label: kind === "settings" ? "保存" : "提交", primary: true, id: "at-save", attr: 'data-at-save="1" data-ai-exempt="destructive"' }); }
+  /* 左边是真发单的那一档：连着盈透模拟账户时叫「模拟盘」、可以选；否则是还没开放的「实盘」 */
+  function paper() { var p = ctx.data().paper; return !!(p && p.ready); }
+  function kindSwitch(live) {
+    var on = paper();
+    return root.DeskUI.switcher({ left: on ? "模拟盘" : "实盘", right: "模拟", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
+      tip: on ? "模拟盘：到点往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
+  }
+  function strategySelect(value) {
+    return root.DeskUI.select({ id: "at-strategy", cls: "is-quiet", value: value, tip: "策略", options: ctx.data().strategies.map(function (s) { return { id: s[0], label: s[1] }; }) });
+  }
+  function setLive(live) {
+    form.live = live;
+    document.querySelector("[data-at-kind]").setAttribute("aria-checked", String(!live));
+    (form.dock ? form.dock.firstElementChild : document.querySelector("#at-modal .dui-modal-card")).classList.toggle("is-sim", !live);
+  }
+  /* 两种摆法共用：开好以后把没给的填上默认 */
+  function begin(from, plan, live) {
+    var ready = !!from.low;
     Object.assign(form, {
       plan: plan, symbol: from.symbol || "", start: from.start_ts || 0, len: from.start_ts ? from.end_ts - from.start_ts : 7200,
-      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own
+      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own, ai: !!from.ai
     });
+    setLive(live);
     if (!form.start) defaultTime();
     if (form.start <= ctx.now()) form.start = nextHalf();
     paintTime();
     if (form.symbol) choose(form.symbol); else { calc(); focusOn("at-symbol"); }
+  }
+  function openPlan(context, plan, like) {
+    ctx = context;
+    var U = root.DeskUI, from = plan || like || {}, ready = !!from.low, live = !!from.live && paper();
+    show("plan", plan ? "修改" : "新建", "is-fit is-sim",
+      kindSwitch(live),
+      '<div class="dui-plan"><form id="at-form" class="dui-rows" autocomplete="off">' +
+        '<label for="at-symbol">标的</label><span class="dui-suggest">' + box("at-symbol", "is-code", 'placeholder="代码" autocapitalize="characters" spellcheck="false"', from.symbol) + '<span id="at-found"></span></span><div class="dui-side" id="at-quote"></div>' +
+        '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
+        '<div class="dui-side"><label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") + "</div>" +
+        '<label for="at-start">开始</label>' + U.select({ id: "at-start" }) +
+        '<div class="dui-side"><label for="at-end">截止</label>' + U.select({ id: "at-end", cls: "is-end" }) + U.input({ id: "at-date", type: "date", cls: "is-date", dataAttr: 'aria-label="日期"' }) + "</div>" +
+        '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") + '<div class="dui-side" id="at-most"></div>' +
+        '<div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div>' +
+        (plan ? '<div class="is-full">' + ctx.editsHtml(plan) + "</div>" : "") +
+      '</form><div class="dui-plan-chart" id="at-pic"></div></div>',
+      strategySelect(from.strategy || "1") +
+        '<div class="dui-spacer"><span class="dui-muted" id="at-now" data-tip="当前时间"></span></div>');
+    begin(from, plan, live);
+  }
+  /* 嵌进个股右栏：标的就是这只股票，头部已有代码和现价，这里不再写。存好后交给 onSaved(plan) */
+  function openDock(context, host, from, onSaved) {
+    close(true);
+    ctx = context;
+    var U = root.DeskUI, ready = !!from.low, live = !!from.live && paper();
+    host.innerHTML = '<div class="dui-lg dui-dock is-sim"><div class="dui-dock-top">' + strategySelect(from.strategy || "1") + kindSwitch(live) + "</div>" +
+      '<form id="at-form" class="dui-rows is-four" autocomplete="off">' +
+        '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
+        '<label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") +
+        '<label for="at-start">开始</label>' + U.select({ id: "at-start" }) +
+        '<label for="at-end">截止</label>' + U.select({ id: "at-end", cls: "is-end" }) +
+        '<label for="at-date">日期</label>' + U.input({ id: "at-date", type: "date", cls: "is-date" }) +
+        '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") +
+        '<div class="is-full dui-side" id="at-most"></div><div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div></form>' +
+      saveButton() + '<div class="dui-plan-chart" id="at-pic"></div></div>';
+    form = { kind: "plan", dock: host, onSaved: onSaved };
+    begin(from, null, live);
   }
   function focusOn(id) { $(id).focus(); if ($(id).select) $(id).select(); }
 
   function choose(symbol) {
     var sameForm = form;
     form.symbol = symbol;
-    $("at-symbol").value = symbol;
-    $("at-found").innerHTML = "";
+    if (!form.dock) {
+      $("at-symbol").value = symbol;
+      $("at-found").innerHTML = "";
+    }
     if (!form.ownTime) { defaultTime(); paintTime(); }
     calc();
-    focusOn("at-high");
-    ctx.chartOf(symbol).then(function () { if (form === sameForm) fill(); });
-    ctx.pull(symbol).then(function () { if (form === sameForm) fill(); });
+    if (!form.dock) focusOn("at-high");  // 右栏里不抢焦点，手机上会弹出键盘
+    Promise.all([ctx.chartOf(symbol), ctx.pull(symbol)].map(function (got) { return got.then(function () { if (form === sameForm) fill(); }); })).then(function () {
+      if (form === sameForm && form.ai) savePlan();  // AI 填完直接弹确认框；这会儿用户已经动手改了就不弹
+    });
   }
   /* 没动过的最高、最低、股数先填一个默认的 */
   function fill() {
@@ -132,15 +190,15 @@
     if (!isPlan()) return;
     var M = root.AutoTradeMath, U = root.DeskUI, p = form.symbol ? values() : null, most = M.most(ctx.data().funds, ctx.lastOf(form.symbol));
     $("at-unit").textContent = form.symbol === "MNQ" ? "数量" : "股数";
-    $("at-most").innerHTML = most && form.symbol !== "MNQ" ? '<span data-tip="按买入 25% 保证金粗算，个股可能更高">可买 <b class="dui-up">' + most.buy.toLocaleString("en-US") +
-      '</b></span><span data-tip="按卖空 30% 保证金粗算，没查能不能借到券">可卖 <b class="dui-down">' + most.sell.toLocaleString("en-US") + "</b></span>" : "";
+    $("at-most").innerHTML = most && form.symbol !== "MNQ" ? '<span data-tip="按买入 25% 保证金粗算，个股可能更高">可买 <b>' + most.buy.toLocaleString("en-US") +
+      '</b></span><span data-tip="按卖空 30% 保证金粗算，没查能不能借到券">可卖 <b>' + most.sell.toLocaleString("en-US") + "</b></span>" : "";
     if (p && p.shares > 0) {
       var o = M.outcome(p), same = Math.round(o.down) === Math.round(o.up);
       $("at-sum").innerHTML = o.win > 0 ? '<div class="dui-sum" data-tip="做成一轮约赚；打到止损约亏，不含手续费"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + "</b></span><span>亏约 <b class=\"dui-down\">" +
         ctx.signed(-o.down) + (same ? "" : " / " + ctx.signed(-o.up)) + "</b></span><span>盈亏比 <b>" + M.ratioText(o.win, Math.max(o.down, o.up)) + "</b></span></div>" : "";
     } else $("at-sum").innerHTML = "";
-    $("at-pic").innerHTML = p ? U.priceLevels({ id: "at-form", width: 420, height: 372, levels: M.levels(p), points: ctx.pointsOf(p.symbol), last: ctx.lastOf(p.symbol), label: "价位图" }) : "";
-    paintQuote();
+    $("at-pic").innerHTML = p ? U.priceLevels({ id: "at-form", width: 420, height: form.dock ? 250 : 372, levels: M.levels(p), points: ctx.pointsOf(p.symbol), last: ctx.lastOf(p.symbol), label: "价位图" }) : "";
+    if (!form.dock) paintQuote();
   }
   function paintQuote() {
     var q = ctx.quote(form.symbol), name = ctx.nameOf(form.symbol), last = ctx.lastOf(form.symbol);
@@ -194,21 +252,37 @@
     if (form.start <= ctx.now()) {
       form.start = nextHalf();
       paintTime();
-      return say("开始已过，已改到 " + ctx.clock(form.start) + "，再点保存");
+      return say("开始已过，已改到 " + ctx.clock(form.start) + "，再点提交");
     }
     var p = values();
     if (!p) { say("最高价要大于最低价"); return focusOn("at-high"); }
-    send("/api/auto-trade/plans", Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.wasOwn || (form.setLow && form.setHigh) }));
+    if (!(p.shares > 0) || p.shares % 3) { say("数量要是 3 的倍数，因为分三档挂单"); return focusOn("at-shares"); }
+    Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.wasOwn || (form.setLow && form.setHigh) });
+    if (form.live) p.live = true;
+    ask(p, form.ai);
+    form.ai = false;
   }
+  /* 点「提交」或 AI 填完都先弹确认框，点确认才存 */
+  function ask(p, ai) {
+    var o = root.AutoTradeMath.outcome(p);
+    closeAsk();
+    asking = root.DeskUI.confirm({
+      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [p.live ? "模拟盘" : "模拟", p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
+      bodyHtml: ctx.planCard(Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
+      onOk: function () { send("/api/auto-trade/plans", p); }
+    });
+  }
+  function closeAsk() { if (asking) asking(); asking = null; }
   function send(url, body) {
     var current = form;
     $("at-save").disabled = true;
     api(url, body).then(function (res) {
       if (form !== current) return res.ok && ctx.reload();
-      if (!res.ok) { $("at-save").disabled = false; return say(res.error || res.message || "没有保存"); }
-      close();
-      ctx.toast("已保存");
-      ctx.reload();
+      if (!res.ok) { $("at-save").disabled = false; return say(res.error || res.message || "提交失败"); }
+      var done = form.onSaved, isSettings = !isPlan();
+      close(!!done);
+      if (!done) ctx.toast(isSettings ? "已保存" : "已提交");
+      ctx.reload().then(function () { if (done) done(ctx.plans().find(function (p) { return p.plan_id === res.plan_id; })); });
     });
   }
 
@@ -241,7 +315,7 @@
     var id;
     if (hit("close") || ev.target.hasAttribute("data-at-mask")) close();
     else if ((id = hit("pick"))) pick(id);
-    else if (hit("kind")) say("实盘还没开放，先用模拟");
+    else if (hit("kind")) { if (paper()) setLive(!form.live); else say("实盘还没开放，先用模拟"); }
     else if (hit("save")) {
       if (isPlan()) savePlan();
       else send("/api/auto-trade/settings", { tol: $("at-tol").value, stop: $("at-stop").value, ratio: form.ratio, floor: form.floor });
@@ -250,8 +324,9 @@
   }
   document.addEventListener("input", function (ev) {
     var t = ev.target;
-    if (!form || !t.closest || !t.closest("#at-modal")) return;
+    if (!form || !t.closest || !t.closest(FORMS)) return;
     say("");
+    form.ai = false;
     if (form.kind === "settings") return paintSettings(t.id === "at-stop");
     if (t.id === "at-symbol") {
       if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; calc(); }
@@ -269,9 +344,9 @@
     }
     calc();
   });
-  /* 回车：标的 → 最高 → 最低 → 保存按钮，再回车才存 */
+  /* 回车：标的 → 最高 → 最低 → 提交按钮，再回车出确认框 */
   document.addEventListener("keydown", function (ev) {
-    if (ev.key !== "Enter" || ev.isComposing || !form || !ev.target.closest("#at-modal") || ev.target.tagName !== "INPUT") return;
+    if (ev.key !== "Enter" || ev.isComposing || !form || !ev.target.closest(FORMS) || ev.target.tagName !== "INPUT") return;
     ev.preventDefault();
     var first = document.querySelector("[data-at-pick]");
     if (ev.target.id === "at-symbol") return first ? pick(first.getAttribute("data-at-pick")) : form.symbol && focusOn("at-high");
@@ -282,10 +357,10 @@
   document.addEventListener("focusout", function (ev) { if (ev.target.id === "at-symbol" && $("at-found")) { asked++; $("at-found").innerHTML = ""; } });
   document.addEventListener("mousedown", function (ev) { if (ev.target.closest && ev.target.closest("#at-found")) ev.preventDefault(); });
   document.addEventListener("submit", function (ev) { if (ev.target.id === "at-form") ev.preventDefault(); });
-  root.setInterval(function () { if (isPlan()) $("at-now").textContent = ctx.clock(ctx.now(), true); }, 500);
+  root.setInterval(function () { if (isPlan() && !form.dock) $("at-now").textContent = ctx.clock(ctx.now(), true); }, 500);
 
   root.AutoTradeForm = {
-    openPlan: openPlan, openSettings: openSettings, close: close, onClick: onClick, onQuote: onQuote,
-    isOpen: function () { return !!form; }, symbol: function () { return isPlan() ? form.symbol : ""; }
+    openPlan: openPlan, openDock: openDock, openSettings: openSettings, close: close, onClick: onClick, onQuote: onQuote,
+    isOpen: isOpen, symbol: function () { return isPlan() && isOpen() ? form.symbol : ""; }, dockedIn: function (host) { return !!form && form.dock === host; }
   };
 })(window);

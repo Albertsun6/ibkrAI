@@ -5,7 +5,6 @@
 .dui-lg .dui-top, .dui-lg .dui-btn, .dui-lg .dui-seg button, .dui-lg .dui-muted, .dui-lg table.qt.dui-dt, .dui-lg .dui-top .dui-inp { font-size: 15px; }
 .dui-lg .dui-btn, .dui-lg .dui-seg button, .dui-lg .dui-top-row .dui-inp { height: 32px; line-height: 30px; padding: 0 11px; }
 .dui-lg .dui-top-row { gap: 8px; min-height: 40px; }
-.dui-lg .dui-modal-title { font-size: 18px; }
 .dui-page-title { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); white-space: nowrap; }
 .dui-top-row input.dui-inp.dui-inp-find { width: 130px; }
 .dui-meta { border: 0; padding: 4px 2px; background: none; color: var(--c-text-2); font: inherit; cursor: pointer; white-space: nowrap; }
@@ -74,19 +73,9 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-rows .dui-inp.is-code { text-transform: uppercase; }
 .dui-rows input.dui-inp.is-date { width: 158px; }
 .dui-rows .dui-sel.is-end { width: 130px; }
-.dui-rows .is-high, .dui-rows .dui-inp.is-high { color: var(--c-down); }
-.dui-rows .is-low, .dui-rows .dui-inp.is-low { color: var(--c-up); }
-.dui-rows .is-start, .dui-rows .dui-sel.is-start { color: var(--c-brand); }
-.dui-rows .is-end, .dui-rows .dui-sel.is-end { color: var(--c-warn); }
-.dui-rows .dui-inp.is-high { border-color: var(--c-down); background: var(--c-down-bg); }
-.dui-rows .dui-inp.is-low { border-color: var(--c-up); background: var(--c-up-bg); }
-.dui-rows .dui-sel.is-start { border-color: var(--c-brand); background: var(--c-brand-soft); }
-.dui-rows .dui-sel.is-end { border-color: var(--c-warn); background: var(--c-warn-soft); }
 .dui-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-left: 8px; color: var(--c-text-2); }
 .dui-side label + .dui-inp, .dui-side label + .dui-sel { margin-left: -10px; }
 .dui-side > span > b:first-child { color: var(--c-text); }
-.dui-side .dui-up { color: var(--c-up); }
-.dui-side .dui-down { color: var(--c-down); }
 .dui-quote { font-size: 21px; color: var(--c-text); font-variant-numeric: tabular-nums; }
 .dui-stack { display: grid; line-height: 1.35; }
 .dui-sum { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-top: 9px; border-top: 1px solid var(--c-line); }
@@ -161,7 +150,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
   .dui-lg .dui-top-row, .dui-lg .dui-top-row .dui-spacer { flex-wrap: wrap; flex-shrink: 1; }
   .dui-lg .dui-top-row .dui-spacer { justify-content: flex-end; }
 }
-@media (prefers-reduced-motion: reduce) { .dui-dt td { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .dui-dt td { animation: none !important; } :is(.ot-ord-row.is-run, tr.is-auto-run > td) { animation: none; background: color-mix(in srgb, var(--c-warn) 38%, var(--c-bg)); } }
 .dui-pie { display: flex; align-items: center; gap: 14px; font-size: var(--fs-detail); color: var(--c-text-2); }
 .dui-pie svg { width: 96px; height: 96px; flex: none; transform: rotate(-90deg); border-radius: 50%; }
 .dui-pie-leg { display: grid; gap: 2px; }
@@ -175,16 +164,56 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-level i, .dui-level u { position: absolute; left: 0; top: 0; bottom: 0; }
 .dui-level i { background: var(--c-brand); }
 .dui-level.is-low i, .dui-level u { background: var(--c-down); }
-/* 窄栏里的小表，格子里可以放第二行小字 */
-table.qt.dui-dt.dui-mini { width: 100%; min-width: 0; table-layout: fixed; }
-.dui-mini :is(th, td) { position: static; }
-.dui-mini small { display: block; color: var(--c-text-2); font-size: var(--fs-sm); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
-.dui-mini small.is-ends { display: flex; justify-content: space-between; }
-/* 右栏第三格「自动交易」 */
+/* 嵌在右栏里的表单：名字和框两组一行，按钮撑满 */
+.dui-dock { display: grid; gap: 11px; }
+.dui-dock-top { display: flex; align-items: center; justify-content: space-between; }
+.dui-rows.is-four { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
+.dui-rows.is-four input.dui-inp, .dui-rows.is-four .dui-sel { width: 100%; min-width: 0; box-sizing: border-box; }
+.dui-rows.is-four input.dui-inp.is-date { padding: 0 6px; font-size: 15px; }
+.dui-dock .dui-side { margin-left: 0; }
+.dui-dock :is(.dui-side, .dui-sum) { justify-content: space-between; }
+.dui-dock > .dui-btn { justify-content: center; height: 40px; font-size: 16px; text-align: center; }
+.dui-dock.is-sim > .dui-btn.is-primary { background: var(--c-text-2); border-color: var(--c-text-2); color: var(--c-bg); }
+.dui-dock .dui-plan-chart { width: auto; min-width: 0; }
+.dui-dock .dui-plan-chart .dui-levels { max-width: none; }
+/* 确认框里的卡，大小跟下单核对窗一致 */
+.dui-modal-card .dlg-hero { flex-wrap: wrap; }
+.dui-modal-card .dlg-hero-r { margin-left: auto; }
+.dui-modal-card .dlg-hero-sub { white-space: nowrap; }
+.dlg-badge.is-plain { background: var(--c-brand); }
+.otenv.is-plain { background: var(--c-seg); color: var(--c-text-2); }
+.dui-hero-foot { display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid var(--c-line); font-size: 15px; }
+/* 自动交易的单：进行中的挂在股价下面，全部的在「总览」分页；列表里那只股票也闪 */
+.ot-ord-row.is-auto { padding: 8px 10px; border-left: 4px solid var(--c-text-2); background: var(--c-bg); cursor: pointer; }
+.ot-ord-row.is-run { border: 2px solid var(--c-warn); color: var(--c-text); animation: auto-run 1s ease-in-out infinite alternate; }
+.ot-ord-row.is-run .ot-ord-role { padding: 3px 7px; background: var(--c-warn); color: var(--c-bg); }
+.ot-ord-row.is-run .ot-ord-left { color: var(--c-warn); font-size: 17px; }
+.ot-ord-row.is-auto.is-end { opacity: .65; }
+tr.is-auto-run > td { animation: auto-run 1s ease-in-out infinite alternate; }
+@keyframes auto-run { from { background: var(--c-bg); } to { background: color-mix(in srgb, var(--c-warn) 38%, var(--c-bg)); } }
 .insp-auto-host { display: none; flex: 1 1 auto; min-height: 0; padding: 8px 11px 12px; overflow-y: auto; }
-.insp-auto-bar { display: flex; justify-content: flex-end; padding-bottom: 8px; }
 .detail.is-auto-mode .insp-auto-host { display: block; }
 .detail.is-auto-mode > .dscroll > .insp-auto-host { order: 3; }
-.detail.is-auto-mode :is(#desk-ticket-slot, #desk-detail-facts, #desk-dtabs, #s-ticket),
-.detail.is-auto-mode > .dscroll > :is(#desk-detail-body, #s-detail-body),
-#s-detail.is-auto-mode > .dscroll { display: none; }
+.detail:is(.is-auto-mode, .is-own-mode) :is(#desk-ticket-slot, #desk-detail-facts, #desk-dtabs, #s-ticket),
+.detail:is(.is-auto-mode, .is-own-mode) > .dscroll > :is(#desk-detail-body, #s-detail-body),
+#s-detail:is(.is-auto-mode, .is-own-mode) > .dscroll { display: none; }
+/* 右栏「总览」分页：三个框，每框最多三张卡 */
+.dh-own, .is-own-mode [data-dh-slot="run"] { display: none; }
+.is-own-mode .dh-own { display: grid; gap: 10px; padding: 10px 0 4px; }
+.detail.is-own-mode .dh { flex: 1 1 auto; min-height: 0; overflow-y: auto; border-bottom: 0; }
+.dh-box { padding: 8px 10px 10px; border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.dh-box.is-auto { background: color-mix(in srgb, var(--c-warn) 8%, var(--c-bg)); }
+.dh-box.is-pos { background: var(--c-brand-soft); }
+.dh-box.is-orders { background: var(--c-muted); }
+.dh-box-h { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.dh-box .dh-pos-slot, .dh-box .dh-ord-slot { display: block; margin: 0; }
+.dh-box [data-dh-slot]:empty::after { content: "没有"; color: var(--c-text-2); font-size: var(--fs-sm); }
+.dh-box .ot-ord-list > :nth-child(n + 4), .dh-box .dp-leg:nth-of-type(n + 5) { display: none; }
+.dh-box .ot-ord-row, .dp-leg { background: var(--c-bg); }
+.dh-box .dp-pos { margin: 0; padding: 0 0 6px; border: 0; background: none; }
+.dh-box .dp-pos-i:first-child .k { display: none; }
+.dh-box .dp-pos:has(+ .dp-leg:last-child) { display: none; }
+.dh-box .dp-pos:has(+ .dp-leg:last-child) + .dp-leg { margin-top: 0; }
+.dp-leg { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--c-line); border-radius: var(--r-sm); font-size: var(--fs-sm); }
+.dp-leg > :last-child { text-align: right; }
+.insp-mbtn[data-n]:not([data-n=""])::after { content: attr(data-n); margin-left: 4px; font-size: var(--fs-xs, 11px); opacity: .75; }
