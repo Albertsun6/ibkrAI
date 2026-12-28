@@ -106,6 +106,11 @@
     put("at-trades", trades(p));
   }
 
+  /* 程序提前收工的，截止时间没到也算结束 */
+  function settle(p) {
+    if (p.state === "进行中" && p.run && (p.run.state === "已结束" || p.run.state === "没跑")) p.state = "已结束";
+    return p;
+  }
   /* 有模拟盘的计划在跑时，两秒取一次 */
   function poll() {
     if (busy || !ctx || !ctx.data()) return;
@@ -113,11 +118,12 @@
     root.DeskCore.apiJson("/api/auto-trade/paper").then(function (res) {
       busy = false;
       if (!res.ok || !ctx.data()) return;
-      var was = JSON.stringify([paper().running, paper().ready]);
+      function shape() { return JSON.stringify([paper().running, paper().ready, ctx.plans().map(function (p) { return p.state; })]); }
+      var was = shape();
       ctx.data().paper = res.paper;
-      ctx.plans().forEach(function (p) { if (p.live) p.run = res.runs[p.plan_id] || null; });
+      ctx.plans().forEach(function (p) { if (p.live) p.run = res.runs[p.plan_id] || null; settle(p); });
       if (!box && ctx.plans().some(function (p) { return p.state === "待开" && active(p); })) ctx.reload();  // 刚开始：把「修改」「删除」收起来
-      ctx.redraw(was !== JSON.stringify([res.paper.running, res.paper.ready]));
+      ctx.redraw(was !== shape());
     });
   }
 
@@ -217,7 +223,7 @@
   }
 
   root.AutoTradeRun = {
-    init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, headButton: headButton, onClick: onClick, poll: poll, close: close,
+    init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, headButton: headButton, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && (paper().running || !!box); }
   };
 })(typeof window !== "undefined" ? window : globalThis);

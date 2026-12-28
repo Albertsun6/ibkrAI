@@ -11,7 +11,7 @@
 
   /* ---------- 上方：这只股票的自动交易，进行中整行一直闪，结束后变灰再留一小时 ---------- */
   var KEEP = 3600;
-  function stateOf(p, now) { return now < p.start_ts ? "wait" : now < p.end_ts ? "run" : "end"; }
+  function stateOf(p, now) { return now < p.start_ts ? "wait" : now < p.end_ts && p.state !== "已结束" ? "run" : "end"; }
   function topHtml(symbol, runOnly) {
     var c = C(), now = c.now(), rank = { run: 0, wait: 1, end: 2 };
     if (!c.data()) return "";

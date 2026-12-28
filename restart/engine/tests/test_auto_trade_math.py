@@ -85,3 +85,17 @@ def test_chart_times_across_midnight_and_few_points():
     assert "12-29 00:00" in [t for _, t in axis(range(100, 141, 5))]
     assert [t for _, t in axis([0, 1, 1.5])] == ["22:00", "22:01"]  # 同一分钟只写一次
     assert [t for _, t in axis([5])] == ["22:05"]
+
+
+def test_plan_the_paper_program_closed_early_shows_as_ended():
+    run_js = JS.with_name("auto-trade-run.js")
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    cases = [["进行中", "已结束"], ["进行中", "没跑"], ["进行中", "运行"], ["待开", "待开"], ["进行中", None]]
+    code = (
+        f"require({json.dumps(str(run_js))}); console.log(JSON.stringify({json.dumps(cases)}"
+        ".map(([s, r]) => AutoTradeRun.settle({state: s, run: r && {state: r}}).state)))"
+    )
+    out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == ["已结束", "已结束", "进行中", "待开", "进行中"]

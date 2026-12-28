@@ -334,7 +334,7 @@
     return root.DeskCore.apiJson("/api/auto-trade/plans").then(function (res) {
       if (seq !== state.seq) return;
       state.error = res.ok ? "" : (res.error || "读不到自动交易的记录");
-      if (res.ok) { state.data = res; state.skew = res.now - Date.now() / 1000; }
+      if (res.ok) { res.plans.forEach(root.AutoTradeRun.settle); state.data = res; state.skew = res.now - Date.now() / 1000; }
       if (onPage()) paint();
       root.AutoTradePane.paintTop();
       if (res.ok) pull();
