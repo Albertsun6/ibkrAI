@@ -54,6 +54,8 @@ def box_grid(rules, box, c):
 
 
 class Rules:
+    waits = frozenset()         # 哪一头还有没挂的档，等价格回来
+
     def setup(self, spec, rounds, version, grid_rule=fixed_grid):
         self.spec, self.rounds, self.ver, self.grid_rule = spec, rounds, version, grid_rule
         self.k = -1
@@ -100,6 +102,7 @@ class Rules:
         self.E = {B: [None] * 3, S: [None] * 3}
         self.frac = {B: 1.0, S: 1.0}
         self.off = {B: False, S: False}
+        self.waits = frozenset()
         self.done = False
         self._reset_trade()
         self.grid, self.gpos, self.broke = None, 0, False
@@ -130,16 +133,22 @@ class Rules:
 
     # ---------- 两头 ----------
     def arm(self, side, price):
+        """挂一头的三档。价格已经越过的先记着，等它回到里面再挂，不然一挂就在离止损很近的地方成交。"""
         if self.done or self.off[side]:
-            return
-        if (price <= self.stop_px[B]) if side == B else (price >= self.stop_px[S]):
             return
         q = int(self.base * self.frac[side])
         for i, x in enumerate(self.ent_px[side]):
-            if self.E[side][i] is None and q > 0:
+            if self.E[side][i] is not None or q <= 0:
+                continue
+            if price <= x if side == B else price >= x:
+                self.waits = self.waits | {side}
+            else:
                 self.E[side][i] = self.limit(side, q, x, ("E", side, i))
+        if None not in self.E[side]:
+            self.waits = self.waits - {side}
 
     def drop(self, side):
+        self.waits = self.waits - {side}
         for i in range(3):
             self.kill(self.E[side][i])
             self.E[side][i] = None
@@ -320,6 +329,8 @@ class Rules:
         if whole and t >= self.r["end"]:
             self.finish()
             return
+        for side in sorted(self.waits):
+            self.arm(side, c)
         if whole and t % 60 == 0:
             self.minute(t, c)
         if self.ver >= 2:

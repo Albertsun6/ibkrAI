@@ -12,8 +12,9 @@ def wave(sec: float) -> float:
     return 0.6 * math.sin(sec / 720 * 2 * math.pi)
 
 
-def chaos(path, seed: int, strategy: str) -> Rig:
-    rnd = random.Random(seed)
+def chaos(path, seed: int, strategy: str, user: bool = False) -> Rig:
+    rnd, hand = random.Random(seed), random.Random(seed + 1000)
+    flat_at = T0 + hand.randint(200, 1500)
     shares = {"1": 300, "2": 600, "3": 600}[strategy]
     p = plan(strategy=strategy, shares=shares, end_ts=T0 + 1800)
     rig = Rig(Store(path), plans=[p])
@@ -45,6 +46,14 @@ def chaos(path, seed: int, strategy: str) -> Rig:
                     rig.connect()
             if rig.r.running and "trouble" in rig.r.holds and rnd.random() < 0.1:
                 rig.t.command(p["plan_id"], "resume")
+        if user and rig.r.running and not down:  # 人在旁边乱点
+            if hand.random() < 0.06:
+                rig.t.command(p["plan_id"], hand.choice(["pause", "unpause", "resume", "resume"]), token="a")
+            if hand.random() < 0.02 and rig.r.net:
+                rig.t.command(p["plan_id"], "hold")
+            if rig.ts >= flat_at:
+                limit = round(px + hand.choice([-0.3, 0.3]), 2) if hand.random() < 0.3 else 0.0
+                rig.t.command(p["plan_id"], "flat", limit)
         wild = wild * 0.98 + rnd.gauss(0, 0.05 if strategy != "1" and rig.ts < T0 + 1200 else 0.3)  # 前面来回震荡，后面乱走
         px = min(107.0, max(97.0, 102 + wave(rig.ts - T0) + wild))
         rig.bar(round(px, 2))
@@ -64,6 +73,16 @@ def chaos(path, seed: int, strategy: str) -> Rig:
 @pytest.mark.parametrize("seed", range(12))
 def test_ends_flat_whatever_happens(tmp_path, seed, strategy):
     rig = chaos(tmp_path, seed, strategy)
+    assert rig.ib.pos == 0 == rig.r.net, (rig.r.state, rig.r.note, rig.r.holds)
+    assert not [x for x in rig.ib.book.values() if x.state in ("live", "held")]
+    assert rig.r.state == "已结束"
+    assert sum(f.qty for f in rig.r.fills) == sum(e[3] for e in rig.ib.execs)
+
+
+@pytest.mark.parametrize("strategy", ["1", "2", "3"])
+@pytest.mark.parametrize("seed", range(12))
+def test_ends_flat_whatever_the_user_clicks(tmp_path, seed, strategy):
+    rig = chaos(tmp_path, seed, strategy, user=True)
     assert rig.ib.pos == 0 == rig.r.net, (rig.r.state, rig.r.note, rig.r.holds)
     assert not [x for x in rig.ib.book.values() if x.state in ("live", "held")]
     assert rig.r.state == "已结束"

@@ -503,6 +503,8 @@ class Trader:
         elif r.holds or r.pauses:
             doing = "暂停开仓"
         alone = r.holds.get("trouble") or r.holds.get("feed") or ("行情是延迟的" if f.kind == DELAYED else "")
+        if r.running and r.rules is not None and r.rules.waits and not doing:
+            alone = "，".join(x for x in (alone, "价格已越过，回来再挂") if x)
         return {
             "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds,
             "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,

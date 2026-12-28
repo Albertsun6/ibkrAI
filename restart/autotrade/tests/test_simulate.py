@@ -50,6 +50,17 @@ def test_sell_high_buy_low():
     assert r["net"] == pytest.approx(1047, abs=0.5) and all(t["side"] == -1 for t in r["trades"])
 
 
+def test_start_beyond_the_levels_waits_for_price_to_come_back():
+    # 开始在 155（三档卖出都越过了），一直不回来就不做
+    assert play(session([(0, 155), (120, 155)]))["trades"] == []
+    # 回到 152 再上到 154.6：按 153.5、154、154.5 卖出，不是一开始就在 155 卖
+    r = play(session([(0, 155), (20, 152), (50, 154.6), (100, 149.9), (120, 149.9)]))
+    assert r["net"] == pytest.approx(1047, abs=0.5) and all(t["side"] == -1 for t in r["trades"])
+    # 连止损都过了，回来也照样补挂
+    r = play(session([(0, 157), (20, 152), (50, 154.6), (100, 149.9), (120, 149.9)]))
+    assert r["net"] == pytest.approx(1047, abs=0.5)
+
+
 def test_own_stop_price_is_used():
     # 均价 150.5。默认止损 149 亏 1.5；自己填 147.5 就亏 3。另扣手续费 0.01 和止损滑点 0.03
     s = session([(0, 152), (30, 149.9), (60, 147), (120, 147)])

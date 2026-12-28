@@ -20,6 +20,39 @@ def test_places_both_sides_with_stops(rig):
     assert not any(x.account != "DU0000001" for x in rig.ib.book.values())
 
 
+@pytest.mark.parametrize("start", [103.9, 104.5, 107.0])  # 越过两档、越过三档、连止损都过了
+def test_levels_already_passed_wait_until_price_comes_back(rig, start):
+    rig.go(start)
+    passed = [x for x in (103.6, 103.8, 104.0) if x <= start]
+    assert rig.ib.pos == 0 and not rig.ib.execs
+    assert sorted(x.price for x in rig.live("entry")) == sorted({100.0, 100.2, 100.4, 103.6, 103.8, 104.0} - set(passed))
+    rig.wait(30, start)
+    assert rig.ib.pos == 0 and rig.r.state == "运行"
+    assert "回来再挂" in rig.t.view()["plans"]["p" * 32]["why"]
+    rig.wait(10, 103.0)
+    assert sorted(x.price for x in rig.live("entry")) == [100.0, 100.2, 100.4, 103.6, 103.8, 104.0]
+    rig.wait(10, 103.7)
+    assert rig.ib.pos == -100 == -rig.covered()
+    assert "回来再挂" not in rig.t.view()["plans"]["p" * 32]["why"]
+
+
+def test_passed_levels_stay_away_after_other_side_fills(rig):
+    rig.go(104.5)
+    rig.bar(100.4)  # 一下子掉到买入价：先成交买入，卖出那头不能再挂
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 100 == rig.covered() and not [x for x in rig.live("entry") if x.side < 0]
+
+
+def test_hold_also_covers_waiting_levels(rig):
+    rig.go(104.5)
+    rig.t.command("p" * 32, "pause", token="a")
+    rig.wait(10, 103.0)
+    assert not rig.live("entry")
+    rig.t.command("p" * 32, "unpause", token="a")
+    rig.wait(10, 103.0)
+    assert len(rig.live("entry")) == 6
+
+
 def test_round_trip_ends_flat(rig):
     rig.go()
     rig.bar(100.4)
