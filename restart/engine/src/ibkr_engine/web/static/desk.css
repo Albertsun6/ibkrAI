@@ -464,8 +464,8 @@ html.nav-collapsed #btn-side { background: var(--c-seg-on); color: var(--c-text)
   gap: 10px;
   padding: 4px 10px;
   border-radius: var(--r-sm);
-  background: var(--c-muted);
-  border: 1px solid var(--c-head-line);
+  background: var(--c-brand-soft);
+  border: 1px solid color-mix(in srgb, var(--c-brand) 35%, transparent);
   font-size: var(--fs-sm);
   line-height: 1.3;
 }

@@ -54,10 +54,10 @@ def register_auto_trade_routes(
         if bad is not None:
             return bad
         try:
-            await asyncio.to_thread(action, body)
+            result = await asyncio.to_thread(action, body)
         except auto_trade.PlanError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-        return {"ok": True}
+        return {"ok": True, "plan_id": result} if isinstance(result, str) else {"ok": True}
 
     @app.post("/api/auto-trade/plans")
     async def api_auto_trade_save(request: Request):

@@ -95,7 +95,7 @@ console.log(JSON.stringify([
 
 
 def test_filling_never_saves():
-    """填表这条路上没有保存：存只发生在弹框里点「保存」。"""
+    """填表这条路上没有保存：存只发生在表单里点「保存」。"""
     src = (STATIC / "auto-trade-pane.js").read_text(encoding="utf-8")
     assert "fetch(" not in src and "/api/" not in src and ".click(" not in src
 
@@ -106,3 +106,35 @@ def test_simple_view_is_left_before_showing_the_pane():
     body = inspector.split("function openAuto(sym)")[1].split("\n  }\n")[0]
     assert "exitStockSimple()" in body
     assert "exitStockSimple: function" in (STATIC / "desk.js").read_text(encoding="utf-8")
+
+
+def test_cards_follow_start_and_end():
+    """待开能改能撤；进行中不能改、有倒计时；结束留一小时；股价下面只放进行中的。"""
+    script = """
+const fs = require("fs"); global.window = global;
+eval(fs.readFileSync(process.argv[1], "utf8"));
+let now = 0;
+const plan = { plan_id: "p1", num: 7, symbol: "AAPL", low: 100, high: 110, shares: 300, start_ts: 1000, end_ts: 2000 };
+window.DeskCore = { esc: String };
+window.AutoTradePage = { ctx: { now: () => now, data: () => ({}), plans: () => [plan], money: String, strategyName: () => "区间", kindName: () => "模拟", day: String, clock: String, netHtml: () => "+5" } };
+const see = (t, sym, only) => { now = t; return window.AutoTradePane.topHtml(sym || "AAPL", only); };
+console.log(JSON.stringify([
+  see(999).includes("is-wait") && see(999).includes("data-at-top-edit") && see(999).includes("data-at-top-del"),
+  see(1000).includes("is-run") && see(1000).includes('data-at-until="2000"') && !see(1000).includes("data-at-top-del"),
+  see(2000).includes("is-end") && see(2000).includes("+5") && !see(2000).includes("is-run"),
+  see(5599) !== "" && see(5600) === "",
+  see(999, "AAPL", true) === "" && see(1000, "AAPL", true) !== "" && see(2000, "AAPL", true) === "",
+  see(1000, "MSFT") === "",
+]));
+"""
+    out = subprocess.run(["node", "-e", script, str(STATIC / "auto-trade-pane.js")], capture_output=True, text=True, timeout=20)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == [True] * 6
+
+
+def test_paper_account_asks_before_saving():
+    """选了会真发单的模拟盘，点「保存」先出确认框，点「下单」才发请求。"""
+    form = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
+    call_it = 'send("/api/auto-trade/plans", p)'
+    assert form.count(call_it) == 2
+    assert f"if (!form.live) return {call_it};" in form and f"if (yes) {call_it};" in form

@@ -15,8 +15,7 @@
   }
 
   /* 现价在最低和最高之间的位置，左最低右最高 */
-  function rangeBar(value, low, high, blank) {
-    if (blank && value == null) return '<span class="dui-range-bar"></span>';  // 只画两头，不放现价
+  function rangeBar(value, low, high) {
     if (value == null || !(high > low)) return "--";
     var pct = Math.max(0, Math.min(100, (value - low) / (high - low) * 100));
     return '<span class="dui-range-bar"' + tip("距低 " + (value - low).toFixed(2) + "，距高 " + (high - value).toFixed(2)) +
@@ -156,19 +155,8 @@
     });
   }
 
-  /* 窄栏里的小表：列宽固定、撑满容器，不能拖。cols: [{ k, t, w（像素，不写就占剩下的）, num }]，cell(row, col) 返回 html */
-  function miniTable(opts) {
-    var o = opts, cls = function (c) { return c.num ? "num" : "l"; };
-    if (!o.rows.length) return '<div class="dui-empty">' + esc(o.emptyText || "没有") + "</div>";
-    return '<table class="qt dui-dt is-ruled dui-mini"><thead><tr>' + o.cols.map(function (c) {
-      return '<th class="' + cls(c) + '"' + (c.w ? ' style="width:' + c.w + 'px"' : "") + ">" + esc(c.t) + "</th>";
-    }).join("") + "</tr></thead><tbody>" + o.rows.map(function (r) {
-      return "<tr " + (o.rowAttr ? o.rowAttr(r) : "") + ">" + o.cols.map(function (c) { return '<td data-k="' + esc(c.k) + '" class="' + cls(c) + '">' + o.cell(r, c) + "</td>"; }).join("") + "</tr>";
-    }).join("") + "</tbody></table>";
-  }
-
   Object.assign(U, {
-    miniTable: miniTable, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
+    switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
     priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);
