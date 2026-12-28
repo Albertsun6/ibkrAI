@@ -154,6 +154,10 @@ class Trader:
             return abs(net)
         return min(abs(net), abs(have)) if have * net > 0 else 0
 
+    def late(self, symbol: str) -> bool:
+        f = self.feeds.get(symbol)
+        return f is not None and f.kind == DELAYED
+
     def cross(self, r: Runner, side: int) -> float:
         f = self.feeds.get(r.plan["symbol"])
         return cross_price(side, f.bid, f.ask, f.last, r.tick, f.kind == DELAYED) if f else 0.0
@@ -469,12 +473,15 @@ class Trader:
     def _view(self, r: Runner) -> dict[str, Any]:
         f = self.feeds.get(r.plan["symbol"], Feed())
         orders: dict[tuple, int] = {}
+        nos: dict[tuple, int] = {}
+        guards = {o.parent: o.trigger for o in r.open(self) if o.kind == "guard"}
         for o in r.open(self):
             if o.ending or (o.kind == "guard" and not self.orders[o.parent].filled):
                 continue
             kind = {"guard": "stop", "solo": "stop"}.get(o.kind, o.kind)
             key = (o.trigger or o.price, o.side, kind)
             orders[key] = orders.get(key, 0) + o.left
+            nos.setdefault(key, o.oid)
         doing = ""
         if r.job:
             doing = "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
@@ -486,7 +493,7 @@ class Trader:
         return {
             "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds,
             "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points[-160:], "feed_error": f.error,
-            "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q} for k, q in sorted(orders.items())],
+            "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
             **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),
         }  # fmt: skip
 

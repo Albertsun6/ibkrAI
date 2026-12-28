@@ -33,7 +33,7 @@
     if (p.state === "已结束") return { warn: true, html: "没做：到点时没启动" };
     if (!on) return { warn: true, html: "没启动，到点不会挂单" + (paper().error ? "。" + esc(paper().error) : "") };
     if (!paper().connected) return { warn: true, html: "没连上盈透，程序在重试" };
-    if (p.state === "待开") return { html: "已启动，到点自动挂单" };
+    if (p.state === "待开") return { html: "已启动，到点自动挂单" + (r && r.why ? "。" + esc(r.why) : "") };
     return ctx.now() < p.start_ts + 75 ? { html: "正在开始" } : { warn: true, html: "没做：开始时没启动" };
   }
   function buttons(p) {
@@ -65,21 +65,31 @@
     if (!p.run || p.run.state !== "运行") return null;
     if (!p.run.orders.length) return root.AutoTradeMath.levels(p).map(function (l) { return { p: l.p, kind: l.kind, qty: 0, tag: "没挂" }; });
     return p.run.orders.map(function (o) {
-      return { p: o.price, kind: o.kind === "stop" ? "stop" : o.side > 0 ? "buy" : "sell", qty: o.kind === "stop" ? 0 : o.qty, tag: (TAG[o.kind] || "") + " " + count(o.qty) };
+      return { p: o.price, kind: o.kind === "stop" ? "stop" : o.side > 0 ? "buy" : "sell", qty: o.qty, tag: (TAG[o.kind] || (o.side > 0 ? "买" : "卖")) + " " + count(o.qty) };
     }).sort(function (a, b) { return (b.kind === "stop") - (a.kind === "stop"); });
   }
-  /* 在跑的计划用程序自己收到的行情，MNQ 也有 */
-  function quote(p) { return active(p) && p.run.last ? p.run : null; }
+  /* 待开和在跑的计划用程序自己收到的行情，MNQ 也有 */
+  function quote(p) { return p.live && p.run && paper().running && p.state !== "已结束" && p.run.last ? p.run : null; }
   var WHY = { entry: "", take: "止盈", stop: "止损", close: "平仓" };
+  /* 右边三块：现在挂着什么、手里拿着什么、做完的每一笔 */
   function trades(p) {
-    var U = root.DeskUI, r = p.run || {}, done = (r.trades || []).map(function (t, i) {
-      return { no: "RT" + (i + 1), side: t.side, qty: t.qty, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true) };
-    }).reverse();
-    var held = (r.lots || []).map(function (l) {
-      return { no: "持有", side: l.side, qty: l.qty, net: l.net, note: l.grid ? "网格" : "", open: ctx.money(l.open), openAt: ctx.clock(l.open_ts, true), close: r.last ? ctx.money(r.last) : "--", closeAt: "现价" };
-    }).reverse();
-    return "<b>成交" + (done.length ? ' <span class="dui-muted">已平 ' + done.length + "</span>" : "") + "</b>" +
-      (held.length || done.length ? U.tradePairs(held.concat(done)) : '<div class="dui-muted">' + (p.state === "待开" ? "还没开始" : "还没有成交") + "</div>");
+    var U = root.DeskUI, r = p.run || {}, unit = p.symbol === "MNQ" ? "手" : "股";
+    var part = function (name, n, body, none) { return "<div><b>" + name + (n ? ' <span class="dui-muted">' + n + "</span>" : "") + "</b>" + (n ? body() : '<div class="dui-muted">' + none + "</div>") + "</div>"; };
+    var orders = (r.orders || []).slice().sort(function (a, b) { return b.price - a.price; }), lots = (r.lots || []).slice().reverse(), done = r.trades || [];
+    if (p.state === "待开") return part("挂单", 0, null, "到点才挂");
+    return part("挂单", orders.length, function () {
+      return U.orderRows(orders.map(function (o) {
+        return { no: o.no ? "#" + o.no : "", buy: o.side > 0, what: { entry: "开仓", take: "止盈", stop: "止损", close: "平仓" }[o.kind], price: ctx.money(o.price), qty: o.qty, unit: unit, note: o.stop ? "止损 " + ctx.money(o.stop) : "" };
+      }));
+    }, "没有") + part("持仓", lots.length, function () {
+      return U.tradePairs(lots.map(function (l) {
+        return { held: true, side: l.side, qty: l.qty, unit: unit, net: l.net, note: l.grid ? "网格" : "", open: ctx.money(l.open), openAt: ctx.clock(l.open_ts, true), close: r.last ? ctx.money(r.last) : "--", closeAt: "" };
+      }));
+    }, "没有") + part("已平", done.length, function () {
+      return U.tradePairs(done.map(function (t, i) {
+        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: unit, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true) };
+      }).reverse());
+    }, "没有");
   }
 
   function put(id, html) { var el = $(id); if (el && el._html !== html) el.innerHTML = el._html = html; }

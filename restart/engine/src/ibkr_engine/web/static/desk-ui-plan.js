@@ -29,35 +29,76 @@
   }
 
   /* 价位图：每个挂单价一条平直同粗的线，左边价格、右边数量，中间走势，末端黑标签是现价。
-     levels: [{ p, kind: "stop"|"sell"|"buy"|"grid", qty, tag }]，排在前面的先写字，写不下的只画线。 */
+     levels: [{ p, kind: "stop"|"sell"|"buy"|"grid", qty, tag }]，排在前面的先写字，写不下的只画线。
+     fit: 还要装进图里的价。move: 能像看盘软件那样滚轮缩放、拖动、双击复原（在左边价格上滚只缩放价格）。 */
+  var views = {}, drawn = {}, drag = null;
   function priceLevels(opts) {
     var o = opts, W = o.width, H = o.height, last = o.last, fmt = function (v) { return v.toFixed(2); };
-    var ps = o.levels.map(function (l) { return l.p; });
-    var min = Math.min.apply(null, ps), max = Math.max.apply(null, ps), pad = (max - min) * 0.03;
-    // 现价跑出图时，标签停在图边上
-    var shown = last == null ? null : Math.max(min - pad, Math.min(max + pad, last));
-    var top = shown == null ? max : Math.max(max, shown), bottom = shown == null ? min : Math.min(min, shown);
-    var y = function (v) { return 12 + (top - v) / (top - bottom) * (H - 24); };
-    var tagLen = Math.max.apply(null, o.levels.map(function (l) { return (l.tag || "").length; }));
+    var ps = o.levels.map(function (l) { return l.p; }).concat(o.fit || []), V = (o.move && views[o.id]) || { kx: 1, ky: 1, dx: 0, dy: 0 };
+    var min = Math.min.apply(null, ps), max = Math.max.apply(null, ps), far = (max - min) * 1.5;
+    // 走势和现价都装进来；离得太远就不装，免得挂单挤成一条，标签停在图边上
+    var near = last == null ? [] : (o.points || []).concat(last).map(function (v) { return Math.max(min - far, Math.min(max + far, v)); });
+    var top = Math.max.apply(null, near.concat(max)), bottom = Math.min.apply(null, near.concat(min));
+    var y = function (v) { return (12 + (top - v) / (top - bottom || 1) * (H - 24)) * V.ky + V.dy; };
+    var word = function (l) { return l.tag || (l.qty ? ({ buy: "买 ", sell: "卖 " }[l.kind] || "") + l.qty.toLocaleString("en-US") : ""); };
+    var tagLen = Math.max.apply(null, o.levels.map(function (l) { return word(l).length; }));
     var left = fmt(max).length * 8.4 + 10, right = W - Math.max(52, tagLen * 14 + 12), used = [], svg = "";
     o.levels.forEach(function (l) {
-      var Y = y(l.p), room = !used.some(function (u) { return Math.abs(u - Y) < 15; });
+      var Y = y(l.p);
+      if (Y < 0 || Y > H) return;
+      var room = !used.some(function (u) { return Math.abs(u - Y) < 15; });
       if (room) used.push(Y);
       svg += '<g class="is-' + l.kind + '"><line x1="' + (left + 4) + '" x2="' + (right - 4) + '" y1="' + Y.toFixed(1) + '" y2="' + Y.toFixed(1) + '"/>' +
         (room ? '<text x="0" y="' + (Y + 5).toFixed(1) + '">' + fmt(l.p) + "</text>" +
-          '<text class="is-end" x="' + W + '" y="' + (Y + 5).toFixed(1) + '">' + esc(l.qty ? l.qty.toLocaleString("en-US") : l.tag || "") + "</text>" : "") + "</g>";
+          '<text class="is-end" x="' + W + '" y="' + (Y + 5).toFixed(1) + '">' + esc(word(l)) + "</text>" : "") + "</g>";
     });
-    if (shown != null) {
-      var tw = fmt(last).length * 8.5 + 10, cx = right - tw - 14, Yp = y(shown);
+    if (last != null) {
+      var tw = fmt(last).length * 8.5 + 10, cx = right - tw - 14, Yp = Math.max(12, Math.min(H - 12, y(last)));
       var pts = (o.points || []).concat(last), step = (cx - left - 8) / Math.max(1, pts.length - 1), id = o.id + "-clip";
-      svg += '<clipPath id="' + id + '"><rect x="' + left + '" y="0" width="' + (W - left) + '" height="' + H + '"/></clipPath>' +
-        '<polyline clip-path="url(#' + id + ')" points="' + pts.map(function (v, i) {
-          return (left + 8 + step * i).toFixed(1) + "," + y(i === pts.length - 1 ? shown : v).toFixed(1);
-        }).join(" ") + '"/><circle cx="' + cx + '" cy="' + Yp.toFixed(1) + '" r="4"/>' +
+      svg += '<clipPath id="' + id + '"><rect x="' + left + '" y="0" width="' + (cx + 5 - left) + '" height="' + H + '"/></clipPath><g clip-path="url(#' + id + ')">' +
+        '<polyline points="' + pts.map(function (v, i) {
+          return ((left + 8 + step * i) * V.kx + V.dx).toFixed(1) + "," + y(v).toFixed(1);
+        }).join(" ") + '"/><circle cx="' + (cx * V.kx + V.dx).toFixed(1) + '" cy="' + y(last).toFixed(1) + '" r="4"/></g>' +
         '<rect class="dui-levels-tag" x="' + (cx + 7) + '" y="' + (Yp - 11).toFixed(1) + '" width="' + tw + '" height="22" rx="4"/>' +
         '<text class="dui-levels-last" x="' + (cx + 7 + tw / 2) + '" y="' + (Yp + 5).toFixed(1) + '">' + fmt(last) + "</text>";
     }
-    return '<svg class="dui-levels" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.label || "价位图") + '">' + svg + "</svg>";
+    if (o.move) drawn[o.id] = { o: o, left: left };
+    return '<svg class="dui-levels' + (o.move ? '" data-lv="' + esc(o.id) : "") + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.label || "价位图") + '">' + svg + "</svg>";
+  }
+
+  /* 价位图的缩放和拖动。图随时会重画，所以听在 document 上，位置记在 views 里 */
+  function lvOf(ev) { return ev.target.closest && ev.target.closest(".dui-levels[data-lv]"); }
+  function lvAt(svg, ev) {
+    var box = svg.getBoundingClientRect(), k = drawn[svg.dataset.lv].o.width / box.width;
+    return { x: (ev.clientX - box.left) * k, y: (ev.clientY - box.top) * k, k: k };
+  }
+  function lvSet(id, v) {
+    views[id] = v;
+    var svg = document.querySelector('.dui-levels[data-lv="' + id + '"]');
+    if (svg) svg.outerHTML = priceLevels(drawn[id].o);
+  }
+  if (root.document && root.document.addEventListener) {
+    document.addEventListener("wheel", function (ev) {
+      var svg = lvOf(ev);
+      if (!svg) return;
+      ev.preventDefault();
+      var id = svg.dataset.lv, v = views[id] || { kx: 1, ky: 1, dx: 0, dy: 0 }, at = lvAt(svg, ev), f = Math.exp(-ev.deltaY * 0.0015);
+      var kx = at.x < drawn[id].left ? v.kx : Math.max(0.5, Math.min(20, v.kx * f)), ky = Math.max(0.3, Math.min(20, v.ky * f));
+      lvSet(id, { kx: kx, ky: ky, dx: at.x - (at.x - v.dx) * kx / v.kx, dy: at.y - (at.y - v.dy) * ky / v.ky });
+    }, { passive: false });
+    document.addEventListener("pointerdown", function (ev) {
+      var svg = lvOf(ev);
+      if (!svg || ev.button) return;
+      ev.preventDefault();
+      drag = { id: svg.dataset.lv, x: ev.clientX, y: ev.clientY, k: lvAt(svg, ev).k, v: views[svg.dataset.lv] || { kx: 1, ky: 1, dx: 0, dy: 0 } };
+    });
+    document.addEventListener("pointermove", function (ev) {
+      if (!drag) return;
+      if (!ev.buttons) { drag = null; return; }
+      lvSet(drag.id, { kx: drag.v.kx, ky: drag.v.ky, dx: drag.v.dx + (ev.clientX - drag.x) * drag.k, dy: drag.v.dy + (ev.clientY - drag.y) * drag.k });
+    });
+    document.addEventListener("pointerup", function () { drag = null; });
+    document.addEventListener("dblclick", function (ev) { var svg = lvOf(ev); if (svg) lvSet(svg.dataset.lv, null); });
   }
 
   /* 双击列边线，列宽贴合内容。自己数两次按下，不用 dblclick：拖列宽会吞掉鼠标事件，松开时表头也会重画，dblclick 落不到这里 */
@@ -82,16 +123,24 @@
     return true;
   }
 
-  /* 一买一卖放一个框：先做的在上、后做的在下，右边股数和赚亏。items: [{no, side（1 先买 / -1 先卖）, qty, net, note, open, openAt, close, closeAt}] */
+  /* 一开一平放一个框。头一行：编号、做多做空、数量、原因、赚亏；下面两行写明买入还是卖出、开仓还是平仓。
+     items: [{no, side（1 做多 / -1 做空）, qty, unit, net, note, open, openAt, close, closeAt, held（还拿着，第二行是现价）}] */
   function tradePairs(items) {
-    var line = function (buy, price, at, right) {
-      return '<div><span class="' + (buy ? "is-buy" : "is-sell") + '">' + (buy ? "买" : "卖") + "</span><b>" + esc(price) + '</b><span class="dui-muted">' + esc(at) + "</span><span>" + right + "</span></div>";
+    var line = function (buy, what, price, at) {
+      return '<div><span class="' + (what === "现价" ? "dui-muted" : buy ? "is-buy" : "is-sell") + '">' + (what === "现价" ? what : (buy ? "买入" : "卖出") + what) + "</span><b>" + esc(price) + '</b><span class="dui-muted">' + esc(at) + "</span></div>";
     };
     return '<div class="dui-trades num">' + items.map(function (t) {
       var net = Math.round(t.net);
-      return '<div class="dui-trade"><small>' + esc(t.no) + (t.note ? "<br>" + esc(t.note) : "") + "</small><div>" +
-        line(t.side > 0, t.open, t.openAt, t.qty.toLocaleString("en-US")) +
-        line(t.side < 0, t.close, t.closeAt, '<b class="' + U.pnlCls(net) + '">' + (net > 0 ? "+" : net < 0 ? "−" : "") + Math.abs(net).toLocaleString("en-US") + "</b>") + "</div></div>";
+      return '<div class="dui-trade"><div class="dui-trade-top">' + (t.no ? "<small>" + esc(t.no) + "</small>" : "") + "<b>" + (t.side > 0 ? "做多" : "做空") + " " + t.qty.toLocaleString("en-US") + esc(t.unit || "") + "</b><small>" + esc(t.note || "") + "</small>" +
+        '<b class="' + U.pnlCls(net) + '">' + (net > 0 ? "+" : net < 0 ? "−" : "") + Math.abs(net).toLocaleString("en-US") + "</b></div>" +
+        line(t.side > 0, "开仓", t.open, t.openAt) + line(t.side < 0, t.held ? "现价" : "平仓", t.close, t.closeAt) + "</div>";
+    }).join("") + "</div>";
+  }
+
+  /* 挂单，一行一张。items: [{no, buy, what, price, qty, unit, note}] */
+  function orderRows(items) {
+    return '<div class="dui-orders num">' + items.map(function (o) {
+      return "<div><small>" + esc(o.no || "") + '</small><span class="' + (o.buy ? "is-buy" : "is-sell") + '">' + (o.buy ? "买入" : "卖出") + esc(o.what) + "</span><b>" + esc(o.price) + "</b><span>" + o.qty.toLocaleString("en-US") + esc(o.unit || "") + '</span><span class="dui-muted">' + esc(o.note || "") + "</span></div>";
     }).join("") + "</div>";
   }
 
@@ -193,6 +242,6 @@
 
   Object.assign(U, {
     confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, orderRows: orderRows, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

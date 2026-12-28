@@ -198,11 +198,11 @@ def test_frozen_or_missing_quotes_never_start(tmp_path, kind):
     assert rig.r.state == "没跑" and "拿不到行情" in rig.r.note and not rig.ib.sent
 
 
-def delayed(rig, price, sec=5, quiet=False):
+def delayed(rig, price, sec=5, quiet=False, real=None):
     """盈透只给延迟报价，没有 5 秒线。"""
     rid = next(iter(rig.gw.watching.values()))[0]
     for _ in range(sec // 5):
-        rig.ib.trade(price)
+        rig.ib.trade(real or price)
         if not quiet:
             for t, p in ((66, price - 0.01), (67, price + 0.01), (68, price)):
                 rig.gw.tickPrice(rid, t, p, None)
@@ -228,6 +228,23 @@ def test_delayed_quotes_run_a_whole_round(tmp_path):
     assert rig.t.command("p" * 32, "flat") == ""
     delayed(rig, 100.6, 15)
     assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+
+
+def test_old_quotes_never_move_the_stop_or_close(tmp_path):
+    """真实价刚成交进场，延迟的价还停在别处：不挪止损，也不当成过了止损去平仓。"""
+    for old in (103.0, 97.0):  # 越过中点的旧价、低过止损的旧价
+        rig = Rig(Store(tmp_path / str(old)))
+        rig.gw.watch("ABCD", 77, "STK")
+        rig.gw.marketDataType(rig.gw.watching["ABCD"][0], 3)
+        delayed(rig, 102.0, 70)
+        rig.ib.trade(100.4)
+        rig.gw.pump(0)
+        rig.settle()
+        held, before = rig.ib.pos, {o.trigger for o in rig.live("stop") + rig.live("guard") if o.side < 0}
+        assert held > 0 and before
+        delayed(rig, old, 60, real=100.6)
+        assert rig.ib.pos == held and rig.covered() == held
+        assert {o.trigger for o in rig.live("stop") + rig.live("guard") if o.side < 0} == before
 
 
 def test_not_clean_never_starts(tmp_path):

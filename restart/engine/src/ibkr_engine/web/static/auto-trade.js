@@ -61,6 +61,7 @@
   function allNames() { nameOf(""); return names; }
 
   /* ---------- 行情 ---------- */
+  function priceOf(p) { var own = root.AutoTradeRun.quote(p); return p.state === "已结束" ? null : own ? own.last : lastOf(p.symbol); }
   function lastOf(symbol) { var q = quotes[symbol]; return q && q.last > 0 ? Number(q.last) : null; }
   /* 行情接口只读已经订了的线；没关注的股票要自己租，75 秒不续自动退，离开页面马上退 */
   var lease = { id: "at_" + Math.random().toString(36).slice(2, 10), key: "", at: 0 }, pulling = false;
@@ -120,7 +121,7 @@
 
   /* ---------- 列表 ---------- */
   function cell(p, col) {
-    var U = root.DeskUI, last = p.state === "已结束" ? null : lastOf(p.symbol);
+    var U = root.DeskUI, last = priceOf(p);
     switch (col.k) {
       case "num": return { html: "AT" + p.num };
       case "symbol": return { html: "<b>" + esc(p.symbol) + "</b>", tip: nameOf(p.symbol) + (p.contract ? " " + p.contract : "") };
@@ -138,7 +139,7 @@
     }
   }
   function shown() {
-    plans().forEach(function (p) { p.net = netOf(p); p.last = p.state === "已结束" ? null : lastOf(p.symbol); });  // 给表头排序用
+    plans().forEach(function (p) { p.net = netOf(p); p.last = priceOf(p); });  // 给表头排序用
     var find = state.find.trim().toUpperCase();
     return plans().filter(function (p) {
       var kept = state.filter === "all" || (state.filter === "end" ? p.state === "已结束" : (state.filter === "live") === !!p.live);
@@ -205,7 +206,7 @@
     var r = p.result || {}, list = (r.trades || []).slice().sort(function (a, b) { return a.close_ts - b.close_ts || a.open_ts - b.open_ts; });
     return '<div class="dui-detail-box"><b>成交' + (list.length ? ' <span class="dui-muted">已平 ' + list.length + "</span>" : "") + "</b>" +
       (list.length ? U.tradePairs(list.map(function (t, i) {
-        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""),
+        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: p.symbol === "MNQ" ? "手" : "股", net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""),
           open: money(t.open), openAt: clock(t.open_ts, true), close: money(t.close), closeAt: clock(t.close_ts, true) };
       }).reverse()) : '<div class="dui-muted">' + esc(whyEmpty(p, r)) + "</div>") + "</div>";
   }
@@ -259,7 +260,7 @@
         ["left", "last", "pos"].forEach(function (k) {
           var td = tr.querySelector('[data-k="' + k + '"]'), html = cell(row, { k: k }).html;
           if (!td || td._html === html) return;
-          var was = td._num, value = k === "last" ? lastOf(row.symbol) : null;
+          var was = td._num, value = k === "last" ? priceOf(row) : null;
           td.innerHTML = td._html = html;
           if (k === "last") {
             td._num = value;
@@ -269,7 +270,7 @@
       });
       return;
     }
-    var left = $("at-left"), own = root.AutoTradeRun.quote(p), last = p.state === "已结束" ? null : own ? own.last : lastOf(p.symbol), sec = p.end_ts - now();
+    var left = $("at-left"), own = root.AutoTradeRun.quote(p), last = priceOf(p), sec = p.end_ts - now();
     if (!left) return;
     left.classList.toggle("is-soon", p.state === "进行中" && sec <= 300);
     left.innerHTML = p.state === "已结束" ? "<b>已结束</b>" : p.state === "进行中" ? "距截止 <b>" + span(sec) + "</b>" : "距开始 <b>" + span(p.start_ts - now()) + "</b>";
@@ -286,7 +287,7 @@
     }
     if (!$("at-chart") || !p.shares) return;
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
-    var html = U.priceLevels({ id: "at-live", width: wide, height: wide < 500 ? 330 : 390, levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result ? p.result.points : own ? own.points : pointsOf(p.symbol), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
+    var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: wide < 500 ? 330 : 390, levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result ? p.result.points : own ? own.points : pointsOf(p.symbol), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
   }
 

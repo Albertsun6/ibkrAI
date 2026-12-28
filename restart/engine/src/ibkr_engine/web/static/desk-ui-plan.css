@@ -32,6 +32,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 
 /* 价位图：线平直同粗，挂单线淡一点 */
 .dui-levels { display: block; width: 100%; height: auto; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.dui-levels[data-lv] { cursor: grab; user-select: none; touch-action: pan-y; }
+.dui-levels[data-lv]:active { cursor: grabbing; }
 .dui-levels line { stroke: currentColor; stroke-width: 1.2; stroke-opacity: .6; }
 .dui-levels text { fill: currentColor; }
 .dui-levels .is-end { text-anchor: end; }
@@ -115,9 +117,16 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-kv > b { font-size: 16px; }
 .dui-kv dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; margin: 6px 0 0; font-variant-numeric: tabular-nums; }
 .dui-trades { display: grid; gap: 6px; max-height: 480px; overflow: auto; }
-.dui-trade { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; padding: 6px 9px; border: 1px solid var(--c-line); border-radius: var(--r); }
-.dui-trade small { color: var(--c-text-2); font-size: 13px; }
-.dui-trade > div > div { display: grid; grid-template-columns: 20px 78px 1fr auto; gap: 8px; }
+.dui-trade { display: grid; gap: 2px; padding: 7px 10px; border: 1px solid var(--c-line); border-radius: var(--r); }
+.dui-trade small, .dui-orders small { color: var(--c-text-2); font-size: 13px; }
+.dui-trade > div { display: grid; grid-template-columns: 68px 84px 1fr; gap: 8px; }
+.dui-trade > .dui-trade-top { grid-template-columns: auto auto 1fr auto; align-items: baseline; }
+.dui-orders { display: grid; gap: 4px; }
+.dui-orders > div { display: grid; grid-template-columns: 28px 68px 84px 48px 1fr; gap: 8px; align-items: baseline; padding: 5px 10px; border: 1px solid var(--c-line); border-radius: var(--r); }
+.dui-orders .is-buy { color: var(--c-up); }
+.dui-orders .is-sell { color: var(--c-down); }
+#at-trades { display: grid; gap: 14px; align-content: start; }
+#at-trades > div { display: grid; gap: 6px; }
 .dui-trade .is-buy { color: var(--c-up); }
 .dui-trade .is-sell { color: var(--c-down); }
 .dui-warn-text { color: var(--c-warn); }
@@ -143,8 +152,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
   .dui-acts { position: fixed; z-index: 30; left: 72px; right: 12px; bottom: 36px; } /* 手机上放到大拇指够得着的地方，让开左边侧栏 */
   .dui-body:has(.dui-acts:not(:empty)) { padding-bottom: 96px; }
   .dui-acts .dui-btn { flex: 1; justify-content: center; text-align: center; min-height: 46px; font-size: 17px; box-shadow: var(--shadow-dropdown); }
-  .dui-trade { grid-template-columns: 34px minmax(0, 1fr); gap: 4px; padding: 6px; }
-  .dui-trade > div > div { grid-template-columns: 16px 54px minmax(0, 1fr) auto; gap: 5px; }
+  .dui-trade > div { gap: 5px; }
+  .dui-orders > div { grid-template-columns: 24px 60px 76px 1fr; gap: 5px; }
   .dui-lg .dui-trade > div, .dui-lg .dui-trade .dui-muted { font-size: 14px; }
   .dui-body.dui-lg { max-width: calc(100vw - 84px); } /* 顶栏比手机宽，会把页面撑宽；减掉侧栏和两边留白 */
   .dui-lg .dui-top-row, .dui-lg .dui-top-row .dui-spacer { flex-wrap: wrap; flex-shrink: 1; }

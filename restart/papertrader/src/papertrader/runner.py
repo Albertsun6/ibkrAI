@@ -118,6 +118,14 @@ class LiveRules(Rules):
         self.wants[self.n] = w
         return self.remember(w, role)
 
+    late = False                    # 行情是延迟的
+
+    def main(self, hi, lo, c):
+        # 看到的价比真实的晚 10 多分钟，可能还是进场以前的，不能拿它判断「已经赚了一半」去挪止损
+        if self.late and self.pos:
+            hi = lo = c = self.cost
+        super().main(hi, lo, c)
+
     def do_limit(self, side, q, p, role):
         return self._want(side, q, p, role)
 
@@ -234,6 +242,7 @@ class Runner:
             return
         if ts % 60 == 0:
             self.signal(ts, minutes)
+        self.rules.late = t.late(self.plan["symbol"])
         self.rules.step(ts, True, hi, lo, c)
         self.sync(t)
 
@@ -435,6 +444,9 @@ class Runner:
         if bare and now - self.bare_since > BARE_WAIT:
             self.trouble("止损挂不上，已平掉")
             return self.close("all")
+        if t.late(self.plan["symbol"]):  # 旧价说「过了止损价」不算数，止损由盈透按真实价触发
+            self.past_stop.clear()
+            return
         for key in self.books("all"):
             held = self.pos.get(key, 0)
             gone = held and last and (last - self._stop_price(key)) * held < 0
