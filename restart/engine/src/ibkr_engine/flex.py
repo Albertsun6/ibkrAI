@@ -574,7 +574,9 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
                 day = _parse_flex_date(attrs.get("reportDate") or attrs.get("dateTime") or attrs.get("settleDate"))
                 amount = _float(attrs.get("amount"))
                 if day and amount:
-                    flow_map[day] = flow_map.get(day, 0.0) + amount
+                    # amount 是原币（如港币），净值是基础货币，要先换算
+                    fx = _float(attrs.get("fxRateToBase")) or 1.0
+                    flow_map[day] = flow_map.get(day, 0.0) + amount * fx
             else:
                 div = _parse_flex_dividend(
                     attrs,
