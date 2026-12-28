@@ -209,7 +209,14 @@ class Trader:
         if o is None:
             return
         o.ib_filled = max(o.ib_filled, filled)
-        if status in ("PreSubmitted", "Submitted") and o.state != "dead":
+        if status in ("PreSubmitted", "Submitted") and o.state == "dead" and o.lost:  # 没回音的单又冒出来了
+            log.warning("%s 晚到了", o.ref)
+            o.state, o.lost, o.ending = "live", False, False
+            if o.kind != "guard":  # 附带的止损留给 _protect 决定留不留
+                self.cancel(o)
+        elif status in ("PreSubmitted", "Submitted") and o.state != "dead":
+            if o.state == "new":
+                log.info("%s 盈透收下了 %s", o.ref, status)
             o.state = "live"
             if qty and not o.ending and self.now() - o.changed > 1:
                 o.qty = qty  # 二选一的另一边成交后，盈透会自己改数量
@@ -269,7 +276,12 @@ class Trader:
         self.others = others
         for o in list(self.orders.values()):
             if not o.done and o.state != "dead" and o.oid not in mine and self.now() - o.changed > 5:
-                self._dead(o, "")
+                o.lost = o.state == "new"
+                if o.lost:
+                    log.warning("%s 发出去没回音", o.ref)
+                    if o.kind == "entry":
+                        self.outbox.append(("cancel", o))
+                self._dead(o, "盈透没回音" if o.lost and o.kind == "entry" else "")
         for x in others.values():
             if x["client"] == guard.CLIENT_ID:
                 for r in self.runners.values():

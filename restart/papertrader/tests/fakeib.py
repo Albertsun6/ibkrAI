@@ -60,6 +60,8 @@ class FakeIB:
         self.mute = False                   # 网断了：盈透照常撮合，程序收不到
         self.hang_cancel = self.lag_pos = self.slow = False
         self.late: list[tuple] = []
+        self.swallow = False                # Gateway 收了单却不吭声
+        self.held_back: list[Any] = []
         self.reject: dict[str, tuple[int, str]] = {}   # 单子种类 → 拒单
         self.gw: Gateway | None = None
         self.now = float(T0)
@@ -73,6 +75,8 @@ class FakeIB:
             r = PlaceOrderRequest_pb2.PlaceOrderRequest()
             r.ParseFromString(body)
             self.sent.append(r)
+            if self.swallow:
+                return self.held_back.append(r)
             self._place(r)
         elif mid == CANCEL:
             r = CancelOrderRequest_pb2.CancelOrderRequest()

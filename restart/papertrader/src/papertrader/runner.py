@@ -53,6 +53,7 @@ class Order:
     changed: float = 0.0
     asked: float = 0.0  # 上次要求撤单的时间
     born: float = 0.0
+    lost: bool = False  # 发出去没回音，先当没有；万一又冒出来要认得
 
     @property
     def type(self) -> str:

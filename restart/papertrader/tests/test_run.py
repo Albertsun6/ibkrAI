@@ -99,6 +99,33 @@ def test_entry_rejected_stops_opening(rig):
     assert len(rig.ib.sent) - n < 20  # 不会一直重发
 
 
+def test_silent_orders_are_cancelled_if_they_show_up_later(rig):
+    rig.ib.swallow = True
+    rig.go()
+    rig.wait(30, 102.0)
+    assert "盈透没回音" in rig.r.holds["trouble"]
+    assert len(rig.ib.held_back) == 12 and not rig.ib.book
+    rig.ib.swallow = False
+    for r in rig.ib.held_back:  # 过了一阵全冒出来
+        rig.ib._place(r)
+    assert len(rig.live("entry")) == 6
+    rig.wait(10, 102.0)
+    assert not rig.live("entry") and not rig.live("guard")
+
+
+def test_silent_order_that_fills_late_is_still_covered(rig):
+    rig.ib.swallow = True
+    rig.go()
+    rig.wait(30, 102.0)
+    rig.ib.swallow = False
+    for r in rig.ib.held_back:
+        rig.ib._place(r)
+    rig.ib.trade(99.0)  # 还没来得及撤就成交了
+    rig.wait(30, 101.0)
+    assert rig.ib.pos and rig.r.net == rig.ib.pos and rig.covered() == abs(rig.ib.pos)
+    assert not rig.live("entry")
+
+
 def test_reject_at_start_shows_reason(tmp_path):
     ib = FakeIB()
     ib.reject["entry"] = (201, "Order rejected - reason:margin")
