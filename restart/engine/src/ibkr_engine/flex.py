@@ -520,6 +520,8 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
 
     nav_map: dict[date, float] = {}
     flow_map: dict[date, float] = {}
+    summary_flow_map: dict[date, float] = {}
+    has_flow_detail = False
     trades_map: dict[str, FlexTrade] = {}
     borrow_map: dict[str, FlexBorrowFee] = {}
     div_map: dict[str, FlexDividend] = {}
@@ -576,7 +578,11 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
                 if day and amount:
                     # amount 是原币（如港币），净值是基础货币，要先换算
                     fx = _float(attrs.get("fxRateToBase")) or 1.0
-                    flow_map[day] = flow_map.get(day, 0.0) + amount * fx
+                    # 同一笔钱在报表里可能既有明细行又有汇总行：有明细就只算明细
+                    is_summary = "SUMMARY" in (attrs.get("levelOfDetail") or "").upper()
+                    has_flow_detail = has_flow_detail or not is_summary
+                    target = summary_flow_map if is_summary else flow_map
+                    target[day] = target.get(day, 0.0) + amount * fx
             else:
                 div = _parse_flex_dividend(
                     attrs,
@@ -643,6 +649,9 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
                         interest_vouchers = {k: v for k, v in interest_vouchers.items() if v.currency != "USD"}
                     interest_vouchers[ikey] = voucher
 
+    if not has_flow_detail:
+        for day, amount in summary_flow_map.items():
+            flow_map[day] = flow_map.get(day, 0.0) + amount
     nav = sorted(nav_map.items())
     flows = sorted((d, a) for d, a in flow_map.items() if abs(a) > 1e-9)
     if nav:

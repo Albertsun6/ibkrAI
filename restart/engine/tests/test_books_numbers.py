@@ -92,3 +92,24 @@ def test_bookkeeping_page_stays_fast_with_4000_fills(engine):
     )
     assert time.process_time() - began < 2.0
     assert book["general_ledger"]["stocks_realized_usd"] == pytest.approx(20_000)
+
+
+# ---- 出入金 ----
+
+
+def _deposit(amount: int, level: str = "", day: str = "20261203") -> str:
+    lod = f' levelOfDetail="{level}"' if level else ""
+    return f'<CashTransactions><CashTransaction type="Deposits/Withdrawals" currency="USD" amount="{amount}" reportDate="{day}"{lod}/></CashTransactions>'
+
+
+@pytest.mark.parametrize(
+    ("rows", "total"),
+    [
+        (_deposit(500, "DETAIL") + _deposit(300, "DETAIL") + _deposit(800, "SUMMARY"), 800),
+        (_deposit(800, "SUMMARY") + _deposit(500, "DETAIL") + _deposit(300, "DETAIL"), 800),
+        (_deposit(800, "SUMMARY"), 800),
+        (_deposit(800), 800),
+    ],
+)
+def test_deposit_is_counted_once_when_report_has_detail_and_summary(rows, total):
+    assert [a for _, a in _statement(rows).flows] == [total]
