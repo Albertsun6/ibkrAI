@@ -924,7 +924,7 @@
       var row = (hist.periods || {})[pair[0]] || {};
       rows += "<tr><td>" + pair[1] + "</td>";
       if (row.ok) {
-        rows += '<td class="mono" title="金额">' + money(row.amount) + '</td><td class="mono" title="百分比">' + pct100(row.pct) + "%</td>";
+        rows += '<td class="mono" title="金额">' + money(row.amount) + '</td><td class="mono" title="百分比">' + (row.pct == null ? "数据不足" : pct100(row.pct) + "%") + "</td>";
       } else {
         rows += '<td colspan="2" class="muted">' + esc(row.label || "数据不足") + "</td>";
       }

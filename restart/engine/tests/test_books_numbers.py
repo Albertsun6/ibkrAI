@@ -194,3 +194,47 @@ def test_weekend_sale_shows_in_bookkeeping_right_away(engine, preset, sold_at, m
     assert book["general_ledger"]["stocks_realized_usd"] == 200
     assert [j["entry_date"] for j in book["journal"] if j["kind"] == "realized"] == [monday]
     assert book["cutoff_date"] <= now.date().isoformat()  # 手工记账默认日期仍是今天
+
+
+# ---- 日报收益率和报告页一致 ----
+
+
+@pytest.mark.parametrize(
+    ("navs", "flows"),
+    [
+        ([1000, 1100, 550, 550, 560, 555, 570], {2: -550}),  # 转出一半
+        ([1000, 1010, 11000, 11100, 11050, 11200, 11300], {2: 9900}),  # 转入大额
+        ([1000, 1020, 1300, 1290, 1310, 1305, 1320], {2: 300, 4: -10}),
+        ([1000, 990, 1005, 980, 1010, 1015, 1000], {}),
+    ],
+)
+def test_daily_report_uses_same_returns_as_report_page(engine, navs, flows):
+    from datetime import date
+
+    from ibkr_engine.analytics import daily_report_markdown
+    from ibkr_engine.models import AccountPnL
+    from ibkr_engine.pnl_reports import account_return, compute_twr_series
+
+    days = [date(2026, 12, 1) + timedelta(days=i) for i in range(len(navs))]
+    engine.store.merge_flex_nav(
+        [(d.isoformat(), n) for d, n in zip(days, navs, strict=True)], [(days[i].isoformat(), a) for i, a in flows.items()]
+    )
+    page = account_return(list(zip(days, navs, strict=True)), [(days[i], a) for i, a in flows.items()], "2026-01-01", days[-1].isoformat())
+    sharpe = compute_twr_series(list(zip(days, navs, strict=True)), [(days[i], a) for i, a in flows.items()], days[1], days[-1])["sharpe"]
+    hist = engine._history_block()
+    total = hist["periods"]["inception"]
+    assert round(total["pct"] * 100, 2) == page["pct"]
+    assert round(hist["max_drawdown"]["pct"] * 100, 2) == page["max_drawdown_pct"]
+    assert hist["sharpe"]["value"] == sharpe
+    assert total["amount"] == navs[-1] - navs[0] - sum(flows.values())
+    text = daily_report_markdown(day_et="2026-12-08", pnl=AccountPnL(0, 0, 0), positions=[], executions=[], history=hist)
+    assert f"最大回撤：{page['max_drawdown_pct']:.2f}%" in text
+
+
+def test_daily_report_says_not_enough_data_when_deposit_day_has_no_nav():
+    from datetime import date
+
+    from ibkr_engine.analytics import period_change
+
+    out = period_change([(date(2026, 12, 1), 100.0), (date(2026, 12, 3), 220.0)], start=None, flows=[(date(2026, 12, 2), 100.0)])
+    assert (out["amount"], out["pct"]) == (20, None)

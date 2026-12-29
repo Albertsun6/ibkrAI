@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from calendar import monthrange
 from datetime import date, timedelta
-from math import sqrt
 from typing import Iterable
 
 from ibkr_engine.constants import GREEKS_INSUFFICIENT, NAV_INSUFFICIENT
+from ibkr_engine.pnl_reports import compute_twr_series
 
 
 def daily_pnl_pct(net_liquidation: float, daily_pnl: float) -> float | None:
@@ -200,8 +200,9 @@ def _nav_on_or_after(rows: list[tuple[date, float]], start: date) -> tuple[date,
     return None
 
 
-def _flow_on(flows: dict[date, float], day: date) -> float:
-    return float(flows.get(day, 0.0))
+def _twr(series: list[tuple[date, float]], flows: dict[date, float], first_day: date, last_day: date) -> dict:
+    """和报告页同一套收益率、回撤、夏普算法：以 first_day 的净值为起点，剔除之后的出入金。"""
+    return compute_twr_series(series, list(flows.items()), first_day + timedelta(days=1), last_day)
 
 
 def period_change(
@@ -235,19 +236,9 @@ def period_change(
     window = [(d, n) for d, n in series if first_day <= d <= last_day]
     if len(window) < 2:
         return {"ok": False, "label": NAV_INSUFFICIENT, "amount": None, "pct": None}
-    net_flow = 0.0
-    for day, _nav in window[1:]:
-        net_flow += _flow_on(flow_map, day)
+    net_flow = sum(a for d, a in flow_map.items() if first_day < d <= last_day)
     amount = last_nav - first_nav - net_flow
-    growth = 1.0
-    twr_ok = False
-    for (d0, n0), (d1, n1) in zip(window, window[1:]):
-        if n0 <= 0:
-            continue
-        daily = (n1 - n0 - _flow_on(flow_map, d1)) / n0
-        growth *= 1.0 + daily
-        twr_ok = True
-    pct = (growth - 1.0) if twr_ok else (amount / first_nav)
+    pct = _twr(series, flow_map, first_day, last_day)["period_twr"]
     return {
         "ok": True,
         "label": "",
@@ -297,35 +288,25 @@ def historical_periods(
     }
 
 
-def max_drawdown(rows: Iterable[tuple[date, float]]) -> dict:
-    navs = [float(n) for _, n in sorted(rows, key=lambda x: x[0]) if n > 0]
-    if len(navs) < 2:
+def _whole_history(rows: Iterable[tuple[date, float]], flows: Iterable[tuple[date, float]] | None) -> dict | None:
+    series = sorted((d, float(n)) for d, n in rows if n > 0)
+    if len(series) < 2:
+        return None
+    return _twr(series, {d: float(a) for d, a in (flows or [])}, series[0][0], series[-1][0])
+
+
+def max_drawdown(rows: Iterable[tuple[date, float]], flows: Iterable[tuple[date, float]] | None = None) -> dict:
+    twr = _whole_history(rows, flows)
+    if twr is None or twr["max_drawdown"] is None:
         return {"ok": False, "label": NAV_INSUFFICIENT, "pct": None}
-    peak = navs[0]
-    worst = 0.0
-    for nav in navs:
-        peak = max(peak, nav)
-        if peak > 0:
-            worst = min(worst, nav / peak - 1.0)
-    return {"ok": True, "label": "", "pct": worst}
+    return {"ok": True, "label": "", "pct": twr["max_drawdown"]}
 
 
-def sharpe_ratio(rows: Iterable[tuple[date, float]], *, min_points: int = 6) -> dict:
-    navs = [float(n) for _, n in sorted(rows, key=lambda x: x[0]) if n > 0]
-    if len(navs) < min_points:
+def sharpe_ratio(rows: Iterable[tuple[date, float]], flows: Iterable[tuple[date, float]] | None = None) -> dict:
+    twr = _whole_history(rows, flows)
+    if twr is None or twr["sharpe"] is None:
         return {"ok": False, "label": NAV_INSUFFICIENT, "value": None}
-    rets = []
-    for prev, cur in zip(navs, navs[1:]):
-        if prev > 0:
-            rets.append(cur / prev - 1.0)
-    if len(rets) < min_points - 1:
-        return {"ok": False, "label": NAV_INSUFFICIENT, "value": None}
-    mean = sum(rets) / len(rets)
-    var = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)
-    std = sqrt(var) if var > 0 else 0.0
-    if std <= 0:
-        return {"ok": False, "label": NAV_INSUFFICIENT, "value": None}
-    return {"ok": True, "label": "", "value": (mean / std) * sqrt(252.0)}
+    return {"ok": True, "label": "", "value": twr["sharpe"]}
 
 
 def nav_svg_points(rows: Iterable[tuple[date, float]], *, width: int = 240, height: int = 48) -> str:
