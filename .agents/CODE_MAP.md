@@ -32,13 +32,13 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`223` 个业务模块（共 `104912` 行） · 前端静态 JS：`84` 个文件（共 `54811` 行）
+- 后端 Python：`223` 个业务模块（共 `104920` 行） · 前端静态 JS：`84` 个文件（共 `54811` 行）
 - HTTP/WS 路由：`176` 条 · SQLite 表：`35` 张 · 自动化测试：`200` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
 ### 引擎核心、状态机、选股与账本
-- `restart/engine/src/ibkr_engine/__main__.py` (163L) — 合天引擎命令行启动入口与 Uvicorn 异步主循环装配。
+- `restart/engine/src/ibkr_engine/__main__.py` (171L) — 合天引擎命令行启动入口与 Uvicorn 异步主循环装配。
 - `restart/engine/src/ibkr_engine/account_cards.py` (300L) — 账户概览上可勾选的卡片。
 - `restart/engine/src/ibkr_engine/account_ledger.py` (211L) — 新安装：模拟盘还是实盘跟着 Gateway 登录的账户走，两种账户各记各的账本（ADR-0038）。
 - `restart/engine/src/ibkr_engine/alarm_notices.py` (130L) — 面板告警消息。和成交消息进同一个右上角列表。

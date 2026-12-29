@@ -33,6 +33,7 @@ ECHO = 10           # 进场单或同组的一张成交后，另外几张的数�
 GRACE = 10          # 到截止时间后，等盈透那边的到点单几秒
 TRIO = {"stop": "stop", "guard": "stop", "take": "take", "clock": "clock"}  # 一组三张
 EDITABLE = {"low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts"}  # 盘中能改的
+GONE = "进场单被撤了，盈透没给原因"
 NAMES = {"entry": "进场", "guard": "止损", "solo": "止损", "stop": "止损", "take": "止盈", "clock": "到点平仓", "close": "平仓"}
 
 
@@ -66,6 +67,9 @@ class Order:
     before: dict[str, Any] | None = None  # 刚改过什么，被拒了退回去
     refused: bool = False  # 改单被拒过，点恢复再改一次
     lost: bool = False  # 发出去没回音，先当没有；万一又冒出来要认得
+    perm: int = 0       # 盈透的永久单号，和盈透客户端里对得上
+    status: str = ""    # 盈透最近报的状态
+    why: str = ""       # 盈透给的拒单原因
 
     @property
     def type(self) -> str:
@@ -646,7 +650,9 @@ class Runner:
         now = t.now()
         if o.kind == "entry":
             if now < self.plan["end_ts"] - 5:
-                self.trouble(f"进场单没了：{why}" if why else "进场单被撤了")
+                if why and self.holds.get("trouble") == GONE:  # 原因晚到一步，补上
+                    del self.holds["trouble"]
+                self.trouble(f"进场单没了：{why}" if why else GONE)
         elif o.parent and not t.orders[o.parent].filled:
             if why:  # 进场单没有它护着，不能让它自己成交
                 self.trouble(f"{NAMES[o.kind]}单被拒：{why}")

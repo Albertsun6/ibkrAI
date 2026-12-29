@@ -149,7 +149,7 @@ class FakeIB:
     def _open(self, x: NS, qty: int = 0) -> None:
         s = "Submitted" if not x.trigger else "PreSubmitted"
         self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=9000 + x.oid, totalQuantity=Decimal(qty or x.qty),
-                 ocaGroup=x.oca, auxPrice=x.trigger, lmtPrice=x.price), NS(status=s))  # fmt: skip
+                 ocaGroup=x.oca, auxPrice=x.trigger, lmtPrice=x.price), NS(status=s, rejectReason=""))  # fmt: skip
         self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, self.gw.t.venue.client_id, "", 0.0)
 
     # ---------- 撮合 ----------
