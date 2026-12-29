@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ibkr_engine.interest_ledger import interest_cash_key, is_interest_cash
 from ibkr_engine.lot_pairing import option_under_stock
 
 log = logging.getLogger("ibkr_engine.flex")
@@ -121,6 +122,18 @@ class FlexInterestVoucher:
 
 
 @dataclass(frozen=True)
+class FlexInterestCash:
+    interest_key: str
+    post_date: str
+    account_masked: str
+    currency: str
+    fx_rate: float | None
+    raw_amount: float
+    amount_usd: float
+    description: str
+
+
+@dataclass(frozen=True)
 class FlexParseResult:
     nav: list[tuple[date, float]]
     flows: list[tuple[date, float]]
@@ -132,6 +145,7 @@ class FlexParseResult:
     borrow_fees: tuple[FlexBorrowFee, ...] = ()
     dividends: tuple[FlexDividend, ...] = ()
     interest_vouchers: tuple[FlexInterestVoucher, ...] = ()
+    interest_cash: tuple[FlexInterestCash, ...] = ()
     interest_summary: dict[str, Any] | None = None
     has_cash_tx_section: bool = False
 
@@ -426,6 +440,30 @@ def _float(raw: Any) -> float | None:
         return None
 
 
+def _parse_flex_interest_cash(attrs: dict[str, str], *, stmt_acct: str, seen: Counter[str]) -> FlexInterestCash | None:
+    desc = (attrs.get("description") or "").strip()
+    if not is_interest_cash(attrs.get("type") or attrs.get("transactionType") or "", attrs.get("levelOfDetail") or "", desc):
+        return None
+    amount = _float(attrs.get("amount"))
+    day = _parse_flex_date(attrs.get("reportDate") or attrs.get("settleDate") or attrs.get("dateTime"))
+    if not amount or day is None:
+        return None
+    ccy = (attrs.get("currency") or "USD").strip().upper() or "USD"
+    fx = 1.0 if ccy == "USD" else (_float(attrs.get("fxRateToBase")) or None)
+    acct = _mask_account_id(attrs.get("accountId") or attrs.get("acctAlias") or stmt_acct)
+    parts = (acct, day.isoformat(), ccy, f"{amount:.6f}", desc.upper())
+    return FlexInterestCash(
+        interest_key=interest_cash_key((attrs.get("transactionID") or "").strip(), parts, seen),
+        post_date=day.isoformat(),
+        account_masked=acct,
+        currency=ccy,
+        fx_rate=fx,
+        raw_amount=amount,
+        amount_usd=amount * (fx or 0.0),
+        description=desc,
+    )
+
+
 def _is_external_cash(type_str: str) -> bool:
     text = (type_str or "").lower()
     if any(x in text for x in ("dividend", "interest", "withhold", "commission", "fee", "tax")):
@@ -530,6 +568,8 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
     div_map: dict[str, FlexDividend] = {}
     div_fp_counter: Counter[str] = Counter()
     interest_vouchers: dict[str, FlexInterestVoucher] = {}
+    interest_cash: dict[str, FlexInterestCash] = {}
+    interest_seen: Counter[str] = Counter()
     interest_base: dict[str, Any] | None = None
     interest_usd: dict[str, Any] | None = None
     from_date = None
@@ -586,6 +626,8 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
                     has_flow_detail = has_flow_detail or not is_summary
                     target = summary_flow_map if is_summary else flow_map
                     target[day] = target.get(day, 0.0) + amount * fx
+            elif (cash := _parse_flex_interest_cash(attrs, stmt_acct=stmt_acct, seen=interest_seen)) is not None:
+                interest_cash[cash.interest_key] = cash
             else:
                 div = _parse_flex_dividend(
                     attrs,
@@ -671,6 +713,7 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
         borrow_fees=tuple(borrow_map.values()),
         dividends=tuple(div_map.values()),
         interest_vouchers=tuple(interest_vouchers.values()),
+        interest_cash=tuple(interest_cash.values()),
         interest_summary=interest_base or interest_usd,
         has_cash_tx_section=has_cash_tx_section,
     )

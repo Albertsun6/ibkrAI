@@ -114,9 +114,7 @@
     if ((gl.no_fx_symbols || []).length) alerts.push(U.esc(gl.no_fx_symbols.join("、")) + " 没有汇率，没算进未实现");
     var pCount = (gl.pending_reconcile_count || 0) + (gl.needs_review_count || 0);
     if (pCount > 0) {
-      var pendInt = Number(gl.pending_interest_usd || 0);
-      var pendHint = Math.abs(pendInt) > 0.005 ? "（含待复核重叠期间利息 " + U.fmtNum(pendInt, true) + " 暂未计入净利润）" : "";
-      alerts.push("存在 " + pCount + " 项待结单或迁移待复核记录" + pendHint + "，待美股收盘对账单核平或复核。");
+      alerts.push("存在 " + pCount + " 项待结单或迁移待复核记录，待美股收盘对账单核平或复核。");
     }
     var banner = alerts.length ? '<div class="dui-batch-bar"><span>' + alerts.join(" · ") + "</span></div>" : "";
 
@@ -141,7 +139,7 @@
       var kids = (sec.rows || []).map(function (r) {
         return '<tr class="dui-subrow">' +
           "<td>" + U.esc(r.label) + "</td>" +
-          '<td class="num ' + (r.amount_usd === null ? "dui-muted" : U.pnlCls(r.amount_usd)) + '">' + fmtGlAmt(r.amount_usd, "估值暂不可用") + "</td>" +
+          '<td class="num ' + (r.amount_usd === null ? "dui-muted" : U.pnlCls(r.amount_usd)) + '">' + fmtGlAmt(r.amount_usd, r.na_text || "估值暂不可用") + "</td>" +
           '<td class="num"><button type="button" class="dui-link" data-bk-drill="' + U.esc(r.drill_kind || "all") + '">' + U.esc(r.drill_label || "明细") + "</button></td>" +
         "</tr>";
       }).join("");

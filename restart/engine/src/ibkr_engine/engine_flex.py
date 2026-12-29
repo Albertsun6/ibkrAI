@@ -140,6 +140,9 @@ class EngineFlexMixin:
         iv = getattr(result, "interest_vouchers", ()) or ()
         if iv and hasattr(self.store, "merge_flex_interest_vouchers"):
             self.store.merge_flex_interest_vouchers(iv)
+        cash = getattr(result, "interest_cash", ()) or ()
+        if cash and hasattr(self.store, "merge_flex_interest_cash"):
+            self.store.merge_flex_interest_cash(cash)
         interest = getattr(result, "interest_summary", None)
         if isinstance(interest, dict) and interest:
             self.store.save_interest_summary(interest)

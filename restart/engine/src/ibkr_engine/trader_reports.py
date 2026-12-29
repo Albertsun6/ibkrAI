@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from ibkr_engine.atomic_json import safe_csv_cell
 from ibkr_engine.flex_confirm import flex_overdue_cutoff, flex_status_fields
 from ibkr_engine.gifted_stock import take_out_gift_fills, take_out_gift_positions
+from ibkr_engine.interest_ledger import NO_CHARGE_NOTE, interest_charges
 from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill, order_contract_fills
 from ibkr_engine.owner_defaults import SOLO_DEFAULTS
 from ibkr_engine.pnl_reports import _normalize_all_fills
@@ -1115,7 +1116,6 @@ def build_subbook_report(
     trader_config: dict[str, Any] | None,
     settlements: list[dict[str, Any]] | None = None,
     borrow_fees: list[dict[str, Any]] | None = None,
-    interest_summary: dict[str, Any] | None = None,
     interest_vouchers: list[dict[str, Any]] | None = None,
     flex_dividends: list[dict[str, Any]] | None = None,
     people: list[dict[str, Any]] | None = None,
@@ -1409,42 +1409,20 @@ def build_subbook_report(
         if bf["value_date"] >= coop_start:
             cum_since_coop[bf["trader_id"]] += float(bf["fee_usd"])
 
-    # 3. 融资利息凭证（优先新凭证表，严格过滤待复核重叠期间以免重复/错配，兜底旧 summary）
-    has_voucher_ledger = bool(interest_vouchers)
-    active_vouchers = [v for v in (interest_vouchers or ()) if not v.get("superseded") and not v.get("pending_reconcile")]
-    pending_vouchers = [v for v in (interest_vouchers or ()) if not v.get("superseded") and v.get("pending_reconcile")]
-    pending_mi_usd = 0.0
-    for pv in pending_vouchers:
-        v_end = str(pv.get("to_date") or pv.get("post_date") or "")[:10]
-        if v_end and not (start_iso <= v_end <= end_iso):
-            continue
-        pending_mi_usd += float(pv.get("amount_usd") or 0.0)
+    # 3. 融资利息：只认真实扣款、入账行；没有汇率的不加总
+    charges = [
+        v for v in interest_charges(interest_vouchers, assignments, known_owner_ids, eff_default_owner) if start_iso <= v["entry_date"] <= end_iso
+    ]
     int_by_trader: dict[str, float] = defaultdict(float)
-    if has_voucher_ledger:
-        mi_usd = 0.0
-        for v in active_vouchers:
-            vkey = str(v.get("interest_key") or "")
-            v_end = str(v.get("to_date") or v.get("post_date") or "")[:10]
-            if v_end and not (start_iso <= v_end <= end_iso):
-                continue
-            v_amt = float(v.get("amount_usd") or 0.0)
-            mi_usd += v_amt
-            explicit = assignments.get(("int", vkey))
-            tid = str(explicit) if (explicit and _VALID_PERSON_ID_RE.match(str(explicit))) else (
-                "me" if "me" in known_owner_ids else eff_default_owner
-            )
-            int_by_trader[tid] += v_amt
-    else:
-        int_raw = interest_summary or {}
-        mi_usd = float(int_raw.get("net_usd") or 0.0)
-        int_by_trader["me" if "me" in known_owner_ids else eff_default_owner] = mi_usd
+    for v in charges:
+        int_by_trader[v["trader_id"]] += float(v["amount_usd"])
+    known_owner_ids.update(int_by_trader)
+    mi_usd = sum(int_by_trader.values())
     margin_interest = {
         "net_usd": mi_usd,
-        "pending_interest_usd": round(pending_mi_usd, 2),
+        "note": "" if charges else NO_CHARGE_NOTE,
         "trader_id": "me",
         "trader_name": names.get("me", "我"),
-        "from_date": str((interest_summary or {}).get("from_date") or ""),
-        "to_date": str((interest_summary or {}).get("to_date") or ""),
     }
 
     win_rts_all = [rt for rt in all_rts if start_iso <= rt["trade_date"] <= end_iso and _match_sym(rt["symbol"])]

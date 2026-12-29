@@ -50,7 +50,6 @@ def _report(store, positions=(), **kw) -> dict:
         trader_config=store.get_trader_config(),
         people=list_people(store),
         borrow_fees=store.list_flex_borrow_fees(),
-        interest_summary=store.get_interest_summary(),
         interest_vouchers=store.list_flex_interest_vouchers(),
         flex_dividends=store.list_flex_dividends(),
         default_history=store.get_owner_default_history(),
@@ -412,3 +411,122 @@ def test_gifted_foreign_stock_is_not_converted_twice(engine):
     lots = [{"symbol": "HHH", "sec_type": "STK", "direction": "long", "qty": 10, "price": 10, "fx_rate": 0.125, "open_comm_usd": 1.0}]
     [pos] = take_out_gift_positions([Position("HHH", 1, 12, 9, 12, 144, 36, currency="HKD", multiplier=1)], {"gift": {"left": {"HHH": 2}}, "open_lots": lots})
     assert pos["unrealized_pnl"] == 10 * 2 - 8  # 仍是港币，由报告统一换成美元
+
+
+# ---- 融资利息 ----
+
+
+def _cash(tx: str, amount: float, day: str = "20261203", kind: str = "Broker Interest Paid", **kw: str) -> str:
+    attrs = {"levelOfDetail": "DETAIL", "currency": "USD", "description": "USD DEBIT INT", **kw}
+    extra = " ".join(f'{k}="{v}"' for k, v in attrs.items())
+    return f'<CashTransaction type="{kind}" transactionID="{tx}" amount="{amount}" reportDate="{day}" {extra} />'
+
+
+def _accrued(start: str, end: str, amount: float) -> str:
+    return f'<InterestAccrualsCurrency currency="USD" fromDate="{start}" toDate="{end}" interestAccrued="{amount}" accrualReversal="0" endingAccrualBalance="{amount}" />'
+
+
+def _apply_interest(engine, cash: str = "", accruals: str = "", other: str = "") -> None:
+    parsed = _statement(f"<CashTransactions>{cash}</CashTransactions><InterestAccruals>{accruals}</InterestAccruals>{other}")
+    engine._apply_flex_extras(parsed)
+
+
+def _interest(engine, **kw) -> dict:
+    kw = {"preset": "all", **kw}
+    return _book(engine.store, [], **kw)
+
+
+def test_interest_books_actual_charges_and_ignores_daily_accruals(engine):
+    """每天同步一次、计提区间互相重叠；真实扣款 -30、入账 +4，另有汇总行。"""
+    cash = _cash("1", -30) + _cash("2", 4, kind="Broker Interest Received") + _cash("", -26, levelOfDetail="SUMMARY")
+    for end in ("20261201", "20261202", "20261203"):
+        _apply_interest(engine, cash, _accrued("20261130" if end > "20261201" else "20261120", end, -50))
+    book = _interest(engine)
+    assert book["general_ledger"]["borrow_and_interest_usd"] == -26
+    assert book["general_ledger"]["pending_reconcile_count"] == 0
+    assert sorted(j["amount_usd"] for j in book["journal"] if j["target_kind"] == "int") == [-30, 4]
+    assert _report(engine.store, [])["cards"]["all"]["margin_interest_usd"] == -26
+
+
+def test_interest_in_foreign_currency_is_converted_or_left_pending(engine):
+    _apply_interest(engine, _cash("1", -100, currency="HKD", fxRateToBase="0.125") + _cash("2", -100, currency="HKD"))
+    book = _interest(engine)
+    assert book["general_ledger"]["borrow_and_interest_usd"] == -12.5
+    assert book["general_ledger"]["pending_reconcile_count"] == 1
+    assert sorted((j["amount_usd"] is None, j["raw_amount"]) for j in book["journal"]) == [(False, 100), (True, 100)]
+    _apply_interest(engine, _cash("2", -100, currency="HKD", fxRateToBase="0.125"))
+    _apply_interest(engine, _cash("2", -100, currency="HKD"))  # 后来的报表又缺汇率，不倒退
+    assert _interest(engine)["general_ledger"]["borrow_and_interest_usd"] == -25
+
+
+def test_borrow_fee_charge_is_not_counted_twice(engine):
+    """借券费已按每日明细入账，月初那笔汇总扣款不再算。"""
+    daily = '<HardToBorrowDetails><HardToBorrowDetail symbol="AAA" valueDate="20261201" quantity="10" price="10" borrowFee="-7" borrowFeeRate="0.5" currency="USD" fxRateToBase="1" /></HardToBorrowDetails>'
+    _apply_interest(engine, _cash("1", -30) + _cash("2", -7, description="USD BORROW FEES"), other=daily)
+    assert _interest(engine)["general_ledger"]["borrow_and_interest_usd"] == -37
+
+
+@pytest.mark.usefixtures("two_person_ledger")
+def test_interest_without_and_then_with_transaction_id_is_one_row(engine):
+    _apply_interest(engine, _cash("", -30) + _cash("", -30))
+    engine.store.assign_ledger_owners([("int", v["interest_key"]) for v in engine.store.list_flex_interest_vouchers()], "partner")
+    _apply_interest(engine, _cash("1", -30) + _cash("2", -30))
+    _apply_interest(engine, _cash("", -30) + _cash("", -30))
+    rows = [j for j in _interest(engine)["journal"] if j["target_kind"] == "int"]
+    assert sorted((j["target_id"], j["amount_usd"], j["person_id"]) for j in rows) == [("tx_1", -30, "partner"), ("tx_2", -30, "partner")]
+
+
+@pytest.mark.usefixtures("two_person_ledger")
+def test_interest_keeps_owner_set_on_old_accruals(engine):
+    """以前把 11 月的计提归给合作：12 月初的扣款沿用；别的月份、之后手工改过的不动。"""
+    _apply_interest(engine, accruals=_accrued("20261101", "20261130", -30))
+    [old] = engine.store.list_flex_interest_vouchers()
+    engine.store.assign_ledger_owners([("int", old["interest_key"])], "partner")
+    cash = _cash("1", -30) + _cash("2", -20, day="20261005")
+    _apply_interest(engine, cash)
+
+    def owners() -> dict:
+        return {j["target_id"]: j["person_id"] for j in _interest(engine)["journal"] if j["target_kind"] == "int"}
+
+    assert owners() == {"tx_1": "partner", "tx_2": "me"}
+    assert {p["id"]: p["expense_usd"] for p in _interest(engine)["by_person"]} == {"partner": -30, "me": -20}
+    engine.store.assign_ledger_owners([("int", "tx_1")], "me")
+    _apply_interest(engine, cash)
+    assert owners() == {"tx_1": "me", "tx_2": "me"}
+    assert engine.store.list_ledger_owner_assignments()[("int", old["interest_key"])] == "partner"
+
+
+def test_page_says_when_report_has_no_interest_charge(engine):
+    def cost_row(**kw) -> tuple:
+        [row] = [r for s in _interest(engine, **kw)["general_ledger"]["sections"] for r in s["rows"] if r["key"] == "broker_cost"]
+        return row["label"], row["amount_usd"]
+
+    _apply_interest(engine, accruals=_accrued("20261101", "20261130", -30))
+    assert cost_row() == ("资金与借券成本（报表里没有利息扣款）", None)
+    _apply_interest(engine, _cash("1", -30))
+    assert cost_row() == ("资金与借券成本", -30)
+    november = {"preset": "custom", "start_str": "2026-11-01", "end_str": "2026-11-30"}
+    assert cost_row(**november) == ("资金与借券成本（报表里没有利息扣款）", None)
+
+
+def test_old_database_gets_interest_columns_and_can_run_twice(tmp_path):
+    import sqlite3
+
+    from ibkr_engine.db import init_db
+
+    path = tmp_path / "old.sqlite"
+    raw = sqlite3.connect(path)
+    raw.execute(
+        "CREATE TABLE flex_interest_vouchers (interest_key TEXT PRIMARY KEY, from_date TEXT NOT NULL, to_date TEXT NOT NULL, "
+        "post_date TEXT NOT NULL, account_masked TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT 'USD', "
+        "interest_accrued REAL NOT NULL DEFAULT 0, accrual_reversal REAL NOT NULL DEFAULT 0, ending_balance REAL NOT NULL DEFAULT 0, "
+        "amount_usd REAL NOT NULL, is_period_accrual INTEGER NOT NULL DEFAULT 1, pending_reconcile INTEGER NOT NULL DEFAULT 0, "
+        "superseded INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT '')"
+    )
+    raw.execute("INSERT INTO flex_interest_vouchers(interest_key, from_date, to_date, post_date, amount_usd) VALUES ('k', '2026-11-01', '2026-11-30', '2026-11-30', -5)")
+    raw.commit()
+    raw.close()
+    for _ in range(2):
+        conn = init_db(path)
+        assert [tuple(r) for r in conn.execute("SELECT interest_key, amount_usd, source, raw_amount FROM flex_interest_vouchers")] == [("k", -5, "accrual", 0)]
+        conn.close()

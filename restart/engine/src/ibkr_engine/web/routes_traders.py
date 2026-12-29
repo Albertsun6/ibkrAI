@@ -79,7 +79,6 @@ def register_trader_routes(
             trader_config=engine.store.get_trader_config(),
             settlements=engine.store.list_trader_settlements(),
             borrow_fees=engine.store.list_flex_borrow_fees(),
-            interest_summary=engine.store.get_interest_summary(),
             interest_vouchers=engine.store.list_flex_interest_vouchers(),
             flex_dividends=engine.store.list_flex_dividends(),
             people=list_people(engine.store, include_inactive=True),

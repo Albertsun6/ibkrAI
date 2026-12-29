@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ibkr_engine.db import dumps, loads, transaction
+from ibkr_engine.interest_ledger import save_interest_cash
 
 
 class EngineFlexVouchersMixin:
@@ -391,10 +392,19 @@ class EngineFlexVouchersMixin:
             self._bump_ledger_rev()
         return count
 
+    def merge_flex_interest_cash(self, rows: tuple | list) -> int:
+        if rows:
+            with transaction(self.conn):
+                for v in rows:
+                    save_interest_cash(self.conn, v, self._now_utc_z())
+            self._bump_ledger_rev()
+        return len(rows)
+
     def list_flex_interest_vouchers(self) -> list[dict[str, Any]]:
         rows = self.conn.execute(
             "SELECT interest_key, from_date, to_date, post_date, account_masked, currency, interest_accrued, "
-            "accrual_reversal, ending_balance, amount_usd, is_period_accrual, pending_reconcile, superseded, updated_at "
+            "accrual_reversal, ending_balance, amount_usd, is_period_accrual, pending_reconcile, superseded, updated_at, "
+            "source, description, fx_rate, raw_amount "
             "FROM flex_interest_vouchers ORDER BY to_date DESC, from_date DESC, currency ASC"
         ).fetchall()
         return [
@@ -412,6 +422,10 @@ class EngineFlexVouchersMixin:
                 "is_period_accrual": bool(int(r["is_period_accrual"] or 0)),
                 "pending_reconcile": bool(int(r["pending_reconcile"] or 0)),
                 "superseded": bool(int(r["superseded"] or 0)),
+                "source": str(r["source"]),
+                "description": str(r["description"]),
+                "fx_rate": r["fx_rate"],
+                "raw_amount": float(r["raw_amount"]),
                 "updated_at": str(r["updated_at"] or ""),
             }
             for r in rows

@@ -47,6 +47,10 @@ def test_switching_trader_preserves_total_and_never_creates_fake_short(engine):
             <HardToBorrowDetail symbol="SNDK" valueDate="20261129" quantity="200" price="100"
                                 borrowFee="-12.0" borrowFeeRate="0.5" currency="USD" fxRateToBase="1" />
           </HardToBorrowDetails>
+          <CashTransactions>
+            <CashTransaction levelOfDetail="DETAIL" type="Broker Interest Paid" reportDate="20261203" amount="-8.0"
+                             currency="USD" transactionID="INT1" description="USD DEBIT INT" />
+          </CashTransactions>
           <InterestAccruals>
             <InterestAccrualsCurrency currency="BASE_SUMMARY" fromDate="20261101" toDate="20261204"
                                       interestAccrued="-10.0" accrualReversal="2.0" endingAccrualBalance="-8.0" />
