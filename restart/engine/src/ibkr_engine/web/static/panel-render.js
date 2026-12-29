@@ -346,21 +346,50 @@
     }
   }
 
+  /* 断线红条。所有页面共用，每次推送都更新，不等推迟渲染。
+     网关断开立刻显示；网关连着但盈透行情断了、或者页面连不上合天，持续 5 秒才显示，免得闪。 */
+  var offline = { snap: "", page: "", timer: null };
+  function paintOffline() {
+    var bar = $("offline-bar");
+    if (!bar) return;
+    var text = offline.page || offline.snap;
+    if (offline.timer) { global.clearTimeout(offline.timer); offline.timer = null; }
+    if (!text) { bar.hidden = true; return; }
+    if (text === "网关断线" || !bar.hidden) {
+      bar.textContent = text + "，价格不准";
+      bar.hidden = false;
+      return;
+    }
+    offline.timer = global.setTimeout(function () {
+      offline.timer = null;
+      bar.textContent = (offline.page || offline.snap) + "，价格不准";
+      bar.hidden = false;
+    }, 5000);
+  }
+  function setOffline(key, text) {
+    if (offline[key] === text) return;
+    offline[key] = text;
+    paintOffline();
+  }
+  function offlineText(snap) {
+    var st = snap.status || {};
+    if (st.connected === false) return "网关断线";
+    /* 休市时盈透会关行情服务器，价格本来就不动 */
+    return st.connectivity_state === "degraded" && !(snap.session && snap.session.closed) ? "行情中断" : "";
+  }
+
   function renderBanners(snap) {
     var st = snap.status || {};
     var parts = [];
     var readonly = global.document && global.document.getElementById("status-readonly");
     if (readonly) readonly.textContent = st.readonly_warning || "";
-    if (st.connected === false) {
-      parts.push('<div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>');
-    }
     if (st.needs_owner_2fa) {
       parts.push('<div class="warnbar">周日维护：需要本人在 IB Gateway 做 2FA，不是合天故障。</div>');
     }
     if (st.in_maintenance && !st.needs_owner_2fa) {
       parts.push('<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>');
     }
-    if (st.account_ready === false) {
+    if (st.connected !== false && st.account_ready === false) {
       parts.push('<div class="warnbar">AccountReady=false：账户数值暂不可信。</div>');
     }
     setHtml("status-banners", parts.join(""));
@@ -1013,6 +1042,7 @@
   function apply(snap) {
     if (!snap) return;
     global.PanelRender.lastSnap = snap;
+    setOffline("snap", offlineText(snap));
     if (isHiddenLegacyShell()) {
       deferredSnap = snap;
       syncDeskChromeFromSnap(snap);
@@ -1026,7 +1056,9 @@
     var el = $("stream-status");
     if (!el) return;
     info = info || {};
-    if (info.state === "live") {
+    /* 正在重连不算恢复，拿到数据才清 */
+    if (info.state !== "reconnecting") setOffline("page", info.state === "offline" ? "合天断线" : "");
+    if (info.state === "live" || info.state === "offline") {
       el.hidden = true;
       el.classList.remove("is-fallback");
       el.textContent = "";
