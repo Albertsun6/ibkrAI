@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 import selftest  # noqa: E402
 
 
-def drive(tmp_path, prices, breaks=None, lag=0):
+def drive(tmp_path, prices, breaks=None, lag=0, trio=False):
     p = plan(low=100.0, high=104.0, stop_low=60.0, stop_high=140.0)
     rig, said, sent, path = Rig(Store(tmp_path), plans=[p]), [], [], iter(prices)
 
@@ -21,6 +21,8 @@ def drive(tmp_path, prices, breaks=None, lag=0):
         return {
             "pos": rig.ib.pos, "orders": len(live), "entries": sum(x.ref.endswith("entry") for x in live),
             "stops": sum(x.qty - x.filled for x in live if x.trigger),
+            "rows": [{"oid": x.oid, "kind": x.ref.rsplit("-", 1)[-1], "side": x.side, "qty": x.qty, "parent": x.parent, "oca": x.oca} for x in live],
+            "execs": {e[1]: rig.ib.book[e[0]].ref.rsplit("-", 1)[-1] for e in rig.ib.execs},
         }  # fmt: skip
 
     def act(action, price=0.0):
@@ -43,6 +45,8 @@ def drive(tmp_path, prices, breaks=None, lag=0):
         rig.gw.marketDataType(rig.gw.watching["ABCD"][0], 3)
 
     run = lambda: rig.t.view()["plans"][p["plan_id"]]  # noqa: E731
+    if trio:
+        return rig, said, sent, lambda: selftest.trio_steps(run, act, broker, sleep, said.append, lambda: p["end_ts"] - rig.ib.now)
     return rig, said, sent, lambda: selftest.steps(run, act, broker, sleep, said.append)
 
 
@@ -67,6 +71,42 @@ def test_a_step_that_fails_is_reported_after_flattening(tmp_path, broken):
     with pytest.raises(selftest.Failed):
         go()
     assert sent[-1] == "flat" and rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+
+
+UP = [102.0] * 14 + [100.4] * 6 + [103.6] * 6 + [102.0] * 5000
+
+
+def test_trio_all_three_checks(tmp_path):
+    rig, said, sent, go = drive(tmp_path, UP, trio=True)
+    assert go() == [] and not sent and len(said) == 5 and all(x.startswith("通过") for x in said)
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+
+
+def test_trio_says_what_it_could_not_test(tmp_path):
+    rig, said, sent, go = drive(tmp_path, [102.0] * 6000, trio=True)
+    assert len(go()) == 3
+    rig, said, sent, go = drive(tmp_path / "b", [102.0] * 14 + [100.2] * 6 + [102.0] * 6000, trio=True)
+    assert go() == ["一张成交、另外两张撤掉"]
+
+
+@pytest.mark.parametrize("bad, why", [("no_group", "没配齐"), ("no_clock", "没配齐"), ("left_over", "没撤干净"), ("clock_dead", "程序补平")])
+def test_trio_catches_a_broker_that_behaves_differently(tmp_path, monkeypatch, bad, why):
+    """盈透的做法和我们想的不一样时，自检要报出来，并且平干净。"""
+    rig, said, sent, go = drive(tmp_path, UP, trio=True)
+    ask, wrap = selftest.whole, {"no_group": lambda x: {**x, "oca": ""}, "no_clock": lambda x: x}
+    if bad == "clock_dead":
+        trade = rig.ib.trade
+        monkeypatch.setattr(rig.ib, "trade", lambda price: [setattr(x, "gat", "9") for x in rig.ib.book.values() if x.type == "MKT"] and None or trade(price))
+    else:
+        def seen(b):
+            rows = [wrap.get(bad, lambda x: x)(x) for x in b["rows"] if bad != "no_clock" or x["kind"] != "clock"]
+            if bad == "left_over" and "take" in b["execs"].values():
+                rows.append({"oid": 1, "kind": "guard", "side": 1, "qty": 100, "parent": 0, "oca": "old"})
+            return ask({**b, "rows": rows})
+        monkeypatch.setattr(selftest, "whole", seen)
+    with pytest.raises(selftest.Failed, match=why):
+        go()
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
 
 
 def test_nothing_happens_without_typing_start(tmp_path, monkeypatch, capsys):

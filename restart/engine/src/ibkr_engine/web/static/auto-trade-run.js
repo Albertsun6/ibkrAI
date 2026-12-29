@@ -174,6 +174,7 @@
         row("买入", side("buy")) + row("卖出", side("sell"), "手里没有时就是卖空") + (side("grid") ? row("中间", side("grid")) : "") +
         row("最多占用", "$" + count(Math.round(M.worth(p))), p.symbol === "MNQ" ? "合约价值，不是保证金" : "全部成交、按最高价算") +
         row("跌破 " + ctx.money(p.stop_low), '亏约 <span class="dui-down">' + ctx.signed(-o.down) + "</span>") + row("涨破 " + ctx.money(p.stop_high), '亏约 <span class="dui-down">' + ctx.signed(-o.up) + "</span>") +
+        row("两头都止损", '亏约 <span class="dui-down">' + ctx.signed(-o.down - o.up) + "</span>", "先打到一头，再打到另一头") +
         '<label for="atr-account" data-tip="只存在这台电脑里。登录的不是这个账户就不发单">实盘账号</label>' +
         U.input({ id: "atr-account", dataAttr: 'autocomplete="off" spellcheck="false" placeholder="' + (paper().account ? "已设，不改就留空" : "U 开头") + '"' }) + "</div>" +
       "<div>到点往你的盈透<b>实盘账户</b>自动买卖 " + count(p.shares) + " " + unit + "，之后不再逐单确认。价格跳空时会亏得更多。</div>",

@@ -49,6 +49,12 @@ def test_levels_and_lots_per_strategy():
     assert {x["qty"] for x in grid if x["kind"] in ("buy", "sell")} == {70}
 
 
+def test_grid_loses_the_same_on_both_sides():
+    """两头各 70，格子 22：下两格在 102、103 买，上两格在 105、106 卖，都带到止损。"""
+    out = js("M.outcome({...D.p, strategy: '2', stop_low: 98.75, stop_high: 109.25})", p=BASE)
+    assert out["down"] == out["up"] == 210 * 1.75 + 22 * (3.25 + 4.25)
+
+
 def test_mnq_counts_two_dollars_a_point_and_quarter_ticks():
     p = {"symbol": "MNQ", "low": 25000, "high": 25100, "dev": 12.5, "shares": 3, "strategy": "1"}
     assert js("M.stops(D.p, D.s)", p=p, s=FIXED) == [24984.5, 25115.75]  # 超出 15.625，正好在两格中间，都往上取

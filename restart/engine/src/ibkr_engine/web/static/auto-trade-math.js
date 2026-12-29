@@ -35,14 +35,13 @@
     return [round(p.symbol, lo), round(p.symbol, hi)];
   }
 
-  /* 做成一轮赚多少；下方、上方止损各亏多少。网格只在下跌时多亏：四格都买进后打到下方止损。不含手续费 */
+  /* 做成一轮赚多少；下方、上方止损各亏多少，网格的下两格先买、上两格先卖，也算进去。不含手续费 */
   function outcome(p) {
-    var n = lots(p), k = p.symbol === "MNQ" ? 2 : 1, R = p.high - p.low, step = (R - 2 * p.dev) / 6, held = 0;
-    for (var i = 1; i < 5; i++) held += p.low + p.dev + step * i - p.stop_low;
+    var n = lots(p), k = p.symbol === "MNQ" ? 2 : 1, R = p.high - p.low, step = (R - 2 * p.dev) / 6;
     return {
       win: k * (3 * n.edge * (R - p.dev) + 4 * n.cell * step),
-      down: k * (3 * n.edge * (p.low + p.dev / 2 - p.stop_low) + n.cell * held),
-      up: k * 3 * n.edge * (p.stop_high - p.high + p.dev / 2)
+      down: k * (3 * n.edge * (p.low + p.dev / 2 - p.stop_low) + n.cell * (2 * (p.low + p.dev - p.stop_low) + 3 * step)),
+      up: k * (3 * n.edge * (p.stop_high - p.high + p.dev / 2) + n.cell * (2 * (p.stop_high - p.high + p.dev) + 3 * step))
     };
   }
 
