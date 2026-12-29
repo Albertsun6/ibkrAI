@@ -6,7 +6,6 @@
 
   var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
   var quotes = {}, charts = {}, asking = {};  // 代码 → 行情行 / { bars, ladder, points } / 正在取
-  var RANK = { "进行中": 0, "待开": 1, "已结束": 2 };
 
   function $(id) { return document.getElementById(id); }
   function esc(v) { return root.DeskCore.esc(v); }
@@ -161,9 +160,8 @@
     return plans().filter(function (p) {
       var kept = state.filter === "all" || (state.filter === "end" ? p.state === "已结束" : (state.filter === "live") === !!p.live);
       return kept && (!find || ("AT" + p.num + " " + p.symbol + " " + nameOf(p.symbol)).toUpperCase().indexOf(find) >= 0);
-    }).sort(function (a, b) {  // 没结束的在前，每段里实盘在上，再按进行中、待开；待开的近的在前，结束的新的在前
-      var x = RANK[a.state], y = RANK[b.state];
-      return (x > 1) - (y > 1) || b.live - a.live || x - y || (x > 1 ? b.start_ts - a.start_ts : a.start_ts - b.start_ts) || a.num - b.num;
+    }).sort(function (a, b) {  // 没结束的在上，每段里刚建的在最前
+      return (a.state === "已结束") - (b.state === "已结束") || b.num - a.num;
     });
   }
   function headHtml(U) {

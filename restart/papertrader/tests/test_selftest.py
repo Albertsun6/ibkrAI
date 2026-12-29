@@ -142,3 +142,18 @@ def test_plan_passes_the_real_checks(tmp_path, long):
     p = selftest.make_plan(20000.13, now.timestamp())
     p["end"] = p["start"] + long
     assert auto_trade.save(init_db(tmp_path / "e.db"), tmp_path, now, p, "t", paper=True)
+
+
+def test_one_silence_from_the_broker_is_not_a_failure():
+    answers = [selftest.Failed("盈透没有回话"), selftest.Failed("盈透没有回话"), {"pos": 0}]
+
+    def read():
+        got = answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+    assert selftest.ask_broker(read, lambda _: None) == {"pos": 0}
+    answers[:] = [selftest.Failed("盈透没有回话")] * 3
+    with pytest.raises(selftest.Failed):
+        selftest.ask_broker(read, lambda _: None)

@@ -223,6 +223,16 @@ def read_broker() -> dict[str, Any]:
     return out
 
 
+def ask_broker(read: Callable[[], dict], sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """盈透偶尔有一次不回话，不算没通过：再问两次。"""
+    for _ in range(2):
+        try:
+            return read()
+        except Failed:
+            sleep(2)
+    return read()
+
+
 def main() -> int:
     import sqlite3
     from datetime import UTC, datetime
@@ -241,7 +251,7 @@ def main() -> int:
         print("还有计划在等或在跑，先结束它")
         return 2
     lasts = [p["last"] for p in status["plans"].values() if p.get("last", 0) > 10000]
-    b = read_broker()
+    b = ask_broker(read_broker)
     if b["pos"] or b["orders"]:
         print(f"盈透还有 MNQ 持仓 {b['pos']}、挂单 {b['orders']}，先清掉")
         return 2
@@ -277,7 +287,7 @@ def main() -> int:
     conn.close()
     try:
         tools = (lambda: paper.status()["plans"].get(pid, {}), lambda action, price=0.0: paper.ask(action, pid, price, actor="selftest"),
-                 read_broker, time.sleep, lambda s: print(time.strftime("%H:%M:%S"), s, flush=True))  # fmt: skip
+                 lambda: ask_broker(read_broker), time.sleep, lambda s: print(time.strftime("%H:%M:%S"), s, flush=True))  # fmt: skip
         missed = steps(*tools) if buttons else trio_steps(*tools, lambda: plan["end"] - time.time())
     except (Failed, auto_trade.PlanError) as exc:
         print("没通过：", exc)
