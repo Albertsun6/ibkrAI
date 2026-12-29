@@ -635,12 +635,7 @@
       var scaled = trd.scaleYRange(el._yRange.lo, el._yRange.hi, factor, readChartMetrics(el).log);
       if (scaled) { el._yRange = scaled; redrawZoomedChart(el); return; }
     }
-    if (el._levels && !el._yRange && trd && trd.scaleYRange) {
-      var now = readChartMetrics(el);
-      el._yRange = trd.scaleYRange(now.lo, now.hi, factor, now.log);
-      redrawZoomedChart(el);
-      return;
-    }
+    if (el._levels && !el._yRange && trd && trd.scaleYRange) { var now = readChartMetrics(el); el._yRange = trd.scaleYRange(now.lo, now.hi, factor, now.log); redrawZoomedChart(el); return; }
     var cur = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
     var next = Math.max(0.35, Math.min(4.0, cur * factor));
     if (Math.abs(next - cur) < 0.002) return;
@@ -831,8 +826,7 @@
       if (el.classList && el.classList.toggle) el.classList.toggle("is-zoomed", !!zoomed);
       syncChromePostDraw(el);
     } else if (canZoom(el)) {
-      bindCrosshair(el);
-      if (el._lastHoverClient) el._paintHoverAt(el._lastHoverClient.x, el._lastHoverClient.y);
+      bindCrosshair(el); if (el._lastHoverClient) el._paintHoverAt(el._lastHoverClient.x, el._lastHoverClient.y);
     }
     return true;
   }
@@ -1557,9 +1551,9 @@
     });
   }
 
-  function ingestLiveQuote(symbol, q, sess) {
-    var el = $("big-chart");
-    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (window._sTab && window._sTab !== "图表")) return false;
+  function ingestLiveQuote(symbol, q, sess, host) {  // host：不是个股页那张大图时，给出是哪张
+    var el = host || $("big-chart");
+    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (!host && window._sTab && window._sTab !== "图表")) return false;
     var sym = normSym(symbol);
     if (!el._symbol || el._symbol !== sym) return false;
     lastSessionExt = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);

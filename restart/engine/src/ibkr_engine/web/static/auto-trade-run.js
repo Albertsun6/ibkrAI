@@ -64,11 +64,21 @@
       (closing ? "" : U.button({ label: "修改", attr: 'data-atr-edit="' + id + '"' + off + ATTR, tip: on ? "改价位、股数、截止，在盈透原来的单上改" : "开始后能用" })) +
       U.button({ label: "平仓", primary: true, attr: 'data-atr-flat="' + id + '"' + off + ATTR, tip: on ? "停止，撤掉全部挂单，手里的全部平掉" : "开始后能用" });
   }
+  /* 投入：同时最多占用了多少钱。平掉再买的不重复算；期货只押保证金，不算 */
+  function spent(p) {
+    var all = ((p.run && p.run.trades) || []).concat((p.run && p.run.lots) || []);
+    if (p.symbol === "MNQ" || !all.length) return 0;
+    return Math.max.apply(null, all.map(function (x) {
+      return all.reduce(function (sum, y) { return y.open_ts <= x.open_ts && !(y.close_ts <= x.open_ts) ? sum + y.qty * y.open : sum; }, 0);
+    }));
+  }
   function figures(p) {
     var r = p.run, s = status(p);
     var dl = !r || !r.count && !r.pos ? "" : "<dl><dt>持仓</dt><dd>" + (r.pos ? (r.pos > 0 ? "多 " : "空 ") + count(r.pos) : "0") + "</dd>" + (r.pos ? "<dt>均价</dt><dd>" + ctx.money(r.avg) + "</dd>" : "") + "</dl>" +
       '<dl><dt data-tip="已经平掉的赚亏，减去到现在付的手续费">已平</dt><dd class="' + root.DeskUI.pnlCls(r.realized) + '">' + ctx.signed(r.realized) + "</dd>" +
       (r.pos ? '<dt>浮动</dt><dd class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + '</dd></dl><dl><dt data-tip="现在这些打到止损再赚亏多少">止损时</dt><dd class="' + root.DeskUI.pnlCls(r.at_stop) + '">' + ctx.signed(r.at_stop) + "</dd>" : "") + "</dl>";
+    var paid = spent(p), back = paid ? net(p) / paid * 100 : 0;
+    if (paid) dl += '<dl><dt data-tip="同时最多占用了多少钱，平掉再买的不重复算">投入</dt><dd>' + count(Math.round(paid)) + '</dd><dt data-tip="赚亏 ÷ 投入，手续费已经减掉">回报</dt><dd class="' + root.DeskUI.pnlCls(back) + '">' + root.DeskUI.pct(back) + "</dd></dl>";
     return (dl ? '<div class="dui-figures">' + dl + "</div>" : "") + '<div class="' + (s.warn ? "dui-warn-text" : "dui-muted") + '" aria-live="polite">' + s.html + "</div>";
   }
   /* 价位图：开始后画盈透那边真的挂单；程序停了就画它最后一次报来的 */
@@ -268,7 +278,7 @@
     var n = Object.assign({}, p, { high: num("high"), low: num("low"), shares: num("shares") }), scale = (n.high - n.low) / (p.high - p.low), M = root.AutoTradeMath;
     var no = function (error) { return { plan: n, error: error }; };
     if (!(n.low > 0 && n.high > n.low)) return no("最高要大于最低");
-    n.dev = p.dev * scale;
+    n.dev = Math.round(p.dev * scale * 100) / 100;
     n.stop_high = asking.own.stop_high ? num("stop_high") : M.round(p.symbol, n.high + (p.stop_high - p.high) * scale);
     n.stop_low = asking.own.stop_low ? num("stop_low") : M.round(p.symbol, n.low - (p.low - p.stop_low) * scale);
     if (!(n.stop_high > n.high && n.stop_low < n.low)) return no("止损要在最高最低外面");
@@ -332,7 +342,7 @@
     return true;
   }
 
-  root.AutoTradeRun = { reprice: reprice,
+  root.AutoTradeRun = { reprice: reprice, spent: spent,
     init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };

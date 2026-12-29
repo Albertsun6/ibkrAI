@@ -80,6 +80,7 @@
   }
   /* 能拿来算赚亏的实时行情；旧价、延迟的不用 */
   function fresh(symbol) { var q = quotes[symbol]; return q && q.last > 0 && !q.delayed && !isOld(symbol) ? q : null; }
+  var session = null;
   function pull(extra) {
     var id = detailId(), want = extra ? [extra] : [];
     if (root.AutoTradeForm.symbol()) want.push(root.AutoTradeForm.symbol());
@@ -90,6 +91,7 @@
     pulling = true;
     return root.DeskCore.apiJson("/api/picks/quotes?symbols=" + encodeURIComponent(want.join(","))).then(function (res) {
       pulling = false;
+      session = res.session || session;
       (res.rows || []).forEach(function (r) {
         if (want.indexOf(r.symbol) < 0) return;
         quotes[r.symbol] = r;
@@ -198,7 +200,7 @@
 
   /* ---------- 监控页 ---------- */
   function editsHtml(p) {
-    var names = { symbol: "标的", high: "最高", low: "最低", start_ts: "开始", end_ts: "截止", shares: "股数", strategy: "策略" };
+    var names = { symbol: "标的", high: "最高", low: "最低", stop_high: "上止损", stop_low: "下止损", start_ts: "开始", end_ts: "截止", shares: "股数", strategy: "策略" };
     var show = function (k, v) { return /_ts$/.test(k) ? day(v) + " " + clock(v) : k === "strategy" ? strategyName(v) : k === "symbol" ? v : Number(v).toLocaleString("en-US"); };
     if (!p.edits || p.edits.length < 2) return "";
     return '<details class="dui-log"><summary>改过 ' + (p.edits.length - 1) + " 次</summary>" + p.edits.slice().reverse().map(function (e) {
@@ -315,7 +317,7 @@
   }
 
   /* 和个股页同一套图，线换成这条计划的挂单和止损。MNQ 没有个股图，做完的要看当时那一段，还用价位图 */
-  var stock = null, period = "1min";
+  var stock = null, period = "intraday";
   function stockChart(host, p, last) {
     if (!stock || stock.symbol !== p.symbol || stock.view !== period) {
       stock = { symbol: p.symbol, view: period, at: 0, key: "", box: document.createElement("div") };  // 换周期、换股票就从头来，缩放也复位
@@ -329,12 +331,12 @@
     el._levels = (root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p)).map(function (l) {
       return { price: l.p, kind: l.kind === "grid" ? "alert" : l.kind, label: (l.tag || ({ buy: "买 ", sell: "卖 " }[l.kind] || "网格 ") + l.qty) + " " + money(l.p) };
     });
-    if (last != null) el._liveQuote = { symbol: p.symbol, last: last, quote_ts: now() };
     var draw = function () {
-      var box = { w: el.clientWidth, h: el.clientHeight }, key = JSON.stringify([last, box, el._levels, s.at]);
-      if (!s.bars || !box.w || key === s.key) return;
+      var box = { w: el.clientWidth, h: el.clientHeight }, key = JSON.stringify([box, el._levels, s.at]), q = fresh(p.symbol);
+      if (!s.bars || !box.w) return;
+      if (key !== s.key) root.DeskChart.drawChart(el, s.bars, s.chart, box);
       s.key = key;
-      root.DeskChart.drawChart(el, s.bars, s.chart, box);
+      if (q) root.DeskChart.ingestLiveQuote(p.symbol, q, session, el);  // 曲线末尾和价格标签一秒一跳，和个股页同一套
     };
     draw();
     if (s.busy || Date.now() - s.at < 20000) return;

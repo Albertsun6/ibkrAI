@@ -41,10 +41,10 @@ class Live:
 
     def most(self, plan: dict[str, Any], sec_type: str) -> int:
         """单张单最多多少：确认过的股数。"""
-        return int(plan["shares"])
+        return int(plan.get("most", plan["shares"]))
 
     def wants(self, plan: dict[str, Any]) -> bool:
-        return self.confirmed().get(plan["plan_id"]) == mark(plan)
+        return mark(plan) in self.confirmed().get(plan["plan_id"], "").split()  # 盘中改的那几秒，改前改后两份都算
 
     def plan_error(self, plan: dict[str, Any]) -> str:
         return "" if self.wants(plan) else "这条没有经你确认，要重新提交"

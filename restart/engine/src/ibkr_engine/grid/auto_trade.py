@@ -35,7 +35,7 @@ FIELDS = (
     "plan_id", "num", "day", "symbol", "contract", "start_ts", "end_ts", "low", "high",
     "strategy", "live", "shares", "dev", "stop_low", "stop_high", "own",
 )  # fmt: skip
-SHOWN_EDITS = ("symbol", "high", "low", "start_ts", "end_ts", "shares", "strategy")
+SHOWN_EDITS = ("symbol", "high", "low", "stop_high", "stop_low", "start_ts", "end_ts", "shares", "strategy")
 LONGEST, AHEAD = 24 * 3600, 14 * 86400
 MOST_EACH = {"MNQ": 10}  # 真下单时单笔最多几手 / 几股
 MOST_EACH_STOCK = 2000
@@ -231,6 +231,38 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
             plan["num"] = conn.execute("SELECT COALESCE(MAX(num), 0) + 1 FROM grid_window_forecasts").fetchone()[0]
         _insert(conn, now, actor, plan)
     return plan["plan_id"]
+
+
+CHANGEABLE = ("low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts")  # 开始后能改的，和 papertrader/runner.py 一样
+
+
+def edited(conn: Any, now: datetime, item: dict[str, Any], real: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+    """改一条正在跑的：返回原来的和改后的，先不存，下单程序照办了再用 record 存。"""
+    old = next((p for p in latest(conn) if p["plan_id"] == item.get("plan_id")), None)
+    ts = now.timestamp()
+    if old is None or not old["live"]:
+        raise PlanError("找不到这条计划，请刷新页面")
+    if not old["start_ts"] <= ts < old["end_ts"]:
+        raise PlanError("这条没在跑，不能这样改")
+    low, high, end = _number(item.get("low"), "最低价"), _number(item.get("high"), "最高价"), item.get("end")
+    if not 0 < low < high <= low * 1.5:
+        raise PlanError("最低价要小于最高价，也别差得太远")
+    if type(end) not in (int, float) or not ts + 60 <= end <= old["start_ts"] + LONGEST:
+        raise PlanError("截止要晚于现在，从开始算最长 24 小时")
+    new = {**old, "low": low, "high": high, "end_ts": int(end), **_simulation({**item, "strategy": old["strategy"]}, old["symbol"], low, high)}
+    if all(new[k] == old[k] for k in CHANGEABLE):
+        raise PlanError("还没改")
+    if error := session_error(new):
+        raise PlanError(error)
+    most = MOST_EACH.get(old["symbol"], MOST_EACH_STOCK)
+    if not real and new["shares"] // 3 > most:
+        raise PlanError(f"真下单时数量最多 {most * 3:,}")
+    return old, new
+
+
+def record(conn: Any, now: datetime, plan: dict[str, Any], actor: str = "") -> None:
+    with transaction(conn):
+        _insert(conn, now, actor, plan)
 
 
 def cancel(conn: Any, now: datetime, plan_id: str, actor: str = "") -> None:
