@@ -818,8 +818,10 @@
           }
         };
 
-        ws.onerror = function () { stopGeminiLive(sess); };
-        ws.onclose = function () { stopGeminiLive(sess); };
+        ws.onerror = ws.onclose = function (ev) {
+          if (!sess.byePending) appendSysNotice("通话断了" + (ev && ev.reason ? "：" + ev.reason : "，可能是网络或服务断开") + "。要接着说请重新点通话。");
+          stopGeminiLive(sess);
+        };
       })
       .catch(function (err) {
         if (liveSession !== sess || sess.state === "stopped") return;
@@ -1077,7 +1079,7 @@
       var seqActs = Array.isArray(res.panel_actions) && res.panel_actions.length ? res.panel_actions : (res.panel_action ? [res.panel_action] : []);
       for (var ai = 0; ai < seqActs.length; ai++) applyUiAction(seqActs[ai], els.cardsEl);
       var isPureNavLocal = !!(res.panel_action && (res.panel_action.navigate || res.panel_action.ui_control || res.panel_action.ai_panel || res.panel_action.live_dialog || res.panel_action.chart_period || res.panel_action.chrome_action) && !res.preview_ref);
-      var hasModal = !!(res.panel_action && (res.panel_action.open_order_modal || res.panel_action.open_order_action_preview));
+      var hasModal = !!(res.panel_action && (res.panel_action.open_order_preview || res.panel_action.open_order_action_preview));
       var doneInfo = { ok: true, needClarify: isClarify, probeId: pendingVoiceProbeId, missingSlots: res.missing_slots || [], hasModal: hasModal, isPureNav: isPureNavLocal, reply: bodyMd };
       if (hasModal && !isClarify) {
         if (root.DeskAIWakeAudio && typeof root.DeskAIWakeAudio.playChime === "function") root.DeskAIWakeAudio.playChime("wake");
@@ -1437,7 +1439,7 @@
             }
           } else if (ev.type === "ui_action") {
             if (ev.navigate || ev.ui_control) sawUiNavigate = true;
-            if (ev.open_order_modal || ev.open_order_action_preview || ev.open_order_ticket || ev.open_ai_instructions_draft) revealFromBubble();
+            if (ev.open_order_preview || ev.open_order_action_preview || ev.open_order_ticket || ev.open_ai_instructions_draft) revealFromBubble();
             applyUiAction(ev, cardsEl);
           } else if (ev.type === "confirm_card") {
             revealFromBubble();

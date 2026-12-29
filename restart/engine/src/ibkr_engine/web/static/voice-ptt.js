@@ -614,6 +614,7 @@
     var fd = new FormData();
     var ext = mime.indexOf("mp4") >= 0 ? "m4a" : mime.indexOf("ogg") >= 0 ? "ogg" : mime.indexOf("wav") >= 0 ? "wav" : "webm";
     fd.append("file", blob, "ticket." + ext);
+    fd.append("provider", "local-fast");  // 票据里的麦克风只用本机识别，音频不上云
     var hdrs = {};
     var tok = csrfToken();
     if (tok) hdrs["X-CSRF-Token"] = tok;

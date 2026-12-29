@@ -1128,7 +1128,7 @@ async def dispatch_local_fixed_intent(
                     panel_actions.append(ev)
             first_action = panel_actions[0] if panel_actions else {}
             if read_only and isinstance(first_action, dict) and (
-                first_action.get("open_order_modal")
+                first_action.get("open_order_preview")
                 or first_action.get("open_order_action_preview")
                 or first_action.get("live_dialog") == "start"
             ):

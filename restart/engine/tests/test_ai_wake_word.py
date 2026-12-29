@@ -4790,7 +4790,7 @@ def test_adr0030_streaming_fastlane_security_parser_and_single_round(engine, mon
         "build_ai_order_preview",
         lambda _e, payload, **_kw: (
             {"ok": True, "preview_id": "prv_adr30_1", "preview_ref": "prv_adr30_1", "message": "已弹出下单预览"},
-            {"type": "ui_action", "open_order_modal": {"preview_id": "prv_adr30_1", "symbol": payload["symbol"]}},
+            {"type": "ui_action", "open_order_preview": {"preview_id": "prv_adr30_1", "symbol": payload["symbol"]}},
         ),
     )
 
@@ -4843,7 +4843,7 @@ def test_adr0030_streaming_fastlane_security_parser_and_single_round(engine, mon
         gemini_live,
         "_exec_tool_inproc",
         lambda _e, _n, ab, rid, _fn, _fa: (
-            ab.push_event(rid, {"type": "ui_action", "open_order_modal": {"preview_id": "prv_short_1"}}),
+            ab.push_event(rid, {"type": "ui_action", "open_order_preview": {"preview_id": "prv_short_1"}}),
             {"ok": True, "preview_id": "prv_short_1", "message": "已弹出 SPCX 买入预览窗"},
         )[1],
     )
@@ -4858,7 +4858,7 @@ def test_adr0030_streaming_fastlane_security_parser_and_single_round(engine, mon
     )
     evs_short = [json.loads(ln[5:].strip()) for ln in sse_short if ln.startswith("data:")]
     assert stream_calls["n"] == 1, f"终态预览工具必须单轮短路，实测调用次数={stream_calls['n']}"
-    assert any(e.get("type") == "ui_action" and e.get("open_order_modal") for e in evs_short)
+    assert any(e.get("type") == "ui_action" and e.get("open_order_preview") for e in evs_short)
     assert any(e.get("type") == "heard" and "SPCX" in e.get("text", "") for e in evs_short)
     assert any(e.get("type") == "done" for e in evs_short)
     # 词典在 RAM 压缩后不留 6KB 副本
@@ -4918,7 +4918,7 @@ vm.createContext(win);
   let doneOut = null;
   win.DeskAI.applyFastVoiceDispatch("买100股SPCX，142", {
     ok: true, tier: "tier0", status: "order_preview", reply: "已弹出 SPCX 预览", preview_ref: "prv_1",
-    panel_action: { open_order_modal: { preview_id: "prv_1" } },
+    panel_action: { open_order_preview: { preview_id: "prv_1" } },
   }, { page: "stock", symbol: "SPCX" }, { onTurnDone: (d) => { doneOut = d; } });
   assert(doneOut && doneOut.ok && doneOut.hasModal === true);
   assert.strictEqual(ttsCalls, 0, "A2: 下单核对弹窗弹出后严禁触发 TTS 拖尾阻塞");
@@ -4991,7 +4991,7 @@ def test_adr0030_dual_review_fixes_regression(engine, monkeypatch):
         "build_ai_order_preview",
         lambda _e, payload, **_kw: (
             dispatch_cnt.__setitem__("n", dispatch_cnt["n"] + 1) or {"ok": True, "preview_id": "prv_fb_1", "preview_ref": "prv_fb_1", "message": "已弹出"},
-            {"type": "ui_action", "open_order_modal": {"preview_id": "prv_fb_1", "symbol": payload["symbol"]}},
+            {"type": "ui_action", "open_order_preview": {"preview_id": "prv_fb_1", "symbol": payload["symbol"]}},
         ),
     )
 

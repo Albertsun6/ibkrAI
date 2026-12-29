@@ -943,6 +943,7 @@ def try_dispatch_open_preview_voice_intent(
     if not modal_open and not active_pid:
         return None
 
+    from ibkr_engine.voice_order.normalize import CORRECTION_MESSAGE, normalize_spoken_text
     from ibkr_engine.voice_order.safety import validate_utterance_safety
 
     if validate_utterance_safety(clean) or _OPEN_MODAL_NEG_OR_HYP_RE.search(clean):
@@ -972,8 +973,11 @@ def try_dispatch_open_preview_voice_intent(
     if active_pv is None:
         return None
 
-    qm = _OPEN_MODAL_REVISE_QTY_RE.search(clean)
-    pm = _OPEN_MODAL_REVISE_PX_RE.search(clean)
+    norm = normalize_spoken_text(clean)
+    qm = _OPEN_MODAL_REVISE_QTY_RE.search(norm)
+    pm = _OPEN_MODAL_REVISE_PX_RE.search(norm)
+    if any(len({float(a or b) for a, b in pat.findall(norm)}) > 1 for pat in (_OPEN_MODAL_REVISE_QTY_RE, _OPEN_MODAL_REVISE_PX_RE)):
+        return {"ok": False, "tier": "safety", "status": "rejected", "utterance": clean, "placed_to_broker": False, "message": CORRECTION_MESSAGE}
     want_rth = bool(_OPEN_MODAL_RTH_ONLY_RE.search(clean))
     want_ext = bool(_OPEN_MODAL_NO_WEEKEND_RE.search(clean))
     want_247 = bool(_OPEN_MODAL_247_RE.search(clean)) and not want_ext and not want_rth
