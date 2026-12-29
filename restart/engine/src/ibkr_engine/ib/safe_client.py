@@ -30,6 +30,14 @@ class OrderSubmitForbidden(RuntimeError):
         self.method = method
 
 
+class NotConnectedError(OrderSubmitForbidden):
+    """发送前就断线了，肯定没发出去。ibapi 断线时只回调 504、不抛错，不先查会当成发出去了。"""
+
+    def __init__(self) -> None:
+        RuntimeError.__init__(self, "和 IB Gateway 的连接断了，没发出去")
+        self.method = "disconnected"
+
+
 class WriteAccessForbidden(RuntimeError):
     """禁止会让只读 Gateway 弹写权限提示的绑定请求。"""
 

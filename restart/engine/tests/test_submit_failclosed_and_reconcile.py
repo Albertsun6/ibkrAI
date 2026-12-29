@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import socket
+import struct
+import threading
+import time
 from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
@@ -20,6 +25,7 @@ from ibkr_engine.trading import manual_amend, submit
 from ibkr_engine.trading.bracket import make_record, save_record
 from ibkr_engine.trading.confirm_token import issue_confirm_token
 from ibkr_engine.trading.flatten_max import confirm_manual_order_cancel, issue_manual_cancel_token, orchestrate_flatten_pre_submit
+from ibkr_engine.trading.order_ack import finalize_place_ack
 from ibkr_engine.trading.order_checks import book_orders_strict
 from ibkr_engine.trading.reconcile import (
     clear_unsent_bracket_record,
@@ -597,3 +603,118 @@ def test_dual_review_hardening_regressions(cfg, store, clock, fake, monkeypatch)
     with pytest.raises(RuntimeError, match="db write fail"):
         reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id)
     assert (store.get_draft(d_rb.id).extra or {}).get("reconcile_required") is True
+
+
+class _FakeGateway:
+    """假网关：只做 ibapi 握手，用来实测断线时真的 ibapi 客户端怎么走。"""
+
+    def __init__(self) -> None:
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        self.conns: list[socket.socket] = []
+        threading.Thread(target=self._run, daemon=True).start()
+
+    @staticmethod
+    def _frame(*fields) -> bytes:
+        body = b"".join(str(x).encode() + b"\0" for x in fields)
+        return struct.pack(">I", len(body)) + body
+
+    def _run(self) -> None:
+        with contextlib.suppress(OSError):
+            conn, _ = self.server.accept()
+            self.conns.append(conn)
+            conn.recv(4096)
+            conn.sendall(self._frame(176, "20260101 10:00:00 EST"))
+            conn.recv(4096)
+            conn.sendall(self._frame(15, 1, "U00000000") + self._frame(9, 1, 500))
+            while conn.recv(65536):
+                pass
+
+    def drop(self) -> None:
+        self.server.close()
+        for conn in self.conns:
+            with contextlib.suppress(OSError):
+                conn.shutdown(socket.SHUT_RDWR)
+            conn.close()
+
+
+def _until(check, sec: float = 5.0) -> bool:
+    end = time.monotonic() + sec
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_dropped_connection_is_never_reported_as_sent(cfg, store, clock, fake):
+    gw = _FakeGateway()
+    safe_client.install_ibapi_guard()
+    broker = IbapiBroker(replace(cfg, trading_enabled=True, account_mode="live", ib_port=gw.port))
+    eng = _make_engine(replace(cfg, account_mode="live", ib_port=gw.port), store, clock, fake, None)
+    eng.broker = eng.order_client = SafeBroker(broker)
+    try:
+        broker.connect()
+        assert _until(lambda: broker._next_order_id)
+        gw.drop()
+        assert _until(lambda: not broker.is_connected())
+
+        draft = _make_pending(store, clock)
+        out = submit.submit_confirmed_draft(store, eng.cfg, eng.broker, draft.id, _panel_cred(store, draft, clock))
+        assert out.ok is False and out.status == "rejected" and "没发出去" in out.message
+        after = store.get_draft(draft.id)
+        # 票据没发出去就作废、不占单号，重新下单是新的一张
+        assert after.state == DraftState.CANCELLED and not after.ib_order_id
+
+        out = eng.confirm_global_cancel(eng.issue_global_cancel_token(), actor="panel")
+        assert out["ok"] is False and "没发出去" in out["message"]
+    finally:
+        broker.disconnect()
+
+
+def _connected(gw, answers) -> None:
+    seq = iter(answers)
+    gw.isConnected = lambda: next(seq)
+
+
+def test_every_leg_checks_the_connection():
+    gw = _TransportFailGateway()
+    _connected(gw, [True, False])
+    order = SimpleNamespace()
+    submit._send_place(gw, submit.SubmitPermit("d", "place", 1, True), None, order)
+    with pytest.raises(OrderSubmitForbidden, match="没发出去"):
+        submit._send_place(gw, submit.SubmitPermit("d", "place", 2, True), None, order)
+    assert [oid for oid, _ in gw.placed] == [1]
+
+
+def test_cancel_while_disconnected_is_not_reported_as_cancelled():
+    gw = _TransportFailGateway()
+    _connected(gw, [False])
+    with pytest.raises(OrderSubmitForbidden, match="没发出去"):
+        submit._send_cancel(gw, submit.SubmitPermit("d", "cancel", 1, True))
+    assert gw.cancelled == []
+
+
+@pytest.mark.parametrize("at_broker", [True, False])
+def test_missing_ack_goes_to_reconcile(cfg, store, clock, at_broker):
+    broker = IbapiBroker(cfg)
+    draft = _make_pending(store, clock)
+    store.transition(draft.id, DraftState.SUBMITTING)
+    store.transition(draft.id, DraftState.SUBMITTED, ib_order_id=3001)
+    broker.expect_order_ack(3001, "place")
+    out = finalize_place_ack(
+        broker, store, draft_id=draft.id, order_id=3001, actor="panel", channel="panel",
+        outcome_dict={"ok": True, "status": "submitted", "message": "已提交", "order_id": 3001, "warnings": []}, timeout_sec=0.05,
+    )  # fmt: skip
+    assert out["ack_state"] == "pending_ack"
+    assert store.get_draft(draft.id).extra["reconcile_required"] is True
+
+    rows = [ObservedOrder(ib_order_id=3001, symbol="NVDA", side="BUY", qty=5, filled=0, remaining=5, limit_price=100.0, status="Submitted", client_id=71, perm_id=9, con_id=4815747)] if at_broker else []
+    book = SimpleNamespace(
+        is_connected=lambda: True, open_orders=lambda: rows, open_orders_strict=lambda: (rows, ""), orders_snapshot_seq=lambda: 9,
+        completed_orders_strict=lambda: ([], ""), executions_strict=lambda: ([], ""), executions=lambda: [],
+    )  # fmt: skip
+    reconcile_pending_drafts(store, book, engine_client_id=71, now_utc=clock.now_utc() + timedelta(minutes=5))
+    after = store.get_draft(draft.id)
+    assert not after.extra.get("reconcile_required")
+    assert after.state == (DraftState.SUBMITTED if at_broker else DraftState.CANCELLED)

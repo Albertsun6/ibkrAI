@@ -303,6 +303,15 @@ def finalize_place_ack(
         result["message"] = _pmsg("submit.ack_accepted")
         return result
 
+    # 没回执不等于没发出去，也可能丢在路上：交给自动对账，盈透那边查到就算提交了，确认没有才作废。
+    cur = store.get_draft(draft_id)
+    if cur is not None and cur.state in {DraftState.SUBMITTING, DraftState.SUBMITTED}:
+        from ibkr_engine.trading.reconcile import mark_submit_reconcile_required
+
+        mark_submit_reconcile_required(
+            store, draft_id, order_id=int(order_id), actor=actor, channel=channel,
+            credential={"confirmed_at": (cur.extra or {}).get("submitted_at")}, error="没等到回执", broker=broker, reason="ack_timeout",
+        )
     result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.ack_pending", sec=int(timeout_sec))])
     result["ack_state"] = "pending_ack"
     return result
