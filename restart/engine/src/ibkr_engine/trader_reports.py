@@ -1410,9 +1410,8 @@ def build_subbook_report(
             cum_since_coop[bf["trader_id"]] += float(bf["fee_usd"])
 
     # 3. 融资利息：只认真实扣款、入账行；没有汇率的不加总
-    charges = [
-        v for v in interest_charges(interest_vouchers, assignments, known_owner_ids, eff_default_owner) if start_iso <= v["entry_date"] <= end_iso
-    ]
+    all_charges = interest_charges(interest_vouchers, assignments, known_owner_ids, eff_default_owner)
+    charges = [v for v in all_charges if start_iso <= v["entry_date"] <= end_iso]
     int_by_trader: dict[str, float] = defaultdict(float)
     for v in charges:
         int_by_trader[v["trader_id"]] += float(v["amount_usd"])
@@ -1420,7 +1419,7 @@ def build_subbook_report(
     mi_usd = sum(int_by_trader.values())
     margin_interest = {
         "net_usd": mi_usd,
-        "note": "" if charges else NO_CHARGE_NOTE,
+        "note": "" if all_charges else NO_CHARGE_NOTE,
         "trader_id": "me",
         "trader_name": names.get("me", "我"),
     }

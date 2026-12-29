@@ -65,9 +65,9 @@ def _book(store, positions=(), **kw) -> dict:
     )
 
 
-def _statement(body: str, *, start: str = "20261101", end: str = "20261231"):
+def _statement(body: str, *, start: str = "20261101", end: str = "20261231", account: str = "U00000000"):
     return parse_flex_statement(
-        f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="U00000000" fromDate="{start}" toDate="{end}">'
+        f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="{account}" fromDate="{start}" toDate="{end}">'
         f"{body}</FlexStatement></FlexStatements></FlexQueryResponse>"
     )
 
@@ -506,7 +506,24 @@ def test_page_says_when_report_has_no_interest_charge(engine):
     _apply_interest(engine, _cash("1", -30))
     assert cost_row() == ("资金与借券成本", -30)
     november = {"preset": "custom", "start_str": "2026-11-01", "end_str": "2026-11-30"}
-    assert cost_row(**november) == ("资金与借券成本（报表里没有利息扣款）", None)
+    assert cost_row(**november) == ("资金与借券成本", 0)  # 报表里有，只是不在这个月
+
+
+@pytest.mark.usefixtures("two_person_ledger")
+@pytest.mark.parametrize("tx", ["", "1"])
+def test_interest_from_saved_report_matches_live_report(engine, tx):
+    """升级后先读存下来的 last.xml（账户已脱敏），再同步原始报表：归属沿用，同一笔不算两遍。"""
+    def _apply(body: str, *, saved: bool = False) -> None:
+        parsed = _statement(body, account="U11111111")
+        engine._apply_flex_extras(parse_flex_statement(parsed.raw_redacted) if saved else parsed)
+
+    _apply(f'<InterestAccruals>{_accrued("20261101", "20261130", -30)}</InterestAccruals>')
+    [old] = engine.store.list_flex_interest_vouchers()
+    engine.store.assign_ledger_owners([("int", old["interest_key"])], "partner")
+    cash = f"<CashTransactions>{_cash(tx, -30)}</CashTransactions>"
+    _apply(cash, saved=True)
+    _apply(cash)
+    assert [(j["amount_usd"], j["person_id"]) for j in _interest(engine)["journal"] if j["target_kind"] == "int"] == [(-30, "partner")]
 
 
 def test_old_database_gets_interest_columns_and_can_run_twice(tmp_path):

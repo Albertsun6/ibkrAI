@@ -451,7 +451,7 @@ def _parse_flex_interest_cash(attrs: dict[str, str], *, stmt_acct: str, seen: Co
     ccy = (attrs.get("currency") or "USD").strip().upper() or "USD"
     fx = 1.0 if ccy == "USD" else (_float(attrs.get("fxRateToBase")) or None)
     acct = _mask_account_id(attrs.get("accountId") or attrs.get("acctAlias") or stmt_acct)
-    parts = (acct, day.isoformat(), ccy, f"{amount:.6f}", desc.upper())
+    parts = (day.isoformat(), ccy, f"{amount:.6f}", desc.upper())
     return FlexInterestCash(
         interest_key=interest_cash_key((attrs.get("transactionID") or "").strip(), parts, seen),
         post_date=day.isoformat(),

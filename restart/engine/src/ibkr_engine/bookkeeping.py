@@ -859,7 +859,7 @@ def build_bookkeeping_summary(
                 "title": "经营费用",
                 "amount_usd": round(borrow_and_interest_usd + operating_expense_usd, 2),
                 "rows": [
-                    {"key": "broker_cost", "label": "资金与借券成本" + ("" if win_charges else f"（{NO_CHARGE_NOTE}）"), "amount_usd": borrow_and_interest_usd if win_charges or borrow_and_interest_usd else None, "na_text": "--", "drill_kind": "broker_cost", "drill_label": "明细"},
+                    {"key": "broker_cost", "label": "资金与借券成本" + ("" if all_charges else f"（{NO_CHARGE_NOTE}）"), "amount_usd": borrow_and_interest_usd if all_charges or borrow_and_interest_usd else None, "na_text": "--", "drill_kind": "broker_cost", "drill_label": "明细"},
                     {"key": "operating_expense", "label": "订阅与运营费用", "amount_usd": operating_expense_usd, "drill_kind": "expense", "drill_label": "明细"},
                 ],
             },
