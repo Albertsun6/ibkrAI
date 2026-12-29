@@ -251,6 +251,7 @@
   /* 没动过的最高、最低、股数先填一个默认的 */
   function fill() {
     var M = root.AutoTradeMath, last = ctx.lastOf(form.symbol), info = ctx.chart(form.symbol), active = document.activeElement;
+    form.onOld = !ctx.fresh(form.symbol);
     var half = last && info ? M.clockHalf(form.halves, form.start, form.len, last) || M.halfRange(info.bars, form.len / 3600) : 0;
     [["at-high", "ownHigh", 1], ["at-low", "ownLow", -1]].forEach(function (row) {
       if (form[row[1]]) return;
@@ -300,7 +301,8 @@
       (pct == null ? "--" : '<span class="' + root.DeskUI.pnlCls(pct) + '">' + (pct > 0 ? "+" : "") + pct.toFixed(2) + "%</span>") + "</span>" +
       '<span class="dui-stack" data-tip="今日最高、最低"><span>' + (q && q.high ? ctx.money(q.high) : "--") + "</span><span>" + (q && q.low ? ctx.money(q.low) : "--") + "</span></span>";
   }
-  function onQuote() { if (isPlan() && form.symbol) { if (!form.ownHigh || !form.ownLow || !form.ownShares) { if (!$("at-high").value || (!$("at-shares").value && !(form.live && ctx.real()))) return fill(); } calc(); } }
+  /* 刚打开时可能只有昨收；实时价一到，没动过的按它重填 */
+  function onQuote() { if (isPlan() && form.symbol) { if (!form.ownHigh || !form.ownLow || !form.ownShares) { if (!$("at-high").value || (!$("at-shares").value && !(form.live && ctx.real())) || (form.onOld && ctx.fresh(form.symbol))) return fill(); } calc(); } }
 
   /* ---------- 标的：边输边选。先查本机名单，再问盈透 ---------- */
   var asked = 0;
