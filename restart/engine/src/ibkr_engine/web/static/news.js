@@ -1,6 +1,7 @@
 /* 新闻页（ADR-0020）。100% 复用 window.DeskUI 紧凑两行顶栏，支持付费/免费源状态、S/A/B 分级筛选与统一自然女声试播。 */
 (function () {
   var loading = false;
+  var loadError = "";
   var allItems = [];
   var lastChannel = null;
   var bucketFilter = "all";
@@ -278,12 +279,25 @@
     { k: "title", t: "标题", l: 1, w: 520 }, { k: "tags", t: "相关", l: 1, w: 180 }
   ];
 
+  function failRow() {
+    var tr = mkEl("tr", "empty-row", null, { "data-empty": "1" });
+    var td = mkEl("td", "", null, { colspan: 5 });
+    var box = mkEl("div", "dui-error", null, { role: "alert" });
+    box.appendChild(mkEl("span", "", loadError));
+    box.appendChild(mkEl("button", "dui-btn", "重试", { type: "button", "data-news-retry": "1", "data-ai-exempt": "pure-visual" }));
+    td.appendChild(box);
+    tr.appendChild(td);
+    return tr;
+  }
+
   function render(items, emptyText) {
     var body = document.getElementById("news-body");
     if (!body) return;
     if (window.DeskUI && window.DeskUI.fixedHead) window.DeskUI.fixedHead(document.getElementById("news-table"), "news", COLUMNS);
     while (body.firstChild) body.removeChild(body.firstChild);
+    if (loadError) body.appendChild(failRow());
     if (!items || !items.length) {
+      if (loadError) return;
       var empty = document.createElement("tr");
       empty.className = "empty-row";
       empty.setAttribute("data-empty", "1");
@@ -462,9 +476,11 @@
       .then(function (pack) {
         var data = pack.data;
         if (!data.ok) {
-          render([], data.error || "暂无新闻");
+          loadError = data.error ? "加载失败：" + data.error : "加载失败";
+          repaintFiltered();
           return;
         }
+        loadError = "";
         allItems = storeNews(data.items || []);
         if (window.DeskUI && window.DeskUI.loadRowNos) {
           window.DeskUI.loadRowNos("NW", allItems.map(newsKey).reverse(), function () { repaintFiltered(); });
@@ -476,7 +492,8 @@
         repaintFiltered("暂无新闻");
       })
       .catch(function () {
-        render([], "暂无新闻");
+        loadError = "加载失败";
+        repaintFiltered();
       })
       .then(function () {
         loading = false;
@@ -504,6 +521,7 @@
   var body = document.getElementById("news-body");
   if (body) {
     body.addEventListener("click", function (event) {
+      if (event.target && event.target.closest && event.target.closest("[data-news-retry]")) { load(true); return; }
       var enBtn = event.target && event.target.closest ? event.target.closest(".news-en-toggle") : null;
       if (enBtn) {
         event.preventDefault();

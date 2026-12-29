@@ -105,22 +105,29 @@
   var ordArchiveStatus = "";
   var ordArchiveSource = "";
   var ordArchiveRows = [];
+  var ordArchiveKey = "";
+  var ordArchiveFailed = false;
   var ordStatuses = ordHelper() ? ordHelper().loadStatusFilter() : [];
 
   function fetchArchiveRows() {
     var reqSeq = ++archiveReqSeq;
+    var key = ordArchiveStatus + "|" + ordArchiveSource;
     var url = "/api/orders/archive?status=" + encodeURIComponent(ordArchiveStatus || "")
       + "&source=" + encodeURIComponent(ordArchiveSource || "");
     fetch(url, { credentials: "same-origin" })
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (body) {
         if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
-        ordArchiveRows = (body && Array.isArray(body.rows)) ? body.rows : [];
+        if (!body || !Array.isArray(body.rows)) throw new Error("archive");
+        ordArchiveRows = body.rows;
+        ordArchiveKey = key;
+        ordArchiveFailed = false;
         render();
       })
       .catch(function () {
         if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
-        ordArchiveRows = [];
+        if (key !== ordArchiveKey) ordArchiveRows = [];  // 换了筛选，旧的那批对不上，不留
+        ordArchiveFailed = true;
         render();
       });
   }
@@ -1269,7 +1276,7 @@
     var skipLocked = openId === "positions" && posTableState().hide_locked !== false;
     if (total) total.textContent = String((openId === "orders" ? all : source()).filter(function (r) { return r && !r.is_total && !(skipLocked && isLockedStock(r)); }).length);
     if (openId === "orders" && ordMode === "archive" && ordHelper()) {
-      writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query), opts);
+      writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query, ordArchiveFailed), opts);
       return;
     }
     if (openId === "orders" && ordMode === "fills" && ordHelper()) {
@@ -1833,6 +1840,7 @@
       }
       tb.addEventListener("click", function (event) {
         if (!event.target || !event.target.closest) return;
+        if (event.target.closest("[data-ord-arch-retry]")) { fetchArchiveRows(); return; }
         var posMv = event.target.closest("[data-pos-move]");
         if (posMv) {
           if (event.preventDefault) event.preventDefault();
