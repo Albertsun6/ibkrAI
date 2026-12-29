@@ -352,14 +352,23 @@
     ask(p, form.ai);
     form.ai = false;
   }
+  /* 卡片上是预测的最低最高，这里是按容差真正挂的价 */
+  function orderRows(p) {
+    var all = root.AutoTradeMath.levels(p);
+    var row = function (name, kind) {
+      var rows = all.filter(function (l) { return l.kind === kind; }).sort(function (a, b) { return a.p - b.p; });
+      return "<span>" + name + "</span><b>" + rows.map(function (l) { return ctx.money(l.p); }).join(" / ") + "</b>";
+    };
+    return '<div class="dui-rows is-pair num">' + row("挂买", "buy") + row("挂卖", "sell") + "</div>";
+  }
   /* 点「提交」或 AI 填完都先弹确认框，点确认才存 */
   function ask(p, ai) {
     var o = root.AutoTradeMath.outcome(p), full = Object.assign({}, p, { start_ts: p.start, end_ts: p.end });
     closeAsk();
     asking = root.DeskUI.confirm({
-      real: p.live && ctx.real(),
+      real: !!(p.live && ctx.real()),
       title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
-      bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
+      bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") + orderRows(full),
       onOk: function () { send("/api/auto-trade/plans", p); }
     });
   }

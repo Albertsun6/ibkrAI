@@ -380,7 +380,7 @@
   /* 确认框里的那张卡：提交和删除共用 */
   function planCard(p, footHtml) {
     return root.DeskUI.heroCard({
-      badge: (p.shares || 0).toLocaleString("en-US") + " " + unit(p), symbol: p.symbol, amount: money(p.low) + " ~ " + money(p.high), note: strategyName(p.strategy), footHtml: footHtml,
+      badge: (p.shares || 0).toLocaleString("en-US") + " " + unit(p), symbol: p.symbol, amount: money(p.low) + " ~ " + money(p.high), note: "预测 · " + strategyName(p.strategy), footHtml: footHtml,
       subHtml: day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")
     });
   }
