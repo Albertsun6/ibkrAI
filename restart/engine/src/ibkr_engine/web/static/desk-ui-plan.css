@@ -245,3 +245,10 @@ tr.is-auto-run > td { animation: auto-run 1s ease-in-out infinite alternate; }
 .dp-leg { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--c-line); border-radius: var(--r-sm); font-size: var(--fs-sm); }
 .dp-leg > :last-child { text-align: right; }
 .insp-mbtn[data-n]:not([data-n=""])::after { content: attr(data-n); margin-left: 4px; font-size: var(--fs-xs, 11px); opacity: .75; }
+.dui-btn.is-danger { background: var(--c-trade-sell); border-color: var(--c-trade-sell); color: #fff; }
+.dui-sub { display: grid; gap: 6px; margin-top: 12px; }
+.dui-close-price { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.dui-close-price .dui-seg > button { flex: 1; }
+.dui-close-price .dui-inp { width: 100%; min-width: 0; }
+.dui-close-price .dui-btn, .dui-close-price .dui-inp, .dui-close-price .dui-seg, .dui-close-price .dui-seg > button { height: 34px; font-size: 15px; justify-content: center; text-align: center; }
+.dui-close-price .dui-inp:disabled { opacity: .45; }

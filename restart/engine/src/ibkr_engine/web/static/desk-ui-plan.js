@@ -234,7 +234,7 @@
   }
 
   /* 确认类弹窗，规矩和下单核对窗一样：键盘不算，只有点确认才执行；ai 为真时标明并先锁一秒。
-     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、ai、onOk。返回关闭函数 */
+     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、ai、check（返回不能确认的原因，框就不关）、onOk。返回关闭函数 */
   function confirm(opts) {
     var el = document.createElement("div"), escId = "dui-confirm", core = root.DeskCore, no = 'data-dui-no="1" data-ai-exempt="pure-visual"';
     var old = document.getElementById(escId);
@@ -251,6 +251,8 @@
       var yes = ev.target.closest("[data-dui-yes]");
       if (!yes && !ev.target.closest("button[data-dui-no]") && !ev.target.hasAttribute("data-dui-no")) return;
       if (yes && !ev.detail) return core.toast("防误触：请用鼠标或触控点击确认", "warn");
+      var wrong = yes && opts.check && opts.check();
+      if (wrong) return core.toast(wrong, "warn");
       close();
       if (yes) opts.onOk();
     });
