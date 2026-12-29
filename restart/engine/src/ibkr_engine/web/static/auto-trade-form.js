@@ -387,8 +387,9 @@
     var current = form;
     $("at-save").disabled = true;
     api(url, body).then(function (res) {
-      if (form !== current) return res.ok && ctx.reload();
-      if (!res.ok) { $("at-save").disabled = false; return say(res.error || res.message || "提交失败"); }
+      var why = res.error || res.message || "提交失败";
+      if (form !== current) return res.ok ? ctx.reload() : ctx.toast(why, "error");  // 弹框已经关了，也要说没办成
+      if (!res.ok) { $("at-save").disabled = false; return say(why); }
       var done = form.onSaved, isSettings = !isPlan();
       close(!!done);
       if (!done) ctx.toast(isSettings ? "已保存" : "已提交");

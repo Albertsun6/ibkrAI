@@ -19,10 +19,14 @@
   function starting(p) { return p.state === "进行中" && (!p.run || p.run.state === "待开"); }
   function post(url, body) { return root.DeskCore.apiJson("/api/auto-trade/paper/" + url, { method: "POST", json: body || {} }); }
 
+  /* 程序停了：手里还有多少说不准，数停在它最后报的那一刻，写成灰的 */
+  function stopped(p) { return !!ctx && !!p.live && !!p.run && p.run.state === "运行" && !paper().running; }
+
   /* 下单程序五秒才报一次价，合天的行情一秒一跳：拿新价把浮动和每笔赚亏重算一遍。q 是新鲜的实时行情，没有就用程序报的 */
   function reprice(p, q) {
     var r = p.run;
     if (!r || r.state !== "运行" || !(r.last > 0)) return;
+    if (stopped(p)) q = null;
     var b = r.base || (r.base = { last: r.last, floating: r.floating, nets: (r.lots || []).map(function (l) { return l.net; }) });
     var last = q ? Number(q.last) : b.last, d = last - b.last;
     r.last = last;
@@ -59,9 +63,9 @@
   function buttons(p) {
     var U = root.DeskUI, id = esc(p.plan_id);
     if (p.state === "已结束") return "";
-    var on = active(p), closing = on && /^(平仓中|撤单中)/.test(p.run.doing), off = on ? "" : " disabled", early = starting(p);  // 没开始也摆出来，灰的
+    var on = active(p), closing = on && /^(平仓中|撤单中)/.test(p.run.doing), off = on ? "" : " disabled", early = starting(p), late = ctx.now() >= p.end_ts - 30;  // 没开始也摆出来，灰的
     return (closing ? "" : U.button({ label: on && p.run.held ? "恢复" : "停止", cls: on && p.run.held ? "" : "is-danger", attr: 'data-atr-hold="' + id + '"' + (early ? "" : off) + ATTR, tip: early ? "还没下单，这条直接取消" : !on ? "开始后能用" : p.run.held ? "重新挂进场单" : "不再挂新单，手里的照常等止盈止损" })) +
-      (closing ? "" : U.button({ label: "修改", attr: 'data-atr-edit="' + id + '"' + off + ATTR, tip: on ? "改价位、股数、截止，在盈透原来的单上改" : "开始后能用" })) +
+      (closing ? "" : U.button({ label: "修改", attr: 'data-atr-edit="' + id + '"' + (late ? " disabled" : off) + ATTR, tip: late ? "到截止时间了，不能再改" : on ? "改价位、股数、截止，在盈透原来的单上改" : "开始后能用" })) +
       U.button({ label: "平仓", primary: true, attr: 'data-atr-flat="' + id + '"' + off + ATTR, tip: on ? "停止，撤掉全部挂单，手里的全部平掉" : "开始后能用" });
   }
   /* 投入：同时最多占用了多少钱。平掉再买的不重复算；期货只押保证金，不算 */
@@ -156,8 +160,9 @@
     put("at-trades", trades(p));
   }
 
-  /* 程序提前收工的，截止时间没到也算结束 */
+  /* 程序提前收工的，截止时间没到也算结束；过了截止还没平完的，不算结束 */
   function settle(p) {
+    if (p.state === "已结束" && p.live && p.run && p.run.state === "运行") p.state = "进行中";
     if (p.state === "进行中" && p.run && (p.run.state === "已结束" || p.run.state === "没跑")) p.state = "已结束";
     return p;
   }
@@ -349,7 +354,7 @@
     return true;
   }
 
-  root.AutoTradeRun = { reprice: reprice, spent: spent, back: back,
+  root.AutoTradeRun = { reprice: reprice, stopped: stopped, spent: spent, back: back,
     init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };

@@ -48,6 +48,7 @@
   }
   function netHtml(p) {
     var v = netOf(p);
+    if (v != null && root.AutoTradeRun.stopped(p)) return '<b class="dui-muted" data-tip="程序停了，这是它最后报的">' + signed(v) + "</b>";
     return v == null ? "--" : '<b class="' + root.DeskUI.pnlCls(v) + '">' + signed(v) + "</b>";
   }
   var names = null;
@@ -103,22 +104,31 @@
       root.AutoTradeForm.onQuote();
     });
   }
-  /* 近两周日线（定默认高低点）、支撑阻力位、最近的 5 分钟走势。旧数据不画，免得和现价对不上 */
+  /* 近两周日线（定默认高低点）、支撑阻力位、最近的 5 分钟走势。旧数据不画，免得和现价对不上。
+     日线和支撑阻力会变，五分钟后再有人要就重取；没取到的不记，下次接着取 */
+  var KEEP = 300000;
   function chartOf(symbol) {
-    if (charts[symbol] || asking[symbol] || symbol === "MNQ") return asking[symbol] || Promise.resolve(charts[symbol]);
+    var got = charts[symbol];
+    if (symbol === "MNQ" || (got && Date.now() - got.at < KEEP)) return Promise.resolve(got);
+    if (asking[symbol]) return asking[symbol];
+    got = got || { bars: [], ladder: [], points: [], times: [], at: 0, drawn: false };
     var get = function (view) { return root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + view + "&rth=0&watch=0&chart_req=1"); };
-    var got = { bars: [], ladder: [], points: [], times: [] };
-    var daily = get("day").then(function (res) {
-      if (!res.ok) return;
-      got.bars = (res.chart && res.chart.bars) || [];
-      got.ladder = (res.analysis && res.analysis.today_levels && res.analysis.today_levels.ladder) || [];
+    asking[symbol] = get("day").then(function (res) {
+      var bars = (res.ok && res.chart && res.chart.bars) || [];
+      delete asking[symbol];
+      charts[symbol] = got;
+      if (!bars.length) return got;
+      got.bars = bars;
+      got.ladder = (res.analysis && res.analysis.today_levels && res.analysis.today_levels.ladder) || got.ladder;
+      got.at = Date.now();
       if (res.header && res.header.name_zh) allNames()[symbol] = res.header.name_zh;
+      return got;
     });
-    asking[symbol] = daily.then(function () { charts[symbol] = got; delete asking[symbol]; return got; });
-    get("5min").then(function (res) {
-      var c = res.ok && res.chart;
-      if (c && c.view === "5min" && !c.error && !c.stale_until) {
-        var bars = (c.bars || []).slice(-110);
+    if (!got.drawn) get("5min").then(function (res) {
+      var c = res.ok && res.chart, bars = (c && c.bars) || [];
+      if (!got.drawn && bars.length && c.view === "5min" && !c.error && !c.stale_until) {
+        got.drawn = true;
+        bars = bars.slice(-110);
         got.points = bars.map(function (b) { return Number(b.close); }).concat(got.points).slice(-160);
         got.times = bars.map(function (b) { return fromEt(b.ts); }).concat(got.times).slice(-160);
       }
@@ -357,7 +367,7 @@
     if (!host.firstElementChild) host.innerHTML = '<div class="dui-body dui-lg" id="at-main"></div>';
     bindOnce(host);
     var id = detailId(), main = $("at-main");
-    if (state.error) { main.innerHTML = U.errorBlock({ message: state.error, retryAttr: 'data-at-retry="1" data-ai-exempt="pure-visual"' }); return; }
+    if (state.error && !state.data) { main.innerHTML = U.errorBlock({ message: state.error, retryAttr: 'data-at-retry="1" data-ai-exempt="pure-visual"' }); return; }
     if (!state.data) { main.innerHTML = '<div class="dui-empty">加载中…</div>'; return; }
     if (id) {
       main.innerHTML = detailHtml(U, id);
@@ -369,6 +379,7 @@
       paintTable();
       if (typing) { $("at-find").focus(); $("at-find").setSelectionRange(state.find.length, state.find.length); }
     }
+    if (state.error) main.insertAdjacentHTML("afterbegin", '<div class="dui-warn-text" role="status">没刷新成，下面是 ' + clock(state.at, true) + " 的：" + esc(state.error) + "</div>");
     tick();
   }
   function load() {
@@ -378,7 +389,7 @@
     return root.DeskCore.apiJson("/api/auto-trade/plans").then(function (res) {
       if (seq !== state.seq) return;
       state.error = res.ok ? "" : (res.error || "读不到自动交易的记录");
-      if (res.ok) { res.plans.forEach(root.AutoTradeRun.settle); state.data = res; state.skew = res.now - Date.now() / 1000; }
+      if (res.ok) { res.plans.forEach(root.AutoTradeRun.settle); state.data = res; state.at = Date.now() / 1000; state.skew = res.now - Date.now() / 1000; }
       if (onPage()) paint();
       root.AutoTradePane.paintTop();
       if (res.ok) pull();
