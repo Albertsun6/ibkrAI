@@ -113,3 +113,41 @@ def _deposit(amount: int, level: str = "", day: str = "20261203") -> str:
 )
 def test_deposit_is_counted_once_when_report_has_detail_and_summary(rows, total):
     assert [a for _, a in _statement(rows).flows] == [total]
+
+
+# ---- 分红、借券费只按正股分 ----
+
+
+@pytest.mark.usefixtures("two_person_ledger")
+@pytest.mark.parametrize("closed", [False, True])
+def test_dividend_and_borrow_fee_ignore_option_contracts(engine, closed):
+    """一人持有正股、另一人只持有同代码期权：分红和借券费全归持有正股的人。"""
+    store = engine.store
+    opt = {"sec_type": "OPT", "con_id": 5, "multiplier": 100.0}
+    _add(
+        store,
+        _fill("s1", "BOT", 100, 10, _t(11, 3), order_id=1),
+        _fill("o1", "BOT", 100, 1, _t(11, 3, 16), order_id=2, **opt),
+        _fill("s2", "SLD", 50, 20, _t(11, 3), symbol="BBB", order_id=3),
+        _fill("o2", "SLD", 50, 1, _t(11, 3, 16), symbol="BBB", order_id=4, **{**opt, "con_id": 6}),
+    )
+    if closed:
+        _add(
+            store,
+            _fill("s1c", "SLD", 100, 10, _t(12, 28), order_id=5),
+            _fill("o1c", "SLD", 100, 1, _t(12, 28, 16), order_id=6, **opt),
+            _fill("s2c", "BOT", 50, 20, _t(12, 28), symbol="BBB", order_id=7),
+            _fill("o2c", "BOT", 50, 1, _t(12, 28, 16), symbol="BBB", order_id=8, **{**opt, "con_id": 6}),
+        )
+    for eid, owner in {"s1": "partner", "o1": "me", "s2": "partner", "o2": "me"}.items():
+        _own(store, eid, owner)
+    parsed = _statement(
+        '<CashTransactions><CashTransaction type="Dividends" symbol="AAA" currency="USD" amount="30" reportDate="20261215"'
+        ' exDate="20261201" transactionID="7"/></CashTransactions><HardToBorrowDetails><HardToBorrowDetail symbol="BBB"'
+        ' valueDate="20261201" quantity="50" borrowFee="-4" currency="USD"/></HardToBorrowDetails>'
+    )
+    store.merge_flex_dividends(parsed.dividends)
+    store.merge_flex_borrow_fees(parsed.borrow_fees)
+    rep = _report(store)
+    assert [(d["trader_id"], d["amount_usd"]) for d in rep["allocated_dividends"]] == [("partner", 30)]
+    assert [(b["trader_id"], b["fee_usd"]) for b in rep["allocated_borrows"]] == [("partner", -4)]

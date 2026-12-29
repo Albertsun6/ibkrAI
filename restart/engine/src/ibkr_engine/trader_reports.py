@@ -1035,19 +1035,16 @@ def _simulate_all_subbooks(
                     "open_comm_usd": float(ef.get("comm_usd") or 0.0) * (rem / ef_q) if ef_q > EPS else 0.0,
                 }
             )
-            if ef["side"] == "SLD":
-                short_intervals_by_sym[ef["symbol"]].append(
-                    {"trader_id": ef["trader_id"], "open_date": ef["trade_date"], "close_date": "9999-12-31", "qty": rem}
-                )
-            else:
-                long_intervals_by_sym[ef["symbol"]].append(
+            if ef["sec_type"] == "STK":  # 分红、借券费只按正股分，期权张数不算
+                intervals = short_intervals_by_sym if ef["side"] == "SLD" else long_intervals_by_sym
+                intervals[ef["symbol"]].append(
                     {"trader_id": ef["trader_id"], "open_date": ef["trade_date"], "close_date": "9999-12-31", "qty": rem}
                 )
         for pair in pinfo.get("close_pairings") or ():
             of = by_exec_id.get(pair["open_exec_id"])
             od = of["trade_date"] if of else pair.get("open_date", "")
             pq = float(pair.get("qty") or 0.0)
-            if pq <= EPS:
+            if pq <= EPS or ef["sec_type"] != "STK":
                 continue
             if pair.get("direction") == "short":
                 s_owner = str(pair.get("match_owner_id") or (of["trader_id"] if of else ef["close_trader_id"]))
