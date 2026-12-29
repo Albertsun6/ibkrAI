@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -47,6 +48,8 @@ def effective_flex_report_meta(engine: Any, *, nav_count_fallback: int = 0) -> d
 
 
 class EngineFlexMixin:
+    _flex_thread: threading.Thread | None = None
+
     def _flex_blocked_in_paper(self) -> bool:
         account = getattr(self, "account", None)
         return bool(getattr(self.cfg, "is_paper", True)) or (account is not None and account.flex_blocked())
@@ -362,8 +365,19 @@ class EngineFlexMixin:
                             pass
             if self._flex_blocked_in_paper() or not self._should_fetch_flex():
                 return
+            if self._flex_thread is not None and self._flex_thread.is_alive():
+                return
             now = self.clock.now_utc().isoformat()
             self.store.set_meta("flex.last_try_at", now)
+        except Exception:
+            log.exception("Flex 没排上")
+            return
+        # 对方慢的时候要等几分钟，不能占着心跳
+        self._flex_thread = threading.Thread(target=self._fetch_flex, args=(now,), name="flex-fetch", daemon=True)
+        self._flex_thread.start()
+
+    def _fetch_flex(self, now: str) -> None:
+        try:
             result = self._flex().fetch()
             nav_rows = [(d.isoformat(), n) for d, n in result.nav]
             flow_rows = [(d.isoformat(), a) for d, a in result.flows]

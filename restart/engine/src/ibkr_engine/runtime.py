@@ -1048,6 +1048,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
         if leaving:
             self._after_maintenance()
+        self._step(self._maybe_backup)  # 没连上 Gateway 的日子也要备份
 
         if not self.broker.is_connected():
             freeze = getattr(self.broker, "freeze_detector", None)
@@ -1169,20 +1170,29 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         quotes = {q.symbol: q for q in self.broker.quotes()}
         positions = self.broker.positions()
         pnl = self.broker.pnl()
-        self._observe()
-        self._persist_nav(pnl)
+        observed = self._step(self._observe)
+        fine = self._step(self._persist_nav, pnl) and observed
         self._maybe_fetch_flex()
-        self._emit_panel_alerts(pnl, positions)
-        try:
-            self._sync_panel_alarms()
-        except Exception:
-            log.warning("同步面板告警失败", exc_info=True)
-        self._maybe_daily_report(pnl, positions)
+        fine = self._step(self._emit_panel_alerts, pnl, positions) and fine
+        self._step(self._sync_panel_alarms)
+        fine = self._step(self._maybe_daily_report, pnl, positions) and fine
+        if not fine:  # 升级后靠第一次心跳有没有报错判断新版能不能用，不能当没事
+            raise RuntimeError("心跳没做全，原因见上面几条")
 
         if self.store.is_paused():
             return
 
         self._issue_drafts(quotes, positions, pnl)
+
+    @staticmethod
+    def _step(fn, *args) -> bool:
+        """心跳里的一步。出错先记下来，不挡后面的。"""
+        try:
+            fn(*args)
+            return True
+        except Exception:
+            log.exception("心跳里 %s 出错", fn.__name__)
+            return False
 
     def list_bar_symbols(self) -> list[str]:
         """选股、关注、持仓要有日 K 的代码。页面算涨幅和回填队列用同一份。"""
@@ -1488,6 +1498,11 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             history=self._history_block(),
         )
         self.store.save_daily_report(day, md)
+
+    def _maybe_backup(self) -> None:
+        if not self._after_report_time():
+            return
+        day = self.clock.today_et().isoformat()
         from ibkr_engine.backup import maybe_daily_backup
         from ibkr_engine.store_owner_migration import resolve_db_backups_dir
 
