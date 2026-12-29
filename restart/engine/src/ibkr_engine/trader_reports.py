@@ -1290,8 +1290,9 @@ def build_subbook_report(
         live_dir_zh = "空" if live_dir == "short" else "多"
         live_unreal = float(pd.get("unrealized_pnl") or 0.0)
         live_px = float(pd.get("market_price") or 0.0)
-        live_cost = float(pd.get("avg_cost") or 0.0)
         mult = float(pd.get("multiplier") or 1.0) or 1.0
+        # 盈透给的期权均价是一张的钱，页面和成交一样按每股显示
+        live_cost = float(pd.get("avg_cost") or 0.0) / (1.0 if sec_t == "STK" else mult)
         ovr_raw = pos_ovr.get(ck) or pos_ovr_upper.get(ck.upper()) or pos_ovr.get(sym) or pos_ovr_upper.get(sym.upper())
         fb_tid = (
             str(ovr_raw)

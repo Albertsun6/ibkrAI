@@ -151,3 +151,20 @@ def test_dividend_and_borrow_fee_ignore_option_contracts(engine, closed):
     rep = _report(store)
     assert [(d["trader_id"], d["amount_usd"]) for d in rep["allocated_dividends"]] == [("partner", 30)]
     assert [(b["trader_id"], b["fee_usd"]) for b in rep["allocated_borrows"]] == [("partner", -4)]
+
+
+# ---- 期权成本价 ----
+
+
+def test_option_cost_is_per_share_with_or_without_opening_fill(engine):
+    """每股 5 买入的期权：找得到开仓成交和找不到，成本价都显示 5，涨跌幅都是 20%。"""
+    opt = {"sec_type": "OPT", "con_id": 9, "multiplier": 100.0}
+    pos = Position("AAA", 9, 4, 500, 6, 2400, 400, sec_type="OPT", multiplier=100)
+    lots = [_report(engine.store, [pos])["open_lots"]]
+    _add(engine.store, _fill("o1", "BOT", 2, 5, _t(12, 1), order_id=1, **opt))
+    lots.append(_report(engine.store, [pos])["open_lots"])
+    _add(engine.store, _fill("o2", "BOT", 2, 5, _t(12, 2), order_id=2, **opt))
+    lots.append(_report(engine.store, [pos])["open_lots"])
+    for [lot] in lots:
+        assert (lot["qty"], lot["cost_price"], lot["market_value_usd"], lot["unrealized_pnl_usd"]) == (4, 5, 2400, 400)
+        assert lot["unrealized_pct"] == pytest.approx(20)
