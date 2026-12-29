@@ -587,6 +587,12 @@ class LlmAnalyzer:
         digest = _content_digest(item, extra_text=extra_text)
         return hashlib.sha256(f"{ident}|{syms}|{buckets}|{digest}|{model}".encode("utf-8", errors="ignore")).hexdigest()[:28]
 
+    @staticmethod
+    def _asked_key(item: NewsItem) -> str:
+        """手动点过解读的条目另记一份：它的缓存键带全文，列表每轮重算时对不上。"""
+        text = f"{(item.url or '').strip()}\n{item.title}\n{item.summary}"
+        return "asked:" + hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()[:28]
+
     def annotate_fast(self, items: list[NewsItem]) -> list[NewsItem]:
         """T+0 零网络快路径：命中缓存直接回填，未命中先用规则秒出结果并标 ai_stage='pending'，返回待后台 AI 富化列表。"""
         prov, _k, _b, model = self._provider()
@@ -594,6 +600,10 @@ class LlmAnalyzer:
         spent = self.budget.spent()
         pending: list[NewsItem] = []
         for item in items:
+            asked = self._memo.get(self._asked_key(item)) if prov else None
+            if asked is not None:
+                item.analysis = dict(asked)
+                continue
             if not self._is_candidate(item):
                 item.analysis = None
                 continue
@@ -681,6 +691,9 @@ class LlmAnalyzer:
             return _rule("AI 刚出过错，两分钟后再试")
         try:
             self._fill([item], provider=prov, key=key, base=base, model=model, full_text_map={0: full_text})
+            if (item.analysis or {}).get("via") == "llm":
+                with self._lock:
+                    self._memo[self._asked_key(item)] = dict(item.analysis)
             self._save_disk_cache()
         except AiBudgetSpent:
             return _rule("今天的 AI 次数用完了")

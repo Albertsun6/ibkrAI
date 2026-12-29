@@ -1,7 +1,14 @@
 """新闻页开着时自己更新，不打断正在看的；AI 解读没成要说原因。"""
 
+from types import SimpleNamespace
+
+import pytest
+
 from ibkr_engine.news.analyze import LlmAnalyzer
 from ibkr_engine.news.items import NewsItem
+from ibkr_engine.news.match import build_universe
+from ibkr_engine.news.monitor import NewsMonitor
+from ibkr_engine.news.service import NewsService
 from test_frontend_interaction_stability import _run_node
 
 SETUP = r"""
@@ -142,10 +149,50 @@ def test_ai_reading_result_and_reason():
 
 def test_failed_reading_keeps_an_earlier_ai_conclusion(tmp_path, monkeypatch):
     monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_API_KEY", "sk-test-secret")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_BASE", "https://llm.example/v1")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_MODEL", "test-model")
     monkeypatch.setenv("IBKR_ENGINE_NEWS_AI_DAILY_MAX", "0")
     monkeypatch.delenv("IBKR_ENGINE_NEWS_FIXTURE", raising=False)
     item = NewsItem("Example Corp files paperwork", "Demo", "", "Plain text.", "https://example.test/1")
     item.analysis = {"via": "llm", "stance": "bullish", "reason": "模型理由"}
     out = LlmAnalyzer(client=object(), data_dir=tmp_path).analyze_single_item(item, full_text="正文")
-    assert out["reason"] == "模型理由" and out["ai_note"]
+    assert out["reason"] == "模型理由" and "次数" in out["ai_note"]
     assert item.analysis["via"] == "llm"
+
+
+@pytest.mark.parametrize("holding", [True, False])
+@pytest.mark.parametrize("through", ["monitor", "service"])
+def test_requested_ai_reading_survives_the_next_refresh(tmp_path, monkeypatch, holding, through):
+    """点出来的 AI 结论要留住：后台每轮重算、页面每 30 秒重读，都不能把它换回规则或清空。"""
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_API_KEY", "sk-test-secret")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_BASE", "https://llm.example/v1")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_LLM_MODEL", "test-model")
+    monkeypatch.setenv("IBKR_ENGINE_NEWS_AI_DAILY_MAX", "1")
+    monkeypatch.delenv("IBKR_ENGINE_NEWS_FIXTURE", raising=False)
+
+    class Client:
+        def post(self, *_a, **_k):
+            body = {"choices": [{"message": {"content": '[{"id": 0, "stance": "bullish", "reason": "样例模型理由。"}]'}}]}
+            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: body)
+
+    title = "AAPL opens a new office" if holding else "Local bakery opens a new shop"
+    rows = [{"symbol": "AAPL", "name_zh": "苹果"}]
+    fetcher = lambda _u: ([NewsItem(title, "Demo", "2026-12-08T10:00:00Z", "Plain text.", "https://example.test/1")], [])  # noqa: E731
+    analyzer = LlmAnalyzer(client=Client(), data_dir=tmp_path)
+    idle = SimpleNamespace(apply=lambda items: None, apply_cached=lambda items: [])
+    if through == "monitor":
+        monitor = NewsMonitor(data_dir=tmp_path, get_readonly_universe=lambda: build_universe(rows, [], []), fetcher=fetcher, analyzer=analyzer, translator=idle)
+        read, find = monitor.step_once, monitor.find_item
+    else:
+        monkeypatch.setattr("ibkr_engine.news.service.universe_from_engine", lambda _e: build_universe(rows, [], []))
+        service = NewsService(tmp_path, fetcher=fetcher, analyzer=analyzer, translator=idle)
+        monitor, read, find = None, (lambda: service.feed(None)), service.find_item
+    monkeypatch.setattr(analyzer, "enrich_batch", lambda *_a, **_k: [])
+    key = read()["items"][0]["item_key"]
+    result = analyzer.analyze_single_item(find(key), full_text="更长的正文")
+    assert result["via"] == "llm"
+    if monitor is not None:
+        monitor.apply_item_analysis(key, result)
+    for _ in range(2):
+        shown = read()["items"][0]["analysis"]
+        assert shown and shown["via"] == "llm" and shown["reason"] == "样例模型理由。", shown
