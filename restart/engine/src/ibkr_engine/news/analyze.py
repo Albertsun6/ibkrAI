@@ -657,9 +657,13 @@ class LlmAnalyzer:
         """按需单条全文深度 AI 归因（供 POST /api/news/analyze 调用）。退回规则时用 ai_note 说明为什么。"""
 
         def _rule(note: str) -> dict:
+            if (before or {}).get("via") == "llm":
+                item.analysis = before  # 已有的 AI 结论比规则强，这次没成不能换掉它
+                return {**before, "ai_note": note}
             item.analysis = rule_analysis(item, ai_stage="done")
             return {**item.analysis, "ai_note": note}
 
+        before = item.analysis
         prov, key, base, model = self._provider()
         if not prov:
             return _rule("没配 AI 密钥")
