@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`223` 个业务模块（共 `104694` 行） · 前端静态 JS：`84` 个文件（共 `54465` 行）
+- 后端 Python：`223` 个业务模块（共 `104692` 行） · 前端静态 JS：`84` 个文件（共 `54465` 行）
 - HTTP/WS 路由：`176` 条 · SQLite 表：`35` 张 · 自动化测试：`197` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -232,7 +232,7 @@
 - `restart/engine/src/ibkr_engine/ai_tier0.py` (1090L) — AI 副驾 Tier-0 零模型确定性快车道。
 - `restart/engine/src/ibkr_engine/ai_tools_core.py` (1108L) — 合天 AI 副驾单源受控工具内核、统一 System Prompt 与界面上下文防注入清洗模块。
 - `restart/engine/src/ibkr_engine/ai_tts.py` (331L) — AI 副驾自然女声朗读合成器（首选 Gemini 3.8 Flash-Lite TTS `Aoede` 同源女声，失败回退 `edge-tts…
-- `restart/engine/src/ibkr_engine/ai_ui_auto_trade.py` (110L) — 「自动交易」的界面动作（ADR-0025）：右栏切到这只股票，或把新建表单填好并弹出确认框。
+- `restart/engine/src/ibkr_engine/ai_ui_auto_trade.py` (108L) — 「自动交易」的界面动作（ADR-0025）：右栏切到这只股票，或把新建表单填好并弹出确认框。
 - `restart/engine/src/ibkr_engine/ai_ui_catalog.py` (1093L) — 合天全站非下单界面操作单一真源注册表与统一校验网关（ADR-0025）。
 - `restart/engine/src/ibkr_engine/codex_ai.py` (338L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
 - `restart/engine/src/ibkr_engine/gemini_history.py` (223L) — Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。

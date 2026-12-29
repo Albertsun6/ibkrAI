@@ -97,7 +97,7 @@
   function hide() { if (host && shown) { shown = false; C().rest(); } }
 
   /* ---------- 语音 ---------- */
-  /* 几点几分按本机时间。没说开始就是现在；没说哪天就取下一个还没到的；截止不晚于开始就是第二天 */
+  /* 几点几分按本机时间。没说开始就是现在，没说截止就到零点；没说哪天就取下一个还没到的；截止不晚于开始就是第二天 */
   function times(p, now) {
     var at = function (base, hm) { var d = new Date(base), t = hm.split(":"); d.setHours(Number(t[0]), Number(t[1]), 0, 0); return d.getTime() / 1000; };
     var base = new Date(now * 1000), add = { today: 0, tomorrow: 1, day_after: 2 }[p.day];
@@ -109,8 +109,8 @@
       start = at(base, p.start_time);
     }
     if (p.hours) return [start, Math.round((start + p.hours * 3600) / 60) * 60];
-    var end = at(base, p.end_time);
-    if (end <= start) { base.setDate(base.getDate() + 1); end = at(base, p.end_time); }
+    var end = at(base, p.end_time || "0:00");
+    if (end <= start) { base.setDate(base.getDate() + 1); end = at(base, p.end_time || "0:00"); }
     return [start, end];
   }
   function prefill(p) {

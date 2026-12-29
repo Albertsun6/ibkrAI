@@ -13,7 +13,7 @@ from ibkr_engine.ai_tier0 import match_tier0_command
 from ibkr_engine.voice_order.parser import parse_range_voice_query
 
 STATIC = Path(__file__).resolve().parents[1] / "src/ibkr_engine/web/static"
-ENGINE = SimpleNamespace(cfg=SimpleNamespace(company_names_path=None, is_paper=True), broker=None)
+ENGINE = SimpleNamespace(cfg=SimpleNamespace(company_names_path=None), broker=None)
 STOCK = {"page": "stock", "symbol": "AAPL"}
 FULL = {"symbol": "AAPL", "high": 249, "low": 242, "start_time": "21:30", "end_time": "0:00"}
 
@@ -43,7 +43,7 @@ def test_current_stock_counts_only_on_the_stock_page():
         assert not res["ok"] and event is None and "哪只" in res["error"]
 
 
-@pytest.mark.parametrize("left_out,word", [("high", "最高价"), ("low", "最低价"), ("end_time", "截止时间")])
+@pytest.mark.parametrize("left_out,word", [("high", "最高价"), ("low", "最低价")])
 def test_missing_part_is_asked_for(left_out, word):
     res, event = call({k: v for k, v in FULL.items() if k != left_out})
     assert not res["ok"] and event is None and word in res["error"]
@@ -57,21 +57,13 @@ def test_bad_values_are_refused(change):
 
 def test_start_and_length_can_be_said_loosely():
     said = {"symbol": "AAPL", "high": 249, "low": 242}
-    for more in ({"end_time": "23:10"}, {"hours": 1.5}, {"start_time": "21:07", "hours": 2, "shares": 30}):
+    for more in ({}, {"end_time": "23:10"}, {"hours": 1.5}, {"start_time": "21:07", "hours": 2, "shares": 30}):
         res, event = call({**said, **more})
         assert res["ok"] and event["ui_control"]["params"] == {**said, **more}, res
     assert not call({**said, "hours": 25})[0]["ok"]
     res, _ = call({**said, "hours": 2, "day": "tomorrow"})
     assert not res["ok"] and "开始时间" in res["error"]
     assert not call({"symbol": "AAPL", "shares": 30})[0]["ok"]
-
-
-def test_real_money_asks_for_the_shares(monkeypatch):
-    monkeypatch.setattr(ENGINE.cfg, "is_paper", False)
-    res, event = call(FULL)
-    assert not res["ok"] and event is None and "股数" in res["error"]
-    assert call({**FULL, "shares": 30})[0]["ok"]
-    assert call({"symbol": "AAPL"})[0]["ok"]
 
 
 def test_refused_when_turned_off(monkeypatch):
@@ -108,13 +100,14 @@ console.log(JSON.stringify([
   run({ start_time: "21:30", end_time: "23:30", day: "today" }) === null,
   same(run({ end_time: "23:10" }), [now, at(28, 23, 10)]),
   same(run({ end_time: "1:00" }), [now, at(29, 1, 0)]),
+  same(run({}), [now, at(29, 0, 0)]),
   same(run({ hours: 1.5 }), [now, at(28, 23, 30)]),
   same(run({ start_time: "22:30", hours: 2 }), [at(28, 22, 30), at(29, 0, 30)]),
 ]));
 """
     out = subprocess.run(["node", "-e", script, str(STATIC / "auto-trade-pane.js")], capture_output=True, text=True, timeout=20)
     assert out.returncode == 0, out.stderr
-    assert json.loads(out.stdout) == [True] * 10
+    assert json.loads(out.stdout) == [True] * 11
 
 
 def test_filling_never_saves():

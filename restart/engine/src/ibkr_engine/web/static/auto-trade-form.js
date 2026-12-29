@@ -253,7 +253,7 @@
     if (!form.ownShares) {
       var most = M.most(ctx.data().funds, last), n = most ? Math.min(most.buy, most.sell) * 0.9 : 300;
       n = form.symbol === "MNQ" ? 3 : n >= 60 ? Math.floor(n / 30) * 30 : Math.max(3, Math.floor(n / 3) * 3);
-      $("at-shares").value = form.live && ctx.real() ? "" : Math.min(n, 999990);  // 真钱的股数不替用户填
+      $("at-shares").value = form.live && ctx.real() && !(form.ai && most) ? "" : Math.min(n, 999990);  // 真钱的股数不替用户填；语音没说股数时用户要求按推荐的填，查不到资金就空着
     }
     calc();
   }
