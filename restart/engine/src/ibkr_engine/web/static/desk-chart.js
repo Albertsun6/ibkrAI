@@ -160,6 +160,7 @@
   }
 
   function isBig(el) { return !!(el && el.id === "big-chart"); }
+  function canZoom(el) { return isBig(el) || !!(el && el._levels); }  // 自动交易的图也能缩放拖动，但不带画线和图上改单
   function barKey(bar) {
     if (!bar) return "";
     var d = String(bar.date || ""), t = String(bar.time || "");
@@ -491,7 +492,7 @@
     if (!full || !full.length) return;
     var fullLen = full.length;
     var visSlots = Math.max(1, vEnd - vStart);
-    var maxPad = isBig(el) ? maxRightPadFor(visSlots) : 0;
+    var maxPad = canZoom(el) ? maxRightPadFor(visSlots) : 0;
     var maxTotal = fullLen + maxPad;
     if (visSlots > maxTotal) visSlots = maxTotal;
     if (vStart < 0) {
@@ -503,7 +504,7 @@
       vStart = Math.max(0, vEnd - visSlots);
     }
     if (vEnd > fullLen) {
-      el._rightPad = isBig(el) ? Math.min(maxPad, vEnd - fullLen) : 0;
+      el._rightPad = canZoom(el) ? Math.min(maxPad, vEnd - fullLen) : 0;
       el._winF = { start: Math.max(0, Math.min(fullLen - 1, vStart)), end: fullLen };
       el._pinnedRight = true;
     } else {
@@ -523,7 +524,7 @@
     var visSlots = Math.max(1, (f.end - f.start) + rp);
     var vEnd = f.end + rp + deltaBars;
     var minEnd = Math.min(fullLen, visSlots);
-    var maxEnd = fullLen + (isBig(el) ? maxRightPadFor(visSlots) : 0);
+    var maxEnd = fullLen + (canZoom(el) ? maxRightPadFor(visSlots) : 0);
     vEnd = Math.max(minEnd, Math.min(maxEnd, vEnd));
     el._rangeId = "";
     applyWindowSlots(el, vEnd - visSlots, vEnd);
@@ -537,14 +538,14 @@
     var rp = el._rightPad || 0;
     var curSlots = Math.max(1, (f.end - f.start) + rp);
     var minSlots = Math.min(5, fullLen);
-    var maxSlots = fullLen + (isBig(el) ? rp : 0);
+    var maxSlots = fullLen + (canZoom(el) ? rp : 0);
     var nextSlots = Math.max(minSlots, Math.min(maxSlots, curSlots * factor));
     if (Math.abs(nextSlots - curSlots) < 0.01) return;
     var anchorRatio = typeof ratio === "number" && isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0.5;
     var anchorSlot = f.start + curSlots * anchorRatio;
     var nextStart = anchorSlot - nextSlots * anchorRatio;
     var nextEnd = nextStart + nextSlots;
-    var maxEnd = fullLen + (isBig(el) ? rp : 0);
+    var maxEnd = fullLen + (canZoom(el) ? rp : 0);
     if (nextEnd > maxEnd) {
       nextEnd = maxEnd;
       nextStart = Math.max(0, nextEnd - nextSlots);
@@ -566,7 +567,7 @@
       el._anchorRightKey = barKey(el._fullBars[Math.max(0, Math.round(span) - 1)]);
     } else {
       el._winF = { start: Math.max(0, fullLen - span), end: fullLen };
-      el._rightPad = isBig(el) ? defaultRightPad(el._view, fullLen) : 0;
+      el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen) : 0;
       el._pinnedRight = true;
       el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
     }
@@ -577,9 +578,9 @@
   function resetChartZoom(el) {
     if (!el || !el._fullBars || !el._fullBars.length) return;
     var fullLen = el._fullBars.length;
-    var homeSpan = isBig(el) ? homeSpanFor(el._view, fullLen) : fullLen;
+    var homeSpan = canZoom(el) ? homeSpanFor(el._view, fullLen) : fullLen;
     el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
-    el._rightPad = isBig(el) ? defaultRightPad(el._view, fullLen) : 0;
+    el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen) : 0;
     el._pinnedRight = true;
     el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
     el._yScale = 1;
@@ -633,6 +634,12 @@
     if (el._yRange && trd && trd.scaleYRange) {
       var scaled = trd.scaleYRange(el._yRange.lo, el._yRange.hi, factor, readChartMetrics(el).log);
       if (scaled) { el._yRange = scaled; redrawZoomedChart(el); return; }
+    }
+    if (el._levels && !el._yRange && trd && trd.scaleYRange) {
+      var now = readChartMetrics(el);
+      el._yRange = trd.scaleYRange(now.lo, now.hi, factor, now.log);
+      redrawZoomedChart(el);
+      return;
     }
     var cur = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
     var next = Math.max(0.35, Math.min(4.0, cur * factor));
@@ -703,7 +710,7 @@
     if (!isSubView) {
       var fullLen = bars.length;
       el._fullBars = bars.slice();
-      if (!isBig(el)) {
+      if (!canZoom(el)) {
         var gSpan = homeSpanFor(el._view, fullLen);
         el._winF = { start: Math.max(0, fullLen - gSpan), end: fullLen };
         el._win = deriveWin(el._winF, fullLen);
@@ -780,10 +787,12 @@
       renderBox.yRange = { lo: yLo - yPad, hi: yHi + yPad };
     }
     if (baseRefs.length) renderBox.refLines = baseRefs;
-    if (isBig(el)) {
+    if (canZoom(el)) {
       renderBox.rightPad = el._rightPad || 0;
       if (el._yRange && isFinite(el._yRange.lo) && isFinite(el._yRange.hi) && el._yRange.hi > el._yRange.lo) renderBox.yRange = el._yRange;
       if (el._lockedPadR > 0) renderBox.lockedPadR = el._lockedPadR;
+    }
+    if (isBig(el)) {
       renderBox.hasOrderOverlay = !!(trd && trd.renderOverlays && el.parentNode);
       if (prefs.showHoldings && Array.isArray(el._stockOrders) && el._stockOrders.length) renderBox.nearOrderPrices = el._stockOrders.map(function (o) { return o.price; });
       if (el._ordDragState && el._ordDragState.active) renderBox.draggingOrder = el._ordDragState;
@@ -821,6 +830,9 @@
       var zoomed = el._fullBars && el._win && (el._win.start > 0 || el._win.end < el._fullBars.length);
       if (el.classList && el.classList.toggle) el.classList.toggle("is-zoomed", !!zoomed);
       syncChromePostDraw(el);
+    } else if (canZoom(el)) {
+      bindCrosshair(el);
+      if (el._lastHoverClient) el._paintHoverAt(el._lastHoverClient.x, el._lastHoverClient.y);
     }
     return true;
   }
@@ -1236,7 +1248,8 @@
       var fullIdx = Math.max(0, Math.min(el._fullBars.length - 1, i0 + barIdx));
       var px = svgToPrice(sy, m);
 
-      if (toolMode === "hline" && isFinite(px) && px > 0) {
+      var tool = isBig(el) ? toolMode : "pan";
+      if (tool === "hline" && isFinite(px) && px > 0) {
         var list = loadDrawings(el._symbol, el._view);
         list.push({ type: "hline", price: Number(px.toFixed(4)) });
         saveDrawings(el._symbol, el._view, list);
@@ -1247,7 +1260,7 @@
         return;
       }
 
-      if (toolMode === "trend" && isFinite(px) && px > 0) {
+      if (tool === "trend" && isFinite(px) && px > 0) {
         var key = barKey(el._fullBars[fullIdx]);
         if (!trendAnchor) {
           trendAnchor = { t0: key, p0: Number(px.toFixed(4)) };
@@ -1267,7 +1280,7 @@
         return;
       }
 
-      if (toolMode === "measure" || event.shiftKey) {
+      if (tool === "measure" || isBig(el) && event.shiftKey) {
         var mKey = barKey(el._fullBars[fullIdx]);
         var mPrice = isFinite(px) ? Number(px.toFixed(4)) : Number(el._fullBars[fullIdx].close || 0);
         measDrag = { i0: fullIdx, t0: mKey, p0: mPrice };
@@ -1434,12 +1447,12 @@
       var sx = mx / Math.max(0.001, m.scaleX), sy = my / Math.max(0.001, m.scaleY);
       var plotLeftPx = m.plotL * m.scaleX, plotRightPx = (m.plotL + m.plotW) * m.scaleX;
       var slot = svgToSlot(sx, m), n = el._bars.length, inBars = slot >= 0 && slot < n;
-      var i = Math.max(0, Math.min(n - 1, slot)), bar = el._bars[i] || {}, trdMove = trading();
+      var i = Math.max(0, Math.min(n - 1, slot)), bar = el._bars[i] || {}, trdMove = isBig(el) ? trading() : null;
       var fillMk = targetEl && targetEl.closest ? targetEl.closest(".sd-fill-mk") : null;
       if (fillMk && trdMove && trdMove.showFillTip) trdMove.showFillTip(el, m, Number(fillMk.getAttribute("data-fill-bar")), fillMk.getAttribute("data-fill-side"), clientX, clientY);
       else if (inBars && el._barFillMap && el._barFillMap[i] && trdMove && trdMove.showFillTip) trdMove.showFillTip(el, m, i, null, clientX, clientY);
       else if (trdMove && trdMove.hideFillTip) trdMove.hideFillTip(el);
-      paintOhlc(bar, el);
+      if (isBig(el)) paintOhlc(bar, el);
       var snapX = slotCenterX(slot, m) * m.scaleX;
       var vLine = ensureOverlay(el, "xhair");
       vLine.style.left = snapX.toFixed(1) + "px";
@@ -1469,7 +1482,7 @@
     el.addEventListener("mousemove", function (event) {
       if (drag || yDrag || measDrag || !el._bars || !el._bars.length) return;
       el._lastHoverClient = { x: event.clientX, y: event.clientY };
-      if (toolMode === "trend" && trendAnchor && el._fullBars) {
+      if (isBig(el) && toolMode === "trend" && trendAnchor && el._fullBars) {
         var m = readChartMetrics(el);
         var sx = (event.clientX - m.rect.left) / Math.max(0.001, m.scaleX);
         var sy = (event.clientY - m.rect.top) / Math.max(0.001, m.scaleY);

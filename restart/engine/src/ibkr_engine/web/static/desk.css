@@ -2051,8 +2051,8 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 /* 交互式十字准星与二维自由拖拽 */
 .bigchart { cursor: grab; }
 .bigchart.is-zoomed { cursor: grab; }
-.bigchart.on-yaxis { cursor: ns-resize; }
-.bigchart.is-dragging { cursor: grabbing; user-select: none; }
+.bigchart.on-yaxis, .dui-chart.on-yaxis { cursor: ns-resize; }
+.bigchart.is-dragging, .dui-chart.is-dragging { cursor: grabbing; user-select: none; }
 .td-verdict { border: 1px solid var(--c-head-line); border-radius: var(--r-md); padding: 14px 16px; margin-bottom: 12px; background: var(--c-bg); }
 .td-verdict.v-bull { border-left: 4px solid var(--c-up); background: rgba(0, 173, 162, .06); }
 .td-verdict.v-bear { border-left: 4px solid var(--c-down); background: rgba(234, 72, 76, .06); }

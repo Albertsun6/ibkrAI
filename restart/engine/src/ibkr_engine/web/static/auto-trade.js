@@ -318,7 +318,7 @@
   var stock = null, period = "1min";
   function stockChart(host, p, last) {
     if (!stock || stock.symbol !== p.symbol || stock.view !== period) {
-      stock = { symbol: p.symbol, view: period, at: 0, key: "", box: document.createElement("div") };
+      stock = { symbol: p.symbol, view: period, at: 0, key: "", box: document.createElement("div") };  // 换周期、换股票就从头来，缩放也复位
       stock.box.innerHTML = '<div class="pbar">' + [["intraday", "分时"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["d5", "5 日"]].map(function (x) {
         return '<button type="button" class="pd' + (x[0] === period ? " on" : "") + '" data-at-period="' + x[0] + '" data-ai-exempt="pure-visual">' + x[1] + "</button>";
       }).join("") + '</div><div class="dui-chart"><div class="dui-muted">加载中…</div></div>';
