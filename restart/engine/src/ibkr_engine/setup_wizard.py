@@ -219,6 +219,8 @@ def save_features(engine: Any, body: dict[str, Any]) -> list[str]:
     if _uses_custom_file(cfg):
         raise SetupError("面板启动时指定了单独的配置文件，网页里不能改这些设置。")
     for name in body:
+        if features.missing(name):
+            raise SetupError(features.closed_body(name)["error"])
         if features.env_value(name) is not None:
             raise SetupError(f"「{features.LABELS[name]}」由环境变量固定，网页里不能改。")
     with _write_lock:

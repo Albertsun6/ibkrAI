@@ -331,12 +331,14 @@ def register_core_aux_routes(
             if not isinstance(analyzer, LlmAnalyzer):
                 analyzer = LlmAnalyzer(data_dir=engine.cfg.data_dir)
             analysis = analyzer.analyze_single_item(item, full_text=str(art.get("content_zh") or art.get("content") or ""))
+            ai_note = analysis.pop("ai_note", "")
             if mon is not None and hasattr(mon, "apply_item_analysis"):
                 mon.apply_item_analysis(key, analysis, expected_hash=pre_hash)
             return 200, {
                 "ok": True,
                 "key": key,
                 "analysis": analysis,
+                "ai_note": ai_note,
                 "content_zh": art.get("content_zh") or "",
                 "full_available": bool(art.get("full_available")),
             }

@@ -14,6 +14,8 @@ from typing import Any
 
 from ibkr_engine.order_ticket import clean_symbol, estimated_commission
 from ibkr_engine.prompts import msg as _pmsg
+from ibkr_engine.share_qty import FRACTION_ONLY, whole_shares
+from ibkr_engine.trading.flatten_gate import cancelled_note, live_qty as position_qty, new_fill_qty
 from ibkr_engine.trading.locks import (  # noqa: F401
     _CONTRACT_LOCKS,
     _CONTRACT_LOCKS_GUARD,
@@ -245,11 +247,15 @@ def orchestrate_flatten_pre_submit(
 ) -> tuple[Any | None, dict[str, Any] | None]:
     """独立平仓提交前串行清场：验集合 → 全撤引擎单与 clientId=0 手动单 → 重读净持仓收敛防反手。"""
     from contextlib import nullcontext
-    from ibkr_engine.engine_ticket_queries import ticket_position
     from ibkr_engine.trading.submit import execute_panel_bind_cancel
 
     ctx_mgr = nullcontext() if lock_held else flatten_contract_lock(rt, prepared)
     with ctx_mgr:
+        ready = getattr(rt.broker, "positions_ready", None)
+        if callable(ready) and not ready():
+            return None, {"ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet, "message": "刚重新连上，持仓还没读完，请过几秒再平仓（挂单没有动）", "toast": "持仓还没读完"}
+        qty_before = position_qty(rt, prepared)
+        seen_execs = {str(ex.exec_id) for ex in rt.broker.executions() or []}
         live_items, live_err = collect_contract_open_orders_strict(
             rt,
             symbol=prepared.symbol,
@@ -313,6 +319,7 @@ def orchestrate_flatten_pre_submit(
                 manual_perm_ids=manual_perm_ids,
             )
             if not cancel_res.get("ok"):
+                gone = [x for x in live_items if x["ib_order_id"] in set(cancel_res.get("cancelled") or []) and x["owner_kind"] == "engine"]
                 return None, {
                     "ok": False,
                     "placed": False,
@@ -321,9 +328,10 @@ def orchestrate_flatten_pre_submit(
                     "confirmation_waived": False,
                     "draft_id": "",
                     "sheet": prepared.sheet,
-                    "message": str(cancel_res.get("message") or "平仓前置自动撤单失败，已中止平仓"),
+                    "message": str(cancel_res.get("message") or "平仓前置自动撤单失败，已中止平仓") + cancelled_note(gone),
                     "toast": "前置撤单失败",
                 }
+            prepared.sheet["cancelled_orders"] = live_items
             # 确定性测试钩子：模拟撤单窗口内旧单部分/全部成交导致持仓变化
             inner = _unwrap_broker(rt.broker)
             hook = getattr(inner, "on_flatten_cancel_hook", None)
@@ -337,16 +345,13 @@ def orchestrate_flatten_pre_submit(
                     pass
 
         # 撤单完成后强制重读最新净持仓，严防部分成交后超卖反手
-        pos = ticket_position(
-            rt,
-            prepared.symbol,
-            sec_type=prepared.sec_type,
-            expiry=prepared.expiry,
-            strike=float(prepared.strike or 0),
-            right=prepared.right,
-            con_id=int(prepared.con_id or 0),
-        )
-        live_qty = float(getattr(pos, "qty", 0.0) or 0.0) if pos is not None else 0.0
+        live_qty = position_qty(rt, prepared)
+        # 成交回报常比持仓回报先到：按新成交再推算一次，两个数取小的，宁可少平不可反手。
+        by_fills = qty_before + new_fill_qty(rt, prepared, seen_execs)
+        if by_fills * qty_before <= 0:
+            live_qty = 0.0
+        elif by_fills * live_qty > 0 and abs(by_fills) < abs(live_qty):
+            live_qty = by_fills
         if abs(live_qty) <= 1e-9:
             return None, {
                 "ok": True,
@@ -372,7 +377,7 @@ def orchestrate_flatten_pre_submit(
                 "message": "撤单后持仓方向已反转，已中止平仓以防误操作",
                 "toast": "持仓方向已变化",
             }
-        clamped_qty = min(int(round(float(prepared.qty or 0))), int(round(abs(live_qty))))
+        clamped_qty = min(int(round(float(prepared.qty or 0))), int(whole_shares(live_qty)))
         if clamped_qty <= 0:
             return None, {
                 "ok": True,
@@ -382,8 +387,8 @@ def orchestrate_flatten_pre_submit(
                 "confirmation_waived": False,
                 "draft_id": "",
                 "sheet": prepared.sheet,
-                "message": "当前持仓已归零，无需再发平仓单",
-                "toast": "持仓已平清",
+                "message": FRACTION_ONLY,
+                "toast": "只剩碎股",
             }
         if clamped_qty != int(round(float(prepared.qty or 0))):
             prepared.qty = float(clamped_qty)
@@ -506,7 +511,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
 
     pos = ticket_position(rt, symbol, sec_type="STK")
     pos_qty = float(getattr(pos, "qty", 0.0) or 0.0) if pos is not None else 0.0
-    flatten_qty = int(round(abs(pos_qty))) if ((side == "SELL" and pos_qty > 0) or (side == "BUY" and pos_qty < 0)) else 0
+    flatten_qty = int(whole_shares(pos_qty)) if ((side == "SELL" and pos_qty > 0) or (side == "BUY" and pos_qty < 0)) else 0
 
     st = order_ticket_status(rt)
     avail_funds = float(st.get("available_funds") or 0.0)

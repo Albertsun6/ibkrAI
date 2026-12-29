@@ -36,6 +36,7 @@ logger = logging.getLogger("ibkr_engine.auto_updater")
 BOOT_ID: str = uuid.uuid4().hex[:12]
 STATE_FILE_NAME = "auto_update.json"
 LOCK_FILE_NAME = "upgrade.lock"
+RUNNING_DIR_NAME = "hetian-running"
 STAGE_DIR_NAME = "upgrade_stage"
 FETCH_CACHE_SEC = 45.0
 MAX_QUARANTINED = 20
@@ -128,6 +129,7 @@ class AutoUpdater:
         self._last_check_mono: float | None = None
         self._last_check_result: dict[str, Any] | None = None
         self._restart_cb: Callable[[], None] | None = None
+        self._shared: Path | None = None
 
     @property
     def state_path(self) -> Path:
@@ -135,7 +137,47 @@ class AutoUpdater:
 
     @property
     def lock_path(self) -> Path:
-        return self.data_dir / LOCK_FILE_NAME
+        return (self._shared_dir() or self.data_dir) / LOCK_FILE_NAME
+
+    def _shared_dir(self) -> Path | None:
+        """同一份代码下几个合天（实盘、模拟盘）共用的地方：这份代码自己的 git 目录。"""
+        if self._shared is None:
+            p = self._run_git(["rev-parse", "--absolute-git-dir"], timeout=4.0)
+            if p.returncode == 0 and p.stdout.strip():
+                self._shared = Path(p.stdout.strip())
+        return self._shared
+
+    def report_busy(self, engine: Any) -> None:
+        """每一轮把自己忙不忙写给同一份代码下的其他合天看：升级换的是大家共用的代码。"""
+        shared = self._shared_dir()
+        if shared is None:
+            return
+        busy, reason = self.check_trading_busy(engine)
+        folder = shared / RUNNING_DIR_NAME
+        folder.mkdir(exist_ok=True)
+        tmp = folder / f"{os.getpid()}.tmp"
+        tmp.write_text(json.dumps({"at": time.time(), "busy": reason if busy else ""}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(folder / f"{os.getpid()}.json")
+
+    def _others_busy(self) -> str:
+        shared = self._shared_dir()
+        for path in sorted((shared / RUNNING_DIR_NAME).glob("*.json")) if shared else []:
+            try:
+                pid = int(path.stem)
+                if pid == os.getpid():
+                    continue
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    path.unlink(missing_ok=True)
+                    continue
+                row = json.loads(path.read_text(encoding="utf-8"))
+                # 超过 10 分钟没更新，多半是重启后别的程序用了同一个编号。
+                if row.get("busy") and time.time() - float(row.get("at") or 0) < 600:
+                    return str(row["busy"])
+            except (OSError, ValueError):
+                return "无法确认另一个合天忙不忙"
+        return ""
 
     def bind_restart_callback(self, cb: Callable[[], None] | None) -> None:
         self._restart_cb = cb
@@ -674,6 +716,8 @@ class AutoUpdater:
             global _UPGRADE_DRAINING
             with _GATE_LOCK:
                 busy, busy_reason = self.check_trading_busy(engine)
+                if not busy and (other := self._others_busy()):
+                    busy, busy_reason = True, f"另一个合天在忙：{other}"
                 if busy or (is_auto and client_busy):
                     reason = busy_reason or "当前打开了订单核对弹窗"
                     if is_auto:
@@ -686,7 +730,7 @@ class AutoUpdater:
                             "code": "trading_busy",
                             "message": f"{reason}，已暂缓自动重启",
                         }
-                    advice = "等它结束再升级" if reason.startswith("自动交易") else "请完成或关闭交易弹窗后再升级"
+                    advice = "等它结束再升级" if reason.startswith(("自动交易", "另一个合天")) else "请完成或关闭交易弹窗后再升级"
                     return {
                         **chk,
                         "ok": False,
@@ -886,11 +930,15 @@ class AutoUpdater:
         target_sha = str(pending.get("target_sha") or "").strip()
         if attempts >= 2 and old_sha:
             logger.error("检测到新版本 %s 连续启动异常，自动回滚至 %s", target_sha[:7], old_sha[:7])
+            deps_changed = self._compute_deps_changed(old_sha, target_sha)
             self._rollback_to_sha(
                 old_sha,
                 target_sha,
                 "新版本冷启动连续未达健康标准，已自动回滚并封禁该提交",
             )
+            if deps_changed and self.repo_root is not None:
+                if err := self._install_deps(self.repo_root / "restart" / "engine"):
+                    logger.error("退回旧版后依赖没装回去：%s", err)
             return True
         pending["attempts"] = attempts + 1
         self._write_state_patch({"pending_upgrade": pending})

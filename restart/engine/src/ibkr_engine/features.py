@@ -14,6 +14,7 @@ import os
 import re
 from typing import Any
 
+from ibkr_engine import packaged
 from ibkr_engine.personal import DEFAULT_ENGINE_YAML, read_engine_settings
 
 log = logging.getLogger("ibkr_engine")
@@ -48,6 +49,11 @@ def parse(value: Any) -> bool | None:
     return None
 
 
+def missing(name: str) -> bool:
+    """安装包里没带下单程序，自动交易点开也做不了，就不露面（ADR-0040）。"""
+    return name == "grid" and packaged.active() and not (packaged.package_root() / "restart/papertrader/src/papertrader").is_dir()
+
+
 def env_value(name: str) -> bool | None:
     return parse(os.environ.get(f"IBKR_ENGINE_FEATURE_{name.upper()}"))
 
@@ -61,7 +67,7 @@ def saved(cfg: Any) -> dict[str, bool]:
         value = env_value(name)
         if value is None:
             value = parse(section.get(name))
-        out[name] = True if value is None else value
+        out[name] = (True if value is None else value) and not missing(name)
     return out
 
 
@@ -89,14 +95,15 @@ def public(cfg: Any) -> list[dict[str, Any]]:
             "name": name, "label": label, "what": what, "needs": needs, "on": on(name),
             "locked": "env" if env_value(name) is not None else "file" if custom else "",
         }
-        for name, label, what, needs in FEATURES
+        for name, label, what, needs in FEATURES if not missing(name)
     ]
 
 
 def closed_body(name: str) -> dict[str, Any]:
+    how = "安装包版还没有这个功能。" if missing(name) else "功能已关闭。可以在「设置 → 功能」里打开。"
     return {
         "ok": False, "code": "feature_off", "feature": name,
-        "error": f"「{LABELS[name]}」功能已关闭。可以在「设置 → 功能」里打开。",
+        "error": f"「{LABELS[name]}」{how}",
     }
 
 

@@ -450,7 +450,11 @@ CREATE TABLE IF NOT EXISTS flex_interest_vouchers (
     is_period_accrual INTEGER NOT NULL DEFAULT 1,
     pending_reconcile INTEGER NOT NULL DEFAULT 0,
     superseded INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL DEFAULT ''
+    updated_at TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'accrual',
+    description TEXT NOT NULL DEFAULT '',
+    fx_rate REAL,
+    raw_amount REAL NOT NULL DEFAULT 0
 );
 """
 
@@ -871,6 +875,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_flex_int_lookup ON flex_interest_vouchers("
         "account_masked, currency, superseded, is_period_accrual, from_date, to_date)"
     )
+    int_cols = {r[1] for r in conn.execute("PRAGMA table_info(flex_interest_vouchers)")}
+    for col, ddl in (  # source: accrual=每日计提（只留底），cash=真实扣款或入账
+        ("source", "TEXT NOT NULL DEFAULT 'accrual'"),
+        ("description", "TEXT NOT NULL DEFAULT ''"),
+        ("fx_rate", "REAL"),
+        ("raw_amount", "REAL NOT NULL DEFAULT 0"),
+    ):
+        if col not in int_cols:
+            conn.execute(f"ALTER TABLE flex_interest_vouchers ADD COLUMN {col} {ddl}")
 
 
 def init_db(path: Path) -> SerializedConnection:

@@ -84,7 +84,7 @@ td,th{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1p
 <li><b>连接 IB Gateway</b>：先登录 Gateway，核对端口，点「测试连接」。合天会自己认出登录的是实盘还是模拟盘。</li>
 <li><b>能不能下单</b>：说明上面的 Read-Only API 怎么影响下单。</li>
 <li><b>时区</b>：选你所在的地方。</li>
-<li><b>要用哪些功能</b>：刚装好只开了新闻和选股。分账、AI、语音、自动交易需要再打开。</li>
+<li><b>要用哪些功能</b>：刚装好只开了新闻和选股。分账、AI、语音需要再打开。自动交易安装包版还没有。</li>
 <li><b>对账单</b>：可选。填了 IBKR 的 Flex 查询，合天能自动核对成交。</li>
 <li><b>更多新闻源</b>：可选。不填也有免费新闻；有 Finnhub、Alpaca、Polygon 或 Benzinga 账号的，填上密钥新闻更多。</li>
 <li><b>消息推送</b>：可选。把成交、断线、保证金等提醒发到你自己的自动化服务。</li>
@@ -96,7 +96,7 @@ td,th{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1p
 <ul>
 <li>开机登录后合天会自动运行。先登录 IB Gateway，再用浏览器打开 <code>http://127.0.0.1:8787/</code>。如果安装时显示的是别的地址，就用那个。</li>
 <li>顶上的标记告诉你现在连的是什么：红色「实盘」、绿色「模拟盘」，或者「未连接 Gateway」。</li>
-<li>每一笔下单都要你本人确认才会发出去。</li>
+<li>手动下单每一笔都要你本人确认才会发出去。</li>
 <li>实盘和模拟盘各记各的账。换账户登录 Gateway 后，合天会自动重启一次，换到对应的账本。</li>
 <li>电脑睡眠时合天不工作，醒来会继续。</li>
 </ul>

@@ -86,10 +86,11 @@ class EngineSnapshotMixin:
         if cached is not None and cached[0] == stamp:
             return copy.deepcopy(cached[1])
         series = self._nav_series()
+        flows = self._flow_series()
         block = {
-            "periods": historical_periods(series, today, flows=self._flow_series()),
-            "max_drawdown": max_drawdown(series),
-            "sharpe": sharpe_ratio(series),
+            "periods": historical_periods(series, today, flows=flows),
+            "max_drawdown": max_drawdown(series, flows),
+            "sharpe": sharpe_ratio(series, flows),
             "nav_points": nav_svg_points(series),
             "nav_days": len(series),
             "return_note": "金额 = 期末净值 − 期初净值 − 区间出入金；百分比 = 剔除出入金后的日收益链式相乘（TWR）",

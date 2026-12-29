@@ -46,6 +46,9 @@ class PackagedUpdater(AutoUpdater):
             time.sleep(0.3)
         set_upgrade_draining(False)
 
+    def _shared_dir(self) -> None:
+        return None  # 安装包只有一个合天在用，也不能调 git：没装开发工具的 Mac 会弹安装框
+
     # ---- 启动时的钩子（__main__ 调用） ----
 
     def reconcile_startup_upgrade_before_serve(self) -> bool:

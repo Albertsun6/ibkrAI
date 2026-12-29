@@ -17,6 +17,7 @@ from ibkr_engine.clock import ET
 from ibkr_engine.order_algo import describe_algo_sheet_rows, normalize_ticket_algo
 from ibkr_engine.order_policy import GAP_WARNING_ZH, apply_order_policy, opg_ticket_warnings, option_tick, round_option_limit, round_stock_limit, round_to_tick, validate_opg_ticket
 from ibkr_engine.prompts import msg as _pmsg
+from ibkr_engine.share_qty import FRACTION_ONLY, whole_shares
 from ibkr_engine.trading.conditions import (
     DEFAULT_UNDERLYING_TRIGGER_METHOD,
     describe_conditions_zh,
@@ -925,7 +926,8 @@ def prepare_ticket(
             return None, "当前持仓已全部被在途平仓/止盈止损挂单占用，可平仓数为 0"
         qty_raw = _num(data.get("qty"))
         if qty_raw is None:
-            qty = float(round(avail_close))
+            if (qty := whole_shares(avail_close)) <= 0:
+                return None, FRACTION_ONLY
         else:
             if qty_raw <= 0:
                 return None, "止盈止损 OCA 数量要大于 0"
@@ -1210,7 +1212,9 @@ def prepare_ticket(
         if abs(market.position_qty) <= 1e-9:
             return None, "没有持仓"
         side = "SELL" if market.position_qty > 0 else "BUY"
-        abs_pos = float(round(abs(market.position_qty)))
+        abs_pos = whole_shares(market.position_qty)
+        if abs_pos <= 0:
+            return None, FRACTION_ONLY
         qty_raw = _num(data.get("qty"))
         if qty_raw is not None:
             if qty_raw <= 0 or abs(qty_raw - round(qty_raw)) > 1e-6:
@@ -1227,7 +1231,8 @@ def prepare_ticket(
         side = "SELL" if market.position_qty > 0 else "BUY"
         qty_raw = _num(data.get("qty"))
         if qty_raw is None:
-            qty = float(round(avail_close))
+            if (qty := whole_shares(avail_close)) <= 0:
+                return None, FRACTION_ONLY
         else:
             if qty_raw <= 0:
                 return None, "平仓数量要大于 0"

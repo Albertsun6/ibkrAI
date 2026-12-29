@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import logging
 import os
 import signal
@@ -107,6 +108,8 @@ def main(argv: list[str] | None = None) -> None:
                 while not engine._stop and not server.should_exit:
                     try:
                         await asyncio.to_thread(engine.tick)
+                        with contextlib.suppress(Exception):  # 写不出去不能连累这一轮
+                            await asyncio.to_thread(updater.report_busy, engine)
                         if not startup_confirmed:
                             startup_confirmed = True
                             updater.confirm_startup_upgrade_healthy()

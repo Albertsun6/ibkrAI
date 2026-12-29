@@ -14,11 +14,27 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from itertools import groupby
 from typing import Any
 
 EPS = 1e-9
+
+
+_OPTION_CODE_RE = re.compile(r"([A-Z][A-Z.]{0,5})\d?\s*\d{6}[CP]\d{8}")
+
+
+def option_root(symbol: str) -> str:
+    """期权长代码里的股票代码：「AAPL  261218C00200000」→「AAPL」；不是长代码返回空。"""
+    m = _OPTION_CODE_RE.fullmatch(str(symbol or "").strip().upper())
+    return m.group(1) if m else ""
+
+
+def option_under_stock(sec_type: str, symbol: str, contract_desc: str, underlying: str = "") -> tuple[str, str]:
+    """报表里期权的代码是合约长代码：换成它的股票代码，长代码留在合约说明里，合约标识不变。"""
+    stock = (underlying or option_root(symbol)) if sec_type == "OPT" else ""
+    return (stock, contract_desc or symbol) if stock and stock != symbol else (symbol, contract_desc)
 
 
 def contract_key_for_fill(fill: dict[str, Any]) -> str:
@@ -144,8 +160,9 @@ def _simulate_contract(
     manual_rules: list[dict[str, Any]],
     *,
     strict_manual: bool = False,
+    with_candidates: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], str | None]:
-    """对单一 (account, contract_key) 执行「手动优先 + 其余 FIFO」全历史模拟。"""
+    """对单一 (account, contract_key) 执行「手动优先 + 其余 FIFO」全历史模拟。候选开仓只有改配弹窗用，成交多时很慢，报告不要它。"""
     states = _classify_contract_fills(ordered)
     by_id = {st["exec_id"]: st for st in states}
 
@@ -285,7 +302,7 @@ def _simulate_contract(
 
         # 构造平仓候选开仓列表（允许跨筛选区间查看更早开仓）
         candidates: list[dict[str, Any]] = []
-        if st["close_qty"] > EPS:
+        if with_candidates and st["close_qty"] > EPS:
             manual_map_this = {p["open_exec_id"]: float(p["qty"]) for p in c_pairs_sorted if p["mode"] == "manual"}
             all_map_this: dict[str, float] = defaultdict(float)
             for p in c_pairs_sorted:

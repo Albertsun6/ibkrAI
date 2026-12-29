@@ -140,12 +140,15 @@ class EngineFlexMixin:
         iv = getattr(result, "interest_vouchers", ()) or ()
         if iv and hasattr(self.store, "merge_flex_interest_vouchers"):
             self.store.merge_flex_interest_vouchers(iv)
+        cash = getattr(result, "interest_cash", ()) or ()
+        if cash and hasattr(self.store, "merge_flex_interest_cash"):
+            self.store.merge_flex_interest_cash(cash)
         interest = getattr(result, "interest_summary", None)
         if isinstance(interest, dict) and interest:
             self.store.save_interest_summary(interest)
 
     def _hydrate_local_flex_if_needed(self) -> None:
-        """若本地已有 flex/last.xml 且尚未回填 v2 元数据（trade_date/汇率/借券费/股息分红/利息），启动时幂等回填一次。"""
+        """若本地已有 flex/last.xml 且尚未按现在的规则读过（期权归到股票、利息扣款等），启动时幂等回填一次。"""
         if self._flex_blocked_in_paper():
             return
         try:
@@ -153,14 +156,14 @@ class EngineFlexMixin:
             if not xml_path.exists():
                 return
             mtime_tag = str(xml_path.stat().st_mtime_ns)
-            if self.store.get_meta("flex.subbook_v2_mtime", "") == mtime_tag:
+            if self.store.get_meta("flex.subbook_v3_mtime", "") == mtime_tag:
                 return
             from ibkr_engine.flex import parse_flex_statement
 
             parsed = parse_flex_statement(xml_path.read_text(encoding="utf-8"))
             self._apply_flex_trades(getattr(parsed, "trades", ()))
             self._apply_flex_extras(parsed)
-            self.store.set_meta("flex.subbook_v2_mtime", mtime_tag)
+            self.store.set_meta("flex.subbook_v3_mtime", mtime_tag)
             log.info(
                 "本地 Flex 元数据回填完成：trades=%s, borrow_fees=%s, dividends=%s",
                 len(getattr(parsed, "trades", ())),

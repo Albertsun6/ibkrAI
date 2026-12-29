@@ -243,7 +243,7 @@
     }
     statItems.push(
       { label: "已实现", value: U.fmtNum(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd, true), cls: U.pnlCls(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd), tip: ownerTip || "当前区间股票已实现净盈亏" },
-      { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" }
+      { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" + (d && d.open_summary && (d.open_summary.no_fx_symbols || []).length ? "；没有汇率、没算进来：" + d.open_summary.no_fx_symbols.join("、") : "") }
     );
 
     /* 整个账户的收益率：筛了归属、代码或时段就对不上，不显示 */
@@ -419,7 +419,7 @@
         if (col.k === "chk") {
           return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="positions" data-sb-chk-id="' + U.esc(lot.lot_key) + '"' + (selMap[lot.lot_key] ? " checked" : "") + ">" };
         }
-        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(lot.symbol) + "</div>" + (lot.name_zh ? '<div class="dui-sym-sub">' + U.esc(lot.name_zh) + "</div>" : "") };
+        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(lot.symbol) + (lot.pending_reason ? ' <span class="dui-badge is-warn" data-tip="' + U.esc(lot.pending_reason) + '，可能拆过股或缺早期成交">待核</span>' : "") + "</div>" + (lot.name_zh ? '<div class="dui-sym-sub">' + U.esc(lot.name_zh) + "</div>" : "") };
         if (col.k === "direction_zh") return { html: U.esc(lot.direction_zh || "多") };
         if (col.k === "qty") return { html: U.fmtQty(lot.qty) };
         if (col.k === "cost_price") return { html: lot.cost_price != null ? Number(lot.cost_price).toFixed(2) : "--" };

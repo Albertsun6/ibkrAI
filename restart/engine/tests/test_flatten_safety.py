@@ -1,0 +1,205 @@
+"""手动平仓：检查没过不撤单、成对单被连带撤掉、碎股、成交先于持仓回报、重连后的旧持仓、止损被拒。"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timezone
+from types import SimpleNamespace as NS
+
+import pytest
+
+from ibkr_engine.constants import DraftState
+from ibkr_engine.models import AccountPnL, ObservedExecution, ObservedOrder, Position, Quote
+from ibkr_engine.order_ticket import TicketMarket, prepare_ticket
+from ibkr_engine.trading.submit import execute_panel_bind_cancel
+from test_ibapi_session import RecordingSession, _broker
+from test_order_ticket_v7_unification import _arm_v7, _live_orders
+
+NOW = datetime(2026, 12, 30, 16, tzinfo=timezone.utc)
+BODY = {"symbol": "AAPL", "sec_type": "STK", "side": "SELL", "intent": "flatten", "order_type": "LMT", "limit_price": 190.0, "tif": "DAY", "qty": 100}
+
+
+def _cancels(gw):
+    return [c[1] for c in gw.calls if c[0] == "cancel"]
+
+
+def _ready(engine, fake):
+    fake.set_positions([Position("AAPL", 265598, qty=100.0, avg_cost=180.0, market_price=190.0)])
+    fake.inject_open_order(
+        ObservedOrder(ib_order_id=7201, symbol="AAPL", side="SELL", qty=100, filled=0, remaining=100, limit_price=179.0, aux_price=180.0,
+                      status="PreSubmitted", con_id=265598, client_id=engine.cfg.ib_client_id, perm_id=8201, order_type="STP LMT", tif="GTC")
+    )
+    return _arm_v7(engine, fake)
+
+
+def _commit(engine):
+    pv = engine.order_ticket_preview(dict(BODY), ai_initiated=False)
+    assert pv["ok"], pv
+    return engine.order_ticket_commit(dict(BODY), actor="panel", confirmed=True, preview_id=pv["preview_id"])
+
+
+@pytest.mark.parametrize("kw", [{"market_data_type": 2}, {"market_data_type": 3, "delayed": True}])
+def test_not_live_quote_keeps_the_stop(engine, fake, kw):
+    gw = _ready(engine, fake)
+    fake.set_quotes([Quote("AAPL", 265598, last=190.0, bid=189.9, ask=190.1, **kw)])
+    out = _commit(engine)
+    assert not out["ok"] and "原来的挂单都还在" in out["message"]
+    assert _cancels(gw) == [] and _live_orders(gw) == []
+    assert [o.ib_order_id for o in fake.open_orders()] == [7201]
+
+
+def test_low_cushion_cancels_only_after_second_confirm(engine, fake):
+    gw = _ready(engine, fake)
+    fake.set_pnl(AccountPnL(daily_pnl=0.0, unrealized_pnl=0.0, realized_pnl=0.0, net_liquidation=100000, cushion=0.02))
+    first = _commit(engine)
+    assert first["need_over_limit_ack"] and first["confirm_token"]
+    assert _cancels(gw) == [] and _live_orders(gw) == []
+
+    cred = {"draft_id": first["draft_id"], "channel": "panel", "confirmed_at": engine.clock.now_utc().isoformat(), "actor": "panel", "utterance": ""}
+    bad = engine.confirm_and_submit(first["draft_id"], {**cred, "confirm_token": "wrong", "ack_over_limit": "1"})
+    assert not bad["ok"] and _cancels(gw) == []
+
+    # 撤单期间持仓变少：第二次确认也要按最新持仓收数量。
+    fake.on_flatten_cancel_hook = lambda: fake.set_positions([Position("AAPL", 265598, qty=70.0, avg_cost=180.0, market_price=190.0)])
+    out = engine.confirm_and_submit(first["draft_id"], {**cred, "confirm_token": first["confirm_token"], "ack_over_limit": "1"})
+    assert out["ok"], out
+    assert _cancels(gw) == [7201]
+    assert [float(o[2].totalQuantity) for o in _live_orders(gw)] == [70.0]
+
+
+def test_failure_after_cancel_names_the_cancelled_orders(engine, fake, monkeypatch):
+    gw = _ready(engine, fake)
+    monkeypatch.setattr(engine, "_confirm_locked", lambda *a, **k: {"ok": False, "status": "rejected", "message": "盈透拒单", "order_id": None})
+    out = _commit(engine)
+    assert _cancels(gw) == [7201]
+    assert not out["ok"] and "原来的挂单已撤（卖 100 @ 180.0）" in out["message"]
+
+
+def test_fills_ahead_of_position_do_not_oversell(engine, fake):
+    gw = _ready(engine, fake)
+    fake.on_flatten_cancel_hook = lambda: fake.inject_execution(
+        ObservedExecution(exec_id="x1", ib_order_id=7201, symbol="AAPL", side="SLD", qty=40, price=180.0, time=NOW, con_id=265598, client_id=engine.cfg.ib_client_id)
+    )
+    out = _commit(engine)
+    assert out["ok"], out
+    assert [float(o[2].totalQuantity) for o in _live_orders(gw)] == [60.0]
+    assert out["sheet"]["qty"] == 60.0
+
+
+class _Linked(RecordingSession):
+    """撤第一张时把同组第二张一并撤掉；再撤第二张回 10148。"""
+
+    broker = None
+    second = "Cancelled"
+
+    def isConnected(self):
+        return True
+
+    def cancelOrder(self, oid, *a):
+        self.calls.append(("cancelOrder", (oid,)))
+        if oid == 501:
+            self.broker._on_order_status(501, "Cancelled", 0, 100, perm_id=9501, client_id=71)
+            return
+        self.broker.on_ib_error(oid, 10148, "OrderId 502 that needs to be cancelled cannot be cancelled")
+        self.broker._on_order_status(502, self.second, 0, 100, perm_id=9502, client_id=71)
+
+
+@pytest.mark.parametrize("second,ok", [("Cancelled", True), ("Submitted", False)])
+def test_linked_cancel_counts_only_when_really_cancelled(cfg, store, second, ok):
+    cfg = replace(cfg, trading_enabled=True)
+    s = _Linked()
+    s.second = second
+    b = _broker(cfg, s)
+    s.broker = b
+    for oid in (501, 502):
+        b._on_open_order(
+            oid, NS(symbol="AAPL", conId=265598, secType="STK"),
+            NS(action="SELL", totalQuantity=100, lmtPrice=200, orderRef="d", whatIf=False, account="", permId=9000 + oid, clientId=71, ocaGroup="g", orderType="LMT"),
+            NS(warningText="", status="Submitted"),
+        )
+    out = execute_panel_bind_cancel(store, cfg, b, book=b, draft_id="flatten:AAPL", actor="panel", target_con_id=265598,
+                                    engine_targets=[(501, "d"), (502, "d")], manual_perm_ids=[])
+    assert out["ok"] is ok, out
+    if not ok:
+        assert out["cancelled"] == [501]
+
+
+@pytest.mark.parametrize("held,want", [(3.9862, 3.0), (3.5761, 3.0), (5.0, 5.0), (-2.7, 2.0)])
+def test_fraction_rounds_down(held, want):
+    for intent in ("flatten", "close"):
+        out, err = prepare_ticket({"symbol": "AAPL", "intent": intent, "order_type": "LMT", "limit_price": 190, "tif": "DAY"},
+                                  TicketMarket(last=190, position_qty=held, con_id=265598), now=NOW)
+        assert out is not None, err
+        assert out.qty == want
+
+
+def test_less_than_one_share_says_so():
+    out, err = prepare_ticket({"symbol": "AAPL", "intent": "flatten", "order_type": "LMT", "limit_price": 190, "tif": "DAY"},
+                              TicketMarket(last=190, position_qty=0.4, con_id=265598), now=NOW)
+    assert out is None and "碎股" in err
+
+
+def test_reconnect_drops_positions_closed_elsewhere(cfg):
+    def stk(sym, cid):
+        return NS(symbol=sym, conId=cid, secType="STK", currency="USD")
+
+    b = _broker(cfg, RecordingSession())
+    b._on_position("DU1", stk("AAPL", 265598), 100, 180.0)
+    b._on_position("DU1", stk("MSFT", 272093), 5, 400.0)
+    b._on_socket_dead()
+    b._session = RecordingSession()
+    b._mark_connected()
+    assert not b.positions_ready()
+    b._on_position("DU1", stk("MSFT", 272093), 5, 400.0)
+    assert {p.symbol for p in b.positions()} == {"AAPL", "MSFT"}
+    b._on_position_end()
+    assert b.positions_ready()
+    assert [(p.symbol, p.qty) for p in b.positions()] == [("MSFT", 5)]
+
+
+def test_flatten_waits_until_positions_are_read(engine, fake, monkeypatch):
+    gw = _ready(engine, fake)
+    monkeypatch.setattr(fake, "positions_ready", lambda: False, raising=False)
+    out = _commit(engine)
+    assert not out["ok"] and "持仓还没读完" in out["message"]
+    assert _cancels(gw) == []
+
+
+@pytest.mark.parametrize("reject", [True, False])
+def test_rejected_stop_leg_is_reported(cfg, store, clock, reject):
+    from helpers import enabled_example_strategy
+    from ibkr_engine.ib.safe_client import SafeBroker
+    from ibkr_engine.notify import WebhookNotifier
+    from ibkr_engine.runtime import Engine
+
+    s = RecordingSession()
+    s.isConnected = lambda: True
+    b = _broker(cfg, s)
+    b.contract_choices = lambda sym, **k: {"rows": [{"con_id": 265598, "symbol": "AAPL", "long_name": "A", "primary_exchange": "NASDAQ", "currency": "USD", "min_tick": 0.01}], "error": ""}
+    b._next_order_id = 600
+    eng = Engine(cfg, store, SafeBroker(b), enabled_example_strategy(cfg.data_dir / "x.yaml"), notifier=WebhookNotifier("", ""), clock=clock)
+    eng.cfg = replace(cfg, trading_enabled=True)
+
+    def place(oid, _c, o):
+        if reject and o.orderType == "STP LMT":
+            b.on_ib_error(oid, 201, "Order rejected - reason: stop price invalid")
+            return
+        b._on_open_order(
+            oid, NS(symbol="AAPL", conId=265598, secType="STK"),
+            NS(action=o.action, totalQuantity=o.totalQuantity, lmtPrice=o.lmtPrice, auxPrice=o.auxPrice, orderRef=o.orderRef, whatIf=False, account="",
+               permId=9000 + oid, clientId=71, orderType=o.orderType, tif=o.tif, parentId=o.parentId, ocaGroup=o.ocaGroup),
+            NS(warningText="", status="Submitted"),
+        )
+
+    client = NS(isConnected=lambda: True, take_order_id=b.take_order_id, expect_order_ack=b.expect_order_ack, wait_order_ack=b.wait_order_ack)
+    setattr(client, "place" + "Order", place)
+    eng.order_client = client
+    body = {"symbol": "AAPL", "sec_type": "STK", "side": "BUY", "intent": "open", "order_type": "LMT", "limit_price": 190.0, "tif": "GTC", "qty": 10,
+            "take_profit": True, "take_profit_price": 200, "stop_loss": True, "stop_loss_price": 180, "stop_loss_limit": 179}
+    pv = eng.order_ticket_preview(dict(body), ai_initiated=False)
+    out = eng.order_ticket_commit(dict(body), actor="panel", confirmed=True, preview_id=pv["preview_id"])
+    assert out["ok"] and store.get_draft(out["draft_id"]).state == DraftState.SUBMITTED
+    assert out["child_reject"] is reject
+    if reject:
+        assert "止损单被盈透拒了" in out["message"] and out["toast"] == out["message"]
+        assert store.conn.execute("SELECT count(*) FROM outbound_events WHERE event_key LIKE 'child-reject:%'").fetchone()[0] == 1

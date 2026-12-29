@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from ibkr_engine.news.ai_budget import AiBudgetSpent, row_id, shared_budget
 from ibkr_engine.news.analyze import GEMINI_NEWS_MODELS, llm_settings, news_gemini_api_key
 from ibkr_engine.news.fetch import _fixture_mode
 from ibkr_engine.news.items import MAX_CONTENT, NewsItem
@@ -64,6 +65,10 @@ def _usable(translated: str, source: str) -> bool:
     if has_cjk(text):
         return True
     return not _LATIN.search(source or "")
+
+
+def _same(a: str, b: str) -> bool:
+    return bool(a.strip()) and a.split() == b.split()
 
 
 def _parse_array(text: str) -> list:
@@ -134,6 +139,7 @@ class NewsTranslator:
         self._client = client
         self.cache = cache if cache is not None else TranslationCache(self.data_dir / "news_translations.json")
         self._down_until = 0.0
+        self.budget = shared_budget(data_dir)
 
     def _free_mode(self) -> bool:
         if _fixture_mode():
@@ -166,10 +172,13 @@ class NewsTranslator:
                 if item.content and not item.content_zh and _mostly_zh(item.content):
                     item.content_zh = item.content
                 continue
-            cached = self.cache.get(cache_key(item))
+            key = cache_key(item)
+            cached = self.cache.get(key)
             if cached:
                 item.title_zh = cached["title_zh"]
                 item.summary_zh = cached["summary_zh"]
+                continue
+            if self.budget.paused(key):
                 continue
             pending.append(item)
         return pending
@@ -185,8 +194,42 @@ class NewsTranslator:
                 self._translate_gemini(pending[: _BATCH * _MAX_BATCHES])
             elif self._free_mode():
                 self._translate_free(pending[: _BATCH * _MAX_BATCHES])
+        except AiBudgetSpent:
+            return
         except Exception:
             log.exception("新闻翻译失败，这些条目仍显示英文")
+
+    def _keep(self, item: NewsItem, title_zh: str, summary_zh: str) -> bool:
+        """译文能用就填上并记住。标题全是专有名词时模型会原样返回，这也算译完，不再问。"""
+        if not _usable(title_zh, item.title) and not _same(title_zh, item.title):
+            return False
+        if item.summary and summary_zh and not _usable(summary_zh, item.summary) and not _same(summary_zh, item.summary):
+            summary_zh = ""
+        item.title_zh = title_zh
+        item.summary_zh = summary_zh
+        self.cache.put(cache_key(item), title_zh, summary_zh)
+        return True
+
+    def _keep_rows(self, chunk: list[NewsItem], rows: list, summary_cap: int) -> None:
+        by_id: dict[int, dict] = {}
+        for row in rows:
+            rid = row_id(row.get("id")) if isinstance(row, dict) else None
+            if rid is not None:
+                by_id[rid] = row
+        for index, item in enumerate(chunk):
+            row = by_id.get(index) or {}
+            title_zh = str(row.get("title_zh") or "").strip()[:300]
+            summary_zh = str(row.get("summary_zh") or "").strip()[:summary_cap]
+            if self._keep(item, title_zh, summary_zh):
+                self.budget.succeeded(cache_key(item))
+            else:
+                self.budget.failed(cache_key(item))
+
+    def _unreadable(self, chunk: list[NewsItem], exc: Exception | None) -> None:
+        """模型回了但整段看不懂：算这几条各失败一次。连不上不算。"""
+        if isinstance(exc, ValueError):
+            for item in chunk:
+                self.budget.failed(cache_key(item))
 
     def apply(self, items: list[NewsItem]) -> None:
         """填 title_zh / summary_zh。任何失败都留下英文，不抛到页面。"""
@@ -237,6 +280,10 @@ class NewsTranslator:
             part_out = ""
             for cand in GEMINI_NEWS_MODELS:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand}:generateContent"
+                try:
+                    self.budget.take()
+                except AiBudgetSpent:
+                    return ""
                 try:
                     if self._client is not None:
                         resp = self._client.post(url, headers=headers, json=req_body, timeout=10.0)
@@ -296,6 +343,7 @@ class NewsTranslator:
             last_exc: Exception | None = None
             for cand in GEMINI_NEWS_MODELS:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand}:generateContent"
+                self.budget.take()
                 try:
                     if self._client is not None:
                         resp = self._client.post(url, headers=headers, json=req_body, timeout=6.5)
@@ -318,20 +366,10 @@ class NewsTranslator:
                     continue
             if rows is None:
                 log.debug("Gemini 新闻翻译熔断退回英文: %s", last_exc)
+                self._unreadable(chunk, last_exc)
                 self._down_until = time.monotonic() + 120.0
                 return
-            by_id = {row["id"]: row for row in rows if isinstance(row, dict) and isinstance(row.get("id"), int)}
-            for index, item in enumerate(chunk):
-                row = by_id.get(index) or {}
-                title_zh = str(row.get("title_zh") or "").strip()[:300]
-                summary_zh = str(row.get("summary_zh") or "").strip()[:600]
-                if not _usable(title_zh, item.title):
-                    continue
-                if item.summary and summary_zh and not _usable(summary_zh, item.summary):
-                    summary_zh = ""
-                item.title_zh = title_zh
-                item.summary_zh = summary_zh
-                self.cache.put(cache_key(item), title_zh, summary_zh)
+            self._keep_rows(chunk, rows, 600)
 
     def _free_one(self, text: str) -> str:
         raw = (text or "").strip()
@@ -362,38 +400,24 @@ class NewsTranslator:
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(_job, items))
         for item, title_zh, summary_zh in results:
-            if not _usable(title_zh, item.title):
-                continue
-            if item.summary and summary_zh and not _usable(summary_zh, item.summary):
-                summary_zh = ""
-            item.title_zh = title_zh
-            item.summary_zh = summary_zh
-            self.cache.put(cache_key(item), title_zh, summary_zh)
+            self._keep(item, title_zh, summary_zh)
 
     def _translate(self, items: list[NewsItem]) -> None:
+        if time.monotonic() < self._down_until:
+            return
         key, base, model = llm_settings()
         for start in range(0, len(items), _BATCH):
             chunk = items[start : start + _BATCH]
             try:
                 rows = self._ask(chunk, key=key, base=base, model=model)
-            except Exception:
+            except AiBudgetSpent:
+                raise
+            except Exception as exc:
                 log.exception("新闻翻译这一批失败")
+                self._unreadable(chunk, exc)
+                self._down_until = time.monotonic() + 120.0
                 return
-            by_id = {}
-            for row in rows:
-                if isinstance(row, dict) and isinstance(row.get("id"), int):
-                    by_id[row["id"]] = row
-            for index, item in enumerate(chunk):
-                row = by_id.get(index) or {}
-                title_zh = str(row.get("title_zh") or "").strip()[:300]
-                summary_zh = str(row.get("summary_zh") or "").strip()[:800]
-                if not _usable(title_zh, item.title):
-                    continue
-                if item.summary and summary_zh and not _usable(summary_zh, item.summary):
-                    summary_zh = ""
-                item.title_zh = title_zh
-                item.summary_zh = summary_zh
-                self.cache.put(cache_key(item), title_zh, summary_zh)
+            self._keep_rows(chunk, rows, 800)
 
     def _ask(self, items: list[NewsItem], *, key: str, base: str, model: str) -> list:
         payload = []
@@ -425,6 +449,7 @@ class NewsTranslator:
         }
         url = base + "/chat/completions"
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        self.budget.take()
         if self._client is not None:
             response = self._client.post(url, headers=headers, json=body, timeout=12.0)
         else:

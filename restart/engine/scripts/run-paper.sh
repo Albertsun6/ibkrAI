@@ -90,6 +90,8 @@ if [[ "${IBKR_ENGINE_RUN_PAPER_DRY_RUN:-0}" == "1" ]]; then
   exit 0
 fi
 
+if [[ -t 1 ]]; then echo "提醒：关掉这个终端窗口，模拟盘合天就停了；已经在跑的自动交易还会继续，但页面打不开。" >&2; fi
+
 # 不使用可能为空的 Bash 数组（避免 macOS Bash 3.2 在 set -u 下展开空数组报错）。
 if [[ "$HAS_DATA_DIR" -eq 0 ]]; then
   exec "$PY_BIN" -m ibkr_engine --data-dir "$PAPER_DATA_DIR" "$@"

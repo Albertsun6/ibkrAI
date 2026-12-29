@@ -163,8 +163,9 @@ def consume_confirm_token(
     order_id: int | str = "",
     risk_digest: str = "",
     target_ids: list[int] | None = None,
+    peek: bool = False,
 ) -> str:
-    """原子单次核销。对上了就作废并返回空字符串，否则返回拒绝原因。"""
+    """原子单次核销。对上了就作废并返回空字符串，否则返回拒绝原因。peek 只核对、不作废。"""
     lock = getattr(store, "_token_lock", None) or nullcontext()
     with lock:
         fresh = store.get_draft(draft.id) if hasattr(store, "get_draft") else draft
@@ -195,6 +196,8 @@ def consume_confirm_token(
         )
         if str(extra.get("confirm_token_fp") or "") != expected_fp:
             return "改单目标订单、条款或风险状态已变更，请重新打开确认。"
+        if peek:
+            return ""
         extra.pop("confirm_token", None)
         extra.pop("confirm_token_exp", None)
         extra.pop("confirm_token_fp", None)
