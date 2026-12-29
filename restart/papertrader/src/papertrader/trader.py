@@ -340,7 +340,8 @@ class Trader:
             if r.state == "待开" and end >= r.plan["start_ts"]:
                 self._start(r, [m for m in closed if m[0] + 60 <= r.plan["start_ts"]], c)
             elif r.running:
-                self._jump(r, f)
+                if self.venue.brakes:
+                    self._jump(r, f)
                 r.step(self, end, h, lo, c, closed)
 
     def _delayed_bars(self) -> None:
@@ -415,6 +416,8 @@ class Trader:
         r.begin(self, minutes, price)
 
     def _cushion(self) -> float:
+        if not self.venue.brakes:
+            return 1.0
         nav = self.net_liq()
         return self.account.get("ExcessLiquidity", 0.0) / nav if nav > 0 else 1.0
 

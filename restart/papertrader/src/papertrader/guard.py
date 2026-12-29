@@ -47,6 +47,7 @@ class Paper:
     client_id = CLIENT_ID
     kinds = frozenset({1, 3})  # 没订阅实时行情时，模拟盘可以用延迟的
     keeps = False           # 行情断了就撤进场单
+    brakes = True           # 急涨急跌、保证金余量不够时自己停
 
     @property
     def ports(self) -> frozenset[int]:

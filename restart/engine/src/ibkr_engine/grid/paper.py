@@ -2,7 +2,7 @@
 
 下单程序在 restart/papertrader，单独一个进程，自己核对端口和账户（ADR-0041）。合天这边不发单，
 也不加载它的代码；只有当前是模拟账户、连的是模拟端口时才肯启动。
-实盘（Live，ADR-0042）是另一个进程、另一套文件，用户逐条确认才做。LIVE_OPEN 是总开关，用户确认那份规定之前不打开。
+实盘（Live，ADR-0042）是另一个进程、另一套文件，用户逐条确认才做。LIVE_OPEN 是总开关。
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ HOME = ENGINE_ROOT.parent / "papertrader" / "src"
 RULES = ENGINE_ROOT.parent / "autotrade" / "src"
 PORTS = frozenset({4002, 7497})
 LIVE_PORTS = frozenset({4001, 7496})
-LIVE_OPEN = False  # ADR-0042：用户单独同意打开后才改成 True
+LIVE_OPEN = True  # ADR-0042：用户 2026-12-29 同意打开。改回 False 就只剩模拟盘
 CONFIRMED = "CREATE TABLE IF NOT EXISTS confirmed (plan_id TEXT PRIMARY KEY, mark TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL DEFAULT '')"  # 和 papertrader/store.py 一样
 ACCOUNT = "live_account"  # 用户自己设的实盘账号，只在本机数据目录里
 FRESH = 10  # 状态多少秒没更新算没在跑

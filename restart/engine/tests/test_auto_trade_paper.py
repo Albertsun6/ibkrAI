@@ -195,7 +195,7 @@ def test_bad_commands_are_refused(web, monkeypatch, engine, body):
     assert web[0].post("/api/auto-trade/paper/act", json=body, headers=web[1]).status_code == 400
 
 
-# ---------- 实盘（ADR-0042），总开关默认关着 ----------
+# ---------- 实盘（ADR-0042） ----------
 REAL = NS(is_paper=False, ib_port=4001)
 
 
@@ -204,7 +204,8 @@ def opened(monkeypatch):
     monkeypatch.setattr("ibkr_engine.grid.paper.LIVE_OPEN", True)
 
 
-def test_live_stays_closed_by_default(tmp_path):
+def test_live_can_be_switched_off(tmp_path, monkeypatch):
+    monkeypatch.setattr("ibkr_engine.grid.paper.LIVE_OPEN", False)
     assert not Live.ready(REAL)
     with pytest.raises(PlanError, match="连着实盘"):
         Live(tmp_path).confirm(REAL, {"live": 1}, "x")
@@ -297,8 +298,8 @@ def test_live_over_http(engine, web, monkeypatch, opened):
     assert '"account":true' in after and "U00000000" not in after
 
 
-def test_real_command_for_live_refuses_until_opened(tmp_path):
-    """用真的启动命令跑一次实盘程序：总开关没开就退出，原因传得回来。"""
+def test_real_command_for_live_refuses_without_an_account(tmp_path):
+    """用真的启动命令跑一次实盘程序：没设账号就在连盈透之前退出，原因传得回来。"""
     p = Live(tmp_path)
-    with pytest.raises(PlanError, match="还没开放"):
+    with pytest.raises(PlanError, match="还没设实盘账号"):
         Paper.start(NS(**{k: getattr(p, k) for k in ("folder", "status", "command", "label", "name")}, proc=None, ready=lambda cfg: True), REAL)

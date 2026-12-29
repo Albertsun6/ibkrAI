@@ -28,6 +28,7 @@ class Live:
     client_id = CLIENT_ID
     kinds = frozenset({1})  # 只用实时行情
     keeps = True            # 行情断了，已挂的单留着
+    brakes = False          # 急涨急跌、保证金余量不管，用户 2026-12-29 定的
 
     @property
     def ports(self) -> frozenset[int]:

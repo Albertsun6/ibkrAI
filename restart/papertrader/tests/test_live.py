@@ -479,6 +479,20 @@ def test_restart_after_a_crash_keeps_managing(world):
     assert held and b.r.net == held and b.covered() == held
 
 
+def test_low_margin_and_fast_market_do_not_stop_live(tmp_path):
+    """用户 2026-12-29 定：实盘不管保证金余量和急涨急跌。同样的行情，模拟盘会停（test_run.py）。"""
+    rig = live_rig(tmp_path)
+    rig.wait(900, 102.0)
+    rig.t.account["ExcessLiquidity"] = 100
+    rig.bar(98.5, high=102.6, v=90000)
+    held = rig.ib.pos
+    rig.settle()
+    assert held and rig.ib.pos == held and not rig.r.holds and rig.covered() == held
+    fresh = live_rig(tmp_path / "b", go=False)
+    fresh.t.account["ExcessLiquidity"] = 100
+    fresh.go()
+    assert fresh.r.running and fresh.live("entry")
+
+
 def test_ports_never_overlap():
     assert not live.PORTS & guard.PAPER_PORTS and live.CLIENT_ID != guard.CLIENT_ID
-    assert switch.LIVE_OPEN is False, "ADR-0042 用户还没确认"
