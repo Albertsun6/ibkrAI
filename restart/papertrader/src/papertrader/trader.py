@@ -12,12 +12,14 @@ from ibkr_engine.grid.auto_trade import session_error
 from ibkr_engine.grid.paper import IDLE
 from papertrader import guard
 from papertrader.pnl import summary
-from papertrader.runner import EDITABLE, LATE, Fill, Order, Runner, cross_price
+from papertrader.runner import EDITABLE, LATE, NAMES, Fill, Order, Runner, cross_price
 
 log = logging.getLogger("papertrader")
 DELAYED = 3         # 盈透的延迟行情，晚 10 到 15 分钟，只在模拟盘用
 STALE = 15          # 行情多久没动静算过期
 CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
+GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
+QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
 
@@ -227,18 +229,26 @@ class Trader:
     # ---------- 盈透来的消息 ----------
     def on_connected(self, next_id: int) -> None:
         self.connected, self.synced, self.error = True, False, ""
+        log.info("连上了 Gateway")
         self.next_id = max(self.next_id, next_id)
 
     def on_disconnected(self, why: str = "") -> None:
+        if self.connected:
+            log.warning("断线：%s", why or "和 Gateway 断开了")
         self.connected = self.synced = False
         self.error = why or "和 Gateway 断开了"
         for f in self.feeds.values():
             f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
 
-    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "") -> None:
+    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "") -> None:
         o = self.orders.get(oid)
         if o is None:
             return
+        o.perm, o.why = perm or o.perm, o.why or why
+        if status != o.status:
+            o.status = status
+            gone = {"by": "合天" if o.ending else "盈透或别处", "why": o.why} if status in GONE_STATES else {}
+            self.store.log(oid, "status", {"ref": o.ref, "perm": o.perm, "status": status, "filled": filled, **gone})
         o.ib_filled = max(o.ib_filled, filled)
         o.group = group or o.group
         if status in ("PreSubmitted", "Submitted") and o.state == "dead" and o.lost:  # 没回音的单又冒出来了
@@ -252,29 +262,58 @@ class Trader:
             o.state = "live"
             if qty and not o.ending and self.now() - o.changed > 1:
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
-        elif status in ("Cancelled", "ApiCancelled", "Inactive") and o.state != "dead":
-            self._dead(o, "")
+        elif status in GONE_STATES and o.state != "dead":
+            self._dead(o, o.why)
         self.runners[o.plan_id].sync(self)
 
     def on_error(self, oid: int, code: int, text: str) -> None:
         o = self.orders.get(oid)
-        if o is None or o.done:
+        if o is None:
             return
-        if code in (202, 10147, 135):           # 撤掉了 / 本来就不在了
-            self._dead(o, "")
+        self.store.log(oid, "error", {"ref": o.ref, "perm": o.perm, "code": code, "text": text})
+        why = f"{code} {text}"[:120]
+        if code == 202 and o.kind == "entry" and not o.ending and text.partition("reason:")[2].strip():
+            o.why = o.why or why
+        if o.done:
+            if o.state == "dead" and not o.ending and code not in QUIET and not 2100 <= code < 2200 or code == 202 and o.why == why:
+                self._late_why(o, why)
+        elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
+            self._dead(o, o.why)
         elif code in (161, 10148):              # 撤不了，多半是刚成交，等成交消息
             log.info("%s 撤不了 %s %s", o.ref, code, text)
         elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
             log.info("%s 提示 %s %s", o.ref, code, text)
         elif o.state == "new":
-            self._dead(o, f"{code} {text}"[:120])
+            o.why = o.why or why
+            self._dead(o, o.why)
+        elif o.before is None:                  # 没改过它，是盈透收下以后又出的事
+            log.warning("%s 出错 %s", o.ref, why)
+            o.why = why
+            self.runners[o.plan_id].trouble(f"{NAMES[o.kind]}单出错：{why}")
         else:                                   # 改单没成，原来的单还在
             log.warning("%s 改单被拒 %s %s", o.ref, code, text)
             self._undo(o)
             self.runners[o.plan_id].trouble(f"改单被拒，点「恢复」再改一次：{code} {text}"[:120])
 
+    def _late_why(self, o: Order, why: str) -> None:
+        """盈透先说单子没了、后说原因。进场单和还没生效的附带单要补上，别的只记日志。"""
+        r = self.runners[o.plan_id]
+        log.warning("%s 的原因：%s", o.ref, why)
+        o.why = why
+        if r.running and (o.kind == "entry" or o.parent and not self.orders[o.parent].filled):
+            r.on_dead(self, o, why)
+
+    def who(self, o: Order) -> str:
+        """这张单是为什么撤的，写进日志。"""
+        r = self.runners[o.plan_id]
+        if r.job:
+            return r.note or "平仓"
+        return "用户点了停止" if "user" in r.holds else r.holds.get("trouble") or r.holds.get("feed") or "调整挂单"
+
     def _dead(self, o: Order, why: str) -> None:
         mine, o.state = o.ending, "dead"
+        if not mine and (why or o.kind == "entry"):
+            log.warning("%s 没了：%s", o.ref, why or "盈透没给原因")
         r = self.runners[o.plan_id]
         if not mine and o.filled < o.qty and r.running:
             r.on_dead(self, o, why)

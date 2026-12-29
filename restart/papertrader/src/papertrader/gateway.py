@@ -172,7 +172,7 @@ class Gateway(EWrapper):
         self.client.placeOrder(o.oid, c, x)
 
     def cancel(self, o: Any) -> None:
-        self.t.store.log(o.oid, "cancel", {"ref": o.ref})
+        self.t.store.log(o.oid, "cancel", {"ref": o.ref, "perm": o.perm, "by": self.t.who(o)})
         self.client.cancelOrder(o.oid, OrderCancel())
 
     def resolve(self, plan: dict[str, Any], then: Any) -> None:
@@ -210,7 +210,14 @@ class Gateway(EWrapper):
     def error(self, *args: Any, **kwargs: Any) -> None:
         self._put(self._error, *parse_ib_error(*args, **kwargs))
 
+    def _masked(self, text: str) -> str:
+        """盈透的话要写进日志和页面，去掉账户号。"""
+        for account in self.client.accounts:
+            text = text.replace(account, "***")
+        return text
+
     def _error(self, rid: int, code: int, text: str) -> None:
+        text = self._masked(text)
         if code == 326:
             self.fatal = f"客户端编号 {self.t.venue.client_id} 被占用，可能已经有一个在跑"
             self.client.disconnect()
@@ -239,12 +246,12 @@ class Gateway(EWrapper):
 
     def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
         self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
-                  int(order.totalQuantity), float(order.auxPrice), float(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""))  # fmt: skip
+                  int(order.totalQuantity), float(order.auxPrice), float(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
 
-    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str) -> None:
+    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
-            self.t.on_order(oid, status, 0, qty, trigger, price, group)
+            self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why))
         elif status not in ("Cancelled", "ApiCancelled", "Filled", "Inactive"):
             self.others[perm or -oid] = {"con_id": con_id, "client": client}
 
@@ -253,7 +260,10 @@ class Gateway(EWrapper):
 
     def orderStatus(self, orderId, status, filled, remaining, avgFillPrice, permId, parentId, lastFillPrice, clientId, whyHeld, mktCapPrice) -> None:  # noqa: N802, N803
         if clientId == self.t.venue.client_id:
-            self._put(self.t.on_order, int(orderId), str(status), int(filled))
+            self._put(self._status, int(orderId), str(status), int(filled), int(permId))
+
+    def _status(self, oid: int, status: str, filled: int, perm: int) -> None:
+        self.t.on_order(oid, status, filled, perm=perm)
 
     def execDetails(self, reqId, contract, execution) -> None:  # noqa: N802, N803
         e = execution

@@ -140,7 +140,7 @@ def test_old_records_survive_a_refusal(rig):
     rig.r.__dict__.pop("rev", None)
     o = next(o for o in rig.r.open(rig.t) if o.kind == "guard" and rig.t.orders[o.parent].filled)
     rig.t.on_error(o.oid, 201, "no")
-    assert "改单被拒" in rig.r.holds["trouble"]
+    assert "止损单出错：201 no" in rig.r.holds["trouble"]
     assert rig.t.command(PID, "resume") == "" and edit(rig, stop_low=97.0) == ""
     rig.wait(20, 101.0)
     assert rig.ib.book[o.oid].trigger == 97.0

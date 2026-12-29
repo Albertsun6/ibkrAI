@@ -1,5 +1,8 @@
 """一条计划从头跑到尾，中间出各种意外。每条都看假盈透那边真实的单和持仓，不看程序自己的说法。"""
 
+import json
+from decimal import Decimal
+
 import pytest
 from fakeib import T0, FakeIB, Rig, plan
 from ibapi.message import OUT
@@ -257,6 +260,79 @@ def test_reject_at_start_shows_reason(tmp_path):
     rig.wait(60, 102.0)
     assert "被拒" in rig.r.holds["trouble"] or "没了" in rig.r.holds["trouble"]
     assert len(ib.sent) <= 24 and not ib.active()
+
+
+def gone(rig, oid, status="Inactive"):
+    rig.ib.book[oid].state = "dead"
+    rig.ib.say("orderStatus", oid, status, Decimal(0), Decimal(100), 0.0, 9000 + oid, 0, 0.0, rig.t.venue.client_id, "", 0.0)
+
+
+def rejected(rig, oid, code=201, text="Order rejected - reason:margin"):
+    rig.ib.say("error", oid, 0, code, text, "")
+
+
+def logged(rig, what):
+    return [json.loads(b) for (b,) in rig.store.conn.execute("SELECT body FROM sent WHERE what = ? ORDER BY rowid", (what,))]
+
+
+@pytest.mark.parametrize("known", [False, True])  # 盈透先说过「收下了」没有
+@pytest.mark.parametrize("status", ["Inactive", "Cancelled", "ApiCancelled"])
+@pytest.mark.parametrize("reason_first", [True, False])
+@pytest.mark.parametrize("oid", [1, 3])  # 进场单、它带的止损
+def test_reason_is_kept_whichever_comes_first(rig, known, status, reason_first, oid):
+    """盈透可能先说单子没了、后说原因，也可能反过来。"""
+    rig.go()
+    if not known:
+        rig.t.orders[oid].state = "new"
+    steps = [lambda: rejected(rig, oid), lambda: gone(rig, oid, status)]
+    for step in steps if reason_first else steps[::-1]:
+        step()
+        rig.gw.pump(0)
+    assert "201 Order rejected - reason:margin" in rig.r.holds["trouble"]
+    rig.wait(10, 102.0)
+    assert not rig.live("entry")
+
+
+def test_reason_inside_a_cancel_message_is_kept(rig):
+    rig.go()
+    gone(rig, 1, "Cancelled")
+    rejected(rig, 1, 202, "Order Canceled - reason:Not enough shares to short")
+    rig.gw.pump(0)
+    assert "Not enough shares to short" in rig.r.holds["trouble"]
+
+
+def test_no_reason_is_said_plainly(rig):
+    rig.go()
+    gone(rig, 1, "Cancelled")
+    rejected(rig, 1, 202, "Order Canceled - reason:")
+    rejected(rig, 1, 10148, "cannot be cancelled")
+    rig.gw.pump(0)
+    assert rig.r.holds["trouble"] == "进场单被撤了，盈透没给原因"
+
+
+def test_every_step_of_an_order_is_logged(rig):
+    """每张单：发出、盈透报的状态、报错、为什么撤，都查得到。账户号不能写进去。"""
+    rig.go()
+    rejected(rig, 1, text=f"rejected for {rig.ib.accounts}")
+    gone(rig, 1)
+    rig.wait(10, 102.0)
+    assert len(logged(rig, "place")) == 24
+    assert {"ref": "HTAT1-5-entry", "perm": 9005, "status": "Submitted", "filled": 0} in logged(rig, "status")
+    assert [(e["code"], e["text"]) for e in logged(rig, "error") if e["ref"] == "HTAT1-1-entry"] == [(201, "rejected for ***")]
+    ends = {e["ref"]: e["by"] for e in logged(rig, "status") if "by" in e}
+    assert ends["HTAT1-1-entry"] == "盈透或别处" and ends["HTAT1-5-entry"] == "合天"
+    assert all("201" in e["by"] and e["perm"] for e in logged(rig, "cancel") if e["ref"].endswith("entry"))
+    assert rig.ib.accounts not in str(rig.store.conn.execute("SELECT body FROM sent").fetchall()) + str(rig.r.holds)
+
+
+def test_same_group_cancel_is_not_a_reject(rig):
+    """止盈成交后，同组的止损被盈透自动撤掉，是正常的，不能停开仓。"""
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(20, 101.0)
+    rig.bar(104.0)
+    rig.wait(30, 102.0)
+    assert not rig.r.holds and [f for f in rig.r.fills if f.kind == "take"]
 
 
 def test_stop_rejected_flattens(rig):
