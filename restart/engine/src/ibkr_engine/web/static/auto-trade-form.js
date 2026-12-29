@@ -364,11 +364,12 @@
   /* 卡片上是预测的最低最高，这里是按容差真正挂的价 */
   function orderRows(p) {
     var all = root.AutoTradeMath.levels(p);
-    var row = function (name, kind) {
-      var rows = all.filter(function (l) { return l.kind === kind; }).sort(function (a, b) { return a.p - b.p; });
+    var row = function (name, kind, side) {
+      var rows = all.filter(function (l) { return l.kind === kind && (!side || l.side === side); }).sort(function (a, b) { return a.p - b.p; });
       return "<span>" + name + "</span><b>" + rows.map(function (l) { return ctx.money(l.p); }).join(" / ") + "</b>";
     };
-    return '<div class="dui-rows is-pair num">' + row("挂买", "buy") + row("挂卖", "sell") + "</div>";
+    return '<div class="dui-rows is-pair num">' + row("挂买", "buy") + row("挂卖", "sell") +
+      (p.strategy === "1" ? "" : root.AutoTradeMath.narrow(p) ? "<span>网格</span><b>格子太窄，不开</b>" : row("网格买", "grid", 1) + row("网格卖", "grid", -1)) + "</div>";
   }
   /* 点「提交」或 AI 填完都先弹确认框，点确认才存 */
   function ask(p, ai) {

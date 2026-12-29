@@ -188,34 +188,37 @@ def test_floating_follows_the_faster_quote():
 
 
 EDIT = """
-const box = {}, D = %s; globalThis.document = { getElementById: (id) => box[id] || null };
+const box = {}, D = %s, P = %s; globalThis.document = { getElementById: (id) => box[id] || null };
 %s
 const p = {plan_id: "x", num: 1, symbol: "ABCD", strategy: "1", state: "进行中", low: 100, high: 104, dev: 0.4, stop_low: 98, stop_high: 106, shares: 300,
   start_ts: 1000000000, end_ts: 1000007200, run: {state: "运行", pos: 100, avg: 100.4, last: 102, orders: [
-    {price: 100, side: 1, kind: "entry", qty: 100, no: 9}, {price: 103.6, side: -1, kind: "take", qty: 100, no: 2}, {price: 98, side: -1, kind: "stop", qty: 100, no: 3}]}};
+    {price: 100, side: 1, kind: "entry", qty: 100, no: 9}, {price: 103.6, side: -1, kind: "take", qty: 100, no: 2}, {price: 98, side: -1, kind: "stop", qty: 100, no: 3}]}, ...P};
 const clock = (t) => new Date(t * 1000).toTimeString().slice(0, 5);
 let dialog, sent;
-Object.assign(DeskUI, { input: (o) => (box[o.id] = { value: String(o.value) }, ""), heroCard: () => "", confirm: (o) => {
+let rows, locked = [];
+Object.assign(DeskUI, { changeRows: (r) => (rows = r, ""), input: (o) => (box[o.id] = { value: String(o.value) }, / disabled/.test(o.dataAttr) && locked.push(o.id), ""), heroCard: () => "", confirm: (o) => {
   for (const id of ["ate-top", "ate-diff"]) box[id] = { innerHTML: "" };
-  dialog = o; return () => {}; } });
-box["dui-confirm"] = { addEventListener() {}, querySelector: () => null };
+  dialog = o; o.locked = locked; return () => {}; } });
+let typed;
+box["dui-confirm"] = { addEventListener: (n, f) => { if (n === "input") typed = f; }, querySelector: () => null };
 globalThis.DeskCore = { esc: String, apiJson: (u, o) => { sent = o.json; return new Promise(() => {}); } };
 AutoTradeRun.init({ plans: () => [p], data: () => ({ paper: { running: true } }), now: () => 1000000600, clock, money: (v) => v.toFixed(2), signed: String, unit: () => "股", kindName: () => "模拟盘" });
 AutoTradeRun.onClick({ target: { closest: (s) => s === "[data-atr-edit]" ? { getAttribute: () => "x" } : null } });
 for (const [k, v] of Object.entries(D)) box["ate-" + k].value = k === "end" ? clock(v) : v;
-const error = dialog.check(); if (!error) dialog.onOk();
-console.log(JSON.stringify({ error, sent }));
+const error = dialog.check();
+if (!error) { typed({ target: { getAttribute: () => "end", value: "" } }); dialog.rows = rows; } if (!error) dialog.onOk();
+console.log(JSON.stringify({ error, sent, rows: dialog.rows, locked: dialog.locked }));
 """
 
 
-def pressed(**fields):
+def pressed(plan=None, **fields):
     node = shutil.which("node")
     if not node:
         pytest.skip("本机没有 node")
     load = "globalThis.DeskUI = { esc: String };" + "".join(
         f"require({json.dumps(str(JS.with_name(n)))});" for n in ("auto-trade-math.js", "desk-ui-plan.js", "auto-trade-run.js")
     )
-    out = subprocess.run([node, "-e", EDIT % (json.dumps(fields), load)], capture_output=True, text=True)
+    out = subprocess.run([node, "-e", EDIT % (json.dumps(fields), json.dumps(plan or {}), load)], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr[-1500:]
     return json.loads(out.stdout)
 
@@ -309,3 +312,51 @@ def test_default_range_follows_the_same_clock_time():
     assert js("M.clockHalf(D.b, D.t, 7200, 200)", b=bars, t=at(14)) == 0  # 那个钟点没有 K 线
     assert js("M.clockHalf(D.b, D.t, 7200, 200)", b=bars[-33:], t=at(10)) == 0  # 只剩四天
     assert js("M.clockHalf(null, D.t, 7200, 200)", t=at(10)) == 0
+
+
+def test_passed_entry_waits_and_passed_take_fills():
+    """现价 102，区间抬到 102.5 ~ 106.5：买单的新价已经被越过，下单程序是先不挂；止盈的新价还没到。"""
+    rows = {r["name"]: r["note"] for r in pressed(low="102.5", high="106.5")["rows"] if r.get("no")}
+    assert rows == {"买入": "先不挂，等价格回来", "止盈": ""}
+    rows = {r["name"]: r["note"] for r in pressed(low="97.5", high="101.5")["rows"] if r.get("no")}
+    assert rows["止盈"] == "会马上成交"
+
+
+def test_grid_plan_can_only_move_the_end():
+    """带网格的只能改截止，也只列这一行；容差两位小数以外的也原样送回去，不然后端当成改了价位。"""
+    grid = {"strategy": "2", "dev": 0.333, "stop_low": 98.0, "stop_high": 106.0}
+    got = pressed(plan=grid, end=1000003600)
+    assert not got["error"] and [r["name"] for r in got["rows"]] == ["到点平仓"]
+    assert got["sent"]["dev"] == 0.333 and got["sent"]["shares"] == 300
+    assert sorted(got["locked"]) == ["ate-high", "ate-low", "ate-shares", "ate-stop_high", "ate-stop_low"]
+    assert pressed(end=1000003600)["locked"] == []
+
+
+@pytest.mark.parametrize("plan", [
+    {"symbol": "ABCD", "low": 100.03, "high": 104.26, "dev": 0.37, "shares": 300},
+    {"symbol": "ABCD", "low": 150.005, "high": 150.4, "dev": 0.05, "shares": 300},  # 一格 0.049，太窄
+    {"symbol": "MNQ", "low": 25000.25, "high": 25101.5, "dev": 12.6, "shares": 30},
+    {"symbol": "SPCX", "low": 150, "high": 152, "dev": 0.25, "shares": 90},
+])  # fmt: skip
+@pytest.mark.parametrize("strategy", ["1", "2"])
+def test_confirm_lists_what_the_order_program_places(plan, strategy):
+    """确认框的价位和张数，跟真的规则跑一遍挂出来的一样。"""
+    import sys
+
+    root = Path(__file__).parents[2]
+    sys.path[:0] = [str(root / "autotrade/src"), str(root / "papertrader/src")]
+    from autotrade.spec import Plan, lots, spec_for
+    from papertrader.runner import LiveRules
+
+    p = {**plan, "strategy": strategy, "stop_low": plan["low"] - 2, "stop_high": plan["high"] + 2}
+    edge, cell = lots(strategy, p["shares"])
+    shape = Plan("d", p["low"], p["high"], p["dev"], p["dev"], p["stop_low"], p["stop_high"], edge, cell)
+    rules = LiveRules(spec_for(p["symbol"], p["low"], p["dev"]), {"start": 0, "end": 7200, "plan": shape, "sig": {0: (None, 0, 0)}}, int(strategy))
+    rules.k = 0
+    mid = (p["low"] + p["high"]) / 2
+    rules.begin(mid)
+    rules.step(60, True, mid, mid, mid)
+    real = sorted((w.side, round(w.price, 2), w.quantity) for w in rules.wants.values() if w.role[0] in ("E", "GE"))
+    page = js("M.levels(D.p)", p=p)
+    assert sorted((x.get("side") or (1 if x["kind"] == "buy" else -1), x["p"], x["qty"]) for x in page if x["kind"] in ("buy", "sell") or x.get("side")) == real
+    assert len(real) == (6 if strategy == "1" or plan["high"] == 150.4 else 10)

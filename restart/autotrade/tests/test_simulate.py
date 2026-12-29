@@ -151,8 +151,10 @@ def test_no_new_cells_when_the_stop_was_passed_while_the_grid_was_off():
 
 def test_fixed_grid_uses_the_lines_drawn_on_the_page():
     js = Path(__file__).parents[2] / "engine/src/ibkr_engine/web/static/auto-trade-math.js"
-    line = next(x for x in js.read_text(encoding="utf-8").splitlines() if 'kind: "grid"' in x)
-    assert "i < 6" in line and "p.low + p.dev + (p.high - p.low - 2 * p.dev) * i / 6" in line
+    text = js.read_text(encoding="utf-8")
+    line = next(x for x in text.splitlines() if 'kind: "grid"' in x)
+    assert "i < 6" in line and "p.low + p.dev + i * step(p)" in line
+    assert "function step(p) { return (p.high - p.low - 2 * p.dev) / 6; }" in text
 
 
 def test_old_box_grid_round_trip(monkeypatch):

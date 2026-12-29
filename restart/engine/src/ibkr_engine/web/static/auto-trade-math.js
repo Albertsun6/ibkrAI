@@ -2,19 +2,29 @@
 (function (root) {
   "use strict";
 
+  /* 网格一格多宽。比 narrow 还窄就不够付手续费，下单程序不开网格；和 autotrade 的 spec.py 同一个数 */
+  function step(p) { return (p.high - p.low - 2 * p.dev) / 6; }
+  function narrow(p) { return step(p) < (p.symbol === "MNQ" ? 4 : p.symbol === "SPCX" ? 0.05 : Math.max(0.02, 0.05 * p.low / 150)); }
   /* 两头各三档，网格类两头用七成，剩下三成分给中间四格 */
   function lots(p) {
     var grid = p.strategy !== "1";
-    return { edge: Math.floor(p.shares * (grid ? 0.7 : 1) / 3 + 1e-9), cell: grid ? Math.floor(p.shares * 0.3 / 4 + 1e-9) : 0 };
+    return { edge: Math.floor(p.shares * (grid ? 0.7 : 1) / 3 + 1e-9), cell: grid && !narrow(p) ? Math.floor(p.shares * 0.3 / 4 + 1e-9) : 0 };
+  }
+  /* 发单时按最小跳动取整，正好在两格中间的取偶数那格，和下单程序一样 */
+  function snap(symbol, v) {
+    var t = symbol === "MNQ" ? 0.25 : 0.01, x = v / t, n = Math.round(x);
+    if (Math.abs(x % 1) === 0.5 && n % 2) n--;
+    return Number((n * t).toFixed(2));
   }
 
-  /* 排在前面的先写字：止损、最外档、最里档、网格、中间档 */
+  /* 排在前面的先写字：止损、最外档、最里档、网格、中间档。网格 side 是开仓的方向：下两条线买、上两条线卖，中间那条只用来平 */
   function levels(p) {
     var n = lots(p), out = [{ p: p.stop_high, kind: "stop", tag: "卖空止损" }, { p: p.stop_low, kind: "stop", tag: "买多止损" }];
     [0, p.dev, p.dev / 2].forEach(function (d) {
       out.push({ p: p.high - d, kind: "sell", qty: n.edge }, { p: p.low + d, kind: "buy", qty: n.edge });
     });
-    for (var i = 1; n.cell && i < 6; i++) out.push({ p: p.low + p.dev + (p.high - p.low - 2 * p.dev) * i / 6, kind: "grid", qty: n.cell });
+    for (var i = 1; n.cell && i < 6; i++) out.push({ p: p.low + p.dev + i * step(p), kind: "grid", qty: n.cell, side: i < 3 ? 1 : i > 3 ? -1 : 0 });
+    out.forEach(function (l) { if (l.kind !== "stop") l.p = snap(p.symbol, l.p); });
     return out;
   }
 
@@ -37,11 +47,11 @@
 
   /* 做成一轮赚多少；下方、上方止损各亏多少，网格的下两格先买、上两格先卖，也算进去。不含手续费 */
   function outcome(p) {
-    var n = lots(p), k = p.symbol === "MNQ" ? 2 : 1, R = p.high - p.low, step = (R - 2 * p.dev) / 6;
+    var n = lots(p), k = p.symbol === "MNQ" ? 2 : 1, R = p.high - p.low, g = step(p);
     return {
-      win: k * (3 * n.edge * (R - p.dev) + 4 * n.cell * step),
-      down: k * (3 * n.edge * (p.low + p.dev / 2 - p.stop_low) + n.cell * (2 * (p.low + p.dev - p.stop_low) + 3 * step)),
-      up: k * (3 * n.edge * (p.stop_high - p.high + p.dev / 2) + n.cell * (2 * (p.stop_high - p.high + p.dev) + 3 * step))
+      win: k * (3 * n.edge * (R - p.dev) + 4 * n.cell * g),
+      down: k * (3 * n.edge * (p.low + p.dev / 2 - p.stop_low) + n.cell * (2 * (p.low + p.dev - p.stop_low) + 3 * g)),
+      up: k * (3 * n.edge * (p.stop_high - p.high + p.dev / 2) + n.cell * (2 * (p.stop_high - p.high + p.dev) + 3 * g))
     };
   }
 
@@ -80,5 +90,5 @@
     return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25)), sell: Math.floor(funds / (price * 0.3)) } : null;
   }
 
-  root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots };
+  root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };
 })(typeof window !== "undefined" ? window : globalThis);
