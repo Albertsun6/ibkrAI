@@ -16,7 +16,7 @@ import pytest
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
 from ibkr_engine.grid.auto_trade import PlanError, latest, session_error
-from ibkr_engine.grid.paper import IDLE, Live, Paper, leftovers
+from ibkr_engine.grid.paper import IDLE, Live, Paper, leftovers, read_account
 
 SRC = Path(__file__).resolve().parents[1] / "src/ibkr_engine"
 START = datetime(2026, 12, 29, 14, 0, tzinfo=UTC)  # 周二美东 9:00
@@ -257,7 +257,7 @@ def test_live_can_be_switched_off(tmp_path, monkeypatch):
     monkeypatch.setattr("ibkr_engine.grid.paper.LIVE_OPEN", False)
     assert not Live.ready(REAL)
     with pytest.raises(PlanError, match="连着实盘"):
-        Live(tmp_path).set_account(REAL, "U00000000")
+        Live(tmp_path).set_account(REAL, ["U00000000"])
 
 
 @pytest.mark.parametrize("cfg", [NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4002), NS(is_paper=False, ib_port=7497), PAPER])
@@ -266,7 +266,7 @@ def test_live_never_starts_off_the_live_account(one, opened, started, cfg):
     p.approve(plan)
     assert Live.ready(REAL) and not Live.ready(cfg)
     with pytest.raises(PlanError, match="连着实盘"):
-        p.set_account(cfg, "U00000000")
+        p.set_account(cfg, ["U00000000"])
     assert not p.wake(cfg, [plan], plan["start_ts"]) and not started
 
 
@@ -315,18 +315,20 @@ def test_live_does_only_the_plan_the_user_confirmed(one, opened, started):
         p.approve({**plan, "live": 0})
 
 
-def test_account_comes_first(one, monkeypatch, opened):
+def test_account_is_the_one_logged_in(one, monkeypatch, opened):
+    """用户 2026-12-29 定：账号不用填，提交时记下网关登录的那个。"""
     p, _ = one
-    with pytest.raises(PlanError, match="先填实盘账号"):
-        p.set_account(REAL, "")
-    with pytest.raises(PlanError, match="账号不对"):
-        p.set_account(REAL, "DU0000000")
-    p.set_account(REAL, "u00000000")
-    p.set_account(REAL, "")  # 设过一次就不用再填
+    for accounts, why in (([], "还没读到"), (["U00000000", "U002"], "好几个"), (["DU0000000"], "不是实盘")):
+        with pytest.raises(PlanError, match=why):
+            p.set_account(REAL, accounts)
+    assert not read_account(p.folder.parent)
+    p.set_account(REAL, ["U00000000"])
+    assert read_account(p.folder.parent) == "U00000000"
     assert "U00000000" not in " ".join(p.command(REAL)) and p.command(REAL)[-1] == "--live"
     monkeypatch.setattr(p, "status", lambda: {"running": True})
-    with pytest.raises(PlanError, match="再换账号"):
-        p.set_account(REAL, "U002")
+    p.set_account(REAL, ["U00000000"])
+    with pytest.raises(PlanError, match="另一个账户"):
+        p.set_account(REAL, ["U002"])
 
 
 @pytest.mark.parametrize("ago, ok", [(-901, False), (-900, True), (0, True), (60, True), (61, False)])
@@ -369,7 +371,7 @@ def test_why_it_did_not_start_reaches_the_page(tmp_path, monkeypatch, started):
 
 
 def test_live_over_http(engine, web, monkeypatch, opened, started):
-    """连着实盘时提交一次就算确认；没账号先拦下、什么都不存；账号本身不回给页面。"""
+    """连着实盘时提交一次就算确认；读不到登录的账户先拦下、什么都不存；账号不回给页面。"""
     client, headers = web
     monkeypatch.setattr(type(engine.cfg), "is_paper", property(lambda self: False))
     monkeypatch.setattr(engine.auto_trade_live, "ready", lambda cfg: True)
@@ -378,13 +380,15 @@ def test_live_over_http(engine, web, monkeypatch, opened, started):
         start += timedelta(days=1)
     send = lambda **b: client.post("/api/auto-trade/plans", json={**item(start=start, shares=300), **b}, headers=headers)  # noqa: E731
     page = lambda: client.get("/api/auto-trade/plans").json()  # noqa: E731
-    assert send().status_code == 400 and not page()["plans"] and page()["paper"]["account"] is False
-    assert send(account="U00000000").status_code == 200
+    logged = []
+    monkeypatch.setattr(engine.broker._inner, "managed_accounts", lambda: logged)
+    assert send().status_code == 400 and not page()["plans"]
+    logged.append("U00000000")
+    assert send().status_code == 200
     [p] = page()["plans"]
     assert p["sure"] is True and page()["paper"]["real"] is True and not started  # 明天的，还不到时候
     assert send(live=False).status_code == 200 and [x["sure"] for x in page()["plans"] if x["live"]] == [True]
-    text = client.get("/api/auto-trade/plans").text
-    assert '"account":true' in text and "U00000000" not in text
+    assert "U00000000" not in client.get("/api/auto-trade/plans").text
 
 
 def test_real_command_for_live_refuses_without_an_account(tmp_path):

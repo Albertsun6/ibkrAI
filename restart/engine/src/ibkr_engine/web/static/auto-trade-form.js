@@ -354,15 +354,14 @@
   }
   /* 点「提交」或 AI 填完都先弹确认框，点确认才存 */
   function ask(p, ai) {
-    var o = root.AutoTradeMath.outcome(p), full = Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), real = p.live && ctx.real();
+    var o = root.AutoTradeMath.outcome(p), full = Object.assign({}, p, { start_ts: p.start, end_ts: p.end });
     closeAsk();
     asking = root.DeskUI.confirm({
-      real: real,
-      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: real ? "确认，用真钱" : form.plan ? "确认修改" : "确认提交", ai: ai,
-      bodyHtml: real ? root.AutoTradeRun.realBody(full) : ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
+      real: p.live && ctx.real(),
+      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
+      bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
       onOk: function () { send("/api/auto-trade/plans", p); }
     });
-    if (real) $("atr-account").addEventListener("input", function () { p.account = this.value.trim(); });
   }
   function closeAsk() { if (asking) asking(); asking = null; }
   function send(url, body) {

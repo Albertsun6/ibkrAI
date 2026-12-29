@@ -48,7 +48,7 @@ def read_account(data_dir: Path | str) -> str:
 def write_account(data_dir: Path | str, text: str) -> None:
     account = text.strip().upper()
     if classify_accounts([account]) != "live":
-        raise PlanError("实盘账号不对，应该是 U 开头加数字")
+        raise PlanError("登录的不是实盘账户")
     path = Path(data_dir) / "auto_trade" / ACCOUNT
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
@@ -192,17 +192,18 @@ class Live(Paper):
             return False
         return row is not None and row[0] == mark(plan)
 
-    def set_account(self, cfg: Any, account: str) -> None:
-        """存计划之前先过这一关：连着实盘，账号也有。"""
+    def set_account(self, cfg: Any, accounts: list[str]) -> None:
+        """存计划之前先过这一关：连着实盘，并记下现在登录的账户，下单程序只往它发单。"""
         if not self.ready(cfg):
             raise PlanError("只有连着实盘时才能下单")
         data_dir = self.folder.parent
-        if account and account.strip().upper() != read_account(data_dir):
+        if len(accounts) != 1:
+            raise PlanError("登录的实盘里有好几个账户，还不支持" if accounts else "还没读到登录的账户，等连上盈透再提交")
+        account = accounts[0].strip().upper()
+        if account != read_account(data_dir):
             if self.status()["running"]:
-                raise PlanError("还有计划在跑，结束后再换账号")
+                raise PlanError("还有另一个账户的计划在跑，结束后再提交")
             write_account(data_dir, account)
-        if not read_account(data_dir):
-            raise PlanError("先填实盘账号")
 
     def approve(self, plan: dict[str, Any], actor: str = "") -> None:
         """记下用户确认的就是这一份。只能由用户点确认框的那个请求走到这里。"""
