@@ -148,3 +148,24 @@ def test_running_chart_draws_the_stops_of_unfilled_entries():
     )
     out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
     assert sorted(json.loads(out)) == [99, 105]
+
+
+def test_entries_merge_into_two_blocks_with_targets():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    rows = [(1, 100, 99), (5, 100.2, 99), (9, 104, 105), (13, 103.8, 105)]
+    orders = [{"kind": "entry", "qty": 10, "no": n, "price": px, "side": 1 if px < 102 else -1, "stop": st} for n, px, st in rows]
+    plan = {"plan_id": "p", "state": "进行中", "live": True, "symbol": "ZZZ", "strategy": "1", "low": 100, "high": 104, "end_ts": 0, "run": {"state": "运行", "orders": orders}}
+    code = (
+        "globalThis.DeskCore = { esc: String }; globalThis.DeskUI = { esc: String, pnlCls: () => '', button: () => '', orderSets: (g) => (globalThis.got = g, ''), orderRows: () => { throw new Error('flat'); } };"
+        "const el = {}; globalThis.document = { getElementById: (id) => (el[id] = el[id] || {}), addEventListener() {} };"
+        f"require({json.dumps(str(JS.with_name('auto-trade-run.js')))});"
+        "AutoTradeRun.init({ money: (v) => v.toFixed(2), signed: String, unit: () => '股', clock: () => '23:30', now: () => 0, data: () => ({ paper: { running: true, connected: true } }), plans: () => [] });"
+        f"AutoTradeRun.tick({json.dumps(plan)}); console.log(JSON.stringify(got))"
+    )
+    done = subprocess.run([node, "-e", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    sell, buy = json.loads(done.stdout)
+    assert [r["take"] for r in sell["rows"]] == ["100.00", "100.20"] and [r["take"] for r in buy["rows"]] == ["103.80", "104.00"]
+    assert sell["foot"] == "止损 105.00 · 23:30 平仓" and buy["qty"] == "20股"

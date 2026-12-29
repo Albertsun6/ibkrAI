@@ -81,12 +81,12 @@
   function orderList(p, orders) {
     var U = root.DeskUI, list = orders.slice().sort(function (a, b) { return b.price - a.price; }), size = function (n) { return count(n) + ctx.unit(p); };
     list.forEach(function (o, i) { o.tag = o.no ? "#" + o.no : p.state === "待开" ? String(i + 1) : ""; });
-    var paired = function (o) { return !!(o.kids || []).length; }, prices = function (o, kind) { return o.kids.filter(function (k) { return k.kind === kind; }).map(function (k) { return ctx.money(k.price); }); };
+    var paired = function (o) { return o.kind === "entry" && o.stop > 0 && p.strategy === "1"; };  // 网格的止盈不对称，还是一行一张
     var sets = [-1, 1].map(function (side) { return list.filter(function (o) { return paired(o) && o.side === side; }); }).filter(function (g) { return g.length; }).map(function (g) {
-      var stops = [].concat.apply([], g.map(function (o) { return prices(o, "stop"); })).filter(function (v, i, all) { return all.indexOf(v) === i; });
+      var stops = g.map(function (o) { return ctx.money(o.stop); }).filter(function (v, i, all) { return all.indexOf(v) === i; });
       return {
         buy: g[0].side > 0, qty: size(g.reduce(function (n, o) { return n + o.qty; }, 0)), foot: "止损 " + stops.join(" / ") + " · " + ctx.clock(p.end_ts) + " 平仓",
-        rows: g.map(function (o) { return { no: o.tag, price: ctx.money(o.price), qty: size(o.qty), take: prices(o, "take")[0] }; })
+        rows: g.map(function (o) { return { no: o.tag, price: ctx.money(o.price), qty: size(o.qty), take: ctx.money(p.low + p.high - o.price) }; })
       };
     });
     var rest = list.filter(function (o) { return !paired(o); });
@@ -102,8 +102,7 @@
     var rows = function () { return orderList(p, orders); };
     if (p.state === "待开") {  // 还没发，先列出到点要挂的
       orders = root.AutoTradeMath.levels(p).filter(function (l) { return l.kind === "buy" || l.kind === "sell"; }).map(function (l) {
-        return { side: l.kind === "buy" ? 1 : -1, kind: "entry", price: l.p, qty: l.qty, kids: [
-          { kind: "take", price: p.low + p.high - l.p }, { kind: "stop", price: l.kind === "buy" ? p.stop_low : p.stop_high }, { kind: "close" }] };
+        return { side: l.kind === "buy" ? 1 : -1, kind: "entry", price: l.p, qty: l.qty, stop: l.kind === "buy" ? p.stop_low : p.stop_high };
       });
       return part("预挂", orders.length, rows, "没有");
     }

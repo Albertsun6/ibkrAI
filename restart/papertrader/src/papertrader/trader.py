@@ -512,10 +512,6 @@ class Trader:
         orders: dict[tuple, int] = {}
         nos: dict[tuple, int] = {}
         guards = {o.parent: o.trigger for o in r.open(self) if o.kind == "guard"}
-        kids: dict[int, list[dict[str, Any]]] = {}
-        for o in r.open(self):
-            if o.parent:
-                kids.setdefault(o.parent, []).append({"no": o.oid, "kind": {"guard": "stop", "clock": "close"}.get(o.kind, o.kind), "price": o.trigger or o.price})
         for o in r.open(self):
             if o.ending or o.kind == "clock" or (o.parent and not self.orders[o.parent].filled):
                 continue
@@ -536,7 +532,7 @@ class Trader:
         return {
             "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds,
             "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
-            "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0), "kids": kids.get(nos[k], [])} for k, q in sorted(orders.items())],
+            "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
             **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),
         }  # fmt: skip
 
