@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import gc
 import re
 import sys
 from collections import defaultdict
@@ -1256,4 +1257,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    gc.disable()  # 跑一次就退，解析几百个文件时不停回收要多花三分之一时间
     raise SystemExit(main())

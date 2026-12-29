@@ -284,7 +284,7 @@ class Trader:
             return
         self.seen[exec_id] = (oid, qty)
         kind = {"solo": "stop", "guard": "stop", "clock": "close"}.get(o.kind, o.kind)
-        f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"))
+        f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"), oid=o.oid)
         r.on_fill(self, o, f)
 
     def on_fee(self, exec_id: str, fee: float) -> None:

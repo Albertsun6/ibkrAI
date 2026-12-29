@@ -1,6 +1,6 @@
 /* 自动交易（#auto-trade）：列表页，点一行进监控页 #auto-trade/编号；新建、修改、设置的弹框在 auto-trade-form.js。
    个股右栏那一格在 auto-trade-pane.js，只管新建，和这页共用数据、行情和同一张表单。
-   界面全用 DeskUI 组件。不下单；模拟在截止后才算，没有的数写「--」，不放假数。模拟盘、实盘（live）的真实挂单和按钮在 auto-trade-run.js。 */
+   界面全用 DeskUI 组件。不下单；推演在截止后才算，没有的数写「--」，不放假数。模拟盘、实盘（live）的真实挂单和按钮在 auto-trade-run.js。 */
 (function (root) {
   "use strict";
 
@@ -36,7 +36,7 @@
   }
   function unit(p) { return p.symbol === "MNQ" ? "手" : "股"; }
   function real() { return !!(state.data && state.data.paper && state.data.paper.real); }
-  function kindName(p) { return p.live ? real() ? "实盘" : "模拟盘" : "模拟"; }
+  function kindName(p) { return p.live ? real() ? "实盘" : "模拟盘" : "推演"; }
   function look(p) { return p.live && real() ? "is-live" : "is-sim"; }  // 实盘蓝色，其余灰
   function strategyName(key) {
     var s = ((state.data && state.data.strategies) || []).find(function (row) { return row[0] === key; });
@@ -174,7 +174,7 @@
         '<button type="button" class="dui-meta" ' + attr + ' data-tip="' + (fixed ? "赚 : 亏" : "止损按支撑、阻力位算，亏 1 至少赚几") + '">' + (fixed ? "盈亏比" : "推荐 至少") + " <b>" + (fixed ? set.ratio : set.floor) + " : 1</b></button>",
       actionsHtml: U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
       filtersHtml: U.segmented({ attr: 'data-ai-exempt="pure-visual" data-at-filter', value: state.filter, items: [
-        { id: "all", label: "全部" }, { id: "live", label: real() ? "实盘" : "模拟盘", tip: real() ? "真的往盈透实盘账户发单，是真钱" : "真的往盈透模拟账户发单；实盘还没开放" }, { id: "sim", label: "模拟" }, { id: "end", label: "已结束" }] }),
+        { id: "all", label: "全部" }, { id: "live", label: real() ? "实盘" : "模拟盘", tip: real() ? "真的往盈透实盘账户发单，是真钱" : "真的往盈透模拟账户发单；实盘还没开放" }, { id: "sim", label: "推演", tip: "不下单，截止后用真实行情算一遍" }, { id: "end", label: "已结束" }] }),
       toolsHtml: U.input({ id: "at-find", cls: "dui-inp-find", placeholder: "搜索", value: state.find, tip: "编号、代码或名称" }) +
         U.button({ label: "列", attr: 'data-at-cols="1" data-ai-exempt="pure-visual"', tip: "列设置" })
     });
@@ -213,7 +213,7 @@
     if (p.state === "待开") return "还没开始";
     if (r.note) return r.note;
     if (r.strategies) return "一笔都没成交";
-    if (!sim.ready) return "还不能模拟：这台电脑没装模拟程序";
+    if (!sim.ready) return "还不能推演：这台电脑没装推演程序";
     if (p.state === "进行中") return "截止后几分钟出结果";
     if (sim.running) return "正在算，几分钟后出结果";
     return sim.error ? "还没算出来，10 分钟内再试：" + sim.error : "还没算，连着盈透时会自动算";

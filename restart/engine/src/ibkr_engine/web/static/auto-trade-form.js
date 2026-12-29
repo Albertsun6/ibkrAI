@@ -131,8 +131,8 @@
   function wantsLive(from) { return paper() && (from.live == null || !!from.live); }
   function kindSwitch(live) {
     var on = paper();
-    return root.DeskUI.switcher({ left: on && !ctx.real() ? "模拟盘" : "实盘", right: "模拟", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
-      tip: on && ctx.real() ? "实盘：真钱，提交后到时间自动买卖；模拟：截止后用真实行情算一遍" : on ? "模拟盘：提交后到时间自动往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
+    return root.DeskUI.switcher({ left: on && !ctx.real() ? "模拟盘" : "实盘", right: "推演", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
+      tip: on && ctx.real() ? "实盘：真钱，提交后到时间自动买卖；推演：截止后用真实行情算一遍" : on ? "模拟盘：提交后到时间自动往盈透模拟账户发单；推演：截止后用真实行情算一遍" : "实盘还没开放，先用推演" });
   }
   function strategySelect(value) {
     return root.DeskUI.select({ id: "at-strategy", cls: "is-quiet", value: value, tip: "策略", options: ctx.data().strategies.map(function (s) { return { id: s[0], label: s[1] }; }) });
@@ -408,7 +408,7 @@
     if (hit("close") || ev.target.hasAttribute("data-at-mask")) close();
     else if ((id = hit("pick"))) pick(id);
     else if ((id = hit("time"))) pickTime(id);
-    else if (hit("kind")) { if (paper()) { setLive(!form.live); if (form.symbol && !form.ownShares) fill(); } else say("实盘还没开放，先用模拟"); }
+    else if (hit("kind")) { if (paper()) { setLive(!form.live); if (form.symbol && !form.ownShares) fill(); } else say("实盘还没开放，先用推演"); }
     else if (hit("save")) {
       if (isPlan()) savePlan();
       else send("/api/auto-trade/settings", { tol: $("at-tol").value, stop: $("at-stop").value, ratio: form.ratio, floor: form.floor });
