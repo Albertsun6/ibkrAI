@@ -28,7 +28,7 @@ REPRICE = 3         # 平仓单多久没成交就改价
 STOP_WAIT = 5       # 过了止损价多久还没平掉，就改由程序平
 BARE_WAIT = 15      # 手里有股票没有止损，最多忍多久
 SLACK = 0.01        # 止损限价单的限价比触发价再让 1%
-ECHO = 2            # 同一组的另外两张由盈透自动改数量，等它几秒
+ECHO = 10           # 进场单或同组的一张成交后，另外几张的数量由盈透自己调，等它几秒再说
 GRACE = 10          # 到截止时间后，等盈透那边的到点单几秒
 TRIO = {"stop": "stop", "guard": "stop", "take": "take", "clock": "clock"}  # 一组三张
 NAMES = {"entry": "进场", "guard": "止损", "solo": "止损", "stop": "止损", "take": "止盈", "clock": "到点平仓", "close": "平仓"}
@@ -48,6 +48,7 @@ class Order:
     trigger: float = 0.0
     parent: int = 0
     oca: str = ""
+    group: str = ""     # 盈透给这一组改的名字，再改这张单时要报它
     want: int = 0       # 对应规则的哪张单
     until: int = 0      # 进场单到这个时间自动作废
     after: int = 0      # 到点平仓单从这个时间起生效
@@ -420,13 +421,16 @@ class Runner:
         for oca, q in sizes.items():
             have = {TRIO[o.kind]: o for o in work if o.oca == oca}
             for o in have.values():
-                echo = any(x is not o and x.filled and now - x.changed < ECHO for x in groups[oca])
+                near = [x for x in groups[oca] if x is not o and x.filled] + ([t.orders[o.parent]] if o.parent else [])
+                echo = any(now - x.changed < ECHO for x in near)
                 if not q:
                     t.cancel(o)
                 elif o.left != q and not echo:
                     t.change(o, qty=o.filled + q)
             if q and not wait:
                 new = self._trio(t, key, s, q, stop, goal, oca=oca, skip=have)
+                for o in new:
+                    o.group = next((x.group for x in groups[oca] if x.group), "")
                 stops += [o for o in new if o.kind == "stop"]
                 t.send(*new)
         if room > 0 and not wait:

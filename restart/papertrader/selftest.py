@@ -20,7 +20,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / d / "src") for d in ("engine", "papertrader", "autotrade")]
 DATA = Path.home() / ".ibkr-engine-paper"
-QTY, LEAD, LONG, TRIO_LONG = 15, 90, 1800, 1200
+QTY, LEAD, LONG, TRIO_LONG = 15, 90, 1800, 1800
 LAST = 45     # 离截止不到这么多秒，就只等到点平仓
 GAP = 3       # 隔几秒看一次
 STOP = 150.0  # 止损离区间多远：放远，免得没测完就被打掉

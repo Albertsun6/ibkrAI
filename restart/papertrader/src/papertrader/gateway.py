@@ -58,7 +58,7 @@ def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
     if o.parent:
         x.parentId = o.parent
     if o.oca:
-        x.ocaGroup, x.ocaType = o.oca, 2  # 一张成交多少，另外两张减多少，同一时间只有一张在市场上
+        x.ocaGroup, x.ocaType = o.group or o.oca, 2  # 一张成交多少，另外两张减多少，同一时间只有一张在市场上
     return x
 
 
@@ -235,12 +235,12 @@ class Gateway(EWrapper):
 
     def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
         self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
-                  int(order.totalQuantity), float(order.auxPrice), float(order.lmtPrice), str(orderState.status))  # fmt: skip
+                  int(order.totalQuantity), float(order.auxPrice), float(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""))  # fmt: skip
 
-    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str) -> None:
+    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str) -> None:
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
-            self.t.on_order(oid, status, 0, qty, trigger, price)
+            self.t.on_order(oid, status, 0, qty, trigger, price, group)
         elif status not in ("Cancelled", "ApiCancelled", "Filled", "Inactive"):
             self.others[perm or -oid] = {"con_id": con_id, "client": client}
 

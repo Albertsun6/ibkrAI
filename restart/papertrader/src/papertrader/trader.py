@@ -224,11 +224,12 @@ class Trader:
         for f in self.feeds.values():
             f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
 
-    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0) -> None:
+    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "") -> None:
         o = self.orders.get(oid)
         if o is None:
             return
         o.ib_filled = max(o.ib_filled, filled)
+        o.group = group or o.group
         if status in ("PreSubmitted", "Submitted") and o.state == "dead" and o.lost:  # 没回音的单又冒出来了
             log.warning("%s 晚到了", o.ref)
             o.state, o.lost, o.ending = "live", False, False
