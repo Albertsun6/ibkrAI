@@ -376,10 +376,17 @@ def _build_close_round_trips(
     merged_fills_by_exec: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """甄别真实平仓（含人工匹配组、反手平仓腿与 0 盈亏平仓）并按原始平仓挂单逐单展示（同一挂单多笔成交合一，不同挂单不合并）。"""
-    from ibkr_engine.manual_matching import build_close_fill_records, index_order_owner_effects, resolve_round_trip_owner_targets, resolve_round_trip_switch_targets
+    from ibkr_engine.manual_matching import (
+        build_close_fill_records,
+        index_order_owner_effects,
+        index_order_quantities,
+        resolve_round_trip_owner_targets,
+        resolve_round_trip_switch_targets,
+    )
 
     close_fill_records = build_close_fill_records(enriched, by_exec_id, pairing_map, names)
     order_eids, close_owner_effect = index_order_owner_effects(by_exec_id, pairing_map, close_fill_records)
+    order_index = index_order_quantities(by_exec_id, pairing_map)
 
     grouped: dict[tuple[str, str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for rec in close_fill_records:
@@ -398,7 +405,7 @@ def _build_close_round_trips(
         first, last = items_sorted[0], items_sorted[-1]
         cost_usd = (tot_qty * open_px_avg * first["multiplier"] * first["fx_rate"]) if open_px_avg else 0.0
         eids = [x["exec_id"] for x in items_sorted]
-        sw_targets, sw_eids = resolve_round_trip_switch_targets(items_sorted, by_exec_id, pairing_map)
+        sw_targets, sw_eids = resolve_round_trip_switch_targets(items_sorted, by_exec_id, order_index)
         mm_ids: list[str] = []
         for x in items_sorted:
             mid = str(x.get("manual_match_id") or "")
@@ -988,7 +995,9 @@ def _simulate_all_subbooks(
     manual_acks: set[tuple[str, str]] = set()
     for ack, items in by_ack.items():
         ordered = order_contract_fills(items)
-        res = simulate_contract_with_manual_groups(ordered, manual_by_ack.get(ack, []), mm_groups_by_ack.get(ack, []))
+        res = simulate_contract_with_manual_groups(
+            ordered, manual_by_ack.get(ack, []), mm_groups_by_ack.get(ack, []), with_candidates=False
+        )
         if any(bool(v.get("contract_open_lots_changed")) for v in res.values()):
             manual_acks.add(ack)
         pairing_map.update(res)

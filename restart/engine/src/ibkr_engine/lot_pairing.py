@@ -144,8 +144,9 @@ def _simulate_contract(
     manual_rules: list[dict[str, Any]],
     *,
     strict_manual: bool = False,
+    with_candidates: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], str | None]:
-    """对单一 (account, contract_key) 执行「手动优先 + 其余 FIFO」全历史模拟。"""
+    """对单一 (account, contract_key) 执行「手动优先 + 其余 FIFO」全历史模拟。候选开仓只有改配弹窗用，成交多时很慢，报告不要它。"""
     states = _classify_contract_fills(ordered)
     by_id = {st["exec_id"]: st for st in states}
 
@@ -285,7 +286,7 @@ def _simulate_contract(
 
         # 构造平仓候选开仓列表（允许跨筛选区间查看更早开仓）
         candidates: list[dict[str, Any]] = []
-        if st["close_qty"] > EPS:
+        if with_candidates and st["close_qty"] > EPS:
             manual_map_this = {p["open_exec_id"]: float(p["qty"]) for p in c_pairs_sorted if p["mode"] == "manual"}
             all_map_this: dict[str, float] = defaultdict(float)
             for p in c_pairs_sorted:

@@ -1,0 +1,94 @@
+"""记账和报告的数字：用虚构成交核对页面该显示的数。"""
+
+from __future__ import annotations
+
+import time
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ibkr_engine.bookkeeping import build_bookkeeping_summary, list_people
+from ibkr_engine.flex import parse_flex_statement
+from ibkr_engine.models import ObservedExecution, Position
+from ibkr_engine.trader_reports import build_subbook_report
+
+
+def _t(month: int, day: int, hour: int = 15, minute: int = 0) -> datetime:
+    return datetime(2026, month, day, hour, minute, tzinfo=timezone.utc)
+
+
+def _fill(eid: str, side: str, qty: float, price: float, at: datetime, *, symbol: str = "AAA", pnl: float | None = 0.0, **kw) -> ObservedExecution:
+    kw.setdefault("sec_type", "STK")
+    kw.setdefault("currency", "USD")
+    return ObservedExecution(eid, kw.pop("order_id", 0), symbol, side, qty, price, at, realized_pnl=pnl, **kw)
+
+
+def _add(store, *fills: ObservedExecution) -> None:
+    for f in fills:
+        store.observe_execution(f)
+
+
+def _own(store, eid: str, owner: str) -> None:
+    store.conn.execute(
+        "INSERT OR REPLACE INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at) VALUES ('exec', ?, ?, '2026-12-01T00:00:00Z')",
+        (eid, owner),
+    )
+
+
+def _raw(store) -> list[dict]:
+    return [dict(r) for r in store.list_observed_executions()]
+
+
+def _report(store, positions=(), **kw) -> dict:
+    kw.setdefault("start_str", "2026-01-01")
+    kw.setdefault("end_str", "2026-12-31")
+    return build_subbook_report(
+        raw_executions=_raw(store),
+        manual_pairings=store.list_manual_pairings(),
+        assignments=store.list_ledger_owner_assignments(),
+        trader_config=store.get_trader_config(),
+        people=list_people(store),
+        borrow_fees=store.list_flex_borrow_fees(),
+        interest_summary=store.get_interest_summary(),
+        interest_vouchers=store.list_flex_interest_vouchers(),
+        flex_dividends=store.list_flex_dividends(),
+        default_history=store.get_owner_default_history(),
+        default_owner=store.get_default_trade_person(),
+        live_positions=list(positions),
+        **kw,
+    )
+
+
+def _book(store, positions=(), **kw) -> dict:
+    return build_bookkeeping_summary(
+        store=store, raw_executions=_raw(store), manual_pairings=store.list_manual_pairings(), live_positions=list(positions), **kw
+    )
+
+
+def _statement(body: str, *, start: str = "20261101", end: str = "20261231"):
+    return parse_flex_statement(
+        f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="U00000000" fromDate="{start}" toDate="{end}">'
+        f"{body}</FlexStatement></FlexStatements></FlexQueryResponse>"
+    )
+
+
+# ---- 速度 ----
+
+
+def test_bookkeeping_page_stays_fast_with_4000_fills(engine):
+    """一只股票 4000 笔成交，记账页 1 秒内算完（放宽到 2 秒，给慢机器留余地）。"""
+    start = _t(2, 2)
+    _add(
+        engine.store,
+        *(
+            _fill(f"x{i:04d}", "SLD" if i % 2 else "BOT", 10, 101 if i % 2 else 100, start + timedelta(minutes=5 * i), pnl=10.0 if i % 2 else 0.0, order_id=i + 1, perm_id=10_000 + i)
+            for i in range(4000)
+        ),
+    )
+    raw = _raw(engine.store)
+    began = time.process_time()
+    book = build_bookkeeping_summary(
+        store=engine.store, raw_executions=raw, manual_pairings=[], start_str="2026-01-01", end_str="2026-12-31"
+    )
+    assert time.process_time() - began < 2.0
+    assert book["general_ledger"]["stocks_realized_usd"] == pytest.approx(20_000)

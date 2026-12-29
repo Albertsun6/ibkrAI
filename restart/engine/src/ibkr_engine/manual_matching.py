@@ -763,12 +763,14 @@ def simulate_contract_with_manual_groups(
     ordered: list[dict[str, Any]],
     legacy_manual_rules: list[dict[str, Any]] | None,
     manual_groups_for_ck: list[dict[str, Any]] | None,
+    *,
+    with_candidates: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """对单一 (account, contract_key) 按独立平仓周期隔离：仅对含人工匹配的周期扣除人工股数并重算剩余 FIFO。"""
     legacy = list(legacy_manual_rules or ())
     groups = list(manual_groups_for_ck or ())
     if not groups and not legacy:
-        sim, _ = _simulate_contract(ordered, [], strict_manual=False)
+        sim, _ = _simulate_contract(ordered, [], strict_manual=False, with_candidates=with_candidates)
         for v in sim.values():
             v["contract_has_manual"] = False
             v["contract_open_lots_changed"] = False
@@ -805,7 +807,7 @@ def simulate_contract_with_manual_groups(
             manual_close_pairs[p["close_exec_id"]].append(p)
             manual_open_pairs[p["open_exec_id"]].append(p)
 
-    base_sim_unmodified, _ = _simulate_contract(ordered, [], strict_manual=False)
+    base_sim_unmodified, _ = _simulate_contract(ordered, [], strict_manual=False, with_candidates=with_candidates)
     if not active_group_applied and not legacy:
         for v in base_sim_unmodified.values():
             v["contract_has_manual"] = False
@@ -869,7 +871,7 @@ def simulate_contract_with_manual_groups(
         seg_unresolvable_gap = False
         if active_group_applied:
             aug_base_ordered = ([virt_open] if virt_open is not None else []) + seg_fills
-            aug_base_sim, _ = _simulate_contract(aug_base_ordered, [], strict_manual=False)
+            aug_base_sim, _ = _simulate_contract(aug_base_ordered, [], strict_manual=False, with_candidates=with_candidates)
             aug_by_id = {str(f["exec_id"]): f for f in aug_base_ordered}
             if virt_open is None and any(orig_gap_by_eid.get(eid, 0.0) > EPS for eid in seg_eids):
                 seg_unresolvable_gap = True
@@ -909,7 +911,7 @@ def simulate_contract_with_manual_groups(
                 residual_ordered.append(fc)
 
         seg_legacy = [r for r in legacy if str(r.get("close_exec_id") or "").strip() in seg_eids]
-        res_sim, _ = _simulate_contract(residual_ordered, seg_legacy, strict_manual=False)
+        res_sim, _ = _simulate_contract(residual_ordered, seg_legacy, strict_manual=False, with_candidates=with_candidates)
         virt_unclosed = bool(
             virt_eid and float((res_sim.get(virt_eid) or {}).get("remaining_open_qty") or 0.0) > EPS
         )
@@ -1434,12 +1436,10 @@ def allocate_residual_close_slices(
     return out
 
 
-def resolve_round_trip_switch_targets(
-    items_sorted: list[dict[str, Any]],
-    by_exec_id: dict[str, dict[str, Any]],
-    pairing_map: dict[str, dict[str, Any]],
-) -> tuple[list[dict[str, str]], list[str]]:
-    """计算已实现行的安全改属目标：人工匹配走 manual_match；自动 FIFO 仅当关联开仓挂单（或纯期初缺口平仓单）100% 独占于本行时才下发 exec 目标，绝不误改平仓单或未平余量。"""
+def index_order_quantities(
+    by_exec_id: dict[str, dict[str, Any]], pairing_map: dict[str, dict[str, Any]]
+) -> tuple[dict[str, float], dict[str, list[str]], dict[str, float], dict[str, float]]:
+    """每张挂单的（总股数, 全部成交, 平仓股数, 开仓股数）。整份报告只算一次。"""
     order_tot_qty: dict[str, float] = defaultdict(float)
     order_eids: dict[str, list[str]] = defaultdict(list)
     order_close_qty: dict[str, float] = defaultdict(float)
@@ -1451,6 +1451,16 @@ def resolve_round_trip_switch_targets(
         pinfo = pairing_map.get(eid) or {}
         order_close_qty[ok] += float(pinfo.get("close_qty") or 0.0)
         order_open_qty[ok] += float(pinfo.get("open_qty") or 0.0)
+    return order_tot_qty, order_eids, order_close_qty, order_open_qty
+
+
+def resolve_round_trip_switch_targets(
+    items_sorted: list[dict[str, Any]],
+    by_exec_id: dict[str, dict[str, Any]],
+    order_index: tuple[dict[str, float], dict[str, list[str]], dict[str, float], dict[str, float]],
+) -> tuple[list[dict[str, str]], list[str]]:
+    """计算已实现行的安全改属目标：人工匹配走 manual_match；自动 FIFO 仅当关联开仓挂单（或纯期初缺口平仓单）100% 独占于本行时才下发 exec 目标，绝不误改平仓单或未平余量。"""
+    order_tot_qty, order_eids, order_close_qty, order_open_qty = order_index
 
     sw_targets: list[dict[str, str]] = []
     sw_eids: list[str] = []
