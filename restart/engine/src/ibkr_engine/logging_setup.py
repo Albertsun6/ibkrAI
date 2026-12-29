@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
@@ -28,6 +29,8 @@ def setup_logging(log_dir: Path, retain_days: int = 30, *, name: str = "ibkr_eng
     file_handler.suffix = "%Y-%m-%d"
     file_handler.setFormatter(fmt)
     stream = logging.StreamHandler()
+    if not sys.stderr.isatty():  # 后台跑时标准错误进 launchd.err.log，那份不轮转，只留要紧的；全的在 engine.log
+        stream.setLevel(logging.WARNING)
     stream.setFormatter(fmt)
     logger.addHandler(file_handler)
     logger.addHandler(stream)

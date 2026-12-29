@@ -31,6 +31,7 @@ LIVE_PORTS = frozenset({4001, 7496})
 LIVE_OPEN = True  # ADR-0042：用户 2026-12-29 同意打开。改回 False 就只剩模拟盘
 CONFIRMED = "CREATE TABLE IF NOT EXISTS confirmed (plan_id TEXT PRIMARY KEY, mark TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL DEFAULT '')"  # 和 papertrader/store.py 一样
 ACCOUNT = "live_account"  # 用户自己设的实盘账号，只在本机数据目录里
+LOG_MAX = 5_000_000
 FRESH = 10  # 状态多少秒没更新算没在跑
 EARLY, LATE = 900, 60  # 开始前多久拉起来；过了开始时间多久就不再为它拉
 IDLE = "这条没在跑"  # 下单程序对不归它管、或已经收工的那条的回话，和 papertrader/trader.py 一样
@@ -133,7 +134,10 @@ class Paper:
         self.folder.mkdir(parents=True, exist_ok=True)
         env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TZ") if k in os.environ}
         env["PYTHONPATH"] = os.pathsep.join(map(str, (HOME, RULES, ENGINE_ROOT / "src")))
-        with open(self.folder / f"{self.name}.log", "ab") as out:
+        path = self.folder / f"{self.name}.log"
+        if path.exists() and path.stat().st_size > LOG_MAX:
+            path.replace(path.with_suffix(".log.1"))  # 只留上一份
+        with open(path, "ab") as out:
             self.proc = subprocess.Popen(  # noqa: S603  合天升级重启时它接着跑
                 self.command(cfg), stdin=subprocess.DEVNULL, stdout=out, stderr=out, env=env, start_new_session=True, close_fds=True,
             )  # fmt: skip
