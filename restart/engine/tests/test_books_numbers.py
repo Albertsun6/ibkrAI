@@ -168,3 +168,29 @@ def test_option_cost_is_per_share_with_or_without_opening_fill(engine):
     for [lot] in lots:
         assert (lot["qty"], lot["cost_price"], lot["market_value_usd"], lot["unrealized_pnl_usd"]) == (4, 5, 2400, 400)
         assert lot["unrealized_pct"] == pytest.approx(20)
+
+
+# ---- 周末成交 ----
+
+
+@pytest.mark.parametrize("preset", ["today", "month", "quarter", "all"])
+@pytest.mark.parametrize(
+    ("sold_at", "monday"),
+    [
+        (_t(12, 19), "2026-12-21"),  # 周六
+        (_t(12, 20), "2026-12-21"),  # 周日
+        (_t(10, 31), "2026-11-02"),  # 周六，下周一已是下个月
+        (datetime(2026, 12, 19, 2, tzinfo=timezone.utc), "2026-12-21"),  # 周五美东晚上 9 点
+    ],
+)
+def test_weekend_sale_shows_in_bookkeeping_right_away(engine, preset, sold_at, monday):
+    _add(
+        engine.store,
+        _fill("w1", "BOT", 100, 10, sold_at - timedelta(days=2), order_id=1),
+        _fill("w2", "SLD", 100, 12, sold_at, pnl=200, order_id=2),
+    )
+    now = sold_at + timedelta(hours=1)
+    book = _book(engine.store, preset=preset, now_utc=now)
+    assert book["general_ledger"]["stocks_realized_usd"] == 200
+    assert [j["entry_date"] for j in book["journal"] if j["kind"] == "realized"] == [monday]
+    assert book["cutoff_date"] <= now.date().isoformat()  # 手工记账默认日期仍是今天

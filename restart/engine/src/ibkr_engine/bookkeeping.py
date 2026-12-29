@@ -20,7 +20,7 @@ from ibkr_engine.store_ledger_reports import normalize_utc_iso
 from ibkr_engine.trade_time_analytics import ET, resolve_et_date_range
 from ibkr_engine.owner_defaults import owner_defaults
 from ibkr_engine.owner_change import record_owner_change_in_tx, snapshot_owner_state
-from ibkr_engine.trader_reports import build_subbook_report, find_split_shared_targets
+from ibkr_engine.trader_reports import build_subbook_report, find_split_shared_targets, infer_us_trade_date
 
 VALID_KINDS = frozenset({"expense", "dividend", "income", "payout"})
 KIND_LABELS = {
@@ -713,7 +713,8 @@ def build_bookkeeping_summary(
                 cand_dates.append(d)
     for ex in raw_executions or ():
         d_raw = ex if isinstance(ex, dict) else {}
-        td = str(d_raw.get("trade_date") or d_raw.get("exec_time") or "")[:10]
+        # 和明细同一个交易日口径：周末成交算下周一，区间要延到那天才看得到
+        td = infer_us_trade_date(d_raw)
         if DATE_RE.match(td):
             cand_dates.append(td)
 
@@ -1170,7 +1171,7 @@ def build_bookkeeping_summary(
         "preset": resolved_preset,
         "start_date": start_iso,
         "end_date": end_iso,
-        "cutoff_date": cutoff.isoformat(),
+        "cutoff_date": now_et_day.isoformat(),  # 只用来给手工记账填默认日期，填今天
         "default_owner": default_owner,
         "valuation_available": bool(valuation_available),
         "valuation_error": str(valuation_error or ""),
