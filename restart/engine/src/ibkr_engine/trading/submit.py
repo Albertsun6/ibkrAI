@@ -17,7 +17,7 @@ from decimal import Decimal
 from typing import Any
 
 from ibkr_engine.constants import DraftState
-from ibkr_engine.ib.safe_client import OrderSubmitForbidden, arm_submit, clear_submit
+from ibkr_engine.ib.safe_client import NotConnectedError, OrderSubmitForbidden, arm_submit, clear_submit
 from ibkr_engine.models import is_manual_order
 from ibkr_engine.order_policy import apply_order_policy
 from ibkr_engine.prompts import msg as _pmsg
@@ -322,11 +322,18 @@ def _build_order(draft, permit: SubmitPermit) -> OutboundOrder:
     return order
 
 
+def _require_connected(client: Any) -> None:
+    connected = getattr(client, "isConnected", None)
+    if callable(connected) and not connected():
+        raise NotConnectedError
+
+
 def _send_place(client: Any, permit: SubmitPermit, contract: Any, order: OutboundOrder) -> None:
     if not permit.ok or not permit.trading_enabled:
         raise OrderSubmitForbidden("placeOrder")
     if permit.action not in {"whatif", "place", "amend"}:
         raise OrderSubmitForbidden("placeOrder")
+    _require_connected(client)
     _negotiate_early_fields(client, order)
     arm_submit(permit)
     try:
@@ -347,6 +354,7 @@ def _cancel_marker() -> Any:
 def _send_cancel(client: Any, permit: SubmitPermit) -> None:
     if not permit.ok or not permit.trading_enabled or permit.action not in {"cancel", "whatif_cancel"}:
         raise OrderSubmitForbidden("cancelOrder")
+    _require_connected(client)
     arm_submit(permit)
     try:
         try:
@@ -366,6 +374,7 @@ def _send_global_cancel(client: Any, permit: SubmitPermit) -> None:
         or permit.channel != "panel"
     ):
         raise OrderSubmitForbidden("reqGlobalCancel")
+    _require_connected(client)
     arm_submit(permit)
     try:
         try:
