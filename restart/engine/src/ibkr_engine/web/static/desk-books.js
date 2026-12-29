@@ -719,7 +719,7 @@
     }
     return [
       { k: "no", t: "编号", group: "核心持仓", l: 1, pin: 1, stk: 1, w: 76, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) { return esc(r.no || ""); } },
-      { k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 96, sort: function (r) { return r.symbol || ""; }, csv: function (r) { return r.symbol || ""; },
+      { k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 112, sort: function (r) { return r.symbol || ""; }, csv: function (r) { return r.symbol || ""; },
         html: function (row) {
           if (row.is_total) return "合计";
           if (row._isGroup) return '<button type="button" class="grp-tgl" data-grp-tgl="' + esc(row.symbol) + '">' + (collapsedGroups[row.symbol] ? "▸" : "▾") + '</button><span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
@@ -819,7 +819,7 @@
     return [
       { k: "no", t: "编号", group: "订单信息", l: 1, pin: 1, stk: 1, w: 76, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) { return esc(r.no || ""); } },
       { k: "id", t: "单号", group: "订单信息", pin: 1, w: 84, sort: function (row) { return Number(row.ib_order_id) || 0; }, html: function (row) { return esc(row.ib_order_id); } },
-      { k: "symbol", t: "代码", group: "订单信息", l: 1, pin: 1, stk: 2, w: 96, sort: function (row) { return row.symbol || ""; }, html: function (row) { return esc(row.symbol || MISSING); } },
+      { k: "symbol", t: "代码", group: "订单信息", l: 1, pin: 1, stk: 2, w: 112, sort: function (row) { return row.symbol || ""; }, html: function (row) { return esc(row.symbol || MISSING); } },
       { k: "contract", t: "合约", group: "订单信息", l: 1, w: 150, sort: function (row) { return row.contract_label || row.local_symbol || row.symbol || ""; }, html: function (row) { return esc(row.contract_label || row.local_symbol || (isOption(row) ? contractText(row) : row.symbol) || MISSING); } },
       { k: "side", t: "方向", group: "订单信息", l: 1, w: 68, sort: function (row) { return row.side || ""; }, html: function (row) { return esc(sideText(row.side)); } },
       { k: "otype", t: "类型", group: "执行与价格", l: 1, w: 108, sort: function (row) { return row.order_type || ""; }, html: function (row) { return esc(row.order_type ? typeText(row.order_type) : MISSING); } },

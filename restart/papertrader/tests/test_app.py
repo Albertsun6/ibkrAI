@@ -119,3 +119,18 @@ def test_code_change_pauses_running_plans(tmp_path, monkeypatch):
     b.wait(10, 102.0)
     assert not b.live("entry")
     assert b.t.command("p" * 32, "resume") == ""
+
+
+def test_paper_leaves_when_nothing_is_left(world):
+    """都做完就自己退出；还有没到时间的就等着。"""
+    conn, rig, app, turn = world
+    put(conn, start_ts=T0 + 3600, end_ts=T0 + 7200)
+    turn()
+    rig.ib.now += 1000
+    turn()
+    assert not app.quit
+    rig.ib.now = T0 + 3600 + 1000  # 错过了开始时间
+    turn()
+    rig.ib.now += 121
+    turn()
+    assert app.quit

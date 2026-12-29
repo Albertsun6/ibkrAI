@@ -116,6 +116,7 @@ def test_nothing_happens_without_typing_start(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(Paper, "status", lambda _: {"connected": True, "running": True, "error": "", "code": CODE, "plans": {"a": {"state": "已结束", "last": 20000.0}}})
     monkeypatch.setattr(Paper, "ask", lambda *_, **__: pytest.fail("传了指令"))
+    monkeypatch.setattr(Paper, "start", lambda *_: pytest.fail("启动了"))
     monkeypatch.setattr(auto_trade, "save", lambda *_, **__: pytest.fail("建了计划"))
     monkeypatch.setattr(selftest, "read_broker", lambda: {"pos": 0, "entries": 0, "stops": 0, "orders": 0})
     monkeypatch.setattr("builtins.input", lambda _: "")
@@ -125,12 +126,13 @@ def test_nothing_happens_without_typing_start(tmp_path, monkeypatch, capsys):
 def test_refuses_an_old_program(monkeypatch, capsys):
     from ibkr_engine.grid.paper import Paper
 
-    monkeypatch.setattr(Paper, "status", lambda _: {"connected": True, "code": "old", "plans": {}})
+    monkeypatch.setattr(Paper, "status", lambda _: {"connected": True, "running": True, "code": "old", "plans": {}})
     monkeypatch.setattr("builtins.input", lambda _: pytest.fail("问了"))
     assert selftest.main() == 2 and "旧版" in capsys.readouterr().out
 
 
-def test_plan_passes_the_real_checks(tmp_path):
+@pytest.mark.parametrize("long", [selftest.LONG, selftest.TRIO_LONG])
+def test_plan_passes_the_real_checks(tmp_path, long):
     from datetime import UTC, datetime
 
     from ibkr_engine.db import init_db
@@ -138,4 +140,5 @@ def test_plan_passes_the_real_checks(tmp_path):
 
     now = datetime(2026, 1, 6, 15, 0, tzinfo=UTC)
     p = selftest.make_plan(20000.13, now.timestamp())
+    p["end"] = p["start"] + long
     assert auto_trade.save(init_db(tmp_path / "e.db"), tmp_path, now, p, "t", paper=True)

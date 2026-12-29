@@ -1,6 +1,6 @@
-"""python -m papertrader --data-dir 目录 --port 4002。由合天的「启动」按钮拉起，不会自己启动。
+"""python -m papertrader --data-dir 目录 --port 4002。由合天在计划快开始时拉起（ADR-0043），都做完自己退出。
 
-实盘多带一个 --live（ADR-0042）：只做用户逐条确认过的，都做完自己退出。
+实盘多带一个 --live（ADR-0042）：只做用户逐条确认过的。
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ log = logging.getLogger("papertrader")
 EARLY = 900     # 开始前多久开始看行情
 RETRY = 5       # 断线后隔多久再连
 SNAPSHOT = 20   # 隔多久要一份全部挂单来核对
-LINGER = 120    # 实盘的都做完后再守多久，等迟到的成交
+LINGER = 120    # 都做完后再守多久，等迟到的成交
 
 
 class App:
@@ -60,10 +60,9 @@ class App:
             self.gw.watch(symbol, r.con_id, r.sec_type)
         for symbol in [s for s in self.gw.watching if s not in live]:
             self.gw.unwatch(symbol)
-        if t.venue.name == "live":
-            self.idle = 0.0 if live or any(p["start_ts"] + LATE > now and pid not in t.runners for pid, p in rows.items()) else self.idle or now
-            if self.idle and now - self.idle > LINGER:
-                self.quit = True
+        self.idle = 0.0 if live or any(p["start_ts"] + LATE > now and pid not in t.runners for pid, p in rows.items()) else self.idle or now
+        if self.idle and now - self.idle > LINGER:
+            self.quit = True
 
     def _add(self, p: dict[str, Any], con_id: int, kind: str, tick: float, error: str) -> None:
         self.asked.discard(p["plan_id"])
@@ -80,7 +79,7 @@ class App:
                     self.store.reply(cid, "还有计划在跑，先平仓再停")
                 else:
                     self.quit = True
-                    self.store.forget()  # 停了就作废，还没开始的要重新确认
+                    self.store.forget()  # 停了就作废，还没开始的要重新提交
                     self.store.reply(cid, "")
             else:
                 log.info("指令 %s %s %s", plan_id, action, price or "")
@@ -105,7 +104,7 @@ class App:
             if now >= self.next_snapshot:
                 self.next_snapshot = now + SNAPSHOT
                 self.gw.refresh()
-        if self.t.venue.name == "live" and now >= self.next_minds:  # 没连上时也要报，页面靠它知道哪几条启动了
+        if self.t.venue.name == "live" and now >= self.next_minds:  # 没连上时也要报，页面靠它知道管着哪几条
             self.next_minds = now + 1
             self.t.minds = [p["plan_id"] for p in self.store.plans() if self.t.venue.wants(p)]
         self.t.tick()
@@ -168,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
             app.once()
     except Exception as exc:
         log.exception("出错停了")
-        store.publish({**trader.view(), "stopped": True, "error": f"下单程序出错停了（{exc}）。止损还在盈透，可以再点启动接着管"[:200]})
+        store.publish({**trader.view(), "stopped": True, "error": f"下单程序出错停了（{exc}）。止损还在盈透，合天会再拉起来接着管"[:200]})
         raise
     finally:
         gw.close()

@@ -5,7 +5,7 @@
 :root {
   color-scheme: light;
   /* 字体 —— W :root --font-family / --font-family-zh；body computed */
-  --lb-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "PingFang SC", "Heiti SC", "Microsoft YaHei", sans-serif;
+  --lb-font: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "PingFang SC", "Heiti SC", "Microsoft YaHei", sans-serif;
   --lb-num: tabular-nums;                 /* W dd.fontVariantNumeric = tabular-nums（AAPL 页报价网格） */
 
   /* 字号 —— W --font-size-l1 .875rem / --font-size-l2 .75rem / h3 1rem / h2 1.25rem / h1 1.5rem */

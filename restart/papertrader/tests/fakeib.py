@@ -2,6 +2,8 @@
 
 账户、价格、数量全是编的。规则按盈透文档写：附带单等主单整张成交才生效；同一组（类型 2）一张成交多少，
 另外几张减多少；止损限价单到价后变成限价单；到点平仓单到时间才按市价成交。盈透真实行为和文档不一致的地方，这里测不出来。
+2026-12-29 在模拟盘看到并照做：附带单的组名会被盈透换成它自己的，改单时报旧组名就拒绝（10326）；主单成交一部分时，
+附带单报出来的数量先跟着变小，整张成交后晚一步才报回整数。
 """
 
 from __future__ import annotations
@@ -66,6 +68,7 @@ class FakeIB:
         self.gw: Gateway | None = None
         self.now = float(T0)
         self.cap = 10**9                    # 一次最多成交多少
+        self.grown: list[NS] = []           # 主单整张成交后，还没报回整数的附带单
 
     # ---------- 网络那头 ----------
     def receive(self, mid: int, body: bytes, proto: bool) -> None:
@@ -111,6 +114,8 @@ class FakeIB:
         if old is not None:
             if old.state in ("dead", "filled"):
                 return self.say("error", x.oid, 0, 104, "Cannot modify a filled order", "")
+            if x.oca != old.oca:
+                return self.say("error", x.oid, 0, 10326, "OCA group revision is not allowed.", "")
             x.filled, x.hit, x.state = old.filled, old.hit, old.state
             if x.qty <= x.filled:  # 改到比已成交的还少：就算成交完了
                 x.state = "filled"
@@ -119,6 +124,9 @@ class FakeIB:
             for y in self.book.values():  # 最后一张放行，整串一起生效
                 if y.state == "held" and (y.oid in (x.oid, x.parent) or x.parent and y.parent == x.parent):
                     y.state = "live"
+        for y in self.book.values():
+            if y.state == "live" and y.parent and y.oca:
+                y.oca = str(720000000 + y.parent)
         for y in list(self.book.values()):
             if y.state == "live" and (y is x or x.parent and (y.oid == x.parent or y.parent == x.parent)):
                 self._open(y)
@@ -138,10 +146,10 @@ class FakeIB:
             if y.parent == x.oid and y.state == "live" and not x.filled:
                 self.kill(y)
 
-    def _open(self, x: NS) -> None:
+    def _open(self, x: NS, qty: int = 0) -> None:
         s = "Submitted" if not x.trigger else "PreSubmitted"
-        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=9000 + x.oid, totalQuantity=Decimal(x.qty),
-                 auxPrice=x.trigger, lmtPrice=x.price), NS(status=s))  # fmt: skip
+        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=9000 + x.oid, totalQuantity=Decimal(qty or x.qty),
+                 ocaGroup=x.oca, auxPrice=x.trigger, lmtPrice=x.price), NS(status=s))  # fmt: skip
         self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, self.gw.t.venue.client_id, "", 0.0)
 
     # ---------- 撮合 ----------
@@ -150,6 +158,10 @@ class FakeIB:
 
     def trade(self, price: float) -> None:
         self.price = price
+        grown, self.grown = self.grown, []
+        for x in grown:
+            if x.state == "live":
+                self._open(x)
         for x in list(self.active()):
             if x.state != "live":
                 continue
@@ -176,6 +188,12 @@ class FakeIB:
         self._exec(self.execs[-1])
         if not self.lag_pos:
             self.positions()
+        for y in list(self.book.values()):
+            if y.parent == x.oid and y.state == "live":
+                if not done:
+                    self._open(y, x.filled)
+                elif x.filled > q:
+                    self.grown.append(y)
         for y in list(self.book.values()):
             if x.oca and y.oca == x.oca and y is not x and y.state == "live":
                 y.qty -= q

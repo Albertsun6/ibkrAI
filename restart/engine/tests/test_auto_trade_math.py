@@ -123,3 +123,18 @@ def test_plan_the_paper_program_closed_early_shows_as_ended():
 def test_most_money_tied_up():
     assert js("M.worth(D.p)", p=BASE) == 32400  # 300 股 × 108
     assert js("M.worth(D.p)", p={**BASE, "symbol": "MNQ", "low": 20000, "high": 20100, "shares": 3}) == 120600  # 3 手 × 2 × 20100
+
+
+def test_every_line_keeps_its_label_when_lines_are_close():
+    """三条线挨得再近，价格和数量都要写出来，字之间不能叠在一起。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    prices = [105.0, 104.0, 103.98, 103.96, 100.04, 100.02, 100.0, 99.0]
+    kinds = ["stop", "sell", "sell", "sell", "buy", "buy", "buy", "stop"]
+    opts = {"id": "t", "width": 420, "height": 300, "levels": [{"p": p, "kind": k, "qty": 100} for p, k in zip(prices, kinds, strict=True)]}
+    code = f"globalThis.DeskUI = {{ esc: String }}; require({json.dumps(str(JS.with_name('desk-ui-plan.js')))}); console.log(DeskUI.priceLevels({json.dumps(opts)}))"
+    svg = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    labels = [(float(y), float(p)) for y, p in re.findall(r'<text x="0" y="([\d.]+)">([\d.]+)</text>', svg)]
+    assert [p for _, p in labels] == prices
+    assert all(b[0] - a[0] > 14 for a, b in zip(labels, labels[1:], strict=False))

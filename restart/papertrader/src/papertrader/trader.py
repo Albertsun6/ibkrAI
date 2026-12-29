@@ -224,11 +224,12 @@ class Trader:
         for f in self.feeds.values():
             f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
 
-    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0) -> None:
+    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "") -> None:
         o = self.orders.get(oid)
         if o is None:
             return
         o.ib_filled = max(o.ib_filled, filled)
+        o.group = group or o.group
         if status in ("PreSubmitted", "Submitted") and o.state == "dead" and o.lost:  # 没回音的单又冒出来了
             log.warning("%s 晚到了", o.ref)
             o.state, o.lost, o.ending = "live", False, False
@@ -465,7 +466,7 @@ class Trader:
         elif action == "unpause":
             r.pauses.pop(token, None)
         elif action == "hold":
-            r.holds["user"] = "不开仓"
+            r.holds["user"] = "已停止"
         elif action == "resume":
             if r.job:
                 return "正在平仓，不能恢复"
@@ -518,7 +519,7 @@ class Trader:
         if r.job:
             doing = "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
         elif "user" in r.holds:
-            doing = "不开仓"
+            doing = "已停止"
         elif r.holds or r.pauses:
             doing = "暂停开仓"
         alone = r.holds.get("trouble") or r.holds.get("feed") or (f"{gone}，已挂的单还在" if r.running and (gone := self.frozen(r)) else "") or ("行情是延迟的" if f.kind == DELAYED else "")

@@ -1,4 +1,7 @@
-"""自动交易页：记预测、选策略、改设置，启动和停止下单程序。这里不发单，也不碰订单与草稿。"""
+"""自动交易页：记预测、选策略、改设置，给下单程序传话。这里不发单，也不碰订单与草稿。
+
+提交一条真下单的计划就等于同意它到时间自己下单（ADR-0043），所以这个接口只给用户点的确认框用，AI 和语音不能调。
+"""
 
 from __future__ import annotations
 
@@ -69,7 +72,7 @@ def register_auto_trade_routes(
         data["paper"], runs = paper_view()
         for p in data["plans"]:
             if p["live"]:
-                p["run"], p["mark"] = runs.get(p["plan_id"]), auto_trade.mark(p)
+                p["run"], p["sure"] = runs.get(p["plan_id"]), program().wants(p)
                 if p["state"] == "待开":
                     p["left"] = leftovers(engine.broker, p["symbol"])
         return JSONResponse({"ok": True, **data}, headers={"Cache-Control": "no-store"})
@@ -91,7 +94,19 @@ def register_auto_trade_routes(
     async def api_auto_trade_save(request: Request):
         conn, data_dir, now = engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc()
         ok, paper = program().ready(engine.cfg), engine.cfg.is_paper
-        return await write(request, lambda body: auto_trade.save(conn, data_dir, now, body, actor_of(request), ok and paper, ok and not paper))
+
+        def save(body: dict[str, Any]) -> str:
+            real = bool(body.get("live")) and ok and not paper
+            if real:
+                engine.auto_trade_live.set_account(engine.cfg, str(body.get("account") or ""))
+            pid = auto_trade.save(conn, data_dir, now, body, actor_of(request), ok and paper, ok and not paper)
+            plans = auto_trade.latest(conn)
+            if real:
+                engine.auto_trade_live.approve(next(p for p in plans if p["plan_id"] == pid), actor_of(request))
+            program().wake(engine.cfg, plans, now.timestamp())
+            return pid
+
+        return await write(request, save)
 
     @app.post("/api/auto-trade/plans/cancel")
     async def api_auto_trade_cancel(request: Request):
@@ -99,21 +114,6 @@ def register_auto_trade_routes(
         return await write(
             request, lambda body: auto_trade.cancel(conn, now, str(body.get("plan_id") or ""), actor_of(request))
         )
-
-    @app.post("/api/auto-trade/paper/start")
-    async def api_auto_trade_start(request: Request):
-        def start(body: dict[str, Any]) -> None:
-            if engine.cfg.is_paper:
-                return engine.auto_trade_paper.start(engine.cfg)
-            pid = str(body.get("plan_id") or "")
-            plan = next((p for p in auto_trade.latest(engine.store.conn) if p["plan_id"] == pid), None)
-            engine.auto_trade_live.confirm(engine.cfg, plan, str(body.get("mark") or ""), str(body.get("account") or ""), actor_of(request))
-
-        return await write(request, start)
-
-    @app.post("/api/auto-trade/paper/stop")
-    async def api_auto_trade_stop(request: Request):
-        return await write(request, lambda _: program().ask("quit", actor=actor_of(request)))
 
     @app.post("/api/auto-trade/paper/act")
     async def api_auto_trade_act(request: Request):
