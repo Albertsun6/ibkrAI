@@ -56,7 +56,8 @@ tags:
 ## 4. 最终决策与理由（Decision Outcome）
 
 1. **严格只读 WebSocket 推送总控（`web/ws_panel.py` + `panel-live.js`）**：
-   - 协议 `ibkr-panel-ws-v1`：服务端推 `hello`、`snapshot`（保留首个全量基线，`fills.digest` 未变且真正发出后瘦身为 `fills_omitted=true`）、按订阅去重聚合的 `quotes`、按单标签视图元组隔离的 `stock` 与 `15s` `ping`；客户端仅允许发送 `<= 16KB` JSON 文本帧 `pong` 与白名单 `sync`（`tab_id`、`visible`、`desk`、`watchlist`、`detail`），任何未知 `type`、二进制帧或超限速率直接关停。
+   - 协议 `ibkr-panel-ws-v1`：服务端推 `hello`、`snapshot`（保留首个全量基线，`fills.digest` 未变且真正发出后瘦身为 `fills_omitted=true`）、按订阅去重聚合的 `quotes`、按单标签视图元组隔离的 `stock` 与 `15s` `ping`；客户端仅允许发送 `<= 16KB` JSON 文本帧 `pong` 与白名单 `sync`（`tab_id`、`visible`、`desk`、`watchlist`、`detail`），任何未知 `type`、二进制帧或超大帧直接以 `1008` 关停。
+   - **发送频率（2026-12-30 补）**：后端每连接 `10s` 最多收 `60` 帧。网页在唯一出口 `panel-live.js` 控制：内容和上次一样不发，连续变化合并成每 `200ms` 一帧，到点发当时最新的（`10s` 最多 `50` 帧），满 `25s` 仍可续期。万一超限，后端用 `1013`（稍后再试）关，不用 `1008`：网页会自动重连，重连第一帧带完整的最后状态。原先超限也用 `1008`，网页当成鉴权失效、不再重连，连按上下键约 `20` 下实时推送就停了。没选「丢掉多余的帧再请客户端补发」，因为要加一种新消息，旧页面也不认识；`1013` 走现成的重连路径。
    - **安全门禁与认证退避**：在 `websocket.accept()` 前校验 `check_panel_connection_gate` 与 `valid_panel_ws_origin`（拦截跨站 `Origin` 与 `Origin: null`）；客户端收到关闭码 `1008` 或 `4403` 时立即停止重连且不回退 SSE 空转。
    - **连接生命周期与零空转**：`visible=False` 后保留 `10s` 迟滞再释放本连接租约；断线触发 `3s` 按 `(tab_id, conn_gen)` 防抖清理，阻止重连窗口竞态或旧 HTTP beacon 误踢存活标签页；`500ms` 合并推送窗口配合无 `visible` 订阅者即短路 `O(0)` 空转。
 2. **期权零轮询与按需快拍（`ibapi_options_pool.py` / `desk-options.js` / `order-ticket.js`）**：
@@ -80,7 +81,7 @@ tags:
 落地前并发调用 `codex exec -s read-only`（`gpt-6.2-astra`）与 `claude -p --permission-mode plan` 完成方案级红队复核，核心采纳修正如下：
 1. 期权 `one_shot` 等待期移出锁外，未回报价时默认 `md_type=0` 而非误标 live `1`；
 2. 保留 `readonly` 握手兼容性，`10106` 仅降级为提示级别；
-3. WebSocket 强拦截 `Origin: null`、强制 `<= 16KB` 帧限与入站速率保护、`fills_omitted` / 个股 `chart` 基线仅在实际 `send` 完成后推进、用 `asyncio.to_thread` 隔离同步锁操作；
+3. WebSocket 强拦截 `Origin: null`、强制 `<= 16KB` 帧限与入站速率保护（超速改用 `1013`，见 4.1）、`fills_omitted` / 个股 `chart` 基线仅在实际 `send` 完成后推进、用 `asyncio.to_thread` 隔离同步锁操作；
 4. 保留后端 `window=16`、`one_shot=False` 默认行为以兼容既有全量契约单测。
 
 ---

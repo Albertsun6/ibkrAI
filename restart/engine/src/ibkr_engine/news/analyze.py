@@ -22,6 +22,7 @@ import httpx
 
 from ibkr_engine import features
 from ibkr_engine.atomic_json import atomic_write_json, read_json_safe
+from ibkr_engine.news.ai_budget import AiBudgetSpent, row_id, shared_budget
 from ibkr_engine.news.fetch import _fixture_mode
 from ibkr_engine.news.items import NewsItem
 from ibkr_engine.secrets import resolve_secret
@@ -526,6 +527,7 @@ class LlmAnalyzer:
         self._lock = threading.Lock()
         self._memo: OrderedDict[str, dict] = OrderedDict()
         self._down_until = 0.0
+        self.budget = shared_budget(data_dir)
         self._load_disk_cache()
 
     def _cache_path(self) -> Path | None:
@@ -569,7 +571,7 @@ class LlmAnalyzer:
         return ("", "", "", "")
 
     def is_ai_ready(self) -> bool:
-        if time.monotonic() < self._down_until:
+        if time.monotonic() < self._down_until or self.budget.spent():
             return False
         prov, _k, _b, _m = self._provider()
         return bool(prov)
@@ -589,6 +591,7 @@ class LlmAnalyzer:
         """T+0 零网络快路径：命中缓存直接回填，未命中先用规则秒出结果并标 ai_stage='pending'，返回待后台 AI 富化列表。"""
         prov, _k, _b, model = self._provider()
         ai_on = bool(prov) and time.monotonic() >= self._down_until
+        spent = self.budget.spent()
         pending: list[NewsItem] = []
         for item in items:
             if not self._is_candidate(item):
@@ -602,6 +605,9 @@ class LlmAnalyzer:
                         self._memo.move_to_end(ckey)
                 if cached is not None:
                     item.analysis = dict(cached)
+                    continue
+                if spent or self.budget.paused(ckey):
+                    item.analysis = rule_analysis(item, ai_stage="done")
                     continue
                 item.analysis = rule_analysis(item, ai_stage="pending")
                 pending.append(item)
@@ -636,6 +642,10 @@ class LlmAnalyzer:
             self._fill(batch, provider=prov, key=key, base=base, model=model)
             self._save_disk_cache()
             return [it for it in batch if isinstance(it.analysis, dict) and it.analysis.get("via") == "llm"]
+        except AiBudgetSpent:
+            for it in batch:
+                it.analysis = rule_analysis(it, ai_stage="done")
+            return []
         except Exception:
             log.exception("新闻 AI 模型调用失败，退回本地规则")
             self._down_until = time.monotonic() + 120
@@ -644,25 +654,43 @@ class LlmAnalyzer:
             return []
 
     def analyze_single_item(self, item: NewsItem, *, full_text: str = "") -> dict:
-        """按需单条全文深度 AI 归因（供 POST /api/news/analyze 调用）。"""
-        prov, key, base, model = self._provider()
-        if not prov or time.monotonic() < self._down_until:
+        """按需单条全文深度 AI 归因（供 POST /api/news/analyze 调用）。退回规则时用 ai_note 说明为什么。"""
+
+        def _rule(note: str) -> dict:
+            if (before or {}).get("via") == "llm":
+                item.analysis = before  # 已有的 AI 结论比规则强，这次没成不能换掉它
+                return {**before, "ai_note": note}
             item.analysis = rule_analysis(item, ai_stage="done")
-            return dict(item.analysis)
+            return {**item.analysis, "ai_note": note}
+
+        before = item.analysis
+        prov, key, base, model = self._provider()
+        if not prov:
+            return _rule("没配 AI 密钥")
         ckey = self._cache_key(item, model, extra_text=full_text)
         with self._lock:
             cached = self._memo.get(ckey)
         if cached is not None:
             item.analysis = dict(cached)
             return dict(cached)
+        if self.budget.spent():
+            return _rule("今天的 AI 次数用完了")
+        if self.budget.paused(ckey):
+            return _rule("这条连续失败，几小时后再试")
+        if time.monotonic() < self._down_until:
+            return _rule("AI 刚出过错，两分钟后再试")
         try:
             self._fill([item], provider=prov, key=key, base=base, model=model, full_text_map={0: full_text})
             self._save_disk_cache()
+        except AiBudgetSpent:
+            return _rule("今天的 AI 次数用完了")
         except Exception:
             log.exception("单条新闻 AI 深度分析失败，退回规则")
             self._down_until = time.monotonic() + 120
-            item.analysis = rule_analysis(item, ai_stage="done")
-        return dict(item.analysis or rule_analysis(item, ai_stage="done"))
+            return _rule("AI 没连上或回复看不懂")
+        if (item.analysis or {}).get("via") != "llm":
+            return _rule("AI 没给出结论")
+        return dict(item.analysis)
 
     def annotate(self, items: list[NewsItem]) -> None:
         """同步全量分析（保留与既有 /api/news 与单测的完全兼容）。"""
@@ -685,6 +713,7 @@ class LlmAnalyzer:
         }
         url = base + "/chat/completions"
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        self.budget.take()
         if self._client is not None:
             response = self._client.post(url, headers=headers, json=body, timeout=12.0)
         else:
@@ -717,6 +746,7 @@ class LlmAnalyzer:
         for cand in models:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand}:generateContent"
             headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
+            self.budget.take()
             try:
                 if self._client is not None:
                     response = self._client.post(url, headers=headers, json=req_body, timeout=6.5)
@@ -738,7 +768,7 @@ class LlmAnalyzer:
                 continue
         if last_exc is not None:
             raise last_exc
-        raise ValueError("empty gemini response")
+        return ""
 
     def _fill(
         self,
@@ -785,16 +815,24 @@ class LlmAnalyzer:
         else:
             content = self._call_gemini(key=key, model=model, sys_prompt=sys_prompt, user_prompt=user_prompt)
 
-        rows = _parse_array(content)
+        ckeys = [self._cache_key(item, model, extra_text=ft_map.get(index, "")) for index, item in enumerate(items)]
+        try:
+            rows = _parse_array(content)
+        except ValueError:
+            for ckey in ckeys:
+                self.budget.failed(ckey)
+            raise
         by_id: dict[int, dict] = {}
         for row in rows:
-            if isinstance(row, dict) and isinstance(row.get("id"), int):
-                by_id[row["id"]] = row
+            rid = row_id(row.get("id")) if isinstance(row, dict) else None
+            if rid is not None:
+                by_id[rid] = row
         for index, item in enumerate(items):
             base_rule = rule_analysis(item, ai_stage="done")
             row = by_id.get(index)
             if row is None:
                 item.analysis = base_rule
+                self.budget.failed(ckeys[index])
                 continue
             stance, stance_zh = _normalize_stance(row.get("stance"))
             stance_label = stance_label_for(stance)
@@ -838,7 +876,8 @@ class LlmAnalyzer:
                 "via": "llm",
             }
             item.analysis = analysis
-            ckey = self._cache_key(item, model, extra_text=ft_map.get(index, ""))
+            ckey = ckeys[index]
+            self.budget.succeeded(ckey)
             with self._lock:
                 self._memo[ckey] = dict(analysis)
                 self._memo.move_to_end(ckey)

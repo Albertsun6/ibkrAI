@@ -16,6 +16,7 @@ import subprocess
 import time
 from types import SimpleNamespace
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 from starlette.websockets import WebSocketDisconnect
@@ -28,7 +29,14 @@ from ibkr_engine.ib.ibapi_session import IbapiBroker
 from ibkr_engine.ib.pacing import RequestMonitor
 from ibkr_engine.ib.protocol import ContractSpec
 from ibkr_engine.web.app import create_app
-from ibkr_engine.web.ws_panel import PanelWsDeps, PanelWsHub
+from ibkr_engine.web.ws_panel import (
+    INBOUND_WINDOW_SEC,
+    MAX_INBOUND_PER_WINDOW,
+    MAX_WS_FRAME_BYTES,
+    PanelWsDeps,
+    PanelWsHub,
+    register_ws_panel_routes,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "ibkr_engine"
@@ -1134,3 +1142,136 @@ def test_build_stock_push_unifies_with_desk_quotes_and_never_reverts(engine, fak
     detail_pkg = build_stock_detail(engine, "NVDA", chart="intraday", use_rth=0)
     assert detail_pkg["quote"]["last"] == pytest.approx(96.15)
     assert detail_pkg["chart"]["live_price"] == pytest.approx(96.15)
+
+
+def test_ws_over_rate_closes_with_a_code_that_reconnects(tmp_path):
+    """发太快用 1013 关（网页会自动重连并补发最后状态），1008 只留给鉴权失败、超大帧和非法动作。"""
+    deps = PanelWsDeps(
+        cfg=SimpleNamespace(panel_auth="token"),
+        snapshot=lambda: {"positions": [], "fills": []},
+        desk_quotes=lambda _syms: {"ok": True, "rows": []},
+        set_desk_market_data=lambda **_kw: {"ok": True},
+        set_watchlist_page_active=lambda *_a, **_kw: {"ok": True},
+        detail_want=lambda *_a, **_kw: None,
+        detail_release=lambda _s="": None,
+        build_stock_push=lambda *_a, **_kw: None,
+        is_http_detail_watching=lambda _s: False,
+        normalize_symbol=lambda s: str(s or "").strip().upper() or None,
+    )
+
+    def close_code(frames):
+        app = FastAPI()
+        register_ws_panel_routes(app, deps)
+        client = TestClient(app, client=("127.0.0.1", 123))
+        with client.websocket_connect("/api/ws/panel", headers={"host": "testserver", "origin": "http://testserver"}) as ws:
+            for frame in frames:
+                ws.send_text(frame)
+            with pytest.raises(WebSocketDisconnect) as exc_info:
+                for _ in range(300):
+                    ws.receive_text()
+        return exc_info.value.code
+
+    sync = json.dumps({"type": "sync", "visible": True})
+    assert close_code([sync] * (MAX_INBOUND_PER_WINDOW + 1)) == 1013
+    # 已经发满时，非法动作和超大帧仍按违规关
+    assert close_code([sync] * MAX_INBOUND_PER_WINDOW + [json.dumps({"type": "place_order"})]) == 1008
+    assert close_code([sync] * MAX_INBOUND_PER_WINDOW + ["x" * (MAX_WS_FRAME_BYTES + 1)]) == 1008
+
+
+def test_panel_live_sync_dedupes_and_coalesces_in_node_vm():
+    """按住方向键一分钟也不超后端限速；最后一次一定发出；没变不发；25 秒续期还在；1013 会重连。"""
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs"), vm = require("vm"), assert = require("assert");
+const LIMIT = Number(process.argv[2]), WINDOW = Number(process.argv[3]) * 1000;
+let now = 1000000, seq = 0, timers = [], sockets = [];
+const setT = (fn, ms) => { timers.push({ id: ++seq, at: now + (ms || 0), fn }); return seq; };
+const clearT = (id) => { timers = timers.filter((t) => t.id !== id); };
+function advance(ms) {
+  const end = now + ms;
+  for (;;) {
+    const due = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+    if (!due) break;
+    clearT(due.id); now = Math.max(now, due.at); due.fn();
+  }
+  now = end;
+  if (sockets.length) sockets[sockets.length - 1].onmessage({ data: JSON.stringify({ type: "ping", ts: 1 }) });
+}
+const FakeDate = class extends Date { static now() { return now; } };
+const ctx = {
+  Date: FakeDate, location: { protocol: "http:", host: "127.0.0.1:8787" },
+  document: { hidden: false, body: { dataset: {} }, listeners: {}, addEventListener(k, fn) { this.listeners[k] = fn; }, removeEventListener() {} },
+  WebSocket: class {
+    constructor() { this.readyState = 1; this.sent = []; sockets.push(this); }
+    send(d) { const m = JSON.parse(d); if (m.type === "sync") this.sent.push({ at: now, m }); }
+    close() { this.readyState = 3; }
+  },
+  setTimeout: setT, clearTimeout: clearT, setInterval: () => 1, clearInterval() {},
+};
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+const conn = ctx.PanelLive.connect({});
+let ws = sockets[0];
+ws.onopen();
+assert.strictEqual(ws.sent.length, 1, "onopen sends state at once");
+advance(1000);
+
+const desk = (s) => ({ desk: { active: true, symbols: ["AAPL"], indices: false, book: s } });
+const S = ["AAPL", "MSFT", "NVDA", "SPY"];
+// 按住方向键一分钟：每秒 30 下，每下 3 次声明
+for (let i = 0; i < 1800; i++) {
+  const s = S[i % 4];
+  assert.strictEqual(conn.syncView(desk(s)), true, "queued or skipped still counts as sent");
+  assert.strictEqual(conn.syncView({ detail: { symbol: s, chart: "day", use_rth: 1, full: false } }), true);
+  conn.syncView(desk(s));
+  advance(33);
+}
+const worst = Math.max(...ws.sent.map((a) => ws.sent.filter((b) => b.at >= a.at && b.at < a.at + WINDOW).length));
+assert(worst < LIMIT - 5, "over the server limit: " + worst);
+assert(ws.sent.length > 200, "still keeps up while held: " + ws.sent.length);
+advance(1000);
+const last = ws.sent[ws.sent.length - 1].m;
+assert.strictEqual(last.desk.book, S[1799 % 4], "last state must go out");
+assert.strictEqual(last.detail.symbol, S[1799 % 4]);
+
+// 没变就不发；25 秒续期照发
+let n = ws.sent.length;
+for (let i = 0; i < 20; i++) { assert.strictEqual(conn.syncView(desk(last.desk.book)), true); advance(1000); }
+assert.strictEqual(ws.sent.length, n, "unchanged state must not be sent");
+advance(5000);
+conn.syncView(desk(last.desk.book)); advance(1000);
+assert.strictEqual(ws.sent.length, n + 1, "renewal after 25s");
+
+// 点「接管」期权链：内容一样也要发
+const oc = { option_chain: { symbol: "AAPL", expiry: "20270115", center_strike: 250, window: 10, takeover: true } };
+conn.syncView(oc); advance(1000);
+n = ws.sent.length;
+conn.syncView(oc); advance(1000);
+assert.strictEqual(ws.sent.length, n + 1, "takeover is an action, never skipped");
+
+// 切后台马上发，不等合并
+n = ws.sent.length;
+ctx.document.hidden = true; ctx.document.listeners.visibilitychange();
+assert.strictEqual(ws.sent.length, n + 1);
+ctx.document.hidden = false; ctx.document.listeners.visibilitychange();
+
+// 1013：排着队的也不丢，重连后第一帧就是最后状态
+advance(1000);
+conn.syncView(desk("MSFT")); conn.syncView(desk("NVDA"));
+ws.readyState = 3; ws.onclose({ code: 1013 });
+assert.strictEqual(conn.status().authStopped, false);
+advance(3000);
+assert.strictEqual(sockets.length, 2, "must reconnect");
+ws = sockets[1]; ws.onopen();
+assert.strictEqual(ws.sent.length, 1);
+assert.strictEqual(ws.sent[0].m.desk.book, "NVDA");
+console.log("PANEL_SYNC_OK");
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(STATIC / "panel-live.js"), str(MAX_INBOUND_PER_WINDOW), str(INBOUND_WINDOW_SEC)],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+    assert "PANEL_SYNC_OK" in proc.stdout

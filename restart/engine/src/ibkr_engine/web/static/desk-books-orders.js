@@ -262,7 +262,12 @@
     return s.slice(0, 19);
   }
 
-  function renderTimelineBody(host, meta, body) {
+  function loadFailedHtml(retryAttr) {
+    if (window.DeskUI && window.DeskUI.errorBlock) return window.DeskUI.errorBlock({ message: "加载失败", retryAttr: retryAttr });
+    return '<div class="ord-h-empty">加载失败 <button type="button" class="otqbtn" ' + retryAttr + ">重试</button></div>";
+  }
+
+  function renderTimelineBody(host, meta, body, failed) {
     if (!host) return;
     var rows = body && Array.isArray(body.timeline) ? body.timeline : [];
     var relLegs = body && Array.isArray(body.related_legs) ? body.related_legs : [];
@@ -273,7 +278,7 @@
       + '<div class="ord-h-acts">'
       + '<button type="button" class="otqbtn" data-ord-h-refresh="1">刷新</button>'
       + '<button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button>'
-      + "</div></div>";
+      + "</div></div>" + (failed ? loadFailedHtml('data-ord-h-refresh="1"') : "");
 
     var legsHtml = "";
     if (relLegs.length > 1) {
@@ -290,7 +295,7 @@
     }
 
     if (!rows.length) {
-      host.innerHTML = header + legsHtml + '<div class="ord-h-empty">暂无改单或状态流转记录</div>';
+      host.innerHTML = header + legsHtml + (failed ? "" : '<div class="ord-h-empty">暂无改单或状态流转记录</div>');
       return;
     }
 
@@ -355,9 +360,10 @@
       symbol: String(row.symbol || "").toUpperCase()
     };
 
+    var shown = null;  // 这一单已经读到的记录：再读失败时留着
     function fetchTimeline(silent) {
       var reqId = ++historyReqSeq;
-      if (!silent) {
+      if (!silent && !shown) {
         hslot.innerHTML = '<div class="ord-h-head"><div class="ord-h-ttl"><strong>' + esc(meta.symbol || "委托") + ' 变更追溯</strong></div><button type="button" class="otx" data-ord-h-close="1" aria-label="关闭">×</button></div><div class="ord-h-empty">加载历史记录中...</div>';
       }
       var q = "/api/orders/history?perm_id=" + encodeURIComponent(meta.perm_id)
@@ -368,11 +374,13 @@
         .then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (body) {
           if (reqId !== historyReqSeq || !historyOpen || hslot.hidden) return;
-          renderTimelineBody(hslot, meta, body || { timeline: [] });
+          if (!body || !Array.isArray(body.timeline)) throw new Error("history");
+          shown = body;
+          renderTimelineBody(hslot, meta, body);
         })
         .catch(function () {
           if (reqId !== historyReqSeq || !historyOpen || hslot.hidden) return;
-          if (!silent) renderTimelineBody(hslot, meta, { timeline: [] });
+          renderTimelineBody(hslot, meta, shown || { timeline: [] }, true);
         });
     }
 
@@ -393,6 +401,7 @@
         meta.perm_id = Number(legBtn.getAttribute("data-ord-h-leg-pid") || 0);
         var did = legBtn.getAttribute("data-ord-h-leg-did");
         if (did) meta.draft_id = did;
+        shown = null;
         fetchTimeline();
       }
     };
@@ -569,13 +578,15 @@
 
   function archiveHeadHtml(tableEl) { return modeHeadHtml("archive", tableEl); }
 
-  function archiveBodyHtml(rows, q) {
+  function archiveBodyHtml(rows, q, failed) {
     var query = String(q || "").trim().toUpperCase();
     var list = (Array.isArray(rows) ? rows : []).filter(function (r) {
       if (!query) return true;
       return ([r.no, r.symbol, r.contract_label, r.ib_order_id, r.status, r.source_zh, r.ai_note, r.tif].join(" ").toUpperCase().indexOf(query) >= 0);
     });
-    return modeBodyHtml("archive", list, "暂无符合条件的历史委托归档", function (r, idx) {
+    var failRow = failed ? '<tr class="empty-row"><td colspan="' + modeTable("archive").cols.length + '">' + loadFailedHtml('data-ord-arch-retry="1"') + "</td></tr>" : "";
+    if (failed && !list.length) return failRow;
+    return failRow + modeBodyHtml("archive", list, "暂无符合条件的历史委托归档", function (r, idx) {
       var sym = String(r.symbol || "").trim().toUpperCase();
       return 'data-symbol="' + esc(sym) + '" data-row-key="' + esc("ARC|" + (r.perm_id || "") + "|" + (r.ib_order_id || "") + "|" + (r.draft_id || "") + "|" + sym + "|" + idx) + '"';
     });

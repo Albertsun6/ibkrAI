@@ -62,7 +62,7 @@ flowchart TB
 
 挂单草稿页可以打一句中文，生成限价或止损限价草稿。模型用本机 Cursor SDK，key 放环境变量 `IBKR_ENGINE_CURSOR_API_KEY` 或钥匙串 `ibkr-engine.cursor-api-key`，不要写进仓库。认不全而且模型不可用时，不出草稿。交易开关默认关着，点确认也不会报单。
 
-新闻页（`#news`）只读，列表默认中文。公开 RSS 始终可拉；Finnhub 用 `IBKR_ENGINE_FINNHUB_API_KEY` 或钥匙串 `ibkr-engine.finnhub-api-key`。分析默认是规则，结论是中文。标题和摘要的翻译用 `IBKR_ENGINE_NEWS_LLM_API_KEY`（钥匙串 `ibkr-engine.news-llm-api-key`）、`IBKR_ENGINE_NEWS_LLM_BASE` 和 `IBKR_ENGINE_NEWS_LLM_MODEL`，不必另开 `IBKR_ENGINE_NEWS_LLM`。`IBKR_ENGINE_NEWS_TRANSLATE=0` 或翻译失败时仍显示英文，原文保留。译文缓存在数据目录 `news_translations.json`。要让模型做利好利空再设 `IBKR_ENGINE_NEWS_LLM=1`。重要条目写在数据目录 `news_push.json`。这个文件给以后的例程读，新闻页自己不发 Grok Bot，也不下单。
+新闻页（`#news`）只读，列表默认中文。公开 RSS 始终可拉；Finnhub 用 `IBKR_ENGINE_FINNHUB_API_KEY` 或钥匙串 `ibkr-engine.finnhub-api-key`。分析默认是规则，结论是中文。标题和摘要的翻译用 `IBKR_ENGINE_NEWS_LLM_API_KEY`（钥匙串 `ibkr-engine.news-llm-api-key`）、`IBKR_ENGINE_NEWS_LLM_BASE` 和 `IBKR_ENGINE_NEWS_LLM_MODEL`，不必另开 `IBKR_ENGINE_NEWS_LLM`。`IBKR_ENGINE_NEWS_TRANSLATE=0` 或翻译失败时仍显示英文，原文保留。译文缓存在数据目录 `news_translations.json`。分析和翻译合计每天最多调用模型 500 次，用 `IBKR_ENGINE_NEWS_AI_DAILY_MAX` 改；用完改用规则结论，美东第二天恢复。同一条连续失败 3 次停 6 小时。要让模型做利好利空再设 `IBKR_ENGINE_NEWS_LLM=1`。重要条目写在数据目录 `news_push.json`。这个文件给以后的例程读，新闻页自己不发 Grok Bot，也不下单。
 
 ---
 
