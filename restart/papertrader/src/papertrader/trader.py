@@ -466,7 +466,7 @@ class Trader:
         elif action == "unpause":
             r.pauses.pop(token, None)
         elif action == "hold":
-            r.holds["user"] = "不开仓"
+            r.holds["user"] = "已停止"
         elif action == "resume":
             if r.job:
                 return "正在平仓，不能恢复"
@@ -519,7 +519,7 @@ class Trader:
         if r.job:
             doing = "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
         elif "user" in r.holds:
-            doing = "不开仓"
+            doing = "已停止"
         elif r.holds or r.pauses:
             doing = "暂停开仓"
         alone = r.holds.get("trouble") or r.holds.get("feed") or (f"{gone}，已挂的单还在" if r.running and (gone := self.frozen(r)) else "") or ("行情是延迟的" if f.kind == DELAYED else "")

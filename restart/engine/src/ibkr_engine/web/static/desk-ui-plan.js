@@ -243,7 +243,7 @@
     el.id = escId;
     el._close = close;
     el.innerHTML = U.modal({
-      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
+      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: opts.real ? "dui-lg is-fit is-live" : "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
       bodyHtml: opts.bodyHtml,
       footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
     });
@@ -257,7 +257,7 @@
     document.body.appendChild(el);
     core.pushEsc(escId, close);
     var ok = el.querySelector("[data-dui-yes]");
-    (opts.ai || opts.warn ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
+    (opts.ai || opts.warn || opts.real ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
     if (opts.ai) root.setTimeout(function () { ok.disabled = false; ok.textContent = opts.okLabel; }, 1000);
     return close;
   }

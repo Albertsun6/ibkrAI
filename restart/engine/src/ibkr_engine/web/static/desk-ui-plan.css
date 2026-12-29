@@ -88,8 +88,10 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-quote { font-size: 21px; color: var(--c-text); font-variant-numeric: tabular-nums; }
 .dui-stack { display: grid; line-height: 1.35; }
 .dui-sum { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-top: 9px; border-top: 1px solid var(--c-line); }
-#at-lasts { gap: 6px; margin-left: -8px; }
-.dui-dock #at-lasts { justify-content: start; }
+.dui-date-row { grid-column: 2 / -1; display: flex; align-items: center; gap: 14px; }
+.dui-side > .dui-next-day { margin-left: -16px; }
+.dui-end { display: flex; align-items: center; width: 100%; min-width: 0; }
+.dui-end .dui-next-day:empty { display: none; }
 .dui-rows .is-half { grid-column: span 2; }
 .dui-bands { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 5px 14px; padding-top: 9px; border-top: 1px solid var(--c-line); text-align: right; color: var(--c-text-2); }
 .dui-bands > :nth-child(4n + 1) { text-align: left; }
@@ -148,6 +150,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-warn-text a { color: inherit; text-decoration: underline; }
 .dui-acts { display: inline-flex; gap: 8px; }
 .dui-acts:empty { display: none; }
+.dui-acts .dui-btn:disabled { opacity: .45; cursor: not-allowed; }
 .dui-foot-line { display: flex; justify-content: flex-end; gap: 18px; }
 
 @media (max-width: 960px) {

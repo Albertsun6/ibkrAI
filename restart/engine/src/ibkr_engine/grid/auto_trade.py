@@ -30,7 +30,7 @@ STRATEGIES = (
 RESULTS = "auto_trade_results.json"
 SETTINGS_KEY = "auto_trade_settings"
 # tol 容差，占区间的百分比；stop 止损算法；ratio 固定止损的盈亏比；floor 推荐止损的最低盈亏比
-DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 4.7, "floor": 2.0}
+DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 3.0, "floor": 2.0}
 FIELDS = (
     "plan_id", "num", "day", "symbol", "contract", "start_ts", "end_ts", "low", "high",
     "strategy", "live", "shares", "dev", "stop_low", "stop_high", "own",
@@ -46,7 +46,7 @@ class PlanError(ValueError):
 
 
 def mark(plan: dict[str, Any]) -> str:
-    """一条计划的指纹。实盘启动时带着它，之后改过一个字就对不上。"""
+    """一条计划的指纹。实盘确认时记下它，之后改过一个字就对不上。"""
     return hashlib.sha256(json.dumps([plan.get(k) for k in FIELDS]).encode()).hexdigest()[:16]
 
 
@@ -194,8 +194,8 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
     plan_id = str(item.get("plan_id") or "")
     ts = now.timestamp()
     start, end = item.get("start"), item.get("end")
-    if item.get("now"):  # 提交就开始；实盘还要单独确认启动，留两分钟
-        start = int(ts) + (120 if live and real else 0)
+    if item.get("now"):  # 提交就开始
+        start = int(ts)
     if type(start) is not int or type(end) is not int:
         raise PlanError("开始和截止时间都要填")
     if start <= ts and not item.get("now"):

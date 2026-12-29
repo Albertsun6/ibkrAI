@@ -1,7 +1,7 @@
 """实盘单独的核对（ADR-0042）。发单仍走 guard.py 那一个出口，这里只管实盘和模拟盘不一样的地方。
 
 模拟盘用 guard.PAPER，两套不混：端口、客户端编号、账本、锁都各是各的。
-不限制做多大：股数、金额由用户在启动前的确认框里定。这里只保证发出去的就是用户确认过的那一份。
+不限制做多大：股数、金额由用户在提交时的确认框里定。这里只保证发出去的就是用户确认过的那一份。
 计划改过一个字，指纹就对不上，要重新确认。
 """
 
@@ -47,7 +47,7 @@ class Live:
         return self.confirmed().get(plan["plan_id"]) == mark(plan)
 
     def plan_error(self, plan: dict[str, Any]) -> str:
-        return "" if self.wants(plan) else "这条没有经你确认，要重新启动"
+        return "" if self.wants(plan) else "这条没有经你确认，要重新提交"
 
     def entry_error(self, ledger: Any, po: Any) -> str:
         """进场单另外要过的。止盈、止损、平仓只减仓，不受这几条限制。"""

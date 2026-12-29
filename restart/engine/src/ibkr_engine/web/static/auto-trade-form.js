@@ -64,7 +64,8 @@
     $("at-date").min = ymd(ctx.now());
     $("at-start").value = form.now ? "现在" : hm(form.start);
     $("at-end").value = hm(end);
-    $("at-lasts").innerHTML = '<span class="dui-next-day">' + (ymd(end) === date ? "" : "+1") + "</span>" + lasts(form.len);
+    $("at-next").textContent = ymd(end) === date ? "" : "+1";
+    $("at-lasts").textContent = "共 " + lasts(form.len);
   }
   function minute() { return Math.floor(ctx.now() / 60) * 60; }
   /* 没填过截止：做两小时左右，落在整点或半点。填过的不动，除非开始改到它后面去了 */
@@ -131,7 +132,7 @@
   function kindSwitch(live) {
     var on = paper();
     return root.DeskUI.switcher({ left: on && !ctx.real() ? "模拟盘" : "实盘", right: "模拟", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
-      tip: on && ctx.real() ? "实盘：真钱，建好后还要单独确认启动；模拟：截止后用真实行情算一遍" : on ? "模拟盘：到点往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
+      tip: on && ctx.real() ? "实盘：真钱，提交后到时间自动买卖；模拟：截止后用真实行情算一遍" : on ? "模拟盘：提交后到时间自动往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
   }
   function strategySelect(value) {
     return root.DeskUI.select({ id: "at-strategy", cls: "is-quiet", value: value, tip: "策略", options: ctx.data().strategies.map(function (s) { return { id: s[0], label: s[1] }; }) });
@@ -165,8 +166,8 @@
         '<label for="at-symbol">标的</label><span class="dui-suggest">' + box("at-symbol", "is-code", 'placeholder="代码" autocapitalize="characters" spellcheck="false"', from.symbol) + '<span id="at-found"></span></span><div class="dui-side" id="at-quote"></div>' +
         '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
         '<div class="dui-side"><label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") + "</div>" +
-        '<label for="at-start">开始</label>' + clock("at-start") + '<div class="dui-side">' + U.input({ id: "at-date", type: "date", cls: "is-date", dataAttr: 'aria-label="日期"' }) + "</div>" +
-        '<label for="at-end">截止</label>' + clock("at-end") + '<div class="dui-side" id="at-lasts"></div>' +
+        '<label for="at-start">开始</label>' + clock("at-start") + '<div class="dui-side"><label for="at-end">截止</label>' + clock("at-end") + '<span class="dui-next-day" id="at-next"></span></div>' +
+        '<label for="at-date">日期</label><div class="dui-date-row">' + U.input({ id: "at-date", type: "date", cls: "is-date" }) + '<span class="dui-muted" id="at-lasts" data-tip="从开始到截止"></span></div>' +
         '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") + '<div class="dui-side" id="at-most"></div>' +
         '<div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div><div class="is-full" id="at-bands"></div>' +
         (plan ? '<div class="is-full">' + ctx.editsHtml(plan) + "</div>" : "") +
@@ -185,8 +186,8 @@
         '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
         '<label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") +
         '<label for="at-start">开始</label>' + clock("at-start") +
-        '<label for="at-date">日期</label>' + U.input({ id: "at-date", type: "date", cls: "is-date" }) +
-        '<label for="at-end">截止</label>' + clock("at-end") + '<div class="dui-side is-half" id="at-lasts"></div>' +
+        '<label for="at-end">截止</label><span class="dui-end">' + clock("at-end") + '<span class="dui-next-day" id="at-next"></span></span>' +
+        '<label for="at-date">日期</label>' + U.input({ id: "at-date", type: "date", cls: "is-date" }) + '<span class="dui-muted is-half" id="at-lasts" data-tip="从开始到截止"></span>' +
         '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") +
         '<div class="is-full dui-side" id="at-most"></div><div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div><div class="is-full" id="at-bands"></div></form>' +
       saveButton() + '<div class="dui-plan-chart" id="at-pic"></div></div>';
@@ -353,13 +354,15 @@
   }
   /* 点「提交」或 AI 填完都先弹确认框，点确认才存 */
   function ask(p, ai) {
-    var o = root.AutoTradeMath.outcome(p);
+    var o = root.AutoTradeMath.outcome(p), full = Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), real = p.live && ctx.real();
     closeAsk();
     asking = root.DeskUI.confirm({
-      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
-      bodyHtml: ctx.planCard(Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
+      real: real,
+      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: real ? "确认，用真钱" : form.plan ? "确认修改" : "确认提交", ai: ai,
+      bodyHtml: real ? root.AutoTradeRun.realBody(full) : ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
       onOk: function () { send("/api/auto-trade/plans", p); }
     });
+    if (real) $("atr-account").addEventListener("input", function () { p.account = this.value.trim(); });
   }
   function closeAsk() { if (asking) asking(); asking = null; }
   function send(url, body) {

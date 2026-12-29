@@ -254,9 +254,6 @@ def test_start_now(conn, tmp_path):
         save(conn, tmp_path, now, item())
 
 
-def test_start_now_with_real_money_leaves_time_to_confirm(conn, tmp_path):
-    body = {**item(minutes=60, live=True), "now": True}
-    auto_trade.save(conn, tmp_path, START, body, real=True)
-    assert auto_trade.latest(conn)[0]["start_ts"] == int(START.timestamp()) + 120
-    auto_trade.save(conn, tmp_path, START, body, paper=True)
-    assert auto_trade.latest(conn)[0]["start_ts"] == int(START.timestamp()) or auto_trade.latest(conn)[1]["start_ts"] == int(START.timestamp())
+def test_start_now_with_real_money_starts_at_once(conn, tmp_path):
+    auto_trade.save(conn, tmp_path, START, {**item(minutes=60, live=True), "now": True}, real=True)
+    assert auto_trade.latest(conn)[0]["start_ts"] == int(START.timestamp())

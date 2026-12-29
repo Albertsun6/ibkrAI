@@ -1,4 +1,6 @@
-"""下单程序的开关和传话：启动、停止、读它写的状态、把用户点的按钮记给它。
+"""下单程序的开关和传话：到时间把它拉起来、读它写的状态、把用户点的按钮记给它。
+
+用户在页面上确认提交过的计划，快到开始时间时自动拉起程序；做到一半退出的也会再拉起来接着管（ADR-0043）。
 
 下单程序在 restart/papertrader，单独一个进程，自己核对端口和账户（ADR-0041）。合天这边不发单，
 也不加载它的代码；只有当前是模拟账户、连的是模拟端口时才肯启动。
@@ -12,6 +14,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from contextlib import closing
 from pathlib import Path
@@ -29,6 +32,7 @@ LIVE_OPEN = True  # ADR-0042：用户 2026-12-29 同意打开。改回 False 就
 CONFIRMED = "CREATE TABLE IF NOT EXISTS confirmed (plan_id TEXT PRIMARY KEY, mark TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL DEFAULT '')"  # 和 papertrader/store.py 一样
 ACCOUNT = "live_account"  # 用户自己设的实盘账号，只在本机数据目录里
 FRESH = 10  # 状态多少秒没更新算没在跑
+EARLY, LATE = 900, 60  # 开始前多久拉起来；过了开始时间多久就不再为它拉
 ACTIONS = ("pause", "unpause", "hold", "resume", "flat")
 
 
@@ -57,6 +61,10 @@ class Paper:
     def __init__(self, data_dir: Path | str) -> None:
         self.folder = Path(data_dir) / "auto_trade"
         self.proc: subprocess.Popen | None = None
+        self.trouble = ""  # 上一次没拉起来的原因，给页面看
+        self._waking = threading.Lock()
+        self._next = self._since = 0.0
+        self._fails = 0
 
     @staticmethod
     def ready(cfg: Any) -> bool:
@@ -70,11 +78,44 @@ class Paper:
         running = not raw.get("stopped", True) and time.time() - float(raw.get("at") or 0) < FRESH
         if self.proc is not None:
             self.proc.poll()  # 收掉已经退出的子进程
-        return {"running": running, "connected": running and bool(raw.get("connected")), "error": str(raw.get("error") or ""), "plans": raw.get("plans") or {}, "code": str(raw.get("code") or ""), "minds": raw.get("minds") or []}
+        return {"running": running, "connected": running and bool(raw.get("connected")), "error": "" if running else str(raw.get("error") or self.trouble), "plans": raw.get("plans") or {}, "code": str(raw.get("code") or ""), "minds": raw.get("minds") or []}
+
+    def wants(self, plan: dict[str, Any]) -> bool:
+        """这条归不归它做。"""
+        return bool(plan["live"])
+
+    def wake(self, cfg: Any, plans: list[dict[str, Any]], now: float) -> bool:
+        """有计划快开始，或者有做到一半的，而程序没在跑，就在后台拉起来。连着没拉起来就越隔越久再试。"""
+        if not self.ready(cfg):
+            return False
+        status, tick = self.status(), time.monotonic()
+        if status["running"]:
+            if tick - self._since > 60:
+                self._fails = 0
+            return False
+        half = any(r.get("state") == "运行" for r in status["plans"].values())
+        if not half and not any(p["start_ts"] - EARLY <= now <= p["start_ts"] + LATE and self.wants(p) for p in plans):
+            return False
+        if tick < self._next or not self._waking.acquire(blocking=False):
+            return False
+        self._since, self._next = tick, tick + min(300, 15 * 2**self._fails)
+        self._fails = min(self._fails + 1, 5)
+
+        def run() -> None:
+            try:
+                self.start(cfg)
+                self.trouble = ""
+            except Exception as exc:  # noqa: BLE001  原因留给页面，下一轮再试
+                self.trouble = str(exc)
+            finally:
+                self._waking.release()
+
+        threading.Thread(target=run, name=f"auto-trade-{self.name}", daemon=True).start()
+        return True
 
     def start(self, cfg: Any) -> None:
         if not self.ready(cfg):
-            raise PlanError(f"只有连着{self.label}时才能启动")
+            raise PlanError(f"只有连着{self.label}时才能下单")
         if self.status()["running"]:
             raise PlanError("已经在跑了")
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -115,7 +156,7 @@ class Paper:
 
 
 class Live(Paper):
-    """实盘。用户在确认框里逐条确认，下单程序只做确认过的；同一个程序可以管几条。"""
+    """实盘。用户提交时在确认框里逐条确认，下单程序只做确认过的；同一个程序可以管几条。"""
 
     name = "live"
     label = "实盘"
@@ -124,32 +165,35 @@ class Live(Paper):
     def ready(cfg: Any) -> bool:
         return LIVE_OPEN and not cfg.is_paper and int(cfg.ib_port) in LIVE_PORTS and (HOME / "papertrader").is_dir()
 
-    def confirm(self, cfg: Any, plan: dict[str, Any] | None, seen: str, account: str = "", actor: str = "") -> None:
-        """seen 是确认框里那条计划的指纹，和库里现在的不一样就不启动。"""
+    def wants(self, plan: dict[str, Any]) -> bool:
+        """用户确认过，而且之后一个字没改。"""
+        try:
+            with closing(sqlite3.connect(f"file:{self.folder / 'live.db'}?mode=ro", uri=True, timeout=5)) as conn:
+                row = conn.execute("SELECT mark FROM confirmed WHERE plan_id = ?", (plan["plan_id"],)).fetchone()
+        except sqlite3.OperationalError:  # 还没确认过任何一条
+            return False
+        return row is not None and row[0] == mark(plan)
+
+    def set_account(self, cfg: Any, account: str) -> None:
+        """存计划之前先过这一关：连着实盘，账号也有。"""
         if not self.ready(cfg):
-            raise PlanError("只有连着实盘时才能启动")
-        if plan is None or not plan["live"]:
-            raise PlanError("找不到这条实盘计划，请刷新页面")
-        if mark(plan) != seen:
-            raise PlanError("这条计划刚改过，请看过再启动")
+            raise PlanError("只有连着实盘时才能下单")
         data_dir = self.folder.parent
         if account and account.strip().upper() != read_account(data_dir):
             if self.status()["running"]:
-                raise PlanError("下单程序正在跑，先停止再换账号")
+                raise PlanError("还有计划在跑，结束后再换账号")
             write_account(data_dir, account)
         if not read_account(data_dir):
             raise PlanError("先填实盘账号")
+
+    def approve(self, plan: dict[str, Any], actor: str = "") -> None:
+        """记下用户确认的就是这一份。只能由用户点确认框的那个请求走到这里。"""
+        if not plan["live"]:
+            raise PlanError("这条不是实盘计划")
+        self.folder.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.folder / "live.db", timeout=5, isolation_level=None)) as conn:
             conn.execute(CONFIRMED)
-            conn.execute("INSERT OR REPLACE INTO confirmed (plan_id, mark, at, actor) VALUES (?,?,?,?)", (plan["plan_id"], seen, time.time(), actor))
-        for _ in range(60):
-            now = self.status()
-            if not now["running"]:
-                return self.start(cfg)
-            if plan["plan_id"] in now["minds"]:
-                return
-            time.sleep(0.1)
-        raise PlanError("下单程序没有接到这条，请先停止再启动")
+            conn.execute("INSERT OR REPLACE INTO confirmed (plan_id, mark, at, actor) VALUES (?,?,?,?)", (plan["plan_id"], mark(plan), time.time(), actor))
 
     def command(self, cfg: Any) -> list[str]:
         return [*super().command(cfg), "--live"]
