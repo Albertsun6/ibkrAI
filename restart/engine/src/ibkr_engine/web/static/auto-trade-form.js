@@ -62,7 +62,6 @@
     var date = ymd(form.start), end = form.start + form.len;
     $("at-date").value = date;
     $("at-date").min = ymd(ctx.now());
-    document.querySelectorAll("#at-date, label[for=at-date]").forEach(function (el) { el.hidden = form.now; });
     $("at-start").value = form.now ? "现在" : hm(form.start);
     $("at-end").value = hm(end);
     $("at-end-label").textContent = ymd(end) === date ? "截止" : "次日";
@@ -87,10 +86,9 @@
     form.len = end > form.start ? end - form.start : end + 86400 - form.start;
   }
   function setDate(value) {
-    if (!value) return paintTime();
-    var old = new Date(form.start * 1000), want = midnight(value) + old.getHours() * 3600 + old.getMinutes() * 60;
-    form.start = Math.max(want, nextHalf());
-    paintTime();
+    if (!value || value === ymd(form.start)) return;
+    var from = form.now ? nextHalf() : form.start;  // 「现在」换到别的日子，就从下一个整点或半点那个钟点开始
+    moveStart(Math.max(at(value, hm(from)), nextHalf()));
   }
   /* 开始选「现在」时跟着钟走，截止不动 */
   function followClock() {

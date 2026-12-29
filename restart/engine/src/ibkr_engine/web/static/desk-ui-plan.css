@@ -84,7 +84,6 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-rows .dui-sel.is-end { width: 130px; }
 .dui-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-left: 8px; color: var(--c-text-2); }
 .dui-side label + .dui-inp, .dui-side label + .dui-sel, .dui-side label + .dui-suggest { margin-left: -10px; }
-.dui-rows [hidden] { display: none; }
 .dui-side > span > b:first-child { color: var(--c-text); }
 .dui-quote { font-size: 21px; color: var(--c-text); font-variant-numeric: tabular-nums; }
 .dui-stack { display: grid; line-height: 1.35; }
