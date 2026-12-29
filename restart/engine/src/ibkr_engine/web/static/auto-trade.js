@@ -78,6 +78,8 @@
     var q = quotes[symbol];
     return !!q && (!!q.stale || /^(bar_close|ib_close|stale_cache|stale_quote|none)?$/.test(q.price_source || ""));
   }
+  /* 能拿来算赚亏的实时行情；旧价、延迟的不用 */
+  function fresh(symbol) { var q = quotes[symbol]; return q && q.last > 0 && !q.delayed && !isOld(symbol) ? q : null; }
   function pull(extra) {
     var id = detailId(), want = extra ? [extra] : [];
     if (root.AutoTradeForm.symbol()) want.push(root.AutoTradeForm.symbol());
@@ -94,6 +96,7 @@
         var c = charts[r.symbol];
         if (c && r.last > 0 && !isOld(r.symbol)) { c.points.push(Number(r.last)); c.times.push(now()); if (c.points.length > 160) { c.points.shift(); c.times.shift(); } }
       });
+      plans().forEach(function (p) { if (p.live) root.AutoTradeRun.reprice(p, fresh(p.symbol)); });
       tick();
       root.AutoTradeForm.onQuote();
     });
@@ -253,7 +256,7 @@
       '<div class="dui-split"><div class="dui-detail-box"><div class="dui-head-line"><strong>' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
         '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + "</span></div>" +
         '<div class="dui-figures"><div><span class="dui-muted">盈亏</span><span class="dui-figure is-big" id="at-net">' + netHtml(p) + "</span></div>" +
-        (ended ? "" : '<div><span class="dui-muted" id="at-last-name">现价</span><span class="dui-figure" id="at-last">--</span></div><dl id="at-gap"></dl>') + "</div>" +
+        (ended ? "" : '<div><span class="dui-muted" id="at-last-name">现价</span><span class="dui-figure" id="at-last">--</span></div><div><span class="dui-muted" data-tip="和昨天收盘比">涨跌</span><span class="dui-figure" id="at-pct">--</span></div><dl id="at-gap"></dl>') + "</div>" +
         (p.live ? '<div id="at-run"></div>' : "") + '<div id="at-chart"></div></div>' +
         (p.live ? '<div class="dui-detail-box" id="at-trades"></div>' : tradesHtml(U, p)) + "</div>" +
       '<div class="dui-kv-row">' + U.kvCard("计划", plan) + (guess.length ? U.kvCard("预计", guess) : "") + real + "</div>" +
@@ -292,6 +295,10 @@
     if ($("at-last")) {
       $("at-last").textContent = last == null ? "--" : money(last);
       $("at-last-name").textContent = last != null && !own && isOld(p.symbol) ? "旧价" : "现价";
+    }
+    if ($("at-pct")) {
+      var prev = (quotes[p.symbol] || {}).prev, pct = last != null && prev > 0 ? (last / prev - 1) * 100 : null;
+      $("at-pct").innerHTML = pct == null ? "--" : '<span class="' + root.DeskUI.pnlCls(pct) + '">' + root.DeskUI.pct(pct) + "</span>";
     }
     if ($("at-gap")) {
       $("at-gap").innerHTML = last == null ? "" : "<dt>距低</dt><dd>" + (last < p.low ? "破 " : "") + money(Math.abs(last - p.low)) + "</dd><dt>距高</dt><dd>" + (last > p.high ? "超 " : "") + money(Math.abs(p.high - last)) + "</dd>";
@@ -335,7 +342,7 @@
     root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(p.symbol) + "?chart=" + s.view + "&rth=0&watch=0&chart_req=1").then(function (res) {
       s.busy = false;
       s.at = Date.now();
-      if (res.ok && res.chart && (res.chart.bars || []).length && res.chart.view === s.view) { s.bars = res.chart.bars; s.chart = res.chart; }
+      if (res.ok && res.chart && (res.chart.bars || []).length && res.chart.view === s.view) { s.bars = res.chart.bars; s.chart = res.chart; if (res.chart.stale_until) s.at -= 17000; }  // 先给的旧数据，三秒后再问
       else if (!s.bars) s.at -= 17000;  // 还在取，三秒后再问
       if (el.isConnected) draw();
     });
@@ -468,7 +475,8 @@
     root.addEventListener("resize", tick);
     var busy = function () { return document.hidden || !(onPage() || root.AutoTradeForm.isOpen()); };
     root.setInterval(function () { if (!busy()) tick(); }, 1000);
-    root.setInterval(function () { if (!busy()) pull(); }, 2000);
+    var beat = 0;
+    root.setInterval(function () { if (!busy() && (detailId() || ++beat % 2)) pull(); }, 1000);  // 监控页一秒一次，别处两秒
     root.setInterval(function () { if (!document.hidden && onPage() && root.AutoTradeRun.wanted()) root.AutoTradeRun.poll(); }, 2000);
     // 状态会随时间变（待开 → 进行中 → 已结束），开着页面时跟着刷新
     root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen()) load(); }, 30000);
@@ -476,7 +484,7 @@
 
   var ctx = {
     data: function () { return state.data; }, now: now, clock: clock, day: day, money: money, signed: signed, unit: unit, two: two, editsHtml: editsHtml,
-    nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, chartOf: chartOf, chart: function (s) { return charts[s]; },
+    nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, fresh: fresh, chartOf: chartOf, chart: function (s) { return charts[s]; },
     pointsOf: pointsOf, timesOf: timesOf, pull: pull, reload: load, toast: toast,
     onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, real: real, span: span, netHtml: netHtml,
     error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, remove: remove, planCard: planCard,

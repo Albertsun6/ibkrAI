@@ -169,3 +169,19 @@ def test_entries_merge_into_two_blocks_with_targets():
     sell, buy = json.loads(done.stdout)
     assert [r["take"] for r in sell["rows"]] == ["100.00", "100.20"] and [r["take"] for r in buy["rows"]] == ["103.80", "104.00"]
     assert sell["foot"] == "止损 105.00 · 23:30 平仓" and buy["qty"] == "20股"
+
+
+def test_floating_follows_the_faster_quote():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    run = {"state": "运行", "last": 100, "floating": 18, "pos": 10, "lots": [{"side": 1, "qty": 20, "net": 38}, {"side": -1, "qty": 10, "net": -20}]}
+    code = (
+        f"require({json.dumps(str(JS.with_name('auto-trade-run.js')))}); const p = {{ run: {json.dumps(run)} }}, out = [];"
+        "const see = (q) => { AutoTradeRun.reprice(p, q); out.push([p.run.last, p.run.floating, ...p.run.lots.map((l) => l.net)]); };"
+        "see({ last: 101 }); see({ last: 101 }); see({ last: 98 }); see(null); console.log(JSON.stringify(out))"
+    )
+    done = subprocess.run([node, "-e", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    # 涨 1 块：多 20 股 +20、空 10 股 −10；同一个价再来一次不重复加；没有实时价就回到程序报的
+    assert json.loads(done.stdout) == [[101, 28, 58, -30], [101, 28, 58, -30], [98, -2, -2, 0], [100, 18, 38, -20]]

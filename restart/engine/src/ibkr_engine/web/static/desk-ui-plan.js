@@ -152,8 +152,10 @@
     return true;
   }
 
+  function pct(v) { return (v < 0 ? "−" : v > 0 ? "+" : "") + Math.abs(v).toFixed(2) + "%"; }
+
   /* 一开一平放一个框。头一行：编号、做多做空、数量、原因、赚亏；下面两行写明买入还是卖出、开仓还是平仓。
-     items: [{no, side（1 做多 / -1 做空）, qty, unit, net, note, open, openAt, close, closeAt, held（还拿着，第二行是现价）}] */
+     items: [{no, side（1 做多 / -1 做空）, qty, unit, net, pct（可不给）, note, open, openAt, close, closeAt, held（还拿着，第二行是现价）}] */
   function tradePairs(items) {
     var line = function (buy, what, price, at) {
       return '<div><span class="' + (what === "现价" ? "dui-muted" : buy ? "is-buy" : "is-sell") + '">' + (what === "现价" ? what : (buy ? "买入" : "卖出") + what) + "</span><b>" + esc(price) + '</b><span class="dui-muted">' + esc(at) + "</span></div>";
@@ -161,7 +163,7 @@
     return '<div class="dui-trades num">' + items.map(function (t) {
       var net = Math.round(t.net);
       return '<div class="dui-trade"><div class="dui-trade-top">' + (t.no ? "<small>" + esc(t.no) + "</small>" : "") + "<b>" + (t.side > 0 ? "做多" : "做空") + " " + t.qty.toLocaleString("en-US") + esc(t.unit || "") + "</b><small>" + esc(t.note || "") + "</small>" +
-        '<b class="' + U.pnlCls(net) + '">' + (net > 0 ? "+" : net < 0 ? "−" : "") + Math.abs(net).toLocaleString("en-US") + "</b></div>" +
+        '<b class="' + U.pnlCls(net) + '">' + (net > 0 ? "+" : net < 0 ? "−" : "") + Math.abs(net).toLocaleString("en-US") + (t.pct == null ? "" : " " + pct(t.pct)) + "</b></div>" +
         line(t.side > 0, "开仓", t.open, t.openAt) + line(t.side < 0, t.held ? "现价" : "平仓", t.close, t.closeAt) + "</div>";
     }).join("") + "</div>";
   }
@@ -282,6 +284,6 @@
 
   Object.assign(U, {
     confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, orderRows: orderRows, orderSets: orderSets, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pct: pct, orderRows: orderRows, orderSets: orderSets, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);
