@@ -11,11 +11,12 @@
 
   /* ---------- 上方：这只股票的自动交易，进行中整行一直闪，结束后变灰再留一小时 ---------- */
   var KEEP = 3600;
-  function stateOf(p, now) { return now < p.start_ts ? "wait" : now < p.end_ts && p.state !== "已结束" ? "run" : "end"; }
+  function stateOf(p, now) { return now < p.start_ts ? "wait" : (now < p.end_ts || unclosed(p)) && p.state !== "已结束" ? "run" : "end"; }
+  function unclosed(p) { return !!p.live && !!p.run && p.run.state === "运行"; }  // 过了截止还没平完
   function topHtml(symbol, runOnly) {
     var c = C(), now = c.now(), rank = { run: 0, wait: 1, end: 2 };
     if (!c.data()) return "";
-    var rows = c.plans().filter(function (p) { return p.symbol === symbol && p.end_ts + KEEP > now && (!runOnly || stateOf(p, now) === "run"); }).sort(function (a, b) {
+    var rows = c.plans().filter(function (p) { return p.symbol === symbol && (p.end_ts + KEEP > now || unclosed(p)) && (!runOnly || stateOf(p, now) === "run"); }).sort(function (a, b) {
       return rank[stateOf(a, now)] - rank[stateOf(b, now)] || a.start_ts - b.start_ts || a.num - b.num;
     });
     return !rows.length ? "" : '<div class="ot-ord-sec"><div class="ot-ord-list">' + rows.map(function (p) {
@@ -59,7 +60,7 @@
       seen = true;
       var q = root.DeskTable && root.DeskTable.getQuote && root.DeskTable.getQuote(p.symbol), pct = R.back(p);
       R.reprice(p, q && q.last > 0 && !q.stale && !q.delayed ? q : null);
-      var html = pct == null ? "" : c.netHtml(p) + '<span class="' + root.DeskUI.pnlCls(pct) + '">' + root.DeskUI.pct(R.back(p)) + "</span>";
+      var html = pct == null ? "" : c.netHtml(p) + '<span class="' + (R.stopped(p) ? "dui-muted" : root.DeskUI.pnlCls(pct)) + '">' + root.DeskUI.pct(R.back(p)) + "</span>";
       if (el._html !== html) el.innerHTML = el._html = html;
     });
     if (seen && !document.hidden && Date.now() - polled > 2000) { polled = Date.now(); R.poll(); }
