@@ -647,7 +647,7 @@
       else if (overlay === "boll") ["boll_up", "boll_mid", "boll_dn"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
     }
     if (!compact && box && Array.isArray(box.refLines) && box.refLines.length) {
-      var trdSvg = typeof window !== "undefined" ? window.DeskChartTrading : null;
+      var trdSvg = typeof window !== "undefined" ? window.DeskChartTrading : null, pills = [];  // pills：已放的标签
       var ordSvgCtx = { lo: lo, hi: hi, plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, yPrice: yPrice, dragOrd: box.draggingOrder || null };
       box.refLines.forEach(function (ref) {
         if (!ref) return;
@@ -655,15 +655,15 @@
           trdSvg.renderOrderLineSvg(parts, ref, ordSvgCtx);
           return;
         }
-        var rp = num(ref.price);
-        if (rp === null || rp < lo || rp > hi) return;
-        var ry = yPrice(rp);
+        var rp = num(ref.price), ry = rp === null || rp < lo || rp > hi ? NaN : yPrice(rp);
         if (!isFinite(ry) || ry < topInset || ry > PH - botInset) return;
-        var kind = ref.kind === "buy" ? "buy" : ref.kind === "sell" ? "sell" : ref.kind === "alert" ? "alert" : "cost";
+        var kind = ref.kind === "buy" ? "buy" : ref.kind === "sell" ? "sell" : ref.kind === "alert" ? "alert" : ref.kind === "stop" ? "stop" : "cost";
         var lbl = String(ref.label || money(rp));
-        var lw = Math.ceil(lbl.length * 6.8) + 12;
+        var lw = Math.ceil(lbl.length * 6.8 + (lbl.match(/[^\x00-\xff]/g) || []).length * 6) + 12;
         var pillX = kind === "cost" ? (plotL + 6) : Math.max(plotL + 2, plotR - lw - 4);
         var pillY = Math.max(topInset + 1, Math.min(PH - botInset - 17, ry - 8));
+        if (kind !== "cost") pills.forEach(function (q) { if (Math.abs(q.y - pillY) < 17 && pillX + lw > q.x) pillX = q.x - lw - 4; });  // 挨得近就往左让
+        pills.push({ x: pillX, y: pillY });
         parts.push(
           '<line class="sd-ref sd-ref-' + kind + '" data-ref-label="' + esc(lbl) + '" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>' +
           '<rect class="sd-ref-pill sd-ref-pill-' + kind + '" x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="' + lw + '" height="16" rx="4"/>' +

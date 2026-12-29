@@ -143,6 +143,82 @@ console.log("ok");
     assert "ok" in proc.stdout
 
 
+def test_attached_orders_sit_under_their_parent_and_working_stock_shows():
+    node = shutil.which("node")
+    assert node
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const listeners = {};
+let intervals = [];
+let nextId = 1;
+const posts = [];
+const elements = {};
+function el(id) {
+  if (!elements[id]) elements[id] = { id, textContent: "", innerHTML: "", value: "", hidden: false, classList: { add() {}, remove() {} }, className: "", parentNode: null, addEventListener() {}, appendChild(node) { node.parentNode = this; } };
+  return elements[id];
+}
+el("list-rows-positions").textContent = JSON.stringify([{ symbol: "AAPL", sec_type: "STK", qty: 10, avg_cost: 100, market_price: 110, market_value: 1100, unrealized_pnl: 100, unrealized_pnl_pct: 0.1, daily_pnl: 5, weight_pct: 0.2, display_name: "苹果" }]);
+el("books-th");
+el("books-tb");
+el("books-title");
+el("books-tabs");
+el("books-q");
+const window = {
+  document: {
+    readyState: "complete",
+    hidden: false,
+    documentElement: { classList: { add() {}, remove() {} } },
+    getElementById(id) { return elements[id] || null; },
+    addEventListener(name, fn) { (listeners[name] = listeners[name] || []).push(fn); },
+  },
+  navigator: { sendBeacon(url, blob) { posts.push({ url, beacon: true, body: blob._text }); return true; } },
+  fetch(url, opts) { posts.push({ url, body: opts && opts.body }); return Promise.resolve({ ok: true, json() { return Promise.resolve({ rows: [] }); } }); },
+  setTimeout(fn) { return 1; },
+  clearTimeout() {},
+  setInterval(fn, ms) { const id = nextId++; intervals.push({ id, fn, ms }); return id; },
+  clearInterval(id) { intervals = intervals.filter((item) => item.id !== id); },
+  addEventListener(name, fn) { (listeners[name] = listeners[name] || []).push(fn); },
+  AbortController: class { constructor() { this.signal = {}; } abort() {} },
+  localStorage: { getItem() { return null; }, setItem() {} },
+};
+window.window = window;
+window.Blob = class { constructor(parts) { this._text = parts.join(""); } };
+let click; el("books-tb").addEventListener = (name, fn) => { if (name === "click") click = fn; };
+vm.createContext(window);
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), window);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
+const life = window.PageLifecycle;
+const books = window.DeskBooks;
+const mk = (id, parent, type, ref, side) => ({ symbol: "ZZZ", sec_type: "STK", client_id: 7, ib_order_id: id, parent_id: parent, order_type: type, order_ref: ref, side, qty: 10, limit_price: 100 + id, no: "OD" + id });
+const open_orders = [
+  mk(5, 0, "LMT", "HTAT1-5-entry", "SELL"), mk(3, 1, "STP LMT", "HTAT1-3-guard", "SELL"), mk(4, 1, "MKT", "HTAT1-4-clock", "SELL"),
+  mk(1, 0, "LMT", "HTAT1-1-entry", "BUY"), mk(2, 1, "LMT", "HTAT1-2-take", "SELL"), mk(12, 11, "STP", "", "SELL"),
+  { ...mk(1, 0, "LMT", "", "BUY"), client_id: 8, no: "OD90" },
+];
+books.apply({ positions: [{ symbol: "AAPL", sec_type: "STK", qty: 10, market_value: 1100 }], open_orders });
+const rows = () => el("books-tb").innerHTML.split("<tr").slice(1);
+const nos = () => rows().map((r) => (r.match(/OD\d+/) || [""])[0]).join();
+books.open("orders");
+if (nos() !== "OD12,OD5,OD1,OD90" || !/止盈 102.00 · 止损 103.00/.test(rows()[2])) throw new Error("folded " + nos());
+click({ stopPropagation() {}, target: { closest: (sel) => (sel === "[data-ord-tgl]" ? { getAttribute: () => "7|1" } : null) } });
+if (nos() !== "OD12,OD5,OD1,OD2,OD3,OD4,OD90") throw new Error("order " + nos());
+const parts = rows();
+if (!/grp-parent/.test(parts[2]) || !/grp-child/.test(parts[3]) || /grp-/.test(parts[0]) || /grp-/.test(parts[1]) || /grp-/.test(parts[6])) throw new Error("class");
+if (!/止盈/.test(parts[3]) || !/>止损</.test(parts[4]) || !/到点平仓/.test(parts[5]) || !/>止损</.test(parts[0])) throw new Error("role");
+books.open("positions");
+if (!/AT1<.*ZZZ/.test(rows()[0]) || !/AAPL/.test(rows()[1])) throw new Error("working " + rows().length);
+books.apply({ positions: [{ symbol: "AAPL", sec_type: "STK", qty: 10, market_value: 1100 }], open_orders: [] });
+if (/ZZZ/.test(el("books-tb").innerHTML)) throw new Error("still there");
+console.log("ok");
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(WEB / "static" / "page-lifecycle.js"), str(WEB / "static" / "desk-books.js")],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
 def test_dashboard_still_serves_place_form(engine):
     engine.start()
     page = TestClient(create_app(engine)).get("/")

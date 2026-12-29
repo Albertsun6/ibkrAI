@@ -301,9 +301,44 @@
       $("at-net").innerHTML = netHtml(p);
     }
     if (!$("at-chart") || !p.shares) return;
+    if (p.state !== "已结束" && p.symbol !== "MNQ" && root.DeskChart) return stockChart($("at-chart"), p, last);
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
     var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: wide < 500 ? 350 : 410, levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
+  }
+
+  /* 和个股页同一套图，线换成这条计划的挂单和止损。MNQ 没有个股图，做完的要看当时那一段，还用价位图 */
+  var stock = null, period = "1min";
+  function stockChart(host, p, last) {
+    if (!stock || stock.symbol !== p.symbol || stock.view !== period) {
+      stock = { symbol: p.symbol, view: period, at: 0, key: "", box: document.createElement("div") };
+      stock.box.innerHTML = '<div class="pbar">' + [["intraday", "分时"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["d5", "5 日"]].map(function (x) {
+        return '<button type="button" class="pd' + (x[0] === period ? " on" : "") + '" data-at-period="' + x[0] + '" data-ai-exempt="pure-visual">' + x[1] + "</button>";
+      }).join("") + '</div><div class="dui-chart"><div class="dui-muted">加载中…</div></div>';
+    }
+    var s = stock, el = s.box.lastElementChild;
+    if (host.firstElementChild !== s.box) host.replaceChildren(s.box);
+    el._symbol = p.symbol; el._view = s.view; el._rth = 0;
+    el._levels = (root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p)).map(function (l) {
+      return { price: l.p, kind: l.kind === "grid" ? "alert" : l.kind, label: (l.tag || ({ buy: "买 ", sell: "卖 " }[l.kind] || "网格 ") + l.qty) + " " + money(l.p) };
+    });
+    if (last != null) el._liveQuote = { symbol: p.symbol, last: last, quote_ts: now() };
+    var draw = function () {
+      var box = { w: el.clientWidth, h: el.clientHeight }, key = JSON.stringify([last, box, el._levels, s.at]);
+      if (!s.bars || !box.w || key === s.key) return;
+      s.key = key;
+      root.DeskChart.drawChart(el, s.bars, s.chart, box);
+    };
+    draw();
+    if (s.busy || Date.now() - s.at < 20000) return;
+    s.busy = true;
+    root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(p.symbol) + "?chart=" + s.view + "&rth=0&watch=0&chart_req=1").then(function (res) {
+      s.busy = false;
+      s.at = Date.now();
+      if (res.ok && res.chart && (res.chart.bars || []).length && res.chart.view === s.view) { s.bars = res.chart.bars; s.chart = res.chart; }
+      else if (!s.bars) s.at -= 17000;  // 还在取，三秒后再问
+      if (el.isConnected) draw();
+    });
   }
 
   /* ---------- 画页面、取数 ---------- */
@@ -394,6 +429,7 @@
       var id;
       if (root.AutoTradeRun.onClick(ev)) return;
       if (hit("retry")) return load();
+      if ((id = hit("period"))) { period = id; return tick(); }
       if (hit("new")) return root.AutoTradeForm.openPlan(ctx, null, null);
       if (hit("settings")) return root.AutoTradeForm.openSettings(ctx);
       if (hit("cols")) return root.LedgerSchemas.openColsModal("auto_trade", t, paintTable);

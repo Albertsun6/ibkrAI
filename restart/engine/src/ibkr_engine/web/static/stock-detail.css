@@ -153,7 +153,9 @@ html[data-theme="light"] .stock-detail {
 .sd-chart .sd-ref-cost { stroke: var(--c-warn); stroke-opacity: 0.48; stroke-dasharray: 3 3; }
 .sd-chart .sd-ref-buy { stroke: #307ef2; }
 .sd-chart .sd-ref-sell { stroke: #ea484c; }
+.sd-chart .sd-ref-stop { stroke: var(--c-text-2); }
 .sd-chart .sd-ref-pill { pointer-events: none; }
+.sd-chart .sd-ref-pill-stop { fill: var(--c-text-2); }
 .sd-chart .sd-ref-pill-cost { fill: var(--c-warn-soft); stroke: var(--c-warn-border); stroke-width: 1; }
 .sd-chart .sd-ref-pill-buy { fill: rgba(48, 126, 242, 0.92); }
 .sd-chart .sd-ref-pill-sell { fill: rgba(234, 72, 76, 0.92); }
@@ -273,3 +275,8 @@ a.stock-link:hover .product-symbol, a.stock-link:hover .product-name, a.stock-li
   .sd-chart-slot { height: 520px; }
   .sd-quote-main { column-gap: 10px; }
 }
+.dui-chart { height: 420px; }
+.dui-chart .sd-ref-buy { stroke: #008f85; stroke-dasharray: none; }
+.dui-chart .sd-ref-sell { stroke: #cc1f1a; stroke-dasharray: none; }
+.dui-chart .sd-ref-pill-buy { fill: #008f85; }
+.dui-chart .sd-ref-pill-sell { fill: #cc1f1a; }
