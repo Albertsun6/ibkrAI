@@ -131,6 +131,8 @@
   }
   function prefill(p) {
     if (!p.high) {
+      var c = C(), going = c.data() && c.plans().find(function (x) { return x.symbol === p.symbol && stateOf(x, c.now()) === "run"; });
+      if (going) { c.openFrom(going.plan_id); return { ok: true, symbol: p.symbol }; }  // 正在跑的直接看它，不然右栏本来就开着时像没反应
       if (p.symbol !== "MNQ") return root.DeskInspector.openAuto(p.symbol);
       root.location.hash = "auto-trade";  // 期货没有个股页
       return { ok: true, symbol: p.symbol };
