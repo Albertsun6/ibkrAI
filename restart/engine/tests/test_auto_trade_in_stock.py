@@ -166,6 +166,26 @@ console.log(JSON.stringify(went));
     assert json.loads(out.stdout) == ["p1", "pane MSFT", "pane AAPL", "pane AAPL"]
 
 
+def test_defaults_follow_the_live_price_once_it_arrives():
+    """先拿到昨收填了默认高低价，实时价一到要按它重填一次；动过的、已经按实时价填过的不再动。"""
+    src = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
+    quote = src[src.index("function onQuote()") :].split("\n")[0]
+    script = """
+let filled = 0, live = null, form = { symbol: "AAPL", onOld: true, live: false }, box = { "at-high": { value: "1" }, "at-shares": { value: "3" } };
+const isPlan = () => true, $ = (id) => box[id], calc = () => 0, ctx = { real: () => false, fresh: () => live };
+const fill = () => { filled++; form.onOld = !ctx.fresh(form.symbol); };
+%s
+const seen = [];
+onQuote(); seen.push(filled); live = { last: 2 }; onQuote(); seen.push(filled); onQuote(); seen.push(filled);
+form.onOld = true; form.ownHigh = form.ownLow = form.ownShares = 1; onQuote(); seen.push(filled);
+console.log(JSON.stringify(seen));
+""" % quote
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=20)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == [0, 1, 1, 1]
+    assert "form.onOld = !ctx.fresh(form.symbol);" in src.split("function fill()")[1].split("\n  }\n")[0]
+
+
 def test_nothing_is_sent_without_the_confirm_box():
     """和挂单一样：点「提交」或 AI 填完都只弹确认框，鼠标点「确认提交」才发请求。"""
     form = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
