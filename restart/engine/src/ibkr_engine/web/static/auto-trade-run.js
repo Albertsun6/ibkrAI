@@ -19,6 +19,16 @@
   function starting(p) { return p.state === "进行中" && (!p.run || p.run.state === "待开"); }
   function post(url, body) { return root.DeskCore.apiJson("/api/auto-trade/paper/" + url, { method: "POST", json: body || {} }); }
 
+  /* 下单程序五秒才报一次价，合天的行情一秒一跳：拿新价把浮动和每笔赚亏重算一遍。q 是新鲜的实时行情，没有就用程序报的 */
+  function reprice(p, q) {
+    var r = p.run;
+    if (!r || r.state !== "运行" || !(r.last > 0)) return;
+    var b = r.base || (r.base = { last: r.last, floating: r.floating, nets: (r.lots || []).map(function (l) { return l.net; }) });
+    var last = q ? Number(q.last) : b.last, d = last - b.last;
+    r.last = last;
+    r.floating = b.floating + r.pos * d;
+    (r.lots || []).forEach(function (l, i) { l.net = b.nets[i] + l.side * l.qty * d; });
+  }
   function net(p) { return p.run && p.run.state !== "没跑" && p.run.state !== "待开" ? p.run.realized + p.run.floating : null; }
 
   /* ---------- 状态和按钮 ---------- */
@@ -108,7 +118,7 @@
     }
     return part("挂单", orders.length, rows, "没有") + part("持仓", lots.length, function () {
       return U.tradePairs(lots.map(function (l) {
-        return { held: true, side: l.side, qty: l.qty, unit: unit, net: l.net, note: l.grid ? "网格" : "", open: ctx.money(l.open), openAt: ctx.clock(l.open_ts, true), close: r.last ? ctx.money(r.last) : "--", closeAt: "" };
+        return { held: true, side: l.side, qty: l.qty, unit: unit, net: l.net, pct: r.last ? l.side * (r.last / l.open - 1) * 100 : null, note: l.grid ? "网格" : "", open: ctx.money(l.open), openAt: ctx.clock(l.open_ts, true), close: r.last ? ctx.money(r.last) : "--", closeAt: "" };
       }));
     }, "没有") + part("已平", done.length, function () {
       return U.tradePairs(done.map(function (t, i) {
@@ -140,7 +150,7 @@
       function shape() { return JSON.stringify([paper().running, paper().ready, ctx.plans().map(function (p) { return p.state; })]); }
       var was = shape();
       ctx.data().paper = res.paper;
-      ctx.plans().forEach(function (p) { if (p.live) p.run = res.runs[p.plan_id] || null; settle(p); });
+      ctx.plans().forEach(function (p) { if (p.live) p.run = res.runs[p.plan_id] || null; reprice(p, ctx.fresh(p.symbol)); settle(p); });
       if (!asking && ctx.plans().some(function (p) { return p.state === "待开" && active(p); })) ctx.reload();  // 刚开始：把「修改」「删除」收起来
       ctx.redraw(was !== shape());
       var now = asking && planOf(asking.id);
@@ -229,7 +239,7 @@
     return true;
   }
 
-  root.AutoTradeRun = {
+  root.AutoTradeRun = { reprice: reprice,
     init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };
