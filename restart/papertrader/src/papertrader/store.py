@@ -66,9 +66,6 @@ class Store:
         """实盘：用户在确认框里点过的计划和它的指纹，由合天写进来。"""
         return dict(self.conn.execute("SELECT plan_id, mark FROM confirmed").fetchall())
 
-    def forget(self) -> None:
-        self.conn.execute("DELETE FROM confirmed")
-
     def commands(self) -> list[tuple]:
         return self.conn.execute("SELECT id, at, plan_id, action, price, token FROM commands WHERE reply IS NULL ORDER BY id").fetchall()
 

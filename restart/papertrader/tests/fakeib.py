@@ -217,7 +217,8 @@ class FakeIB:
         self.say("accountSummaryEnd", 1)
         if self.gw.t.venue.name == "live":
             self.say("accountSummary", 2, "x", "CashBalance", str(self.cash), "USD")
-        self.positions()
+        if self.pos:  # 真盈透刚连上时只报手里有的
+            self.positions()
         self.say("positionEnd")
         for e in self.execs:
             self._exec(e)

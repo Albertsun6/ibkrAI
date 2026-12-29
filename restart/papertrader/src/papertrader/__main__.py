@@ -76,13 +76,6 @@ class App:
         for cid, at, plan_id, action, price, token in self.store.commands():
             if self.t.now() - at > COMMAND_TTL:
                 self.store.reply(cid, "等太久了，没有执行")
-            elif action == "quit":
-                if self.t.busy():
-                    self.store.reply(cid, "还有计划在跑，先平仓再停")
-                else:
-                    self.quit = True
-                    self.store.forget()  # 停了就作废，还没开始的要重新提交
-                    self.store.reply(cid, "")
             else:
                 log.info("指令 %s %s %s", plan_id, action, price or "")
                 self.store.reply(cid, self.t.command(plan_id, action, price, token))

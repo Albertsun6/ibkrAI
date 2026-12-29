@@ -19,7 +19,6 @@ DELAYED = 3         # 盈透的延迟行情，晚 10 到 15 分钟，只在模�
 STALE = 15          # 行情多久没动静算过期
 CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
-PAUSE = 30          # 平仓框开着多久没动就恢复
 
 
 @dataclass
@@ -68,7 +67,6 @@ class Trader:
         self.error = ""
         self.outbox: list[tuple[str, Order]] = []
         self.off_since: dict[str, float] = {}
-        self.moved: list[str] = []
         self.minds: list[str] = []                      # 实盘：现在管着哪几条
 
     # ---------- 给 Runner 和 guard 用的 ----------
@@ -112,7 +110,7 @@ class Trader:
     def room_error(self, o: Order) -> str:
         """进场单：不超过计划的股数，全部计划加起来不超过净值的 2 倍。"""
         r = self.runners[o.plan_id]
-        if not r.running or r.holds or r.pauses or r.job:
+        if not r.running or r.holds or r.job:
             return "现在不开新仓"
         if self.now() >= r.plan["end_ts"]:
             return "已经到截止时间"
@@ -194,7 +192,7 @@ class Trader:
             self.store.save(self)
             for what, o in box:
                 r = self.runners[o.plan_id]
-                if what == "place" and o.kind == "entry" and (r.holds or r.pauses or r.job or self.frozen(r)):  # 排队时刚好停了开仓
+                if what == "place" and o.kind == "entry" and (r.holds or r.job or self.frozen(r)):  # 排队时刚好停了开仓
                     self._unsent(o)
                     continue
                 try:
@@ -478,11 +476,7 @@ class Trader:
             return ""
         if r is None or not r.running:
             return IDLE
-        if action == "pause":
-            r.pauses[token] = self.now() + PAUSE
-        elif action == "unpause":
-            r.pauses.pop(token, None)
-        elif action == "hold":
+        if action == "hold":
             r.holds["user"] = "已停止"
         elif action == "resume":
             if r.job:
@@ -511,7 +505,6 @@ class Trader:
                     return "限价离现价太远"
                 if r.flat:
                     price = 0.0
-            r.pauses.pop(token, None)
             r.rules.active = False
             r.note = ""
             r.close("all", price)
@@ -519,9 +512,6 @@ class Trader:
             return "不认识的指令"
         r.sync(self)
         return ""
-
-    def busy(self) -> bool:
-        return any(r.running for r in self.runners.values())
 
     # ---------- 给页面看的 ----------
     def view(self) -> dict[str, Any]:
@@ -547,10 +537,11 @@ class Trader:
             doing = "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
         elif "user" in r.holds:
             doing = "已停止"
-        elif r.holds or r.pauses:
+        elif r.holds:
             doing = "暂停开仓"
         alone = r.holds.get("trouble") or r.holds.get("feed") or (f"{gone}，已挂的单还在" if r.running and (gone := self.frozen(r)) else "") or ("行情是延迟的" if f.kind == DELAYED else "")
-        if r.running and r.rules is not None and r.rules.waits and not doing:
+        passed = r.running and r.rules is not None and (r.rules.waits or (any(w.parked and not w.is_closed for w in r.rules.wants.values()) and not self.frozen(r)))
+        if passed and not doing:
             alone = "，".join(x for x in (alone, "价格已越过，回来再挂") if x)
         return {
             "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,

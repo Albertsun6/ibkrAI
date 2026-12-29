@@ -53,7 +53,7 @@ def chaos(path, seed: int, strategy: str, user: bool = False, live: bool = False
                 rig.t.command(p["plan_id"], "resume")
         if user and rig.r.running and not down:  # 人在旁边乱点
             if hand.random() < 0.06:
-                rig.t.command(p["plan_id"], hand.choice(["pause", "unpause", "resume", "resume"]), token="a")
+                rig.t.command(p["plan_id"], "resume")
             if hand.random() < 0.02 and rig.r.net:
                 rig.t.command(p["plan_id"], "hold")
             if rig.ts >= flat_at:
