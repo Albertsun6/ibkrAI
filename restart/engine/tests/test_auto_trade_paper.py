@@ -16,7 +16,7 @@ import pytest
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
 from ibkr_engine.grid.auto_trade import PlanError, latest, session_error
-from ibkr_engine.grid.paper import Paper, leftovers
+from ibkr_engine.grid.paper import Live, Paper, leftovers
 
 SRC = Path(__file__).resolve().parents[1] / "src/ibkr_engine"
 START = datetime(2026, 12, 29, 14, 0, tzinfo=UTC)  # 周二美东 9:00
@@ -193,3 +193,88 @@ def test_live_engine_refuses_over_http(engine, web, monkeypatch):
 def test_bad_commands_are_refused(web, monkeypatch, engine, body):
     monkeypatch.setattr(engine.auto_trade_paper, "ask", lambda *a, **k: pytest.fail("传过去了"))
     assert web[0].post("/api/auto-trade/paper/act", json=body, headers=web[1]).status_code == 400
+
+
+# ---------- 实盘（ADR-0042），总开关默认关着 ----------
+REAL = NS(is_paper=False, ib_port=4001)
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    monkeypatch.setattr("ibkr_engine.grid.paper.LIVE_OPEN", True)
+
+
+def test_live_stays_closed_by_default(tmp_path):
+    assert not Live.ready(REAL)
+    with pytest.raises(PlanError, match="连着实盘"):
+        Live(tmp_path).start_plan(REAL, {"live": 1}, "x")
+
+
+@pytest.mark.parametrize("cfg", [NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4002), NS(is_paper=False, ib_port=7497), PAPER])
+def test_live_never_starts_off_the_live_account(tmp_path, monkeypatch, opened, cfg):
+    monkeypatch.setattr("ibkr_engine.grid.paper.subprocess.Popen", lambda *a, **k: pytest.fail("启动了"))
+    assert Live.ready(REAL) and not Live.ready(cfg)
+    with pytest.raises(PlanError, match="连着实盘"):
+        Live(tmp_path).start_plan(cfg, {"live": 1}, "x")
+
+
+def test_real_plan_limits(tmp_path):
+    conn = init_db(tmp_path / "engine.db")
+    put = lambda **k: auto_trade.save(conn, tmp_path, START - timedelta(hours=1), item(**k), real=True)  # noqa: E731
+    for bad, why in (({"shares": 33}, "30 股"), ({"shares": 30, "strategy": "2"}, "区间"), ({"symbol": "MNQ", "shares": 3}, "只做股票")):
+        with pytest.raises(PlanError, match=why):
+            put(**bad)
+    assert put(shares=30)
+
+
+def test_live_start_binds_to_the_plan_that_was_shown(tmp_path, monkeypatch, opened):
+    conn = init_db(tmp_path / "engine.db")
+    auto_trade.save(conn, tmp_path, START - timedelta(hours=1), item(shares=30), real=True)
+    plan, p, ran = latest(conn)[0], Live(tmp_path), []
+    monkeypatch.setattr(p, "start", lambda cfg: ran.append(p.command(cfg)))
+    seen = auto_trade.mark(plan)
+    with pytest.raises(PlanError, match="实盘账号"):
+        p.start_plan(REAL, plan, seen)
+    with pytest.raises(PlanError, match="账号不对"):
+        p.start_plan(REAL, plan, seen, "DU0000000")
+    with pytest.raises(PlanError, match="刚改过"):
+        p.start_plan(REAL, {**plan, "high": 104.5}, seen, "U00000000")
+    for none in (None, {**plan, "live": 0}):
+        with pytest.raises(PlanError, match="找不到"):
+            p.start_plan(REAL, none, seen, "U00000000")
+    assert not ran
+    p.start_plan(REAL, plan, seen, "u00000000")
+    assert ran[0][-2:] == ["--live", f"{plan['plan_id']}:{seen}"] and "U00000000" not in " ".join(ran[0])
+    p.start_plan(REAL, plan, seen)  # 设过一次就不用再填
+    assert len(ran) == 2
+
+
+def test_live_over_http(engine, web, monkeypatch, opened):
+    """连着实盘时：页面拿到「实盘」和「设没设账号」，拿不到账号本身；启动要带着指纹。"""
+    client, headers = web
+    monkeypatch.setattr(type(engine.cfg), "is_paper", property(lambda self: False))
+    monkeypatch.setattr(engine.auto_trade_live, "ready", lambda cfg: True)
+    ran = []
+    monkeypatch.setattr(engine.auto_trade_live, "start", lambda cfg: ran.append(1))
+    monkeypatch.setattr(engine.auto_trade_paper, "start", lambda cfg: pytest.fail("启动了模拟盘的"))
+    start = (engine.clock.now_utc() + timedelta(days=1)).replace(hour=15, minute=0, second=0, microsecond=0)
+    while session_error({"symbol": "ABCD", "start_ts": int(start.timestamp()), "end_ts": int(start.timestamp()) + 7200}):
+        start += timedelta(days=1)
+    made = client.post("/api/auto-trade/plans", json=item(start=start, shares=30), headers=headers)
+    assert made.status_code == 200, made.text
+    page = client.get("/api/auto-trade/plans").json()
+    assert page["paper"]["real"] is True and page["paper"]["account"] is False
+    p = page["plans"][0]
+    go = lambda **b: client.post("/api/auto-trade/paper/start", json=b, headers=headers)  # noqa: E731
+    assert go().status_code == 400 and go(plan_id=p["plan_id"], mark="x", account="U00000000").status_code == 400 and not ran
+    assert go(plan_id=p["plan_id"], mark=p["mark"], account="U00000000").status_code == 200 and ran == [1]
+    after = client.get("/api/auto-trade/plans").text
+    assert '"account":true' in after and "U00000000" not in after
+
+
+def test_real_command_for_live_refuses_until_opened(tmp_path):
+    """用真的启动命令跑一次实盘程序：总开关没开就退出，原因传得回来。"""
+    p = Live(tmp_path)
+    p.asked = "a:b"
+    with pytest.raises(PlanError, match="还没开放"):
+        Paper.start(NS(**{k: getattr(p, k) for k in ("folder", "status", "command", "label", "name")}, proc=None, ready=lambda cfg: True), REAL)

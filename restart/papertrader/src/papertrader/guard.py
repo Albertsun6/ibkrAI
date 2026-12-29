@@ -1,7 +1,9 @@
 """唯一的下单出口。每发一单、每撤一单都在这里核对，对不上就抛 Refused，什么都不发。
 
 核对放在两层：placeOrder / cancelOrder 先查身份和限额；真正往网络写的 sendMsg 再看一次通行证，
-别的写法绕不过去。撤销全部挂单、绑定手动单、行权这些接口一律不通。没有「改成实盘」的参数。
+别的写法绕不过去。撤销全部挂单、绑定手动单、行权这些接口一律不通。
+
+默认是模拟盘（PAPER，ADR-0041）。实盘的核对另写在 live.py（ADR-0042），只有带着用户确认过的计划启动时才用。
 
 合天的总锁（ibkr_engine.ib.safe_client）在这个进程里照样装着，谁直接调用盈透的下单接口都会被它拦下。
 只有这个文件在自己的核对全部通过之后，才用锁里存着的原始方法发单。这是 ADR-0041 开的那一个出口。
@@ -37,9 +39,39 @@ class Refused(RuntimeError):
     """没发出去。文字直接给人看。"""
 
 
+class Paper:
+    """模拟盘的核对。"""
+
+    name = "paper"
+    label = "模拟盘"
+    client_id = CLIENT_ID
+    max_qty = MAX_QTY
+    kinds = frozenset({1, 3})  # 没订阅实时行情时，模拟盘可以用延迟的
+
+    @property
+    def ports(self) -> frozenset[int]:
+        return PAPER_PORTS
+
+    def account_error(self, accounts: list[str]) -> str:
+        return "" if classify_accounts(accounts) == "paper" else "登录的不是模拟账户"
+
+    def wants(self, plan: dict[str, Any]) -> bool:
+        return True
+
+    def plan_error(self, plan: dict[str, Any]) -> str:
+        return ""
+
+    def entry_error(self, ledger: Any, po: Any) -> str:
+        return ""
+
+
+PAPER = Paper()
+
+
 class GuardedClient(EClient):
-    def __init__(self, wrapper: Any, ledger: Any) -> None:
+    def __init__(self, wrapper: Any, ledger: Any, venue: Any = PAPER) -> None:
         EClient.__init__(self, wrapper)
+        self.venue = venue
         self.ledger = ledger  # 见 trader.Trader：orders、pos_of、room_error、net_liq
         self.accounts: list[str] = []
         self._pass = 0
@@ -47,9 +79,9 @@ class GuardedClient(EClient):
 
     # ---------- 身份 ----------
     def connect(self, host: str, port: int, clientId: int) -> None:  # noqa: N803
-        if host != HOST or port not in PAPER_PORTS:
-            raise Refused(f"{host}:{port} 不是本机的模拟盘端口，不连")
-        if clientId != CLIENT_ID:
+        if host != HOST or port not in self.venue.ports:
+            raise Refused(f"{host}:{port} 不是本机的{self.venue.label}端口，不连")
+        if clientId != self.venue.client_id:
             raise Refused("客户端编号不对，不连")
         self.accounts = []
         super().connect(host, port, clientId)
@@ -64,14 +96,14 @@ class GuardedClient(EClient):
     def identity_error(self) -> str:
         if not self.isConnected():
             return "没连上 Gateway"
-        if self.port not in PAPER_PORTS or self.peer_port() != self.port:
-            return "连的不是模拟盘端口"
-        if self.clientId != CLIENT_ID:
+        if self.port not in self.venue.ports or self.peer_port() != self.port:
+            return f"连的不是{self.venue.label}端口"
+        if self.clientId != self.venue.client_id:
             return "客户端编号不对"
         if not self.accounts:
             return "还没认出是哪个账户"
-        if classify_accounts(self.accounts) != "paper":
-            return "登录的不是模拟账户"
+        if error := self.venue.account_error(self.accounts):
+            return error
         if len(self.accounts) != 1:
             return "登录了不止一个账户，分不清用哪个"
         return ""
@@ -105,7 +137,7 @@ class GuardedClient(EClient):
         if po.type not in ("LMT", "STP LMT"):
             return "只发限价单和止损限价单"
         left = po.qty - po.filled
-        if contract.secType not in MAX_QTY or not 0 < left <= MAX_QTY[contract.secType]:
+        if not 0 < left <= self.venue.max_qty.get(contract.secType, 0):
             return f"单笔数量 {left} 超过上限"
         if po.kind == "guard":
             parent = self.ledger.orders.get(po.parent)
@@ -119,7 +151,7 @@ class GuardedClient(EClient):
             if len(self._sent) >= PER_MINUTE:
                 return f"一分钟内下单超过 {PER_MINUTE} 次"
         if po.kind == "entry":
-            error = self.ledger.room_error(po)
+            error = self.venue.entry_error(self.ledger, po) or self.ledger.room_error(po)
             if error:
                 return error
         else:  # 止盈、止损、平仓：只能减仓，不能反手

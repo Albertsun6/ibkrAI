@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from fakeib import Rig, plan
-from papertrader.store import Store
+from papertrader.store import CODE, Store
 from test_run import delayed
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
@@ -74,12 +74,43 @@ def test_nothing_happens_without_typing_start(tmp_path, monkeypatch, capsys):
     from ibkr_engine.grid import auto_trade
     from ibkr_engine.grid.paper import Paper
 
-    monkeypatch.setattr(Paper, "status", lambda _: {"connected": True, "running": True, "error": "", "plans": {"a": {"state": "已结束", "last": 20000.0}}})
+    monkeypatch.setattr(Paper, "status", lambda _: {"connected": True, "running": True, "error": "", "code": CODE, "plans": {"a": {"state": "已结束", "last": 20000.0}}})
     monkeypatch.setattr(Paper, "ask", lambda *_, **__: pytest.fail("传了指令"))
     monkeypatch.setattr(auto_trade, "save", lambda *_, **__: pytest.fail("建了计划"))
     monkeypatch.setattr(selftest, "read_broker", lambda: {"pos": 0, "entries": 0, "stops": 0, "orders": 0})
     monkeypatch.setattr("builtins.input", lambda _: "")
     assert selftest.main() == 1 and "没有开始" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("passed", [True, False])
+def test_only_a_full_pass_is_recorded(tmp_path, monkeypatch, passed):
+    """跑通才记下版本号，实盘启动时要看它。没跑通、程序是旧版都不记。"""
+    from ibkr_engine.db import init_db
+    from ibkr_engine.grid.paper import Paper
+
+    from papertrader import live
+
+    (tmp_path / "auto_trade").mkdir()
+    init_db(tmp_path / "engine.db")
+    state = {"connected": True, "code": CODE, "plans": {"a": {"state": "已结束", "last": 20000.0}}}
+    monkeypatch.setattr(selftest, "DATA", tmp_path)
+    monkeypatch.setattr(live, "TESTED", tmp_path / "auto_trade/selftest_ok.json")
+    monkeypatch.setattr(Paper, "status", lambda _: state)
+    monkeypatch.setattr(selftest, "read_broker", lambda: {"pos": 0, "entries": 0, "stops": 0, "orders": 0})
+    monkeypatch.setattr("builtins.input", lambda text: "开始" if "开始" in text else "")
+    monkeypatch.setattr("ibkr_engine.grid.auto_trade.save", lambda *_, **__: "a")
+
+    def steps(*_):
+        if not passed:
+            raise selftest.Failed("x")
+        state["plans"]["a"].update(realized=0.0, count=1)
+
+    monkeypatch.setattr(selftest, "steps", steps)
+    assert live.selftest_error(CODE)
+    assert selftest.main() == (0 if passed else 1)
+    assert (live.selftest_error(CODE) == "") is passed and live.selftest_error("别的版本")
+    state["code"] = "old"
+    assert selftest.main() == 2
 
 
 def test_plan_passes_the_real_checks(tmp_path):

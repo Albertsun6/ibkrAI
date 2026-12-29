@@ -50,8 +50,8 @@ class Feed:
 
 
 class Trader:
-    def __init__(self, store: Any, clock: Any = time.time) -> None:
-        self.store, self.now = store, clock
+    def __init__(self, store: Any, clock: Any = time.time, venue: Any = guard.PAPER) -> None:
+        self.store, self.now, self.venue = store, clock, venue
         self.gw: Any = None
         self.runners: dict[str, Runner] = {}
         self.orders: dict[int, Order] = {}
@@ -77,8 +77,16 @@ class Trader:
         f = self.feeds.get(symbol)
         return f.last if f and self.now() - f.bar_at < STALE else 0.0
 
+    def feed_error(self, symbol: str) -> str:
+        f = self.feeds.get(symbol) or Feed()
+        if self.now() - f.bar_at >= STALE:
+            return "行情没动静"
+        if f.kind not in self.venue.kinds:
+            return "行情不是实时的" if f.kind == DELAYED else "拿不到行情"
+        return ""
+
     def max_qty(self, sec_type: str) -> int:
-        return guard.MAX_QTY[sec_type]
+        return self.venue.max_qty.get(sec_type, 0)
 
     def pos_of(self, o: Order) -> int:
         r = self.runners[o.plan_id]
@@ -119,9 +127,15 @@ class Trader:
                     v = self._value(x, y.left, y.price)
                     up, down = (up + v, down) if y.side > 0 else (up, down + v)
             total += max(up, down)  # 两头的单只会成交一头，按大的那头算
+        if self.venue.name == "live":
+            return "超过账户里的美元现金" if total > r.cash or self.cash() < 0 else ""
         if total > nav * guard.MAX_LEVERAGE:
             return "总仓位会超过净值的 2 倍"
         return ""
+
+    def cash(self) -> float:
+        """账户里的美元现金，实盘不借钱买就靠它。盈透几分钟才更新一次，所以占用按开始那一刻的数算。"""
+        return self.account.get("CashBalance", 0.0)
 
     def new(self, r: Runner, kind: str, book: str, side: int, qty: int, price: float, **more: Any) -> Order:
         oid = self.next_id
@@ -161,7 +175,8 @@ class Trader:
 
     def cross(self, r: Runner, side: int, wider: int = 0) -> float:
         f = self.feeds.get(r.plan["symbol"])
-        return cross_price(side, f.bid, f.ask, f.last, r.tick, f.kind == DELAYED, wider) if f else 0.0
+        old = f is not None and (f.kind == DELAYED or self.now() - f.bar_at >= STALE)  # 行情停了，报价也是旧的
+        return cross_price(side, f.bid, f.ask, f.last, r.tick, old, wider) if f else 0.0
 
     def flush(self) -> None:
         """先把账落盘，再真的发。这样发出去的每一张单，重启后都认得。"""
@@ -284,7 +299,7 @@ class Trader:
                         self.outbox.append(("cancel", o))
                 self._dead(o, "盈透没回音" if o.lost and o.kind == "entry" else "")
         for x in others.values():
-            if x["client"] == guard.CLIENT_ID:
+            if x["client"] == self.venue.client_id:
                 for r in self.runners.values():
                     if r.running and r.con_id == x["con_id"]:
                         r.trouble("盈透那边有一张没记过账的单，请核对")
@@ -364,8 +379,10 @@ class Trader:
             return error
         if not self.ready:
             return "开始时没连上 Gateway"
-        if f.kind not in (1, DELAYED):
-            return "拿不到行情，不做"
+        if f.kind not in self.venue.kinds:
+            return "行情不是实时的，不做" if f.kind == DELAYED else "拿不到行情，不做"
+        if error := self.venue.plan_error(p):
+            return error
         n = self.held.get(r.con_id, 0)
         w = [x for x in self.others.values() if x["con_id"] == r.con_id]
         if n or w:
@@ -382,6 +399,8 @@ class Trader:
             return f"数量太大，每档不能超过 {self.max_qty(r.sec_type):,}"
         if self._value(r, p["shares"], p["high"]) > nav * guard.MAX_LEVERAGE:
             return "数量太大，超过净值的 2 倍"
+        if self.venue.name == "live" and self._value(r, p["shares"], p["high"]) > self.cash():
+            return "美元现金不够，或还没取到"
         return ""
 
     def _start(self, r: Runner, minutes: list, price: float) -> None:
@@ -392,6 +411,7 @@ class Trader:
         if error:
             r.state, r.note = "没跑", error
             return
+        r.cash = self.cash()
         r.begin(self, minutes, price)
 
     def _cushion(self) -> float:
@@ -407,12 +427,7 @@ class Trader:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:
                 continue
-            f = self.feeds[r.plan["symbol"]]
-            why = "" if self.ready else "断线"
-            if not why and now - f.bar_at >= STALE:
-                why = "行情没动静"
-            if not why and f.kind not in (1, DELAYED):
-                why = "拿不到行情"
+            why = self.feed_error(r.plan["symbol"]) if self.ready else "断线"
             if why:
                 r.holds["feed"] = why
             else:
@@ -479,7 +494,7 @@ class Trader:
     # ---------- 给页面看的 ----------
     def view(self) -> dict[str, Any]:
         return {
-            "at": self.now(), "connected": self.ready, "error": self.error,
+            "at": self.now(), "connected": self.ready, "error": self.error, "only": getattr(self.venue, "plan_id", ""),
             "plans": {pid: self._view(r) for pid, r in self.runners.items()},
         }  # fmt: skip
 

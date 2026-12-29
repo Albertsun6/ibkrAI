@@ -1,12 +1,14 @@
 """模拟盘自检：由人在终端里亲手启动一次，自己走完「建计划 → 成交 → 不开仓 → 恢复开仓 → 平仓」。
 
 会真的往盈透模拟账户发单，所以要在终端里输入「开始」才跑，没有跳过确认的参数（ADR-0041：AI 不能替人启动）。
+跑通后记下是哪一版（selftest_ok.json），实盘只认同一版（ADR-0042）。
 发单仍由下单程序做，这里只建计划、传指令、看结果；每一步另外用只读连接向盈透核对持仓和挂单。
 用法：restart/engine/.venv/bin/python restart/papertrader/selftest.py
 """
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from collections.abc import Callable
@@ -14,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "engine" / "src")]
+sys.path[:0] = [str(ROOT / d / "src") for d in ("engine", "papertrader", "autotrade")]
 DATA = Path.home() / ".ibkr-engine-paper"
 QTY, LEAD, LONG = 15, 90, 1800
 GAP = 3       # 隔几秒看一次
@@ -135,11 +137,15 @@ def main() -> int:
 
     from ibkr_engine.grid import auto_trade
     from ibkr_engine.grid.paper import Paper
+    from papertrader.store import CODE
 
     paper = Paper(DATA)
     status = paper.status()
     if not status["connected"]:
         print("下单程序没在跑或没连上模拟盘：先在「自动交易」页点「启动」")
+        return 2
+    if status["code"] != CODE:
+        print("在跑的下单程序是旧版：先在「自动交易」页点「停止」，再点「启动」")
         return 2
     if any(p["state"] in ("待开", "运行") for p in status["plans"].values()):
         print("还有计划在等或在跑，先结束它")
@@ -173,7 +179,10 @@ def main() -> int:
     except (Failed, auto_trade.PlanError) as exc:
         print("没通过：", exc)
         return 1
-    r = paper.status()["plans"][pid]
+    status = paper.status()
+    if status["code"] == CODE:
+        (DATA / "auto_trade" / "selftest_ok.json").write_text(json.dumps({"code": CODE, "at": time.time()}), encoding="utf-8")
+    r = status["plans"][pid]
     print(f"全部通过。盈亏 {r['realized']:.2f}（模拟资金），成交 {r['count']} 笔")
     return 0
 

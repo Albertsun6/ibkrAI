@@ -1,6 +1,6 @@
 /* 自动交易（#auto-trade）：列表页，点一行进监控页 #auto-trade/编号；新建、修改、设置的弹框在 auto-trade-form.js。
    个股右栏那一格在 auto-trade-pane.js，只管新建，和这页共用数据、行情和同一张表单。
-   界面全用 DeskUI 组件。不下单；模拟在截止后才算，没有的数写「--」，不放假数。模拟盘（live）的真实挂单和按钮在 auto-trade-run.js。 */
+   界面全用 DeskUI 组件。不下单；模拟在截止后才算，没有的数写「--」，不放假数。模拟盘、实盘（live）的真实挂单和按钮在 auto-trade-run.js。 */
 (function (root) {
   "use strict";
 
@@ -35,7 +35,9 @@
     return (d ? d + " 天 " : "") + Math.floor(h / 3600) + ":" + two(Math.floor(h % 3600 / 60)) + ":" + two(h % 60);
   }
   function unit(p) { return p.symbol === "MNQ" ? "手" : "股"; }
-  function kindName(p) { return p.live ? "模拟盘" : "模拟"; }
+  function real() { return !!(state.data && state.data.paper && state.data.paper.real); }
+  function kindName(p) { return p.live ? real() ? "实盘" : "模拟盘" : "模拟"; }
+  function look(p) { return p.live && real() ? "is-live" : "is-sim"; }  // 实盘蓝色，其余灰
   function strategyName(key) {
     var s = ((state.data && state.data.strategies) || []).find(function (row) { return row[0] === key; });
     return s ? s[1] : "--";
@@ -172,7 +174,7 @@
         '<button type="button" class="dui-meta" ' + attr + ' data-tip="' + (fixed ? "赚 : 亏" : "止损按支撑、阻力位算，亏 1 至少赚几") + '">' + (fixed ? "盈亏比" : "推荐 至少") + " <b>" + (fixed ? set.ratio : set.floor) + " : 1</b></button>",
       actionsHtml: root.AutoTradeRun.headButton() + U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
       filtersHtml: U.segmented({ attr: 'data-ai-exempt="pure-visual" data-at-filter', value: state.filter, items: [
-        { id: "all", label: "全部" }, { id: "live", label: "模拟盘", tip: "真的往盈透模拟账户发单；实盘还没开放" }, { id: "sim", label: "模拟" }, { id: "end", label: "已结束" }] }),
+        { id: "all", label: "全部" }, { id: "live", label: real() ? "实盘" : "模拟盘", tip: real() ? "真的往盈透实盘账户发单，是真钱" : "真的往盈透模拟账户发单；实盘还没开放" }, { id: "sim", label: "模拟" }, { id: "end", label: "已结束" }] }),
       toolsHtml: U.input({ id: "at-find", cls: "dui-inp-find", placeholder: "搜索", value: state.find, tip: "编号、代码或名称" }) +
         U.button({ label: "列", attr: 'data-at-cols="1" data-ai-exempt="pure-visual"', tip: "列设置" })
     });
@@ -182,7 +184,7 @@
       pageId: "auto_trade", theadId: "auto-trade-thead", cls: "is-ruled", schema: root.LedgerSchemas.getSchema("auto_trade"),
       rows: shown(), sort: state.sort, tieKey: function (p) { return p.plan_id; },
       emptyText: plans().length ? "没有" : "还没有，点「+ 新建」",
-      rowAttr: function (p) { return 'class="is-click is-sim" tabindex="0" data-at-row="' + esc(p.plan_id) + '"'; },
+      rowAttr: function (p) { return 'class="is-click ' + look(p) + '" tabindex="0" data-at-row="' + esc(p.plan_id) + '"'; },
       renderCell: cell
     });
   }
@@ -251,7 +253,7 @@
         (p.state === "待开" ? U.button({ label: "修改", attr: 'data-at-edit="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' }) + deleteButton(p) : "") +
         '<span class="dui-acts" id="at-run-btns"></span><span class="dui-countdown" id="at-left"></span></div>']) + "</div>" +
       '<div class="dui-split"><div class="dui-detail-box"><div class="dui-head-line"><strong>' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
-        '<span class="dui-kind">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + "</span></div>" +
+        '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + "</span></div>" +
         '<div class="dui-figures"><div><span class="dui-muted">盈亏</span><span class="dui-figure is-big" id="at-net">' + netHtml(p) + "</span></div>" +
         (ended ? "" : '<div><span class="dui-muted" id="at-last-name">现价</span><span class="dui-figure" id="at-last">--</span></div><dl id="at-gap"></dl>') + "</div>" +
         (p.live ? '<div id="at-run"></div>' : "") + '<div id="at-chart"></div></div>' +
@@ -442,11 +444,11 @@
     data: function () { return state.data; }, now: now, clock: clock, day: day, money: money, signed: signed, unit: unit, two: two, editsHtml: editsHtml,
     nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, chartOf: chartOf, chart: function (s) { return charts[s]; },
     pointsOf: pointsOf, timesOf: timesOf, pull: pull, reload: load, toast: toast,
-    onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, span: span, netHtml: netHtml,
+    onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, real: real, span: span, netHtml: netHtml,
     error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, remove: remove, planCard: planCard,
     edit: function (id) { root.AutoTradeForm.openPlan(ctx, planOf(id), null); }
   };
-  /* 模拟盘的新数来了：开关变了才重画整页，平时只改会变的几处 */
+  /* 下单程序的新数来了：开关变了才重画整页，平时只改会变的几处 */
   ctx.redraw = function (all) {
     if (!onPage()) return;
     if (all) return paint();

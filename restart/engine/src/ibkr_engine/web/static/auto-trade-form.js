@@ -86,12 +86,12 @@
     return root.DeskUI.input({ id: id, cls: cls, dataAttr: 'autocomplete="off" ' + (attrs || ""), value: value });
   }
   function saveButton(kind) { return root.DeskUI.button({ label: kind === "settings" ? "保存" : "提交", primary: true, id: "at-save", attr: 'data-at-save="1" data-ai-exempt="destructive"' }); }
-  /* 左边是真发单的那一档：连着盈透模拟账户时叫「模拟盘」、可以选；否则是还没开放的「实盘」 */
+  /* 左边是真发单的那一档：连着盈透模拟账户时叫「模拟盘」、可以选；连着实盘且已开放时叫「实盘」；否则是还不能选的「实盘」 */
   function paper() { var p = ctx.data().paper; return !!(p && p.ready); }
   function kindSwitch(live) {
     var on = paper();
-    return root.DeskUI.switcher({ left: on ? "模拟盘" : "实盘", right: "模拟", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
-      tip: on ? "模拟盘：到点往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
+    return root.DeskUI.switcher({ left: on && !ctx.real() ? "模拟盘" : "实盘", right: "模拟", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
+      tip: on && ctx.real() ? "实盘：真钱，每条最多 30 股，建好后还要单独启动；模拟：截止后用真实行情算一遍" : on ? "模拟盘：到点往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
   }
   function strategySelect(value) {
     return root.DeskUI.select({ id: "at-strategy", cls: "is-quiet", value: value, tip: "策略", options: ctx.data().strategies.map(function (s) { return { id: s[0], label: s[1] }; }) });
@@ -179,7 +179,7 @@
     if (!form.ownShares) {
       var most = M.most(ctx.data().funds, last), n = most ? Math.min(most.buy, most.sell) * 0.9 : 300;
       n = form.symbol === "MNQ" ? 3 : n >= 60 ? Math.floor(n / 30) * 30 : Math.max(3, Math.floor(n / 3) * 3);
-      $("at-shares").value = Math.min(n, 999990);
+      $("at-shares").value = Math.min(n, ctx.real() ? 30 : 999990);  // 实盘每条最多 30 股
     }
     calc();
   }
@@ -277,7 +277,7 @@
     var o = root.AutoTradeMath.outcome(p);
     closeAsk();
     asking = root.DeskUI.confirm({
-      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [p.live ? "模拟盘" : "模拟", p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
+      title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
       bodyHtml: ctx.planCard(Object.assign({}, p, { start_ts: p.start, end_ts: p.end }), '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>"),
       onOk: function () { send("/api/auto-trade/plans", p); }
     });

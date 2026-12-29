@@ -1,4 +1,7 @@
-"""python -m papertrader --data-dir 目录 --port 4002。由合天的「启动」按钮拉起，不会自己启动。"""
+"""python -m papertrader --data-dir 目录 --port 4002。由合天的「启动」按钮拉起，不会自己启动。
+
+实盘多带一个 --live 计划编号:指纹（ADR-0042），只做这一条，做完自己退出。
+"""
 
 from __future__ import annotations
 
@@ -11,15 +14,18 @@ import time
 from pathlib import Path
 from typing import Any
 
-from papertrader import guard
+from ibkr_engine.grid import paper as switch
+from papertrader import guard, live
 from papertrader.gateway import Gateway
-from papertrader.store import COMMAND_TTL, Store
+from papertrader.runner import LATE
+from papertrader.store import CODE, COMMAND_TTL, Store
 from papertrader.trader import Trader
 
 log = logging.getLogger("papertrader")
 EARLY = 900     # 开始前多久开始看行情
 RETRY = 5       # 断线后隔多久再连
 SNAPSHOT = 20   # 隔多久要一份全部挂单来核对
+LINGER = 120    # 实盘那条做完后再守多久，等迟到的成交
 
 
 class App:
@@ -28,11 +34,12 @@ class App:
         self.asked: set[str] = set()
         self.next_connect = self.next_snapshot = self.next_plans = 0.0
         self.quit = False
+        self.idle = 0.0
 
     def plans(self) -> None:
         """把快开始的计划接进来。开始前改过的跟着改，删掉的去掉。"""
         now, t = self.t.now(), self.t
-        rows = {p["plan_id"]: p for p in self.store.plans()}
+        rows = {p["plan_id"]: p for p in self.store.plans() if t.venue.wants(p)}
         for pid, r in list(t.runners.items()):
             if r.state == "待开":
                 if pid not in rows or rows[pid]["symbol"] != r.plan["symbol"] or rows[pid]["start_ts"] > now + EARLY:
@@ -53,6 +60,19 @@ class App:
             self.gw.watch(symbol, r.con_id, r.sec_type)
         for symbol in [s for s in self.gw.watching if s not in live]:
             self.gw.unwatch(symbol)
+        if t.venue.name == "live":
+            self._leave(live or any(p["start_ts"] + LATE > now and pid not in t.runners for pid, p in rows.items()), now)
+
+    def _leave(self, wanted: Any, now: float) -> None:
+        """实盘：那条做完了、没做成或被改过，就自己退出，下一条要用户再启动。"""
+        t = self.t
+        if wanted:
+            self.idle = 0.0
+        elif t.venue.plan_id not in t.runners:
+            self.quit, t.error = True, "这条计划改过、删了或已过开始时间，要重新启动"
+        else:
+            self.idle = self.idle or now
+            self.quit = now - self.idle > LINGER
 
     def _add(self, p: dict[str, Any], con_id: int, kind: str, tick: float, error: str) -> None:
         self.asked.discard(p["plan_id"])
@@ -99,30 +119,56 @@ class App:
         self.store.publish({**self.t.view(), "stopped": self.quit})
 
 
+def live_venue(data_dir: Path, port: int, text: str) -> live.Live:
+    """实盘启动前要齐的几样，缺一样就抛 Refused。"""
+    if not switch.LIVE_OPEN:
+        raise guard.Refused("实盘还没开放")
+    if port not in live.PORTS:
+        raise guard.Refused(f"{port} 不是实盘端口")
+    if error := live.selftest_error(CODE):
+        raise guard.Refused(error)
+    account = switch.read_account(data_dir)
+    if not account:
+        raise guard.Refused("还没设实盘账号")
+    plan_id, _, mark = text.partition(":")
+    return live.Live(account, plan_id, mark)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", type=Path, required=True)
     ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--live", default="")
     args = ap.parse_args(argv)
-    if args.port not in guard.PAPER_PORTS:
+    if not args.live and args.port not in guard.PAPER_PORTS:
         print(f"{args.port} 不是模拟盘端口，不启动", file=sys.stderr)
         return 2
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("ibapi").setLevel(logging.ERROR)  # 它的日志会写出账户号
-    store = Store(args.data_dir)
-    lock = open(store.folder / "paper.lock", "w")  # noqa: SIM115  进程活着就一直占着
+    name = "live" if args.live else "paper"
+    store = Store(args.data_dir, name)
+    lock = open(store.folder / f"{name}.lock", "w")  # noqa: SIM115  进程活着就一直占着
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         print("已经有一个在跑", file=sys.stderr)
         return 3
-    trader = Trader(store)
+    venue: Any = guard.PAPER
+    if args.live:
+        try:
+            venue = live_venue(args.data_dir, args.port, args.live)
+        except guard.Refused as exc:
+            return _refuse(store, str(exc), 2)
+    trader = Trader(store, venue=venue)
     try:
         store.load(trader)
     except Exception as exc:  # noqa: BLE001  读不出来就不能接着管
-        store.publish({**trader.view(), "stopped": True, "error": f"上次的记录读不出来（{exc}）。先在盈透软件里看看有没有没平的"})
         log.exception("上次的记录读不出来")
-        return 4
+        return _refuse(store, f"上次的记录读不出来（{exc}）。先在盈透软件里看看有没有没平的", 4)
+    if other := next((r for r in trader.runners.values() if args.live and r.running and r.plan["plan_id"] != venue.plan_id), None):
+        return _refuse(store, f"AT{other.plan['num']} 还没做完，先启动它接着管", 6, trader)
+    if args.live:  # 上次留下、还没开始的不算
+        trader.runners = {k: r for k, r in trader.runners.items() if r.state != "待开" or venue.wants(r.plan)}
     for r in trader.runners.values():
         trader.feeds.setdefault(r.plan["symbol"], type(trader).feed_for(r))
     gw = trader.gw = Gateway(trader, args.port)
@@ -140,6 +186,11 @@ def main(argv: list[str] | None = None) -> int:
         gw.close()
     store.publish({**trader.view(), "stopped": True})
     return 5 if gw.fatal else 0
+
+
+def _refuse(store: Store, why: str, code: int, trader: Trader | None = None) -> int:
+    store.publish({"at": time.time(), "connected": False, "plans": trader.view()["plans"] if trader else {}, "stopped": True, "error": why})
+    return code
 
 
 if __name__ == "__main__":

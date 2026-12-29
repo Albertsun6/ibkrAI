@@ -1,4 +1,4 @@
-"""下单程序自己的库 auto_trade/paper.db：账（整份存）、用户的指令、出过的事。计划只读合天的库。"""
+"""下单程序自己的库 auto_trade/paper.db（实盘是 live.db）：账（整份存）、用户的指令、出过的事。计划只读合天的库。"""
 
 from __future__ import annotations
 
@@ -28,11 +28,12 @@ COMMAND_TTL = 60  # 程序没开时点的，过一分钟就不算了
 
 
 class Store:
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, name: str = "paper") -> None:
+        self.name = name
         self.dir = Path(data_dir)
         self.folder = self.dir / "auto_trade"
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.folder / "paper.db", timeout=5, isolation_level=None)
+        self.conn = sqlite3.connect(self.folder / f"{name}.db", timeout=5, isolation_level=None)
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=FULL")
         self.conn.executescript(SCHEMA)
@@ -67,7 +68,7 @@ class Store:
         self.conn.execute("UPDATE commands SET reply = ? WHERE id = ?", (text, cid))
 
     def publish(self, view: dict[str, Any]) -> None:
-        path = self.folder / "paper_status.json"
+        path = self.folder / f"{self.name}_status.json"
         part = path.with_suffix(".part")
-        part.write_text(json.dumps({**view, "pid": os.getpid()}, ensure_ascii=False), encoding="utf-8")
+        part.write_text(json.dumps({**view, "pid": os.getpid(), "code": CODE}, ensure_ascii=False), encoding="utf-8")
         part.replace(path)

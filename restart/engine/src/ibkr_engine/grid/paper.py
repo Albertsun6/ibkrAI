@@ -1,7 +1,8 @@
-"""模拟盘下单程序的开关和传话：启动、停止、读它写的状态、把用户点的按钮记给它。
+"""下单程序的开关和传话：启动、停止、读它写的状态、把用户点的按钮记给它。
 
 下单程序在 restart/papertrader，单独一个进程，自己核对端口和账户（ADR-0041）。合天这边不发单，
 也不加载它的代码；只有当前是模拟账户、连的是模拟端口时才肯启动。
+实盘（Live，ADR-0042）是另一个进程、另一套文件，一次只启动一条计划。LIVE_OPEN 是总开关，用户确认那份规定之前不打开。
 """
 
 from __future__ import annotations
@@ -16,17 +17,42 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from ibkr_engine.account_ledger import classify_accounts
 from ibkr_engine.config import ENGINE_ROOT
-from ibkr_engine.grid.auto_trade import PlanError
+from ibkr_engine.grid.auto_trade import PlanError, mark
 
 HOME = ENGINE_ROOT.parent / "papertrader" / "src"
 RULES = ENGINE_ROOT.parent / "autotrade" / "src"
 PORTS = frozenset({4002, 7497})
+LIVE_PORTS = frozenset({4001, 7496})
+LIVE_OPEN = False  # ADR-0042 用户确认后才改成 True
+ACCOUNT = "live_account"  # 用户自己设的实盘账号，只在本机数据目录里
 FRESH = 10  # 状态多少秒没更新算没在跑
 ACTIONS = ("pause", "unpause", "hold", "resume", "flat")
 
 
+def read_account(data_dir: Path | str) -> str:
+    try:
+        text = (Path(data_dir) / "auto_trade" / ACCOUNT).read_text(encoding="utf-8").strip().upper()
+    except OSError:
+        return ""
+    return text if classify_accounts([text]) == "live" else ""
+
+
+def write_account(data_dir: Path | str, text: str) -> None:
+    account = text.strip().upper()
+    if classify_accounts([account]) != "live":
+        raise PlanError("实盘账号不对，应该是 U 开头加数字")
+    path = Path(data_dir) / "auto_trade" / ACCOUNT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(account)
+
+
 class Paper:
+    name = "paper"
+    label = "模拟盘"
+
     def __init__(self, data_dir: Path | str) -> None:
         self.folder = Path(data_dir) / "auto_trade"
         self.proc: subprocess.Popen | None = None
@@ -37,23 +63,23 @@ class Paper:
 
     def status(self) -> dict[str, Any]:
         try:
-            raw = json.loads((self.folder / "paper_status.json").read_text(encoding="utf-8"))
+            raw = json.loads((self.folder / f"{self.name}_status.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             raw = {}
         running = not raw.get("stopped", True) and time.time() - float(raw.get("at") or 0) < FRESH
         if self.proc is not None:
             self.proc.poll()  # 收掉已经退出的子进程
-        return {"running": running, "connected": running and bool(raw.get("connected")), "error": str(raw.get("error") or ""), "plans": raw.get("plans") or {}}
+        return {"running": running, "connected": running and bool(raw.get("connected")), "error": str(raw.get("error") or ""), "plans": raw.get("plans") or {}, "code": str(raw.get("code") or ""), "only": str(raw.get("only") or "")}
 
     def start(self, cfg: Any) -> None:
         if not self.ready(cfg):
-            raise PlanError("只有连着模拟盘时才能启动")
+            raise PlanError(f"只有连着{self.label}时才能启动")
         if self.status()["running"]:
             raise PlanError("已经在跑了")
         self.folder.mkdir(parents=True, exist_ok=True)
         env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TZ") if k in os.environ}
         env["PYTHONPATH"] = os.pathsep.join(map(str, (HOME, RULES, ENGINE_ROOT / "src")))
-        with open(self.folder / "paper.log", "ab") as out:
+        with open(self.folder / f"{self.name}.log", "ab") as out:
             self.proc = subprocess.Popen(  # noqa: S603  合天升级重启时它接着跑
                 self.command(cfg), stdin=subprocess.DEVNULL, stdout=out, stderr=out, env=env, start_new_session=True, close_fds=True,
             )  # fmt: skip
@@ -63,7 +89,7 @@ class Paper:
                 raise PlanError("已经有一个在跑了" if self.proc.returncode == 3 else self.status()["error"] or "没启动成")
             if self.status()["running"]:
                 return
-        raise PlanError("启动了但没有反应，请看 auto_trade/paper.log")
+        raise PlanError("启动了但没有反应，请看 auto_trade/" + self.name + ".log")
 
     def command(self, cfg: Any) -> list[str]:
         return [sys.executable, "-m", "papertrader", "--data-dir", str(self.folder.parent), "--port", str(int(cfg.ib_port))]
@@ -72,7 +98,7 @@ class Paper:
         """记一条指令，等它回话。没照办就把原因抛给用户看。"""
         if not self.status()["running"]:
             raise PlanError("下单程序没在跑，请用盈透软件处理")
-        with closing(sqlite3.connect(self.folder / "paper.db", timeout=5, isolation_level=None)) as conn:
+        with closing(sqlite3.connect(self.folder / f"{self.name}.db", timeout=5, isolation_level=None)) as conn:
             cid = conn.execute(
                 "INSERT INTO commands (at, plan_id, action, price, token, actor) VALUES (?,?,?,?,?,?)",
                 (time.time(), plan_id, action, price, token, actor),
@@ -85,6 +111,39 @@ class Paper:
                         raise PlanError(reply)
                     return
         raise PlanError("下单程序没有回话，请看盈透软件里有没有照办")
+
+
+class Live(Paper):
+    """实盘。每次启动带着用户在确认框里看过的那一条，下单程序只做它。"""
+
+    name = "live"
+    label = "实盘"
+
+    def __init__(self, data_dir: Path | str) -> None:
+        super().__init__(data_dir)
+        self.asked = ""
+
+    @staticmethod
+    def ready(cfg: Any) -> bool:
+        return LIVE_OPEN and not cfg.is_paper and int(cfg.ib_port) in LIVE_PORTS and (HOME / "papertrader").is_dir()
+
+    def start_plan(self, cfg: Any, plan: dict[str, Any] | None, seen: str, account: str = "") -> None:
+        """seen 是确认框里那条计划的指纹，和库里现在的不一样就不启动。"""
+        if not self.ready(cfg):
+            raise PlanError("只有连着实盘时才能启动")
+        if plan is None or not plan["live"]:
+            raise PlanError("找不到这条实盘计划，请刷新页面")
+        if mark(plan) != seen:
+            raise PlanError("这条计划刚改过，请看过再启动")
+        if account:
+            write_account(self.folder.parent, account)
+        if not read_account(self.folder.parent):
+            raise PlanError("先填实盘账号")
+        self.asked = f"{plan['plan_id']}:{seen}"
+        self.start(cfg)
+
+    def command(self, cfg: Any) -> list[str]:
+        return [*super().command(cfg), "--live", self.asked]
 
 
 def leftovers(broker: Any, symbol: str) -> dict[str, int]:

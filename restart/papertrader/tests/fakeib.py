@@ -132,7 +132,7 @@ class FakeIB:
 
     def kill(self, x: NS, code: int = 202) -> None:
         x.state = "dead"
-        self.say("orderStatus", x.oid, "Cancelled", Decimal(x.filled), Decimal(0), 0.0, 0, 0, 0.0, guard.CLIENT_ID, "", 0.0)
+        self.say("orderStatus", x.oid, "Cancelled", Decimal(x.filled), Decimal(0), 0.0, 0, 0, 0.0, self.gw.t.venue.client_id, "", 0.0)
         self.say("error", x.oid, 0, code, "Order Canceled - reason:", "")
         for y in self.book.values():
             if y.parent == x.oid and y.state == "live" and not x.filled:
@@ -140,9 +140,9 @@ class FakeIB:
 
     def _open(self, x: NS) -> None:
         s = "Submitted" if not x.trigger else "PreSubmitted"
-        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=guard.CLIENT_ID, permId=9000 + x.oid, totalQuantity=Decimal(x.qty),
+        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=9000 + x.oid, totalQuantity=Decimal(x.qty),
                  auxPrice=x.trigger, lmtPrice=x.price), NS(status=s))  # fmt: skip
-        self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, guard.CLIENT_ID, "", 0.0)
+        self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, self.gw.t.venue.client_id, "", 0.0)
 
     # ---------- 撮合 ----------
     def active(self) -> list[NS]:
@@ -168,7 +168,7 @@ class FakeIB:
         n = len(self.execs) + 1
         at = datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S UTC").replace("-", " ", 1)
         self.execs.append((x.oid, f"e{n:04d}.01.01", "BOT" if x.side > 0 else "SLD", q, price, at))
-        self.say("orderStatus", x.oid, "Filled" if done else "Submitted", Decimal(x.filled), Decimal(x.qty - x.filled), price, 0, 0, price, guard.CLIENT_ID, "", 0.0)  # fmt: skip
+        self.say("orderStatus", x.oid, "Filled" if done else "Submitted", Decimal(x.filled), Decimal(x.qty - x.filled), price, 0, 0, price, self.gw.t.venue.client_id, "", 0.0)  # fmt: skip
         self._exec(self.execs[-1])
         if not self.lag_pos:
             self.positions()
@@ -182,7 +182,7 @@ class FakeIB:
 
     def _exec(self, e: tuple) -> None:
         oid, eid, side, q, price, at = e
-        self.say("execDetails", -1, None, NS(clientId=guard.CLIENT_ID, orderId=oid, execId=eid, side=side, shares=Decimal(q), price=price, time=at))
+        self.say("execDetails", -1, None, NS(clientId=self.gw.t.venue.client_id, orderId=oid, execId=eid, side=side, shares=Decimal(q), price=price, time=at))
         self.say("commissionAndFeesReport", NS(execId=eid, commissionAndFees=1.0))
 
     def positions(self) -> None:
@@ -193,6 +193,8 @@ class FakeIB:
         for tag, v in (("NetLiquidation", "100000"), ("ExcessLiquidity", str(self.excess))):
             self.say("accountSummary", 1, "x", tag, v, "USD")
         self.say("accountSummaryEnd", 1)
+        if self.gw.t.venue.name == "live":
+            self.say("accountSummary", 2, "x", "CashBalance", str(self.cash), "USD")
         self.positions()
         self.say("positionEnd")
         for e in self.execs:
@@ -201,6 +203,7 @@ class FakeIB:
         self.snapshot()
 
     excess = 90000
+    cash = 5000
 
     def snapshot(self) -> None:
         for x in self.book.values():
@@ -212,10 +215,10 @@ class FakeIB:
 class Rig:
     """假盈透 + 真的 Gateway、guard、Trader。时间由测试拨。"""
 
-    def __init__(self, store: Any, ib: FakeIB | None = None, plans: list[dict] | None = None, port: int = 4002) -> None:
+    def __init__(self, store: Any, ib: FakeIB | None = None, plans: list[dict] | None = None, port: int = 4002, venue: Any = guard.PAPER) -> None:
         self.ib = ib or FakeIB()
         self.store = store
-        self.t = Trader(store, lambda: self.ib.now)
+        self.t = Trader(store, lambda: self.ib.now, venue)
         self.port, self.asked = port, 0.0
         self.ts = T0 - 60
         self.ib.now = float(self.ts)
@@ -232,8 +235,8 @@ class Rig:
             f.kind = 1
 
     def connect(self) -> None:
-        c = self.gw.client = guard.GuardedClient(self.gw, self.t)
-        c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, guard.CLIENT_ID, 222
+        c = self.gw.client = guard.GuardedClient(self.gw, self.t, self.t.venue)
+        c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, self.t.venue.client_id, 222
         c.setConnState(EClient.CONNECTED)
         self.gw.up, self.gw.missing = False, {"positions", "account", "execs", "orders"}
         self.ib.mute = False

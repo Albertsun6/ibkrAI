@@ -70,7 +70,7 @@ class Gateway(EWrapper):
         EWrapper.__init__(self)
         self.t, self.port = trader, port
         self.inbox: queue.Queue = queue.Queue()
-        self.client = guard.GuardedClient(self, trader)
+        self.client = guard.GuardedClient(self, trader, trader.venue)
         self.fatal = ""
         self.contracts: dict[int, Contract] = {}
         self.req = 1000
@@ -100,10 +100,10 @@ class Gateway(EWrapper):
         self.inbox.put((fn, args))
 
     def connect(self) -> None:
-        self.client = guard.GuardedClient(self, self.t)
+        self.client = guard.GuardedClient(self, self.t, self.t.venue)
         self.up, self.watching, self.asking = False, {}, {}
         self.missing, self.hello = set(SYNC), time.monotonic()
-        self.client.connect(guard.HOST, self.port, guard.CLIENT_ID)
+        self.client.connect(guard.HOST, self.port, self.t.venue.client_id)
         if self.client.isConnected():
             threading.Thread(target=self.client.run, name="ib-reader", daemon=True).start()
 
@@ -129,11 +129,13 @@ class Gateway(EWrapper):
         self.up = True
         self.t.on_connected(next_id)
         c = self.client
-        c.reqMarketDataType(3)  # 有实时就给实时，没订阅就给延迟（只有模拟盘这样用）
+        c.reqMarketDataType(max(self.t.venue.kinds))  # 3：有实时就给实时，没订阅就给延迟（只有模拟盘）；1：只要实时
         c.reqAccountSummary(self._next("account"), "All", TAGS)
+        if self.t.venue.name == "live":
+            c.reqAccountSummary(self._next("cash"), "All", "$LEDGER:USD")  # 美元现金单独要，账户本位币可能不是美元
         c.reqPositions()
         f = ExecutionFilter()
-        f.clientId = guard.CLIENT_ID
+        f.clientId = self.t.venue.client_id
         c.reqExecutions(self._next("execs"), f)
         self.refresh()
 
@@ -200,7 +202,7 @@ class Gateway(EWrapper):
 
     def _error(self, rid: int, code: int, text: str) -> None:
         if code == 326:
-            self.fatal = f"客户端编号 {guard.CLIENT_ID} 被占用，可能已经有一个在跑"
+            self.fatal = f"客户端编号 {self.t.venue.client_id} 被占用，可能已经有一个在跑"
             self.client.disconnect()
         elif code == 1100:
             self.t.on_disconnected("Gateway 和盈透断开了")
@@ -210,7 +212,7 @@ class Gateway(EWrapper):
             self.missing = {"execs", "orders"}
             self.t.on_connected(self.t.next_id)
             f = ExecutionFilter()
-            f.clientId = guard.CLIENT_ID
+            f.clientId = self.t.venue.client_id
             self.client.reqExecutions(self._next("execs"), f)
             self.refresh()
         elif rid in self.asking:
@@ -230,7 +232,7 @@ class Gateway(EWrapper):
                   int(order.totalQuantity), float(order.auxPrice), float(order.lmtPrice), str(orderState.status))  # fmt: skip
 
     def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str) -> None:
-        if client == guard.CLIENT_ID and oid in self.t.orders:
+        if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
             self.t.on_order(oid, status, 0, qty, trigger, price)
         elif status not in ("Cancelled", "ApiCancelled", "Filled", "Inactive"):
@@ -240,12 +242,12 @@ class Gateway(EWrapper):
         self._put(self._done, "orders")
 
     def orderStatus(self, orderId, status, filled, remaining, avgFillPrice, permId, parentId, lastFillPrice, clientId, whyHeld, mktCapPrice) -> None:  # noqa: N802, N803
-        if clientId == guard.CLIENT_ID:
+        if clientId == self.t.venue.client_id:
             self._put(self.t.on_order, int(orderId), str(status), int(filled))
 
     def execDetails(self, reqId, contract, execution) -> None:  # noqa: N802, N803
         e = execution
-        if int(e.clientId) == guard.CLIENT_ID:
+        if int(e.clientId) == self.t.venue.client_id:
             side = 1 if str(e.side).upper() in ("BOT", "BUY") else -1
             self._put(self.t.on_exec, int(e.orderId), str(e.execId), side, int(e.shares), float(e.price), exec_ts(e.time))
 
@@ -264,13 +266,15 @@ class Gateway(EWrapper):
         self._put(self._done, "positions")
 
     def accountSummary(self, reqId, account, tag, value, currency) -> None:  # noqa: N802, N803
+        if tag == "CashBalance" and currency != "USD":
+            return
         try:
             self._put(self.t.account.__setitem__, str(tag), float(value))
         except ValueError:
             pass
 
     def accountSummaryEnd(self, reqId) -> None:  # noqa: N802, N803
-        self._put(self._done, "account")
+        self._put(self._done, self.asking.get(reqId, ("account",))[0])
 
     def contractDetails(self, reqId, contractDetails) -> None:  # noqa: N802, N803
         self.found.setdefault(reqId, []).append(contractDetails)
@@ -298,6 +302,8 @@ class Gateway(EWrapper):
             f.kind = kind
 
     def tickPrice(self, reqId, tickType, price, attrib) -> None:  # noqa: N802, N803
+        if int(tickType) > 2 and 3 not in self.t.venue.kinds:  # 66–68 是延迟的，实盘不看
+            return
         if kind := {1: "bid", 2: "ask", 66: "bid", 67: "ask", 68: "trade"}.get(int(tickType)):  # 66–68 是延迟的
             self._put(self._tick, reqId, kind, float(price))
 

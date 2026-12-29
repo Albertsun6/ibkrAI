@@ -4,20 +4,25 @@ import math
 import random
 
 import pytest
-from fakeib import T0, Rig, plan
+from fakeib import T0, FakeIB, Rig, plan
+from papertrader.live import Live
 from papertrader.store import Store
+
+from ibkr_engine.grid.auto_trade import mark
 
 
 def wave(sec: float) -> float:
     return 0.6 * math.sin(sec / 720 * 2 * math.pi)
 
 
-def chaos(path, seed: int, strategy: str, user: bool = False) -> Rig:
+def chaos(path, seed: int, strategy: str, user: bool = False, live: bool = False) -> Rig:
     rnd, hand = random.Random(seed), random.Random(seed + 1000)
     flat_at = T0 + hand.randint(200, 1500)
-    shares = {"1": 300, "2": 600, "3": 600}[strategy]
+    shares = 30 if live else {"1": 300, "2": 600, "3": 600}[strategy]
     p = plan(strategy=strategy, shares=shares, end_ts=T0 + 1800)
-    rig = Rig(Store(path), plans=[p])
+    more = {"port": 4001, "venue": Live("U00000000", p["plan_id"], mark(p))} if live else {}
+    book = lambda: Store(path, "live" if live else "paper")  # noqa: E731
+    rig = Rig(book(), FakeIB("U00000000", 4001) if live else None, plans=[p], **more)
     ib = rig.ib
     for k in range(60):
         c = 102 + wave(k * 60)
@@ -37,7 +42,7 @@ def chaos(path, seed: int, strategy: str, user: bool = False) -> Rig:
                 ib.deliver()
                 rig.drop()
                 ts, minutes = rig.ts, rig.t.feeds["ABCD"].minutes
-                rig = Rig(Store(path), ib)
+                rig = Rig(book(), ib, **more)
                 rig.ts, ib.now = ts, float(ts)
                 rig.t.on_minutes("ABCD", minutes)  # 真的连上后会重新下载
             elif down:
@@ -87,3 +92,12 @@ def test_ends_flat_whatever_the_user_clicks(tmp_path, seed, strategy):
     assert not [x for x in rig.ib.book.values() if x.state in ("live", "held")]
     assert rig.r.state == "已结束"
     assert sum(f.qty for f in rig.r.fills) == sum(e[3] for e in rig.ib.execs)
+
+
+@pytest.mark.parametrize("user", [False, True])
+@pytest.mark.parametrize("seed", range(12))
+def test_live_never_holds_more_than_thirty_and_ends_flat(tmp_path, seed, user):
+    """实盘那套核对下同样乱来：任何时候不超过 30 股，最后全空。"""
+    rig = chaos(tmp_path, seed, "1", user, live=True)
+    assert rig.ib.sent and rig.ib.pos == 0 == rig.r.net, (rig.r.state, rig.r.note, rig.r.holds)
+    assert not [x for x in rig.ib.book.values() if x.state in ("live", "held")] and rig.r.state == "已结束"

@@ -1,5 +1,5 @@
-/* 自动交易的模拟盘部分：启动和停止下单程序，监控页上的真实挂单、成交、持仓，以及「不开仓」「平仓」。
-   发单由单独的程序做（ADR-0041），这里只传话、只显示它报来的数。AI 和语音不能点这里的按钮。 */
+/* 自动交易真下单的部分（模拟盘，或实盘）：启动和停止下单程序，监控页上的真实挂单、成交、持仓，以及「不开仓」「平仓」。
+   发单由单独的程序做（ADR-0041；实盘 ADR-0042，一次只启动一条，用蓝色），这里只传话、只显示它报来的数。AI 和语音不能点这里的按钮。 */
 (function (root) {
   "use strict";
 
@@ -9,6 +9,9 @@
   function $(id) { return document.getElementById(id); }
   function esc(v) { return root.DeskCore.esc(v); }
   function paper() { return (ctx && ctx.data() && ctx.data().paper) || {}; }
+  function real() { return !!paper().real; }
+  /* 下单程序在跑，而且管着这条。实盘一次只管一条 */
+  function minding(p) { return paper().running && (!real() || paper().only === p.plan_id); }
   function planOf(id) { return ctx.plans().find(function (p) { return p.plan_id === id; }); }
   function count(n) { return Math.abs(n).toLocaleString("en-US"); }
   function active(p) { return !!p.run && p.run.state === "运行" && paper().running; }
@@ -19,7 +22,7 @@
   /* ---------- 状态和按钮 ---------- */
   /* 一句话说清现在什么情况。warn 的要让人看见 */
   function status(p) {
-    var r = p.run, on = paper().running, left = p.left || {};
+    var r = p.run, on = minding(p), left = p.left || {};
     if (p.state === "待开" && !active(p) && (left.pos || left.orders)) {
       return { warn: true, html: "待清零：" + (left.pos ? '<a href="#positions" data-ai-exempt="route-nav">持仓 ' + left.pos.toLocaleString("en-US") + "</a> " : "") +
         (left.orders ? '<a href="#orders" data-ai-exempt="route-nav">挂单 ' + left.orders + "</a>" : "") + "，不清零到点不会做" };
@@ -30,7 +33,7 @@
       if (!on) return { warn: true, html: esc(paper().error || "程序停了。止损还在盈透，点「启动」接着管") };
       return { warn: !!(r.why || r.doing || r.note), html: esc([r.doing || "进行中", r.why, r.note].filter(Boolean).join("：")) };
     }
-    if (p.state === "已结束") return { warn: true, html: "没做：到点时没启动" };
+    if (p.state === "已结束" || (real() && !on && p.state === "进行中")) return { warn: true, html: "没做：到点时没启动" };
     if (!on) return { warn: true, html: "没启动，到点不会挂单" + (paper().error ? "。" + esc(paper().error) : "") };
     if (!paper().connected) return { warn: true, html: "没连上盈透，程序在重试" };
     if (p.state === "待开") return { html: "已启动，到点自动挂单" + (r && r.why ? "。" + esc(r.why) : "") };
@@ -43,14 +46,17 @@
       return (closing ? "" : U.button({ label: p.run.held ? "恢复开仓" : "不开仓", attr: 'data-atr-hold="' + id + '"' + ATTR, tip: p.run.held ? "" : "撤掉没成交的进场单，手里的照常等止盈止损" })) +
         U.button({ label: "平仓", primary: true, attr: 'data-atr-flat="' + id + '"' + ATTR });
     }
-    return p.state !== "已结束" && paper().ready && !paper().running ? U.button({ label: "启动", primary: true, attr: 'data-atr-start="1"' + ATTR }) : "";
+    var can = p.state !== "已结束" && paper().ready && !paper().running;
+    if (can && real() && p.state !== "待开" && !(p.run && p.run.state === "运行")) can = false;  // 实盘过了开始时间就不能再启动，除非是接着管
+    return can ? U.button({ label: real() ? "启动实盘" : "启动", primary: true, attr: 'data-atr-start="' + id + '"' + ATTR }) : "";
   }
   /* 列表页头上的开关 */
   function headButton() {
     if (!paper().ready) return "";
-    var on = paper().running;
+    var on = paper().running, name = real() ? "实盘" : "模拟盘";
+    if (real() && !on) return "";  // 实盘在每条的监控页里单独启动
     return root.DeskUI.button({ label: on ? "停止" : "启动", attr: (on ? "data-atr-stop" : "data-atr-start") + '="1"' + ATTR,
-      tip: on ? "模拟盘下单程序正在跑" + (paper().connected ? "" : "，没连上盈透") : "启动模拟盘下单程序，到点自动挂单" });
+      tip: on ? name + "下单程序正在跑" + (paper().connected ? "" : "，没连上盈透") : "启动模拟盘下单程序，到点自动挂单" });
   }
   function figures(p) {
     var r = p.run, s = status(p);
@@ -111,7 +117,7 @@
     if (p.state === "进行中" && p.run && (p.run.state === "已结束" || p.run.state === "没跑")) p.state = "已结束";
     return p;
   }
-  /* 有模拟盘的计划在跑时，两秒取一次 */
+  /* 有真下单的计划在跑时，两秒取一次 */
   function poll() {
     if (busy || !ctx || !ctx.data()) return;
     busy = true;
@@ -147,7 +153,7 @@
       el.addEventListener("click", function (ev) { onClick(ev); });
       el.addEventListener("input", function () { say(""); rest(); });
     }
-    $("at-run-modal").innerHTML = U.modal({ title: title, cls: "dui-lg is-fit is-sim", maskAttr: 'data-atr-close="1"', closeAttr: 'data-atr-close="1" data-ai-exempt="pure-visual"', bodyHtml: body + '<div class="dui-error-text" id="atr-err" aria-live="polite"></div>',
+    $("at-run-modal").innerHTML = U.modal({ title: title, cls: "dui-lg is-fit " + (real() ? "is-live" : "is-sim"), maskAttr: 'data-atr-close="1"', closeAttr: 'data-atr-close="1" data-ai-exempt="pure-visual"', bodyHtml: body + '<div class="dui-error-text" id="atr-err" aria-live="polite"></div>',
       footerHtml: '<span class="dui-muted" id="atr-left"></span><div class="dui-spacer"></div>' + U.button({ label: "取消", attr: 'data-atr-close="1" data-ai-exempt="pure-visual"' }) + foot });
     box = { kind: kind };
     root.DeskCore.pushEsc(ESC_ID, function () { close(); });
@@ -156,6 +162,16 @@
   function askStart() {
     show("start", "启动", '<div>到点会往盈透<b>模拟账户</b>自动发单，不再逐单确认。</div><div class="dui-muted">关掉网页也接着跑。电脑重启后要重新启动。</div>',
       root.DeskUI.button({ label: "启动", primary: true, attr: 'data-atr-go="start"' + ATTR }));
+  }
+  /* 实盘：把这条完整摆出来，写明是真钱。账号只存在这台电脑里，不显示 */
+  function askReal(id) {
+    var U = root.DeskUI, p = planOf(id), o = root.AutoTradeMath.outcome(p);
+    show("real", "启动实盘", '<div class="dui-real">真钱</div>' + ctx.planCard(p, "<span>止损 <b>" + ctx.money(p.stop_low) + " / " + ctx.money(p.stop_high) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") +
+      "<div>到点会往你的盈透<b>实盘账户</b>自动买卖，不再逐单确认。价格跳空时，亏的会比上面多。</div>" +
+      '<div class="dui-rows is-pair"><label for="atr-account" data-tip="只存在这台电脑里。登录的不是这个账户就不发单">实盘账号</label>' +
+        U.input({ id: "atr-account", dataAttr: 'autocomplete="off" spellcheck="false" placeholder="' + (paper().account ? "已设，不改就留空" : "U 开头") + '"' }) + "</div>",
+      U.button({ label: "用真钱启动", primary: true, attr: 'data-atr-go="real"' + ATTR }));
+    Object.assign(box, { id: id, mark: p.mark });
   }
   function askHold(id) {
     var p = planOf(id), r = p.run, name = r.held ? "恢复开仓" : "不开仓";
@@ -189,7 +205,7 @@
   function go(kind) {
     var mine = box, price = kind === "limit" ? Number($("atr-price").value) : 0;
     if (kind === "limit" && !(price > 0)) return say("限价要填一个大于 0 的数");
-    var hold = kind === "hold" || kind === "resume", call = kind === "start" ? post("start") : hold ? post("act", { plan_id: box.id, action: kind }) : post("act", { plan_id: box.id, action: "flat", price: price, token: box.token });
+    var hold = kind === "hold" || kind === "resume", call = kind === "start" ? post("start") : kind === "real" ? post("start", { plan_id: box.id, mark: box.mark, account: $("atr-account").value.trim() }) : hold ? post("act", { plan_id: box.id, action: kind }) : post("act", { plan_id: box.id, action: "flat", price: price, token: box.token });
     document.querySelectorAll("#at-run-modal [data-atr-go]").forEach(function (b) { b.disabled = true; });
     call.then(function (res) {
       if (box === mine) {
@@ -199,7 +215,7 @@
           document.querySelectorAll("#at-run-modal [data-atr-go]").forEach(function (b) { b.disabled = false; });
         }
       } else if (!res.ok) ctx.toast(res.error || "没办成", "error");
-      if (res.ok) ctx.toast({ start: "已启动", hold: "不再开新仓", resume: "已恢复开仓" }[kind] || "正在平仓");
+      if (res.ok) ctx.toast({ start: "已启动", real: "实盘已启动", hold: "不再开新仓", resume: "已恢复开仓" }[kind] || "正在平仓");
       poll();
     });
   }
@@ -213,8 +229,10 @@
   function onClick(ev) {
     var hit = function (name) { var el = ev.target.closest("[data-atr-" + name + "]"); return el ? el.getAttribute("data-atr-" + name) : null; }, id;
     if (ev.target.hasAttribute("data-atr-close")) close();
-    else if ((id = hit("go"))) go(id);
-    else if (hit("start")) askStart();
+    else if ((id = hit("go"))) {
+      if (id === "real" && !ev.detail) ctx.toast("防误触：请用鼠标或触控点击确认", "warn"); else go(id);
+    }
+    else if ((id = hit("start"))) { if (real()) askReal(id); else askStart(); }
     else if (hit("stop")) send("stop", {}, "已停止");
     else if ((id = hit("flat"))) askFlat(id);
     else if ((id = hit("hold"))) askHold(id);

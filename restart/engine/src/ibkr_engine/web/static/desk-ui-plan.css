@@ -48,8 +48,13 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-levels circle, .dui-levels-tag { fill: var(--c-text); }
 .dui-levels text.dui-levels-last { fill: var(--c-bg); font-weight: var(--fw-semibold); text-anchor: middle; }
 
-/* 弹框：按内容定宽，模拟时虚线框、灰顶栏、灰按钮 */
+/* 弹框：按内容定宽；模拟时虚线框、灰顶栏、灰按钮，实盘蓝框、蓝顶栏 */
 .dui-modal-card.is-fit { width: fit-content; max-width: 100%; max-height: 92vh; }
+.dui-modal-card.is-live { border: 2px solid var(--c-market); }
+.dui-modal-card.is-live .dui-modal-head { background: var(--c-market); color: #ffffff; }
+.dui-modal-card.is-live .dui-modal-head * { color: inherit; }
+.dui-modal-card.is-live .dui-btn.is-primary { background: var(--c-market); border-color: var(--c-market); color: #ffffff; }
+.dui-real { color: var(--c-market); font-size: 28px; font-weight: var(--fw-semibold); text-align: center; }
 .dui-modal-card.is-sim { border: 1px dashed var(--c-text-3); }
 .dui-modal-card.is-sim .dui-modal-head { background: var(--c-muted); }
 .dui-modal-card.is-sim .dui-btn.is-primary { background: var(--c-text-2); border-color: var(--c-text-2); color: var(--c-bg); }

@@ -189,6 +189,7 @@ class Runner:
     past_stop: dict[str, float] = field(default_factory=dict)
     bare_since: float = 0.0
     retry_at: float = 0.0           # 盈透拒了保护单或平仓单，隔几秒再发
+    cash: float = 0.0               # 实盘：开始时的美元现金
     lost: list[float] = field(default_factory=list)  # 没让撤却没了的保护单，太多就停
 
     # ---------- 基本数 ----------
