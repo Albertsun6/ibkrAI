@@ -184,6 +184,23 @@
     }).join("") + "</div>";
   }
 
+  /* 手里的仓位：同方向合成一块，头一行是总数、均价、总赚亏，下面一笔一行。sets: [{long, qty, avg, net, pct, rows: [{price, qty, net, pct, at}]}] */
+  function lotSets(sets) {
+    var gain = function (v, p) { v = Math.round(v); return '<b class="' + U.pnlCls(v) + '">' + (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US") + "</b><small>" + (p == null ? "" : pct(p)) + "</small>"; };
+    return '<div class="dui-lot-sets num">' + sets.map(function (g) {
+      return '<div><div class="is-head"><b>' + (g.long ? "多 " : "空 ") + esc(g.qty) + '</b><span class="dui-muted">均价 ' + esc(g.avg) + "</span><span>" + gain(g.net, g.pct) + "</span></div>" + g.rows.map(function (r) {
+        return "<span>" + esc(r.qty) + "</span><b>" + esc(r.price) + "</b><span>" + gain(r.net, r.pct) + "</span><small>" + esc(r.at) + "</small>";
+      }).join("") + "</div>";
+    }).join("") + "</div>";
+  }
+
+  /* 改前改后，一行一项。items: [{no, name, buy（买卖才给，true / false）, from, to, note}] */
+  function changeRows(items) {
+    return '<div class="dui-changes num">' + items.map(function (r) {
+      return "<small>" + esc(r.no || "") + '</small><span class="' + (r.buy == null ? "" : r.buy ? "is-buy" : "is-sell") + '">' + esc(r.name) + '</span><span class="dui-muted">' + esc(r.from) + '</span><span class="dui-muted">→</span><b>' + esc(r.to) + '</b><span class="dui-warn-text">' + esc(r.note || "") + "</span>";
+    }).join("") + "</div>";
+  }
+
   /* 占比饼图加图例。items: [{label, pct（合计 100）, text, color}] */
   function pie(items) {
     var from = 0;
@@ -284,6 +301,6 @@
 
   Object.assign(U, {
     confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pct: pct, orderRows: orderRows, orderSets: orderSets, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pct: pct, orderRows: orderRows, orderSets: orderSets, lotSets: lotSets, changeRows: changeRows, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

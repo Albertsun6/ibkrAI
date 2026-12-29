@@ -23,7 +23,7 @@
       return '<div class="ot-ord-row is-auto is-' + st + '" tabindex="0" data-at-top="' + id + '"><div class="ot-ord-l"><span class="ot-ord-role">' + { wait: "待开", run: "进行中", end: "已结束" }[st] + '</span><div class="ot-ord-main num">' +
         '<div class="ot-ord-info"><b>' + (p.shares || 0).toLocaleString("en-US") + "</b> @ <b>" + c.money(p.low) + " ~ " + c.money(p.high) + "</b> · " + esc(c.strategyName(p.strategy)) + "</div>" +
         '<div class="ot-ord-meta">AT' + p.num + " · " + esc(c.kindName(p)) + " · " + c.day(p.start_ts) + " " + c.clock(p.start_ts) + " ~ " + c.clock(p.end_ts) + "</div></div></div>" +
-        '<div class="ot-ord-acts">' + (st === "run" ? '<b class="ot-ord-left num" data-at-until="' + p.end_ts + '"></b>' : st === "end" ? "<span>盈亏 " + c.netHtml(p) + "</span>" :
+        '<div class="ot-ord-acts">' + (st === "run" ? '<span class="ot-ord-net num" data-at-top-net="' + id + '"></span><b class="ot-ord-left num" data-at-until="' + p.end_ts + '"></b>' : st === "end" ? "<span>盈亏 " + c.netHtml(p) + "</span>" :
           '<button type="button" class="ot-ord-btn" data-at-top-edit="' + id + '" data-ai-exempt="destructive">改</button>' +
           '<button type="button" class="ot-ord-btn del" data-at-top-del="' + id + '" data-ai-exempt="destructive">撤</button>') + "</div></div>";
     }).join("") + "</div></div>";
@@ -40,6 +40,7 @@
       }
       slot.querySelectorAll("[data-at-until]").forEach(function (el) { el.textContent = c.span(el.getAttribute("data-at-until") - now); });  // 只改字，免得闪动从头来
     });
+    live(c);
     c.plans().forEach(function (p) { if (stateOf(p, now) === "run") running[p.symbol] = true; });
     document.querySelectorAll("#vBooks tr[data-symbol], #vList tr[data-symbol], tr.is-auto-run").forEach(function (tr) {
       tr.classList.toggle("is-auto-run", !!running[tr.getAttribute("data-symbol")]);
@@ -47,6 +48,21 @@
     // 还没读过，或在等刚结束那条的盈亏
     var waiting = !c.data() || c.plans().some(function (p) { return !p.result && now > p.end_ts && now < p.end_ts + KEEP; });
     if (waiting && !document.hidden && Date.now() - asked > 30000) { asked = Date.now(); c.reload(); }
+  }
+  /* 进行中那条的赚亏：看得见才取，两秒问一次下单程序，价格用这一页的实时价，一秒一跳 */
+  var polled = 0;
+  function live(c) {
+    var R = root.AutoTradeRun, seen = false;
+    document.querySelectorAll("[data-at-top-net]").forEach(function (el) {
+      var p = c.plans().find(function (x) { return x.plan_id === el.getAttribute("data-at-top-net"); });
+      if (!p || !p.live) return;
+      seen = true;
+      var q = root.DeskTable && root.DeskTable.getQuote && root.DeskTable.getQuote(p.symbol), pct = R.back(p);
+      R.reprice(p, q && q.last > 0 && !q.stale && !q.delayed ? q : null);
+      var html = pct == null ? "" : c.netHtml(p) + '<span class="' + root.DeskUI.pnlCls(pct) + '">' + root.DeskUI.pct(R.back(p)) + "</span>";
+      if (el._html !== html) el.innerHTML = el._html = html;
+    });
+    if (seen && !document.hidden && Date.now() - polled > 2000) { polled = Date.now(); R.poll(); }
   }
   function onTop(ev) {
     var t = ev.target, row = t.closest && t.closest("[data-at-top]"), id = row && row.getAttribute("data-at-top");
@@ -115,6 +131,8 @@
   }
   function prefill(p) {
     if (!p.high) {
+      var c = C(), going = c.data() && c.plans().find(function (x) { return x.symbol === p.symbol && stateOf(x, c.now()) === "run"; });
+      if (going) { c.openFrom(going.plan_id); return { ok: true, symbol: p.symbol }; }  // 正在跑的直接看它，不然右栏本来就开着时像没反应
       if (p.symbol !== "MNQ") return root.DeskInspector.openAuto(p.symbol);
       root.location.hash = "auto-trade";  // 期货没有个股页
       return { ok: true, symbol: p.symbol };

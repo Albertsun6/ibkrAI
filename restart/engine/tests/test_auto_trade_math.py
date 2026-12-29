@@ -185,3 +185,102 @@ def test_floating_follows_the_faster_quote():
     assert done.returncode == 0, done.stderr
     # 涨 1 块：多 20 股 +20、空 10 股 −10；同一个价再来一次不重复加；没有实时价就回到程序报的
     assert json.loads(done.stdout) == [[101, 28, 58, -30], [101, 28, 58, -30], [98, -2, -2, 0], [100, 18, 38, -20]]
+
+
+EDIT = """
+const box = {}, D = %s; globalThis.document = { getElementById: (id) => box[id] || null };
+%s
+const p = {plan_id: "x", num: 1, symbol: "ABCD", strategy: "1", state: "进行中", low: 100, high: 104, dev: 0.4, stop_low: 98, stop_high: 106, shares: 300,
+  start_ts: 1000000000, end_ts: 1000007200, run: {state: "运行", pos: 100, avg: 100.4, last: 102, orders: [
+    {price: 100, side: 1, kind: "entry", qty: 100, no: 9}, {price: 103.6, side: -1, kind: "take", qty: 100, no: 2}, {price: 98, side: -1, kind: "stop", qty: 100, no: 3}]}};
+const clock = (t) => new Date(t * 1000).toTimeString().slice(0, 5);
+let dialog, sent;
+Object.assign(DeskUI, { input: (o) => (box[o.id] = { value: String(o.value) }, ""), heroCard: () => "", confirm: (o) => {
+  for (const id of ["ate-top", "ate-diff"]) box[id] = { innerHTML: "" };
+  dialog = o; return () => {}; } });
+box["dui-confirm"] = { addEventListener() {}, querySelector: () => null };
+globalThis.DeskCore = { esc: String, apiJson: (u, o) => { sent = o.json; return new Promise(() => {}); } };
+AutoTradeRun.init({ plans: () => [p], data: () => ({ paper: { running: true } }), now: () => 1000000600, clock, money: (v) => v.toFixed(2), signed: String, unit: () => "股", kindName: () => "模拟盘" });
+AutoTradeRun.onClick({ target: { closest: (s) => s === "[data-atr-edit]" ? { getAttribute: () => "x" } : null } });
+for (const [k, v] of Object.entries(D)) box["ate-" + k].value = k === "end" ? clock(v) : v;
+const error = dialog.check(); if (!error) dialog.onOk();
+console.log(JSON.stringify({ error, sent }));
+"""
+
+
+def pressed(**fields):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    load = "globalThis.DeskUI = { esc: String };" + "".join(
+        f"require({json.dumps(str(JS.with_name(n)))});" for n in ("auto-trade-math.js", "desk-ui-plan.js", "auto-trade-run.js")
+    )
+    out = subprocess.run([node, "-e", EDIT % (json.dumps(fields), load)], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr[-1500:]
+    return json.loads(out.stdout)
+
+
+def test_edit_box_sends_what_was_filled():
+    # 区间从 4 变 6，容差和止损按 1.5 倍跟着：0.6，外面 3
+    got = pressed(low="99", high="105", end=1000003600)
+    assert not got["error"]
+    end = got["sent"].pop("end")
+    assert got["sent"] == {"plan_id": "x", "action": "edit", "low": 99, "high": 105, "dev": 0.6, "stop_low": 96, "stop_high": 108, "shares": 300}
+    assert abs(end - 1000003600) < 60
+
+
+@pytest.mark.parametrize(
+    ("fields", "why"),
+    [({}, "还没改"), ({"low": "105"}, "大于最低"), ({"shares": "100"}, "3 的倍数"), ({"end": 1000000300}, "晚于现在"), ({"low": "x"}, "大于最低")],
+)
+def test_edit_box_says_what_is_wrong(fields, why):
+    assert why in pressed(**fields)["error"]
+
+
+def test_position_is_one_block_with_a_total():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    sets = [{"long": True, "qty": "80股", "avg": "100.20", "net": 40, "pct": 0.5, "rows": [{"qty": "40股", "price": p, "net": 20, "pct": 0.5, "at": "10:00"} for p in ("100.00", "100.40")]}]
+    code = f"globalThis.DeskUI = {{ esc: String, pnlCls: () => '' }}; require({json.dumps(str(JS.with_name('desk-ui-plan.js')))}); console.log(DeskUI.lotSets({json.dumps(sets)}))"
+    out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    assert out.count("多 ") == 1 and "80股" in out and out.count("40股") == 2 and "做多" not in out
+
+
+def test_money_put_in_is_the_most_held_at_once():
+    """回报的分母：两笔同时拿着就加起来，平掉再买的不重复算。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    done = [{"qty": 10, "open": 100, "open_ts": 1, "close_ts": 5}, {"qty": 10, "open": 110, "open_ts": 3, "close_ts": 9}]
+    runs = [{"trades": done, "lots": []}, {"trades": done, "lots": [{"qty": 10, "open": 105, "open_ts": 9}]}, {"trades": [], "lots": [{"qty": 10, "open": 105, "open_ts": 9}]}, {}]
+    code = f"require({json.dumps(str(JS.with_name('auto-trade-run.js')))}); console.log(JSON.stringify({json.dumps(runs)}.map((run) => AutoTradeRun.spent({{symbol: 'ABCD', run}})).concat(AutoTradeRun.spent({{symbol: 'MNQ', run: {json.dumps(runs[0])}}}))))"
+    out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [2100, 2100, 1050, 0, 0]
+
+
+def test_running_chart_takes_every_new_price():
+    """监控页的图不叫 big-chart，也要能收每秒的价：末尾那根跟着变，不受别的页在哪个标签影响。"""
+    js = JS.with_name("auto-trade.js").read_text(encoding="utf-8")
+    assert "DeskChart.ingestLiveQuote(p.symbol, q, session, el)" in js and "session = res.session" in js
+    chart = JS.with_name("desk-chart.js").read_text(encoding="utf-8")
+    assert "var el = host || $(\"big-chart\")" in chart and "(!host && window._sTab" in chart
+
+
+def test_running_card_shows_what_it_made_so_far():
+    """个股页那张进行中的小卡：赚亏和回报跟着这一页的实时价走；旧价不用，没成交过不写。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    lots = [{"side": 1, "qty": 10, "open": 100, "open_ts": 1, "net": 10}]
+    code = (
+        "globalThis.DeskUI = { esc: String };" + f"require({json.dumps(str(JS.with_name('auto-trade-run.js')))});"
+        f"const p = () => ({{symbol: 'ABCD', run: {{state: '运行', pos: 10, last: 101, realized: 0, floating: 10, lots: {json.dumps(lots)}, trades: []}}}});"
+        "const got = (q) => { const x = p(); AutoTradeRun.reprice(x, q); return AutoTradeRun.back(x); };"
+        "const none = p(); none.run.lots = [];"
+        "console.log(JSON.stringify([got({last: 102}), got(null), AutoTradeRun.back(none)]))"
+    )
+    out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [2, 1, None]
+    pane = JS.with_name("auto-trade-pane.js").read_text(encoding="utf-8")
+    assert "!q.stale && !q.delayed ? q : null" in pane

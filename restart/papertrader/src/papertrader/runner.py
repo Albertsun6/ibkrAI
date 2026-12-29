@@ -8,6 +8,7 @@
 - 只成交了一部分时，附带的三张还没生效，先补一张单独的止损（solo）；价格到了止盈价还没买全，
   就撤掉没成交的，给已经到手的另配一组。
 - 一张进场单一本账（两头 b0–b2、s0–s2，网格每格 g1、g2…），互不相干。
+- 盘中改计划（edit）：还没成交的进场单撤掉，按新的整串重挂；手里的那些，止盈、止损、到点平仓都在原单上改，不撤。
 - 到截止时间先等盈透那边的到点单，没平干净的由程序平。
 - 平仓（job）：停开新仓 → 撤单 → 等确认 → 重新数 → 按数出来的平 → 数到 0 才算完。
 """
@@ -31,6 +32,7 @@ SLACK = 0.01        # 止损限价单的限价比触发价再让 1%
 ECHO = 10           # 进场单或同组的一张成交后，另外几张的数量由盈透自己调，等它几秒再说
 GRACE = 10          # 到截止时间后，等盈透那边的到点单几秒
 TRIO = {"stop": "stop", "guard": "stop", "take": "take", "clock": "clock"}  # 一组三张
+EDITABLE = {"low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts"}  # 盘中能改的
 NAMES = {"entry": "进场", "guard": "止损", "solo": "止损", "stop": "止损", "take": "止盈", "clock": "到点平仓", "close": "平仓"}
 
 
@@ -60,6 +62,9 @@ class Order:
     changed: float = 0.0
     asked: float = 0.0  # 上次要求撤单的时间
     born: float = 0.0
+    rev: int = 0        # 按第几版计划挂的
+    before: dict[str, Any] | None = None  # 刚改过什么，被拒了退回去
+    refused: bool = False  # 改单被拒过，点恢复再改一次
     lost: bool = False  # 发出去没回音，先当没有；万一又冒出来要认得
 
     @property
@@ -134,6 +139,18 @@ class LiveRules(Rules):
             return cell.stop, cell.hi if cell.d == B else cell.lo
         return self.stop_px[side], self.ent_px[-side][int(key[1])]
 
+    def amend(self, plan: Plan, end: int) -> None:
+        """盘中改了计划。两头的价、止损换成新的；一点都没成交的档换成新的数量，已经成交的不动。"""
+        self.p, self.base, self.mid = plan, plan.edge, (plan.L + plan.H) / 2
+        self.r.update(plan=plan, end=end)
+        self.ent_px = {B: [plan.L + plan.eL, plan.L + plan.eL / 2, plan.L], S: [plan.H - plan.eH, plan.H - plan.eH / 2, plan.H]}
+        self.stop_px = {B: plan.stop_low, S: plan.stop_high}
+        for w in self.wants.values():
+            if w.role[0] == "E" and not w.is_closed:
+                price = round(self.px(self.ent_px[w.side][w.role[2]]), 4)
+                w.price, w.parked = price, w.parked or price != w.price  # 新价要是已经被越过，等价格回来再挂
+                w.quantity = w.quantity if w.got else int(plan.edge * self.frac[w.side])
+
     def do_limit(self, side, q, p, role):
         return self._want(side, q, p, role)
 
@@ -199,6 +216,7 @@ class Runner:
     past_stop: dict[str, float] = field(default_factory=dict)
     bare_since: float = 0.0
     retry_at: float = 0.0           # 盈透拒了保护单或平仓单，隔几秒再发
+    rev: int = 0                    # 盘中改过几次
     lost: list[float] = field(default_factory=list)  # 没让撤却没了的保护单，太多就停
 
     # ---------- 基本数 ----------
@@ -231,11 +249,14 @@ class Runner:
         self.holds.setdefault("trouble", text)
 
     # ---------- 开始、走一步、成交 ----------
+    @staticmethod
+    def shape(p: dict[str, Any]) -> Plan:
+        edge, cell = lots(p["strategy"], p["shares"])
+        return Plan(p["day"], p["low"], p["high"], p["dev"], p["dev"], p["stop_low"], p["stop_high"], edge, cell)
+
     def begin(self, t: Any, minutes: list, price: float) -> None:
         p = self.plan
-        edge, cell = lots(p["strategy"], p["shares"])
-        plan = Plan(p["day"], p["low"], p["high"], p["dev"], p["dev"], p["stop_low"], p["stop_high"], edge, cell)
-        round_ = {"plan": plan, "start": p["start_ts"], "end": p["end_ts"], "sig": {}}
+        round_ = {"plan": self.shape(p), "start": p["start_ts"], "end": p["end_ts"], "sig": {}}
         self.rules = LiveRules(self.spec, round_, int(p["strategy"]))
         self.rules.k = 0
         self.signal(p["start_ts"], minutes)
@@ -313,6 +334,33 @@ class Runner:
             return
         self.job = Job(what, price)
 
+    def edit(self, t: Any, plan: dict[str, Any]) -> str:
+        """换成改过的计划，单子由 sync 跟上。不能改就返回原因，什么都不动。"""
+        now, last, old = t.now(), t.last(self.plan["symbol"]), self.plan
+        if self.job or not self.rules.active:
+            return "正在平仓，不能改"
+        if not t.ready:
+            return "没连上盈透，现在不能改"
+        if now >= old["end_ts"] - 30:
+            return "快到截止时间了，来不及改"
+        if plan["end_ts"] < now + 60:
+            return "截止要晚于现在"
+        moved = any(plan[k] != old[k] for k in EDITABLE - {"end_ts"})
+        if moved and old["strategy"] != "1":
+            return "这套策略盘中只能改截止时间"
+        if plan["shares"] // 3 > t.max_qty(self) and t.venue.name != "live":
+            return f"数量太大，每档不能超过 {t.max_qty(self):,}"
+        if moved and not last:
+            return "没有现价，现在不能改"
+        for key, held in self.pos.items():
+            if moved and held and (last - (plan["stop_low"] if held > 0 else plan["stop_high"])) * held <= 0:
+                return "现价已经过了新的止损，要平就点平仓"
+        self.plan = {**plan, "most": max(plan["shares"], old.get("most", old["shares"]))}  # 改小以后，手里原来那几张仍按原来的数量管
+        self.rules.amend(self.shape(plan), plan["end_ts"])
+        self.rev += 1
+        self.past_stop.clear()
+        return ""
+
     # ---------- 对着目标补差 ----------
     def sync(self, t: Any) -> None:
         if not self.running or self.rules is None or not t.ready:
@@ -349,13 +397,30 @@ class Runner:
                 w.parked = False  # 价格回到该在的一边了，才重新挂
             go = not w.is_closed and not w.parked
             if o is not None:
-                if not go or o.left != w.quantity - w.got:
+                if not go or o.left != w.quantity - w.got or self._outdated(t, o, w):
                     t.cancel(o)
             elif go and self.plan["end_ts"] - now > 5:
                 q = w.quantity - w.got
                 stop, goal = self.rules.levels(w.book, w.side)
                 e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])
                 t.send(e, *self._trio(t, w.book, w.side, q, stop, goal, parent=e.oid))
+
+    def _outdated(self, t: Any, o: Order, w: Want) -> bool:
+        """改过计划后，这张进场单或它带的几张还是老的。"""
+        if o.rev == self.rev:
+            return False
+        stop, goal = self.rules.levels(w.book, w.side)
+        kids = [x for x in self.mine(t) if x.parent == o.oid]
+        same = o.price == w.price and o.until == self.plan["end_ts"] and all(not self._new_terms(x, stop, goal) for x in kids)
+        if same:
+            o.rev = self.rev
+        return not same
+
+    def _new_terms(self, o: Order, stop: float, goal: float) -> dict[str, Any]:
+        """止盈、止损、到点平仓要改成什么；一样就是空的。"""
+        trigger = self._r(stop)
+        want = {"take": {"price": self._r(goal)}, "clock": {"after": self.plan["end_ts"]}}.get(o.kind, {"trigger": trigger, "price": self._slack(o.side, trigger)})
+        return {k: v for k, v in want.items() if getattr(o, k) != v}
 
     def _trio(self, t: Any, key: str, side: int, q: int, stop: float, goal: float, parent: int = 0, oca: str = "", skip: Any = ()) -> list[Order]:
         """给 side 方向的 q 股配一组：止盈、止损、到点平仓。skip 是已经有的。"""
@@ -426,8 +491,12 @@ class Runner:
                 echo = any(now - x.changed < ECHO for x in near)
                 if not q:
                     t.cancel(o)
-                elif o.left != q and not echo:
-                    t.change(o, qty=o.filled + q)
+                elif not echo and o.state == "live" and not o.ending:
+                    new_terms = {}
+                    if o.rev != self.rev:  # 盘中改过计划，在原单上改
+                        new_terms, o.rev = self._new_terms(o, stop, goal), self.rev
+                    if o.left != q or new_terms:
+                        t.change(o, qty=o.filled + q, **new_terms)
             if q and not wait:
                 new = self._trio(t, key, s, q, stop, goal, oca=oca, skip=have)
                 for o in new:
@@ -439,6 +508,10 @@ class Runner:
             stops += [o for o in new if o.kind == "stop"]
             t.send(*new)
         good = [o for o in stops if not o.ending and not o.done]
+        for o in good:
+            if o.kind == "solo" and o.state == "live" and o.rev != self.rev:
+                o.rev = self.rev
+                t.change(o, **self._new_terms(o, stop, goal))
         short, trigger, most = abs(held) - sum(o.left for o in good), self._r(stop), t.max_qty(self)
         while short > 0 and not wait:
             o = t.new(self, "solo", key, -s, min(short, most), self._slack(-s, trigger), trigger=trigger)

@@ -148,6 +148,24 @@ console.log(JSON.stringify([
     assert json.loads(out.stdout) == [True] * 6
 
 
+def test_saying_auto_trade_opens_the_running_plan():
+    """只说「自动交易」：这只有计划在跑就打开它的监控页，没有就切右栏。"""
+    script = """
+const fs = require("fs"); global.window = global;
+eval(fs.readFileSync(process.argv[1], "utf8"));
+let now = 1500, went = [];
+const plan = { plan_id: "p1", num: 7, symbol: "AAPL", start_ts: 1000, end_ts: 2000 };
+window.AutoTradePage = { ctx: { now: () => now, data: () => ({}), plans: () => [plan], openFrom: (id) => went.push(id) } };
+window.DeskInspector = { openAuto: (s) => { went.push("pane " + s); return { ok: true }; } };
+const say = (symbol) => window.AutoTradePane.prefill({ symbol });
+say("AAPL"); say("MSFT"); now = 2000; say("AAPL"); now = 999; say("AAPL");
+console.log(JSON.stringify(went));
+"""
+    out = subprocess.run(["node", "-e", script, str(STATIC / "auto-trade-pane.js")], capture_output=True, text=True, timeout=20)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == ["p1", "pane MSFT", "pane AAPL", "pane AAPL"]
+
+
 def test_nothing_is_sent_without_the_confirm_box():
     """和挂单一样：点「提交」或 AI 填完都只弹确认框，鼠标点「确认提交」才发请求。"""
     form = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")

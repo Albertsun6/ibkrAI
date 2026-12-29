@@ -275,7 +275,7 @@ a.stock-link:hover .product-symbol, a.stock-link:hover .product-name, a.stock-li
   .sd-chart-slot { height: 520px; }
   .sd-quote-main { column-gap: 10px; }
 }
-.dui-chart { height: 420px; }
+.dui-chart { position: relative; overflow: hidden; height: 420px; cursor: crosshair; }
 .dui-chart .sd-ref-buy { stroke: #008f85; stroke-dasharray: none; }
 .dui-chart .sd-ref-sell { stroke: #cc1f1a; stroke-dasharray: none; }
 .dui-chart .sd-ref-pill-buy { fill: #008f85; }

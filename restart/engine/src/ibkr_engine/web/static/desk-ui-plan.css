@@ -146,6 +146,16 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-order-sets small { color: var(--c-text-2); font-size: 13px; }
 .dui-order-sets .is-buy { color: var(--c-up); }
 .dui-order-sets .is-sell { color: var(--c-down); }
+.dui-lot-sets { display: grid; gap: 8px; }
+.dui-lot-sets > div { display: grid; grid-template-columns: auto auto 1fr auto; gap: 6px 14px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--c-line); border-radius: var(--r); white-space: nowrap; }
+.dui-lot-sets .is-head { grid-column: 1 / -1; display: flex; gap: 14px; align-items: baseline; padding-bottom: 6px; border-bottom: 1px solid var(--c-line); }
+.dui-lot-sets .is-head > :last-child { margin-left: auto; }
+.dui-lot-sets small { color: var(--c-text-2); font-size: 13px; }
+.dui-lot-sets b + small { margin-left: 6px; }
+.dui-changes { display: grid; grid-template-columns: auto auto auto auto auto 1fr; gap: 5px 12px; align-items: baseline; }
+.dui-changes small { color: var(--c-text-2); font-size: 13px; }
+.dui-changes .is-buy { color: var(--c-up); }
+.dui-changes .is-sell { color: var(--c-down); }
 .dui-orders .is-buy { color: var(--c-up); }
 .dui-orders .is-sell { color: var(--c-down); }
 #at-trades { display: grid; gap: 14px; align-content: start; }
@@ -221,6 +231,9 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .ot-ord-row.is-auto { padding: 8px 10px; border-left: 4px solid var(--c-text-2); background: var(--c-bg); cursor: pointer; }
 .ot-ord-row.is-run { border: 2px solid var(--c-warn); color: var(--c-text); animation: auto-run 1s ease-in-out infinite alternate; }
 .ot-ord-row.is-run .ot-ord-role { padding: 3px 7px; background: var(--c-warn); color: var(--c-bg); }
+.ot-ord-net { display: inline-flex; flex-direction: column; align-items: flex-end; margin-right: 10px; line-height: 1.25; }
+.ot-ord-net b { font-size: 15px; }
+.ot-ord-row.is-run .ot-ord-acts { align-items: center; }
 .ot-ord-row.is-run .ot-ord-left { color: var(--c-warn); font-size: 17px; }
 .ot-ord-row.is-auto.is-end { opacity: .65; }
 tr.is-auto-run > td { animation: auto-run 1s ease-in-out infinite alternate; }

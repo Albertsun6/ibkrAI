@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ from ibkr_engine.grid.auto_trade import session_error
 from ibkr_engine.grid.paper import IDLE
 from papertrader import guard
 from papertrader.pnl import summary
-from papertrader.runner import LATE, Fill, Order, Runner, cross_price
+from papertrader.runner import EDITABLE, LATE, Fill, Order, Runner, cross_price
 
 log = logging.getLogger("papertrader")
 DELAYED = 3         # 盈透的延迟行情，晚 10 到 15 分钟，只在模拟盘用
@@ -117,7 +118,7 @@ class Trader:
             return "已经到截止时间"
         side = [x for x in r.open(self) if x.kind == "entry" and x.side == o.side and x.oid != o.oid]
         have = sum(max(0, v * o.side) for v in r.pos.values())
-        if have + sum(x.left for x in side) + o.left > r.plan["shares"]:
+        if have + sum(x.left for x in side) + o.left > r.plan.get("most", r.plan["shares"]):
             return "超过这条计划的股数"
         nav = self.net_liq()
         if nav <= 0:
@@ -146,6 +147,7 @@ class Trader:
         self.next_id += 1
         ref = f"HTAT{r.plan['num']}-{oid}-{kind}"
         o = Order(oid, r.plan["plan_id"], kind, book, side, int(qty), price, ref, r.con_id, born=self.now(), changed=self.now(), size=int(qty), **more)
+        o.rev = r.rev
         self.orders[oid] = o
         return o
 
@@ -155,6 +157,7 @@ class Trader:
     def change(self, o: Order, **new: Any) -> None:
         if o.ending or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
+        o.before = {k: getattr(o, k) for k in new if k != "qty"}  # 数量以盈透报回来的为准
         for k, v in new.items():
             setattr(o, k, int(v) if k == "qty" else v)
         o.changed = self.now()
@@ -207,8 +210,17 @@ class Trader:
                             self.orders[o.parent].state, self.orders[o.parent].ending = "new", False
                             self.cancel(self.orders[o.parent])
                         r.retry_at = self.now() + 5
+                    elif what == "place":
+                        self._undo(o)
                     r.trouble(str(exc))
         self.store.save(self)
+
+    @staticmethod
+    def _undo(o: Order) -> None:
+        """改单没成，盈透那边还是原来的。"""
+        for k, v in (o.before or {}).items():
+            setattr(o, k, v)
+        o.before, o.refused = None, True
 
     def _unsent(self, o: Order) -> None:
         for x in (o, *(g for g in self.orders.values() if g.parent == o.oid)):
@@ -260,7 +272,8 @@ class Trader:
             self._dead(o, f"{code} {text}"[:120])
         else:                                   # 改单没成，原来的单还在
             log.warning("%s 改单被拒 %s %s", o.ref, code, text)
-            self.runners[o.plan_id].trouble(f"改单被拒：{code} {text}"[:120])
+            self._undo(o)
+            self.runners[o.plan_id].trouble(f"改单被拒，点「恢复」再改一次：{code} {text}"[:120])
 
     def _dead(self, o: Order, why: str) -> None:
         mine, o.state = o.ending, "dead"
@@ -481,6 +494,16 @@ class Trader:
             r.holds.pop("user", None)
             r.holds.pop("trouble", None)
             r.lost.clear()
+            for o in r.open(self):
+                if o.refused:
+                    o.refused, o.rev = False, -1
+        elif action == "edit":
+            new = json.loads(token)  # 合天已经查过填得对不对
+            if set(new) != EDITABLE:
+                return "指令不对"
+            plan = {**r.plan, **new}
+            if error := self.venue.plan_error(plan) or session_error(plan) or r.edit(self, plan):
+                return error
         elif action == "flat":
             if price:
                 f = self.feeds[r.plan["symbol"]]
@@ -530,7 +553,7 @@ class Trader:
         if r.running and r.rules is not None and r.rules.waits and not doing:
             alone = "，".join(x for x in (alone, "价格已越过，回来再挂") if x)
         return {
-            "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds,
+            "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
             "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
             "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
             **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),

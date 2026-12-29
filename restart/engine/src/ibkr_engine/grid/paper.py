@@ -22,7 +22,7 @@ from typing import Any
 
 from ibkr_engine.account_ledger import classify_accounts
 from ibkr_engine.config import ENGINE_ROOT
-from ibkr_engine.grid.auto_trade import PlanError, mark
+from ibkr_engine.grid.auto_trade import CHANGEABLE, PlanError, mark
 
 HOME = ENGINE_ROOT.parent / "papertrader" / "src"
 RULES = ENGINE_ROOT.parent / "autotrade" / "src"
@@ -153,7 +153,15 @@ class Paper:
                     if reply:
                         raise PlanError(reply)
                     return
+            late = "UPDATE commands SET reply = ? WHERE id = ? AND reply IS NULL"
+            if action == "edit" and conn.execute(late, ("没来得及，作废", cid)).rowcount:  # 不让它过一会儿又改
+                raise PlanError("下单程序没有回话，没有改")
         raise PlanError("下单程序没有回话，请看盈透软件里有没有照办")
+
+    def edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str = "") -> None:
+        """盘中改计划。下单程序照办了才由 record 存下来。"""
+        self.ask("edit", new["plan_id"], token=json.dumps({k: new[k] for k in CHANGEABLE}), actor=actor)
+        record()
 
 
     def stop(self, plan_id: str, drop: Any, actor: str = "") -> None:
@@ -190,7 +198,7 @@ class Live(Paper):
                 row = conn.execute("SELECT mark FROM confirmed WHERE plan_id = ?", (plan["plan_id"],)).fetchone()
         except sqlite3.OperationalError:  # 还没确认过任何一条
             return False
-        return row is not None and row[0] == mark(plan)
+        return row is not None and mark(plan) in row[0].split()
 
     def set_account(self, cfg: Any, accounts: list[str]) -> None:
         """存计划之前先过这一关：连着实盘，并记下现在登录的账户，下单程序只往它发单。"""
@@ -205,14 +213,23 @@ class Live(Paper):
                 raise PlanError("还有另一个账户的计划在跑，结束后再提交")
             write_account(data_dir, account)
 
-    def approve(self, plan: dict[str, Any], actor: str = "") -> None:
+    def edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str = "") -> None:
+        self.approve(new, actor, old)  # 改的那几秒两份都算确认过的，中途断了也接得上
+        try:
+            super().edit(old, new, record, actor)
+        except PlanError:
+            self.approve(old, actor)
+            raise
+        self.approve(new, actor)
+
+    def approve(self, plan: dict[str, Any], actor: str = "", also: dict[str, Any] | None = None) -> None:
         """记下用户确认的就是这一份。只能由用户点确认框的那个请求走到这里。"""
         if not plan["live"]:
             raise PlanError("这条不是实盘计划")
         self.folder.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.folder / "live.db", timeout=5, isolation_level=None)) as conn:
             conn.execute(CONFIRMED)
-            conn.execute("INSERT OR REPLACE INTO confirmed (plan_id, mark, at, actor) VALUES (?,?,?,?)", (plan["plan_id"], mark(plan), time.time(), actor))
+            conn.execute("INSERT OR REPLACE INTO confirmed (plan_id, mark, at, actor) VALUES (?,?,?,?)", (plan["plan_id"], " ".join(mark(p) for p in (also, plan) if p), time.time(), actor))
 
     def command(self, cfg: Any) -> list[str]:
         return [*super().command(cfg), "--live"]

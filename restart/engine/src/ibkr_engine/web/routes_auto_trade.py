@@ -119,6 +119,10 @@ def register_auto_trade_routes(
     async def api_auto_trade_act(request: Request):
         def act(body: dict[str, Any]) -> None:
             action, price = body.get("action"), body.get("price") or 0
+            if action == "edit":
+                conn, now, actor = engine.store.conn, engine.clock.now_utc(), actor_of(request)
+                old, new = auto_trade.edited(conn, now, body, not engine.cfg.is_paper)
+                return program().edit(old, new, lambda: auto_trade.record(conn, now, new, actor), actor)
             if action not in ACTIONS or type(price) not in (int, float) or not 0 <= price < 1e7:
                 raise auto_trade.PlanError("指令不对")
             if action == "hold":

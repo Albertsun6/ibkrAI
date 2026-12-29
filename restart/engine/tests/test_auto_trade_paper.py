@@ -193,7 +193,7 @@ def test_ai_cannot_press_the_buttons():
     js = (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8")
     assert 'ATTR = \' data-ai-exempt="destructive"\'' in js
     for line in js.splitlines():
-        if re.search(r"attr: .*data-atr-(hold|flat)", line):
+        if re.search(r"attr: .*data-atr-(hold|flat|edit)", line):
             assert "ATTR" in line, line
     for path in (*SRC.glob("ai_*.py"), *SRC.glob("voice_*.py")):
         text = path.read_text(encoding="utf-8")
@@ -396,3 +396,73 @@ def test_real_command_for_live_refuses_without_an_account(tmp_path):
     p = Live(tmp_path)
     with pytest.raises(PlanError, match="还没设实盘账号"):
         Paper.start(NS(**{k: getattr(p, k) for k in ("folder", "status", "command", "label", "name")}, proc=None, ready=lambda cfg: True), REAL)
+
+
+# ---------- 盘中改 ----------
+@pytest.fixture
+def running(tmp_path):
+    conn = init_db(tmp_path / "engine.db")
+    return conn, save(conn, tmp_path, item())
+
+
+def test_edit_a_running_plan(running):
+    conn, pid = running
+    now, end = START + timedelta(minutes=30), int(START.timestamp()) + 5400
+    with pytest.raises(PlanError, match="已经开始"):  # 普通的保存还是不让改
+        auto_trade.cancel(conn, now, pid)
+    old, new = auto_trade.edited(conn, now, {**item(high=105, stop_high=108), "plan_id": pid, "end": end + 0.0, "strategy": "3", "symbol": "ZZZZ"})
+    assert latest(conn)[0]["high"] == 104  # 下单程序照办之前不存
+    assert (new["high"], new["end_ts"], new["strategy"], new["symbol"], new["num"]) == (105, end, "1", "ABCD", old["num"])
+    auto_trade.record(conn, now, new)
+    [p] = auto_trade.page_data(conn, "x", now)["plans"]
+    assert p["high"] == 105 and [c[0] for c in p["edits"][-1]["changes"]] == ["high", "stop_high", "end_ts"]
+
+
+@pytest.mark.parametrize(
+    ("over", "minutes", "why"),
+    [
+        ({}, 30, "还没改"), ({"high": 105}, -5, "没在跑"), ({"high": 105}, 121, "没在跑"), ({"high": 99}, 30, "小于最高"),
+        ({"shares": 100}, 30, "3 的倍数"), ({"stop_low": 101}, 30, "低于最低价"), ({"end": int(START.timestamp()) + 1800}, 30, "晚于现在"),
+        ({"end": "x"}, 30, "晚于现在"), ({"end": int(START.timestamp()) + 86000}, 30, "不开放"), ({"shares": 6003}, 30, "6,000"), ({"plan_id": "zz"}, 30, "找不到"),
+    ],
+)  # fmt: skip
+def test_bad_edits(running, over, minutes, why):
+    conn, pid = running
+    with pytest.raises(PlanError, match=why):
+        auto_trade.edited(conn, START + timedelta(minutes=minutes), {**item(), "plan_id": pid, **over})
+
+
+def test_unanswered_edit_is_withdrawn(tmp_path, monkeypatch):
+    """没等到回话就作废，不能过一会儿又偷偷改了。"""
+    import sqlite3
+
+    p = Paper(tmp_path)
+    p.folder.mkdir()
+    db = sqlite3.connect(p.folder / "paper.db", isolation_level=None)
+    db.execute("CREATE TABLE commands (id INTEGER PRIMARY KEY, at REAL, plan_id TEXT, action TEXT, price REAL, token TEXT, actor TEXT, reply TEXT)")
+    monkeypatch.setattr(p, "status", lambda: {"running": True})
+    monkeypatch.setattr("ibkr_engine.grid.paper.time", NS(time=time.time, sleep=lambda _: None))
+    new = {**item(), "plan_id": "x", "end_ts": 1}
+    with pytest.raises(PlanError, match="没有改"):
+        p.edit(new, new, lambda: pytest.fail("存了"))
+    assert db.execute("SELECT count(*) FROM commands WHERE reply IS NULL").fetchone() == (0,)
+
+
+def test_edit_over_http(engine, web, monkeypatch):
+    client, headers = web
+    now = engine.clock.now_utc()
+    monkeypatch.setattr(auto_trade, "session_error", lambda plan: "")
+    pid = auto_trade.save(engine.store.conn, engine.cfg.data_dir, now - timedelta(hours=1), item(start=now - timedelta(minutes=10)), paper=True)
+    sent = []
+    monkeypatch.setattr(engine.auto_trade_paper, "ask", lambda *a, **k: sent.append((a, json.loads(k["token"]))))
+    body = {**item(start=now, high=105), "plan_id": pid, "action": "edit"}
+    assert client.post("/api/auto-trade/paper/act", json=body).status_code == 403
+    assert client.post("/api/auto-trade/paper/act", json=body, headers=headers).status_code == 200
+    assert sent[0][0] == ("edit", pid) and sent[0][1]["high"] == 105 and latest(engine.store.conn)[0]["high"] == 105
+
+
+def test_page_edit_button():
+    js = (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8")
+    [line] = [x for x in js.splitlines() if re.search(r"attr: .*data-atr-edit", x)] or [""]
+    assert "data-atr-edit" in line
+    assert 'period = "intraday"' in (SRC / "web/static/auto-trade.js").read_text(encoding="utf-8")  # 监控页一打开是曲线
