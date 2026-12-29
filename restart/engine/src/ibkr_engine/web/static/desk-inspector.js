@@ -21,7 +21,7 @@
   var OPTIMISTIC_TTL_MS = 2500;
   var liveSubscribed = false;
   var lastDefaultTicketSym = "";
-  var preferredMode = "quote";
+  var preferredMode = "own";
 
   function clampWidth(val) {
     var n = Number(val);
@@ -73,7 +73,7 @@
   }
 
   function setPreferredMode(mode) {
-    preferredMode = mode === "ticket" || mode === "auto" ? mode : "quote";
+    preferredMode = mode === "ticket" || mode === "auto" || mode === "own" ? mode : "quote";
     return preferredMode;
   }
 
@@ -231,6 +231,7 @@
       var nextF = topFillsHtml(sym);
       if (fillSlot.innerHTML !== nextF) fillSlot.innerHTML = nextF;
     }
+    syncOwn(detailEl);
   }
 
   function patchAllPinnedOrders() {
@@ -555,16 +556,42 @@
   /* 右栏现在是哪一格，只看容器上的类 */
   function modeOf(detailEl) {
     var has = function (c) { return !!(detailEl && detailEl.classList && detailEl.classList.contains(c)); };
-    return has("is-ticket-mode") ? "ticket" : has("is-auto-mode") ? "auto" : "quote";
+    return has("is-ticket-mode") ? "ticket" : has("is-auto-mode") ? "auto" : has("is-own-mode") ? "own" : "quote";
   }
 
+  /* 四个大分页。「总览」里是这只股票现有的：自动交易、持仓、挂单，角标是一共几条 */
+  var MODES = [["own", "总览"], ["ticket", "挂单"], ["auto", "自动交易"], ["quote", "行情"]];
   function modeBarHtml(activeMode) {
-    var m = activeMode === "quote" || activeMode === "auto" ? activeMode : "ticket";
-    return '<div class="insp-mode-bar" role="tablist" aria-label="右栏视图" data-dh-slot="modebar">' +
-      '<button type="button" class="insp-mbtn' + (m === "ticket" ? " on" : "") + '" data-insp-mode="ticket" aria-selected="' + (m === "ticket" ? "true" : "false") + '">交易</button>' +
-      '<button type="button" class="insp-mbtn' + (m === "quote" ? " on" : "") + '" data-insp-mode="quote" aria-selected="' + (m === "quote" ? "true" : "false") + '">行情</button>' +
-      (hasAuto() ? '<button type="button" class="insp-mbtn' + (m === "auto" ? " on" : "") + '" data-insp-mode="auto" data-ai-action="auto_trade.prefill" aria-selected="' + (m === "auto" ? "true" : "false") + '">自动交易</button>' : "") +
-      "</div>";
+    var on = MODES.some(function (m) { return m[0] === activeMode; }) ? activeMode : "own";
+    return '<div class="insp-mode-bar" role="tablist" aria-label="右栏视图" data-dh-slot="modebar">' + MODES.map(function (m) {
+      if (m[0] === "auto" && !hasAuto()) return "";
+      return '<button type="button" class="insp-mbtn' + (m[0] === on ? " on" : "") + '" data-insp-mode="' + m[0] + '"' + (m[0] === "auto" ? ' data-ai-action="auto_trade.prefill"' : "") +
+        ' aria-selected="' + (m[0] === on) + '">' + m[1] + "</button>";
+    }).join("") + "</div>";
+  }
+
+  /* 「总览」分页的三个框，每框最多露三张卡，更多的去对应页面看 */
+  function ownHtml() {
+    var box = function (key, name, cls, page) {
+      return '<section class="dh-box is-' + key + '"><div class="dh-box-h"><b>' + name + '</b><a href="#' + page + '" data-dh-more="' + key + '" hidden></a></div>' +
+        '<div class="' + cls + '" data-dh-slot="' + key + '"></div></section>';
+    };
+    return '<div class="dh-own">' + (hasAuto() ? box("auto", "自动交易", "dh-ord-slot", "auto-trade") : "") + box("pos", "持仓", "dh-pos-slot", "positions") +
+      box("orders", "挂单", "dh-ord-slot", "orders") + '<div class="dh-fill-slot" data-dh-slot="fills"></div></div>';
+  }
+  function syncOwn(detailEl) {
+    if (!detailEl || !detailEl.querySelectorAll) return;
+    var total = 0;
+    detailEl.querySelectorAll("[data-dh-more]").forEach(function (more) {
+      var key = more.getAttribute("data-dh-more"), slot = detailEl.querySelector('[data-dh-slot="' + key + '"]');
+      var cards = slot ? slot.querySelectorAll(key === "pos" ? "[data-pos-leg]" : ".ot-ord-list > *").length : 0;
+      total += cards;
+      var text = cards > 3 ? "更多 " + (cards - 3) : "";
+      if (more.textContent !== text) more.textContent = text;
+      more.hidden = !text;
+    });
+    var tab = detailEl.querySelector('[data-insp-mode="own"]');
+    if (tab && tab.getAttribute("data-n") !== String(total || "")) tab.setAttribute("data-n", total || "");
   }
 
   function headerFooterHtml(q, activeMode) {
@@ -602,10 +629,7 @@
           '<div class="dp-l"><span class="px num" data-dh-slot="px"></span><span class="dp-ch" data-dh-slot="ch"></span></div>' +
           '<div class="dh-bbo-slot" data-dh-slot="bbo"></div>' +
         "</div>" +
-        '<div class="dh-pos-slot" data-dh-slot="pos"></div>' +
-        '<div class="dh-ord-slot" data-dh-slot="orders"></div>' +
-        '<div class="dh-fill-slot" data-dh-slot="fills"></div>' +
-        modeBarHtml(mode);
+        '<div class="dh-ord-slot" data-dh-slot="run"></div>' + modeBarHtml(mode) + ownHtml();
     }
     var topEl = headEl.querySelector('[data-dh-slot="top"]');
     if (topEl && spec.topHtml !== undefined && topEl.innerHTML !== spec.topHtml) topEl.innerHTML = spec.topHtml;
@@ -629,12 +653,14 @@
       var nextOrd = topOrdersHtml(sym);
       if (ordEl.innerHTML !== nextOrd) ordEl.innerHTML = nextOrd;
     }
+    if (root.AutoTradePane && hasAuto()) root.AutoTradePane.paintTop();
     var fillEl = headEl.querySelector('[data-dh-slot="fills"]');
     if (fillEl && sym) {
       var nextFill = topFillsHtml(sym);
       if (fillEl.innerHTML !== nextFill) fillEl.innerHTML = nextFill;
     }
     syncModeButtons(headEl, mode);
+    syncOwn(headEl);
   }
 
   function activeDockContainer() {
@@ -749,18 +775,31 @@
       host.setAttribute("data-insp-auto", "1");
       if (head) head.insertAdjacentElement("afterend", host); else el.appendChild(host);
     }
+    el.classList.remove("is-own-mode");
     el.classList.add("is-auto-mode");
     syncModeButtons(el, "auto");
     root.AutoTradePane.show(host, clean);
     return true;
   }
 
+  /* 总览：内容就在头部里，只是换个显示 */
+  function enterOwn() {
+    var dock = activeDockContainer();
+    if (!dock) return;
+    closeDockedTicket({ keepPreference: true });
+    leaveAuto();
+    preferredMode = "own";
+    dock.detailEl.classList.add("is-own-mode");
+    syncModeButtons(dock.detailEl, "own");
+  }
+
+  /* 离开「自动交易」或「总览」 */
   function leaveAuto() {
     if (typeof document === "undefined") return;
     ["detail", "s-detail"].forEach(function (id) {
       var el = $(id);
-      if (!el || !el.classList || !el.classList.contains("is-auto-mode")) return;
-      el.classList.remove("is-auto-mode");
+      if (!el || !el.classList || !(el.classList.contains("is-auto-mode") || el.classList.contains("is-own-mode"))) return;
+      el.classList.remove("is-auto-mode", "is-own-mode");
       syncModeButtons(el, modeOf(el));
     });
     if (root.AutoTradePane) root.AutoTradePane.hide();
@@ -902,6 +941,7 @@
     if (dock && dock.detailEl && dock.detailEl.classList && dock.detailEl.classList.contains("is-ticket-mode")) {
       closeDockedTicket({ keepPreference: true });
     }
+    if (preferredMode === "own") enterOwn();
     syncActiveSymbol(clean);
     return null;
   }
@@ -1294,6 +1334,7 @@
         preferredMode = "quote";
         return;
       }
+      if (mode === "own") return enterOwn();
       if (mode === "auto") {
         var detAuto = btn.closest(".detail");
         enterAuto((detAuto && detAuto.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "");
@@ -1324,6 +1365,7 @@
     modeBarHtml: modeBarHtml,
     headerFooterHtml: headerFooterHtml,
     syncHeader: syncHeader,
+    syncOwn: syncOwn,
     topOrdersHtml: topOrdersHtml,
     ordersForSymbol: ordersForSymbol,
     onSnapshot: onSnapshot,

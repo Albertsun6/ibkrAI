@@ -1,10 +1,10 @@
 /* 自动交易（#auto-trade）：列表页，点一行进监控页 #auto-trade/编号；新建、修改、设置的弹框在 auto-trade-form.js。
-   个股右栏那一格在 auto-trade-pane.js，和这页共用数据、行情和同一个弹框。
-   界面全用 DeskUI 组件。不下单；模拟在截止后才算，没有的数写「--」，不放假数。 */
+   个股右栏那一格在 auto-trade-pane.js，只管新建，和这页共用数据、行情和同一张表单。
+   界面全用 DeskUI 组件。不下单；模拟在截止后才算，没有的数写「--」，不放假数。模拟盘、实盘（live）的真实挂单和按钮在 auto-trade-run.js。 */
 (function (root) {
   "use strict";
 
-  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, armed: "", skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
+  var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
   var quotes = {}, charts = {}, asking = {};  // 代码 → 行情行 / { bars, ladder, points } / 正在取
   var RANK = { "进行中": 0, "待开": 1, "已结束": 2 };
 
@@ -13,7 +13,6 @@
   function toast(msg, kind) { root.DeskCore.toast(msg, kind || "info"); }
   function onPage() { return /^#auto-trade([/?]|$)/.test(root.location.hash || ""); }
   function plans() { return (state.data && state.data.plans) || []; }
-  function paneSymbol() { return root.AutoTradePane ? root.AutoTradePane.symbol() : ""; }
   /* 换到别的页就算离开；自动交易页里面来回切不算 */
   function where() { return onPage() ? "#auto-trade" : root.location.hash; }
   function planOf(id) { return plans().find(function (p) { return p.plan_id === id; }); }
@@ -36,12 +35,15 @@
     return (d ? d + " 天 " : "") + Math.floor(h / 3600) + ":" + two(Math.floor(h % 3600 / 60)) + ":" + two(h % 60);
   }
   function unit(p) { return p.symbol === "MNQ" ? "手" : "股"; }
-  function kindName(p) { return p.live ? "实盘" : "模拟"; }
+  function real() { return !!(state.data && state.data.paper && state.data.paper.real); }
+  function kindName(p) { return p.live ? real() ? "实盘" : "模拟盘" : "模拟"; }
+  function look(p) { return p.live && real() ? "is-live" : "is-sim"; }  // 实盘蓝色，其余灰
   function strategyName(key) {
     var s = ((state.data && state.data.strategies) || []).find(function (row) { return row[0] === key; });
     return s ? s[1] : "--";
   }
   function netOf(p) {
+    if (p.live) return root.AutoTradeRun.net(p);
     var r = p.result && p.result.strategies && p.result.strategies[p.strategy];
     return r && !r.skipped ? r.net : null;
   }
@@ -61,6 +63,7 @@
   function allNames() { nameOf(""); return names; }
 
   /* ---------- 行情 ---------- */
+  function priceOf(p) { var own = root.AutoTradeRun.quote(p); return p.state === "已结束" ? null : own ? own.last : lastOf(p.symbol); }
   function lastOf(symbol) { var q = quotes[symbol]; return q && q.last > 0 ? Number(q.last) : null; }
   /* 行情接口只读已经订了的线；没关注的股票要自己租，75 秒不续自动退，离开页面马上退 */
   var lease = { id: "at_" + Math.random().toString(36).slice(2, 10), key: "", at: 0 }, pulling = false;
@@ -80,7 +83,6 @@
     var id = detailId(), want = extra ? [extra] : [];
     if (root.AutoTradeForm.symbol()) want.push(root.AutoTradeForm.symbol());
     if (onPage()) plans().forEach(function (p) { if (id ? p.plan_id === id : p.state !== "已结束") want.push(p.symbol); });
-    if (paneSymbol()) want.push(paneSymbol());
     want = want.filter(function (s, i) { return s !== "MNQ" && want.indexOf(s) === i; }).slice(0, 40);
     rent(want);
     if (!want.length || (pulling && !extra)) return Promise.resolve();
@@ -91,7 +93,7 @@
         if (want.indexOf(r.symbol) < 0) return;
         quotes[r.symbol] = r;
         var c = charts[r.symbol];
-        if (c && r.last > 0 && !isOld(r.symbol)) { c.points.push(Number(r.last)); if (c.points.length > 160) c.points.shift(); }
+        if (c && r.last > 0 && !isOld(r.symbol)) { c.points.push(Number(r.last)); c.times.push(now()); if (c.points.length > 160) { c.points.shift(); c.times.shift(); } }
       });
       tick();
       root.AutoTradeForm.onQuote();
@@ -101,7 +103,7 @@
   function chartOf(symbol) {
     if (charts[symbol] || asking[symbol] || symbol === "MNQ") return asking[symbol] || Promise.resolve(charts[symbol]);
     var get = function (view) { return root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + view + "&rth=0&watch=0&chart_req=1"); };
-    var got = { bars: [], ladder: [], points: [] };
+    var got = { bars: [], ladder: [], points: [], times: [] };
     var daily = get("day").then(function (res) {
       if (!res.ok) return;
       got.bars = (res.chart && res.chart.bars) || [];
@@ -111,17 +113,32 @@
     asking[symbol] = daily.then(function () { charts[symbol] = got; delete asking[symbol]; return got; });
     get("5min").then(function (res) {
       var c = res.ok && res.chart;
-      if (c && c.view === "5min" && !c.error && !c.stale_until) got.points = (c.bars || []).slice(-110).map(function (b) { return Number(b.close); }).concat(got.points).slice(-160);
+      if (c && c.view === "5min" && !c.error && !c.stale_until) {
+        var bars = (c.bars || []).slice(-110);
+        got.points = bars.map(function (b) { return Number(b.close); }).concat(got.points).slice(-160);
+        got.times = bars.map(function (b) { return fromEt(b.ts); }).concat(got.times).slice(-160);
+      }
       tick();
       root.AutoTradeForm.onQuote();
     });
     return asking[symbol];
   }
+  /* 美东的 "2026-12-28 13:15" 换成时间戳 */
+  function fromEt(text) {
+    var utc = Date.parse(text.replace(" ", "T") + ":00Z"), ny = Date.parse(new Date(utc).toLocaleString("sv-SE", { timeZone: "America/New_York" }).replace(" ", "T") + "Z");
+    return (2 * utc - ny) / 1000;
+  }
+  /* 走势每个点的时间，末尾多一个给现价。做完的计划只存了价格，按开始到截止平均排 */
+  function timesOf(p, own) {
+    if (p.result && p.result.points) return p.result.points.map(function (v, i, all) { return p.start_ts + (p.end_ts - p.start_ts) * i / Math.max(1, all.length - 1); });
+    if (own && !own.times) return own.points.map(function (v, i, all) { return Math.floor(now() / 60) * 60 - (all.length - 1 - i) * 60; }).concat(now());  // 旧版下单程序不报时间，一分钟一个点往回数
+    return ((own || charts[p.symbol] || {}).times || []).concat(now());
+  }
   function pointsOf(symbol) { return (charts[symbol] && charts[symbol].points) || []; }
 
   /* ---------- 列表 ---------- */
   function cell(p, col) {
-    var U = root.DeskUI, last = p.state === "已结束" ? null : lastOf(p.symbol);
+    var U = root.DeskUI, last = priceOf(p);
     switch (col.k) {
       case "num": return { html: "AT" + p.num };
       case "symbol": return { html: "<b>" + esc(p.symbol) + "</b>", tip: nameOf(p.symbol) + (p.contract ? " " + p.contract : "") };
@@ -139,7 +156,7 @@
     }
   }
   function shown() {
-    plans().forEach(function (p) { p.net = netOf(p); p.last = p.state === "已结束" ? null : lastOf(p.symbol); });  // 给表头排序用
+    plans().forEach(function (p) { p.net = netOf(p); p.last = priceOf(p); });  // 给表头排序用
     var find = state.find.trim().toUpperCase();
     return plans().filter(function (p) {
       var kept = state.filter === "all" || (state.filter === "end" ? p.state === "已结束" : (state.filter === "live") === !!p.live);
@@ -155,9 +172,9 @@
       title: "自动交易", count: plans().length,
       metaHtml: '<button type="button" class="dui-meta" ' + attr + ' data-tip="离最高、最低还差多少就动手，占区间的百分比">容差 <b>' + set.tol + "%</b></button>" +
         '<button type="button" class="dui-meta" ' + attr + ' data-tip="' + (fixed ? "赚 : 亏" : "止损按支撑、阻力位算，亏 1 至少赚几") + '">' + (fixed ? "盈亏比" : "推荐 至少") + " <b>" + (fixed ? set.ratio : set.floor) + " : 1</b></button>",
-      actionsHtml: U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
+      actionsHtml: root.AutoTradeRun.headButton() + U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
       filtersHtml: U.segmented({ attr: 'data-ai-exempt="pure-visual" data-at-filter', value: state.filter, items: [
-        { id: "all", label: "全部" }, { id: "live", label: "实盘", tip: "还没开放" }, { id: "sim", label: "模拟" }, { id: "end", label: "已结束" }] }),
+        { id: "all", label: "全部" }, { id: "live", label: real() ? "实盘" : "模拟盘", tip: real() ? "真的往盈透实盘账户发单，是真钱" : "真的往盈透模拟账户发单；实盘还没开放" }, { id: "sim", label: "模拟" }, { id: "end", label: "已结束" }] }),
       toolsHtml: U.input({ id: "at-find", cls: "dui-inp-find", placeholder: "搜索", value: state.find, tip: "编号、代码或名称" }) +
         U.button({ label: "列", attr: 'data-at-cols="1" data-ai-exempt="pure-visual"', tip: "列设置" })
     });
@@ -167,7 +184,7 @@
       pageId: "auto_trade", theadId: "auto-trade-thead", cls: "is-ruled", schema: root.LedgerSchemas.getSchema("auto_trade"),
       rows: shown(), sort: state.sort, tieKey: function (p) { return p.plan_id; },
       emptyText: plans().length ? "没有" : "还没有，点「+ 新建」",
-      rowAttr: function (p) { return 'class="is-click ' + (p.live ? "is-live" : "is-sim") + '" tabindex="0" data-at-row="' + esc(p.plan_id) + '"'; },
+      rowAttr: function (p) { return 'class="is-click ' + look(p) + '" tabindex="0" data-at-row="' + esc(p.plan_id) + '"'; },
       renderCell: cell
     });
   }
@@ -206,12 +223,12 @@
     var r = p.result || {}, list = (r.trades || []).slice().sort(function (a, b) { return a.close_ts - b.close_ts || a.open_ts - b.open_ts; });
     return '<div class="dui-detail-box"><b>成交' + (list.length ? ' <span class="dui-muted">已平 ' + list.length + "</span>" : "") + "</b>" +
       (list.length ? U.tradePairs(list.map(function (t, i) {
-        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""),
+        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: p.symbol === "MNQ" ? "手" : "股", net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""),
           open: money(t.open), openAt: clock(t.open_ts, true), close: money(t.close), closeAt: clock(t.close_ts, true) };
       }).reverse()) : '<div class="dui-muted">' + esc(whyEmpty(p, r)) + "</div>") + "</div>";
   }
   function deleteButton(p) {
-    return root.DeskUI.button({ label: state.armed === p.plan_id ? "确认删除" : "删除", attr: 'data-at-del="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' });
+    return root.DeskUI.button({ label: "删除", attr: 'data-at-del="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' });
   }
   function detailHtml(U, id) {
     var p = planOf(id), back = U.button({ label: "返回", attr: 'data-at-back="1" data-ai-exempt="route-nav"' });
@@ -234,25 +251,24 @@
       ["最高", money(r.high) + ' <span class="dui-muted">差 ' + money(Math.abs(p.high - r.high)) + "</span>"]]);
     return '<div class="dui-pin">' + U.topPanel([back + '<span class="dui-muted">AT' + p.num + '</span><div class="dui-spacer">' +
         (p.state === "待开" ? U.button({ label: "修改", attr: 'data-at-edit="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' }) + deleteButton(p) : "") +
-        '<span class="dui-countdown" id="at-left"></span></div>']) + "</div>" +
+        '<span class="dui-acts" id="at-run-btns"></span><span class="dui-countdown" id="at-left"></span></div>']) + "</div>" +
       '<div class="dui-split"><div class="dui-detail-box"><div class="dui-head-line"><strong>' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
-        '<span class="dui-kind' + (p.live ? " is-live" : "") + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + "</span></div>" +
-        '<div class="dui-figures"><div><span class="dui-muted">盈亏</span><span class="dui-figure is-big">' + netHtml(p) + "</span></div>" +
+        '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + "</span></div>" +
+        '<div class="dui-figures"><div><span class="dui-muted">盈亏</span><span class="dui-figure is-big" id="at-net">' + netHtml(p) + "</span></div>" +
         (ended ? "" : '<div><span class="dui-muted" id="at-last-name">现价</span><span class="dui-figure" id="at-last">--</span></div><dl id="at-gap"></dl>') + "</div>" +
-        '<div id="at-chart"></div></div>' +
-        tradesHtml(U, p) + "</div>" +
+        (p.live ? '<div id="at-run"></div>' : "") + '<div id="at-chart"></div></div>' +
+        (p.live ? '<div class="dui-detail-box" id="at-trades"></div>' : tradesHtml(U, p)) + "</div>" +
       '<div class="dui-kv-row">' + U.kvCard("计划", plan) + (guess.length ? U.kvCard("预计", guess) : "") + real + "</div>" +
       (twins.length > 1 ? '<div class="dui-detail-box is-line"><span class="dui-muted" data-tip="同一标的、同一时间段，不同的几条各赚多少；点一下切过去">对比</span>' + twins.map(function (x) {
         return '<button type="button" class="dui-btn' + (x === p ? " is-on" : "") + '" data-at-row="' + esc(x.plan_id) + '" data-ai-exempt="route-nav">AT' + x.num + " " + esc(strategyName(x.strategy)) + "&nbsp; " + netHtml(x) + "</button>";
       }).join("") + "</div>" : "") +
       (editsHtml(p) ? '<div class="dui-detail-box">' + editsHtml(p) + "</div>" : "") +
-      '<div class="dui-foot-line"><button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再保存">复制</button></div>';
+      '<div class="dui-foot-line"><button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再提交">复制</button></div>';
   }
 
   /* 每秒和每次来行情时只改会变的那几处，不重画整页 */
   function tick() {
     var p = planOf(detailId()), U = root.DeskUI;
-    if (paneSymbol()) root.AutoTradePane.tick();
     if (!onPage()) return;
     if (!p) {
       document.querySelectorAll("#at-table [data-at-row]").forEach(function (tr) {
@@ -261,7 +277,7 @@
         ["left", "last", "pos"].forEach(function (k) {
           var td = tr.querySelector('[data-k="' + k + '"]'), html = cell(row, { k: k }).html;
           if (!td || td._html === html) return;
-          var was = td._num, value = k === "last" ? lastOf(row.symbol) : null;
+          var was = td._num, value = k === "last" ? priceOf(row) : null;
           td.innerHTML = td._html = html;
           if (k === "last") {
             td._num = value;
@@ -271,20 +287,24 @@
       });
       return;
     }
-    var left = $("at-left"), last = p.state === "已结束" ? null : lastOf(p.symbol), sec = p.end_ts - now();
+    var left = $("at-left"), own = root.AutoTradeRun.quote(p), last = priceOf(p), sec = p.end_ts - now();
     if (!left) return;
     left.classList.toggle("is-soon", p.state === "进行中" && sec <= 300);
     left.innerHTML = p.state === "已结束" ? "<b>已结束</b>" : p.state === "进行中" ? "距截止 <b>" + span(sec) + "</b>" : "距开始 <b>" + span(p.start_ts - now()) + "</b>";
     if ($("at-last")) {
       $("at-last").textContent = last == null ? "--" : money(last);
-      $("at-last-name").textContent = last != null && isOld(p.symbol) ? "旧价" : "现价";
+      $("at-last-name").textContent = last != null && !own && isOld(p.symbol) ? "旧价" : "现价";
     }
     if ($("at-gap")) {
       $("at-gap").innerHTML = last == null ? "" : "<dt>距低</dt><dd>" + (last < p.low ? "破 " : "") + money(Math.abs(last - p.low)) + "</dd><dt>距高</dt><dd>" + (last > p.high ? "超 " : "") + money(Math.abs(p.high - last)) + "</dd>";
     }
+    if (p.live) {
+      root.AutoTradeRun.tick(p);
+      $("at-net").innerHTML = netHtml(p);
+    }
     if (!$("at-chart") || !p.shares) return;
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
-    var html = U.priceLevels({ id: "at-live", width: wide, height: wide < 500 ? 330 : 390, levels: root.AutoTradeMath.levels(p), points: p.result ? p.result.points : pointsOf(p.symbol), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
+    var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: wide < 500 ? 350 : 410, levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
   }
 
@@ -316,15 +336,14 @@
     return root.DeskCore.apiJson("/api/auto-trade/plans").then(function (res) {
       if (seq !== state.seq) return;
       state.error = res.ok ? "" : (res.error || "读不到自动交易的记录");
-      if (res.ok) { state.data = res; state.skew = res.now - Date.now() / 1000; }
+      if (res.ok) { res.plans.forEach(root.AutoTradeRun.settle); state.data = res; state.skew = res.now - Date.now() / 1000; }
       if (onPage()) paint();
-      if (paneSymbol()) root.AutoTradePane.paint();
+      root.AutoTradePane.paintTop();
       if (res.ok) pull();
       if (onPage() && root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("auto-trade");
     });
   }
   function open() {
-    state.armed = "";
     var m = /[?&]symbol=([^&]+)/.exec(root.location.hash || "");
     if (!m) return load();
     root.history.replaceState(null, "", "#auto-trade");
@@ -340,14 +359,31 @@
   function go(id) { root.location.hash = id ? "auto-trade/" + encodeURIComponent(id) : "auto-trade"; }
   /* 从个股右栏进监控页，返回时回到原来那页 */
   function openFrom(id) { state.from = root.location.hash; go(id); }
+  function showOnly(sym) { state.find = sym; state.filter = "all"; }
   function back() { if (state.from) root.location.hash = state.from; else go(""); }
-  function remove(id) {
-    if (state.armed !== id) { state.armed = id; paint(); return; }
-    state.armed = "";
-    root.DeskCore.apiJson("/api/auto-trade/plans/cancel", { method: "POST", json: { plan_id: id } }).then(function (res) {
+  function cancel(id) {
+    return root.DeskCore.apiJson("/api/auto-trade/plans/cancel", { method: "POST", json: { plan_id: id } }).then(function (res) {
       toast(res.ok ? "已删除" : (res.error || res.message || "删除失败"), res.ok ? "info" : "error");
-      if (res.ok && detailId() === id) back();
-      else load();
+      return res.ok;
+    });
+  }
+  function remove(id) {
+    var p = planOf(id);
+    root.DeskUI.confirm({
+      title: "删除 AT" + p.num, tag: [kindName(p), p.live], okLabel: "确认删除", warn: true, bodyHtml: planCard(p),
+      onOk: function () {
+        cancel(id).then(function (ok) {
+          if (ok && detailId() === id) back();
+          else load();
+        });
+      }
+    });
+  }
+  /* 确认框里的那张卡：提交和删除共用 */
+  function planCard(p, footHtml) {
+    return root.DeskUI.heroCard({
+      badge: (p.shares || 0).toLocaleString("en-US") + " " + unit(p), symbol: p.symbol, amount: money(p.low) + " ~ " + money(p.high), note: strategyName(p.strategy), footHtml: footHtml,
+      subHtml: day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")
     });
   }
 
@@ -358,6 +394,7 @@
       var t = ev.target;
       var hit = function (name) { var el = t.closest("[data-at-" + name + "]"); return el ? el.getAttribute("data-at-" + name) : null; };
       var id;
+      if (root.AutoTradeRun.onClick(ev)) return;
       if (hit("retry")) return load();
       if (hit("new")) return root.AutoTradeForm.openPlan(ctx, null, null);
       if (hit("settings")) return root.AutoTradeForm.openSettings(ctx);
@@ -387,26 +424,37 @@
       root.AutoTradeForm.onClick(ev, function (name) { var el = ev.target.closest("[data-at-" + name + "]"); return el ? el.getAttribute("data-at-" + name) : null; });
     });
     root.addEventListener("hashchange", function () {
-      if (where() !== state.formAt) root.AutoTradeForm.close();
+      root.AutoTradeRun.close();
+      if (where() !== state.formAt && !root.AutoTradePane.owns()) root.AutoTradeForm.close();
       if (!detailId()) state.from = "";
-      if (!onPage() && !paneSymbol()) rent([]);
+      if (!onPage() && !root.AutoTradeForm.symbol()) rent([]);
     });
     document.addEventListener("visibilitychange", function () { if (document.hidden) rent([]); });
     root.addEventListener("pagehide", function () { rent([]); });
     root.addEventListener("resize", tick);
-    var busy = function () { return document.hidden || !(onPage() || paneSymbol() || root.AutoTradeForm.isOpen()); };
+    var busy = function () { return document.hidden || !(onPage() || root.AutoTradeForm.isOpen()); };
     root.setInterval(function () { if (!busy()) tick(); }, 1000);
     root.setInterval(function () { if (!busy()) pull(); }, 2000);
+    root.setInterval(function () { if (!document.hidden && onPage() && root.AutoTradeRun.wanted()) root.AutoTradeRun.poll(); }, 2000);
     // 状态会随时间变（待开 → 进行中 → 已结束），开着页面时跟着刷新
-    root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen() && !state.armed) load(); }, 30000);
+    root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen()) load(); }, 30000);
   }
 
   var ctx = {
     data: function () { return state.data; }, now: now, clock: clock, day: day, money: money, signed: signed, unit: unit, two: two, editsHtml: editsHtml,
     nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, chartOf: chartOf, chart: function (s) { return charts[s]; },
-    pointsOf: pointsOf, pull: pull, reload: load, toast: toast,
-    onOpen: function () { state.formAt = where(); }, plans: plans, span: span, netHtml: netHtml, strategyName: strategyName, kindName: kindName,
-    error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom
+    pointsOf: pointsOf, timesOf: timesOf, pull: pull, reload: load, toast: toast,
+    onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, real: real, span: span, netHtml: netHtml,
+    error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, remove: remove, planCard: planCard,
+    edit: function (id) { root.AutoTradeForm.openPlan(ctx, planOf(id), null); }
   };
+  /* 下单程序的新数来了：开关变了才重画整页，平时只改会变的几处 */
+  ctx.redraw = function (all) {
+    if (!onPage()) return;
+    if (all) return paint();
+    if (!detailId()) paintTable();
+    tick();
+  };
+  root.AutoTradeRun.init(ctx);
   root.AutoTradePage = { open: open, refresh: load, ctx: ctx };
 })(window);

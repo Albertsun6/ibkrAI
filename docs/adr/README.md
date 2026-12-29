@@ -88,5 +88,7 @@
 | [ADR-0038](0038-first-run-setup-wizard.md) | 网页首次配置向导，账户自动识别，实盘与模拟盘分账本 | `Accepted` | 2026-12-27 | 首次配置 / 账户模式 / 下单开关 / 账本 / 密钥存储 / 顶栏时区 | 承接 [ADR-0037](0037-personal-dir-and-neutral-defaults.md) · [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md)；修订 ADR-0002 的「环境变量锁」（只对新安装） |
 | [ADR-0039](0039-optional-features-on-demand.md) | 可选功能按需开关 | `Accepted` | 2026-12-27 | 新闻 / 选股 / 分账 / AI / 语音 / 网格 / 首次配置 / 设置页 | 承接 [ADR-0037](0037-personal-dir-and-neutral-defaults.md) 的优先级与个人目录 · [ADR-0038](0038-first-run-setup-wizard.md) 的向导 |
 | [ADR-0040](0040-mac-package-install-upgrade-backup.md) | Mac 安装包，自带升级、备份和退回 | `Accepted` | 2026-12-27 | 安装 / 升级 / 备份 / 卸载 / 设置页 | 承接 [ADR-0037](0037-personal-dir-and-neutral-defaults.md) · [ADR-0038](0038-first-run-setup-wizard.md)；安装版不走 [ADR-0018](0018-auto-upgrade-drain-gate-and-rollback-guard.md) 的 git 升级，老安装不变 |
+| [ADR-0041](0041-auto-trade-paper-execution.md) | 自动交易在盈透模拟账户里自己下单 | `Accepted` | 2026-12-28 | 自动交易 / 下单出口 / 监控页 | 修订 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) 的唯一出口：只给模拟盘多开一个，实盘不在范围 |
+| [ADR-0042](0042-auto-trade-live-execution.md) | 自动交易在实盘账户里自己下单 | `Accepted` | 2026-12-29 | 自动交易 / 下单出口 / 监控页 | 承接 [ADR-0041](0041-auto-trade-paper-execution.md)，只管实盘；总开关已打开，每条由用户确认才启动 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0041`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0043`。

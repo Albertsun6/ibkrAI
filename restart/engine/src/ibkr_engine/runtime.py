@@ -121,9 +121,12 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
 
         self.api_health = getattr(self.broker, "api_health", None) or ApiHealthTracker(cfg.data_dir)
         self._daily_cache = DailyPnlCache(Path(cfg.data_dir) / "daily_pnl_cache.json")
+        from ibkr_engine.grid.paper import Live, Paper
         from ibkr_engine.grid.simulate import Simulator
 
         self.auto_trade_sim = Simulator(cfg.data_dir, cfg.ib_host, cfg.ib_port)
+        self.auto_trade_paper = Paper(cfg.data_dir)
+        self.auto_trade_live = Live(cfg.data_dir)
         self._flex_client = flex_client
         self._last_heartbeat_utc: str | None = None
         self._readonly = broker.readonly_status()

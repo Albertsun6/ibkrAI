@@ -347,7 +347,7 @@ def test_port_check_sees_local_listener() -> None:
     spec.loader.exec_module(module)
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
-    server.listen(1)
+    server.listen(8)  # 下面连两次都不接，队列只有 1 时第二次会被系统挡掉
     port = server.getsockname()[1]
     try:
         assert module.port_open(port) is True

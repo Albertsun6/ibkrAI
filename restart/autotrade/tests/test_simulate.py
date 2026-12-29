@@ -10,10 +10,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from autotrade.runner import Market
 from autotrade.referee import settle
+from autotrade.rules import Rules, box_grid
+from autotrade.runner import Market
 from autotrade.simulate import run_job, simulate
 from autotrade.spec import MNQ, SPCX, Plan, Session, lots, spec_for
+from autotrade.strategy import TwoEnds
 
 T0 = 1_780_000_200 // 7200 * 7200
 
@@ -37,15 +39,33 @@ def play(s, version=1, spec=SPCX, path="HL", sig=None, **kw):
 
 
 def test_buy_low_sell_high():
-    # 150、150.5、151 各买 100，153.5、154、154.5 各卖 100：每股赚 3.5，来回手续费每股 0.01
+    # 151→153.5、150.5→154、150→154.5 各 100 股，赚 1050；同时 153.5、154、154.5 又各卖空 100，
+    # 到截止按 154.6 平，亏 180。手续费 1200 股每股 0.005，截止平仓 300 股滑点 0.01，共 9
     r = play(session([(0, 152), (30, 149.9), (90, 154.6), (120, 154.6)]))
-    assert r["gross"] == pytest.approx(1050, abs=0.5) and r["net"] == pytest.approx(1047, abs=0.5)
-    assert r["info"]["tp"] == 1 and sum(t["qty"] for t in r["trades"]) == 300 and all(t["side"] == 1 for t in r["trades"])
+    assert r["gross"] == pytest.approx(870, abs=0.5) and r["net"] == pytest.approx(861, abs=0.5)
+    assert r["info"]["tp"] == 3 and r["info"]["timed"] == 1 and sum(t["qty"] for t in r["trades"] if t["side"] == 1) == 300
+
+
+def test_only_one_side_filled_and_taken():
+    # 只买到 151 那档，153.5 止盈，同价又空 100；回到 151 止盈。没买到的两档一直挂着没成交
+    r = play(session([(0, 152), (20, 150.8), (50, 153.6), (90, 150.8), (120, 150.8)]))
+    assert r["gross"] == pytest.approx(500, abs=0.5) and r["info"]["tp"] == 2 and not r["info"]["timed"]
 
 
 def test_sell_high_buy_low():
     r = play(session([(0, 152), (30, 154.6), (90, 149.9), (120, 149.9)]))
-    assert r["net"] == pytest.approx(1047, abs=0.5) and all(t["side"] == -1 for t in r["trades"])
+    assert r["net"] == pytest.approx(861, abs=0.5) and r["trades"][0]["side"] == -1
+
+
+def test_start_beyond_the_levels_waits_for_price_to_come_back():
+    # 开始在 155（三档卖出都越过了），一直不回来就不做
+    assert play(session([(0, 155), (120, 155)]))["trades"] == []
+    # 回到 152 再上到 154.6：按 153.5、154、154.5 卖出，不是一开始就在 155 卖
+    r = play(session([(0, 155), (20, 152), (50, 154.6), (100, 149.9), (120, 149.9)]))
+    assert r["net"] == pytest.approx(861, abs=0.5) and r["trades"][0]["side"] == -1
+    # 连止损都过了，回来也照样补挂
+    r = play(session([(0, 157), (20, 152), (50, 154.6), (100, 149.9), (120, 149.9)]))
+    assert r["net"] == pytest.approx(861, abs=0.5)
 
 
 def test_own_stop_price_is_used():
@@ -61,12 +81,19 @@ def test_own_stop_price_is_used():
 
 def test_upper_stop():
     r = play(session([(0, 152), (30, 154.6), (60, 158), (120, 158)]), stop_high=157.0)
-    assert r["info"]["stop"] == 1 and r["net"] == pytest.approx(-300 * 3.04, abs=0.5)
+    assert r["info"]["stop"] == 3 and r["net"] == pytest.approx(-300 * 3.04, abs=0.5)
 
 
-def test_breakeven_after_mid():
+def test_stop_stays_after_passing_the_middle():
+    # 涨过中间价 152.25 又跌回来：止损还在 149，不挪到成本
     r = play(session([(0, 152), (30, 149.9), (60, 152.6), (90, 148), (120, 148)]))
-    assert r["info"]["be"] == 1 and r["gross"] == pytest.approx(0, abs=4)
+    assert r["info"]["stop"] == 3 and r["net"] == pytest.approx(-300 * 1.54, abs=0.5)
+
+
+def test_no_more_buying_after_the_lower_stop():
+    # 开始在 150.2：151、150.5 已越过先等着，只挂 150。买到后打到止损，再涨回去、跌下来，那两档也不再挂
+    r = play(session([(0, 150.2), (10, 149.9), (20, 148.9), (50, 152), (80, 149.2), (120, 149.2)]))
+    assert [(t["side"], t["qty"], t["open"]) for t in r["trades"]] == [(1, 100, 150.0)]
 
 
 def test_gap_through_stop_fills_at_open():
@@ -89,7 +116,47 @@ def test_takes_the_worse_order_inside_a_bar():
     assert simulate(SPCX, s, plan(), 1)["net"] == lh
 
 
-def test_grid_round_trip():
+def grid(pts):
+    # 两头内侧档 151 和 157，格子线 152、153、154、155、156，每格 100 股；止损 149、159
+    r = play(session(pts), version=2, shares=1334, high=158.0, sig={T0 + 60 * i: (None, 0, 0) for i in range(121)})
+    return [(t["side"], t["open"], t["close"]) for t in r["trades"] if t["grid"]]
+
+
+def test_fixed_grid_buys_the_lower_two_and_sells_the_upper_two():
+    # 配对按先进先出：先买的 153 配先卖的 153，合起来和每格赚 1 一样
+    assert grid([(0, 153.5), (30, 151.9), (60, 154.5), (120, 154.5)]) == [(1, 153, 153), (1, 152, 154)]
+    assert grid([(0, 154.5), (30, 156.1), (60, 153.5), (120, 153.5)]) == [(-1, 155, 155), (-1, 156, 154)]
+
+
+def test_fixed_grid_cell_works_again_after_a_round():
+    back = [(0, 153.5), (20, 152.9), (40, 154.1), (60, 152.9), (80, 154.1), (120, 154.1)]
+    assert [t for t in grid(back) if t[0] == 1] == [(1, 153, 154)] * 2
+
+
+@pytest.mark.parametrize(("out", "back"), [(148.5, 155), (159.5, 153)])
+def test_fixed_grid_is_over_once_a_stop_is_hit(out, back):
+    # 冲过止损价再回到格子里来回走，不再开新格
+    once = grid([(0, 154), (30, out), (120, out)])
+    again = grid([(0, 154), (30, out), (50, back), (70, 153.5), (90, 154.5), (120, 153.5)])
+    assert once and sorted(once) == sorted(again)
+
+
+def test_no_new_cells_when_the_stop_was_passed_while_the_grid_was_off():
+    # 防单边：顺势信号先把格子收了，这期间价格冲过止损价又回来，信号没了也不再开格
+    pts = [(0, 154), (20, 154), (30, 148.5), (40, 154), (60, 152.9), (80, 154.1), (120, 153.5)]
+    sig = {T0 + 60 * i: (None, -1 if 10 <= i < 45 else 0, 0) for i in range(121)}
+    r = play(session(pts), version=3, shares=1334, high=158.0, sig=sig)
+    assert not [t for t in r["trades"] if t["grid"]]
+
+
+def test_fixed_grid_uses_the_lines_drawn_on_the_page():
+    js = Path(__file__).parents[2] / "engine/src/ibkr_engine/web/static/auto-trade-math.js"
+    line = next(x for x in js.read_text(encoding="utf-8").splitlines() if 'kind: "grid"' in x)
+    assert "i < 6" in line and "p.low + p.dev + (p.high - p.low - 2 * p.dev) * i / 6" in line
+
+
+def test_old_box_grid_round_trip(monkeypatch):
+    monkeypatch.setattr(TwoEnds, "setup", lambda self, *a: Rules.setup(self, *a, grid_rule=box_grid))
     # 箱子 151.3–152.1，格距 0.2。151.5→151.7 来回一次赚 0.2；151.7 买的到截止按 151.75 平
     s = session([(0, 151.7), (5, 151.65), (10, 151.85), (15, 151.45), (20, 151.75), (120, 151.75)])
     r = play(s, version=2, shares=4000, sig={T0: ((151.3, 152.1), 0, 0)})
@@ -107,7 +174,7 @@ def test_two_trend_signals_stop_the_short_side():
 def test_mnq_points_are_two_dollars():
     kw = dict(spec=MNQ, shares=15, low=20000.0, high=20080.0, dev=15.0)
     up = play(session([(0, 20040), (30, 19999), (90, 20081), (120, 20081)]), **kw)
-    assert up["gross"] == pytest.approx(65 * 15 * 2, abs=30)
+    assert up["gross"] == pytest.approx(65 * 15 * 2 - (16 + 8.5 + 1) * 5 * 2, abs=30)  # 后一半是反手空的三张到截止
 
 
 def job(points, minutes=120, **kw):
@@ -121,7 +188,7 @@ def job(points, minutes=120, **kw):
 def test_any_length(minutes):
     m = minutes
     r = run_job(job([(0, 152), (m / 5, 149.9), (m * 0.8, 154.6), (m, 154.6)], minutes=m))
-    assert r["strategies"]["1"]["net"] == pytest.approx(1047, abs=1)
+    assert r["strategies"]["1"]["net"] == pytest.approx(861, abs=1)
     assert (r["low"], r["high"]) == (149.9, 154.6)
     assert sum(t["net"] for t in r["trades"]) == pytest.approx(r["strategies"]["1"]["net"], abs=0.05)
 

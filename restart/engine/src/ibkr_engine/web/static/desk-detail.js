@@ -679,7 +679,19 @@
       + '<span class="dp-pos-i"><span class="k">持仓</span><span class="v">' + esc(qtyText) + "</span></span>"
       + '<span class="dp-pos-i"><span class="k">成本</span><span class="v">' + esc(avgText) + "</span></span>"
       + '<span class="dp-pos-i"><span class="k">浮盈</span>' + pnlHtml + "</span>"
-      + "</div>";
+      + "</div>" + holdingLegsHtml(symbol, positions);
+  }
+
+  /* 股票和期权都有时，一笔一张卡 */
+  function holdingLegsHtml(symbol, positions) {
+    var sym = cleanSym(symbol);
+    return resolvePositions(positions).filter(function (p) { return p && !p.is_locked_grant && cleanSym(p.symbol) === sym && Math.abs(Number(p.qty) || 0) > 1e-9; }).map(function (p) {
+      var opt = String(p.sec_type || "").toUpperCase() === "OPT", exp = String(p.expiry || "").replace(/-/g, ""), pnl = Number(p.unrealized_pnl);
+      var name = opt ? [exp.slice(4, 6) + "/" + exp.slice(6, 8), Number(p.strike) + String(p.right || "").slice(0, 1).toUpperCase()].join(" ") : "股票";
+      var avg = Number(p.avg_cost) / (opt ? Number(p.multiplier) || 100 : 1);
+      return '<div class="dp-leg num" data-pos-leg="1"><b>' + esc(name) + "</b><span>" + esc(fmtPosQty(p.qty)) + (opt ? "张" : "股") + " @ " + esc(avg > 0 ? fmtPosMoney(avg, false) : "--") + "</span>" +
+        '<b class="' + (pnl > 0 ? "up" : pnl < 0 ? "down" : "") + '">' + esc(p.unrealized_pnl == null ? "--" : fmtPosMoney(pnl, true)) + "</b></div>";
+    }).join("");
   }
 
   function tradeBarHtml(symbol, holdingOrPositions) {

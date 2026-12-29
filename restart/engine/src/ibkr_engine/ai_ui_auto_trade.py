@@ -1,6 +1,6 @@
-"""「自动交易」的界面动作（ADR-0025）：右栏切到这只股票的计划，或把新建弹框填好。
+"""「自动交易」的界面动作（ADR-0025）：右栏切到这只股票，或把新建表单填好并弹出确认框。
 
-只动界面，不保存、不下单：弹框填好后由用户自己点「保存」。缺股票、高低点或时间就报缺什么，让 AI 去问，不替用户猜。
+只动界面，不保存、不下单：填好后弹出确认框，由用户自己点「确认提交」，和挂单一样。缺股票、高低点或时间就报缺什么，让 AI 去问，不替用户猜。
 """
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ SPEC: dict[str, Any] = {
     "target_pages": ("all",),
     "safety_level": "pure_ui",
     "ui_side_effect": None,
-    "doc_title": "打开这只股票的自动交易，或填好新建弹框（不保存、不下单）",
+    "doc_title": "打开这只股票的自动交易，或填好新建表单并弹出确认框（不提交、不下单）",
     "highlight_target": '[data-insp-mode="auto"]',
-    "narration_tpl": "说「自动交易」看这只股票的计划；再说最高、最低和起止时间，就填好新建弹框，由你点保存。",
+    "narration_tpl": "说「自动交易」看这只股票的计划；再说最高、最低和起止时间，就填好并弹出确认框，由你点确认提交。",
     "params_schema": {
         "symbol": {"type": "symbol"},
         "high": {"type": "positive_num"},
@@ -43,7 +43,7 @@ SCHEMA_PROPS: dict[str, Any] = {
 
 TOOL_HINT = (
     "用户说「自动交易」并且在说某只股票时用 auto_trade.prefill：只说名字就只传 symbol，切到这只的计划；"
-    "说了高低点或时间就全部传 symbol、high、low、start_time、end_time，填好新建弹框，由用户自己点保存，不能说已保存或已开始。"
+    "说了高低点或时间就全部传 symbol、high、low、start_time、end_time，填好后会弹出确认框，由用户自己点「确认提交」，不能说已提交或已开始。"
     "没说股票时，只有当前页面是 #stock 才用「当前浏览个股」，其他页面先问是哪只；缺高低点或时间就问，不要自己补。"
 )
 
