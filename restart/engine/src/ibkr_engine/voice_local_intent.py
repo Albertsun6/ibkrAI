@@ -59,6 +59,7 @@ from ibkr_engine.voice_order.safety import (  # noqa: F401
     _PRIMARY_ACT_RE,
     _QUESTION_RE,
     _apply_explicit_bbo_flag,
+    talk_not_order,
     validate_utterance_safety,
 )
 from ibkr_engine.voice_slot_probing import (
@@ -839,7 +840,7 @@ async def dispatch_local_fixed_intent(
                 cleaned_acts = re.sub(r"止盈\s*(?:买入|卖出)?[^,，。;；]*|止损\s*(?:买入|卖出)?[^,，。;；]*", "", text)
                 if (
                     _ALT_RE.search(text)
-                    or _QUESTION_RE.search(text)
+                    or talk_not_order(text)
                     or _COMPOUND_CONN_RE.search(text)
                     or len(_PRIMARY_ACT_RE.findall(cleaned_acts)) > 1
                 ):
