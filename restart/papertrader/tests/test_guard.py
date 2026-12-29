@@ -155,19 +155,33 @@ def test_rate_limit_spares_stops(rig):
 
 def test_closing_order_cannot_open(rig):
     for kind in ("take", "solo", "stop", "close"):
-        assert "反手" in try_send(rig, some(rig, kind=kind) if any(o.kind == kind for o in rig.t.orders.values()) else _as(rig, kind))
-    rig.r.pos["main"] = 50
+        assert "反手" in try_send(rig, _as(rig, kind))
+    rig.r.pos["b0"] = 50
     assert "反手" in try_send(rig, _as(rig, "solo", side=-1, qty=51))
     assert "反手" in try_send(rig, _as(rig, "solo", side=1, qty=10))
 
 
 def _as(rig, kind, **over):
-    o = rig.t.new(rig.r, kind, "main", over.get("side", 1), over.get("qty", 10), 100.0)
+    o = rig.t.new(rig.r, kind, "b0", over.get("side", 1), over.get("qty", 10), 100.0)
     return o
 
 
-def test_attached_stop_must_fit_its_entry(rig):
-    g = some(rig, "guard")
+def test_market_order_only_at_the_deadline(rig):
+    """市价单只有一种：带着截止时间、到点才生效的那张。"""
+    o = _as(rig, "clock", side=-1)
+    rig.r.pos["b0"] = 50
+    assert "不一样" in try_send(rig, o, orderType="MKT")  # 没写到点时间的，账上就不是市价单
+    o.after = T0 + 60
+    assert "到截止时间" in try_send(rig, o)
+    o.after = T0 + 7200
+    assert "到截止时间" in try_send(rig, o, goodAfterTime="")
+    o.kind = "close"
+    assert "到截止时间" in try_send(rig, o)
+
+
+@pytest.mark.parametrize("kind", ["guard", "take", "clock"])
+def test_attached_orders_must_fit_their_entry(rig, kind):
+    g = some(rig, kind)
     assert "对不上" in try_send(rig, g, parentId=0)
     g.qty = 101
     assert "对不上" in try_send(rig, g)

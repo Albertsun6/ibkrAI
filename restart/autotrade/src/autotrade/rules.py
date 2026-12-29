@@ -3,10 +3,20 @@
 事后模拟（strategy.py）和模拟盘下单（restart/papertrader）共用这一份。这里不碰任何下单接口，
 怎么挂、怎么撤由用它的一方实现：do_limit、do_market、do_stop、do_resize、do_cancel、do_cancel_all。
 所有决定在 step 里做；fill 只记账。角色写明每张单是干什么的，供 referee 归类。
-"""
-import math
 
+两头「各管各」（用户 2026-12-29 定）：六张进场单一起挂，每张自带止盈和止损，互不相干。止盈放对面同一档；
+过中间价什么都不动；一头打到止损，那头不再挂，另一头照挂；到截止时间手里的全平。
+"""
 B, S = 1, -1
+
+
+class Leg:
+    """一张进场单成交的那些，和它自己的止盈 T、止损 S。"""
+
+    def __init__(self):
+        self.n = 0
+        self.T = self.S = None
+        self.dirty = False
 
 
 class Cell:
@@ -97,35 +107,30 @@ class Rules:
         self.p, self.r, self.start_px = p, r, price
         self.base, self.gq = p.edge, p.cell
         self.mid = (p.L + p.H) / 2
+        self.legs = {B: [Leg() for _ in range(3)], S: [Leg() for _ in range(3)]}
         self.ent_px = {B: [p.L + p.eL, p.L + p.eL / 2, p.L], S: [p.H - p.eH, p.H - p.eH / 2, p.H]}
         self.stop_px = {B: p.stop_low, S: p.stop_high}
         self.E = {B: [None] * 3, S: [None] * 3}
         self.frac = {B: 1.0, S: 1.0}
         self.off = {B: False, S: False}
         self.waits = frozenset()
-        self.done = False
-        self._reset_trade()
         self.grid, self.gpos, self.broke = None, 0, False
         self.beyond, self.block_grid = 0, False
-        self.st = self.info[p.day] = dict(entered=0, tp=0, stop=0, be=0, timed=0, boxes=0, cells=0.0, mae=[],
-                                          trend1=0, trend2=0)
+        self.st = self.info[p.day] = dict(tp=0, stop=0, timed=0, boxes=0, cells=0.0, trend1=0, trend2=0)
         self.active = True
         self.arm(B, price)
         self.arm(S, price)
         self.minute(r["start"], price, first=True)
 
-    def _reset_trade(self):
-        self.side = self.pos = self.entered = 0
-        self.cost = 0.0
-        self.T, self.tpf, self.stp = [None] * 3, [0] * 3, None
-        self.hit_stop = self.be = self.dirty = False
-        self.worst, self.ent_seg = 0.0, -1
-
     def finish(self):
         self.do_cancel_all()
-        if self.pos:
+        legs = [(s, g) for s in (B, S) for g in self.legs[s] if g.n]
+        if legs:
             self.st["timed"] += 1
-            self.market(-self.side, abs(self.pos), ("X",))
+        if net := sum(s * g.n for s, g in legs):
+            self.market(-1 if net > 0 else 1, abs(net), ("X",))
+        for _, g in legs:
+            g.n = 0
         if self.gpos:
             self.market(-1 if self.gpos > 0 else 1, abs(self.gpos), ("GF",))
         self.grid = None
@@ -134,7 +139,7 @@ class Rules:
     # ---------- 两头 ----------
     def arm(self, side, price):
         """挂一头的三档。价格已经越过的先记着，等它回到里面再挂，不然一挂就在离止损很近的地方成交。"""
-        if self.done or self.off[side]:
+        if self.off[side]:
             return
         q = int(self.base * self.frac[side])
         for i, x in enumerate(self.ent_px[side]):
@@ -153,53 +158,22 @@ class Rules:
             self.kill(self.E[side][i])
             self.E[side][i] = None
 
-    def main(self, hi, lo, c):
-        if not self.side:
-            return
-        s = self.side
-        if self.pos == 0:
-            for o in (*self.T, self.stp):
-                self.kill(o)
-            self.drop(s)
-            self.off[s] = True
-            if self.hit_stop:
-                self.st["be" if self.be else "stop"] += 1
-            else:
-                self.st["tp"] += 1
-                self.st["mae"].append(self.worst)
-                self.done = True
-            self._reset_trade()
-            if not self.done:
-                self.arm(-s, c)
-            return
-        same = self.ent_seg == self.seg
-        up, dn = (c, c) if same else (hi, lo)
-        self.worst = max(self.worst, self.cost - (c if same else lo) if s == B else (c if same else hi) - self.cost)
-        if not self.be and (up >= self.mid if s == B else dn <= self.mid):
-            self.be = True
-            self.drop(s)
-            self.dirty = True
-        if not self.dirty:
-            return
-        self.dirty = False
-        self.drop(-s)
-        t = self.stop_px[s]
-        if self.be:
-            f = math.ceil if s == B else math.floor
-            t = f(self.cost / self.spec.tick - (1e-6 if s == B else -1e-6)) * self.spec.tick
-        n = abs(self.pos)
-        if self.stp is None or self.stp.is_closed:
-            self.stp = self.do_stop(-s, n, t, ("S",))
-        else:
-            self.do_resize(self.stp, self.filled(self.stp) + n, t)
-        for i in range(3):
-            a = self.entered // 3 + (1 if i < self.entered % 3 else 0)
-            o = self.T[i]
-            if o is None:
-                if a > self.tpf[i]:
-                    self.T[i] = self.limit(-s, a - self.tpf[i], self.ent_px[-s][i], ("T", i))
-            elif not o.is_closed and a != self.size(o):
-                self.do_resize(o, max(a, self.filled(o)))
+    def main(self):
+        for s in (B, S):
+            if self.off[s]:
+                self.drop(s)
+            for i, g in enumerate(self.legs[s]):
+                if not g.dirty or not g.n:
+                    continue
+                g.dirty = False
+                if g.S is None or g.S.is_closed:
+                    g.S = self.do_stop(-s, g.n, self.stop_px[s], ("S", s, i))
+                else:
+                    self.do_resize(g.S, self.filled(g.S) + g.n)
+                if g.T is None or g.T.is_closed:
+                    g.T = self.limit(-s, g.n, self.ent_px[-s][i], ("T", s, i))
+                else:
+                    self.do_resize(g.T, self.filled(g.T) + g.n)
 
     # ---------- 网格 ----------
     def grid_open(self, box, c):
@@ -258,8 +232,7 @@ class Rules:
                 if n >= 2 and not self.off[side]:
                     self.st["trend2"] += 1
                     self.off[side] = True
-                    if self.side != -side:
-                        self.drop(side)
+                    self.drop(side)
                 f = 0.5 if n == 1 else 1.0
                 if n:
                     self.block_grid = True
@@ -284,28 +257,24 @@ class Rules:
         """一笔成交：角色、方向、数量、价格。"""
         k = r[0]
         if k == "E":
-            if self.side == 0:
-                self.side = r[1]
-                self.st["entered"] += 1
-            assert self.side == r[1], "两头同时持仓"
-            self.cost = (self.cost * self.entered + x * q) / (self.entered + q)
-            self.entered += q
-            self.pos += sg * q
-            self.dirty, self.ent_seg = True, self.seg + 1
-        elif k in ("T", "S", "X"):
-            self.pos += sg * q
-            self.dirty = True
-            if k == "T":
-                self.tpf[r[1]] += q
-            elif k == "S":
-                self.hit_stop = True
-            assert self.pos * self.side >= 0, "平过头，仓位反号"
-            if k != "S" and self.stp is not None and not self.stp.is_closed:
-                # 止盈一成交就缩止损，不等下一步，免得止损多平
-                if self.pos:
-                    self.do_resize(self.stp, self.filled(self.stp) + abs(self.pos))
-                else:
-                    self.kill(self.stp)
+            g = self.legs[r[1]][r[2]]
+            g.n += q
+            g.dirty = True
+        elif k in ("T", "S", "C"):          # C：盈透那边的到点平仓单
+            g = self.legs[r[1]][r[2]]
+            g.n -= q
+            assert g.n >= 0, "平过头，仓位反号"
+            if k == "S":
+                self.off[r[1]] = True
+            for o in (g.T, g.S):            # 马上缩另一张，不等下一步，免得多平
+                if not g.n:
+                    self.kill(o)
+                elif o is not None and not o.is_closed and self.size(o) != self.filled(o) + g.n:
+                    self.do_resize(o, self.filled(o) + g.n)
+            if not g.n and k != "C":
+                self.st["tp" if k == "T" else "stop"] += 1
+        elif k == "X":
+            pass
         else:
             self.gpos += sg * q
             if k == "GS":           # 盈透那边的止损，碰到就触发，不等穿过
@@ -325,7 +294,7 @@ class Rules:
                 self.k += 1
                 self.begin(c)
             return
-        self.main(hi, lo, c)
+        self.main()
         if whole and t >= self.r["end"]:
             self.finish()
             return

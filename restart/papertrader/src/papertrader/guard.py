@@ -138,15 +138,15 @@ class GuardedClient(EClient):
         )  # fmt: skip
         if not same:
             return "要发的单和账上记的不一样"
-        if po.type not in ("LMT", "STP LMT"):
-            return "只发限价单和止损限价单"
+        if po.type not in ("LMT", "STP LMT") and not (po.kind == "clock" and order.goodAfterTime and po.after == self.ledger.runners[po.plan_id].plan["end_ts"]):
+            return "市价单只能是到截止时间平仓的那张"
         left = po.qty - po.filled
         if not 0 < left <= self.venue.most(self.ledger.runners[po.plan_id].plan, contract.secType):
             return f"单笔数量 {left} 超过上限"
-        if po.kind == "guard":
+        if po.parent:
             parent = self.ledger.orders.get(po.parent)
-            if parent is None or parent.kind != "entry" or parent.side == side or po.qty > parent.qty or order.parentId != po.parent:
-                return "附带的止损和进场单对不上"
+            if po.kind not in ("take", "guard", "clock") or parent is None or parent.kind != "entry" or parent.side == side or po.qty > parent.qty or order.parentId != po.parent:
+                return "附带的单和进场单对不上"
             return ""
         if po.kind in ("entry", "take"):
             now = time.monotonic()

@@ -39,15 +39,22 @@ def play(s, version=1, spec=SPCX, path="HL", sig=None, **kw):
 
 
 def test_buy_low_sell_high():
-    # 150、150.5、151 各买 100，153.5、154、154.5 各卖 100：每股赚 3.5，来回手续费每股 0.01
+    # 151→153.5、150.5→154、150→154.5 各 100 股，赚 1050；同时 153.5、154、154.5 又各卖空 100，
+    # 到截止按 154.6 平，亏 180。手续费 1200 股每股 0.005，截止平仓 300 股滑点 0.01，共 9
     r = play(session([(0, 152), (30, 149.9), (90, 154.6), (120, 154.6)]))
-    assert r["gross"] == pytest.approx(1050, abs=0.5) and r["net"] == pytest.approx(1047, abs=0.5)
-    assert r["info"]["tp"] == 1 and sum(t["qty"] for t in r["trades"]) == 300 and all(t["side"] == 1 for t in r["trades"])
+    assert r["gross"] == pytest.approx(870, abs=0.5) and r["net"] == pytest.approx(861, abs=0.5)
+    assert r["info"]["tp"] == 3 and r["info"]["timed"] == 1 and sum(t["qty"] for t in r["trades"] if t["side"] == 1) == 300
+
+
+def test_only_one_side_filled_and_taken():
+    # 只买到 151 那档，153.5 止盈，同价又空 100；回到 151 止盈。没买到的两档一直挂着没成交
+    r = play(session([(0, 152), (20, 150.8), (50, 153.6), (90, 150.8), (120, 150.8)]))
+    assert r["gross"] == pytest.approx(500, abs=0.5) and r["info"]["tp"] == 2 and not r["info"]["timed"]
 
 
 def test_sell_high_buy_low():
     r = play(session([(0, 152), (30, 154.6), (90, 149.9), (120, 149.9)]))
-    assert r["net"] == pytest.approx(1047, abs=0.5) and all(t["side"] == -1 for t in r["trades"])
+    assert r["net"] == pytest.approx(861, abs=0.5) and r["trades"][0]["side"] == -1
 
 
 def test_start_beyond_the_levels_waits_for_price_to_come_back():
@@ -55,10 +62,10 @@ def test_start_beyond_the_levels_waits_for_price_to_come_back():
     assert play(session([(0, 155), (120, 155)]))["trades"] == []
     # 回到 152 再上到 154.6：按 153.5、154、154.5 卖出，不是一开始就在 155 卖
     r = play(session([(0, 155), (20, 152), (50, 154.6), (100, 149.9), (120, 149.9)]))
-    assert r["net"] == pytest.approx(1047, abs=0.5) and all(t["side"] == -1 for t in r["trades"])
+    assert r["net"] == pytest.approx(861, abs=0.5) and r["trades"][0]["side"] == -1
     # 连止损都过了，回来也照样补挂
     r = play(session([(0, 157), (20, 152), (50, 154.6), (100, 149.9), (120, 149.9)]))
-    assert r["net"] == pytest.approx(1047, abs=0.5)
+    assert r["net"] == pytest.approx(861, abs=0.5)
 
 
 def test_own_stop_price_is_used():
@@ -74,12 +81,19 @@ def test_own_stop_price_is_used():
 
 def test_upper_stop():
     r = play(session([(0, 152), (30, 154.6), (60, 158), (120, 158)]), stop_high=157.0)
-    assert r["info"]["stop"] == 1 and r["net"] == pytest.approx(-300 * 3.04, abs=0.5)
+    assert r["info"]["stop"] == 3 and r["net"] == pytest.approx(-300 * 3.04, abs=0.5)
 
 
-def test_breakeven_after_mid():
+def test_stop_stays_after_passing_the_middle():
+    # 涨过中间价 152.25 又跌回来：止损还在 149，不挪到成本
     r = play(session([(0, 152), (30, 149.9), (60, 152.6), (90, 148), (120, 148)]))
-    assert r["info"]["be"] == 1 and r["gross"] == pytest.approx(0, abs=4)
+    assert r["info"]["stop"] == 3 and r["net"] == pytest.approx(-300 * 1.54, abs=0.5)
+
+
+def test_no_more_buying_after_the_lower_stop():
+    # 开始在 150.2：151、150.5 已越过先等着，只挂 150。买到后打到止损，再涨回去、跌下来，那两档也不再挂
+    r = play(session([(0, 150.2), (10, 149.9), (20, 148.9), (50, 152), (80, 149.2), (120, 149.2)]))
+    assert [(t["side"], t["qty"], t["open"]) for t in r["trades"]] == [(1, 100, 150.0)]
 
 
 def test_gap_through_stop_fills_at_open():
@@ -160,7 +174,7 @@ def test_two_trend_signals_stop_the_short_side():
 def test_mnq_points_are_two_dollars():
     kw = dict(spec=MNQ, shares=15, low=20000.0, high=20080.0, dev=15.0)
     up = play(session([(0, 20040), (30, 19999), (90, 20081), (120, 20081)]), **kw)
-    assert up["gross"] == pytest.approx(65 * 15 * 2, abs=30)
+    assert up["gross"] == pytest.approx(65 * 15 * 2 - (16 + 8.5 + 1) * 5 * 2, abs=30)  # 后一半是反手空的三张到截止
 
 
 def job(points, minutes=120, **kw):
@@ -174,7 +188,7 @@ def job(points, minutes=120, **kw):
 def test_any_length(minutes):
     m = minutes
     r = run_job(job([(0, 152), (m / 5, 149.9), (m * 0.8, 154.6), (m, 154.6)], minutes=m))
-    assert r["strategies"]["1"]["net"] == pytest.approx(1047, abs=1)
+    assert r["strategies"]["1"]["net"] == pytest.approx(861, abs=1)
     assert (r["low"], r["high"]) == (149.9, 154.6)
     assert sum(t["net"] for t in r["trades"]) == pytest.approx(r["strategies"]["1"]["net"], abs=0.05)
 

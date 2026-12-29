@@ -3,10 +3,12 @@
 做法是「对着目标补差」：每来一件事就重新比一遍，缺什么补什么，多什么撤什么。所以漏了一步、
 重启过、盈透自己撤了单，下一遍都会补回来。
 
-- 进场单（entry）和它附带的止损（guard）一起交给盈透，整张成交后止损自动生效。
-- 只成交了一部分时，附带的止损还没生效，先补一张单独的（solo）。
-- 规则挂出止盈后，止盈（take）和同样数量的止损（stop）配成二选一：一边成交多少，另一边就少多少。
-  配好并被盈透收下以后，才撤掉前面的 guard / solo。中间宁可多一张，不能少一张。
+- 每张进场单（entry）带三张单一起交给盈透：止盈（take）、止损（guard）、到点按市价平（clock）。
+  整张成交后三张才生效，配成一组：一张成交多少，另外两张就少多少。程序断了它们照样管用。
+- 只成交了一部分时，附带的三张还没生效，先补一张单独的止损（solo）；价格到了止盈价还没买全，
+  就撤掉没成交的，给已经到手的另配一组。
+- 一张进场单一本账（两头 b0–b2、s0–s2，网格每格 g1、g2…），互不相干。
+- 到截止时间先等盈透那边的到点单，没平干净的由程序平。
 - 平仓（job）：停开新仓 → 撤单 → 等确认 → 重新数 → 按数出来的平 → 数到 0 才算完。
 """
 
@@ -26,8 +28,10 @@ REPRICE = 3         # 平仓单多久没成交就改价
 STOP_WAIT = 5       # 过了止损价多久还没平掉，就改由程序平
 BARE_WAIT = 15      # 手里有股票没有止损，最多忍多久
 SLACK = 0.01        # 止损限价单的限价比触发价再让 1%
-ECHO = 2            # 二选一的另一边由盈透自动改数量，等它几秒
-NAMES = {"entry": "进场", "guard": "止损", "solo": "止损", "stop": "止损", "take": "止盈", "close": "平仓"}
+ECHO = 2            # 同一组的另外两张由盈透自动改数量，等它几秒
+GRACE = 10          # 到截止时间后，等盈透那边的到点单几秒
+TRIO = {"stop": "stop", "guard": "stop", "take": "take", "clock": "clock"}  # 一组三张
+NAMES = {"entry": "进场", "guard": "止损", "solo": "止损", "stop": "止损", "take": "止盈", "clock": "到点平仓", "close": "平仓"}
 
 
 @dataclass
@@ -35,7 +39,7 @@ class Order:
     oid: int
     plan_id: str
     kind: str
-    book: str           # main 两头；g1、g2… 网格的每一格；flat 平仓时合在一起
+    book: str           # b0–b2 买入三档，s0–s2 卖出三档；g1、g2… 网格的每一格；flat 平仓时合在一起
     side: int
     qty: int
     price: float
@@ -46,6 +50,8 @@ class Order:
     oca: str = ""
     want: int = 0       # 对应规则的哪张单
     until: int = 0      # 进场单到这个时间自动作废
+    after: int = 0      # 到点平仓单从这个时间起生效
+    size: int = 0       # 刚发时的数量，qty 之后会改
     filled: int = 0
     ib_filled: int = 0  # 盈透说成交了多少，成交明细可能晚一步到
     state: str = "new"  # new 刚发 / live 盈透收下了 / dead 结束
@@ -57,11 +63,16 @@ class Order:
 
     @property
     def type(self) -> str:
-        return "STP LMT" if self.trigger else "LMT"
+        return "MKT" if self.after else "STP LMT" if self.trigger else "LMT"
 
     @property
     def left(self) -> int:
         return self.qty - self.filled
+
+    @property
+    def chained(self) -> bool:
+        """进场单和附带的几张要一起放行：前几张先压着，到最后一张（到点平仓）才放。"""
+        return self.state == "new" and (self.kind == "entry" or bool(self.parent) and self.kind != "clock")
 
     @property
     def done(self) -> bool:
@@ -76,9 +87,7 @@ class Want:
     price: float
     role: tuple
     book: str
-    trigger: float = 0.0
     got: int = 0
-    stopped: int = 0    # 和它配对的止损成交了多少
     cancelled: bool = False
     parked: bool = False
     is_pending_cancel: bool = False
@@ -87,13 +96,9 @@ class Want:
     def is_closed(self) -> bool:
         return self.cancelled or self.got >= self.quantity
 
-    @property
-    def left(self) -> int:
-        return max(0, self.quantity - self.got - self.stopped)
-
 
 class LiveRules(Rules):
-    """规则要挂的单先记成 Want，真的挂由 Runner 做。"""
+    """规则要挂的单先记成 Want，真的挂由 Runner 做。只记进场单；止盈止损由 Runner 按手里的数量配。"""
 
     def __init__(self, spec: Any, round_: dict, version: int) -> None:
         self.setup(spec, [round_], version)
@@ -105,38 +110,37 @@ class LiveRules(Rules):
     filled = staticmethod(lambda o: o.got)
     size = staticmethod(lambda o: o.quantity)
 
-    def _want(self, side: int, q: int, p: float, role: tuple, trigger: float = 0.0) -> Want:
-        book = "main"
-        if role[0] in ("GE", "GX"):
+    def _want(self, side: int, q: int, p: float, role: tuple) -> Want:
+        self.n += 1
+        w = Want(self.n, side, q, round(self.px(p), 4), role, "")
+        if role[0] == "E":
+            w.book = f"{'b' if role[1] == B else 's'}{role[2]}"
+        elif role[0] == "GE":
             cell = role[1]
             if not getattr(cell, "key", ""):
                 self.cells += 1
                 cell.key = f"g{self.cells}"
                 cell.stop = self.grid["bot"] - self.grid["g"] if cell.d == B else self.grid["top"] + self.grid["g"]
-            book = cell.key
-        self.n += 1
-        w = Want(self.n, side, q, round(self.px(p), 4), role, book, round(self.px(trigger), 4) if trigger else 0.0)
-        self.wants[self.n] = w
+            w.book = cell.key
+        if w.book:
+            self.wants[self.n] = w
         return self.remember(w, role)
 
-    late = False                    # 行情是延迟的
-
-    def main(self, hi, lo, c):
-        # 看到的价比真实的晚 10 多分钟，可能还是进场以前的，不能拿它判断「已经赚了一半」去挪止损
-        if self.late and self.pos:
-            hi = lo = c = self.cost
-        super().main(hi, lo, c)
+    def levels(self, key: str, side: int) -> tuple[float, float]:
+        """一本账的止损价和止盈价。"""
+        if key.startswith("g"):
+            cell = next(w.role[1] for w in self.wants.values() if w.book == key)
+            return cell.stop, cell.hi if cell.d == B else cell.lo
+        return self.stop_px[side], self.ent_px[-side][int(key[1])]
 
     def do_limit(self, side, q, p, role):
         return self._want(side, q, p, role)
 
     def do_stop(self, side, q, p, role):
-        return self._want(side, q, 0.0, role, p)
+        return self._want(side, q, p, role)
 
-    def do_resize(self, w, q, trigger=None):
+    def do_resize(self, w, q):
         w.quantity = q
-        if trigger is not None:
-            w.trigger = round(self.px(trigger), 4)
 
     def do_cancel(self, w):
         w.cancelled = True
@@ -144,15 +148,19 @@ class LiveRules(Rules):
     def do_cancel_all(self):
         for w in self.wants.values():
             w.cancelled = True
-        self.asked.append("all")
 
     def do_market(self, side, q, role):
-        self.asked.append("grid" if role[0] == "GF" else "all")
+        if role[0] == "GF":
+            self.asked.append("grid")
+
+    def finish(self):
+        super().finish()
+        self.asked.clear()  # 到截止时间手里的由 Runner.beat 平
 
 
 @dataclass
 class Job:
-    what: str                       # all 全部 / grid 只收网格 / main 只收两头
+    what: str                       # all 全部 / grid 只收网格 / b、s 只收买入、卖出那一头
     price: float = 0.0              # 0 按市价
     phase: str = "cancel"           # cancel → close
     since: float = 0.0
@@ -215,8 +223,7 @@ class Runner:
         return [o for o in self.mine(t) if not o.done]
 
     def books(self, what: str) -> list[str]:
-        keys = set(self.pos) | {"main"}
-        return sorted(keys if what == "all" else [k for k in keys if (k == "main") == (what == "main")])
+        return sorted(k for k in self.pos if what == "all" or k[0] == what[0])
 
     def trouble(self, text: str) -> None:
         self.holds.setdefault("trouble", text)
@@ -244,7 +251,6 @@ class Runner:
             return
         if ts % 60 == 0:
             self.signal(ts, minutes)
-        self.rules.late = t.late(self.plan["symbol"])
         self.rules.step(ts, True, hi, lo, c)
         self.sync(t)
 
@@ -258,10 +264,8 @@ class Runner:
             self._settle_flat(o.side * f.qty, f)
         else:
             self.pos[o.book] = self.pos.get(o.book, 0) + o.side * f.qty
-            if w is not None and o.kind in ("entry", "take"):
+            if w is not None:
                 w.got += f.qty
-            elif w is not None and o.kind == "stop":
-                w.stopped += f.qty
             if r is not None and r.active:
                 self._tell(o, w, f)
         if self.state == "已结束" and self.net:  # 收工以后才到的成交
@@ -273,19 +277,16 @@ class Runner:
     def _tell(self, o: Order, w: Want | None, f: Fill) -> None:
         r = self.rules
         try:
-            if o.kind in ("entry", "take") and w is not None:
+            if w is not None:
                 r.fill(w.role, o.side, f.qty, f.price)
-            elif o.book == "main":
-                if r.stp is not None:
-                    r.stp.got += f.qty
-                r.fill(("S",), o.side, f.qty, f.price)
+            elif o.book.startswith("g"):
+                cell = next(x.role[1] for x in r.wants.values() if x.book == o.book)
+                r.fill(("GX" if o.kind in ("take", "clock") else "GS", cell), o.side, f.qty, f.price)
+                cell.todo = 0
             else:
-                cell = next((x.role[1] for x in r.wants.values() if x.book == o.book), None)
-                r.fill(("GS",), o.side, f.qty, f.price)
-                if cell is not None:
-                    cell.pos += o.side * f.qty
-                    cell.todo = 0
-        except AssertionError as exc:  # 两头几乎同时成交之类，规则没法往下走：全部平掉
+                role = {"take": "T", "clock": "C"}.get(o.kind, "S")
+                r.fill((role, B if o.book[0] == "b" else S, int(o.book[1])), o.side, f.qty, f.price)
+        except AssertionError as exc:  # 平过头之类，规则没法往下走：全部平掉
             self.note = f"{exc}，全部平掉"
             r.active = False
             self.close("all")
@@ -299,8 +300,9 @@ class Runner:
                 n = min(abs(have), abs(signed)) * (1 if signed > 0 else -1)
                 self.pos[key] = have + n
                 signed -= n
-        if signed:  # 平过头，记在两头那本，对账会报
-            self.pos["main"] = self.pos.get("main", 0) + signed
+        if signed:  # 平过头，记下来，对账会报
+            key = "b0" if signed > 0 else "s0"
+            self.pos[key] = self.pos.get(key, 0) + signed
             self.trouble("平仓多平了")
 
     # ---------- 用户的动作 ----------
@@ -349,10 +351,22 @@ class Runner:
                     t.cancel(o)
             elif go and self.plan["end_ts"] - now > 5:
                 q = w.quantity - w.got
-                stop = self.rules.stop_px[w.side] if w.book == "main" else w.role[1].stop
+                stop, goal = self.rules.levels(w.book, w.side)
                 e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])
-                g = t.new(self, "guard", w.book, -w.side, q, self._slack(-w.side, stop), trigger=self._r(stop), parent=e.oid)
-                t.send(e, g)
+                t.send(e, *self._trio(t, w.book, w.side, q, stop, goal, parent=e.oid))
+
+    def _trio(self, t: Any, key: str, side: int, q: int, stop: float, goal: float, parent: int = 0, oca: str = "", skip: Any = ()) -> list[Order]:
+        """给 side 方向的 q 股配一组：止盈、止损、到点平仓。skip 是已经有的。"""
+        oca = oca or f"{self.plan['plan_id'][:8]}-{key}-{t.next_id}"
+        trigger, more = self._r(stop), {"parent": parent, "oca": oca}
+        out = []
+        if "take" not in skip:
+            out.append(t.new(self, "take", key, -side, q, self._r(goal), **more))
+        if "stop" not in skip:
+            out.append(t.new(self, "guard" if parent else "stop", key, -side, q, self._slack(-side, trigger), trigger=trigger, **more))
+        if "clock" not in skip and t.now() < self.plan["end_ts"] - 1:
+            out.append(t.new(self, "clock", key, -side, q, 0.0, after=self.plan["end_ts"], **more))
+        return out
 
     def _r(self, p: float) -> float:
         return round(round(p / self.tick) * self.tick, 4)
@@ -360,75 +374,74 @@ class Runner:
     def _slack(self, side: int, trigger: float) -> float:
         return self._r(trigger * (1 + SLACK * side))
 
-    def _stop_price(self, key: str) -> float:
-        r = self.rules
-        if key != "main":
-            return self._r(next(w.role[1].stop for w in r.wants.values() if w.book == key))
-        if r.stp is not None and not r.stp.cancelled and r.stp.trigger:
-            return r.stp.trigger
-        return self._r(r.stop_px[B if self.pos[key] > 0 else S])
-
     def _protect(self, t: Any, key: str) -> int:
-        """给一本账配止盈和止损。返回还有几股没有止损。"""
-        held = self.pos.get(key, 0)
-        parents = t.orders
-        stops: list[Order] = []
-        for o in self.open(t):
-            if o.book != key or o.kind not in ("guard", "solo", "stop", "take"):
+        """让一本账里手上的每一股都有止盈、止损、到点平仓。返回还有几股没有止损。"""
+        held, now = self.pos.get(key, 0), t.now()
+        groups: dict[str, list[Order]] = {}     # 一组三张，做完的也算在内
+        work: list[Order] = []                  # 现在挂着、能生效的
+        partial: list[Order] = []               # 只成交了一部分、还挂着的进场单
+        for o in self.mine(t):
+            if o.book != key:
                 continue
-            if o.kind == "guard":
-                e = parents[o.parent]
+            if o.kind == "entry":
+                if o.filled and not o.done:
+                    partial.append(o)
+                continue
+            if o.kind not in TRIO and o.kind != "solo":
+                continue
+            if o.parent:
+                e = t.orders[o.parent]
                 if not e.done:
                     continue
-                if e.filled < e.qty:  # 进场单半路撤了，附带的止损数量不对，换一张
-                    t.cancel(o)
+                if e.filled < e.qty:  # 进场单半路撤了，附带的数量不对，另配一组
+                    if not o.done:
+                        t.cancel(o)
                     continue
-            if not held:
-                t.cancel(o)
-            elif o.kind != "take":
-                stops.append(o)
+            if o.oca:
+                groups.setdefault(o.oca, []).append(o)
+            if not o.done:
+                work.append(o)
         if not held:
-            return 0
-        s, room, now = (1 if held > 0 else -1), abs(held), t.now()
-        trigger = self._stop_price(key)
-        pairs: dict[int, int] = {}
-        for w in self.rules.wants.values():
-            if w.book == key and w.role[0] in ("T", "GX") and not w.cancelled and w.side == -s:
-                pairs[w.client_order_id] = min(w.left, room)
-                room -= pairs[w.client_order_id]
-        legs = {(o.kind, o.want): o for o in self.open(t) if o.book == key and o.kind in ("stop", "take")}
-        for (kind, wid), o in legs.items():
-            q = pairs.get(wid, 0)
-            other = legs.get(("take" if kind == "stop" else "stop", wid))
-            if not q:
+            for o in work:
                 t.cancel(o)
-            elif o.left != q and not (other is not None and now - other.changed < ECHO and other.filled):
-                t.change(o, qty=o.filled + q)
-        wait = now < self.retry_at
-        for wid, q in pairs.items():
-            if not q or wait:
-                continue
-            w = self.rules.wants[wid]
-            oca = f"{self.plan['plan_id'][:8]}-{key}-{wid}"
-            if ("stop", wid) not in legs:
-                o = t.new(self, "stop", key, -s, q, self._slack(-s, trigger), trigger=trigger, want=wid, oca=oca)
-                stops.append(o)
-                t.send(o)
-            if ("take", wid) not in legs:
-                t.send(t.new(self, "take", key, -s, q, w.price, want=wid, oca=oca))
-        for o in stops:
-            if not o.ending and o.trigger != trigger:
-                t.change(o, trigger=trigger, price=self._slack(-s, trigger))
+            return 0
+        s, room = (1 if held > 0 else -1), abs(held)
+        stop, goal = self.rules.levels(key, s)
+        last, wait = t.last(self.plan["symbol"]), now < self.retry_at
+        if partial and last and (last - goal) * s >= 0:  # 到止盈价了还没买全，不等剩下的
+            for o in partial:
+                t.cancel(o)
+        sizes: dict[str, int] = {}
+        for oca, xs in groups.items():
+            sizes[oca] = min(room, max(0, max(x.size for x in xs) - sum(x.filled for x in xs)))
+            room -= sizes[oca]
+        room -= sum(o.filled for o in partial)
+        stops = [o for o in work if o.kind == "solo" or TRIO[o.kind] == "stop"]
+        for oca, q in sizes.items():
+            have = {TRIO[o.kind]: o for o in work if o.oca == oca}
+            for o in have.values():
+                echo = any(x is not o and x.filled and now - x.changed < ECHO for x in groups[oca])
+                if not q:
+                    t.cancel(o)
+                elif o.left != q and not echo:
+                    t.change(o, qty=o.filled + q)
+            if q and not wait:
+                new = self._trio(t, key, s, q, stop, goal, oca=oca, skip=have)
+                stops += [o for o in new if o.kind == "stop"]
+                t.send(*new)
+        if room > 0 and not wait:
+            new = self._trio(t, key, s, room, stop, goal)
+            stops += [o for o in new if o.kind == "stop"]
+            t.send(*new)
         good = [o for o in stops if not o.ending and not o.done]
-        short = abs(held) - sum(o.left for o in good)
-        most = t.max_qty(self)
+        short, trigger, most = abs(held) - sum(o.left for o in good), self._r(stop), t.max_qty(self)
         while short > 0 and not wait:
             o = t.new(self, "solo", key, -s, min(short, most), self._slack(-s, trigger), trigger=trigger)
             t.send(o)
             short -= o.qty
-        # 多出来的：只有确认盈透收下的才算数，先撤单独的，再撤附带的
+        # 多出来的单独止损：另外的止损确认盈透收下了才撤
         extra = sum(o.left for o in good if o.state == "live") - abs(held)
-        for o in sorted((x for x in good if x.kind in ("solo", "guard") and x.state == "live"), key=lambda x: x.kind != "solo"):
+        for o in [x for x in good if x.kind == "solo" and x.state == "live"]:
             if extra <= 0:
                 break
             if o.left <= extra:
@@ -451,12 +464,12 @@ class Runner:
             return
         for key in self.books("all"):
             held = self.pos.get(key, 0)
-            gone = held and last and (last - self._stop_price(key)) * held < 0
+            gone = held and last and (last - self.rules.levels(key, B if held > 0 else S)[0]) * held < 0
             if not gone:
                 self.past_stop.pop(key, None)
             elif now - self.past_stop.setdefault(key, now) > STOP_WAIT:
                 self.past_stop.pop(key)
-                self.close("main" if key == "main" else "grid")
+                self.close("grid" if key[0] == "g" else key[0])
 
     # ---------- 平仓 ----------
     def _work(self, t: Any) -> None:
@@ -542,11 +555,12 @@ class Runner:
             for w in r.wants.values():
                 if w.role[0] in ("GE", "GX"):
                     w.cancelled = True
-        else:  # 两头被程序平掉，等于打到止损
-            r.pos, r.hit_stop, r.dirty = 0, True, True
-            for w in r.wants.values():
-                if w.role[0] in ("T", "S") or (w.role[0] == "E" and w.side == r.side):
-                    w.cancelled = True
+        else:  # 这一头被程序平掉，等于打到止损
+            side = B if what == "b" else S
+            r.off[side] = True
+            r.drop(side)
+            for g in r.legs[side]:
+                g.n = 0
         if self.running:
             self.sync(t)
 
@@ -556,9 +570,12 @@ class Runner:
         if o.kind == "entry":
             if now < self.plan["end_ts"] - 5:
                 self.trouble(f"进场单没了：{why}" if why else "进场单被撤了")
-        elif o.kind != "guard" or t.orders[o.parent].filled:
+        elif o.parent and not t.orders[o.parent].filled:
+            if why:  # 进场单没有它护着，不能让它自己成交
+                self.trouble(f"{NAMES[o.kind]}单被拒：{why}")
+        else:
             self.lost = [x for x in self.lost if now - x < 60] + [now]
-            if why:  # 二选一的另一边成交后，这边自动撤掉是正常的，没有原因
+            if why:  # 同一组的另一张成交后，这张自动撤掉是正常的，没有原因
                 self.retry_at = now + 5
                 self.trouble(f"{NAMES[o.kind]}单被拒：{why}")
             elif len(self.lost) > 10:
@@ -571,11 +588,21 @@ class Runner:
         self.pauses = {k: v for k, v in self.pauses.items() if v > now}
         if not self.running:
             return
-        if now >= self.plan["end_ts"] and not (self.job and self.job.what == "all" and not self.job.price):
+        if now >= self.plan["end_ts"] and not (self.job and self.job.what == "all" and not self.job.price) and not self._clocks_at_work(t):
             self.rules.active = False
             self.note = self.note or "到点收工"
             self.close("all")
         self.sync(t)
+
+    def _clocks_at_work(self, t: Any) -> bool:
+        """刚到截止时间：盈透那边的到点单够平掉手里的，就先等它们几秒，免得两边同时平。"""
+        if not t.ready or t.now() >= self.plan["end_ts"] + GRACE or self.flat:
+            return False
+        ready = {k: 0 for k in self.pos}
+        for o in self.open(t):
+            if o.kind == "clock" and o.state == "live" and not o.ending and not (o.parent and t.orders[o.parent].left):
+                ready[o.book] += o.left
+        return all(ready[k] >= abs(v) for k, v in self.pos.items())
 
 
 def cross_price(side: int, bid: float, ask: float, last: float, tick: float, delayed: bool = False, wider: int = 0) -> float:

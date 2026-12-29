@@ -177,12 +177,12 @@ def test_compute_reports_the_last_error_line(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(not simulate.installed(), reason="没装模拟程序（restart/autotrade 的环境）")
 def test_end_to_end_with_the_real_simulator(tmp_path):
-    """真的调一次模拟程序：先跌穿最低价买齐，再涨过最高价卖完，每股赚 3.5。"""
+    """真的调一次模拟程序：先跌穿最低价买齐，再涨过最高价卖完，每股平均赚 3.5；同价又反手卖空，到截止按 154.6 平，亏 180。"""
     path = [152 - 2.1 * i / 60 for i in range(60)] + [149.9 + 4.7 * i / 60 for i in range(60)] + [154.6] * 61  # 每分钟一个价
     rows = [[int(START.timestamp()) + 60 * i, a, max(a, b), min(a, b), b, 1000] for i, (a, b) in enumerate(zip(path, path[1:], strict=False))]
     job = {"plan": plan(day="2026-11-10", low=150.0, high=154.5, dev=1.0, stop_low=149.0, stop_high=155.5), "step": 60,
            "bars": rows, "minutes": [[*r, r[4]] for r in rows]}  # fmt: skip
     simulate._write(tmp_path / "a1.json", job)
     out = simulate.compute(Path(tmp_path), "a1")
-    assert out["strategies"]["1"]["net"] == pytest.approx(300 * 3.49, abs=6)
-    assert {t["side"] for t in out["trades"]} == {1} and sum(t["qty"] for t in out["trades"]) == 300
+    assert out["strategies"]["1"]["net"] == pytest.approx(300 * 3.5 - 180 - 9, abs=6)
+    assert sum(t["qty"] for t in out["trades"] if t["side"] == 1) == 300 == sum(t["qty"] for t in out["trades"] if t["side"] == -1)

@@ -36,21 +36,29 @@ def contract_of(plan: dict[str, Any]) -> Contract:
     return c
 
 
+def stamp(ts: int) -> str:
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y%m%d-%H:%M:%S")
+
+
 def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
     x = IbOrder()
     x.account, x.orderRef, x.transmit = account, o.ref, transmit
     x.action = "BUY" if o.side > 0 else "SELL"
-    x.totalQuantity, x.orderType, x.lmtPrice = Decimal(o.qty), o.type, o.price
+    x.totalQuantity, x.orderType = Decimal(o.qty), o.type
+    if not o.after:
+        x.lmtPrice = o.price
     x.outsideRth = True
-    x.tif = "GTC"  # 止损和止盈要活过程序断线
+    x.tif = "GTC"  # 止盈、止损、到点平仓要活过程序断线
     if o.trigger:
         x.auxPrice = o.trigger
     if o.until:
-        x.tif, x.goodTillDate = "GTD", datetime.fromtimestamp(o.until, UTC).strftime("%Y%m%d-%H:%M:%S")
+        x.tif, x.goodTillDate = "GTD", stamp(o.until)
+    if o.after:
+        x.goodAfterTime = stamp(o.after)
     if o.parent:
         x.parentId = o.parent
     if o.oca:
-        x.ocaGroup, x.ocaType = o.oca, 2  # 一边成交多少，另一边减多少，同一时间只有一张在市场上
+        x.ocaGroup, x.ocaType = o.oca, 2  # 一张成交多少，另外两张减多少，同一时间只有一张在市场上
     return x
 
 

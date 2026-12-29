@@ -135,7 +135,7 @@ class Trader:
                 if y.kind == "entry":
                     v = self._value(x, y.left, y.price)
                     up, down = (up + v, down) if y.side > 0 else (up, down + v)
-            total += max(up, down)  # 两头的单只会成交一头，按大的那头算
+            total += max(up, down)  # 两个方向不会同时占着，按大的那头算
         if total > nav * guard.MAX_LEVERAGE:
             return "总仓位会超过净值的 2 倍"
         return ""
@@ -144,7 +144,7 @@ class Trader:
         oid = self.next_id
         self.next_id += 1
         ref = f"HTAT{r.plan['num']}-{oid}-{kind}"
-        o = Order(oid, r.plan["plan_id"], kind, book, side, int(qty), price, ref, r.con_id, born=self.now(), changed=self.now(), **more)
+        o = Order(oid, r.plan["plan_id"], kind, book, side, int(qty), price, ref, r.con_id, born=self.now(), changed=self.now(), size=int(qty), **more)
         self.orders[oid] = o
         return o
 
@@ -197,12 +197,13 @@ class Trader:
                     if what == "cancel":
                         self.gw.cancel(o)
                     elif not o.done and o.state != "dead":
-                        self.gw.place(o, r, transmit=o.kind != "entry")
+                        self.gw.place(o, r, transmit=not o.chained)
                 except guard.Refused as exc:
                     log.warning("没发：%s %s", o.ref, exc)
                     if what == "place" and o.state == "new":
-                        self._unsent(o)
-                        if o.kind == "guard":  # 进场单已经交过去、还没放行，撤掉
+                        self._unsent(self.orders[o.parent] if o.parent else o)
+                        if o.parent:  # 进场单已经交过去、还没放行，撤掉
+                            self.orders[o.parent].state, self.orders[o.parent].ending = "new", False
                             self.cancel(self.orders[o.parent])
                         r.retry_at = self.now() + 5
                     r.trouble(str(exc))
@@ -231,14 +232,14 @@ class Trader:
         if status in ("PreSubmitted", "Submitted") and o.state == "dead" and o.lost:  # 没回音的单又冒出来了
             log.warning("%s 晚到了", o.ref)
             o.state, o.lost, o.ending = "live", False, False
-            if o.kind != "guard":  # 附带的止损留给 _protect 决定留不留
+            if not o.parent:  # 附带的留给 _protect 决定留不留
                 self.cancel(o)
         elif status in ("PreSubmitted", "Submitted") and o.state != "dead":
             if o.state == "new":
                 log.info("%s 盈透收下了 %s", o.ref, status)
             o.state = "live"
             if qty and not o.ending and self.now() - o.changed > 1:
-                o.qty = qty  # 二选一的另一边成交后，盈透会自己改数量
+                o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
         elif status in ("Cancelled", "ApiCancelled", "Inactive") and o.state != "dead":
             self._dead(o, "")
         self.runners[o.plan_id].sync(self)
@@ -280,7 +281,7 @@ class Trader:
             self.seen[exec_id] = (oid, qty)
             return
         self.seen[exec_id] = (oid, qty)
-        kind = {"solo": "stop", "guard": "stop"}.get(o.kind, o.kind)
+        kind = {"solo": "stop", "guard": "stop", "clock": "close"}.get(o.kind, o.kind)
         f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"))
         r.on_fill(self, o, f)
 
@@ -507,7 +508,7 @@ class Trader:
         nos: dict[tuple, int] = {}
         guards = {o.parent: o.trigger for o in r.open(self) if o.kind == "guard"}
         for o in r.open(self):
-            if o.ending or (o.kind == "guard" and not self.orders[o.parent].filled):
+            if o.ending or o.kind == "clock" or (o.parent and not self.orders[o.parent].filled):
                 continue
             kind = {"guard": "stop", "solo": "stop"}.get(o.kind, o.kind)
             key = (o.trigger or o.price, o.side, kind)

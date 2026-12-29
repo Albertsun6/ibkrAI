@@ -100,13 +100,13 @@ def test_one_thing_wrong_sends_nothing(tmp_path, case):
 # ---------- 出口自己也查一遍，不靠前面的流程 ----------
 def exit_single_order(rig):
     """平仓单也不能超过确认过的股数。"""
-    rig.r.pos["main"] = 4000
+    rig.r.pos["b0"] = 4000
     return try_live(rig, rig.t.new(rig.r, "close", "main", -1, 3001, 100.0))
 
 
 def exit_total(rig):
     """手里的加挂着的，不超过确认过的股数。"""
-    rig.r.pos["main"] = 1
+    rig.r.pos["b0"] = 1
     return try_live(rig, some(rig, side=1))
 
 
@@ -277,7 +277,7 @@ def test_no_new_entry_on_an_old_price_until_quotes_return(tmp_path):
 
 
 def test_fills_while_offline_are_reconciled(tmp_path):
-    """断线时成交：盈透那边止损照样在；连上先对账，再撤另一头、挂止盈。"""
+    """断线时成交：盈透那边止损照样在；连上先对账，止盈也在。"""
     rig = live_rig(tmp_path)
     lose(rig, "offline")
     rig.ib.trade(100.4)

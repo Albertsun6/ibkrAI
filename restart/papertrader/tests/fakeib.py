@@ -1,7 +1,7 @@
 """假的盈透。只换掉网络那一层：下单程序照常把报文编码出来，这里解开、撮合、按盈透的回调回话。
 
-账户、价格、数量全是编的。规则按盈透文档写：附带单等主单整张成交才生效；二选一（类型 2）一边成交多少，
-另一边减多少；止损限价单到价后变成限价单。盈透真实行为和文档不一致的地方，这里测不出来。
+账户、价格、数量全是编的。规则按盈透文档写：附带单等主单整张成交才生效；同一组（类型 2）一张成交多少，
+另外几张减多少；止损限价单到价后变成限价单；到点平仓单到时间才按市价成交。盈透真实行为和文档不一致的地方，这里测不出来。
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ class FakeIB:
         o, old = r.order, self.book.get(r.orderId)
         x = NS(oid=r.orderId, side=1 if o.action == "BUY" else -1, qty=int(Decimal(o.totalQuantity)), type=o.orderType, price=o.lmtPrice,
                trigger=o.auxPrice, parent=o.parentId, oca=o.ocaGroup, ref=o.orderRef, transmit=o.transmit, filled=0, hit=False,
-               state="held", con=r.contract.conId, tif=o.tif, gtd=o.goodTillDate, rth=o.outsideRth, account=o.account)  # fmt: skip
+               state="held", con=r.contract.conId, tif=o.tif, gtd=o.goodTillDate, gat=o.goodAfterTime, rth=o.outsideRth, account=o.account)  # fmt: skip
         kind = x.ref.rsplit("-", 1)[-1]
         if kind in self.reject:
             code, text = self.reject[kind]
@@ -116,11 +116,11 @@ class FakeIB:
                 x.state = "filled"
         self.book[x.oid] = x
         if x.transmit and x.state == "held":
-            for y in (x, self.book.get(x.parent)):
-                if y and y.state == "held":
+            for y in self.book.values():  # 最后一张放行，整串一起生效
+                if y.state == "held" and (y.oid in (x.oid, x.parent) or x.parent and y.parent == x.parent):
                     y.state = "live"
-        for y in (self.book.get(x.parent), x):
-            if y and y.state == "live":
+        for y in list(self.book.values()):
+            if y.state == "live" and (y is x or x.parent and (y.oid == x.parent or y.parent == x.parent)):
                 self._open(y)
 
     def _cancel(self, oid: int) -> None:
@@ -152,6 +152,10 @@ class FakeIB:
         self.price = price
         for x in list(self.active()):
             if x.state != "live":
+                continue
+            if x.type == "MKT":
+                if datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") >= x.gat:
+                    self.fill(x, min(self.cap, x.qty - x.filled), price)
                 continue
             if x.trigger and not x.hit:
                 x.hit = (price - x.trigger) * x.side >= 0
