@@ -88,6 +88,12 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-quote { font-size: 21px; color: var(--c-text); font-variant-numeric: tabular-nums; }
 .dui-stack { display: grid; line-height: 1.35; }
 .dui-sum { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-top: 9px; border-top: 1px solid var(--c-line); }
+#at-lasts { gap: 6px; margin-left: -8px; }
+.dui-dock #at-lasts { justify-content: start; }
+.dui-rows .is-half { grid-column: span 2; }
+.dui-bands { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 5px 14px; padding-top: 9px; border-top: 1px solid var(--c-line); text-align: right; color: var(--c-text-2); }
+.dui-bands > :nth-child(4n + 1) { text-align: left; }
+.dui-bands b { color: var(--c-text); font-weight: var(--fw-semibold); }
 .dui-error-text { color: var(--c-down); }
 .dui-sel.is-quiet { height: 34px; border: 0; border-bottom: 1px dotted var(--c-text-3); border-radius: 0; background: none; font-size: 15px; }
 .dui-suggest { position: relative; }

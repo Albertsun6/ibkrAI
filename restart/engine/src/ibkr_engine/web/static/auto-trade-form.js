@@ -64,7 +64,7 @@
     $("at-date").min = ymd(ctx.now());
     $("at-start").value = form.now ? "现在" : hm(form.start);
     $("at-end").value = hm(end);
-    $("at-end-label").textContent = ymd(end) === date ? "截止" : "次日";
+    $("at-lasts").innerHTML = '<span class="dui-next-day">' + (ymd(end) === date ? "" : "+1") + "</span>" + lasts(form.len);
   }
   function minute() { return Math.floor(ctx.now() / 60) * 60; }
   /* 没填过截止：做两小时左右，落在整点或半点。填过的不动，除非开始改到它后面去了 */
@@ -103,7 +103,7 @@
     if (isStart) rows.push(["now", "现在", "", form.now]);
     for (var i = 0; i < 48; i++) {
       var ts = first + i * 1800;
-      rows.push([ts, hm(ts), isStart ? (ymd(ts) === ymd(ctx.now()) ? "" : ctx.day(ts)) : lasts(ts - form.start), isStart ? !form.now && ts === form.start : ts === form.start + form.len]);
+      rows.push([ts, hm(ts), isStart ? (ymd(ts) === ymd(ctx.now()) ? "" : ctx.day(ts)) : "", isStart ? !form.now && ts === form.start : ts === form.start + form.len]);
     }
     $(id + "-list").innerHTML = menu(rows.map(function (r) { return { attr: 'data-at-time="' + (isStart ? "start:" : "end:") + r[0] + '"', name: r[1], note: r[2], on: r[3] }; }));
     var on = document.querySelector("#" + id + "-list .is-on");
@@ -152,7 +152,7 @@
     form.ownEnd = !!from.start_ts && from.end_ts > ctx.now();
     if (from.now || form.start <= ctx.now()) moveStart(minute(), true);
     paintTime();
-    if (form.symbol) choose(form.symbol); else { calc(); focusOn("at-symbol"); }
+    if (form.symbol) choose(form.symbol); else { calc(); pullBands(); focusOn("at-symbol"); }
   }
   /* 最近一次提交的那条 */
   function lastSymbol() { var p = ctx.plans().slice().sort(function (a, b) { return b.num - a.num; })[0]; return p ? p.symbol : ""; }
@@ -165,10 +165,10 @@
         '<label for="at-symbol">标的</label><span class="dui-suggest">' + box("at-symbol", "is-code", 'placeholder="代码" autocapitalize="characters" spellcheck="false"', from.symbol) + '<span id="at-found"></span></span><div class="dui-side" id="at-quote"></div>' +
         '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
         '<div class="dui-side"><label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") + "</div>" +
-        '<label for="at-start">开始</label>' + clock("at-start") +
-        '<div class="dui-side"><label for="at-end" id="at-end-label">截止</label>' + clock("at-end") + U.input({ id: "at-date", type: "date", cls: "is-date", dataAttr: 'aria-label="日期"' }) + "</div>" +
+        '<label for="at-start">开始</label>' + clock("at-start") + '<div class="dui-side">' + U.input({ id: "at-date", type: "date", cls: "is-date", dataAttr: 'aria-label="日期"' }) + "</div>" +
+        '<label for="at-end">截止</label>' + clock("at-end") + '<div class="dui-side" id="at-lasts"></div>' +
         '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") + '<div class="dui-side" id="at-most"></div>' +
-        '<div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div>' +
+        '<div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div><div class="is-full" id="at-bands"></div>' +
         (plan ? '<div class="is-full">' + ctx.editsHtml(plan) + "</div>" : "") +
       '</form><div class="dui-plan-chart" id="at-pic"></div></div>',
       strategySelect(from.strategy || "1") +
@@ -185,10 +185,10 @@
         '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
         '<label for="at-low" data-tip="预测最低价">最低</label>' + box("at-low", "", 'inputmode="decimal"', ready ? from.low.toFixed(2) : "") +
         '<label for="at-start">开始</label>' + clock("at-start") +
-        '<label for="at-end" id="at-end-label">截止</label>' + clock("at-end") +
         '<label for="at-date">日期</label>' + U.input({ id: "at-date", type: "date", cls: "is-date" }) +
+        '<label for="at-end">截止</label>' + clock("at-end") + '<div class="dui-side is-half" id="at-lasts"></div>' +
         '<label for="at-shares" id="at-unit">股数</label>' + box("at-shares", "", 'inputmode="numeric"', from.shares || "") +
-        '<div class="is-full dui-side" id="at-most"></div><div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div></form>' +
+        '<div class="is-full dui-side" id="at-most"></div><div class="is-full" id="at-sum"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div><div class="is-full" id="at-bands"></div></form>' +
       saveButton() + '<div class="dui-plan-chart" id="at-pic"></div></div>';
     form = { kind: "plan", dock: host, onSaved: onSaved };
     begin(from, null, live);
@@ -203,10 +203,42 @@
       $("at-found").innerHTML = "";
     }
     calc();
+    pullBands();
     if (!form.dock && !stay) focusOn("at-high");  // 右栏里不抢焦点，手机上会弹出键盘
     Promise.all([ctx.chartOf(symbol), ctx.pull(symbol)].map(function (got) { return got.then(function () { if (form === sameForm) fill(); }); })).then(function () {
       if (form === sameForm && form.ai) savePlan();  // AI 填完直接弹确认框；这会儿用户已经动手改了就不弹
     });
+  }
+  /* 布林带，填最高最低时参考。用的是个股图上同一套数（20 根、2 倍标准差）；取不到或是旧数据就写「--」 */
+  var BANDS = [["5min", "5 分钟"], ["60min", "1 小时"], ["day", "日线"]];
+  function pullBands() {
+    var symbol = form.symbol, sameForm = form, turn = form.bandsTurn = (form.bandsTurn || 0) + 1, waiting = false;
+    if (form.bandsOf !== symbol) { form.bands = {}; form.bandsOf = symbol; }
+    form.bandsNext = Infinity;
+    paintBands();
+    if (!symbol || symbol === "MNQ") return;
+    ctx.chartOf(symbol).then(function (info) {  // 日线开框时已经取过
+      if (form !== sameForm || turn !== form.bandsTurn) return;
+      var bar = ((info && info.bars) || []).slice(-1)[0];
+      form.bands.day = bar && bar.boll_up != null ? bar : null;
+      paintBands();
+    });
+    Promise.all(BANDS.slice(0, 2).map(function (b) {
+      return api("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + b[0] + "&rth=0&watch=0&chart_req=1").then(function (res) {
+        if (form !== sameForm || turn !== form.bandsTurn) return;
+        var c = (res.ok && res.chart) || {}, bar = (c.bars || []).slice(-1)[0];
+        if (c.status === "loading") waiting = true;
+        form.bands[b[0]] = c.view === b[0] && !c.error && !c.stale_until && bar && bar.boll_up != null ? bar : null;
+        paintBands();
+      });
+    })).catch(function () {}).then(function () { if (form === sameForm && turn === form.bandsTurn) form.bandsNext = Date.now() + (waiting ? 8000 : 120000); });
+  }
+  function paintBands() {
+    if (form.symbol === "MNQ") { $("at-bands").innerHTML = ""; return; }
+    $("at-bands").innerHTML = '<div class="dui-bands num"><span data-tip="20 根 K 线、2 倍标准差，和个股图上的一样">布林带</span><span>下轨</span><span>中轨</span><span>上轨</span>' + BANDS.map(function (b) {
+      var bar = (form.bands || {})[b[0]];
+      return "<span>" + b[1] + "</span>" + ["boll_dn", "boll_mid", "boll_up"].map(function (k) { return "<b>" + (bar ? ctx.money(bar[k]) : "--") + "</b>"; }).join("");
+    }).join("") + "</div>";
   }
   /* 没动过的最高、最低、股数先填一个默认的 */
   function fill() {
@@ -407,7 +439,7 @@
     form.ai = false;
     if (form.kind === "settings") return paintSettings(t.id === "at-stop");
     if (t.id === "at-symbol") {
-      if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; calc(); }
+      if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; calc(); pullBands(); }
       return suggest();
     }
     if (t.id === "at-high") form.ownHigh = form.setHigh = true;
@@ -444,6 +476,7 @@
     if (!isPlan()) return;
     if (!form.dock) $("at-now").textContent = ctx.clock(ctx.now(), true);
     if (document.activeElement !== $("at-start")) followClock();
+    if (Date.now() >= form.bandsNext && isOpen() && !document.hidden) pullBands();
   }, 500);
 
   root.AutoTradeForm = {
