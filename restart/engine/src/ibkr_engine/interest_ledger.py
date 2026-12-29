@@ -48,26 +48,29 @@ def interest_charges(
     return out
 
 
-def _inherited_owner(conn: Any, account: str, post_date: str) -> str:
+def _inherited_owner(conn: Any, post_date: str) -> str:
     """以前给计提凭证改过归属的，对应月份的扣款沿用。扣款在次月初，所以看上个月到入账日；归属不一致就不猜。"""
     posted = date.fromisoformat(post_date)
     month_start = (posted.replace(day=1) - timedelta(days=1)).replace(day=1).isoformat()
     rows = conn.execute(
         "SELECT DISTINCT a.owner_id FROM flex_interest_vouchers v JOIN ledger_owner_assignments a "
         "ON a.target_kind = 'int' AND a.target_id = v.interest_key "
-        "WHERE v.source = 'accrual' AND v.superseded = 0 AND v.account_masked = ? AND v.from_date <= ? AND v.to_date >= ?",
-        (account, post_date, month_start),
+        "WHERE v.source = 'accrual' AND v.superseded = 0 AND v.from_date <= ? AND v.to_date >= ?",
+        (post_date, month_start),
     ).fetchall()
     return str(rows[0]["owner_id"]) if len(rows) == 1 else ""
 
 
 def save_interest_cash(conn: Any, v: Any, now: str) -> None:
-    """存一条真实扣款：按交易号去重；同一笔先没有交易号、后来有了，也只留一条。"""
+    """存一条真实扣款：按交易号去重；同一笔先没有交易号、后来有了，也只留一条。
+
+    不比账户：只接一个账户（ADR-0024），而且同一账户在存下来的 last.xml 里和刚拉到的报表里脱敏写法不同。
+    """
     old = conn.execute(
-        "SELECT interest_key FROM flex_interest_vouchers WHERE source = 'cash' AND interest_key != ? AND account_masked = ? "
+        "SELECT interest_key FROM flex_interest_vouchers WHERE source = 'cash' AND interest_key != ? "
         "AND post_date = ? AND currency = ? AND ABS(raw_amount - ?) < 0.000001 AND description = ? "
         "AND (interest_key LIKE 'fp!_%' ESCAPE '!') = ? LIMIT 1",
-        (v.interest_key, v.account_masked, v.post_date, v.currency, v.raw_amount, v.description, int(v.interest_key.startswith("tx_"))),
+        (v.interest_key, v.post_date, v.currency, v.raw_amount, v.description, int(v.interest_key.startswith("tx_"))),
     ).fetchone()
     if old is not None and v.interest_key.startswith("fp_"):
         return
@@ -78,7 +81,7 @@ def save_interest_cash(conn: Any, v: Any, now: str) -> None:
             "UPDATE ledger_owner_assignments SET target_id = ? WHERE target_kind = 'int' AND target_id = ?",
             (v.interest_key, old["interest_key"]),
         )
-    elif known is None and (owner := _inherited_owner(conn, v.account_masked, v.post_date)):
+    elif known is None and (owner := _inherited_owner(conn, v.post_date)):
         conn.execute(
             "INSERT INTO ledger_owner_assignments(target_kind, target_id, owner_id, updated_at) VALUES ('int', ?, ?, ?) "
             "ON CONFLICT(target_kind, target_id) DO NOTHING",
