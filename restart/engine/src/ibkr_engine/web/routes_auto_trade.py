@@ -96,6 +96,8 @@ def register_auto_trade_routes(
         ok, paper = program().ready(engine.cfg), engine.cfg.is_paper
 
         def save(body: dict[str, Any]) -> str:
+            if body.get("live") and body.get("book", "paper") != ("paper" if paper else "live"):  # 没带的是旧页面，不当实盘
+                raise auto_trade.PlanError("合天现在连的是" + ("模拟盘" if paper else "实盘") + "，和页面上的不一样。刷新页面再提交")
             real = bool(body.get("live")) and ok and not paper
             if real:
                 engine.auto_trade_live.set_account(engine.cfg, engine.broker.managed_accounts())
