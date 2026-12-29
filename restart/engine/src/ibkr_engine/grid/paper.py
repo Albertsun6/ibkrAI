@@ -34,7 +34,7 @@ ACCOUNT = "live_account"  # 用户自己设的实盘账号，只在本机数据�
 FRESH = 10  # 状态多少秒没更新算没在跑
 EARLY, LATE = 900, 60  # 开始前多久拉起来；过了开始时间多久就不再为它拉
 IDLE = "这条没在跑"  # 下单程序对不归它管、或已经收工的那条的回话，和 papertrader/trader.py 一样
-ACTIONS = ("pause", "unpause", "hold", "resume", "flat")
+ACTIONS = ("hold", "resume", "flat")
 
 
 def read_account(data_dir: Path | str) -> str:

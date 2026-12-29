@@ -208,7 +208,6 @@ class Runner:
     state: str = "待开"             # 待开 / 运行 / 已结束 / 没跑
     note: str = ""
     holds: dict[str, str] = field(default_factory=dict)   # 为什么不开新仓：user / feed / trouble
-    pauses: dict[str, float] = field(default_factory=dict)  # 开着平仓框的页面 → 到期时间
     pos: dict[str, int] = field(default_factory=dict)
     rules: LiveRules | None = None
     job: Job | None = None
@@ -384,7 +383,7 @@ class Runner:
         self._watch(t, bare)
 
     def _entries(self, t: Any) -> None:
-        held, frozen = bool(self.holds or self.pauses), bool(t.frozen(self))  # frozen：没有现价，不发新的，已挂的留着
+        held, frozen = bool(self.holds), bool(t.frozen(self))  # frozen：没有现价，不发新的，已挂的留着
         now, last = t.now(), t.last(self.plan["symbol"])
         work = {o.want: o for o in self.open(t) if o.kind == "entry"}
         for w in list(self.rules.wants.values()):
@@ -663,7 +662,6 @@ class Runner:
     # ---------- 计时 ----------
     def beat(self, t: Any) -> None:
         now = t.now()
-        self.pauses = {k: v for k, v in self.pauses.items() if v > now}
         if not self.running:
             return
         if now >= self.plan["end_ts"] and not (self.job and self.job.what == "all" and not self.job.price) and not self._clocks_at_work(t):

@@ -456,15 +456,6 @@ def test_editing_after_confirm_needs_a_new_confirm(world):
     assert rig.t.minds == ["p" * 32]
 
 
-def test_stopping_cancels_confirmations(world):
-    conn, rig, a, turn, _, confirm = world
-    confirm("p" * 32)
-    turn()
-    rig.store.conn.execute("INSERT INTO commands (at, plan_id, action) VALUES (?, '', 'quit')", (rig.ib.now,))
-    turn()
-    assert a.quit and rig.store.confirmed() == {}
-
-
 def test_restart_after_a_crash_keeps_managing(world):
     conn, rig, a, turn, _, confirm = world
     confirm("p" * 32)

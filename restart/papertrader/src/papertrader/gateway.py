@@ -84,6 +84,7 @@ class Gateway(EWrapper):
         self.req = 1000
         self.asking: dict[int, tuple[str, Any]] = {}
         self.missing: set[str] = set()
+        self.listed = False     # 挂单给全了，等成交明细也到齐再对账
         self.mine: set[int] = set()
         self.others: dict[int, dict[str, Any]] = {}
         self.found: dict[int, list[Any]] = {}
@@ -135,6 +136,7 @@ class Gateway(EWrapper):
             self.client.disconnect()
             return
         self.up = True
+        self.t.held.clear()  # 盈透只报手里有的，断线时平掉的不会再提，旧数不能留
         self.t.on_connected(next_id)
         c = self.client
         c.reqMarketDataType(max(self.t.venue.kinds))  # 3：有实时就给实时，没订阅就给延迟（只有模拟盘）；1：只要实时
@@ -147,16 +149,18 @@ class Gateway(EWrapper):
 
     def refresh(self) -> None:
         """要一份全部挂单。只看，不绑定别人的单。"""
-        self.mine, self.others = set(), {}
+        self.mine, self.others, self.listed = set(), {}, False
         self.client.reqAllOpenOrders()
 
     def _done(self, what: str) -> None:
-        if what == "orders":
+        first = what in self.missing
+        self.missing.discard(what)
+        self.listed = self.listed or what == "orders"
+        if self.listed and "execs" not in self.missing:  # 断线时成交的单已经不在挂单里，没看到成交就会当成被撤
+            self.listed = False
             self.t.on_snapshot(self.mine, self.others)
-        if what in self.missing:
-            self.missing.discard(what)
-            if not self.missing:
-                self.t.on_synced()
+        if first and not self.missing:
+            self.t.on_synced()
 
     def place(self, o: Any, r: Any, transmit: bool = True) -> None:
         c = Contract()
@@ -215,7 +219,7 @@ class Gateway(EWrapper):
         elif code in (1101, 1102) and self.up:
             for symbol in list(self.watching):
                 self.unwatch(symbol)
-            self.missing = {"execs", "orders"}
+            self.missing |= {"execs", "orders"}  # 刚连上还没收到的持仓、账户接着等
             self.t.on_connected(self.t.next_id)
             f = ExecutionFilter()
             f.clientId = self.t.venue.client_id

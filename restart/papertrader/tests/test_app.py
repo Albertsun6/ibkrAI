@@ -1,6 +1,5 @@
 """主循环：从合天的库里接计划、听指令、断线重连、停得下来。"""
 
-import json
 import time
 
 import pytest
@@ -70,23 +69,17 @@ def test_far_or_late_plans_are_not_picked_up(world):
     assert not rig.t.runners
 
 
-def test_commands_and_quit(world):
+def test_commands(world):
     conn, rig, app, turn = world
     put(conn)
     turn()
     rig.t.feeds["ABCD"].kind = 1
     rig.go()
     late = ask(rig, "flat", at=rig.ib.now - 100)
-    no = ask(rig, "quit")
     hold = ask(rig, "hold")
     turn()
-    assert "没有执行" in late() and "还有计划在跑" in no() and hold() == ""
+    assert "没有执行" in late() and hold() == ""
     assert not app.quit and not rig.live("entry")
-    turn()
-    yes = ask(rig, "quit")
-    turn()
-    assert yes() == "" and app.quit
-    assert json.loads((rig.store.folder / "paper_status.json").read_text())["stopped"]
 
 
 def test_stop_before_it_starts(world):

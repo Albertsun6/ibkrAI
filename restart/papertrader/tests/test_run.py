@@ -2,6 +2,7 @@
 
 import pytest
 from fakeib import T0, FakeIB, Rig, plan
+from ibapi.message import OUT
 from papertrader.store import Store
 
 
@@ -57,10 +58,10 @@ def test_passed_levels_come_back_even_after_other_side_fills(rig):
 
 def test_hold_also_covers_waiting_levels(rig):
     rig.go(104.5)
-    rig.t.command("p" * 32, "pause", token="a")
+    rig.r.trouble("要核对")
     rig.wait(10, 103.0)
     assert not rig.live("entry")
-    rig.t.command("p" * 32, "unpause", token="a")
+    rig.t.command("p" * 32, "resume")
     rig.wait(10, 103.0)
     assert len(rig.live("entry")) == 6
 
@@ -530,15 +531,6 @@ def test_limit_flat_keeps_stop_then_market(rig):
     assert rig.ib.pos == 0 and rig.r.state == "已结束"
 
 
-def test_pause_lease_expires(rig):
-    rig.go()
-    rig.t.command("p" * 32, "pause", token="a")
-    rig.settle()
-    assert not rig.live("entry")
-    rig.wait(35, 102.0)
-    assert len(rig.live("entry")) == 6
-
-
 def test_hold_keeps_exits_and_resume(rig):
     rig.go()
     rig.bar(100.4)
@@ -679,3 +671,43 @@ def test_grid_reopens_after_a_trend_without_a_stop(tmp_path):
     assert not cells(rig)
     rig.wait(180, 102.0)
     assert len(cells(rig)) == 4
+
+
+@pytest.mark.parametrize("first", ["orders", "execs"])
+def test_stopped_out_while_offline_is_not_a_missing_order(rig, first):
+    """断线时买进又打到止损：重连后账要对上，不当成单子被撤，另一头照常挂着。"""
+    receive = rig.ib.receive
+
+    def reply(mid, body, proto):  # 成交明细先到，还是挂单先到，都要一样
+        if first == "execs" and mid == int(OUT.REQ_EXECUTIONS):
+            for e in rig.ib.execs:
+                rig.ib._exec(e)
+            rig.ib.say("execDetailsEnd", 1)
+        receive(mid, body, proto)
+
+    rig.ib.receive = reply
+    rig.go()
+    rig.bar(100.4)
+    assert rig.t.held[77] == rig.r.net == 100
+    rig.drop()
+    for price in (100.2, 99.0, 97.9, 97.8):
+        rig.ib.trade(price)
+    assert rig.ib.pos == 0
+    rig.connect()
+    rig.wait(30, 101.0)
+    assert rig.r.net == 0 and not rig.r.holds and rig.t.held.get(77, 0) == 0
+    assert sorted(x.price for x in rig.live("entry") if x.side < 0) == [103.6, 103.8, 104.0]
+
+
+def test_blip_right_after_connecting_still_waits_for_positions(rig):
+    """刚连上、持仓还没报过来，Gateway 和盈透又闪断一下：没收到持仓就不算对过账。"""
+    rig.gw.missing, rig.t.synced = {"positions", "account", "execs", "orders"}, False
+    rig.gw.error(-1, 1102, "restored")
+    rig.gw.execDetailsEnd(1)
+    rig.gw.openOrderEnd()
+    rig.gw.pump(0)
+    assert not rig.t.ready
+    rig.gw.positionEnd()
+    rig.gw.accountSummaryEnd(1)
+    rig.gw.pump(0)
+    assert rig.t.ready

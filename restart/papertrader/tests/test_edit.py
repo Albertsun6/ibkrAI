@@ -286,3 +286,14 @@ def test_refused_on_the_way(tmp_path, monkeypatch):
 
 def test_both_sides_agree_on_what_can_change():
     assert set(auto_trade.CHANGEABLE) == EDITABLE
+
+
+def test_passed_levels_after_an_edit_say_so(rig):
+    rig.go()
+    assert edit(rig, low=102.5, high=108.0, stop_low=100.0, stop_high=110.0) == ""  # 买入价都改到现价上面了
+    rig.wait(10, 102.0)
+    assert not [x for x in rig.live("entry") if x.side > 0] and rig.ib.pos == 0
+    assert "回来再挂" in rig.t.view()["plans"][PID]["why"]
+    rig.wait(10, 105.0)
+    assert len([x for x in rig.live("entry") if x.side > 0]) == 3
+    assert "回来再挂" not in rig.t.view()["plans"][PID]["why"]
