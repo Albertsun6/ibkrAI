@@ -283,6 +283,34 @@ def test_entry_is_pulled_when_an_attached_order_is_rejected(tmp_path, kind):
     assert "单被拒" in rig.r.holds["trouble"] and not rig.live("entry") and rig.ib.pos == 0
 
 
+def test_entry_filled_in_pieces_leaves_the_group_alone(rig):
+    """2026-12-29 模拟盘实况：进场单几笔才买齐，附带单的数量盈透自己会调回来，不能抢着去改。"""
+    rig.go()
+    rig.wait(5, 102.0)
+    rig.ib.cap = 60
+    rig.wait(10, 100.4)
+    rig.ib.cap = 10**9
+    rig.wait(10, 101.6)
+    assert not rig.r.holds.get("trouble") and rig.ib.pos == 100
+    assert len(rig.live("entry")) == 5 and rig.covered() == 100
+    ids = [m.orderId for m in rig.ib.sent if not m.order.orderRef.endswith("solo")]
+    assert len(ids) == len(set(ids)) == 24  # 六串各四张，一张都没改过
+    rig.wait(60, 101.6)
+    assert not rig.live("solo") and rig.covered() == 100
+
+
+def test_group_is_changed_under_the_name_the_broker_gave_it(rig):
+    """盈透迟迟没调回来，才由程序改；要报盈透给的组名，报旧的会被拒。"""
+    rig.go()
+    rig.wait(5, 100.4)
+    rig.wait(10, 101.6)
+    take = next(x for x in rig.live("take") if rig.ib.book[x.parent].state == "filled")
+    take.qty = 40
+    rig.wait(60, 101.6)
+    assert take.oid in [m.orderId for m in rig.ib.sent[24:]]
+    assert rig.ib.book[take.oid].qty == 100 and not rig.r.holds.get("trouble")
+
+
 def test_exit_rejected_stops_opening(rig):
     rig.go()
     rig.ib.reject["take"] = (201, "no")

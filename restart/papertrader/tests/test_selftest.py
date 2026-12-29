@@ -130,7 +130,8 @@ def test_refuses_an_old_program(monkeypatch, capsys):
     assert selftest.main() == 2 and "旧版" in capsys.readouterr().out
 
 
-def test_plan_passes_the_real_checks(tmp_path):
+@pytest.mark.parametrize("long", [selftest.LONG, selftest.TRIO_LONG])
+def test_plan_passes_the_real_checks(tmp_path, long):
     from datetime import UTC, datetime
 
     from ibkr_engine.db import init_db
@@ -138,4 +139,5 @@ def test_plan_passes_the_real_checks(tmp_path):
 
     now = datetime(2026, 1, 6, 15, 0, tzinfo=UTC)
     p = selftest.make_plan(20000.13, now.timestamp())
+    p["end"] = p["start"] + long
     assert auto_trade.save(init_db(tmp_path / "e.db"), tmp_path, now, p, "t", paper=True)

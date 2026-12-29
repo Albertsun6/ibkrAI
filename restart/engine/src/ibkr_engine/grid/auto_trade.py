@@ -36,7 +36,7 @@ FIELDS = (
     "strategy", "live", "shares", "dev", "stop_low", "stop_high", "own",
 )  # fmt: skip
 SHOWN_EDITS = ("symbol", "high", "low", "start_ts", "end_ts", "shares", "strategy")
-SHORTEST, LONGEST, AHEAD = 30 * 60, 24 * 3600, 14 * 86400
+LONGEST, AHEAD = 24 * 3600, 14 * 86400
 MOST_EACH = {"MNQ": 10}  # 真下单时单笔最多几手 / 几股
 MOST_EACH_STOCK = 2000
 
@@ -200,8 +200,8 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
         raise PlanError("开始时间已经过了，要填还没到的时间")
     if start > ts + AHEAD:
         raise PlanError("开始时间最多提前 14 天填")
-    if not SHORTEST <= end - start <= LONGEST:
-        raise PlanError("截止要晚于开始，时长在 30 分钟到 24 小时之间")
+    if not 0 < end - start <= LONGEST:
+        raise PlanError("截止要晚于开始，最长 24 小时")
     low, high = _number(item.get("low"), "最低价"), _number(item.get("high"), "最高价")
     if not 0 < low < high:
         raise PlanError("最低价要大于 0，并且小于最高价")
