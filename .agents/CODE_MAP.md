@@ -32,13 +32,13 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`225` 个业务模块（共 `105196` 行） · 前端静态 JS：`84` 个文件（共 `54811` 行）
+- 后端 Python：`225` 个业务模块（共 `105250` 行） · 前端静态 JS：`84` 个文件（共 `54811` 行）
 - HTTP/WS 路由：`176` 条 · SQLite 表：`35` 张 · 自动化测试：`201` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
 ### 引擎核心、状态机、选股与账本
-- `restart/engine/src/ibkr_engine/__main__.py` (171L) — 合天引擎命令行启动入口与 Uvicorn 异步主循环装配。
+- `restart/engine/src/ibkr_engine/__main__.py` (174L) — 合天引擎命令行启动入口与 Uvicorn 异步主循环装配。
 - `restart/engine/src/ibkr_engine/account_cards.py` (300L) — 账户概览上可勾选的卡片。
 - `restart/engine/src/ibkr_engine/account_ledger.py` (211L) — 新安装：模拟盘还是实盘跟着 Gateway 登录的账户走，两种账户各记各的账本（ADR-0038）。
 - `restart/engine/src/ibkr_engine/alarm_notices.py` (130L) — 面板告警消息。和成交消息进同一个右上角列表。
@@ -46,7 +46,7 @@
 - `restart/engine/src/ibkr_engine/api_health.py` (742L) — API 协议契约漂移与异常跟踪自愈模块（ADR-0010，纯只读追踪与安全自愈，绝不触碰报单边界）。
 - `restart/engine/src/ibkr_engine/assistant_reads.py` (237L) — 助手只读：新闻短文、合并关注、缓存日 K。
 - `restart/engine/src/ibkr_engine/atomic_json.py` (99L) — 统一 JSON 原子持久化与 CSV 安全转义基础设施。
-- `restart/engine/src/ibkr_engine/auto_updater.py` (948L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
+- `restart/engine/src/ibkr_engine/auto_updater.py` (996L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
 - `restart/engine/src/ibkr_engine/backup.py` (999L) — SQLite WAL 一致性在线热备、校验、滚动清理与隔离恢复演练（叶子模块，零报单写入口）。
 - `restart/engine/src/ibkr_engine/bar_freshness.py` (46L) — 日 K 够不够拿来算列表涨幅。
 - `restart/engine/src/ibkr_engine/bookkeeping.py` (1214L) — 统一财务记账总账/明细账引擎（ADR-0024 v11）：多归属零毁坏管理、唯一分润台账、同源总账与批量改归属。
@@ -100,7 +100,7 @@
 - `restart/engine/src/ibkr_engine/packaged/installer.py` (153L) — 安装的后半段：install.sh 把程序解开并核对好以后，用新版本自己的 Python 调它。
 - `restart/engine/src/ibkr_engine/packaged/release.py` (123L) — 找新版本、下载、核对、解开。更新地址可配置，不依赖 git，也不写死任何仓库。
 - `restart/engine/src/ibkr_engine/packaged/service.py` (71L) — 开机自启动。别处只用 start / stop / forget 三个动作，以后加 Windows、Linux 时在这里各加一个类。
-- `restart/engine/src/ibkr_engine/packaged/updater.py` (190L) — 安装版的升级器：接口和 AutoUpdater 一样，所以页面、向导、账本切换都不用改。
+- `restart/engine/src/ibkr_engine/packaged/updater.py` (193L) — 安装版的升级器：接口和 AutoUpdater 一样，所以页面、向导、账本切换都不用改。
 - `restart/engine/src/ibkr_engine/personal.py` (244L) — 个人目录：把属于使用者本人的设置和名单，与程序自带的中性默认值分开（ADR-0037）。
 - `restart/engine/src/ibkr_engine/picks_manual.py` (183L) — 选股页手动加进分组的股票。
 - `restart/engine/src/ibkr_engine/picks_market.py` (874L) — 选股页行情：只订 SMART，离开页面退订。盘口另算，权限不够就空着。

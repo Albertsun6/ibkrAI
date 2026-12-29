@@ -878,3 +878,48 @@ def test_rollback_after_forward_schema_migration_and_backup_restore(tmp_path: Pa
         assert len(restored_store.list_observed_executions()) == 1
     finally:
         restored_store.conn.close()
+
+
+def test_upgrade_waits_for_the_other_instance(tmp_path: Path):
+    """实盘和模拟盘共用一份代码：一个在跑自动交易，另一个也不能升级。"""
+    _, pusher, live = _init_sandbox_git(tmp_path, ver="1.0.0")
+    new_sha = _push_release(pusher, ver="1.0.1")
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        paper = AutoUpdater(data_dir=tmp_path / "paper", repo_root=live, allowed_remote_pattern=r".*", require_db_backup=False)
+        real = AutoUpdater(data_dir=tmp_path / "real", repo_root=live, allowed_remote_pattern=r".*", require_db_backup=False)
+        assert paper.lock_path == real.lock_path
+
+        real.check_trading_busy = lambda engine: (True, "自动交易 AT1 在跑")
+        real.report_busy(_fake_engine())
+        folder = real._shared_dir() / "hetian-running"
+        mine = next(folder.glob("*.json"))
+        mine.rename(folder / f"{other.pid}.json")
+
+        for trigger in ("startup", "manual"):
+            res = paper.apply_upgrade(_fake_engine(), trigger=trigger, run_pip=False, restart_delay_sec=0.0)
+            assert not res["upgraded"] and "另一个合天在忙：自动交易 AT1 在跑" in res["message"], res
+        assert _git(live, "rev-parse", "HEAD") != new_sha
+    finally:
+        other.kill()
+        other.wait()
+    # 那个合天已经退出：不再挡着。
+    assert paper._others_busy() == ""
+    res = paper.apply_upgrade(_fake_engine(), trigger="startup", run_pip=False, restart_delay_sec=0.0)
+    assert res["upgraded"], res
+    set_upgrade_draining(False)
+
+
+def test_startup_rollback_puts_dependencies_back(tmp_path: Path, monkeypatch):
+    _, pusher, live = _init_sandbox_git(tmp_path, ver="1.0.0")
+    old_sha = _git(live, "rev-parse", "HEAD")
+    (pusher / "restart" / "engine" / "requirements.lock").write_text("httpx==2\n", encoding="utf-8")
+    _git(pusher, "add", "restart/engine")
+    new_sha = _push_release(pusher, ver="1.0.1")
+    _git(live, "pull", "--ff-only")
+    installed = []
+    monkeypatch.setattr(AutoUpdater, "_install_deps", staticmethod(lambda d: installed.append(_git(live, "rev-parse", "HEAD")) or ""))
+    updater = AutoUpdater(data_dir=tmp_path / "data", repo_root=live, allowed_remote_pattern=r".*")
+    updater._write_state_patch({"pending_upgrade": {"old_sha": old_sha, "target_sha": new_sha, "attempts": 2}})
+    assert updater.reconcile_startup_upgrade_before_serve() is True
+    assert installed == [old_sha]

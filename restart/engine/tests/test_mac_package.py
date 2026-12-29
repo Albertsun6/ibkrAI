@@ -329,3 +329,32 @@ def test_old_install_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 def test_packaged_install_uses_its_own_keychain_names(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(secrets.KEYCHAIN_PREFIX_ENV, "hetian")
     assert secrets._service("gemini") == "hetian.gemini"
+
+
+def test_upgrade_needs_a_click_and_no_order_in_flight(layout: Layout, monkeypatch: pytest.MonkeyPatch, engine) -> None:
+    from ibkr_engine import auto_updater
+    from ibkr_engine.packaged import updater as mod
+
+    monkeypatch.setattr(mod.Layout, "from_env", classmethod(lambda cls: layout))
+    monkeypatch.setattr(mod, "package_info", lambda: {"id": "old"})
+    up = mod.PackagedUpdater(data_dir=layout.data)
+    up.bind_restart_callback(lambda: None)
+    monkeypatch.setattr(up, "_schedule_restart", lambda **_: None)
+    monkeypatch.setattr(up, "check_for_updates", lambda force=False: {"ok": True, "update_available": True, "state": "available"})
+    monkeypatch.setattr(up, "_run_git", lambda *a, **k: pytest.fail("安装包里调了 git"))
+    up.report_busy(engine)
+    monkeypatch.setattr(mod.release, "download", lambda *a: pytest.fail("没点升级就开始下载了"))
+    for trigger in ("auto", "startup"):
+        assert up.apply_upgrade(engine, trigger=trigger)["code"] == "auto_disabled"
+
+    wrote: list[int] = []
+    try:
+        monkeypatch.setattr(up, "check_trading_busy", lambda _: (True, "有单在途"))
+        with pytest.raises(PackagedError, match="有单在途"):
+            up.switch(engine, lambda: wrote.append(1))
+        assert not wrote and not auto_updater.is_upgrade_draining()
+        monkeypatch.setattr(up, "check_trading_busy", lambda _: (False, ""))
+        up.switch(engine, lambda: wrote.append(1))
+        assert wrote == [1]
+    finally:
+        auto_updater.set_upgrade_draining(False)

@@ -6,7 +6,7 @@
 
 常驻目标是办公室 Mac mini 上的 Python 服务。现役进程在 MacBook 的 `~/code/ibkrAI/restart/engine`（数据目录 `restart/engine/data`；迁到 Mac mini 之前以 MacBook 为准，见仓库 [`docs/现行架构.md`](../../docs/现行架构.md) 与 [`docs/合天操作手册.md`](../../docs/合天操作手册.md)）。它连本机的 IB Gateway / TWS。
 
-**老安装默认不向 IBKR 报单；新安装默认能下单，但每一笔都要本人确认**（ADR-0038）。环境变量 `IBKR_ENGINE_TRADING_ENABLED` 写成 `false` 时一律不能下单；老安装没写也算关。关着时，`placeOrder` 抛错，意向单停在 **待确认**。只有下面三件同时成立，`trading/submit.py` 才会调用原来的 `placeOrder`：交易开关已打开；本次确认通过守卫并已武装凭证；IB Gateway / TWS 没有勾选 **Read-Only API**（只读时网关拒绝写请求，合天不探测这一项）。yaml 的 `trading.enabled` 加载器不读，不能用来打开开关。
+**老安装默认不向 IBKR 报单；新安装默认能下单，手动单每一笔都要本人确认**（ADR-0038）；自动交易每条计划确认一次，之后自己下单（ADR-0043）。环境变量 `IBKR_ENGINE_TRADING_ENABLED` 写成 `false` 时一律不能下单；老安装没写也算关。关着时，`placeOrder` 抛错，意向单停在 **待确认**。只有下面三件同时成立，`trading/submit.py` 才会调用原来的 `placeOrder`：交易开关已打开；本次确认通过守卫并已武装凭证；IB Gateway / TWS 没有勾选 **Read-Only API**（只读时网关拒绝写请求，合天不探测这一项）。yaml 的 `trading.enabled` 加载器不读，不能用来打开开关。
 
 新安装跟着 Gateway 登录的账户走，自动识别实盘还是模拟盘，两种账户各记各的账本；认不出就不能下单、也不记账。老安装默认模拟盘（Gateway **4002** / TWS **7497**）；实盘是 Gateway **4001** / TWS **7496**。只有个人目录 `engine.yaml` 的 `account.mode` 和本机环境变量 `IBKR_ENGINE_ACCOUNT_MODE` **都**写成 `live` 才会连实盘端口。两把锁：
 
@@ -147,7 +147,7 @@ account:
 5. 选 paper 还是 live：默认是模拟盘。连实盘见上面「个人目录」。
 6. 炒股小助仍要 token 或 HMAC。面板本身不登录：`token` 模式打开即进；部署用的 Tailscale 模式只认身份头，不必填面板 token。
 7. `tailscale funnel reset`，再 `tailscale serve --bg 8787`。不要开 Funnel，不要开路由器端口。
-8. **下单**：老安装默认不报单，新安装默认能下单，每一笔都要本人确认（见文首）。面板「确认下单」只有在交易环境变量打开、本次确认武装守卫、且 Gateway 未勾 Read-Only API 时才会 `placeOrder`。yaml 的 `trading.enabled` 加载器不读。
+8. **下单**：老安装默认不报单，新安装默认能下单，手动单每一笔都要本人确认（见文首）。面板「确认下单」只有在交易环境变量打开、本次确认武装守卫、且 Gateway 未勾 Read-Only API 时才会 `placeOrder`。yaml 的 `trading.enabled` 加载器不读。
 
 ---
 
@@ -234,7 +234,6 @@ Linux 备选：`deploy/systemd/ibkr-engine.service`。Mac mini 用 launchd，不
 - 保证金缓冲阈值默认黄 5% / 橙 2.5% / 红 1.25%（超额流动性 ÷ 净值）。黄线对齐 IBKR 大约 5% 的 Cushion。橙、红按一半往下排，建议，待峰哥定。写在 `risk.cushion_yellow / cushion_orange / cushion_red`。
 - 提醒（保证金缓冲、成交、期权到期前 3 天）走现有 webhook，同一 `event_key` 不重发。本地日报收盘后生成 Markdown，面板可看，**不自动发送**。
 - 能按：状态页上的「暂停运行」「恢复运行」、否决一张草稿。顶栏不放这个按钮。
-- **没有**「提交到 IBKR」按钮。
 - 顶栏从左到右是「合天」、导航、日间夜间、消息，然后美东时间和本地时间（时区在首次配置向导里选，老安装仍是香港）（12px，比导航 14px 略小），最右是盘段（盘前 / 盘中 / 盘后 / 夜盘 / 休市·周末 / 休市·假日 / 早收盘）。账户模式、连接、告警在「状态」页。live 是小灰标 **真实**，不再显示「真实·可下单」。访问方式（**Tailscale 内网免登录** 或 **内网直接打开**）也在状态页。
 - 顶上灰色说明：未确认时写「软件锁已生效…请峰哥自查已勾选」；若 Gateway **自己**回 error 321（中英文「只读模式」）则写「网关只读已确认（收到 321）」。合天**不会**再发绑定类请求去「探测」只读——`reqOpenOrders` / `reqAutoOpenOrders` 会让 Gateway 弹「API 客户端试图获取写权限」。未确认只读不标连接降级、不发报警。
 - 无实时权限时状态页出现 **延时行情**，持仓现价旁标「延时」。行情类型默认请求冻结（2）：盘中仍是实时，收盘后是冻结数据；没有实时权限才切一次到延时冻结（4）。冻结不当作延时，也不当作下单用的实时参考价。现价列只显示一个主价格。盘外时市值和盈亏仍按盘外价计算。夜盘和盘前盘后都走同一条 SMART 行情，不再另订 OVERNIGHT（`ADR-0010`）。休市时市值和当日盈亏变灰。当日盈亏列说明在「说明」页：IB 口径和美东 23:55 重置；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是当日盈亏相对市值，不是价格涨跌幅。业务页不写「行情截至」「报价时间」这类说明。
@@ -497,7 +496,8 @@ curl -sS -X POST "https://mac-mini.ts.net${PATH_}" \
 ```bash
 cd restart/engine
 python3 -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m pip install -r requirements-dev.lock ./vendor/ibapi-10.54.01
+.venv/bin/python -m pip install --no-deps -e .
 .venv/bin/python -m pytest -q
 ```
 
