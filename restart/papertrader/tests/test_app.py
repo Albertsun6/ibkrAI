@@ -89,6 +89,31 @@ def test_commands_and_quit(world):
     assert json.loads((rig.store.folder / "paper_status.json").read_text())["stopped"]
 
 
+def test_stop_before_it_starts(world):
+    """接手了还没开始就点停止：一张都不挂，也不会再接一次。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    stop = ask(rig, "hold")
+    turn()
+    assert stop() == "" and rig.r.state == "没跑" and rig.r.note == "已停止"
+    rig.t.feeds["ABCD"].kind = 1
+    rig.go()
+    turn(3)
+    assert rig.r.state == "没跑" and not rig.live("entry")
+
+
+def test_dropped_while_looking_up_the_contract(world, monkeypatch):
+    conn, rig, app, turn = world
+    late = []
+    monkeypatch.setattr(rig.gw, "resolve", lambda p, then: late.append(then))
+    put(conn)
+    turn()
+    put(conn, cancelled=1)
+    late[0](77, "STK", 0.01, "")
+    assert not rig.t.runners
+
+
 def test_reconnects_by_itself(world):
     conn, rig, app, turn = world
     put(conn)

@@ -121,6 +121,9 @@ def register_auto_trade_routes(
             action, price = body.get("action"), body.get("price") or 0
             if action not in ACTIONS or type(price) not in (int, float) or not 0 <= price < 1e7:
                 raise auto_trade.PlanError("指令不对")
+            if action == "hold":
+                pid, actor = str(body.get("plan_id") or ""), actor_of(request)
+                return program().stop(pid, lambda: auto_trade.drop(engine.store.conn, engine.clock.now_utc(), pid, actor), actor)
             program().ask(action, str(body.get("plan_id") or ""), float(price), str(body.get("token") or "")[:40], actor_of(request))
 
         return await write(request, act)
