@@ -31,6 +31,12 @@ def option_root(symbol: str) -> str:
     return m.group(1) if m else ""
 
 
+def option_under_stock(sec_type: str, symbol: str, contract_desc: str, underlying: str = "") -> tuple[str, str]:
+    """报表里期权的代码是合约长代码：换成它的股票代码，长代码留在合约说明里，合约标识不变。"""
+    stock = (underlying or option_root(symbol)) if sec_type == "OPT" else ""
+    return (stock, contract_desc or symbol) if stock and stock != symbol else (symbol, contract_desc)
+
+
 def contract_key_for_fill(fill: dict[str, Any]) -> str:
     sec_type = str(fill.get("sec_type") or "STK").strip().upper() or "STK"
     symbol = str(fill.get("symbol") or "").strip().upper()

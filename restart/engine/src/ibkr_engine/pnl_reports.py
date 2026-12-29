@@ -25,7 +25,7 @@ from typing import Any
 from ibkr_engine.atomic_json import safe_csv_cell
 
 from ibkr_engine.fill_notices import exec_family
-from ibkr_engine.lot_pairing import compute_lot_pairings, contract_key_for_fill, option_root, validate_and_preview_manual_pairing
+from ibkr_engine.lot_pairing import compute_lot_pairings, contract_key_for_fill, option_under_stock, validate_and_preview_manual_pairing
 
 _PAIRING_CACHE_LOCK = threading.Lock()
 _PAIRING_CACHE: OrderedDict[tuple, tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[date]]] = OrderedDict()
@@ -139,8 +139,7 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
     oref = str(row.get("order_ref") or "").strip().lower()
     ctag = f"c{cid_val}:" if (cknown and cid_val > 0 and oref != "flex") else ""
     contract_desc = str(row.get("contract_desc") or "").strip()
-    if sec_type == "OPT" and (root := option_root(symbol)):  # 以前从报表导入的期权，代码存的是合约长代码
-        contract_desc, symbol = contract_desc or symbol, root
+    symbol, contract_desc = option_under_stock(sec_type, symbol, contract_desc)
     ck = contract_key_for_fill({"symbol": symbol, "sec_type": sec_type, "currency": ccy, "con_id": con_id, "contract_desc": contract_desc or symbol})
     exec_dt_utc = _parse_utc_dt({k: row.get(k) for k in ("exec_time", "time_sort", "time")})
     order_date = (
