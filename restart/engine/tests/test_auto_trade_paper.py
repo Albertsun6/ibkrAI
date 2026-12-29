@@ -16,7 +16,7 @@ import pytest
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
 from ibkr_engine.grid.auto_trade import PlanError, latest, session_error
-from ibkr_engine.grid.paper import Live, Paper, leftovers
+from ibkr_engine.grid.paper import IDLE, Live, Paper, leftovers
 
 SRC = Path(__file__).resolve().parents[1] / "src/ibkr_engine"
 START = datetime(2026, 12, 29, 14, 0, tzinfo=UTC)  # 周二美东 9:00
@@ -132,6 +132,54 @@ def test_ask_waits_for_the_reply(tmp_path):
     assert db.execute("SELECT action, price FROM commands").fetchall() == [("flat", 0.0), ("flat", 9.0)]
 
 
+@pytest.mark.parametrize("running,state,reply,dropped,error", [
+    (False, None, None, True, ""),            # 程序还没起来
+    (True, None, IDLE, True, ""),             # 起来了，还没接手
+    (True, "待开", "", False, ""),             # 接手了，交给它停
+    (True, "运行", "", False, ""),
+    (True, "运行", "别的原因", False, "别的原因"),
+    (False, "运行", None, False, "自动重开"),   # 做到一半退了，手里可能有持仓，不能当没做过
+    (True, "已结束", IDLE, False, "已经结束"),
+])  # fmt: skip
+def test_stop_drops_only_what_nobody_took(tmp_path, monkeypatch, running, state, reply, dropped, error):
+    p, gone = Paper(tmp_path), []
+    monkeypatch.setattr(p, "status", lambda: {"running": running, "plans": {"x": {"state": state}} if state else {}})
+
+    def answer(action, plan_id, actor=""):
+        assert (action, plan_id) == ("hold", "x")
+        if reply:
+            raise PlanError(reply)
+
+    monkeypatch.setattr(p, "ask", answer if running else lambda *a, **k: pytest.fail("没在跑还去问"))
+    if error:
+        with pytest.raises(PlanError, match=error):
+            p.stop("x", lambda: gone.append(1))
+    else:
+        p.stop("x", lambda: gone.append(1))
+    assert bool(gone) is dropped
+
+
+def test_drop_after_the_start(tmp_path):
+    conn = init_db(tmp_path / "engine.db")
+    save(conn, tmp_path, item())
+    pid = latest(conn)[0]["plan_id"]
+    late = START + timedelta(minutes=1)
+    with pytest.raises(PlanError, match="已经开始"):
+        auto_trade.cancel(conn, late, pid)
+    with pytest.raises(PlanError, match="已经结束"):
+        auto_trade.drop(conn, START + timedelta(hours=3), pid)
+    auto_trade.drop(conn, late, pid)
+    assert latest(conn) == []
+
+
+def test_confirm_boxes_come_from_the_kit():
+    """自动交易的确认框一律用组件库的 DeskUI.confirm，不自己拿弹窗壳拼；只有填表的那个框用 modal。"""
+    for path in (SRC / "web/static").glob("auto-trade*.js"):
+        text = path.read_text(encoding="utf-8")
+        assert text.count(".modal(") == (1 if path.name == "auto-trade-form.js" else 0), path.name
+    assert (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8").count("DeskUI.confirm(") == 1
+
+
 def test_leftovers_ignore_options_and_done_orders():
     pos = [NS(symbol="BRK B", sec_type="STK", qty=5), NS(symbol="BRK B", sec_type="OPT", qty=1), NS(symbol="ABCD", sec_type="STK", qty=9)]
     orders = [NS(symbol="BRK B", sec_type="STK", remaining=3), NS(symbol="BRK B", sec_type="STK", remaining=0)]
@@ -145,7 +193,7 @@ def test_ai_cannot_press_the_buttons():
     js = (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8")
     assert 'ATTR = \' data-ai-exempt="destructive"\'' in js
     for line in js.splitlines():
-        if re.search(r"attr: .*data-atr-(hold|flat|go)", line):
+        if re.search(r"attr: .*data-atr-(hold|flat)", line):
             assert "ATTR" in line, line
     for path in (*SRC.glob("ai_*.py"), *SRC.glob("voice_*.py")):
         text = path.read_text(encoding="utf-8")

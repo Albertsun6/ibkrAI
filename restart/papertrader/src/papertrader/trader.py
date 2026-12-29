@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ibkr_engine.grid.auto_trade import session_error
+from ibkr_engine.grid.paper import IDLE
 from papertrader import guard
 from papertrader.pnl import summary
 from papertrader.runner import LATE, Fill, Order, Runner, cross_price
@@ -459,8 +460,11 @@ class Trader:
     def command(self, plan_id: str, action: str, price: float = 0.0, token: str = "") -> str:
         """返回空字符串表示照办，否则是不能办的原因。"""
         r = self.runners.get(plan_id)
+        if r is not None and r.state == "待开" and action == "hold":  # 还没开始就停，一张都不挂
+            r.state, r.note = "没跑", "已停止"
+            return ""
         if r is None or not r.running:
-            return "这条没在跑"
+            return IDLE
         if action == "pause":
             r.pauses[token] = self.now() + PAUSE
         elif action == "unpause":

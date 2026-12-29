@@ -238,6 +238,17 @@ def cancel(conn: Any, now: datetime, plan_id: str, actor: str = "") -> None:
         _insert(conn, now, actor, _editable(conn, now, plan_id), cancelled=1)
 
 
+def drop(conn: Any, now: datetime, plan_id: str, actor: str = "") -> None:
+    """到了时间但下单程序还没接手的，停掉就是撤销。接没接手由调用的人先问过程序。"""
+    plan = next((p for p in latest(conn) if p["plan_id"] == plan_id), None)
+    if plan is None:
+        raise PlanError("找不到这条计划，请刷新页面")
+    if not plan["live"] or plan["end_ts"] <= now.timestamp():
+        raise PlanError("这条已经结束了")
+    with transaction(conn):
+        _insert(conn, now, actor, plan, cancelled=1)
+
+
 def latest(conn: Any) -> list[dict[str, Any]]:
     """每条最后一次填的值，撤销的不算，新的在前。开始后写不进来，所以最后一次就是定稿。"""
     cur = conn.execute(
