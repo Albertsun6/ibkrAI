@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`223` 个业务模块（共 `104591` 行） · 前端静态 JS：`84` 个文件（共 `54340` 行）
+- 后端 Python：`223` 个业务模块（共 `104592` 行） · 前端静态 JS：`84` 个文件（共 `54409` 行）
 - HTTP/WS 路由：`178` 条 · SQLite 表：`35` 张 · 自动化测试：`196` 个文件 · 架构 ADR：`42` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -73,7 +73,7 @@
 - `restart/engine/src/ibkr_engine/flex_confirm.py` (67L) — 成交的 Flex 确认状态：待结单 → 已对账 / 补齐；超期仍无对账单记录 → 待核。报告与面板告警共用同一判据。
 - `restart/engine/src/ibkr_engine/gifted_stock.py` (141L) — 赠股：券商送的股票不是交易所得，不进交易盈亏；卖出所得记「其他收入」。
 - `restart/engine/src/ibkr_engine/glossary.py` (234L) — 全局统一精简名词库（SSOT Glossary）只读加载器与映射查询接口。
-- `restart/engine/src/ibkr_engine/grid/auto_trade.py` (285L) — 自动交易：记下标的、起止时间和预测的最高最低价，选一套策略、填股数，按设置算出容差和止损。
+- `restart/engine/src/ibkr_engine/grid/auto_trade.py` (286L) — 自动交易：记下标的、起止时间和预测的最高最低价，选一套策略、填股数，按设置算出容差和止损。
 - `restart/engine/src/ibkr_engine/grid/backtest.py` (215L) — 用 1 分钟 K 线回放单日网格。
 - `restart/engine/src/ibkr_engine/grid/bars_store.py` (120L) — 1 分钟 K 线的本地库。独立于 engine.db，删掉可以重新下载。
 - `restart/engine/src/ibkr_engine/grid/download.py` (313L) — 从本机 IB Gateway 只读下载 1 分钟 K 线（TRADES，常规时段）。
@@ -288,7 +288,7 @@
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-endpoint.js` (193L) [`DeskAIWakeEndpoint`] — 合天 AI 语音唤醒实时字幕快照与三档语义动态断句控制器（window.DeskAIWakeEndpoint，ADR-0027）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-ui.js` (674L) [`getComputedStyle, DeskAIWakeUI`] — 合天 AI 语音唤醒 DOM 挂载、旺财悬浮宠与声波视图模块（window.DeskAIWakeUI，ADR-0023）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1328L) [`isSecureContext, cancelAnimationFrame, requestAnimationFrame`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，AudioWorklet + 18081 KWS-only 离线待机唤醒 + 唤醒后…
-- `restart/engine/src/ibkr_engine/web/static/auto-trade-form.js` (386L) [`AutoTradeForm`] — 自动交易的表单：弹框里新建、修改、设置，也能嵌进个股右栏（openDock）只管新建。字段、默认值、算法、保存只有这一套。
+- `restart/engine/src/ibkr_engine/web/static/auto-trade-form.js` (451L) [`AutoTradeForm`] — 自动交易的表单：弹框里新建、修改、设置，也能嵌进个股右栏（openDock）只管新建。字段、默认值、算法、保存只有这一套。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-math.js` (69L) [`AutoTradeMath`] — 自动交易的算术：挂单价位、止损、赚约亏约。只算数，不碰页面，样稿和合天用同一套公式。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js` (135L) [`AutoTradePane`] — 个股右栏的「自动交易」：和「挂单」一样，这一格永远是新建表单，标的就是当前这只。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-run.js` (255L) [`AutoTradeRun`] — 自动交易真下单的部分（模拟盘，或实盘）：启动和停止下单程序，监控页上的真实挂单、成交、持仓，以及「不开仓」「平仓」。
@@ -321,7 +321,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-table-modal.js` (413L) [`DeskTableModal`] — 统一超级表格引擎：列配置弹窗与 CSV 导出模块（window.DeskTableModal，从 desk-table.js 拆出）。
 - `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1147L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
 - `restart/engine/src/ibkr_engine/web/static/desk-tech.js` (384L) [`DeskTech`] — 状态自适应技术分析与涨跌评估前端渲染器（window.DeskTech）。
-- `restart/engine/src/ibkr_engine/web/static/desk-ui-plan.js` (272L) — DeskUI 扩展（ADR-0019）：两行页头、左右开关、位置条、价位图、名值卡片、列宽贴合。全局规则，别的列表也用这里的。
+- `restart/engine/src/ibkr_engine/web/static/desk-ui-plan.js` (276L) — DeskUI 扩展（ADR-0019）：两行页头、左右开关、位置条、价位图、名值卡片、列宽贴合。全局规则，别的列表也用这里的。
 - `restart/engine/src/ibkr_engine/web/static/desk-ui.js` (531L) [`DeskUI`] — 合天公共 UI 组件库（window.DeskUI，ADR-0019）：统一高密度紧凑顶栏（≤2行）、零常驻帮助、data-tip 悬停提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-workbench.js` (898L) [`DeskWorkbench`] — 持仓与选股统一工作台配置（列表 + 多图宫格 + 右侧共享详情）及跨页共享字段目录（window.DeskWorkbench）。
 - `restart/engine/src/ibkr_engine/web/static/desk.js` (1285L) [`DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。

@@ -27,7 +27,7 @@
   function draft() {
     if (!(form.ownLow || form.ownHigh || form.ownTime || form.ownShares)) return null;
     return { symbol: form.symbol, high: Number($("at-high").value) || 0, low: Number($("at-low").value) || 0, shares: Number($("at-shares").value) || 0,
-      start_ts: form.start, end_ts: form.start + form.len, strategy: $("at-strategy").value, live: form.live, own: form.wasOwn || (form.setLow && form.setHigh) };
+      now: form.now, start_ts: form.start, end_ts: form.start + form.len, strategy: $("at-strategy").value, live: form.live, own: form.wasOwn || (form.setLow && form.setHigh) };
   }
   /* 右栏的表单切走后还留着，看不见时不算开着 */
   function isOpen() { return !!form && (!form.dock || !!form.dock.offsetParent); }
@@ -47,10 +47,11 @@
 
   /* ---------- 时间：填到分钟。截止不晚于开始就算第二天 ---------- */
   function ymd(ts) { var d = new Date(ts * 1000); return d.getFullYear() + "-" + ctx.two(d.getMonth() + 1) + "-" + ctx.two(d.getDate()); }
+  /* 下一个整点或半点 */
   function nextHalf() { var d = new Date(ctx.now() * 1000), late = d.getMinutes() >= 30; d.setMinutes(late ? 60 : 30, 0, 0); return d.getTime() / 1000; }
   function midnight(date) { return new Date(date + "T00:00").getTime() / 1000; }
   function hm(ts) { var d = new Date(ts * 1000); return ctx.two(d.getHours()) + ":" + ctx.two(d.getMinutes()); }
-  function clock(id) { return box(id, "", 'inputmode="numeric" maxlength="5" placeholder="21:30"'); }
+  function clock(id) { return '<span class="dui-suggest is-time">' + box(id, "", 'maxlength="5" placeholder="21:30"') + '<span id="' + id + '-list"></span></span>'; }
   /* 21:30、2130、9:05 都认；不对就返回空，框里恢复原来的 */
   function parseTime(text) {
     var m = /^(\d{1,2})[:：]?(\d{2})$/.exec(text.trim());
@@ -61,12 +62,28 @@
     var date = ymd(form.start), end = form.start + form.len;
     $("at-date").value = date;
     $("at-date").min = ymd(ctx.now());
-    $("at-start").value = hm(form.start);
+    document.querySelectorAll("#at-date, label[for=at-date]").forEach(function (el) { el.hidden = form.now; });
+    $("at-start").value = form.now ? "现在" : hm(form.start);
     $("at-end").value = hm(end);
     $("at-end-label").textContent = ymd(end) === date ? "截止" : "次日";
   }
+  function minute() { return Math.floor(ctx.now() / 60) * 60; }
+  /* 没填过截止：做两小时左右，落在整点或半点。填过的不动，除非开始改到它后面去了 */
+  function moveStart(start, now) {
+    var end = form.start + form.len;
+    form.now = !!now;
+    form.start = start;
+    form.len = end - start;
+    if (!form.ownEnd || form.len <= 0 || form.len > 86400) form.len = Math.round((start + 7200) / 1800) * 1800 - start;
+  }
+  function setStart(text) {
+    if (text.trim() === "现在") return moveStart(minute(), true);
+    var typed = parseTime(text), start = typed && at(ymd(form.start), typed);
+    if (typed) moveStart(start > ctx.now() ? start : start + 86400);
+  }
   function setEnd(value) {
     var end = at(ymd(form.start), value);
+    form.ownEnd = true;
     form.len = end > form.start ? end - form.start : end + 86400 - form.start;
   }
   function setDate(value) {
@@ -75,10 +92,33 @@
     form.start = Math.max(want, nextHalf());
     paintTime();
   }
-  function defaultTime() {
-    var starts = ctx.data().starts;
-    form.start = form.symbol === "MNQ" ? starts.MNQ : starts[""];
-    form.len = 7200;
+  /* 开始选「现在」时跟着钟走，截止不动 */
+  function followClock() {
+    if (!form.now || form.start === minute()) return;
+    moveStart(minute(), true);
+    if (document.activeElement !== $("at-end")) paintTime();
+  }
+  function lasts(sec) { var m = Math.round(sec / 60), h = Math.floor(m / 60); return [h ? h + " 小时" : "", m % 60 ? m % 60 + " 分钟" : ""].filter(Boolean).join(" "); }
+  /* 点开时间框：整点、半点往下排，也可以直接在框里改到分钟 */
+  function openTimes(id) {
+    var isStart = id === "at-start", rows = [], first = isStart ? Math.max(nextHalf(), midnight(ymd(form.start))) : Math.floor(form.start / 1800) * 1800 + 1800;
+    if (isStart) rows.push(["now", "现在", "", form.now]);
+    for (var i = 0; i < 48; i++) {
+      var ts = first + i * 1800;
+      rows.push([ts, hm(ts), isStart ? (ymd(ts) === ymd(ctx.now()) ? "" : ctx.day(ts)) : lasts(ts - form.start), isStart ? !form.now && ts === form.start : ts === form.start + form.len]);
+    }
+    $(id + "-list").innerHTML = menu(rows.map(function (r) { return { attr: 'data-at-time="' + (isStart ? "start:" : "end:") + r[0] + '"', name: r[1], note: r[2], on: r[3] }; }));
+    var on = document.querySelector("#" + id + "-list .is-on");
+    if (on) on.parentElement.scrollTop = on.offsetTop - 80;
+  }
+  function pickTime(value) {
+    var part = value.split(":"), ts = Number(part[1]);
+    $("at-" + part[0] + "-list").innerHTML = "";
+    retime(function () {
+      if (part[0] === "start") return part[1] === "now" ? moveStart(minute(), true) : moveStart(ts);
+      form.ownEnd = true;
+      form.len = ts - form.start;
+    });
   }
 
   /* ---------- 新建、修改 ---------- */
@@ -109,8 +149,8 @@
       ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own, ai: !!from.ai
     });
     setLive(live);
-    if (!form.start) defaultTime();
-    if (form.start <= ctx.now()) form.start = nextHalf();
+    form.ownEnd = !!from.start_ts && from.end_ts > ctx.now();
+    if (from.now || form.start <= ctx.now()) moveStart(minute(), true);
     paintTime();
     if (form.symbol) choose(form.symbol); else { calc(); focusOn("at-symbol"); }
   }
@@ -153,16 +193,15 @@
   }
   function focusOn(id) { $(id).focus(); if ($(id).select) $(id).select(); }
 
-  function choose(symbol) {
+  function choose(symbol, stay) {
     var sameForm = form;
     form.symbol = symbol;
     if (!form.dock) {
       $("at-symbol").value = symbol;
       $("at-found").innerHTML = "";
     }
-    if (!form.ownTime) { defaultTime(); paintTime(); }
     calc();
-    if (!form.dock) focusOn("at-high");  // 右栏里不抢焦点，手机上会弹出键盘
+    if (!form.dock && !stay) focusOn("at-high");  // 右栏里不抢焦点，手机上会弹出键盘
     Promise.all([ctx.chartOf(symbol), ctx.pull(symbol)].map(function (got) { return got.then(function () { if (form === sameForm) fill(); }); })).then(function () {
       if (form === sameForm && form.ai) savePlan();  // AI 填完直接弹确认框；这会儿用户已经动手改了就不弹
     });
@@ -200,14 +239,15 @@
     if (!isPlan()) return;
     var M = root.AutoTradeMath, U = root.DeskUI, p = form.symbol ? values() : null, most = M.most(ctx.data().funds, ctx.lastOf(form.symbol));
     $("at-unit").textContent = form.symbol === "MNQ" ? "数量" : "股数";
-    $("at-most").innerHTML = most && form.symbol !== "MNQ" ? '<span data-tip="按买入 25% 保证金粗算，个股可能更高">可买 <b>' + most.buy.toLocaleString("en-US") +
-      '</b></span><span data-tip="按卖空 30% 保证金粗算，没查能不能借到券">可卖 <b>' + most.sell.toLocaleString("en-US") + "</b></span>" : "";
+    $("at-most").innerHTML = form.symbol && form.symbol !== "MNQ" ? '<span data-tip="按买入 25% 保证金粗算，个股可能更高">可买 <b>' + (most ? most.buy.toLocaleString("en-US") : "--") +
+      '</b></span><span data-tip="按卖空 30% 保证金粗算，没查能不能借到券">可卖 <b>' + (most ? most.sell.toLocaleString("en-US") : "--") + "</b></span>" : "";
     if (p && p.shares > 0) {
       var o = M.outcome(p), same = Math.round(o.down) === Math.round(o.up);
       $("at-sum").innerHTML = o.win > 0 ? '<div class="dui-sum" data-tip="做成一轮约赚；打到止损约亏，不含手续费"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + "</b></span><span>亏约 <b class=\"dui-down\">" +
         ctx.signed(-o.down) + (same ? "" : " / " + ctx.signed(-o.up)) + "</b></span><span>盈亏比 <b>" + M.ratioText(o.win, Math.max(o.down, o.up)) + "</b></span></div>" : "";
     } else $("at-sum").innerHTML = "";
-    $("at-pic").innerHTML = p ? U.priceLevels({ id: "at-form", width: 420, height: form.dock ? 270 : 392, levels: M.levels(p), points: ctx.pointsOf(p.symbol), times: ctx.timesOf(p), last: ctx.lastOf(p.symbol), label: "价位图" }) : "";
+    var tall = form.dock ? 270 : 392;  // 没图也留着位置，弹框不跳
+    $("at-pic").innerHTML = p ? U.priceLevels({ id: "at-form", width: 420, height: tall, levels: M.levels(p), points: ctx.pointsOf(p.symbol), times: ctx.timesOf(p), last: ctx.lastOf(p.symbol), label: "价位图" }) : '<svg class="dui-levels" viewBox="0 0 420 ' + tall + '" aria-hidden="true"></svg>';
     if (!form.dock) paintQuote();
   }
   function paintQuote() {
@@ -215,8 +255,8 @@
     if (!form.symbol) { $("at-quote").innerHTML = ""; return; }
     var pct = q && q.pct != null ? Number(q.pct) : null;
     $("at-quote").innerHTML = "<span><b>" + esc(name) + '</b> <b class="dui-quote"' + (q && q.prior_close ? ' data-tip="上一个收盘价"' : "") + ">" + (last == null ? "--" : ctx.money(last)) + "</b> " +
-      (pct == null ? "" : '<span class="' + root.DeskUI.pnlCls(pct) + '">' + (pct > 0 ? "+" : "") + pct.toFixed(2) + "%</span>") + "</span>" +
-      (q && q.high && q.low ? '<span class="dui-stack" data-tip="今日最高、最低"><span>' + ctx.money(q.high) + "</span><span>" + ctx.money(q.low) + "</span></span>" : "");
+      (pct == null ? "--" : '<span class="' + root.DeskUI.pnlCls(pct) + '">' + (pct > 0 ? "+" : "") + pct.toFixed(2) + "%</span>") + "</span>" +
+      '<span class="dui-stack" data-tip="今日最高、最低"><span>' + (q && q.high ? ctx.money(q.high) : "--") + "</span><span>" + (q && q.low ? ctx.money(q.low) : "--") + "</span></span>";
   }
   function onQuote() { if (isPlan() && form.symbol) { if (!form.ownHigh || !form.ownLow || !form.ownShares) { if (!$("at-high").value || (!$("at-shares").value && !(form.live && ctx.real()))) return fill(); } calc(); } }
 
@@ -246,29 +286,34 @@
   function paintFound(rows, text) {
     var typed = root.DeskCore.cleanSymbol(text), list = rows.slice(0, 7);
     if (typed && !list.some(function (r) { return r[0] === typed; })) list.push([typed, "就用这个代码"]);
-    $("at-found").innerHTML = !list.length ? "" : '<span class="dui-suggest-list">' + list.map(function (r, i) {
-      return '<button type="button" tabindex="-1" class="' + (i ? "" : "is-on") + '" data-at-pick="' + esc(r[0]) + '" data-ai-exempt="pure-visual"><b>' + esc(r[0]) + '</b><span class="dui-muted">' + esc(r[1]) + "</span></button>";
+    $("at-found").innerHTML = menu(list.map(function (r, i) { return { attr: 'data-at-pick="' + esc(r[0]) + '"', name: r[0], note: r[1], on: !i }; }));
+  }
+  function menu(rows) {
+    return !rows.length ? "" : '<span class="dui-suggest-list">' + rows.map(function (r) {
+      return '<button type="button" tabindex="-1" class="' + (r.on ? "is-on" : "") + '" ' + r.attr + ' data-ai-exempt="pure-visual"><b>' + esc(r.name) + '</b><span class="dui-muted">' + esc(r.note) + "</span></button>";
     }).join("") + "</span>";
   }
-  function pick(symbol) {
+  function pick(symbol, stay) {
     asked++;
     if (symbol !== form.symbol) form.ownLow = form.ownHigh = form.ownShares = form.setLow = form.setHigh = form.wasOwn = false;
     say("");
-    choose(symbol);
+    choose(symbol, stay);
   }
 
   function savePlan() {
     if (!form.symbol) { say("先选一个标的"); return focusOn("at-symbol"); }
-    if (form.start <= ctx.now()) {
-      form.start = nextHalf();
+    followClock();
+    if (!form.now && form.start <= ctx.now()) {
+      moveStart(minute(), true);
       paintTime();
-      return say("开始已过，已改到 " + ctx.clock(form.start) + "，再点提交");
+      return say("开始时间已过，已改成现在，再点提交");
     }
     var p = values();
-    if (!p) { say("最高价要大于最低价"); return focusOn("at-high"); }
+    if (!p) { say(crossed() ? CROSSED : "最高、最低都要填"); return focusOn("at-high"); }
     if (!(p.shares > 0) || p.shares % 3) { say("数量要是 3 的倍数，因为分三档挂单"); return focusOn("at-shares"); }
     Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.wasOwn || (form.setLow && form.setHigh) });
     if (form.live) p.live = true;
+    if (form.now) p.now = true;
     ask(p, form.ai);
     form.ai = false;
   }
@@ -325,6 +370,7 @@
     var id;
     if (hit("close") || ev.target.hasAttribute("data-at-mask")) close();
     else if ((id = hit("pick"))) pick(id);
+    else if ((id = hit("time"))) pickTime(id);
     else if (hit("kind")) { if (paper()) { setLive(!form.live); if (form.symbol && !form.ownShares) fill(); } else say("实盘还没开放，先用模拟"); }
     else if (hit("save")) {
       if (isPlan()) savePlan();
@@ -332,6 +378,8 @@
     } else return false;
     return true;
   }
+  var CROSSED = "最高价要高于最低价";
+  function crossed() { var high = Number($("at-high").value), low = Number($("at-low").value); return high > 0 && low > 0 && high <= low; }
   function retime(change) {
     form.ownTime = true;
     change();
@@ -340,10 +388,13 @@
   }
   document.addEventListener("change", function (ev) {
     var t = ev.target;
-    if (!form || (t.id !== "at-start" && t.id !== "at-end")) return;
+    if (!form) return;
+    if (t.id === "at-high" || t.id === "at-low") return say(crossed() ? CROSSED : "");
+    if (t.id !== "at-start" && t.id !== "at-end") return;
+    $(t.id + "-list").innerHTML = "";
     var typed = parseTime(t.value);
     retime(function () {
-      if (typed && t.id === "at-start") form.start = at(ymd(form.start), typed);
+      if (t.id === "at-start") setStart(t.value);
       else if (typed) setEnd(typed);
     });
   });
@@ -373,11 +424,25 @@
     if (ev.target.id === "at-high") return focusOn("at-low");
     $("at-save").focus();
   });
-  /* 焦点离开标的框就收起下拉。点候选不会先收：按下时把焦点留在框里 */
-  document.addEventListener("focusout", function (ev) { if (ev.target.id === "at-symbol" && $("at-found")) { asked++; $("at-found").innerHTML = ""; } });
-  document.addEventListener("mousedown", function (ev) { if (ev.target.closest && ev.target.closest("#at-found")) ev.preventDefault(); });
+  /* 焦点离开就收起下拉；标的打完没选、直接去填别的，就用打的这个代码。点候选不会先收：按下时把焦点留在框里 */
+  document.addEventListener("focusout", function (ev) {
+    var id = ev.target.id;
+    if (!isPlan()) return;
+    if ((id === "at-start" || id === "at-end") && $(id + "-list")) $(id + "-list").innerHTML = "";
+    if (id !== "at-symbol" || !$("at-found")) return;
+    asked++;
+    $("at-found").innerHTML = "";
+    var typed = form.symbol ? "" : root.DeskCore.cleanSymbol(ev.target.value.trim().toUpperCase());
+    if (typed) pick(typed, true);
+  });
+  document.addEventListener("click", function (ev) { if (isPlan() && (ev.target.id === "at-start" || ev.target.id === "at-end")) { ev.target.select(); openTimes(ev.target.id); } });
+  document.addEventListener("mousedown", function (ev) { if (ev.target.closest && ev.target.closest(FORMS) && ev.target.closest(".dui-suggest-list")) ev.preventDefault(); });
   document.addEventListener("submit", function (ev) { if (ev.target.id === "at-form") ev.preventDefault(); });
-  root.setInterval(function () { if (isPlan() && !form.dock) $("at-now").textContent = ctx.clock(ctx.now(), true); }, 500);
+  root.setInterval(function () {
+    if (!isPlan()) return;
+    if (!form.dock) $("at-now").textContent = ctx.clock(ctx.now(), true);
+    if (document.activeElement !== $("at-start")) followClock();
+  }, 500);
 
   root.AutoTradeForm = {
     openPlan: openPlan, openDock: openDock, openSettings: openSettings, close: close, onClick: onClick, onQuote: onQuote,

@@ -70,7 +70,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 /* 一行一项：名字、框、右边信息 */
 .dui-plan { display: flex; gap: 16px; }
 .dui-plan-chart { flex: 0 1 auto; width: 440px; min-width: 340px; }
-.dui-plan > .dui-rows { flex: none; }
+.dui-plan > .dui-rows { flex: none; min-width: 500px; }
 .dui-plan-chart .dui-levels { box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-body); }
 .dui-rows { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 11px 10px; align-items: center; align-content: start; justify-items: start; }
 .dui-rows.is-pair { grid-template-columns: auto auto; }
@@ -83,7 +83,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-rows input.dui-inp.is-date { width: 158px; }
 .dui-rows .dui-sel.is-end { width: 130px; }
 .dui-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-left: 8px; color: var(--c-text-2); }
-.dui-side label + .dui-inp, .dui-side label + .dui-sel { margin-left: -10px; }
+.dui-side label + .dui-inp, .dui-side label + .dui-sel, .dui-side label + .dui-suggest { margin-left: -10px; }
+.dui-rows [hidden] { display: none; }
 .dui-side > span > b:first-child { color: var(--c-text); }
 .dui-quote { font-size: 21px; color: var(--c-text); font-variant-numeric: tabular-nums; }
 .dui-stack { display: grid; line-height: 1.35; }
@@ -93,6 +94,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-suggest { position: relative; }
 .dui-suggest-list { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 210px; border: 1px solid var(--c-border); border-radius: var(--r); background: var(--c-bg); box-shadow: var(--shadow-dropdown); }
 .dui-suggest-list button { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 9px 10px; border: 0; background: none; color: var(--c-text); font: inherit; white-space: nowrap; cursor: pointer; }
+.dui-suggest.is-time::after { content: ""; position: absolute; right: 11px; top: 14px; width: 6px; height: 6px; border: solid var(--c-text-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+.dui-suggest.is-time .dui-suggest-list { max-height: 260px; min-width: 190px; overflow: auto; }
 .dui-suggest-list button:hover, .dui-suggest-list .is-on { background: var(--c-hover); }
 .dui-log summary { cursor: pointer; color: var(--c-text-2); }
 .dui-log div { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--c-line); }
@@ -145,7 +148,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 @media (max-width: 960px) {
   .dui-plan { flex-direction: column; }
   .dui-plan-chart { flex: none; width: auto; min-width: 0; }
-  .dui-plan > .dui-rows { flex: auto; }
+  .dui-plan > .dui-rows { flex: auto; min-width: 0; }
   .dui-plan-chart:empty { display: none; }
   .dui-plan-chart .dui-levels { max-width: 460px; margin: 0 auto; }
   .dui-split { grid-template-columns: minmax(0, 1fr); }
@@ -185,6 +188,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-dock-top { display: flex; align-items: center; justify-content: space-between; }
 .dui-rows.is-four { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
 .dui-rows.is-four input.dui-inp, .dui-rows.is-four .dui-sel { width: 100%; min-width: 0; box-sizing: border-box; }
+.dui-rows.is-four .dui-suggest { width: 100%; }
 .dui-rows.is-four input.dui-inp.is-date { padding: 0 6px; font-size: 15px; }
 .dui-dock .dui-side { margin-left: 0; }
 .dui-dock :is(.dui-side, .dui-sum) { justify-content: space-between; }
