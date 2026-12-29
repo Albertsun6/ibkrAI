@@ -459,6 +459,6 @@
 - `docs/adr/0039-optional-features-on-demand.md` [Accepted] — ADR-0039：可选功能按需开关
 - `docs/adr/0040-mac-package-install-upgrade-backup.md` [Accepted] — ADR-0040：Mac 安装包，自带升级、备份和退回
 - `docs/adr/0041-auto-trade-paper-execution.md` [Accepted] — ADR-0041：自动交易在盈透模拟账户里自己下单
-- `docs/adr/0042-auto-trade-live-execution.md` [Proposed] — ADR-0042：自动交易在实盘账户里自己下单
+- `docs/adr/0042-auto-trade-live-execution.md` [Accepted] — ADR-0042：自动交易在实盘账户里自己下单
 
 <!-- AUTO-GENERATED:END -->
