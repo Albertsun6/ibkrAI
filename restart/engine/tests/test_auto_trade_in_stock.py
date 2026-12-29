@@ -116,7 +116,7 @@ eval(fs.readFileSync(process.argv[1], "utf8"));
 let now = 0;
 const plan = { plan_id: "p1", num: 7, symbol: "AAPL", low: 100, high: 110, shares: 300, start_ts: 1000, end_ts: 2000 };
 window.DeskCore = { esc: String };
-window.AutoTradePage = { ctx: { now: () => now, data: () => ({}), plans: () => [plan], money: String, strategyName: () => "区间", kindName: () => "模拟", day: String, clock: String, netHtml: () => "+5" } };
+window.AutoTradePage = { ctx: { now: () => now, data: () => ({}), plans: () => [plan], money: String, strategyName: () => "区间", kindName: () => "推演", day: String, clock: String, netHtml: () => "+5" } };
 const see = (t, sym, only) => { now = t; return window.AutoTradePane.topHtml(sym || "AAPL", only); };
 console.log(JSON.stringify([
   see(999).includes("is-wait") && see(999).includes("data-at-top-edit") && see(999).includes("data-at-top-del"),

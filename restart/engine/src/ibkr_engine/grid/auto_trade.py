@@ -189,7 +189,7 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
     """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。paper：现在连着模拟盘，可以存成真下单的；real：现在连着实盘。"""
     live = bool(item.get("live"))
     if live and not (paper or real):
-        raise PlanError("实盘还没开放，先用模拟")
+        raise PlanError("实盘还没开放，先用推演")
     symbol = _symbol(item.get("symbol"))
     plan_id = str(item.get("plan_id") or "")
     ts = now.timestamp()
