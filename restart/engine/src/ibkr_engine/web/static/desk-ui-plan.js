@@ -173,6 +173,15 @@
     }).join("") + "</div>";
   }
 
+  /* 同方向的挂单合成一块，共用的止损和到点平仓只写一次。sets: [{buy, qty, rows: [{no, price, qty, take}], foot}] */
+  function orderSets(sets) {
+    return '<div class="dui-order-sets num">' + sets.map(function (g) {
+      return '<div><div class="is-head"><span class="' + (g.buy ? "is-buy" : "is-sell") + '">' + (g.buy ? "买入" : "卖出") + "</span><b>" + esc(g.qty) + "</b></div>" + g.rows.map(function (r) {
+        return "<small>" + esc(r.no) + "</small><b>" + esc(r.price) + "</b><span>" + esc(r.qty) + '</span><span class="dui-muted">' + (r.take ? "止盈 " + esc(r.take) : "") + "</span>";
+      }).join("") + '<div class="is-foot dui-muted">' + esc(g.foot) + "</div></div>";
+    }).join("") + "</div>";
+  }
+
   /* 占比饼图加图例。items: [{label, pct（合计 100）, text, color}] */
   function pie(items) {
     var from = 0;
@@ -273,6 +282,6 @@
 
   Object.assign(U, {
     confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, orderRows: orderRows, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, orderRows: orderRows, orderSets: orderSets, pie: pie, spark: spark, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

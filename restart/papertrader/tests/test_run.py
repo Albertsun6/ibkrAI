@@ -79,6 +79,17 @@ def test_round_trip_ends_flat(rig):
     assert v["realized"] == pytest.approx(2 * 3.2 * 100 - 4) and v["count"] == len(rig.ib.execs) == 4
 
 
+def test_view_lists_attached_orders_under_each_entry(rig):
+    rig.go()
+    rows = [o for o in rig.t.view()["plans"]["p" * 32]["orders"] if o["kind"] == "entry"]
+    assert len(rows) == 6
+    for o in rows:
+        kids = {k["kind"]: k for k in o["kids"]}
+        assert set(kids) == {"take", "stop", "close"} and kids["stop"]["price"] == o["stop"]
+        assert all(rig.t.orders[k["no"]].parent == o["no"] for k in o["kids"])
+        assert (kids["take"]["price"] - o["price"]) * o["side"] > 0
+
+
 def test_nothing_moves_past_the_middle(rig):
     """过了中间价：止损不挪，没成交的也不撤。"""
     rig.go()

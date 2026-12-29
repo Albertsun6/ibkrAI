@@ -133,3 +133,18 @@ def test_every_line_keeps_its_label_when_lines_are_close():
     labels = [(float(y), float(p)) for y, p in re.findall(r'<text x="0" y="([\d.]+)">([\d.]+)</text>', svg)]
     assert [p for _, p in labels] == prices
     assert all(b[0] - a[0] > 14 for a, b in zip(labels, labels[1:], strict=False))
+
+
+def test_running_chart_draws_the_stops_of_unfilled_entries():
+    """进场单还没成交，图上也要有止损线，每个价只画一条。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    entry = {"kind": "entry", "qty": 10}
+    orders = [{**entry, "price": 100, "side": 1, "stop": 99}, {**entry, "price": 100.2, "side": 1, "stop": 99}, {**entry, "price": 104, "side": -1, "stop": 105}]
+    code = (
+        f"require({json.dumps(str(JS.with_name('auto-trade-run.js')))}); AutoTradeRun.init({{}});"
+        f"console.log(JSON.stringify(AutoTradeRun.levels({{run: {{state: '运行', orders: {json.dumps(orders)}}}}}).filter((l) => l.kind === 'stop').map((l) => l.p)))"
+    )
+    out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    assert sorted(json.loads(out)) == [99, 105]

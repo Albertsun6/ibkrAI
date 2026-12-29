@@ -56,6 +56,7 @@
   var lastRowKeys = [];
   var hoverSortDeferred = false;
   var collapsedGroups = {};
+  var openOrders = {};
   var posRowOrder = [];
   function canonicalRowKey(k) {
     if (window.DeskCore && DeskCore.canonicalPosKey) return DeskCore.canonicalPosKey(k);
@@ -301,9 +302,29 @@
   function source() {
     if (openId === "orders" && ordMode === "archive") return ordArchiveRows;
     if (openId === "orders" && ordMode === "fills") return fillsSource();
-    if (openId === "positions") return snapPositions() || readJson("list-rows-positions");
+    if (openId === "positions") return withWorking(snapPositions() || readJson("list-rows-positions"));
     if (openId === "orders") return (lastSnap && Array.isArray(lastSnap.open_orders)) ? lastSnap.open_orders : readJson("books-orders");
     return [];
+  }
+
+  /* 自动交易正挂着单的股票：没持仓也占一行，排在最前 */
+  function workingSymbols() {
+    var out = {};
+    ((lastSnap && lastSnap.open_orders) || []).forEach(function (o) {
+      if (/^HTAT/.test(o.order_ref || "") && !isOption(o)) out[cleanSymbol(o.symbol)] = o;
+    });
+    return out;
+  }
+  function withWorking(rows) {
+    var work = workingSymbols(), list = rows || [];
+    list.forEach(function (r) { if (r && !r.is_total && !isOption(r)) delete work[cleanSymbol(r.symbol)]; });
+    return Object.keys(work).map(function (sym) {
+      return { no: work[sym].order_ref.replace(/^HT(AT\d+).*/, "$1"), symbol: sym, con_id: work[sym].con_id, sec_type: work[sym].sec_type, qty: 0 };
+    }).concat(list);
+  }
+  function workingFirst(rows) {
+    var work = workingSymbols(), first = function (r) { return !isOption(r) && !!work[cleanSymbol(r.symbol)]; };
+    return rows.filter(first).concat(rows.filter(function (r) { return !first(r); }));
   }
 
   function filtered(rows) {
@@ -817,12 +838,14 @@
 
   function orderCatalog() {
     return [
-      { k: "no", t: "编号", group: "订单信息", l: 1, pin: 1, stk: 1, w: 76, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) { return esc(r.no || ""); } },
+      { k: "no", t: "编号", group: "订单信息", l: 1, pin: 1, stk: 1, w: 98, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) {
+        return (r._isMain ? '<button type="button" class="grp-tgl" data-ord-tgl="' + esc(r._key) + '" aria-label="附加单">' + (openOrders[r._key] ? "▾" : "▸") + "</button>" : "") + esc(r.no || "");
+      } },
       { k: "id", t: "单号", group: "订单信息", pin: 1, w: 84, sort: function (row) { return Number(row.ib_order_id) || 0; }, html: function (row) { return esc(row.ib_order_id); } },
       { k: "symbol", t: "代码", group: "订单信息", l: 1, pin: 1, stk: 2, w: 112, sort: function (row) { return row.symbol || ""; }, html: function (row) { return esc(row.symbol || MISSING); } },
       { k: "contract", t: "合约", group: "订单信息", l: 1, w: 150, sort: function (row) { return row.contract_label || row.local_symbol || row.symbol || ""; }, html: function (row) { return esc(row.contract_label || row.local_symbol || (isOption(row) ? contractText(row) : row.symbol) || MISSING); } },
       { k: "side", t: "方向", group: "订单信息", l: 1, w: 68, sort: function (row) { return row.side || ""; }, html: function (row) { return esc(sideText(row.side)); } },
-      { k: "otype", t: "类型", group: "执行与价格", l: 1, w: 108, sort: function (row) { return row.order_type || ""; }, html: function (row) { return esc(row.order_type ? typeText(row.order_type) : MISSING); } },
+      { k: "otype", t: "类型", group: "执行与价格", l: 1, w: 108, sort: function (row) { return row.order_type || ""; }, html: function (row) { return esc(orderRole(row) || (row.order_type ? typeText(row.order_type) : MISSING)); } },
       { k: "qty", t: "数量", group: "执行与价格", w: 84, sort: function (row) { return Number(row.qty) || 0; }, html: function (row) { return esc(qtyText(row.qty)); } },
       { k: "filled", t: "已成", group: "执行与价格", w: 84, sort: function (row) { return Number(row.filled) || 0; }, html: function (row) { return esc(qtyText(row.filled)); } },
       { k: "avg_px", t: "成交均价", group: "执行与价格", w: 94, sort: function (row) { return Number(row.avg_fill_price) || 0; }, html: function (row) { return Number(row.avg_fill_price) > 0 ? esc(money(row.avg_fill_price)) : MISSING; } },
@@ -830,6 +853,12 @@
         if (row.order_type === "MKT" || row.order_type === "MOC") return esc(typeText(row.order_type));
         var stp = row.stop_price != null && Number(row.stop_price) > 0 ? "触发 " + money(row.stop_price) + " / " : "";
         return esc(stp + money(row.limit_price));
+      } },
+      { k: "attached", t: "止盈止损", group: "执行与价格", l: 1, w: 216, html: function (row) {
+        return (row._kids || []).map(function (kid) {
+          var role = orderRole(kid);
+          return role === "止盈" || role === "止损" ? role + " " + esc(money(Number(kid.stop_price) > 0 ? kid.stop_price : kid.limit_price)) : "";
+        }).filter(Boolean).join(" · ");
       } },
       { k: "tif", t: "有效期", group: "执行与价格", l: 1, w: 112, sort: function (row) { return (row.tif || "") + (row.outside_rth ? "_1" : "_0"); }, html: function (row) { return esc(ordHelper() && ordHelper().formatOrderTifSession ? ordHelper().formatOrderTifSession(row) : ((row.tif || MISSING) + (row.outside_rth ? " · 盘外" : ""))); } },
       { k: "cond", t: "条件/附属", group: "执行与价格", l: 1, w: 140, sort: function (row) { return row.conditions_summary || ""; }, html: function (row) {
@@ -866,9 +895,9 @@
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w };
     }),
     presets: [
-      { id: "standard", label: "精简默认", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "limit", "tif", "status", "amend", "act"] },
-      { id: "detail", label: "执行全貌", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "tif", "cond", "status", "note", "updated", "act"] },
-      { id: "compact", label: "极简视图", columns: ["no", "id", "symbol", "side", "qty", "limit", "tif", "status", "act"] }
+      { id: "standard", label: "精简默认", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "limit", "attached", "tif", "status", "amend", "act"] },
+      { id: "detail", label: "执行全貌", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "attached", "tif", "cond", "status", "note", "updated", "act"] },
+      { id: "compact", label: "极简视图", columns: ["no", "id", "symbol", "side", "qty", "limit", "attached", "tif", "status", "act"] }
     ]
   };
 
@@ -1024,6 +1053,33 @@
       var cmp = (typeof av === "number" && typeof bv === "number") ? (av - bv) * dir : String(av).localeCompare(String(bv)) * dir;
       return cmp !== 0 ? cmp : cmpPosTie(a, b);
     });
+  }
+
+  /* 附加单收在主单下面，和盈透一样；主单成交后剩下的附加单仍挨在一起 */
+  function orderKey(row, id) { return (row.client_id != null ? row.client_id : "") + "|" + id; }
+  function orderRole(row) {
+    if (!(Number(row.parent_id) > 0)) return "";
+    var type = String(row.order_type || "").toUpperCase(), ref = String(row.order_ref || "");
+    if (/-clock$/.test(ref)) return "到点平仓";
+    if (row.leg_role === "take_profit") return "止盈";
+    if (row.leg_role === "stop_loss" || /^(STP|TRAIL)/.test(type)) return "止损";
+    return type === "LMT" ? "止盈" : "";
+  }
+  function groupedOrders(rows) {
+    var groups = {}, order = [], out = [];
+    rows.forEach(function (row) {
+      var parent = Number(row.parent_id) || 0, id = Number(row.ib_order_id) || 0;
+      var key = parent > 0 ? orderKey(row, parent) : id > 0 ? orderKey(row, id) : "row" + order.length;
+      if (!groups[key]) { groups[key] = { kids: [] }; order.push(key); }
+      if (parent > 0) groups[key].kids.push(row); else groups[key].main = row;
+    });
+    order.forEach(function (key) {
+      var g = groups[key];
+      g.kids.sort(function (a, b) { return Number(a.ib_order_id) - Number(b.ib_order_id); });
+      if (g.main) out.push(g.kids.length ? Object.assign({ _isMain: true, _key: key, _kids: g.kids }, g.main) : g.main);
+      if (!g.main || openOrders[key]) g.kids.forEach(function (kid) { out.push(g.main ? Object.assign({ _isChild: true }, kid) : kid); });
+    });
+    return out;
   }
 
   function groupedRows(rows) {
@@ -1224,7 +1280,8 @@
     if (openId === "positions") ensurePosMetrics(cols);
     var tblState = tableStateFor(openId);
     var baseRows = sorted(filtered(source()), opts);
-    var displayRows = (openId === "positions" && tblState && tblState.group_by === "underlying") ? groupedRows(baseRows) : baseRows;
+    if (openId === "positions") baseRows = workingFirst(baseRows);
+    var displayRows = openId === "orders" ? groupedOrders(baseRows) : tblState && tblState.group_by === "underlying" ? groupedRows(baseRows) : baseRows;
     lastRowKeys = displayRows.map(function (r) { return rowKeyOf(r); }).filter(Boolean);
     var allDisplay = displayRows.slice();
     if (openId === "positions" && baseRows.length) allDisplay.push(positionTotal(baseRows));
@@ -1235,7 +1292,7 @@
           rowAttrs: function (row) {
             var cls = [];
             if (row.is_total) cls.push("tot");
-            else if (row._isGroup) cls.push("grp-parent");
+            else if (row._isGroup || row._isMain) cls.push("grp-parent");
             else if (row._isChild) cls.push("grp-child");
             if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) cls.push("sel");
             return { symbol: row.symbol || "", rowKey: rowKeyOf(row), isOption: isOption(row), className: cls.join(" ") };
@@ -1244,7 +1301,7 @@
           rightCol: openId === "positions" ? { k: "act", w: POS_ACT_WIDTH, cls: "l picks-act", html: posRowActionsHtml } : null
         })
       : allDisplay.map(function (row) {
-          var cls = row.is_total ? "tot" : (row._isGroup ? "grp-parent" : (row._isChild ? "grp-child" : ""));
+          var cls = row.is_total ? "tot" : (row._isGroup || row._isMain ? "grp-parent" : (row._isChild ? "grp-child" : ""));
           return rowHtml(row, cols, tblState, cls);
         }).join("");
     writeBooksBody(body, bodyHtml, opts);
@@ -1792,6 +1849,14 @@
             else if (DeskPanel.toggleWatch) DeskPanel.toggleWatch(symStar);
             renderBody();
           }
+          return;
+        }
+        var fold = event.target.closest("[data-ord-tgl]");
+        if (fold) {
+          event.stopPropagation();
+          var foldKey = fold.getAttribute("data-ord-tgl");
+          openOrders[foldKey] = !openOrders[foldKey];
+          renderBody();
           return;
         }
         var tgl = event.target.closest("[data-grp-tgl]");

@@ -65,18 +65,34 @@
     var TAG = { stop: "止损", take: "止盈", close: "平仓" };
     if (!p.run || p.run.state !== "运行") return null;
     if (!p.run.orders.length) return root.AutoTradeMath.levels(p).map(function (l) { return { p: l.p, kind: l.kind, qty: 0, tag: "没挂" }; });
-    return p.run.orders.map(function (o) {
+    var drawn = {}, stops = [];
+    p.run.orders.forEach(function (o) { if (o.kind === "stop") drawn[o.price] = true; });
+    p.run.orders.forEach(function (o) {  // 没成交的进场单，止损线也先画上
+      if (o.stop && !drawn[o.stop]) { drawn[o.stop] = true; stops.push({ p: o.stop, kind: "stop", qty: 0, tag: "止损" }); }
+    });
+    return stops.concat(p.run.orders.map(function (o) {
       return { p: o.price, kind: o.kind === "stop" ? "stop" : o.side > 0 ? "buy" : "sell", qty: o.qty, tag: (TAG[o.kind] || (o.side > 0 ? "买" : "卖")) + " " + count(o.qty) };
-    }).sort(function (a, b) { return (b.kind === "stop") - (a.kind === "stop"); });
+    })).sort(function (a, b) { return (b.kind === "stop") - (a.kind === "stop"); });
   }
   /* 待开和在跑的计划用程序自己收到的行情，MNQ 也有 */
   function quote(p) { return p.live && p.run && paper().running && p.state !== "已结束" && p.run.last ? p.run : null; }
   var WHY = { entry: "", take: "止盈", stop: "止损", close: "平仓" };
-  /* 挂单清单，价高的在上。还没发的没有编号，按顺序排 */
+  /* 挂单清单，价高的在上。进场单按买卖合成两块，已经成交的那些止盈止损一行一张。还没发的没有编号，按顺序排 */
   function orderList(p, orders) {
-    return root.DeskUI.orderRows(orders.slice().sort(function (a, b) { return b.price - a.price; }).map(function (o, i) {
-      return { no: o.no ? "#" + o.no : p.state === "待开" ? i + 1 : "", buy: o.side > 0, what: { entry: "开仓", take: "止盈", stop: "止损", close: "平仓" }[o.kind], price: ctx.money(o.price), qty: o.qty, unit: ctx.unit(p), note: o.stop ? "止损 " + ctx.money(o.stop) : "" };
-    }));
+    var U = root.DeskUI, list = orders.slice().sort(function (a, b) { return b.price - a.price; }), size = function (n) { return count(n) + ctx.unit(p); };
+    list.forEach(function (o, i) { o.tag = o.no ? "#" + o.no : p.state === "待开" ? String(i + 1) : ""; });
+    var paired = function (o) { return !!(o.kids || []).length; }, prices = function (o, kind) { return o.kids.filter(function (k) { return k.kind === kind; }).map(function (k) { return ctx.money(k.price); }); };
+    var sets = [-1, 1].map(function (side) { return list.filter(function (o) { return paired(o) && o.side === side; }); }).filter(function (g) { return g.length; }).map(function (g) {
+      var stops = [].concat.apply([], g.map(function (o) { return prices(o, "stop"); })).filter(function (v, i, all) { return all.indexOf(v) === i; });
+      return {
+        buy: g[0].side > 0, qty: size(g.reduce(function (n, o) { return n + o.qty; }, 0)), foot: "止损 " + stops.join(" / ") + " · " + ctx.clock(p.end_ts) + " 平仓",
+        rows: g.map(function (o) { return { no: o.tag, price: ctx.money(o.price), qty: size(o.qty), take: prices(o, "take")[0] }; })
+      };
+    });
+    var rest = list.filter(function (o) { return !paired(o); });
+    return (sets.length ? U.orderSets(sets) : "") + (rest.length ? U.orderRows(rest.map(function (o) {
+      return { no: o.tag, buy: o.side > 0, what: { entry: "开仓", take: "止盈", stop: "止损", close: "平仓" }[o.kind], price: ctx.money(o.price), qty: o.qty, unit: ctx.unit(p), note: o.stop ? "止损 " + ctx.money(o.stop) : "" };
+    })) : "");
   }
   /* 右边三块：现在挂着什么、手里拿着什么、做完的每一笔 */
   function trades(p) {
@@ -86,7 +102,8 @@
     var rows = function () { return orderList(p, orders); };
     if (p.state === "待开") {  // 还没发，先列出到点要挂的
       orders = root.AutoTradeMath.levels(p).filter(function (l) { return l.kind === "buy" || l.kind === "sell"; }).map(function (l) {
-        return { side: l.kind === "buy" ? 1 : -1, kind: "entry", price: l.p, qty: l.qty, stop: l.kind === "buy" ? p.stop_low : p.stop_high };
+        return { side: l.kind === "buy" ? 1 : -1, kind: "entry", price: l.p, qty: l.qty, kids: [
+          { kind: "take", price: p.low + p.high - l.p }, { kind: "stop", price: l.kind === "buy" ? p.stop_low : p.stop_high }, { kind: "close" }] };
       });
       return part("预挂", orders.length, rows, "没有");
     }

@@ -771,6 +771,14 @@
         baseRefs.push({ kind: "alert", price: a.price, label: (a.armed ? "预警 " : "已触发 ") + fmtNum(a.price, 2) });
       });
     }
+    if (el._levels) {  // 自动交易详情页：只画这条计划的线，每条都要看得见
+      baseRefs = el._levels;
+      var ys = baseRefs.map(function (r) { return r.price; });
+      bars.forEach(function (b) { ys.push(Number(b.high), Number(b.low)); });
+      if (liveInfo.price !== null) ys.push(liveInfo.price);
+      var yLo = Math.min.apply(null, ys), yHi = Math.max.apply(null, ys), yPad = (yHi - yLo) * 0.06;
+      renderBox.yRange = { lo: yLo - yPad, hi: yHi + yPad };
+    }
     if (baseRefs.length) renderBox.refLines = baseRefs;
     if (isBig(el)) {
       renderBox.rightPad = el._rightPad || 0;
