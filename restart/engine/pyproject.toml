@@ -34,7 +34,7 @@ where = ["src"]
 include = ["ibkr_engine*"]
 
 [tool.setuptools.package-data]
-ibkr_engine = ["web/templates/*", "web/static/*", "web/static/brand/*", "news/fixtures/*"]
+ibkr_engine = ["web/templates/*", "web/static/*", "web/static/brand/*", "web/static/fonts/*", "news/fixtures/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
