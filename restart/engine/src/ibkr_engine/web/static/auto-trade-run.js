@@ -15,6 +15,8 @@
   function planOf(id) { return ctx.plans().find(function (p) { return p.plan_id === id; }); }
   function count(n) { return Math.abs(n).toLocaleString("en-US"); }
   function active(p) { return !!p.run && p.run.state === "运行" && paper().running; }
+  /* 到时间了，程序还没接手：能停，还没有东西可平 */
+  function starting(p) { return p.state === "进行中" && (!p.run || p.run.state === "待开"); }
   function post(url, body) { return root.DeskCore.apiJson("/api/auto-trade/paper/" + url, { method: "POST", json: body || {} }); }
 
   function net(p) { return p.run && p.run.state !== "没跑" && p.run.state !== "待开" ? p.run.realized + p.run.floating : null; }
@@ -47,8 +49,8 @@
   function buttons(p) {
     var U = root.DeskUI, id = esc(p.plan_id);
     if (p.state === "已结束") return "";
-    var on = active(p), closing = on && /^(平仓中|撤单中)/.test(p.run.doing), off = on ? "" : " disabled";  // 没开始也摆出来，灰的
-    return (closing ? "" : U.button({ label: on && p.run.held ? "恢复" : "停止", cls: on && p.run.held ? "" : "is-danger", attr: 'data-atr-hold="' + id + '"' + off + ATTR, tip: !on ? "开始后能用" : p.run.held ? "重新挂进场单" : "不再挂新单，手里的照常等止盈止损" })) +
+    var on = active(p), closing = on && /^(平仓中|撤单中)/.test(p.run.doing), off = on ? "" : " disabled", early = starting(p);  // 没开始也摆出来，灰的
+    return (closing ? "" : U.button({ label: on && p.run.held ? "恢复" : "停止", cls: on && p.run.held ? "" : "is-danger", attr: 'data-atr-hold="' + id + '"' + (early ? "" : off) + ATTR, tip: early ? "还没下单，这条直接取消" : !on ? "开始后能用" : p.run.held ? "重新挂进场单" : "不再挂新单，手里的照常等止盈止损" })) +
       U.button({ label: "平仓", primary: true, attr: 'data-atr-flat="' + id + '"' + off + ATTR, tip: on ? "停止，撤掉全部挂单，手里的全部平掉" : "开始后能用" });
   }
   function figures(p) {
@@ -126,7 +128,12 @@
       if (!asking && ctx.plans().some(function (p) { return p.state === "待开" && active(p); })) ctx.reload();  // 刚开始：把「修改」「删除」收起来
       ctx.redraw(was !== shape());
       var now = asking && planOf(asking.id);
-      if (now && now.run && $("atr-quote")) $("atr-quote").innerHTML = quotes(now.run);
+      if (now && now.run && $("atr-quote")) $("atr-quote").querySelectorAll("button").forEach(function (b, i) {  // 只换字不换按钮，免得正点着就没了
+        var v = i ? now.run.ask : now.run.bid;
+        b.textContent = (i ? "卖一 " : "买一 ") + (v > 0 ? ctx.money(v) : "--");
+        b.setAttribute("data-atr-fill", v > 0 ? v : "");
+        b.disabled = !(v > 0);
+      });
       if (now && now.run && $("atr-card")) $("atr-card").innerHTML = card(now, asking.note);  // 开着的时候价格和持仓跟着动
     });
   }
@@ -162,6 +169,7 @@
         asking = null;
         post("act", body).then(function (res) {
           ctx.toast(res.ok ? { hold: "已停止", resume: "已恢复" }[action] || "正在平仓" : res.error || res.message || "没办成", res.ok ? "info" : "error");
+          if (res.ok && action === "hold") ctx.reload().then(function () { if (!planOf(id) && root.location.hash.indexOf(id) > 0) root.location.hash = "#auto-trade"; });  // 还没接手的那条直接撤掉，回列表
           poll();
         });
       }
@@ -179,7 +187,7 @@
   function quotes(r) {
     return [["买一", r.bid, "按这个价卖，正常马上成交"], ["卖一", r.ask, "挂在这个价等人来买，可能不成交"]].map(function (x, i) {
       var tip = r.pos > 0 ? x[2] : ["挂在这个价等人来卖，可能不成交", "按这个价买，正常马上成交"][i];
-      return root.DeskUI.button({ label: x[0] + " " + (x[1] > 0 ? ctx.money(x[1]) : "--"), tip: tip, attr: 'data-atr-fill="' + (x[1] > 0 ? x[1] : "") + '" data-ai-exempt="pure-visual"' + (x[1] > 0 ? "" : " disabled") });
+      return root.DeskUI.button({ label: x[0] + " " + (x[1] > 0 ? ctx.money(x[1]) : "--"), cls: i ? "is-ask" : "is-bid", tip: tip, attr: 'data-atr-fill="' + (x[1] > 0 ? x[1] : "") + '" data-ai-exempt="pure-visual"' + (x[1] > 0 ? "" : " disabled") });
     }).join("");
   }
   function by(isLimit, price) {
@@ -195,6 +203,7 @@
     return asking.limit;
   }
   function card(p, note) {
+    if (!active(p)) return ctx.planCard(p, "<span>" + note + "</span>");
     var r = p.run, flat = asking.action === "flat", gone = r.orders.filter(function (o) { return flat || o.kind === "entry"; });
     if (flat && r.pos) note = "平掉 <b>" + (r.pos > 0 ? "卖出 " : "买回 ") + count(r.pos) + " " + ctx.unit(p) + "</b>";
     return root.DeskUI.heroCard({
@@ -204,7 +213,8 @@
     }) + (asking.action === "resume" ? "" : '<div class="dui-sub"><b>撤单 <span class="dui-muted">' + gone.length + "</span></b>" + (gone.length ? orderList(p, gone) : "") + "</div>");
   }
   function askHold(id) {
-    var r = planOf(id).run;
+    var p = planOf(id), r = p.run;
+    if (starting(p)) return ask(id, "停止", "hold", "还没下单，这条直接取消", true);
     if (r.held) ask(id, "恢复", "resume", "重新挂开仓单", false);
     else ask(id, "停止", "hold", r.pos ? "不再开仓，手里的等止盈止损" : "没有持仓，撤完就结束", true);
   }

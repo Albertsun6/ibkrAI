@@ -33,6 +33,7 @@ CONFIRMED = "CREATE TABLE IF NOT EXISTS confirmed (plan_id TEXT PRIMARY KEY, mar
 ACCOUNT = "live_account"  # 用户自己设的实盘账号，只在本机数据目录里
 FRESH = 10  # 状态多少秒没更新算没在跑
 EARLY, LATE = 900, 60  # 开始前多久拉起来；过了开始时间多久就不再为它拉
+IDLE = "这条没在跑"  # 下单程序对不归它管、或已经收工的那条的回话，和 papertrader/trader.py 一样
 ACTIONS = ("pause", "unpause", "hold", "resume", "flat")
 
 
@@ -153,6 +154,23 @@ class Paper:
                         raise PlanError(reply)
                     return
         raise PlanError("下单程序没有回话，请看盈透软件里有没有照办")
+
+
+    def stop(self, plan_id: str, drop: Any, actor: str = "") -> None:
+        """停止。程序管着就让它停；还没接手的，由 drop 把这条撤销，程序接手前会再看一眼。"""
+        status = self.status()
+        if status["running"]:
+            try:
+                return self.ask("hold", plan_id, actor=actor)
+            except PlanError as exc:
+                if str(exc) != IDLE:
+                    raise
+        state = (self.status()["plans"].get(plan_id) or {}).get("state")
+        if state == "运行":
+            raise PlanError("下单程序正在自动重开，过几秒再点一次")
+        if state not in (None, "待开"):
+            raise PlanError("这条已经结束了")
+        drop()
 
 
 class Live(Paper):

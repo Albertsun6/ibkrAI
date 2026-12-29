@@ -252,3 +252,5 @@ tr.is-auto-run > td { animation: auto-run 1s ease-in-out infinite alternate; }
 .dui-close-price .dui-inp { width: 100%; min-width: 0; }
 .dui-close-price .dui-btn, .dui-close-price .dui-inp, .dui-close-price .dui-seg, .dui-close-price .dui-seg > button { height: 34px; font-size: 15px; justify-content: center; text-align: center; }
 .dui-close-price .dui-inp:disabled { opacity: .45; }
+.dui-btn.is-bid { color: var(--c-up); border-color: var(--c-up); font-weight: 600; }
+.dui-btn.is-ask { color: var(--c-down); border-color: var(--c-down); font-weight: 600; }

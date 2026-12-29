@@ -66,6 +66,8 @@ class App:
 
     def _add(self, p: dict[str, Any], con_id: int, kind: str, tick: float, error: str) -> None:
         self.asked.discard(p["plan_id"])
+        if p["plan_id"] not in {x["plan_id"] for x in self.store.plans()}:  # 查合约这几秒里被停掉了
+            return
         r = self.t.add(p, con_id, kind or "STK", tick or 0.01)
         if error:
             r.state, r.note = "没跑", error
