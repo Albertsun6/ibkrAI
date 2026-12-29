@@ -41,8 +41,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # 官方 TWS API 10.54.01 的 Python 客户端（PyPI 没有这个版本）。见 vendor/PROVENANCE.md。
-          python -m pip install --upgrade "./vendor/ibapi-10.54.01"
-          python -m pip install -e ".[dev]"
+          # 其余按锁定的版本装，和本机在用的一致。
+          python -m pip install -r requirements-dev.lock "./vendor/ibapi-10.54.01"
+          python -m pip install --no-deps -e .
 
       - name: Refuse live gateway and secrets
         run: |

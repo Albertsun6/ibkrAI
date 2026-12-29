@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import fcntl
+import importlib.util
 import json
 import logging
 import os
@@ -321,11 +322,41 @@ class AutoUpdater:
         p_remote = self._run_git(["show", f"{remote_ref}:restart/engine/pyproject.toml"], timeout=4.0)
         if p_local.returncode != 0 or p_remote.returncode != 0:
             return False
+        if self._pinned(local_ref) != self._pinned(remote_ref):
+            return True
         d_local = _parse_pyproject_deps(p_local.stdout)
         d_remote = _parse_pyproject_deps(p_remote.stdout)
         if d_local is None or d_remote is None:
             return False
         return d_local != d_remote
+
+    def _pinned(self, ref: str) -> tuple[list[str], list[str]]:
+        """锁定的版本和自带的 ibapi。只改注释或说明不算。"""
+        lock = self._run_git(["show", f"{ref}:restart/engine/requirements.lock"], timeout=4.0).stdout
+        tree = self._run_git(["ls-tree", "-r", f"{ref}:restart/engine/vendor"], timeout=4.0).stdout
+        return (
+            sorted(x.strip() for x in lock.splitlines() if x.strip() and not x.startswith("#")),
+            [x for x in tree.splitlines() if not x.endswith(".md")],
+        )
+
+    @staticmethod
+    def _install_deps(eng_dir: Path) -> str:
+        """按锁定的版本装。装好回空串，装不上回原因。用 uv 建的环境里没有 pip，就用 uv。"""
+        if importlib.util.find_spec("pip"):
+            tool = [sys.executable, "-m", "pip", "install", "--quiet"]
+        else:
+            uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+            tool = [uv, "pip", "install", "--quiet", "--python", sys.executable]
+        lock = eng_dir / "requirements.lock"
+        pinned = (["-r", str(lock)] if lock.is_file() else []) + [str(p) for p in sorted((eng_dir / "vendor").glob("ibapi-*"))]
+        try:
+            for what in ([pinned] if pinned else []) + [["--no-deps", "-e", str(eng_dir)]]:
+                p = subprocess.run([*tool, *what], capture_output=True, text=True, timeout=180.0, check=False)
+                if p.returncode != 0:
+                    return (p.stderr or p.stdout or "安装失败").strip()
+        except Exception as exc:
+            return str(exc) or type(exc).__name__
+        return ""
 
     def _read_remote_version(self, remote_ref: str, fallback: str) -> str:
         p = self._run_git(["show", f"{remote_ref}:VERSION"], timeout=4.0)
@@ -731,20 +762,10 @@ class AutoUpdater:
 
                 if deps_changed and run_pip and self.repo_root is not None:
                     eng_dir = self.repo_root / "restart" / "engine"
-                    try:
-                        pip_p = subprocess.run(
-                            [sys.executable, "-m", "pip", "install", "--no-build-isolation", "--quiet", "-e", str(eng_dir)],
-                            capture_output=True,
-                            text=True,
-                            timeout=60.0,
-                            check=False,
-                        )
-                    except Exception as exc:
-                        pip_p = subprocess.CompletedProcess([], 1, "", str(exc))
-                    if pip_p.returncode != 0:
+                    if err := self._install_deps(eng_dir):
                         self._rollback_to_sha(old_sha, target_sha, "依赖安装失败")
+                        self._install_deps(eng_dir)  # 装到一半的也换回旧版本
                         set_upgrade_draining(False)
-                        err = (pip_p.stderr or pip_p.stdout or "pip 安装失败").strip()
                         return {
                             "ok": False,
                             "upgraded": False,
@@ -756,6 +777,7 @@ class AutoUpdater:
                     live_ok, live_err = self._preflight_import_in_dir(self.repo_root)
                     if not live_ok:
                         self._rollback_to_sha(old_sha, target_sha, "依赖安装后导入校验失败")
+                        self._install_deps(eng_dir)
                         set_upgrade_draining(False)
                         return {
                             "ok": False,

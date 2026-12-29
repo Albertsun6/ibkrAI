@@ -144,8 +144,6 @@
 .dui-inp-sym { width: 78px; text-transform: uppercase; }
 .dui-top-row input.dui-inp.dui-inp-amt,
 .dui-inp-amt { width: 84px; font-variant-numeric: tabular-nums; }
-.dui-top-row input.dui-inp.dui-inp-note,
-.dui-inp-note { flex: 1 1 110px; min-width: 96px; width: auto; }
 .dui-top-row input.dui-inp.dui-inp-date,
 .dui-inp-date { width: 118px; font-variant-numeric: tabular-nums; }
 .dui-top-row input.dui-inp.dui-inp-time,
@@ -1044,18 +1042,6 @@ html[data-market-closed="1"] .sq-dot.down {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.dui-toast-bar {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 98;
-  padding: 7px 12px;
-  background: var(--c-bg);
-  border: 1px solid var(--c-brand);
-  border-radius: var(--r-md);
-  font-size: var(--fs-sm);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
 }
 .dui-inline-sel {
   height: 22px;

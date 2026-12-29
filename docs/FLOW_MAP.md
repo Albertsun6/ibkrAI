@@ -90,3 +90,22 @@
 
 ### 4.3 终态安全边界
 - 选股扫描仅调只读 Scanner 快拍与本地离线底池缓存；记账、手动批次改配与 Flex 同步（`restart/engine/src/ibkr_engine/engine_flex.py`）仅读写本地 SQLite 账本与只读 Flex 报表，物理隔绝任何券商交易写接口。
+
+---
+
+## 5. 自动交易
+
+> 生效 ADR：`ADR-0041` · `ADR-0042` · `ADR-0043`
+
+### 5.1 提交与拉起
+- **前端入口**：`restart/engine/src/ibkr_engine/web/static/auto-trade.js`（列表、监控页）、`restart/engine/src/ibkr_engine/web/static/auto-trade-form.js`（新建与确认框）、`restart/engine/src/ibkr_engine/web/static/auto-trade-run.js`（监控页内容与修改）、`restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js`（个股右栏）
+- **路由**：`GET /api/auto-trade/plans`、`POST /api/auto-trade/plans`、`POST /api/auto-trade/plans/cancel`、`POST /api/auto-trade/paper/act` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`
+- **确认与拉起**：`restart/engine/src/ibkr_engine/grid/paper.py::Live.approve` 记下确认过的那份；`restart/engine/src/ibkr_engine/runtime.py::Engine._wake_auto_trade` 每次心跳调 `restart/engine/src/ibkr_engine/grid/paper.py::Paper.wake`，快到点或有做到一半的就启动下单程序
+
+### 5.2 下单程序（单独进程）
+- `restart/papertrader/src/papertrader/__main__.py`（`App.once`） -> `restart/papertrader/src/papertrader/trader.py`（`Trader.tick`） -> `restart/papertrader/src/papertrader/runner.py`（`Runner.sync`）（把计划要的单和手里有的单对齐，挂单规则来自 `restart/autotrade`） -> `restart/papertrader/src/papertrader/gateway.py`（`Gateway.place`）
+- 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管。
+
+### 5.3 终态安全边界
+- 唯一出口 `restart/papertrader/src/papertrader/guard.py`，实盘另经 `restart/papertrader/src/papertrader/live.py` 核对账户和确认过的计划。不经过链路 2 的 `restart/engine/src/ibkr_engine/trading/submit.py`，也不看 `IBKR_ENGINE_TRADING_ENABLED`。
+- AI 与语音只能填表，不能提交、平仓或修改。

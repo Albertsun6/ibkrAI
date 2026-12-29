@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -207,6 +208,48 @@ def test_deps_changed_defers_auto_upgrade(tmp_path: Path):
     assert res["upgraded"] is False
     assert res["deferred"] is True
     assert res["code"] == "deps_changed"
+
+
+def test_locked_versions_count_as_deps(tmp_path: Path):
+    _, pusher, live = _init_sandbox_git(tmp_path, ver="1.0.0")
+    updater = AutoUpdater(data_dir=tmp_path / "data", repo_root=live, allowed_remote_pattern=r".*")
+    engine_dir = pusher / "restart" / "engine"
+    vendor = engine_dir / "vendor" / "ibapi-1"
+
+    def push(note: str) -> bool:
+        _git(pusher, "add", "restart/engine")
+        _git(pusher, "commit", "-m", note)
+        _git(pusher, "push", "origin", "main")
+        changed = updater.check_for_updates(force=True)["deps_changed"]
+        _git(live, "pull", "--ff-only")
+        return changed
+
+    (engine_dir / "requirements.lock").write_text("httpx==1\n", encoding="utf-8")
+    assert push("加锁定版本") is True
+    (engine_dir / "requirements.lock").write_text("# 说明\nhttpx==1\n", encoding="utf-8")
+    assert push("只改注释") is False
+    vendor.mkdir(parents=True)
+    (vendor / "client.py").write_text("A = 1\n", encoding="utf-8")
+    assert push("换自带的 ibapi") is True
+
+
+def test_install_uses_locked_versions_without_pip(tmp_path: Path, monkeypatch):
+    """用 uv 建的环境里没有 pip，后台启动时 PATH 里也没有 uv。"""
+    ran = []
+
+    def run(cmd, **_):
+        ran.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    (tmp_path / "vendor" / "ibapi-1").mkdir(parents=True)
+    (tmp_path / "requirements.lock").write_text("httpx==1\n", encoding="utf-8")
+    monkeypatch.setattr("ibkr_engine.auto_updater.importlib.util.find_spec", lambda name: None)
+    monkeypatch.setattr("ibkr_engine.auto_updater.shutil.which", lambda name: None)
+    monkeypatch.setattr("ibkr_engine.auto_updater.subprocess.run", run)
+    assert AutoUpdater._install_deps(tmp_path) == ""
+    assert all(c[0].endswith("/.local/bin/uv") and sys.executable in c for c in ran)
+    assert ran[0][-3:] == ["-r", str(tmp_path / "requirements.lock"), str(tmp_path / "vendor" / "ibapi-1")]
+    assert ran[1][-3:] == ["--no-deps", "-e", str(tmp_path)]
 
 
 def test_trading_busy_guards_and_drain_gate_503(tmp_path: Path, engine):

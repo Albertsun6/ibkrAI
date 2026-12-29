@@ -107,9 +107,10 @@ def test_desk_tables_api_roundtrip_and_reset(engine):
 def test_unified_desk_table_and_positions_frontend():
     node = shutil.which("node")
     assert node
-    subprocess.run([node, "--check", str(WEB / "static" / "desk-table.js")], check=True)
-    subprocess.run([node, "--check", str(WEB / "static" / "desk-books.js")], check=True)
-    subprocess.run([node, "--check", str(WEB / "static" / "desk.js")], check=True)
+    files = sorted((WEB / "static").rglob("*.js"))
+    assert len(files) > 50
+    bad = [f.name for f in files if subprocess.run([node, "--check", str(f)], capture_output=True).returncode]
+    assert not bad, f"有语法错误：{bad}"
 
     script = r"""
 const fs = require("fs");
