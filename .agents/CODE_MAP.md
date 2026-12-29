@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`225` 个业务模块（共 `105250` 行） · 前端静态 JS：`84` 个文件（共 `54811` 行）
+- 后端 Python：`225` 个业务模块（共 `105259` 行） · 前端静态 JS：`84` 个文件（共 `54811` 行）
 - HTTP/WS 路由：`176` 条 · SQLite 表：`35` 张 · 自动化测试：`201` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -66,7 +66,7 @@
 - `restart/engine/src/ibkr_engine/engine_ticket_facade.py` (288L) — 合天主引擎票据、改撤预览、期权链与归档门面 Mixin（从 runtime.py 抽离）。
 - `restart/engine/src/ibkr_engine/engine_ticket_queries.py` (202L) — 下单票据只读状态、持仓查询、可平数量与单腿期权快拍查询（叶子模块，从 engine_order_ticket.py 拆出）。
 - `restart/engine/src/ibkr_engine/engine_watchlist.py` (701L) — Engine 关注列表、桌面行情线预算与选股报价协作模块（只读行情与本地待确认草稿，绝不报单）。
-- `restart/engine/src/ibkr_engine/features.py` (131L) — 可选功能的开关（ADR-0039）。核心（持仓、挂单、报告、记账、手动下单）没有开关。
+- `restart/engine/src/ibkr_engine/features.py` (138L) — 可选功能的开关（ADR-0039）。核心（持仓、挂单、报告、记账、手动下单）没有开关。
 - `restart/engine/src/ibkr_engine/fill_notices.py` (97L) — 成交消息。一条消息对应一笔成交（按 execId 家族去重）。
 - `restart/engine/src/ibkr_engine/fills.py` (291L) — 成交页用的字段。
 - `restart/engine/src/ibkr_engine/flex.py` (772L) — H01 Flex Web Service v3：SendRequest → 轮询 GetStatement → 解析按日净值。
@@ -115,7 +115,7 @@
 - `restart/engine/src/ibkr_engine/sec_edgar_dossier.py` (827L) — SEC EDGAR 半自动投研档案（stock_dossiers.json）拉取与无损合并工具。
 - `restart/engine/src/ibkr_engine/secrets.py` (169L) — 从环境变量和 macOS 钥匙串读密钥。仓库里不放真实值。
 - `restart/engine/src/ibkr_engine/session_bands.py` (308L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
-- `restart/engine/src/ibkr_engine/setup_wizard.py` (310L) — 首次配置向导的后端（ADR-0038）：读现状、校验后写个人设置、存密钥。
+- `restart/engine/src/ibkr_engine/setup_wizard.py` (312L) — 首次配置向导的后端（ADR-0038）：读现状、校验后写个人设置、存密钥。
 - `restart/engine/src/ibkr_engine/share_qty.py` (13L) — 平仓的整股数量。
 - `restart/engine/src/ibkr_engine/state_machine.py` (838L) — 草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。
 - `restart/engine/src/ibkr_engine/stock_detail.py` (985L) — 个股详情页（#52 第一版，#81 走势图，#96 四时段）的数据拼装。只读：不发单、不改单、不撤单。
