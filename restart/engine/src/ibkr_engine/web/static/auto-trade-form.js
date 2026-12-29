@@ -126,6 +126,8 @@
   function saveButton(kind) { return root.DeskUI.button({ label: kind === "settings" ? "保存" : "提交", primary: true, id: "at-save", attr: 'data-at-save="1" data-ai-exempt="destructive"' }); }
   /* 左边是真发单的那一档：连着盈透模拟账户时叫「模拟盘」、可以选；连着实盘且已开放时叫「实盘」；否则是还不能选的「实盘」 */
   function paper() { var p = ctx.data().paper; return !!(p && p.ready); }
+  /* 新建默认真下单那一档；改、复制和没填完的沿用原来的 */
+  function wantsLive(from) { return paper() && (from.live == null || !!from.live); }
   function kindSwitch(live) {
     var on = paper();
     return root.DeskUI.switcher({ left: on && !ctx.real() ? "模拟盘" : "实盘", right: "模拟", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
@@ -152,9 +154,11 @@
     paintTime();
     if (form.symbol) choose(form.symbol); else { calc(); focusOn("at-symbol"); }
   }
+  /* 最近一次提交的那条 */
+  function lastSymbol() { var p = ctx.plans().slice().sort(function (a, b) { return b.num - a.num; })[0]; return p ? p.symbol : ""; }
   function openPlan(context, plan, like) {
     ctx = context;
-    var U = root.DeskUI, from = plan || like || {}, ready = !!from.low, live = !!from.live && paper();
+    var U = root.DeskUI, from = plan || like || { symbol: lastSymbol() }, ready = !!from.low, live = wantsLive(from);
     show("plan", plan ? "修改" : "新建", "is-fit is-sim",
       kindSwitch(live),
       '<div class="dui-plan"><form id="at-form" class="dui-rows" autocomplete="off">' +
@@ -175,7 +179,7 @@
   function openDock(context, host, from, onSaved) {
     close(true);
     ctx = context;
-    var U = root.DeskUI, ready = !!from.low, live = !!from.live && paper();
+    var U = root.DeskUI, ready = !!from.low, live = wantsLive(from);
     host.innerHTML = '<div class="dui-lg dui-dock is-sim"><div class="dui-dock-top">' + strategySelect(from.strategy || "1") + kindSwitch(live) + "</div>" +
       '<form id="at-form" class="dui-rows is-four" autocomplete="off">' +
         '<label for="at-high" data-tip="预测最高价">最高</label>' + box("at-high", "", 'inputmode="decimal"', ready ? from.high.toFixed(2) : "") +
