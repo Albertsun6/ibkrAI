@@ -172,7 +172,7 @@
       title: "自动交易", count: plans().length,
       metaHtml: '<button type="button" class="dui-meta" ' + attr + ' data-tip="离最高、最低还差多少就动手，占区间的百分比">容差 <b>' + set.tol + "%</b></button>" +
         '<button type="button" class="dui-meta" ' + attr + ' data-tip="' + (fixed ? "赚 : 亏" : "止损按支撑、阻力位算，亏 1 至少赚几") + '">' + (fixed ? "盈亏比" : "推荐 至少") + " <b>" + (fixed ? set.ratio : set.floor) + " : 1</b></button>",
-      actionsHtml: root.AutoTradeRun.headButton() + U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
+      actionsHtml: U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
       filtersHtml: U.segmented({ attr: 'data-ai-exempt="pure-visual" data-at-filter', value: state.filter, items: [
         { id: "all", label: "全部" }, { id: "live", label: real() ? "实盘" : "模拟盘", tip: real() ? "真的往盈透实盘账户发单，是真钱" : "真的往盈透模拟账户发单；实盘还没开放" }, { id: "sim", label: "模拟" }, { id: "end", label: "已结束" }] }),
       toolsHtml: U.input({ id: "at-find", cls: "dui-inp-find", placeholder: "搜索", value: state.find, tip: "编号、代码或名称" }) +

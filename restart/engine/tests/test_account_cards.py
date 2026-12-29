@@ -188,5 +188,5 @@ def test_overview_page_renders_cards_and_keeps_old_copy(engine, fake):
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     assert "ibkr-overview-cards" in js
     assert "localStorage" in js
-    assert ".card .num { font-family: var(--mono); font-size: 24px; }" in css
+    assert ".card .num { font-family: var(--sans); font-size: 24px; }" in css
     assert "#page-overview .num" not in css

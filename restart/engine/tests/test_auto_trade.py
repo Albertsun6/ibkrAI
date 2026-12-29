@@ -239,3 +239,21 @@ def test_upgrade_numbers_old_plans_by_first_seen(tmp_path):
         rows = conn.execute("SELECT DISTINCT plan_id, num, shares, live, own FROM grid_window_forecasts ORDER BY num").fetchall()
         assert [tuple(r) for r in rows] == [("b-first", 1, 0, 0, 1), ("a-second", 2, 0, 0, 1)]
         conn.close()
+
+
+def test_start_now(conn, tmp_path):
+    """选「现在」：存的那一刻就是开始，页面给的开始时间不作数；截止还是要晚于现在。"""
+    late = {**item(minutes=60), "start": 0, "now": True}
+    now = START + timedelta(minutes=7, seconds=20)
+    save(conn, tmp_path, now, late)
+    plan = auto_trade.latest(conn)[0]
+    assert (plan["start_ts"], plan["end_ts"]) == (int(now.timestamp()), late["end"])
+    with pytest.raises(PlanError):
+        save(conn, tmp_path, START + timedelta(minutes=60), late)
+    with pytest.raises(PlanError):  # 没选「现在」的，过了时间照样不收
+        save(conn, tmp_path, now, item())
+
+
+def test_start_now_with_real_money_starts_at_once(conn, tmp_path):
+    auto_trade.save(conn, tmp_path, START, {**item(minutes=60, live=True), "now": True}, real=True)
+    assert auto_trade.latest(conn)[0]["start_ts"] == int(START.timestamp())

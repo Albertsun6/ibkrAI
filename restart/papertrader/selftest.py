@@ -226,6 +226,7 @@ def read_broker() -> dict[str, Any]:
 def main() -> int:
     import sqlite3
     from datetime import UTC, datetime
+    from types import SimpleNamespace
 
     from ibkr_engine.grid import auto_trade
     from ibkr_engine.grid.paper import Paper
@@ -233,11 +234,8 @@ def main() -> int:
 
     paper = Paper(DATA)
     status = paper.status()
-    if not status["connected"]:
-        print("下单程序没在跑或没连上模拟盘：先在「自动交易」页点「启动」")
-        return 2
-    if status["code"] != CODE:
-        print("在跑的下单程序是旧版：先在「自动交易」页点「停止」，再点「启动」")
+    if status["running"] and status["code"] != CODE:
+        print("在跑的下单程序是旧版，等它两分钟后自己退出再来")
         return 2
     if any(p["state"] in ("待开", "运行") for p in status["plans"].values()):
         print("还有计划在等或在跑，先结束它")
@@ -264,6 +262,15 @@ def main() -> int:
     if input("输入「开始」才会发单：").strip() != "开始":
         print("没有开始")
         return 1
+    if not paper.status()["running"]:
+        paper.start(SimpleNamespace(is_paper=True, ib_port=4002))
+    for _ in range(30):
+        if paper.status()["connected"]:
+            break
+        time.sleep(1)
+    else:
+        print("下单程序没连上模拟盘")
+        return 2
     conn = sqlite3.connect(DATA / "engine.db", timeout=10)
     plan["start"], plan["end"] = int(time.time()) + LEAD, int(time.time()) + LEAD + long
     pid = auto_trade.save(conn, DATA, datetime.now(UTC), plan, "selftest", paper=True)

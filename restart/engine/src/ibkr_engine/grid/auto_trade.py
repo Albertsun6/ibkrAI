@@ -30,7 +30,7 @@ STRATEGIES = (
 RESULTS = "auto_trade_results.json"
 SETTINGS_KEY = "auto_trade_settings"
 # tol 容差，占区间的百分比；stop 止损算法；ratio 固定止损的盈亏比；floor 推荐止损的最低盈亏比
-DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 4.7, "floor": 2.0}
+DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 3.0, "floor": 2.0}
 FIELDS = (
     "plan_id", "num", "day", "symbol", "contract", "start_ts", "end_ts", "low", "high",
     "strategy", "live", "shares", "dev", "stop_low", "stop_high", "own",
@@ -46,7 +46,7 @@ class PlanError(ValueError):
 
 
 def mark(plan: dict[str, Any]) -> str:
-    """一条计划的指纹。实盘启动时带着它，之后改过一个字就对不上。"""
+    """一条计划的指纹。实盘确认时记下它，之后改过一个字就对不上。"""
     return hashlib.sha256(json.dumps([plan.get(k) for k in FIELDS]).encode()).hexdigest()[:16]
 
 
@@ -192,11 +192,13 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
         raise PlanError("实盘还没开放，先用模拟")
     symbol = _symbol(item.get("symbol"))
     plan_id = str(item.get("plan_id") or "")
+    ts = now.timestamp()
     start, end = item.get("start"), item.get("end")
+    if item.get("now"):  # 提交就开始
+        start = int(ts)
     if type(start) is not int or type(end) is not int:
         raise PlanError("开始和截止时间都要填")
-    ts = now.timestamp()
-    if start <= ts:
+    if start <= ts and not item.get("now"):
         raise PlanError("开始时间已经过了，要填还没到的时间")
     if start > ts + AHEAD:
         raise PlanError("开始时间最多提前 14 天填")
@@ -279,7 +281,6 @@ def page_data(conn: Any, data_dir: Path | str, now: datetime) -> dict[str, Any]:
     return {
         "plans": plans,
         "strategies": STRATEGIES,
-        "starts": {"MNQ": int(mnq.timestamp()), "": int(default_start("", now).timestamp())},
         "mnq_contract": mnq_contract(mnq.astimezone(ET).date()),
         "now": int(ts),
     }

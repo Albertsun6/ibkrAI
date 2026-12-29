@@ -65,15 +65,19 @@
     var y = function (v) { return (12 + (top - v) / (top - bottom || 1) * (H - 24)) * V.ky + V.dy; };
     var word = function (l) { return l.tag || (l.qty ? ({ buy: "买 ", sell: "卖 " }[l.kind] || "") + l.qty.toLocaleString("en-US") : ""); };
     var tagLen = Math.max.apply(null, o.levels.map(function (l) { return word(l).length; }));
-    var left = fmt(max).length * 8.4 + 10, right = W - Math.max(52, tagLen * 14 + 12), used = [], svg = "";
-    o.levels.forEach(function (l) {
-      var Y = y(l.p);
-      if (Y < 0 || Y > H) return;
-      var room = !used.some(function (u) { return Math.abs(u - Y) < 15; });
-      if (room) used.push(Y);
-      svg += '<g class="is-' + l.kind + '"><line x1="' + (left + 4) + '" x2="' + (right - 4) + '" y1="' + Y.toFixed(1) + '" y2="' + Y.toFixed(1) + '"/>' +
-        (room ? '<text x="0" y="' + (Y + 5).toFixed(1) + '">' + fmt(l.p) + "</text>" +
-          '<text class="is-end" x="' + W + '" y="' + (Y + 5).toFixed(1) + '">' + esc(word(l)) + "</text>" : "") + "</g>";
+    var left = fmt(max).length * 8.4 + 10, right = W - Math.max(52, tagLen * 14 + 12), svg = "";
+    // 线挨得太近时字往两边让开，每条都写得下；让开的用短线连回去
+    var shown = o.levels.map(function (l) { return { l: l, Y: y(l.p), at: y(l.p) }; }).filter(function (r) { return r.Y >= 0 && r.Y <= H; }).sort(function (a, b) { return a.Y - b.Y; });
+    var gap = Math.min(16, H / Math.max(1, shown.length));
+    for (var turn = 0; turn < 60; turn++) shown.forEach(function (r, i) {
+      var up = shown[i - 1], lack = up ? gap - (r.at - up.at) : 0;
+      if (lack > 0.05) { up.at -= lack / 2; r.at += lack / 2; }
+      r.at = Math.max(5, Math.min(H - 5, r.at));
+    });
+    shown.forEach(function (r) {
+      var line = function (x1, y1, x2, y2) { return '<line x1="' + x1 + '" x2="' + x2 + '" y1="' + y1.toFixed(1) + '" y2="' + y2.toFixed(1) + '"/>'; }, off = Math.abs(r.at - r.Y) > 1.5;
+      svg += '<g class="is-' + r.l.kind + '">' + line(left + 4, r.Y, right - 4, r.Y) + (off ? line(left - 6, r.at, left + 4, r.Y) + line(right - 4, r.Y, right + 4, r.at) : "") +
+        '<text x="0" y="' + (r.at + 5).toFixed(1) + '">' + fmt(r.l.p) + "</text>" + '<text class="is-end" x="' + W + '" y="' + (r.at + 5).toFixed(1) + '">' + esc(word(r.l)) + "</text></g>";
     });
     if (last != null) {
       var tw = fmt(last).length * 8.5 + 10, cx = right - tw - 14, Yp = Math.max(12, Math.min(H - 12, y(last)));
@@ -239,7 +243,7 @@
     el.id = escId;
     el._close = close;
     el.innerHTML = U.modal({
-      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
+      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: opts.real ? "dui-lg is-fit is-live" : "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
       bodyHtml: opts.bodyHtml,
       footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
     });
@@ -253,7 +257,7 @@
     document.body.appendChild(el);
     core.pushEsc(escId, close);
     var ok = el.querySelector("[data-dui-yes]");
-    (opts.ai || opts.warn ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
+    (opts.ai || opts.warn || opts.real ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
     if (opts.ai) root.setTimeout(function () { ok.disabled = false; ok.textContent = opts.okLabel; }, 1000);
     return close;
   }

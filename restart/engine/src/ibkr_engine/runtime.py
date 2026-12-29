@@ -1141,6 +1141,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
 
         self._queue_daily_bars()
         self._run_auto_trade_sim()
+        self._wake_auto_trade()
         try:
             self.broker.request_refresh()
         except Exception:
@@ -1245,6 +1246,19 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             self.auto_trade_sim.kick(self.store.conn, self.clock.now_utc())
         except Exception:
             log.exception("自动交易模拟没启动")
+
+    def _wake_auto_trade(self) -> None:
+        """确认过的计划快开始了，或者下单程序做到一半退了，就把它拉起来（ADR-0043）。假 broker 跳过。"""
+        from ibkr_engine import features
+        from ibkr_engine.grid.auto_trade import latest
+
+        if getattr(self.broker, "queue_daily_bars", None) is None or not features.on("grid"):
+            return
+        try:
+            program = self.auto_trade_paper if self.cfg.is_paper else self.auto_trade_live
+            program.wake(self.cfg, latest(self.store.conn), self.clock.now_utc().timestamp())
+        except Exception:
+            log.exception("下单程序没拉起来")
 
     def _panel_url(self) -> str:
         base = (self.cfg.panel_public_url or f"http://{self.cfg.panel_host}:{self.cfg.panel_port}").rstrip("/")

@@ -324,7 +324,7 @@ class Runner:
             self._work(t)
             return
         if "user" in self.holds and self.flat:
-            self.note = "不开仓，手里已空"
+            self.note = "已停止，手里已空"
             r.active = False
             self.close("all")
             return self._work(t)
