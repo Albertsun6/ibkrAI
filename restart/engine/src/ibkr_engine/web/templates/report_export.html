@@ -106,7 +106,7 @@
     <div class="card" data-sec="open">
       <div class="sec-hd">
         <strong>未实现持仓明细</strong>
-        <span class="muted">{{ lots|length }} 笔 · 导出时的持仓，不随日期筛选变化</span>
+        <span class="muted">{{ lots|length }} 笔 · 导出时的持仓，不随日期筛选变化{% if no_fx %} · {{ no_fx|join('、') }} 没有汇率，没算进合计{% endif %}</span>
       </div>
       <div class="tbl-wrap">
         <table id="t-open">
@@ -121,8 +121,8 @@
               <td data-n="{{ x.qty }}">{{ x.qty|qty }}</td>
               <td data-n="{{ x.cost_price }}">{{ x.cost_price|num }}</td>
               <td data-n="{{ x.market_price }}">{{ x.market_price|num }}</td>
-              <td data-n="{{ x.market_value_usd }}">{{ x.market_value_usd|num }}</td>
-              <td data-n="{{ x.unrealized_pnl_usd }}" class="{{ x.unrealized_pnl_usd|cls }}"><strong>{{ x.unrealized_pnl_usd|num(true) }}</strong></td>
+              <td data-n="{{ x.market_value_usd if x.market_value_usd is not none else '' }}">{{ x.market_value_usd|num }}</td>
+              <td data-n="{{ x.unrealized_pnl_usd if x.unrealized_pnl_usd is not none else '' }}" class="{{ x.unrealized_pnl_usd|cls }}"><strong>{{ x.unrealized_pnl_usd|num(true) }}</strong></td>
               <td data-n="{{ x.unrealized_pct if x.unrealized_pct is not none else '' }}" class="{{ x.unrealized_pct|cls }}">{{ x.unrealized_pct|pct(true) }}</td>
               <td class="l muted">{{ x.trade_date or "期初结转" }}</td>
               <td class="l muted">{{ x.source_zh }}</td>

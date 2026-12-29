@@ -435,66 +435,43 @@ def test_colliding_settlement_ids_unique_list_and_exact_delete(engine) -> None:
     assert round(bk3["general_ledger"]["payouts_usd"], 2) == 88.0
 
 
-def test_interest_voucher_overlap_pending_and_superset_and_all_range(engine) -> None:
-    """B-F2 + B-F3 + C-F1 + B-F13: 重叠待核区间确认利息为 0、期末余额凭证不覆盖计息凭证、全覆盖超集核平、preset=all 纳入历史利息日期。"""
-    overlap_xml = """
-    <FlexQueryResponse><FlexStatements><FlexStatement accountId="U00000000" fromDate="20261001" toDate="20261015">
-      <InterestAccruals>
-        <InterestAccrualsCurrency currency="USD" fromDate="20261001" toDate="20261010" interestAccrued="-4.00" accrualReversal="0" endingAccrualBalance="-4.00" />
-        <InterestAccrualsCurrency currency="USD" fromDate="20261005" toDate="20261015" interestAccrued="-6.00" accrualReversal="0" endingAccrualBalance="-6.00" />
-      </InterestAccruals>
-    </FlexStatement></FlexStatements></FlexQueryResponse>
-    """
-    engine._apply_flex_extras(parse_flex_statement(overlap_xml))
+def test_interest_accruals_never_count_and_superset_still_replaces(engine) -> None:
+    """计提只留底：重叠、整段覆盖都不算费用、不进待复核；完整覆盖的仍取代旧计提。只有真实扣款才入账，全部历史从扣款日算起。"""
+    def _accrual(start: str, end: str, accrued: str, ending: str) -> str:
+        return (
+            f'<InterestAccrualsCurrency currency="USD" fromDate="{start}" toDate="{end}" interestAccrued="{accrued}" '
+            f'accrualReversal="0" endingAccrualBalance="{ending}" />'
+        )
 
-    app = create_app(engine)
-    client = TestClient(app)
-    bk1 = client.get("/api/bookkeeping/summary?preset=all&person=all").json()
-    bk1_exp = client.get("/api/bookkeeping/summary?start=2026-10-01&end=2026-10-15&person=all").json()
-    gl1 = bk1["general_ledger"]
-    assert bk1["start_date"] <= "2026-10-01"  # B-F13: 无交易时 preset=all 仍覆盖利息日期
-    assert gl1["borrow_and_interest_usd"] == bk1_exp["general_ledger"]["borrow_and_interest_usd"] == 0.0
-    assert gl1["realized_net_profit_usd"] == 0.0
-    assert round(gl1["pending_interest_usd"], 2) == -10.00
-    assert gl1["pending_reconcile_count"] == 2
-    int_rows = [j for j in bk1["journal"] if j["target_kind"] == "int"]
-    assert len(int_rows) == 2
-    assert all(j["pending_reconcile"] is True and j["amount_usd_effective"] == 0.0 for j in int_rows)
+    def _apply(accruals: str, cash: str = "") -> None:
+        engine._apply_flex_extras(parse_flex_statement(
+            '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U00000000" fromDate="20261001" toDate="20261020">'
+            f"<InterestAccruals>{accruals}</InterestAccruals><CashTransactions>{cash}</CashTransactions>"
+            "</FlexStatement></FlexStatements></FlexQueryResponse>"
+        ))
 
-    sub1 = client.get("/api/reports/subbook?start=2026-10-01&end=2026-10-20&trader=all").json()
-    assert sub1["margin_interest"]["net_usd"] == 0.0
-    assert sub1["cards"]["all"]["margin_interest_usd"] == 0.0
-    assert round(sub1["margin_interest"]["pending_interest_usd"], 2) == -10.00
+    client = TestClient(create_app(engine))
 
-    # B-F3: 纯结余凭证（is_period_accrual=False）既不得计入成本，也不得覆盖期间计息凭证（两种到达顺序均保持 -9.50）
-    bal_only_xml = """
-    <FlexQueryResponse><FlexStatements><FlexStatement accountId="U00000000" fromDate="20261001" toDate="20261020">
-      <InterestAccruals>
-        <InterestAccrualsCurrency currency="USD" fromDate="20261001" toDate="20261020" interestAccrued="0" accrualReversal="0" endingAccrualBalance="-20.00" />
-      </InterestAccruals>
-    </FlexStatement></FlexStatements></FlexQueryResponse>
-    """
-    engine._apply_flex_extras(parse_flex_statement(bal_only_xml))
-    assert all(v["superseded"] == 0 for v in engine.store.list_flex_interest_vouchers() if v["is_period_accrual"])
+    def _check(expected: float, rows: int) -> dict:
+        bk = client.get("/api/bookkeeping/summary?preset=all&person=all").json()
+        gl = bk["general_ledger"]
+        assert (gl["borrow_and_interest_usd"], gl["realized_net_profit_usd"], gl["pending_reconcile_count"]) == (expected, expected, 0)
+        assert len([j for j in bk["journal"] if j["target_kind"] == "int"]) == rows
+        sub = client.get("/api/reports/subbook?start=2026-10-01&end=2026-10-20&trader=all").json()
+        assert sub["margin_interest"]["net_usd"] == sub["cards"]["all"]["margin_interest_usd"] == expected
+        return bk
 
-    # 全覆盖超集周期计息凭证到达：取代两笔待复核期间并落账 -9.50
-    superset_xml = """
-    <FlexQueryResponse><FlexStatements><FlexStatement accountId="U00000000" fromDate="20261001" toDate="20261020">
-      <InterestAccruals>
-        <InterestAccrualsCurrency currency="USD" fromDate="20261001" toDate="20261020" interestAccrued="-9.50" accrualReversal="0" endingAccrualBalance="-9.50" />
-      </InterestAccruals>
-    </FlexStatement></FlexStatements></FlexQueryResponse>
-    """
-    engine._apply_flex_extras(parse_flex_statement(superset_xml))
-    bk2 = client.get("/api/bookkeeping/summary?preset=all&person=all").json()
-    assert round(bk2["general_ledger"]["borrow_and_interest_usd"], 2) == -9.50
-    assert bk2["general_ledger"]["pending_interest_usd"] == 0.0
-    sub2 = client.get("/api/reports/subbook?start=2026-10-01&end=2026-10-20&trader=all").json()
-    assert round(sub2["margin_interest"]["net_usd"], 2) == -9.50
-    # 若结余凭证后到达，亦不得覆盖已落账的 -9.50 计息凭证
-    engine._apply_flex_extras(parse_flex_statement(bal_only_xml))
-    bk3 = client.get("/api/bookkeeping/summary?preset=all&person=all").json()
-    assert round(bk3["general_ledger"]["borrow_and_interest_usd"], 2) == -9.50
+    _apply(_accrual("20261001", "20261010", "-4.00", "-4.00") + _accrual("20261005", "20261015", "-6.00", "-6.00"))
+    _check(0.0, 0)
+    # 纯结余凭证不得覆盖期间计提
+    _apply(_accrual("20261001", "20261020", "0", "-20.00"))
+    assert all(not v["superseded"] for v in engine.store.list_flex_interest_vouchers() if v["is_period_accrual"])
+    _apply(_accrual("20261001", "20261020", "-9.50", "-9.50"))
+    assert [v["amount_usd"] for v in engine.store.list_flex_interest_vouchers() if not v["superseded"]] == [-9.5]
+    _check(0.0, 0)
+
+    _apply("", '<CashTransaction levelOfDetail="DETAIL" type="Broker Interest Paid" reportDate="20261003" amount="-9.00" currency="USD" transactionID="I1" />')
+    assert _check(-9.0, 1)["start_date"] == "2026-10-03"
 
 
 def test_flex_dividend_manual_owner_guard_and_ambiguous_fp_no_hijack(engine) -> None:

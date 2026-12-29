@@ -15,12 +15,13 @@ from typing import Any
 from ibkr_engine.atomic_json import safe_csv_cell
 from ibkr_engine.db import dumps, transaction
 from ibkr_engine.gifted_stock import gift_income_entries
+from ibkr_engine.interest_ledger import NO_CHARGE_NOTE, interest_charges
 from ibkr_engine.lot_pairing import EPS
 from ibkr_engine.store_ledger_reports import normalize_utc_iso
 from ibkr_engine.trade_time_analytics import ET, resolve_et_date_range
 from ibkr_engine.owner_defaults import owner_defaults
 from ibkr_engine.owner_change import record_owner_change_in_tx, snapshot_owner_state
-from ibkr_engine.trader_reports import build_subbook_report, find_split_shared_targets
+from ibkr_engine.trader_reports import build_subbook_report, find_split_shared_targets, infer_us_trade_date
 
 VALID_KINDS = frozenset({"expense", "dividend", "income", "payout"})
 KIND_LABELS = {
@@ -706,14 +707,11 @@ def build_bookkeeping_summary(
         d = str(bf.get("value_date") or "")[:10]
         if DATE_RE.match(d):
             cand_dates.append(d)
-    for iv in ints_raw:
-        for fk in ("to_date", "post_date", "from_date"):
-            d = str(iv.get(fk) or "")[:10]
-            if DATE_RE.match(d):
-                cand_dates.append(d)
+    cand_dates.extend(iv["post_date"] for iv in ints_raw if iv.get("source") == "cash")
     for ex in raw_executions or ():
         d_raw = ex if isinstance(ex, dict) else {}
-        td = str(d_raw.get("trade_date") or d_raw.get("exec_time") or "")[:10]
+        # 和明细同一个交易日口径：周末成交算下周一，区间要延到那天才看得到
+        td = infer_us_trade_date(d_raw)
         if DATE_RE.match(td):
             cand_dates.append(td)
 
@@ -731,7 +729,6 @@ def build_bookkeeping_summary(
     cfg = store.get_trader_config() if hasattr(store, "get_trader_config") else {}
     assignments = store.list_ledger_owner_assignments() if hasattr(store, "list_ledger_owner_assignments") else {}
     default_history = store.get_owner_default_history() if hasattr(store, "get_owner_default_history") else []
-    int_summary = store.get_interest_summary() if hasattr(store, "get_interest_summary") else {}
     mm_groups = (
         list(manual_match_groups)
         if manual_match_groups is not None
@@ -760,7 +757,6 @@ def build_bookkeeping_summary(
         trader_config=cfg,
         settlements=[],
         borrow_fees=borrows_raw,
-        interest_summary=int_summary,
         interest_vouchers=ints_raw,
         flex_dividends=divs_raw,
         people=people,
@@ -789,24 +785,10 @@ def build_bookkeeping_summary(
     ]
     flex_div_usd = round(sum(float(d.get("amount_usd") or 0.0) for d in win_divs), 2)
 
-    non_sup_vouchers = [v for v in ints_raw if not v.get("superseded")]
-    win_int_vouchers: list[dict[str, Any]] = []
-    for v in non_sup_vouchers:
-        vkey = str(v.get("interest_key") or "")
-        vdate = str(v.get("to_date") or v.get("post_date") or "")[:10]
-        if vdate and not (start_iso <= vdate <= end_iso):
-            continue
-        vid_owner = assignments.get(("int", vkey)) or ("me" if "me" in people_names else default_owner)
-        if pf == "all" or vid_owner == pf:
-            win_int_vouchers.append(dict(v, trader_id=vid_owner, trader_name=people_names.get(vid_owner, vid_owner), entry_date=vdate or end_iso))
-    flex_int_usd = round(
-        sum(float(v.get("amount_usd") or 0.0) for v in win_int_vouchers if not v.get("pending_reconcile")),
-        2,
-    )
-    pending_interest_usd = round(
-        sum(float(v.get("amount_usd") or 0.0) for v in win_int_vouchers if v.get("pending_reconcile")),
-        2,
-    )
+    all_charges = interest_charges(ints_raw, assignments, people_names, default_owner)
+    win_charges = [v for v in all_charges if start_iso <= v["entry_date"] <= end_iso]
+    pf_charges = [v for v in win_charges if pf == "all" or v["trader_id"] == pf]
+    flex_int_usd = round(sum(float(v["amount_usd"]) for v in pf_charges), 2)
 
     # 3. 人工分录与统一分润（排除已被 Flex 分红 1-to-1 替代项及待复核重复项）
     active_entries = [e for e in [*all_entries, *gift_income_entries(sub)] if start_iso <= e["entry_date"] <= end_iso and not e.get("superseded_by_key")]
@@ -838,7 +820,7 @@ def build_bookkeeping_summary(
 
     pending_reconcile_count = (
         sum(1 for d in divs_raw if d.get("pending_reconcile"))
-        + sum(1 for v in non_sup_vouchers if v.get("pending_reconcile"))
+        + sum(1 for v in all_charges if v["pending_reconcile"])
     )
     needs_review_count = sum(1 for e in active_entries if e.get("needs_review")) + int(sub.get("owner_conflict_count") or 0)
 
@@ -850,7 +832,6 @@ def build_bookkeeping_summary(
         "stock_unrealized_usd": stock_unrealized_usd,
         "dividends_usd": dividends_usd,
         "borrow_and_interest_usd": borrow_and_interest_usd,
-        "pending_interest_usd": pending_interest_usd,
         "operating_expense_usd": operating_expense_usd,
         "realized_net_profit_usd": realized_net_profit_usd,
         "net_profit_usd": net_profit_usd,
@@ -858,6 +839,7 @@ def build_bookkeeping_summary(
         "undistributed_profit_usd": undistributed_profit_usd,
         "valuation_available": bool(valuation_available),
         "valuation_error": str(valuation_error or ""),
+        "no_fx_symbols": sub["open_summary"]["no_fx_symbols"],
         "pending_reconcile_count": pending_reconcile_count,
         "needs_review_count": needs_review_count,
         "sections": [
@@ -877,7 +859,7 @@ def build_bookkeeping_summary(
                 "title": "经营费用",
                 "amount_usd": round(borrow_and_interest_usd + operating_expense_usd, 2),
                 "rows": [
-                    {"key": "broker_cost", "label": "资金与借券成本", "amount_usd": borrow_and_interest_usd, "drill_kind": "broker_cost", "drill_label": "明细"},
+                    {"key": "broker_cost", "label": "资金与借券成本" + ("" if win_charges else f"（{NO_CHARGE_NOTE}）"), "amount_usd": borrow_and_interest_usd if win_charges or borrow_and_interest_usd else None, "na_text": "--", "drill_kind": "broker_cost", "drill_label": "明细"},
                     {"key": "operating_expense", "label": "订阅与运营费用", "amount_usd": operating_expense_usd, "drill_kind": "expense", "drill_label": "明细"},
                 ],
             },
@@ -988,9 +970,9 @@ def build_bookkeeping_summary(
                 "currency": "USD",
                 "fx_rate": 1.0,
                 "raw_amount": abs(float(lot.get("unrealized_pnl_usd") or 0.0)),
-                "amount_usd": round(float(lot.get("unrealized_pnl_usd") or 0.0), 2),
-                "note": f"持仓 {lot.get('qty', 0):g} 股 · 成本 {lot.get('cost_price', 0):.2f}" + (" · 同单历史归属冲突待确认" if lot.get("owner_conflict") else ""),
-                "needs_review": bool(lot.get("owner_conflict")),
+                "amount_usd": None if lot.get("unrealized_pnl_usd") is None else round(float(lot["unrealized_pnl_usd"]), 2),
+                "note": f"持仓 {lot.get('qty', 0):g} 股 · 成本 {lot.get('cost_price', 0):.2f}" + (f" · {lot['pending_reason']}" if lot.get("pending_reason") else "") + (" · 没有汇率" if lot.get("unrealized_pnl_usd") is None else "") + (" · 同单历史归属冲突待确认" if lot.get("owner_conflict") else ""),
+                "needs_review": bool(lot.get("owner_conflict") or lot.get("pending_reason")),
                 "owner_conflict": bool(lot.get("owner_conflict")),
                 "conflict_reason": str(lot.get("conflict_reason") or ""),
                 "can_delete": False,
@@ -1062,11 +1044,9 @@ def build_bookkeeping_summary(
                 "is_split_shared": is_shared,
             }
         )
-    for iv in win_int_vouchers:
-        is_pend = bool(iv.get("pending_reconcile"))
-        orig_amt = round(float(iv.get("amount_usd") or 0.0), 2)
-        eff_amt = 0.0 if is_pend else orig_amt
-        range_txt = f"计息区间 {iv.get('from_date') or '-'} ~ {iv.get('to_date') or '-'}"
+    for iv in pf_charges:
+        is_pend = bool(iv["pending_reconcile"])
+        amount = None if is_pend else round(float(iv["amount_usd"]), 2)
         journal.append(
             {
                 "row_id": f"int:{iv['interest_key']}",
@@ -1079,16 +1059,14 @@ def build_bookkeeping_summary(
                 "kind_zh": "资金与借券成本",
                 "category": "融资利息",
                 "person_id": iv["trader_id"],
-                "person_name": iv["trader_name"],
+                "person_name": people_names.get(iv["trader_id"], iv["trader_id"]),
                 "symbol": "",
-                "currency": iv.get("currency") or "USD",
-                "fx_rate": 1.0,
-                "raw_amount": abs(orig_amt),
-                "amount_usd": eff_amt,
-                "amount_usd_effective": eff_amt,
-                "pending_amount_usd": orig_amt if is_pend else 0.0,
+                "currency": iv["currency"],
+                "fx_rate": iv["fx_rate"],
+                "raw_amount": abs(float(iv["raw_amount"])),
+                "amount_usd": amount,
                 "pending_reconcile": is_pend,
-                "note": f"待复核重叠期间（暂不计入净利，原额 {orig_amt:.2f}）· {range_txt}" if is_pend else range_txt,
+                "note": ("没有汇率，没算进来 · " if is_pend else "") + (iv["description"] or "利息"),
                 "needs_review": is_pend,
                 "can_delete": False,
                 "can_change_owner": True,
@@ -1150,12 +1128,15 @@ def build_bookkeeping_summary(
         pid = b["trader_id"]
         if pid in p_stats:
             p_stats[pid]["expense_usd"] = round(p_stats[pid]["expense_usd"] + float(b.get("fee_usd") or 0.0), 2)
+    for v in win_charges:
+        if v["trader_id"] in p_stats:
+            p_stats[v["trader_id"]]["expense_usd"] = round(p_stats[v["trader_id"]]["expense_usd"] + float(v["amount_usd"]), 2)
 
     by_person = list(p_stats.values())
     cat_map: dict[str, float] = defaultdict(float)
     for j in filtered_journal:
         if j["kind"] in {"expense", "dividend", "income"}:
-            cat_map[j["category"]] = round(cat_map[j["category"]] + float(j["amount_usd"]), 2)
+            cat_map[j["category"]] = round(cat_map[j["category"]] + float(j["amount_usd"] or 0.0), 2)
     by_category = [
         {"category": k, "amount_usd": v}
         for k, v in sorted(cat_map.items(), key=lambda kv: abs(kv[1]), reverse=True)
@@ -1170,7 +1151,7 @@ def build_bookkeeping_summary(
         "preset": resolved_preset,
         "start_date": start_iso,
         "end_date": end_iso,
-        "cutoff_date": cutoff.isoformat(),
+        "cutoff_date": now_et_day.isoformat(),  # 只用来给手工记账填默认日期，填今天
         "default_owner": default_owner,
         "valuation_available": bool(valuation_available),
         "valuation_error": str(valuation_error or ""),
@@ -1207,7 +1188,7 @@ def export_bookkeeping_csv(summary: dict[str, Any]) -> str:
                 safe_csv_cell(e.get("currency") or "USD"),
                 f"{float(e.get('raw_amount') or 0):.2f}",
                 f"{float(e.get('fx_rate') or 1):.4f}",
-                f"{float(e.get('amount_usd') or 0):.2f}",
+                "" if e.get("amount_usd") is None else f"{float(e['amount_usd']):.2f}",
                 safe_csv_cell(e.get("note") or ""),
             ]
         )
