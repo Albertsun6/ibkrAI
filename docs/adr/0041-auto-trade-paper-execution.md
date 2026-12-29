@@ -20,7 +20,7 @@ tags: [auto-trade, safety, order-isolation, paper]
 
 ## 2. 硬约束
 
-- 实盘不在范围里。以后要做实盘，另写一份，这份不能沿用。（已另写 [ADR-0042](0042-auto-trade-live-small.md)，待用户确认。）
+- 实盘不在范围里。以后要做实盘，另写一份，这份不能沿用。（已另写 [ADR-0042](0042-auto-trade-live-execution.md)，待用户确认。）
 - 不改现在连着实盘的合天，也不碰它的数据库。
 - 手动下的单，程序不改也不撤。
 - AI 和语音不能启动它，也不能替用户点平仓。

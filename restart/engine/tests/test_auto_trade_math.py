@@ -112,3 +112,8 @@ def test_plan_the_paper_program_closed_early_shows_as_ended():
     )
     out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == ["已结束", "已结束", "进行中", "待开", "进行中"]
+
+
+def test_most_money_tied_up():
+    assert js("M.worth(D.p)", p=BASE) == 32400  # 300 股 × 108
+    assert js("M.worth(D.p)", p={**BASE, "symbol": "MNQ", "low": 20000, "high": 20100, "shares": 3}) == 120600  # 3 手 × 2 × 20100

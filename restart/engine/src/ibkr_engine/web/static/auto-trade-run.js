@@ -1,5 +1,5 @@
 /* 自动交易真下单的部分（模拟盘，或实盘）：启动和停止下单程序，监控页上的真实挂单、成交、持仓，以及「不开仓」「平仓」。
-   发单由单独的程序做（ADR-0041；实盘 ADR-0042，一次只启动一条，用蓝色），这里只传话、只显示它报来的数。AI 和语音不能点这里的按钮。 */
+   发单由单独的程序做（ADR-0041；实盘 ADR-0042，逐条确认，用蓝色），这里只传话、只显示它报来的数。AI 和语音不能点这里的按钮。 */
 (function (root) {
   "use strict";
 
@@ -10,8 +10,8 @@
   function esc(v) { return root.DeskCore.esc(v); }
   function paper() { return (ctx && ctx.data() && ctx.data().paper) || {}; }
   function real() { return !!paper().real; }
-  /* 下单程序在跑，而且管着这条。实盘一次只管一条 */
-  function minding(p) { return paper().running && (!real() || paper().only === p.plan_id); }
+  /* 下单程序在跑，而且管着这条。实盘只管确认过的 */
+  function minding(p) { return paper().running && (!real() || (paper().minds || []).indexOf(p.plan_id) >= 0); }
   function planOf(id) { return ctx.plans().find(function (p) { return p.plan_id === id; }); }
   function count(n) { return Math.abs(n).toLocaleString("en-US"); }
   function active(p) { return !!p.run && p.run.state === "运行" && paper().running; }
@@ -46,7 +46,7 @@
       return (closing ? "" : U.button({ label: p.run.held ? "恢复开仓" : "不开仓", attr: 'data-atr-hold="' + id + '"' + ATTR, tip: p.run.held ? "" : "撤掉没成交的进场单，手里的照常等止盈止损" })) +
         U.button({ label: "平仓", primary: true, attr: 'data-atr-flat="' + id + '"' + ATTR });
     }
-    var can = p.state !== "已结束" && paper().ready && !paper().running;
+    var can = p.state !== "已结束" && paper().ready && !minding(p);
     if (can && real() && p.state !== "待开" && !(p.run && p.run.state === "运行")) can = false;  // 实盘过了开始时间就不能再启动，除非是接着管
     return can ? U.button({ label: real() ? "启动实盘" : "启动", primary: true, attr: 'data-atr-start="' + id + '"' + ATTR }) : "";
   }
@@ -163,14 +163,21 @@
     show("start", "启动", '<div>到点会往盈透<b>模拟账户</b>自动发单，不再逐单确认。</div><div class="dui-muted">关掉网页也接着跑。电脑重启后要重新启动。</div>',
       root.DeskUI.button({ label: "启动", primary: true, attr: 'data-atr-go="start"' + ATTR }));
   }
-  /* 实盘：把这条完整摆出来，写明是真钱。账号只存在这台电脑里，不显示 */
+  /* 实盘：把这条完整摆出来，写明是真钱。点了确认才启动，之后不逐单问。账号只存在这台电脑里，不显示 */
   function askReal(id) {
-    var U = root.DeskUI, p = planOf(id), o = root.AutoTradeMath.outcome(p);
-    show("real", "启动实盘", '<div class="dui-real">真钱</div>' + ctx.planCard(p, "<span>止损 <b>" + ctx.money(p.stop_low) + " / " + ctx.money(p.stop_high) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") +
-      "<div>到点会往你的盈透<b>实盘账户</b>自动买卖，不再逐单确认。价格跳空时，亏的会比上面多。</div>" +
-      '<div class="dui-rows is-pair"><label for="atr-account" data-tip="只存在这台电脑里。登录的不是这个账户就不发单">实盘账号</label>' +
-        U.input({ id: "atr-account", dataAttr: 'autocomplete="off" spellcheck="false" placeholder="' + (paper().account ? "已设，不改就留空" : "U 开头") + '"' }) + "</div>",
-      U.button({ label: "用真钱启动", primary: true, attr: 'data-atr-go="real"' + ATTR }));
+    var U = root.DeskUI, M = root.AutoTradeMath, p = planOf(id), o = M.outcome(p), unit = ctx.unit(p), all = M.levels(p);
+    var side = function (kind) {
+      return all.filter(function (l) { return l.kind === kind; }).sort(function (a, b) { return b.p - a.p; }).map(function (l) { return ctx.money(l.p) + " × " + count(l.qty); }).join("<br>");
+    };
+    var row = function (name, html, tip) { return "<span" + (tip ? ' data-tip="' + tip + '"' : "") + ">" + name + "</span><b>" + html + "</b>"; };
+    show("real", "启动实盘", '<div class="dui-real">真钱</div>' + ctx.planCard(p) + '<div class="dui-rows is-pair num">' +
+        row("买入", side("buy")) + row("卖出", side("sell"), "手里没有时就是卖空") + (side("grid") ? row("中间", side("grid")) : "") +
+        row("最多占用", "$" + count(Math.round(M.worth(p))), p.symbol === "MNQ" ? "合约价值，不是保证金" : "全部成交、按最高价算") +
+        row("跌破 " + ctx.money(p.stop_low), '亏约 <span class="dui-down">' + ctx.signed(-o.down) + "</span>") + row("涨破 " + ctx.money(p.stop_high), '亏约 <span class="dui-down">' + ctx.signed(-o.up) + "</span>") +
+        '<label for="atr-account" data-tip="只存在这台电脑里。登录的不是这个账户就不发单">实盘账号</label>' +
+        U.input({ id: "atr-account", dataAttr: 'autocomplete="off" spellcheck="false" placeholder="' + (paper().account ? "已设，不改就留空" : "U 开头") + '"' }) + "</div>" +
+      "<div>到点往你的盈透<b>实盘账户</b>自动买卖 " + count(p.shares) + " " + unit + "，之后不再逐单确认。价格跳空时会亏得更多。</div>",
+      U.button({ label: "确认，用真钱启动", primary: true, attr: 'data-atr-go="real"' + ATTR }));
     Object.assign(box, { id: id, mark: p.mark });
   }
   function askHold(id) {

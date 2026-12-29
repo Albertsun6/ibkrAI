@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS commands (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, plan_id TEXT NOT NULL, action TEXT NOT NULL,
     price REAL NOT NULL DEFAULT 0, token TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', reply TEXT
 );
+CREATE TABLE IF NOT EXISTS confirmed (plan_id TEXT PRIMARY KEY, mark TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS sent (at REAL NOT NULL, oid INTEGER NOT NULL, what TEXT NOT NULL, body TEXT NOT NULL);
 """
 SOURCES = [*sorted(Path(__file__).parent.glob("*.py")), *(Path(m.__file__) for m in (rules, signals, spec))]  # 和模拟共用的规则也算
@@ -60,6 +61,13 @@ class Store:
             return [p for p in latest(conn) if p["live"]]
         finally:
             conn.close()
+
+    def confirmed(self) -> dict[str, str]:
+        """实盘：用户在确认框里点过的计划和它的指纹，由合天写进来。"""
+        return dict(self.conn.execute("SELECT plan_id, mark FROM confirmed").fetchall())
+
+    def forget(self) -> None:
+        self.conn.execute("DELETE FROM confirmed")
 
     def commands(self) -> list[tuple]:
         return self.conn.execute("SELECT id, at, plan_id, action, price, token FROM commands WHERE reply IS NULL ORDER BY id").fetchall()

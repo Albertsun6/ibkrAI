@@ -67,6 +67,7 @@ class Trader:
         self.outbox: list[tuple[str, Order]] = []
         self.off_since: dict[str, float] = {}
         self.moved: list[str] = []
+        self.minds: list[str] = []                      # 实盘：现在管着哪几条
 
     # ---------- 给 Runner 和 guard 用的 ----------
     @property
@@ -85,8 +86,14 @@ class Trader:
             return "行情不是实时的" if f.kind == DELAYED else "拿不到行情"
         return ""
 
-    def max_qty(self, sec_type: str) -> int:
-        return self.venue.max_qty.get(sec_type, 0)
+    def frozen(self, r: Runner) -> str:
+        """实盘拿不到现价时：不凭旧价发新单，已经挂在盈透的都留着。返回原因。"""
+        if not self.venue.keeps:
+            return ""
+        return self.feed_error(r.plan["symbol"]) if self.ready else "断线"
+
+    def max_qty(self, r: Runner) -> int:
+        return self.venue.most(r.plan, r.sec_type)
 
     def pos_of(self, o: Order) -> int:
         r = self.runners[o.plan_id]
@@ -114,6 +121,8 @@ class Trader:
         nav = self.net_liq()
         if nav <= 0:
             return "还不知道账户净值"
+        if self.venue.name == "live":
+            return ""  # 用户 2026-12-29 定：做多大由确认框里的数说了算，够不够由盈透判断
         total = 0.0
         for x in self.runners.values():
             if not x.running:
@@ -127,15 +136,9 @@ class Trader:
                     v = self._value(x, y.left, y.price)
                     up, down = (up + v, down) if y.side > 0 else (up, down + v)
             total += max(up, down)  # 两头的单只会成交一头，按大的那头算
-        if self.venue.name == "live":
-            return "超过账户里的美元现金" if total > r.cash or self.cash() < 0 else ""
         if total > nav * guard.MAX_LEVERAGE:
             return "总仓位会超过净值的 2 倍"
         return ""
-
-    def cash(self) -> float:
-        """账户里的美元现金，实盘不借钱买就靠它。盈透几分钟才更新一次，所以占用按开始那一刻的数算。"""
-        return self.account.get("CashBalance", 0.0)
 
     def new(self, r: Runner, kind: str, book: str, side: int, qty: int, price: float, **more: Any) -> Order:
         oid = self.next_id
@@ -187,7 +190,7 @@ class Trader:
             self.store.save(self)
             for what, o in box:
                 r = self.runners[o.plan_id]
-                if what == "place" and o.kind == "entry" and (r.holds or r.pauses or r.job):  # 排队时刚好停了开仓
+                if what == "place" and o.kind == "entry" and (r.holds or r.pauses or r.job or self.frozen(r)):  # 排队时刚好停了开仓
                     self._unsent(o)
                     continue
                 try:
@@ -395,12 +398,10 @@ class Trader:
         if self._cushion() < CUSHION_BACK:
             return "保证金余量不够"
         third = p["shares"] // 3
-        if third > self.max_qty(r.sec_type):
-            return f"数量太大，每档不能超过 {self.max_qty(r.sec_type):,}"
-        if self._value(r, p["shares"], p["high"]) > nav * guard.MAX_LEVERAGE:
+        if third > self.max_qty(r):
+            return f"数量太大，每档不能超过 {self.max_qty(r):,}"
+        if self.venue.name != "live" and self._value(r, p["shares"], p["high"]) > nav * guard.MAX_LEVERAGE:
             return "数量太大，超过净值的 2 倍"
-        if self.venue.name == "live" and self._value(r, p["shares"], p["high"]) > self.cash():
-            return "美元现金不够，或还没取到"
         return ""
 
     def _start(self, r: Runner, minutes: list, price: float) -> None:
@@ -411,7 +412,6 @@ class Trader:
         if error:
             r.state, r.note = "没跑", error
             return
-        r.cash = self.cash()
         r.begin(self, minutes, price)
 
     def _cushion(self) -> float:
@@ -428,7 +428,7 @@ class Trader:
             if not r.running:
                 continue
             why = self.feed_error(r.plan["symbol"]) if self.ready else "断线"
-            if why:
+            if why and not self.venue.keeps:
                 r.holds["feed"] = why
             else:
                 r.holds.pop("feed", None)
@@ -494,7 +494,7 @@ class Trader:
     # ---------- 给页面看的 ----------
     def view(self) -> dict[str, Any]:
         return {
-            "at": self.now(), "connected": self.ready, "error": self.error, "only": getattr(self.venue, "plan_id", ""),
+            "at": self.now(), "connected": self.ready, "error": self.error, "minds": self.minds,
             "plans": {pid: self._view(r) for pid, r in self.runners.items()},
         }  # fmt: skip
 
@@ -517,7 +517,7 @@ class Trader:
             doing = "不开仓"
         elif r.holds or r.pauses:
             doing = "暂停开仓"
-        alone = r.holds.get("trouble") or r.holds.get("feed") or ("行情是延迟的" if f.kind == DELAYED else "")
+        alone = r.holds.get("trouble") or r.holds.get("feed") or (f"{gone}，已挂的单还在" if r.running and (gone := self.frozen(r)) else "") or ("行情是延迟的" if f.kind == DELAYED else "")
         if r.running and r.rules is not None and r.rules.waits and not doing:
             alone = "，".join(x for x in (alone, "价格已越过，回来再挂") if x)
         return {

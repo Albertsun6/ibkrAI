@@ -91,7 +91,7 @@
   function kindSwitch(live) {
     var on = paper();
     return root.DeskUI.switcher({ left: on && !ctx.real() ? "模拟盘" : "实盘", right: "模拟", on: !live, disabled: !on, attr: 'data-at-kind="1" data-ai-exempt="pure-visual"',
-      tip: on && ctx.real() ? "实盘：真钱，每条最多 30 股，建好后还要单独启动；模拟：截止后用真实行情算一遍" : on ? "模拟盘：到点往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
+      tip: on && ctx.real() ? "实盘：真钱，建好后还要单独确认启动；模拟：截止后用真实行情算一遍" : on ? "模拟盘：到点往盈透模拟账户发单；模拟：截止后用真实行情算一遍" : "实盘还没开放，先用模拟" });
   }
   function strategySelect(value) {
     return root.DeskUI.select({ id: "at-strategy", cls: "is-quiet", value: value, tip: "策略", options: ctx.data().strategies.map(function (s) { return { id: s[0], label: s[1] }; }) });
@@ -179,7 +179,7 @@
     if (!form.ownShares) {
       var most = M.most(ctx.data().funds, last), n = most ? Math.min(most.buy, most.sell) * 0.9 : 300;
       n = form.symbol === "MNQ" ? 3 : n >= 60 ? Math.floor(n / 30) * 30 : Math.max(3, Math.floor(n / 3) * 3);
-      $("at-shares").value = Math.min(n, ctx.real() ? 30 : 999990);  // 实盘每条最多 30 股
+      $("at-shares").value = form.live && ctx.real() ? "" : Math.min(n, 999990);  // 真钱的股数不替用户填
     }
     calc();
   }
@@ -218,7 +218,7 @@
       (pct == null ? "" : '<span class="' + root.DeskUI.pnlCls(pct) + '">' + (pct > 0 ? "+" : "") + pct.toFixed(2) + "%</span>") + "</span>" +
       (q && q.high && q.low ? '<span class="dui-stack" data-tip="今日最高、最低"><span>' + ctx.money(q.high) + "</span><span>" + ctx.money(q.low) + "</span></span>" : "");
   }
-  function onQuote() { if (isPlan() && form.symbol) { if (!form.ownHigh || !form.ownLow || !form.ownShares) { if (!$("at-high").value || !$("at-shares").value) return fill(); } calc(); } }
+  function onQuote() { if (isPlan() && form.symbol) { if (!form.ownHigh || !form.ownLow || !form.ownShares) { if (!$("at-high").value || (!$("at-shares").value && !(form.live && ctx.real()))) return fill(); } calc(); } }
 
   /* ---------- 标的：边输边选。先查本机名单，再问盈透 ---------- */
   var asked = 0;
@@ -325,7 +325,7 @@
     var id;
     if (hit("close") || ev.target.hasAttribute("data-at-mask")) close();
     else if ((id = hit("pick"))) pick(id);
-    else if (hit("kind")) { if (paper()) setLive(!form.live); else say("实盘还没开放，先用模拟"); }
+    else if (hit("kind")) { if (paper()) { setLive(!form.live); if (form.symbol && !form.ownShares) fill(); } else say("实盘还没开放，先用模拟"); }
     else if (hit("save")) {
       if (isPlan()) savePlan();
       else send("/api/auto-trade/settings", { tol: $("at-tol").value, stop: $("at-stop").value, ratio: form.ratio, floor: form.floor });

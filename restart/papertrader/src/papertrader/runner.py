@@ -189,7 +189,6 @@ class Runner:
     past_stop: dict[str, float] = field(default_factory=dict)
     bare_since: float = 0.0
     retry_at: float = 0.0           # 盈透拒了保护单或平仓单，隔几秒再发
-    cash: float = 0.0               # 实盘：开始时的美元现金
     lost: list[float] = field(default_factory=list)  # 没让撤却没了的保护单，太多就停
 
     # ---------- 基本数 ----------
@@ -333,16 +332,16 @@ class Runner:
         self._watch(t, bare)
 
     def _entries(self, t: Any) -> None:
-        held = bool(self.holds or self.pauses)
+        held, frozen = bool(self.holds or self.pauses), bool(t.frozen(self))  # frozen：没有现价，不发新的，已挂的留着
         now, last = t.now(), t.last(self.plan["symbol"])
         work = {o.want: o for o in self.open(t) if o.kind == "entry"}
         for w in list(self.rules.wants.values()):
             if w.role[0] not in ("E", "GE"):
                 continue
             o = work.get(w.client_order_id)
-            if held and not w.is_closed:
+            if (held or (frozen and o is None)) and not w.is_closed:
                 w.parked = True
-            if w.parked and not held and last and (last > w.price if w.side == B else last < w.price):
+            if w.parked and not held and not frozen and last and (last > w.price if w.side == B else last < w.price):
                 w.parked = False  # 价格回到该在的一边了，才重新挂
             go = not w.is_closed and not w.parked
             if o is not None:
@@ -422,7 +421,7 @@ class Runner:
                 t.change(o, trigger=trigger, price=self._slack(-s, trigger))
         good = [o for o in stops if not o.ending and not o.done]
         short = abs(held) - sum(o.left for o in good)
-        most = t.max_qty(self.sec_type)
+        most = t.max_qty(self)
         while short > 0 and not wait:
             o = t.new(self, "solo", key, -s, min(short, most), self._slack(-s, trigger), trigger=trigger)
             t.send(o)
@@ -510,12 +509,12 @@ class Runner:
                 self.note = "平不掉，请用盈透软件平"
                 self.trouble(self.note)
                 return
-            most = t.max_qty(self.sec_type)
+            most = t.max_qty(self)
             t.send(t.new(self, "close", "flat", side, min(room, most), p))
 
     def _limit_close(self, t: Any, side: int, room: int, live: list[Order]) -> None:
         n = self.plan["plan_id"][:8]
-        most = t.max_qty(self.sec_type)
+        most = t.max_qty(self)
         trigger = self._r(self.plan["stop_low"] if side < 0 else self.plan["stop_high"])
         have = sum(o.left for o in live)
         if have < room and not any(o.state == "new" for o in live):

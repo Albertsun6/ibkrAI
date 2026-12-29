@@ -45,8 +45,8 @@ class Paper:
     name = "paper"
     label = "模拟盘"
     client_id = CLIENT_ID
-    max_qty = MAX_QTY
     kinds = frozenset({1, 3})  # 没订阅实时行情时，模拟盘可以用延迟的
+    keeps = False           # 行情断了就撤进场单
 
     @property
     def ports(self) -> frozenset[int]:
@@ -54,6 +54,9 @@ class Paper:
 
     def account_error(self, accounts: list[str]) -> str:
         return "" if classify_accounts(accounts) == "paper" else "登录的不是模拟账户"
+
+    def most(self, plan: dict[str, Any], sec_type: str) -> int:
+        return MAX_QTY.get(sec_type, 0)
 
     def wants(self, plan: dict[str, Any]) -> bool:
         return True
@@ -137,7 +140,7 @@ class GuardedClient(EClient):
         if po.type not in ("LMT", "STP LMT"):
             return "只发限价单和止损限价单"
         left = po.qty - po.filled
-        if not 0 < left <= self.venue.max_qty.get(contract.secType, 0):
+        if not 0 < left <= self.venue.most(self.ledger.runners[po.plan_id].plan, contract.secType):
             return f"单笔数量 {left} 超过上限"
         if po.kind == "guard":
             parent = self.ledger.orders.get(po.parent)

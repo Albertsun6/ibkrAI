@@ -39,7 +39,6 @@ SHOWN_EDITS = ("symbol", "high", "low", "start_ts", "end_ts", "shares", "strateg
 SHORTEST, LONGEST, AHEAD = 30 * 60, 24 * 3600, 14 * 86400
 MOST_EACH = {"MNQ": 10}  # 真下单时单笔最多几手 / 几股
 MOST_EACH_STOCK = 2000
-MOST_REAL = 30  # 实盘每条最多几股，下单程序的出口另外再核对一次
 
 
 class PlanError(ValueError):
@@ -221,14 +220,8 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
         if error := session_error(plan):
             raise PlanError(error)
         most = MOST_EACH.get(symbol, MOST_EACH_STOCK)
-        if plan["shares"] // 3 > most:
+        if not real and plan["shares"] // 3 > most:  # 实盘不设上限，用户在确认框里定
             raise PlanError(f"真下单时数量最多 {most * 3:,}")
-        if real and symbol == "MNQ":
-            raise PlanError("实盘只做股票")
-        if real and plan["strategy"] != "1":
-            raise PlanError("实盘只开放「区间」")
-        if real and plan["shares"] > MOST_REAL:
-            raise PlanError(f"实盘每条最多 {MOST_REAL} 股")
     with transaction(conn):
         if plan_id:
             plan["num"] = _editable(conn, now, plan_id)["num"]

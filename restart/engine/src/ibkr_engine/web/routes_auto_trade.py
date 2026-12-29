@@ -107,7 +107,7 @@ def register_auto_trade_routes(
                 return engine.auto_trade_paper.start(engine.cfg)
             pid = str(body.get("plan_id") or "")
             plan = next((p for p in auto_trade.latest(engine.store.conn) if p["plan_id"] == pid), None)
-            engine.auto_trade_live.start_plan(engine.cfg, plan, str(body.get("mark") or ""), str(body.get("account") or ""))
+            engine.auto_trade_live.confirm(engine.cfg, plan, str(body.get("mark") or ""), str(body.get("account") or ""), actor_of(request))
 
         return await write(request, start)
 

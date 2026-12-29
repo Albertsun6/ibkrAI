@@ -1,14 +1,13 @@
 """模拟盘自检：由人在终端里亲手启动一次，自己走完「建计划 → 成交 → 不开仓 → 恢复开仓 → 平仓」。
 
 会真的往盈透模拟账户发单，所以要在终端里输入「开始」才跑，没有跳过确认的参数（ADR-0041：AI 不能替人启动）。
-跑通后记下是哪一版（selftest_ok.json），实盘只认同一版（ADR-0042）。
+实盘之前建议先跑通一次，程序里不强制（ADR-0042）。
 发单仍由下单程序做，这里只建计划、传指令、看结果；每一步另外用只读连接向盈透核对持仓和挂单。
 用法：restart/engine/.venv/bin/python restart/papertrader/selftest.py
 """
 
 from __future__ import annotations
 
-import json
 import sys
 import time
 from collections.abc import Callable
@@ -179,10 +178,7 @@ def main() -> int:
     except (Failed, auto_trade.PlanError) as exc:
         print("没通过：", exc)
         return 1
-    status = paper.status()
-    if status["code"] == CODE:
-        (DATA / "auto_trade" / "selftest_ok.json").write_text(json.dumps({"code": CODE, "at": time.time()}), encoding="utf-8")
-    r = status["plans"][pid]
+    r = paper.status()["plans"][pid]
     print(f"全部通过。盈亏 {r['realized']:.2f}（模拟资金），成交 {r['count']} 笔")
     return 0
 

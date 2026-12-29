@@ -207,7 +207,7 @@ def opened(monkeypatch):
 def test_live_stays_closed_by_default(tmp_path):
     assert not Live.ready(REAL)
     with pytest.raises(PlanError, match="连着实盘"):
-        Live(tmp_path).start_plan(REAL, {"live": 1}, "x")
+        Live(tmp_path).confirm(REAL, {"live": 1}, "x")
 
 
 @pytest.mark.parametrize("cfg", [NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4002), NS(is_paper=False, ib_port=7497), PAPER])
@@ -215,38 +215,63 @@ def test_live_never_starts_off_the_live_account(tmp_path, monkeypatch, opened, c
     monkeypatch.setattr("ibkr_engine.grid.paper.subprocess.Popen", lambda *a, **k: pytest.fail("启动了"))
     assert Live.ready(REAL) and not Live.ready(cfg)
     with pytest.raises(PlanError, match="连着实盘"):
-        Live(tmp_path).start_plan(cfg, {"live": 1}, "x")
+        Live(tmp_path).confirm(cfg, {"live": 1}, "x")
 
 
-def test_real_plan_limits(tmp_path):
+def test_real_plan_has_no_size_or_strategy_limit(tmp_path):
+    """用户 2026-12-29 定：实盘多大、用哪套由确认框里定；模拟盘的上限不动。"""
     conn = init_db(tmp_path / "engine.db")
-    put = lambda **k: auto_trade.save(conn, tmp_path, START - timedelta(hours=1), item(**k), real=True)  # noqa: E731
-    for bad, why in (({"shares": 33}, "30 股"), ({"shares": 30, "strategy": "2"}, "区间"), ({"symbol": "MNQ", "shares": 3}, "只做股票")):
-        with pytest.raises(PlanError, match=why):
-            put(**bad)
-    assert put(shares=30)
+    put = lambda **k: auto_trade.save(conn, tmp_path, START - timedelta(hours=1), item(**k), **({} if "paper" in k else {"real": True}))  # noqa: E731
+    assert put(shares=60000) and put(shares=300, strategy="3") and put(symbol="MNQ", shares=60)
+    with pytest.raises(PlanError, match="6,000"):
+        save(conn, tmp_path, item(shares=6003))
 
 
-def test_live_start_binds_to_the_plan_that_was_shown(tmp_path, monkeypatch, opened):
+@pytest.fixture
+def one(tmp_path):
     conn = init_db(tmp_path / "engine.db")
-    auto_trade.save(conn, tmp_path, START - timedelta(hours=1), item(shares=30), real=True)
-    plan, p, ran = latest(conn)[0], Live(tmp_path), []
+    auto_trade.save(conn, tmp_path, START - timedelta(hours=1), item(), real=True)
+    return Live(tmp_path), latest(conn)[0]
+
+
+def rows(p):
+    import sqlite3
+
+    db = p.folder / "live.db"
+    return sqlite3.connect(db).execute("SELECT plan_id, mark FROM confirmed").fetchall() if db.exists() else []
+
+
+def test_live_confirms_exactly_the_plan_that_was_shown(one, monkeypatch, opened):
+    p, plan = one
+    ran, seen = [], auto_trade.mark(plan)
     monkeypatch.setattr(p, "start", lambda cfg: ran.append(p.command(cfg)))
-    seen = auto_trade.mark(plan)
-    with pytest.raises(PlanError, match="实盘账号"):
-        p.start_plan(REAL, plan, seen)
-    with pytest.raises(PlanError, match="账号不对"):
-        p.start_plan(REAL, plan, seen, "DU0000000")
-    with pytest.raises(PlanError, match="刚改过"):
-        p.start_plan(REAL, {**plan, "high": 104.5}, seen, "U00000000")
-    for none in (None, {**plan, "live": 0}):
-        with pytest.raises(PlanError, match="找不到"):
-            p.start_plan(REAL, none, seen, "U00000000")
-    assert not ran
-    p.start_plan(REAL, plan, seen, "u00000000")
-    assert ran[0][-2:] == ["--live", f"{plan['plan_id']}:{seen}"] and "U00000000" not in " ".join(ran[0])
-    p.start_plan(REAL, plan, seen)  # 设过一次就不用再填
+    for bad, why in (((plan, seen), "实盘账号"), ((plan, seen, "DU0000000"), "账号不对"), (({**plan, "high": 104.5}, seen, "U00000000"), "刚改过"),
+                     ((None, seen, "U00000000"), "找不到"), (({**plan, "live": 0}, seen, "U00000000"), "找不到")):  # fmt: skip
+        with pytest.raises(PlanError, match=why):
+            p.confirm(REAL, *bad)
+    assert not ran and not rows(p)
+    p.confirm(REAL, plan, seen, "u00000000")
+    assert ran[0][-1] == "--live" and "U00000000" not in " ".join(ran[0]) and rows(p) == [(plan["plan_id"], seen)]
+    p.confirm(REAL, plan, seen)  # 账号设过一次就不用再填
     assert len(ran) == 2
+
+
+def test_confirming_another_while_running(one, monkeypatch, opened):
+    """已经在跑：不另起一个，等它说接到了；没接到要报出来，不能当成启动了。"""
+    p, plan = one
+    seen, minds = auto_trade.mark(plan), [plan["plan_id"]]
+    monkeypatch.setattr(p, "start", lambda cfg: pytest.fail("又起了一个"))
+    from ibkr_engine.grid.paper import write_account
+
+    write_account(p.folder.parent, "U00000000")
+    monkeypatch.setattr(p, "status", lambda: {"running": True, "minds": minds})
+    monkeypatch.setattr("ibkr_engine.grid.paper.time.sleep", lambda _: None)
+    p.confirm(REAL, plan, seen)
+    with pytest.raises(PlanError, match="先停止"):
+        p.confirm(REAL, plan, seen, "U002")
+    minds.clear()
+    with pytest.raises(PlanError, match="没有接到"):
+        p.confirm(REAL, plan, seen)
 
 
 def test_live_over_http(engine, web, monkeypatch, opened):
@@ -260,7 +285,7 @@ def test_live_over_http(engine, web, monkeypatch, opened):
     start = (engine.clock.now_utc() + timedelta(days=1)).replace(hour=15, minute=0, second=0, microsecond=0)
     while session_error({"symbol": "ABCD", "start_ts": int(start.timestamp()), "end_ts": int(start.timestamp()) + 7200}):
         start += timedelta(days=1)
-    made = client.post("/api/auto-trade/plans", json=item(start=start, shares=30), headers=headers)
+    made = client.post("/api/auto-trade/plans", json=item(start=start, shares=300), headers=headers)
     assert made.status_code == 200, made.text
     page = client.get("/api/auto-trade/plans").json()
     assert page["paper"]["real"] is True and page["paper"]["account"] is False
@@ -275,6 +300,5 @@ def test_live_over_http(engine, web, monkeypatch, opened):
 def test_real_command_for_live_refuses_until_opened(tmp_path):
     """用真的启动命令跑一次实盘程序：总开关没开就退出，原因传得回来。"""
     p = Live(tmp_path)
-    p.asked = "a:b"
     with pytest.raises(PlanError, match="还没开放"):
         Paper.start(NS(**{k: getattr(p, k) for k in ("folder", "status", "command", "label", "name")}, proc=None, ready=lambda cfg: True), REAL)

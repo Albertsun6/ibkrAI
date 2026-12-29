@@ -131,8 +131,6 @@ class Gateway(EWrapper):
         c = self.client
         c.reqMarketDataType(max(self.t.venue.kinds))  # 3：有实时就给实时，没订阅就给延迟（只有模拟盘）；1：只要实时
         c.reqAccountSummary(self._next("account"), "All", TAGS)
-        if self.t.venue.name == "live":
-            c.reqAccountSummary(self._next("cash"), "All", "$LEDGER:USD")  # 美元现金单独要，账户本位币可能不是美元
         c.reqPositions()
         f = ExecutionFilter()
         f.clientId = self.t.venue.client_id
@@ -266,15 +264,13 @@ class Gateway(EWrapper):
         self._put(self._done, "positions")
 
     def accountSummary(self, reqId, account, tag, value, currency) -> None:  # noqa: N802, N803
-        if tag == "CashBalance" and currency != "USD":
-            return
         try:
             self._put(self.t.account.__setitem__, str(tag), float(value))
         except ValueError:
             pass
 
     def accountSummaryEnd(self, reqId) -> None:  # noqa: N802, N803
-        self._put(self._done, self.asking.get(reqId, ("account",))[0])
+        self._put(self._done, "account")
 
     def contractDetails(self, reqId, contractDetails) -> None:  # noqa: N802, N803
         self.found.setdefault(reqId, []).append(contractDetails)

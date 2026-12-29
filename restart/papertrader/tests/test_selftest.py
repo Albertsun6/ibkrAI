@@ -82,35 +82,12 @@ def test_nothing_happens_without_typing_start(tmp_path, monkeypatch, capsys):
     assert selftest.main() == 1 and "没有开始" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("passed", [True, False])
-def test_only_a_full_pass_is_recorded(tmp_path, monkeypatch, passed):
-    """跑通才记下版本号，实盘启动时要看它。没跑通、程序是旧版都不记。"""
-    from ibkr_engine.db import init_db
+def test_refuses_an_old_program(monkeypatch, capsys):
     from ibkr_engine.grid.paper import Paper
 
-    from papertrader import live
-
-    (tmp_path / "auto_trade").mkdir()
-    init_db(tmp_path / "engine.db")
-    state = {"connected": True, "code": CODE, "plans": {"a": {"state": "已结束", "last": 20000.0}}}
-    monkeypatch.setattr(selftest, "DATA", tmp_path)
-    monkeypatch.setattr(live, "TESTED", tmp_path / "auto_trade/selftest_ok.json")
-    monkeypatch.setattr(Paper, "status", lambda _: state)
-    monkeypatch.setattr(selftest, "read_broker", lambda: {"pos": 0, "entries": 0, "stops": 0, "orders": 0})
-    monkeypatch.setattr("builtins.input", lambda text: "开始" if "开始" in text else "")
-    monkeypatch.setattr("ibkr_engine.grid.auto_trade.save", lambda *_, **__: "a")
-
-    def steps(*_):
-        if not passed:
-            raise selftest.Failed("x")
-        state["plans"]["a"].update(realized=0.0, count=1)
-
-    monkeypatch.setattr(selftest, "steps", steps)
-    assert live.selftest_error(CODE)
-    assert selftest.main() == (0 if passed else 1)
-    assert (live.selftest_error(CODE) == "") is passed and live.selftest_error("别的版本")
-    state["code"] = "old"
-    assert selftest.main() == 2
+    monkeypatch.setattr(Paper, "status", lambda _: {"connected": True, "code": "old", "plans": {}})
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("问了"))
+    assert selftest.main() == 2 and "旧版" in capsys.readouterr().out
 
 
 def test_plan_passes_the_real_checks(tmp_path):

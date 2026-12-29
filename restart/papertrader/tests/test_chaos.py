@@ -18,9 +18,9 @@ def wave(sec: float) -> float:
 def chaos(path, seed: int, strategy: str, user: bool = False, live: bool = False) -> Rig:
     rnd, hand = random.Random(seed), random.Random(seed + 1000)
     flat_at = T0 + hand.randint(200, 1500)
-    shares = 30 if live else {"1": 300, "2": 600, "3": 600}[strategy]
+    shares = 3000 if live else {"1": 300, "2": 600, "3": 600}[strategy]
     p = plan(strategy=strategy, shares=shares, end_ts=T0 + 1800)
-    more = {"port": 4001, "venue": Live("U00000000", p["plan_id"], mark(p))} if live else {}
+    more = {"port": 4001, "venue": Live("U00000000", lambda: {p["plan_id"]: mark(p)})} if live else {}
     book = lambda: Store(path, "live" if live else "paper")  # noqa: E731
     rig = Rig(book(), FakeIB("U00000000", 4001) if live else None, plans=[p], **more)
     ib = rig.ib
@@ -96,8 +96,8 @@ def test_ends_flat_whatever_the_user_clicks(tmp_path, seed, strategy):
 
 @pytest.mark.parametrize("user", [False, True])
 @pytest.mark.parametrize("seed", range(12))
-def test_live_never_holds_more_than_thirty_and_ends_flat(tmp_path, seed, user):
-    """实盘那套核对下同样乱来：任何时候不超过 30 股，最后全空。"""
+def test_live_never_holds_more_than_confirmed_and_ends_flat(tmp_path, seed, user):
+    """实盘那套核对下同样乱来：断线时单子留着，任何时候不超过确认过的股数，最后全空。"""
     rig = chaos(tmp_path, seed, "1", user, live=True)
     assert rig.ib.sent and rig.ib.pos == 0 == rig.r.net, (rig.r.state, rig.r.note, rig.r.holds)
     assert not [x for x in rig.ib.book.values() if x.state in ("live", "held")] and rig.r.state == "已结束"
