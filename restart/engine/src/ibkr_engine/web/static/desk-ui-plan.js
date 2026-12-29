@@ -234,7 +234,7 @@
   }
 
   /* 确认类弹窗，规矩和下单核对窗一样：键盘不算，只有点确认才执行；ai 为真时标明并先锁一秒。
-     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、ai、check（返回不能确认的原因，框就不关）、onOk。返回关闭函数 */
+     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、real（true 实盘蓝色、false 模拟灰色、不给就是普通的）、ai、check（返回不能确认的原因，框就不关）、onOk。返回关闭函数 */
   function confirm(opts) {
     var el = document.createElement("div"), escId = "dui-confirm", core = root.DeskCore, no = 'data-dui-no="1" data-ai-exempt="pure-visual"';
     var old = document.getElementById(escId);
@@ -243,7 +243,7 @@
     el.id = escId;
     el._close = close;
     el.innerHTML = U.modal({
-      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: opts.real ? "dui-lg is-fit is-live" : "is-confirm" + (opts.warn ? " is-warn" : ""), maskAttr: 'data-dui-no="1"', closeAttr: no,
+      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: "is-confirm" + (opts.warn ? " is-warn" : "") + (opts.real == null ? "" : opts.real ? " is-live" : " is-sim"), maskAttr: 'data-dui-no="1"', closeAttr: no,
       bodyHtml: opts.bodyHtml,
       footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
     });

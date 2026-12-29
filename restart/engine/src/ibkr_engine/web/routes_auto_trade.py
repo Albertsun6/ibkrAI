@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from ibkr_engine.grid import auto_trade, simulate
-from ibkr_engine.grid.paper import ACTIONS, leftovers, read_account
+from ibkr_engine.grid.paper import ACTIONS, leftovers
 from ibkr_engine.web.http_helpers import guard_panel_write, require_json_dict
 
 
@@ -47,7 +47,7 @@ def register_auto_trade_routes(
         status = paper.status()
         runs = status.pop("plans")
         status.pop("code")
-        more = {"real": True, "account": bool(read_account(engine.cfg.data_dir))} if real else {}
+        more = {"real": True} if real else {}
         return {"ready": paper.ready(engine.cfg), **status, **more}, runs
 
     @app.get("/api/auto-trade/paper")
@@ -98,7 +98,7 @@ def register_auto_trade_routes(
         def save(body: dict[str, Any]) -> str:
             real = bool(body.get("live")) and ok and not paper
             if real:
-                engine.auto_trade_live.set_account(engine.cfg, str(body.get("account") or ""))
+                engine.auto_trade_live.set_account(engine.cfg, engine.broker.managed_accounts())
             pid = auto_trade.save(conn, data_dir, now, body, actor_of(request), ok and paper, ok and not paper)
             plans = auto_trade.latest(conn)
             if real:

@@ -62,8 +62,5 @@
     return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25)), sell: Math.floor(funds / (price * 0.3)) } : null;
   }
 
-  /* 全部成交、且都按最高价算，最多占用多少钱。期货是合约价值，不是保证金 */
-  function worth(p) { return p.shares * p.high * (p.symbol === "MNQ" ? 2 : 1); }
-
-  root.AutoTradeMath = { worth: worth, levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, most: most, round: round, lots: lots };
+  root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, most: most, round: round, lots: lots };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -140,22 +140,6 @@
 
   /* ---------- 弹框 ---------- */
   function close() { if (asking) asking.close(); asking = null; }
-  /* 提交实盘时的确认框：把这条完整摆出来，写明是真钱。点了就算同意，到时间自动买卖，之后不逐单问。账号只存在这台电脑里，不显示 */
-  function realBody(p) {
-    var U = root.DeskUI, M = root.AutoTradeMath, o = M.outcome(p), all = M.levels(p);
-    var side = function (kind) {
-      return all.filter(function (l) { return l.kind === kind; }).sort(function (a, b) { return b.p - a.p; }).map(function (l) { return ctx.money(l.p) + " × " + count(l.qty); }).join("<br>");
-    };
-    var row = function (name, html, tip) { return "<span" + (tip ? ' data-tip="' + tip + '"' : "") + ">" + name + "</span><b>" + html + "</b>"; };
-    return '<div class="dui-real">真钱</div>' + ctx.planCard(p) + '<div class="dui-rows is-pair num">' +
-        row("买入", side("buy")) + row("卖出", side("sell"), "手里没有时就是卖空") + (side("grid") ? row("中间", side("grid")) : "") +
-        row("最多占用", "$" + count(Math.round(M.worth(p))), p.symbol === "MNQ" ? "合约价值，不是保证金" : "全部成交、按最高价算") +
-        row("跌破 " + ctx.money(p.stop_low), '亏约 <span class="dui-down">' + ctx.signed(-o.down) + "</span>") + row("涨破 " + ctx.money(p.stop_high), '亏约 <span class="dui-down">' + ctx.signed(-o.up) + "</span>") +
-        row("两头都止损", '亏约 <span class="dui-down">' + ctx.signed(-o.down - o.up) + "</span>", "先打到一头，再打到另一头") +
-        '<label for="atr-account" data-tip="只存在这台电脑里。登录的不是这个账户就不发单">实盘账号</label>' +
-        U.input({ id: "atr-account", dataAttr: 'autocomplete="off" spellcheck="false" placeholder="' + (paper().account ? "已设，不改就留空" : "U 开头") + '"' }) + "</div>" +
-      "<div>到时间就往你的盈透<b>实盘账户</b>自动买卖，不再问你。价格跳空时会亏得更多。</div>";
-  }
   /* 停止、恢复、平仓共用组件库的确认框，和提交、删除一个样子 */
   function ask(id, name, action, note, warn) {
     var p = planOf(id), price = action === "flat" && p.run.pos;
@@ -230,7 +214,7 @@
   }
 
   root.AutoTradeRun = {
-    init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, realBody: realBody, onClick: onClick, poll: poll, close: close, settle: settle,
+    init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };
 })(typeof window !== "undefined" ? window : globalThis);

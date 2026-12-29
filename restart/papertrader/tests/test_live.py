@@ -376,7 +376,7 @@ def test_account_file_is_private_and_never_shown(ready):
     assert path.stat().st_mode & 0o777 == 0o600
     assert ME not in repr(venue(P))
     for bad in ("DU0000000", "", "abc", "U1,U2"):
-        with pytest.raises(Exception, match="账号不对"):
+        with pytest.raises(Exception, match="不是实盘账户"):
             switch.write_account(ready, bad)
     assert switch.read_account(ready) == ME
 
