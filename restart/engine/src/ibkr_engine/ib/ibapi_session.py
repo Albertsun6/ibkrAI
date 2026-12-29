@@ -204,6 +204,9 @@ class IbapiBroker(
         self._us_mkt_degraded = False
         self._detail_deg_lock = threading.Lock()
         self._account_ready = False
+        # 这一轮 reqPositions 报到的持仓。None 表示这轮已经读完。
+        self._positions_seen: set[str] | None = None
+        self._positions_asked_at = 0.0
         self._thread: threading.Thread | None = None
         self._last_heartbeat = 0.0
         self._last_heartbeat_sent = 0.0
@@ -561,6 +564,7 @@ class IbapiBroker(
                 broker._on_position(account, contract, ib_size(pos), float(avgCost or 0))
 
             def positionEnd(self) -> None:  # noqa: N802
+                broker._on_position_end()
                 broker._account_ready = True
 
             def accountSummaryEnd(self, reqId) -> None:  # noqa: N802
@@ -760,6 +764,9 @@ class IbapiBroker(
 
     def _open_stream_subscriptions(self, now: float) -> None:
         if not self._positions_subscribed:
+            with self._lock:
+                self._positions_seen = set()
+                self._positions_asked_at = time.monotonic()
             if self._send("reqPositions", now=now):
                 self._positions_subscribed = True
         self._open_pnl(now)
@@ -1196,6 +1203,11 @@ class IbapiBroker(
 
     def account_asof(self) -> str:
         return self._account_asof
+
+    def positions_ready(self) -> bool:
+        """重连后持仓有没有读完。最多等 10 秒，盈透一直不回也不能挡住平仓。"""
+        with self._lock:
+            return self._positions_seen is None or time.monotonic() - self._positions_asked_at > 10.0
 
     def account_ready(self) -> bool:
         return bool(self._account_ready)

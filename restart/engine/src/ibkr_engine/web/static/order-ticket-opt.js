@@ -502,7 +502,7 @@
     var base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (state.last || state.lmt));
     if (state.position && state.position.qty) {
       state.side = state.position.qty > 0 ? "sell" : "buy";
-      state.qty = Math.max(1, Math.round(availClose() || Math.abs(state.position.qty)));
+      state.qty = Math.max(1, Math.floor((availClose() || Math.abs(state.position.qty)) + 1e-6));
     }
     if (base > 0) {
       var off = state.secType === "OPT" ? Math.max(0.10, r2(base * 0.15)) : Math.max(1.0, r2(base * 0.03));
@@ -538,7 +538,7 @@
     Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, early: keepEarly, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
     if (state.position && state.position.qty) {
       state.side = state.position.qty > 0 ? "sell" : "buy";
-      state.qty = asRoll ? Math.max(1, Math.round(availClose() || Math.abs(state.position.qty))) : Math.max(1, Math.round(Math.abs(state.position.qty)));
+      state.qty = Math.max(1, Math.floor(((asRoll && availClose()) || Math.abs(state.position.qty)) + 1e-6));
     }
     var natStk = !asRoll && state.secType === "STK" ? (state.side === "sell" ? (state.bid || state.last) : (state.ask || state.last)) : 0;
     var base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (natStk || state.last || state.lmt));

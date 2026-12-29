@@ -783,6 +783,9 @@ def write_ticket_draft(
     }
     if source_draft_id:
         extra["source_draft_id"] = source_draft_id
+    if prepared.intent == "flatten":
+        # 确认时要先撤的挂单。撤完就去掉这一项，见 flatten_gate.clear_way_for_flatten。
+        extra["flatten_cancel_keys"] = list((raw or {}).get("expected_cancel_keys") or [])
     if prepared.quote_last > 0:
         extra["quote"] = {
             "last": prepared.quote_last,
@@ -1109,32 +1112,30 @@ def order_ticket_commit(
                 "message": paper_err,
                 "toast": "模拟盘账号校验拦截",
             }
-        from contextlib import nullcontext
-        from ibkr_engine.trading.flatten_max import orchestrate_flatten_pre_submit
-        from ibkr_engine.trading.locks import flatten_contract_lock
-
-        flat_cm = flatten_contract_lock(rt, prepared) if prepared.intent == "flatten" else nullcontext()
-        with flat_cm:
-            if prepared.intent == "flatten":
-                prepared, early_res = orchestrate_flatten_pre_submit(rt, prepared, commit_source_raw, actor=actor or "panel", lock_held=True)
-                if early_res is not None or prepared is None:
-                    return early_res or {"ok": False, "placed": False, "message": "平仓前置清场中止"}
-            try:
-                draft = write_ticket_draft(rt, prepared, client_nonce=nonce, raw=commit_source_raw)
-            except ValueError as exc:
-                if str(exc) == "conflict":
-                    return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放"}
-                raise
-            if (draft.extra or {}).get("reconcile_required"):
-                return {"ok": False, "placed": False, "reconcile_required": True, "duplicate_prevented": True, "status": "reconcile_required", "status_code": 409, "confirmation_waived": False, "draft_id": draft.id, "order_id": draft.ib_order_id, "sheet": prepared.sheet, "message": "前序同一请求发送结果未决，正在与网关对账，已拦截重复下单", "toast": "结果未决待对账"}
-            if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
-                return {"ok": True, "placed": True, "duplicate_prevented": True, "status": draft.state.value, "confirmation_waived": False, "draft_id": draft.id, "order_id": draft.ib_order_id, "sheet": prepared.sheet, "message": "同一确认请求已受理，跳过重复下单", "toast": "已提交"}
-            if draft.state == DraftState.SUBMITTING:
-                return {"ok": False, "placed": False, "duplicate_prevented": True, "status": draft.state.value, "confirmation_waived": False, "draft_id": draft.id, "sheet": prepared.sheet, "message": "同一草稿正在提交中，请勿重复下单", "toast": "正在提交中"}
-            if draft.state != DraftState.PENDING_CONFIRM:
-                return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": draft.id, "sheet": prepared.sheet, "message": f"该幂等键状态为 {draft.state_zh}，不能重复提交"}
-            # 一阶段提交强制忽略客户端预填的风险放行标志，必须先经过服务端风控判定
-            outcome = rt._confirm_order_page_click(draft.id, actor or "panel", ack_warnings=False, ack_over_limit=False)
+        try:
+            draft = write_ticket_draft(rt, prepared, client_nonce=nonce, raw=commit_source_raw)
+        except ValueError as exc:
+            if str(exc) == "conflict":
+                return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "message": "幂等键 client_nonce 与历史下单参数不一致，拒绝重放"}
+            raise
+        if (draft.extra or {}).get("reconcile_required"):
+            return {"ok": False, "placed": False, "reconcile_required": True, "duplicate_prevented": True, "status": "reconcile_required", "status_code": 409, "confirmation_waived": False, "draft_id": draft.id, "order_id": draft.ib_order_id, "sheet": prepared.sheet, "message": "前序同一请求发送结果未决，正在与网关对账，已拦截重复下单", "toast": "结果未决待对账"}
+        if draft.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}:
+            return {"ok": True, "placed": True, "duplicate_prevented": True, "status": draft.state.value, "confirmation_waived": False, "draft_id": draft.id, "order_id": draft.ib_order_id, "sheet": prepared.sheet, "message": "同一确认请求已受理，跳过重复下单", "toast": "已提交"}
+        if draft.state == DraftState.SUBMITTING:
+            return {"ok": False, "placed": False, "duplicate_prevented": True, "status": draft.state.value, "confirmation_waived": False, "draft_id": draft.id, "sheet": prepared.sheet, "message": "同一草稿正在提交中，请勿重复下单", "toast": "正在提交中"}
+        if draft.state != DraftState.PENDING_CONFIRM:
+            return {"ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": draft.id, "sheet": prepared.sheet, "message": f"该幂等键状态为 {draft.state_zh}，不能重复提交"}
+        # 一阶段提交强制忽略客户端预填的风险放行标志，必须先经过服务端风控判定
+        outcome = rt._confirm_order_page_click(draft.id, actor or "panel", ack_warnings=False, ack_over_limit=False)
+        if outcome.get("flatten_early"):
+            return {**outcome, "sheet": prepared.sheet, "draft_id": ""}
+        if prepared.intent == "flatten":
+            # 撤单期间成交过的话，数量按最新持仓收小了，回给页面的也用收小后的。
+            now_draft = rt.store.get_draft(draft.id) or draft
+            prepared.sheet["qty"] = float(now_draft.qty)
+            prepared.sheet["notional"] = float(now_draft.notional_usd)
+            prepared.sheet["commission"] = (now_draft.extra or {}).get("commission_est")
         placed = bool(outcome.get("ok"))
         msg = str(outcome.get("message") or "")
         need_ack = bool(outcome.get("need_ack"))
@@ -1159,7 +1160,8 @@ def order_ticket_commit(
             "order_id": outcome.get("order_id"),
             "sheet": prepared.sheet,
             "message": msg,
-            "toast": "已提交" if placed else msg,
+            "toast": msg if outcome.get("child_reject") else "已提交" if placed else msg,
+            "child_reject": bool(outcome.get("child_reject")),
         }
         if placed:
             from ibkr_engine.engine_snapshot import next_snapshot_seq, snapshot_epoch

@@ -230,6 +230,7 @@ def bind_and_cancel_manual_orders_client0(
     matched: dict[int, int] = {}
     acked: set[int] = set()
     fatal_err: dict[str, str] = {}
+    refused: dict[int, str] = {}
 
     class _BindCancelApp(EWrapper, EClient):
         def __init__(self) -> None:
@@ -284,7 +285,12 @@ def bind_and_cancel_manual_orders_client0(
                         acked.add(int(reqId))
                         if len(acked) >= len(matched):
                             done_ev.set()
-            elif code in {135, 136, 161, 201, 10147, 10148}:
+            elif code in {10147, 10148}:
+                # 二选一单被连带撤掉时也回这两个码。等它的状态，等到「已撤」就算成功。
+                with lock:
+                    if int(reqId) in matched:
+                        refused[int(reqId)] = f"手动单撤单被拒（{code} {msg}）"
+            elif code in {135, 136, 161, 201}:
                 with lock:
                     if int(reqId) in matched:
                         fatal_err.setdefault("code", f"cancel_err_{code}")
@@ -316,6 +322,10 @@ def bind_and_cancel_manual_orders_client0(
         for bound_oid, _pid in to_cancel:
             app.cancelOrder(int(bound_oid), cancel_arg)
         if not done_ev.wait(timeout=max(2.5, float(timeout_sec))):
+            with lock:
+                why = next((txt for oid, txt in refused.items() if oid not in acked), "")
+            if why:
+                return {"ok": False, "code": "cancel_refused", "message": why}
             return {"ok": False, "code": "cancel_ack_timeout", "message": "等待 TWS 手动单撤单回执超时，已中止平仓以防超卖"}
         with lock:
             err_snap = dict(fatal_err)

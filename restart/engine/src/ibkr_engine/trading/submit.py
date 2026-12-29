@@ -25,7 +25,7 @@ from ibkr_engine.risk import check_risk
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.state_machine import EngineStore, _parse_ts
 from ibkr_engine.trading.ib_error_zh import format_ibkr_error_zh, format_ibkr_warnings_zh, translate_ibkr_error
-from ibkr_engine.trading.order_ack import arm_order_ack, disarm_order_ack, paper_account_guard_error, paper_non_live_quote_allowed
+from ibkr_engine.trading.order_ack import arm_order_ack, arm_order_acks, disarm_order_ack, disarm_order_acks, order_gone_cancelled, paper_account_guard_error, paper_non_live_quote_allowed, wait_cancelled
 from ibkr_engine.trading.order_checks import (
     DONE_ORDER_STATUS, NON_AMENDABLE_TYPES, book_orders_strict, bracket_cancel_plan,
     build_policy_spec as _policy_spec, credential_error as _credential_error,
@@ -594,22 +594,21 @@ def _submit_bracket(
     pre_extra["oca_group"] = oca
     store.set_extra(draft.id, pre_extra)
     save_record(store, draft.id, make_record(parent_id, take_id, stop_id))
-    arm_order_ack(broker, client, parent_id, "place")
+    arm_order_acks(broker, client, live_ids)
     submit_params = {**_params(draft, credential), "leg_ids": [int(x) for x in live_ids]}
     for idx, (leg, order_id, built_order) in enumerate(built_orders):
         permit = SubmitPermit(draft.id, "place", order_id, True)
         try:
             _send_place(client, permit, contract, built_order)
         except Exception as exc:
+            disarm_order_acks(broker, client, live_ids)
             if idx == 0 and isinstance(exc, OrderSubmitForbidden):
-                disarm_order_ack(broker, client, parent_id)
                 clear_unsent_bracket_record(store, draft.id)
                 store.release_submit_claim(draft.id, "报单守卫拦截", clear_oid=parent_id)
                 message = f"报单被拒：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=submit_params, order_id=order_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message, order_id=order_id, margin=margin or "拿不到")
             if idx == 0:
-                disarm_order_ack(broker, client, parent_id)
                 mark_submit_reconcile_required(store, draft.id, order_id=parent_id, actor=actor, channel=channel, credential=credential, error=str(exc), broker=broker, reason="transport_error", note=f"reconcile bracket {channel}")
                 message = f"括号单发送状态未决（主单 {parent_id}），已锁定防重发待与网关对账：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=submit_params, order_id=order_id, status="reconcile_required", detail=message)
@@ -642,7 +641,7 @@ def _submit_bracket(
         detail=margin or "拿不到",
     )
     return _with_quote_note(
-        SubmitOutcome(True, "submitted", "已提交", order_id=parent_id, warnings=warnings, margin=margin or "拿不到", meta={"draft_id": draft.id}),
+        SubmitOutcome(True, "submitted", "已提交", order_id=parent_id, warnings=warnings, margin=margin or "拿不到", meta={"draft_id": draft.id, "child_ids": [int(x) for x in live_ids if int(x) != int(parent_id)]}),
         quote_note,
     )
 
@@ -720,21 +719,20 @@ def _submit_oca_pair(
     pre_extra["oca_pair"] = True
     store.set_extra(draft.id, pre_extra)
     save_record(store, draft.id, make_record(0, take_id, stop_id))
-    arm_order_ack(broker, client, take_id, "place")
+    arm_order_acks(broker, client, [take_id, stop_id])
     oca_params = {**_params(draft, credential), "leg_ids": [take_id, stop_id]}
     for idx, (leg, order_id, permit, out_order) in enumerate(compiled_legs):
         try:
             _send_place(client, permit, contract, out_order)
         except Exception as exc:
+            disarm_order_acks(broker, client, [take_id, stop_id])
             if idx == 0 and isinstance(exc, OrderSubmitForbidden):
-                disarm_order_ack(broker, client, take_id)
                 clear_unsent_bracket_record(store, draft.id)
                 store.release_submit_claim(draft.id, "OCA 报单守卫拦截", clear_oid=take_id)
                 message = f"报单被拒：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=oca_params, order_id=order_id, status="rejected", detail=message)
                 return SubmitOutcome(False, "rejected", message, order_id=order_id)
             if idx == 0:
-                disarm_order_ack(broker, client, take_id)
                 mark_submit_reconcile_required(store, draft.id, order_id=take_id, actor=actor, channel=channel, credential=credential, error=str(exc), broker=broker, reason="transport_error", note=f"reconcile oca {channel}")
                 message = f"OCA 发送状态未决（{take_id}），已锁定防重发待与网关对账：{exc}"
                 _log_submit(store, draft_id=draft.id, actor=actor, channel=channel, action="place", params=oca_params, order_id=order_id, status="reconcile_required", detail=message)
@@ -767,7 +765,7 @@ def _submit_oca_pair(
         detail=f"OCA:{oca} ({take_id},{stop_id})",
     )
     return _with_quote_note(
-        SubmitOutcome(True, "submitted", "已提交止盈止损 OCA", order_id=take_id, warnings=[], margin="未试算", meta={"draft_id": draft.id}),
+        SubmitOutcome(True, "submitted", "已提交止盈止损 OCA", order_id=take_id, warnings=[], margin="未试算", meta={"draft_id": draft.id, "child_ids": [stop_id]}),
         quote_note,
     )
 
@@ -943,6 +941,38 @@ def _classify_legs_topology(legs: list, extra: dict[str, Any]) -> tuple[str, str
     return "bracket", ""
 
 
+def _market_risk_reason(draft, quote, cfg, broker: Any, positions, daily_pnl: float, moment: datetime) -> str:
+    """价格、实时性、时段和风控检查。只读，返回拒绝原因，空串为通过。"""
+    from ibkr_engine.models import OrderIntent
+
+    reason = _deviation_reason(draft, quote, cfg, moment) or _realtime_reason(
+        quote, allow_non_live=paper_non_live_quote_allowed(cfg, broker)
+    )
+    if reason:
+        return reason
+    policy = _policy_for_draft(draft, moment)
+    if not policy.ok:
+        return "；".join(policy.errors)
+    intent = OrderIntent(
+        idempotency_key=draft.idempotency_key,
+        strategy_id=draft.strategy_id,
+        rule_id=draft.rule_id,
+        symbol=draft.symbol,
+        con_id=draft.con_id,
+        side=draft.side,
+        qty=draft.qty,
+        order_type=policy.order_type,
+        limit_price=policy.limit_price,
+        reason=draft.reason,
+        target_qty=draft.target_qty,
+        current_qty=draft.current_qty,
+        notional_usd=draft.notional_usd,
+        example=False,
+    )
+    verdict = check_risk(intent, list(positions or []), daily_pnl, cfg)
+    return "" if verdict.ok else verdict.message
+
+
 def submit_confirmed_draft(
     store: EngineStore,
     cfg,
@@ -1025,42 +1055,12 @@ def submit_confirmed_draft(
 
     if confirmation_deadline(draft, moment) <= moment:
         return SubmitOutcome(False, "rejected", _pmsg("submit.draft_expired"))
-    moved = _deviation_reason(draft, quote, cfg, moment)
-    if moved:
-        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=moved)
-        return SubmitOutcome(False, "rejected", moved)
+    blocked = _market_risk_reason(draft, quote, cfg, broker, positions, daily_pnl, moment)
+    if blocked:
+        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=blocked)
+        return SubmitOutcome(False, "rejected", blocked)
     quote_note = _no_live_quote_note(quote, cfg, moment)
-    live_px = _realtime_reason(quote, allow_non_live=paper_non_live_quote_allowed(cfg, broker))
-    if live_px:
-        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=live_px)
-        return SubmitOutcome(False, "rejected", live_px)
-    policy = _policy_for_draft(draft, moment)
-    if not policy.ok:
-        message = "；".join(policy.errors)
-        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=message)
-        return SubmitOutcome(False, "rejected", message)
-    from ibkr_engine.models import OrderIntent
 
-    intent = OrderIntent(
-        idempotency_key=draft.idempotency_key,
-        strategy_id=draft.strategy_id,
-        rule_id=draft.rule_id,
-        symbol=draft.symbol,
-        con_id=draft.con_id,
-        side=draft.side,
-        qty=draft.qty,
-        order_type=policy.order_type,
-        limit_price=policy.limit_price,
-        reason=draft.reason,
-        target_qty=draft.target_qty,
-        current_qty=draft.current_qty,
-        notional_usd=draft.notional_usd,
-        example=False,
-    )
-    verdict = check_risk(intent, list(positions or []), daily_pnl, cfg)
-    if not verdict.ok:
-        _log_submit(store, draft_id=draft_id, actor=actor, channel=channel, action="reject", params={"draft_id": draft_id}, order_id=None, status="rejected", detail=verdict.message)
-        return SubmitOutcome(False, "rejected", verdict.message)
     if not store.claim_for_submit(draft_id):
         current = store.get_draft(draft_id)
         if current is not None and current.state == DraftState.SUBMITTING:
@@ -1827,6 +1827,7 @@ def execute_panel_bind_cancel(
         return {"ok": False, "message": "交易开关未打开，拒绝自动撤单"}
     if g := paper_account_guard_error(cfg, broker):
         return {"ok": False, "message": g}
+    cancelled: list[int] = []
     chk_book = book if book is not None else broker
     if hasattr(chk_book, "readonly_status"):
         try:
@@ -1841,20 +1842,32 @@ def execute_panel_bind_cancel(
             return {"ok": False, "message": str(exc)}
         wait_fn = getattr(broker, "wait_order_ack", None)
         for oid, ref_did in engine_targets:
+            if order_gone_cancelled(chk_book, int(oid)):
+                # 二选一单撤了一张，盈透会把同组另一张也撤掉，不用再撤。
+                cancelled.append(int(oid))
+                if hasattr(chk_book, "drop_open_order"):
+                    chk_book.drop_open_order(int(oid))
+                continue
             arm_order_ack(broker, client, int(oid), "cancel")
             permit = SubmitPermit(ref_did or draft_id, "cancel", int(oid), True, channel="panel")
             try:
                 _send_cancel(client, permit)
             except Exception as exc:
                 disarm_order_ack(broker, client, int(oid))
-                return {"ok": False, "message": f"引擎单 #{oid} 撤单被拒：{exc}"}
+                return {"ok": False, "cancelled": cancelled, "message": f"引擎单 #{oid} 撤单被拒：{exc}"}
             if callable(wait_fn):
                 ack = wait_fn(int(oid), timeout=timeout_sec) or {}
                 if ack.get("ack_cancel_fail") or not ack.get("ack_cancel_ok"):
                     ack_fail = str(ack.get("ack_cancel_fail") or "").strip()
-                    return {"ok": False, "message": f"引擎单 #{oid} 撤单未获确认：{format_ibkr_error_zh(ack_fail, bare=True) if ack_fail else '超时'}"}
+                    # 「撤不了」也可能是因为它刚被连带撤掉。以盈透报的最新状态为准，状态稍晚到就等一下。
+                    if wait_cancelled(chk_book, int(oid)):
+                        ack_fail = ""
+                        ack = {"ack_cancel_ok": True}
+                if not ack.get("ack_cancel_ok") or ack.get("ack_cancel_fail"):
+                    return {"ok": False, "cancelled": cancelled, "message": f"引擎单 #{oid} 撤单未获确认：{format_ibkr_error_zh(ack_fail, bare=True) if ack_fail else '超时'}"}
             if hasattr(chk_book, "drop_open_order"):
                 chk_book.drop_open_order(int(oid))
+            cancelled.append(int(oid))
             _log_submit(store, draft_id=ref_did or draft_id, actor=actor, channel="panel", action="flatten_cancel", params={"ib_order_id": int(oid)}, order_id=int(oid), status="Cancelled", detail="flatten")
     if manual_perm_ids:
         permit = SubmitPermit(draft_id, "bind_cancel", 0, True, channel="panel")
@@ -1868,7 +1881,7 @@ def execute_panel_bind_cancel(
         finally:
             clear_submit()
         if not res.get("ok"):
-            return {"ok": False, "message": str(res.get("message") or "TWS 手动单绑定代撤失败")}
+            return {"ok": False, "cancelled": cancelled, "message": str(res.get("message") or "TWS 手动单绑定代撤失败")}
         _log_submit(store, draft_id=draft_id, actor=actor, channel="panel", action="bind_cancel", params={"perm_ids": list(res.get("cancelled_perm_ids") or [])}, order_id=None, status="Cancelled", detail="client0_bind_cancel")
     return {"ok": True, "message": "已全部撤单"}
 

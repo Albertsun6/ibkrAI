@@ -514,6 +514,28 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         emit_grok(self.store, self.grokbot, f"grokbot:{event}:{draft.id}:{outcome.status}:{outcome.message}", event, payload)
 
     def confirm_and_submit(self, draft_id: str, credential: dict, *, ack_warnings: bool = False) -> dict:
+        from ibkr_engine.trading.flatten_gate import cancelled_note, clear_way_for_flatten
+        from ibkr_engine.trading.locks import flatten_contract_lock
+
+        draft = self.store.get_draft(draft_id)
+        if draft is None or "flatten_cancel_keys" not in (draft.extra or {}):
+            return self._confirm_locked(draft_id, credential, ack_warnings=ack_warnings)
+        with flatten_contract_lock(self, draft):
+            draft = self.store.get_draft(draft_id) or draft
+            gone: list[dict] = []
+            if draft.state == DraftState.PENDING_CONFIRM and "flatten_cancel_keys" in (draft.extra or {}) and self._expired_block(draft_id, credential) is None:
+                early, gone = clear_way_for_flatten(self, draft, credential)
+                if early is not None:
+                    self.store.audit(str(credential.get("actor") or ""), "confirm_submit", detail=f"{draft_id}:{early.get('status')}:{early.get('message')}")
+                    if early.get("flatten_early"):
+                        self._retire_failed_panel_audit(draft_id, {**early, "ok": False})
+                    return early
+            res = self._confirm_locked(draft_id, credential, ack_warnings=ack_warnings)
+        if gone and not res.get("ok") and res.get("status") not in {"reconcile_required", "partial_rejected"}:
+            res["message"] = f"{res.get('message') or '平仓单没发出去'}{cancelled_note(gone)}"
+        return res
+
+    def _confirm_locked(self, draft_id: str, credential: dict, *, ack_warnings: bool = False) -> dict:
         from ibkr_engine.trading.order_ack import finalize_place_ack
         from ibkr_engine.trading.submit import _CONFIRM_LOCK
 
@@ -534,7 +556,10 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 actor=str(credential.get("actor") or ""),
                 channel=str(credential.get("channel") or ""),
                 outcome_dict=res,
+                child_ids=list(res_meta.get("child_ids") or []),
             )
+            if res.get("child_reject"):
+                emit(self.store, self.notifier, f"child-reject:{draft_id}", EVENT_DRAFT_REJECTED, {"draft_id": draft_id, "message": res["message"]})
         return res
 
     def _cushion_now(self) -> float | None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from ibkr_engine.constants import DraftState
@@ -218,6 +219,27 @@ def _dedupe_warnings(*groups: Any) -> list[str]:
     return out
 
 
+def order_gone_cancelled(book: Any, order_id: int) -> bool:
+    """盈透已经报了「已撤」。查不到或状态不明都不算。"""
+    try:
+        rows = list(book.open_orders() or [])
+    except Exception:
+        return False
+    return any(
+        int(getattr(o, "ib_order_id", 0) or 0) == order_id and str(getattr(o, "status", "") or "") in {"Cancelled", "ApiCancelled"}
+        for o in rows
+    )
+
+
+def wait_cancelled(book: Any, order_id: int, timeout_sec: float = 1.0) -> bool:
+    deadline = time.monotonic() + timeout_sec
+    while not order_gone_cancelled(book, order_id):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
 def arm_order_ack(broker: Any, client: Any, order_id: int, action: str = "place") -> None:
     """在发包前注册回执监听器（FakeBroker 无该方法时安全跳过）。"""
     for obj in (broker, client):
@@ -236,6 +258,35 @@ def disarm_order_ack(broker: Any, client: Any, order_id: int) -> None:
             return
 
 
+def arm_order_acks(broker: Any, client: Any, order_ids: list[int]) -> None:
+    for oid in order_ids:
+        arm_order_ack(broker, client, int(oid), "place")
+
+
+def disarm_order_acks(broker: Any, client: Any, order_ids: list[int]) -> None:
+    for oid in order_ids:
+        disarm_order_ack(broker, client, int(oid))
+
+
+def _child_rejects(broker: Any, store: Any, draft_id: str, child_ids: list[int], timeout_sec: float) -> list[str]:
+    """止盈、止损单的回执：被拒的列出来，原因记到草稿上。没等到回执不算被拒。"""
+    from ibkr_engine.trading.bracket import read_record
+
+    draft = store.get_draft(draft_id)
+    record = (read_record(store.conn, draft) if draft is not None else None) or {}
+    out: list[str] = []
+    for oid in child_ids:
+        ack = broker.wait_order_ack(int(oid), timeout=timeout_sec) or {}
+        why = str(ack.get("hard_reject") or "").strip()
+        if not why:
+            continue
+        name = "止损单" if int((record.get("stop_loss") or {}).get("order_id") or 0) == int(oid) else "止盈单"
+        out.append(f"{name}被盈透拒了：{format_ibkr_error_zh(why, bare=True)}")
+    if out and draft is not None:
+        store.set_extra(draft_id, {**(draft.extra or {}), "child_reject": out})
+    return out
+
+
 def finalize_place_ack(
     broker: Any,
     store: Any,
@@ -246,6 +297,7 @@ def finalize_place_ack(
     channel: str,
     outcome_dict: dict[str, Any],
     timeout_sec: float = 3.0,
+    child_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """在全局提交锁之外等待 IBKR 对新单的首次回执；明确硬拒单才回退，超时绝不误撤。"""
     result = dict(outcome_dict)
@@ -301,6 +353,11 @@ def finalize_place_ack(
             result["ib_status"] = str(obs["status"])
         result["ack_state"] = "accepted"
         result["message"] = _pmsg("submit.ack_accepted")
+        rejected = _child_rejects(broker, store, draft_id, child_ids or [], timeout_sec)
+        if rejected:
+            result["child_reject"] = True
+            result["message"] = f"主单已挂，但{'；'.join(rejected)}。请尽快补挂或撤掉主单"
+            store.audit(actor, "child_ack_reject", detail=f"{draft_id}:{result['message']}")
         return result
 
     # 没回执不等于没发出去，也可能丢在路上：交给自动对账，盈透那边查到就算提交了，确认没有才作废。

@@ -1212,6 +1212,8 @@ class IbapiPortfolioMixin:
         removed = False
         with self._lock:
             prev = self._positions.get(key)
+            if getattr(self, "_positions_seen", None) is not None:
+                self._positions_seen.add(key)
             if qty == 0:
                 self._positions.pop(key, None)
                 removed = True
@@ -1326,6 +1328,18 @@ class IbapiPortfolioMixin:
                     seen_model.add(con_id)
                 break
 
+    def _on_position_end(self) -> None:
+        """盈透只报现在还有的持仓：断线期间平掉的不会补报 0，这轮没报到的就删掉。"""
+        with self._lock:
+            seen, self._positions_seen = self._positions_seen, None
+            gone = [] if seen is None else [k for k in self._positions if k not in seen]
+            for key in gone:
+                self._positions.pop(key, None)
+        if gone:
+            log.info("重连后有 %d 个持仓盈透没再报到，已从持仓里去掉", len(gone))
+            self._sync_pnl_single()
+            self._notify_market_dirty(force=True)
+
     def _on_position(self, account: str, contract: Any, qty: float, avg_cost: float) -> None:
         symbol = getattr(contract, "symbol", "") or ""
         con_id = int(getattr(contract, "conId", 0) or 0)
@@ -1336,6 +1350,8 @@ class IbapiPortfolioMixin:
         key = f"{symbol}:{con_id}"
         with self._lock:
             prev = self._positions.get(key)
+            if getattr(self, "_positions_seen", None) is not None:
+                self._positions_seen.add(key)
             if qty == 0:
                 self._positions.pop(key, None)
             else:

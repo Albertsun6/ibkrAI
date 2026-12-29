@@ -464,7 +464,7 @@
           });
         }
         var msg = (out && (out.toast || out.message)) || "";
-        if (msg) toast(msg, out && out.ok ? "info" : "error");
+        if (msg) toast(msg, out && out.ok && !out.child_reject ? "info" : "error");
         afterDone(options, Object.assign({}, out || {}, { frozenBody: frozenBody }));
       }).catch(function () {
         if (myEpoch !== modalEpoch) return;
