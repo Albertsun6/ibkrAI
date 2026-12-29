@@ -86,17 +86,12 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
         "X-CSRF-Token": csrf,
     }
 
-    called = {"flex": 0, "stt": 0, "range": 0, "ai_ro": 0, "ai_disp": 0}
+    called = {"flex": 0, "range": 0, "ai_ro": 0, "ai_disp": 0}
 
     def _slow_sync_flex(*_args, **_kwargs):
         called["flex"] += 1
         time.sleep(0.25)
         return {"ok": True, "skipped": True}
-
-    def _slow_transcribe(_audio_bytes, *, content_type="audio/webm"):
-        called["stt"] += 1
-        time.sleep(0.25)
-        return {"ok": True, "text": "买100股NVDA", "content_type": content_type}
 
     def _slow_range_pricer(*_args, **_kwargs):
         called["range"] += 1
@@ -114,7 +109,6 @@ def test_async_routes_do_not_block_event_loop(engine, monkeypatch):
         return {"ok": True, "branch": "dispatch"}
 
     monkeypatch.setattr(engine, "sync_flex_now", _slow_sync_flex)
-    monkeypatch.setattr("ibkr_engine.voice_order.transcribe.transcribe_audio", _slow_transcribe)
     monkeypatch.setattr(engine, "analyze_intraday_option_range", _slow_range_pricer)
     monkeypatch.setattr("ibkr_engine.web.routes_ai.exec_ai_tool", _slow_ai_tool)
     monkeypatch.setattr(app.state.ai_broker, "dispatch", _slow_ai_dispatch)

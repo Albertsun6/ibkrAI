@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`224` 个业务模块（共 `104951` 行） · 前端静态 JS：`84` 个文件（共 `54819` 行）
+- 后端 Python：`223` 个业务模块（共 `104912` 行） · 前端静态 JS：`84` 个文件（共 `54811` 行）
 - HTTP/WS 路由：`176` 条 · SQLite 表：`35` 张 · 自动化测试：`200` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -46,14 +46,14 @@
 - `restart/engine/src/ibkr_engine/api_health.py` (742L) — API 协议契约漂移与异常跟踪自愈模块（ADR-0010，纯只读追踪与安全自愈，绝不触碰报单边界）。
 - `restart/engine/src/ibkr_engine/assistant_reads.py` (237L) — 助手只读：新闻短文、合并关注、缓存日 K。
 - `restart/engine/src/ibkr_engine/atomic_json.py` (99L) — 统一 JSON 原子持久化与 CSV 安全转义基础设施。
-- `restart/engine/src/ibkr_engine/auto_updater.py` (926L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
+- `restart/engine/src/ibkr_engine/auto_updater.py` (948L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
 - `restart/engine/src/ibkr_engine/backup.py` (999L) — SQLite WAL 一致性在线热备、校验、滚动清理与隔离恢复演练（叶子模块，零报单写入口）。
 - `restart/engine/src/ibkr_engine/bar_freshness.py` (46L) — 日 K 够不够拿来算列表涨幅。
 - `restart/engine/src/ibkr_engine/bookkeeping.py` (1214L) — 统一财务记账总账/明细账引擎（ADR-0024 v11）：多归属零毁坏管理、唯一分润台账、同源总账与批量改归属。
 - `restart/engine/src/ibkr_engine/chart_math.py` (665L) — 走势图用的周期表和指标。只根据 IB 已经返回的 K 线计算，不访问外部行情。
 - `restart/engine/src/ibkr_engine/clock.py` (49L) — 系统时钟与测试冻结时钟抽象（统一提供 UTC 与美东 ET 时间）。
 - `restart/engine/src/ibkr_engine/company_names.py` (345L) — 股票代码到中文名、英文全名。只读本地对照表，不向 IB 查合约。
-- `restart/engine/src/ibkr_engine/config.py` (566L) — 引擎配置加载器：合并程序默认、个人目录 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。
+- `restart/engine/src/ibkr_engine/config.py` (564L) — 引擎配置加载器：合并程序默认、个人目录 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。
 - `restart/engine/src/ibkr_engine/constants.py` (320L) — 安全边界与端口常量。改这里等于改铁律。
 - `restart/engine/src/ibkr_engine/daily_backfill.py` (96L) — 选股、关注、持仓要补的日 K。
 - `restart/engine/src/ibkr_engine/db.py` (945L) — SQLite WAL 数据库连接管理、Schema 建表与渐进式表结构迁移。
@@ -153,7 +153,7 @@
 - `restart/engine/src/ibkr_engine/order_page.py` (169L) — 下单页和紧凑草稿表。
 - `restart/engine/src/ibkr_engine/order_policy.py` (353L) — 峰哥确认的 9 条挂单默认规则。只校验草稿，不下单。
 - `restart/engine/src/ibkr_engine/order_presets.py` (222L) — 按资产类别（正股 STK / 期权 OPT）存储与校验默认下单预设参数。
-- `restart/engine/src/ibkr_engine/order_preview.py` (1053L) — 服务端下单预览绑定与面板 CSRF 安全守卫（preview_id / digest / 同源 + CSRF token）。
+- `restart/engine/src/ibkr_engine/order_preview.py` (1038L) — 服务端下单预览绑定与面板 CSRF 安全守卫（preview_id / digest / 同源 + CSRF token）。
 - `restart/engine/src/ibkr_engine/order_ticket.py` (1684L) — 面板下单区核心校验与核对单组装（二期：直连 API · 全系条件单 · 持仓 OCA · 单腿期权与正股触发）。
 - `restart/engine/src/ibkr_engine/order_ticket_unifier.py` (371L) — 单源下单预检与载荷归一化模块（ADR-0022）。
 - `restart/engine/src/ibkr_engine/position_protection.py` (206L) — 持仓保护覆盖率纯计算模块（只读，不含任何报单逻辑）。
@@ -250,7 +250,6 @@
 - `restart/engine/src/ibkr_engine/voice_order/normalize.py` (175L) — 中文口语数字、金额、期权方向与日期规范化。
 - `restart/engine/src/ibkr_engine/voice_order/parser.py` (760L) — 语音口令解析器：规则优先（<5ms）+ 可选沙盒模型兜底。
 - `restart/engine/src/ibkr_engine/voice_order/safety.py` (71L) — 语音固定指令前置语义安全门禁与显式现价 BBO 标记（叶子模块，仅依赖 voice_order.normalize）。
-- `restart/engine/src/ibkr_engine/voice_order/transcribe.py` (44L) — 可选服务端音频转写兜底（Whisper 兼容 HTTP 接口）。
 - `restart/engine/src/ibkr_engine/voice_slot_probing.py` (1018L) — 本地语音/AI 多轮缺参追问与补槽状态机（纯内存 TTL 草稿池 + 增量槽位解析 + 单轮原话溯源）。
 - `restart/engine/src/ibkr_engine/voice_wake.py` (799L) — AI 入口本地常驻语音唤醒配置、回环门禁、独立票据池与 18081 WS 安全代理。
 
@@ -323,7 +322,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1147L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
 - `restart/engine/src/ibkr_engine/web/static/desk-tech.js` (384L) [`DeskTech`] — 状态自适应技术分析与涨跌评估前端渲染器（window.DeskTech）。
 - `restart/engine/src/ibkr_engine/web/static/desk-ui-plan.js` (306L) — DeskUI 扩展（ADR-0019）：两行页头、左右开关、位置条、价位图、名值卡片、列宽贴合。全局规则，别的列表也用这里的。
-- `restart/engine/src/ibkr_engine/web/static/desk-ui.js` (531L) [`DeskUI`] — 合天公共 UI 组件库（window.DeskUI，ADR-0019）：统一高密度紧凑顶栏（≤2行）、零常驻帮助、data-tip 悬停提示。
+- `restart/engine/src/ibkr_engine/web/static/desk-ui.js` (523L) [`DeskUI`] — 合天公共 UI 组件库（window.DeskUI，ADR-0019）：统一高密度紧凑顶栏（≤2行）、零常驻帮助、data-tip 悬停提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-workbench.js` (898L) [`DeskWorkbench`] — 持仓与选股统一工作台配置（列表 + 多图宫格 + 右侧共享详情）及跨页共享字段目录（window.DeskWorkbench）。
 - `restart/engine/src/ibkr_engine/web/static/desk.js` (1285L) [`DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
 - `restart/engine/src/ibkr_engine/web/static/feature-settings.js` (63L) [`FeatureSettings`] — 功能开关（ADR-0039）：「设置 → 功能」的列表，和首次配置向导里的「要用哪些功能」共用。

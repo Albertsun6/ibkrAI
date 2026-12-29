@@ -226,6 +226,13 @@ def test_funnel_detector_and_warning():
     assert warn_if_funnel_on(panel_auth="token", runner=lambda _: _P("Funnel on")) == ""
 
 
+def test_assistant_api_is_off_when_nothing_is_written(tmp_path, monkeypatch):
+    monkeypatch.delenv("IBKR_ENGINE_ASSISTANT_ENABLED", raising=False)
+    path = tmp_path / "engine.yaml"
+    path.write_text("account:\n  mode: paper\n", encoding="utf-8")
+    assert load_config(path, data_dir=tmp_path, load_dotenv=False).assistant_enabled is False
+
+
 def test_yaml_deploy_default_disables_assistant_api_403(tmp_path, fake, clock, monkeypatch, isolate_from_deployment_env):
     """生产 engine.yaml 默认 assistant.enabled=false，无需助手密钥即可启动，且所有 /assistant/v1/* 返回 403。"""
     monkeypatch.setenv("IBKR_ENGINE_ACCOUNT_MODE", "paper")

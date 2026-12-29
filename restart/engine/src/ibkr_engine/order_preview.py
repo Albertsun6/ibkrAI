@@ -810,21 +810,6 @@ def apply_ai_stk_session_defaults(engine: Any, clean_req: dict[str, Any]) -> Non
     clean_req["include_early"] = bool(want_early)
 
 
-def supersede_live_run_previews(engine: Any, run_id: str) -> list[str]:
-    """跨轮实时对话新发预览前，释放同一 persistent run_id 上一轮未消费的预览锁。"""
-    rk = str(run_id or "").strip()
-    if not rk:
-        return []
-    dismissed: list[str] = []
-    pstore = getattr(engine, "_order_previews", None)
-    if pstore is not None and callable(getattr(pstore, "dismiss_active_ai_previews", None)):
-        dismissed.extend(pstore.dismiss_active_ai_previews(ai_run_id=rk))
-    astore = getattr(engine, "_order_action_previews", None)
-    if astore is not None and callable(getattr(astore, "dismiss_active_ai_previews", None)):
-        dismissed.extend(astore.dismiss_active_ai_previews(ai_run_id=rk))
-    return dismissed
-
-
 def dismiss_all_active_ai_previews(engine: Any, *, preview_id: str = "", ai_run_id: str = "") -> tuple[list[str], bool]:
     """按前缀/run_id 精准作废待核对 AI 预览（未知前缀拒绝；存在提交中改撤返回 committing=True）。"""
     pid = str(preview_id or "").strip()

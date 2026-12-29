@@ -92,4 +92,4 @@
 | [ADR-0042](0042-auto-trade-live-execution.md) | 自动交易在实盘账户里自己下单 | `Accepted` | 2026-12-29 | 自动交易 / 下单出口 / 监控页 | 承接 [ADR-0041](0041-auto-trade-paper-execution.md)，只管实盘；总开关已打开，每条由用户确认才启动 |
 | [ADR-0043](0043-auto-trade-starts-by-itself.md) | 自动交易提交后到时间自己开始 | `Accepted` | 2026-12-29 | 自动交易 / 下单程序 | 改 [ADR-0041](0041-auto-trade-paper-execution.md) 第 4.2 节、[ADR-0042](0042-auto-trade-live-execution.md) 第 4 节第 5 条：去掉「启动」，确认提交就等于同意 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0043`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0044`。

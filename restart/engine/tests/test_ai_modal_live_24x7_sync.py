@@ -13,7 +13,6 @@ from ibkr_engine import ai_ui_catalog, mcp_readonly, voice_local_intent
 from ibkr_engine.ai_actions import build_ai_order_preview
 from ibkr_engine.clock import FrozenClock
 from ibkr_engine.models import Quote
-from ibkr_engine.order_preview import supersede_live_run_previews
 from ibkr_engine.web.app import create_app
 
 ET = ZoneInfo("America/New_York")

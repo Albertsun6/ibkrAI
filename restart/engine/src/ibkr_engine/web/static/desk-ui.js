@@ -477,13 +477,6 @@
     "</div>";
   }
 
-  /* 弹框表单里的一格：标签 + 控件；full 占整行，说明放 tip。放在 .dui-form-grid 里用。 */
-  function formField(opts) {
-    var o = opts || {};
-    return '<label class="dui-form-field' + (o.full ? " is-full" : "") + '"' + tipAttr(o.tip) + ">" +
-      '<span class="dui-form-lbl"' + (o.labelId ? ' id="' + esc(o.labelId) + '"' : "") + ">" + esc(o.label || "") + "</span>" + (o.control || "") + "</label>";
-  }
-
   function modal(opts) {
     var o = opts || {};
     var maskAttr = o.maskAttr || 'data-dui-mask="1"';
@@ -520,7 +513,6 @@
     expandableTable: expandableTable,
     barList: barList,
     errorBlock: errorBlock,
-    formField: formField,
     modal: modal,
     ownerInlineSelect: ownerInlineSelect,
     ownersOn: ownersOn,
