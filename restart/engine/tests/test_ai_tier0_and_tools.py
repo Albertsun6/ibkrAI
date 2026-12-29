@@ -1038,7 +1038,7 @@ def test_voice_open_stock_symbol_variants_and_ibkr_validation(engine, fake, monk
         "build_ai_order_preview",
         lambda _e, payload, **_kw: (
             {"ok": True, "preview_id": "prv_probe_nvda", "preview_ref": "prv_probe_nvda", "message": "已弹出 NVDA 预览"},
-            {"type": "ui_action", "open_order_modal": {"preview_id": "prv_probe_nvda", "symbol": payload["symbol"]}},
+            {"type": "ui_action", "open_order_preview": {"preview_id": "prv_probe_nvda", "symbol": payload["symbol"]}},
         ),
     )
     r_fill = asyncio.run(
@@ -1052,7 +1052,7 @@ def test_voice_open_stock_symbol_variants_and_ibkr_validation(engine, fake, monk
         )
     )
     assert r_fill["ok"] is True and r_fill["status"] == "order_preview", r_fill
-    assert r_fill["panel_action"]["open_order_modal"]["symbol"] == "NVDA"
+    assert r_fill["panel_action"]["open_order_preview"]["symbol"] == "NVDA"
 
     # 3b) F6 回归：多轮补槽中回答「股票 NVDA」「代号 NVDA」「N V D A」均须归入补槽草稿，绝不被前缀导航误删草稿
     for probe_ans in ("股票 NVDA", "代号 NVDA", "N V D A"):
@@ -1067,7 +1067,7 @@ def test_voice_open_stock_symbol_variants_and_ibkr_validation(engine, fake, monk
             )
         )
         assert r_p_fill["ok"] is True and r_p_fill["status"] == "order_preview", (probe_ans, r_p_fill)
-        assert r_p_fill["panel_action"]["open_order_modal"]["symbol"] == "NVDA"
+        assert r_p_fill["panel_action"]["open_order_preview"]["symbol"] == "NVDA"
 
     # 4) 非本地缓存代码在 dispatch_local_fixed_intent 中走 IBKR 只读合约核验闭环（零上云 escalate_cloud）
     fake.search_contracts = (

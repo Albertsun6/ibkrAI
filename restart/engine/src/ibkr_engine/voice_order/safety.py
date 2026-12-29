@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ibkr_engine.voice_order.normalize import normalize_spoken_text
+from ibkr_engine.voice_order.normalize import CORRECTION_MESSAGE, heard_correction, normalize_spoken_text
 
 _NEG_RE = re.compile(
     r"(?:不要|别买|别卖|别下|先别|先不|不买|不卖|不想(?:买|卖|下)|放弃|停止下单|算了|取消下单|暂停下单)"
@@ -53,6 +53,8 @@ def validate_utterance_safety(utterance: str) -> str:
         return "一条语音仅允许包含一个明确下单或撤单动作，检测到多个动作已安全拦截"
 
     norm = normalize_spoken_text(raw)
+    if heard_correction(norm):
+        return CORRECTION_MESSAGE
     if _NAKED_MKT_RE.search(norm) or (_HAS_MKT_WORD_RE.search(norm) and not _HAS_PROTECT_LIMIT_RE.search(norm)):
         return "语音下单禁止无保护市价单（MKT/MOC/LOC），请明确报出限价金额或保护限价"
     return ""
