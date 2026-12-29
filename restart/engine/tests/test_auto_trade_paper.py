@@ -385,9 +385,12 @@ def test_live_over_http(engine, web, monkeypatch, opened, started):
     page = lambda: client.get("/api/auto-trade/plans").json()  # noqa: E731
     logged = []
     monkeypatch.setattr(engine.broker._inner, "managed_accounts", lambda: logged)
-    assert send().status_code == 400 and not page()["plans"]
+    assert send(book="live").status_code == 400 and not page()["plans"]
     logged.append("U00000000")
-    assert send().status_code == 200
+    for old in ({"book": "paper"}, {}):  # 页面是连模拟盘时打开的，或升级前的旧页面
+        res = send(**old)
+        assert res.status_code == 400 and "连的是实盘" in res.json()["error"] and not page()["plans"]
+    assert send(book="live").status_code == 200
     [p] = page()["plans"]
     assert p["sure"] is True and page()["paper"]["real"] is True and not started  # 明天的，还不到时候
     assert send(live=False).status_code == 200 and [x["sure"] for x in page()["plans"] if x["live"]] == [True]
@@ -504,3 +507,31 @@ def test_no_upgrade_while_a_plan_runs(engine, monkeypatch, live, state, running,
 def test_upgrade_waits_when_plans_cannot_be_read(engine, monkeypatch):
     monkeypatch.setattr(auto_trade, "latest", lambda conn: 1 / 0)
     assert AutoUpdater(data_dir=engine.cfg.data_dir).check_trading_busy(engine)[0] is True
+
+
+def test_live_page_cannot_submit_to_paper(engine, web, monkeypatch):
+    client, headers = web
+    monkeypatch.setattr(engine.auto_trade_paper, "ready", lambda cfg: True)
+    res = client.post("/api/auto-trade/plans", json=item(book="live"), headers=headers)
+    assert res.status_code == 400 and "连的是模拟盘" in res.json()["error"]
+    assert not latest(engine.store.conn)
+
+
+# ---------- 外来域名（DNS 重绑定） ----------
+@pytest.mark.parametrize(("host", "status"), [
+    ("evil.example:8787", 403), ("127.0.0.1.evil.example", 403), ("evil.ts.net.example", 403),
+    ("127.0.0.1:8787", 200), ("localhost:8787", 200), ("[::1]:8787", 200), ("mymac", 200), ("mymac.tail0.ts.net", 200), ("desk.example.com", 200),
+])  # fmt: skip
+def test_only_known_hosts(engine, web, host, status):
+    from dataclasses import replace
+
+    from starlette.websockets import WebSocketDisconnect
+
+    engine.cfg = replace(engine.cfg, panel_public_url="https://desk.example.com/")
+    client, _ = web
+    assert client.get("/api/auto-trade/plans", headers={"host": host}).status_code == status
+    assert client.get("/assistant/v1/none", headers={"host": host}).status_code != 403
+    if status == 403:
+        with pytest.raises(WebSocketDisconnect) as closed, client.websocket_connect("/api/ws/panel", headers={"host": host}):
+            pass
+        assert closed.value.code == 4403 and closed.value.reason == "host"

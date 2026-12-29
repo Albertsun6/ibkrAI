@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
@@ -15,6 +16,7 @@ from ibkr_engine.web.auth import (
     socket_peer_host,
     tailscale_login_from,
 )
+from ibkr_engine.web.host_guard import foreign_host
 from ibkr_engine.web.push import STREAM_PATH
 
 ASSISTANT_PREFIX = "/assistant/v1"
@@ -86,6 +88,10 @@ class AuthMiddleware:
     async def _websocket(self, scope: dict[str, object], receive: object, send: object) -> None:
         """功能关着就不接；接上以后被关掉的，当作对方断开来收尾。"""
         path = str(scope.get("path") or "")
+        if foreign_host(self.engine.cfg, Headers(scope=scope).get("host", "")):
+            await receive()
+            await send({"type": "websocket.close", "code": 4403, "reason": "host"})
+            return
         if features.closed_for("GET", path):
             await receive()
             await send({"type": "websocket.close", "code": 1008, "reason": "feature_off"})
@@ -101,6 +107,10 @@ class AuthMiddleware:
 
     async def _dispatch(self, scope: dict[str, object], receive: object, send: object) -> None:
         request = StarletteRequest(scope, receive)
+        # 外部助手接口走自己的密钥，隧道域名不在这里管
+        if not request.url.path.startswith(ASSISTANT_PREFIX) and foreign_host(self.engine.cfg, request.headers.get("host", "")):
+            await HTMLResponse("这个地址不能打开合天", status_code=403)(scope, receive, send)
+            return
         denied = panel_gate_response(self.engine, request)
         if denied is not None:
             await denied(scope, receive, send)
