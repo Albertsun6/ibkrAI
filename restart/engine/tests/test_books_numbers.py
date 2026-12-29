@@ -514,7 +514,7 @@ def test_page_says_when_report_has_no_interest_charge(engine):
 def test_interest_from_saved_report_matches_live_report(engine, tx):
     """升级后先读存下来的 last.xml（账户已脱敏），再同步原始报表：归属沿用，同一笔不算两遍。"""
     def _apply(body: str, *, saved: bool = False) -> None:
-        parsed = _statement(body, account="U11111111")
+        parsed = _statement(body, account="DU0000000")
         engine._apply_flex_extras(parse_flex_statement(parsed.raw_redacted) if saved else parsed)
 
     _apply(f'<InterestAccruals>{_accrued("20261101", "20261130", -30)}</InterestAccruals>')
