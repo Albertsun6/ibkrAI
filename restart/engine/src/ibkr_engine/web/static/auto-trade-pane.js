@@ -97,19 +97,20 @@
   function hide() { if (host && shown) { shown = false; C().rest(); } }
 
   /* ---------- 语音 ---------- */
-  /* 几点几分按本机时间。没说哪天就取下一个还没到的；截止不晚于开始就是第二天 */
+  /* 几点几分按本机时间。没说开始就是现在，没说截止就到零点；没说哪天就取下一个还没到的；截止不晚于开始就是第二天 */
   function times(p, now) {
     var at = function (base, hm) { var d = new Date(base), t = hm.split(":"); d.setHours(Number(t[0]), Number(t[1]), 0, 0); return d.getTime() / 1000; };
     var base = new Date(now * 1000), add = { today: 0, tomorrow: 1, day_after: 2 }[p.day];
     if (add) base.setDate(base.getDate() + add);
-    var start = at(base, p.start_time);
-    if (start <= now) {
+    var start = p.start_time ? at(base, p.start_time) : now;
+    if (p.start_time && start <= now) {
       if (p.day) return null;
       base.setDate(base.getDate() + 1);
       start = at(base, p.start_time);
     }
-    var end = at(base, p.end_time);
-    if (end <= start) { base.setDate(base.getDate() + 1); end = at(base, p.end_time); }
+    if (p.hours) return [start, Math.round((start + p.hours * 3600) / 60) * 60];
+    var end = at(base, p.end_time || "0:00");
+    if (end <= start) { base.setDate(base.getDate() + 1); end = at(base, p.end_time || "0:00"); }
     return [start, end];
   }
   function prefill(p) {
@@ -123,7 +124,7 @@
       root.DeskCore.toast("开始时间已过", "error");
       return { ok: false, error: "开始时间已过" };
     }
-    var from = { symbol: p.symbol, high: p.high, low: p.low, start_ts: t[0], end_ts: t[1], own: 1, ai: 1 };
+    var from = { symbol: p.symbol, high: p.high, low: p.low, start_ts: t[0], end_ts: t[1], shares: p.shares, now: !p.start_time, own: 1, ai: 1 };
     // 右栏正开着这只，或就在它的个股页：填在右栏；否则弹框
     var here = function () { return shown && !!host.offsetParent && sym === p.symbol; };
     if (!here() && root.location.hash === "#stock/" + p.symbol) root.DeskInspector.openAuto(p.symbol);
