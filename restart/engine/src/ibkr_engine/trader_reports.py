@@ -27,11 +27,11 @@ from ibkr_engine.gifted_stock import take_out_gift_fills, take_out_gift_position
 from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill, order_contract_fills
 from ibkr_engine.owner_defaults import SOLO_DEFAULTS
 from ibkr_engine.pnl_reports import _normalize_all_fills
+from ibkr_engine.position_lots import DEFAULT_FX, latest_fx_rates, split_position
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 ET = ZoneInfo("America/New_York")
 HKT = ZoneInfo("Asia/Hong_Kong")
-_DEFAULT_FX = {"USD": 1.0, "HKD": 0.1282}
 
 _SUBBOOK_CACHE_LOCK = threading.Lock()
 _SUBBOOK_CACHE: OrderedDict[tuple, dict[str, Any]] = OrderedDict()
@@ -79,7 +79,7 @@ def _fx_rate_for_fill(row: dict[str, Any]) -> float:
         fx = 0.0
     if fx > 0 and abs(fx - 1.0) > 1e-9:
         return fx
-    return _DEFAULT_FX.get(ccy, 1.0)
+    return DEFAULT_FX.get(ccy, 1.0)
 
 
 def _default_trader_cfg(cfg: dict[str, Any] | None) -> dict[str, Any]:
@@ -1265,6 +1265,7 @@ def build_subbook_report(
         pos_by_ck[ck] = pd
 
     open_lots_out: list[dict[str, Any]] = []
+    fx_rates = latest_fx_rates(sim["enriched"])
     unreal_by_trader: dict[str, float] = defaultdict(float)
     unreal_by_sym: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     open_qty_by_sym: dict[str, float] = defaultdict(float)
@@ -1288,16 +1289,15 @@ def build_subbook_report(
             continue
         live_dir = "short" if raw_qty < 0 else "long"
         live_dir_zh = "空" if live_dir == "short" else "多"
-        live_unreal = float(pd.get("unrealized_pnl") or 0.0)
         live_px = float(pd.get("market_price") or 0.0)
         mult = float(pd.get("multiplier") or 1.0) or 1.0
         # 盈透给的期权均价是一张的钱，页面和成交一样按每股显示
         live_cost = float(pd.get("avg_cost") or 0.0) / (1.0 if sec_t == "STK" else mult)
         ovr_raw = pos_ovr.get(ck) or pos_ovr_upper.get(ck.upper()) or pos_ovr.get(sym) or pos_ovr_upper.get(sym.upper())
+        ovr_tid = str(ovr_raw) if ovr_raw and _VALID_PERSON_ID_RE.match(str(ovr_raw)) else ""
         fb_tid = (
-            str(ovr_raw)
-            if ovr_raw and _VALID_PERSON_ID_RE.match(str(ovr_raw))
-            else _resolve_from_default_history(
+            ovr_tid
+            or _resolve_from_default_history(
                 symbol=sym,
                 trade_date=cutoff.isoformat(),
                 utc_ts="",
@@ -1314,47 +1314,10 @@ def build_subbook_report(
                 x for x in (lots_grouped_sym_type.get((sym, sec_t)) or ())
                 if pd_con == 0 or int(x.get("con_id") or 0) in (0, pd_con)
             ]
-        matched_lots = [x for x in ck_lots if x.get("direction") == live_dir]
-        lot_qty_sum = sum(float(x["qty"]) for x in matched_lots)
-        manual_acks_set = sim.get("manual_acks") or ()
-        eff_mult = 1.0 if sec_t == "STK" else mult
-        slices: list[dict[str, Any]] = []
-        if matched_lots and lot_qty_sum > EPS:
-            if lot_qty_sum >= live_qty - EPS:
-                scale = live_qty / lot_qty_sum
-                for lot in matched_lots:
-                    eff_tid = lot["trader_id"]
-                    q_part = float(lot["qty"]) * scale
-                    lot_has_manual = (str(lot.get("account") or "default"), ck) in manual_acks_set
-                    if lot_has_manual and live_px > EPS:
-                        lm = 1.0 if sec_t == "STK" else float(lot.get("multiplier") or eff_mult or 1.0)
-                        lfx = float(lot.get("fx_rate") or 1.0)
-                        lcomm = float(lot.get("open_comm_usd") or 0.0) * scale
-                        u_part = ((live_px - float(lot["price"])) if live_dir == "long" else (float(lot["price"]) - live_px)) * q_part * lm * lfx - lcomm
-                    else:
-                        u_part = live_unreal * (float(lot["qty"]) / lot_qty_sum)
-                    slices.append(
-                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"], "owner_conflict": bool(lot.get("owner_conflict")), "conflict_reason": str(lot.get("conflict_reason") or "")}
-                    )
-            else:
-                for lot in matched_lots:
-                    eff_tid = lot["trader_id"]
-                    q_part = float(lot["qty"])
-                    lot_has_manual = (str(lot.get("account") or "default"), ck) in manual_acks_set
-                    if lot_has_manual and live_px > EPS:
-                        lm = 1.0 if sec_t == "STK" else float(lot.get("multiplier") or eff_mult or 1.0)
-                        lfx = float(lot.get("fx_rate") or 1.0)
-                        lcomm = float(lot.get("open_comm_usd") or 0.0)
-                        u_part = ((live_px - float(lot["price"])) if live_dir == "long" else (float(lot["price"]) - live_px)) * q_part * lm * lfx - lcomm
-                    else:
-                        u_part = live_unreal * (q_part / live_qty)
-                    slices.append(
-                        {"trader_id": eff_tid, "qty": q_part, "cost": float(lot["price"]), "unreal": u_part, "exec_id": lot["exec_id"], "trade_date": lot["trade_date"], "owner_conflict": bool(lot.get("owner_conflict")), "conflict_reason": str(lot.get("conflict_reason") or "")}
-                    )
-                rem_q = live_qty - lot_qty_sum
-                slices.append({"trader_id": fb_tid, "qty": rem_q, "cost": live_cost, "unreal": live_unreal * (rem_q / live_qty), "exec_id": "", "trade_date": "", "has_unmatched": True})
-        else:
-            slices.append({"trader_id": fb_tid, "qty": live_qty, "cost": live_cost, "unreal": live_unreal, "exec_id": "", "trade_date": "", "has_unmatched": True})
+        slices, pending_reason = split_position(
+            pd, ck_lots, live_cost=live_cost, override_owner=ovr_tid, fallback_owner=fb_tid, manual_acks=sim.get("manual_acks") or ()
+        )
+        fx = fx_rates.get(pd["currency"])
 
         by_tid: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for sl in slices:
@@ -1364,12 +1327,13 @@ def build_subbook_report(
             q_sum = sum(float(x["qty"]) for x in items)
             if q_sum <= EPS:
                 continue
-            u_sum = sum(float(x["unreal"]) for x in items)
+            u_native = sum(float(x["unreal"]) for x in items)
+            u_sum = None if fx is None else u_native * fx
             c_w = sum(float(x["qty"]) * float(x["cost"]) for x in items)
             c_avg = (c_w / q_sum) if q_sum > EPS else live_cost
-            mv_usd = q_sum * live_px * mult * (-1.0 if live_dir == "short" else 1.0)
+            mv_usd = None if fx is None else q_sum * live_px * mult * (-1.0 if live_dir == "short" else 1.0) * fx
             cost_basis = q_sum * c_avg * mult
-            u_pct = (u_sum / cost_basis * 100.0) if cost_basis > EPS else None
+            u_pct = (u_native / cost_basis * 100.0) if cost_basis > EPS else None
             eids = [x["exec_id"] for x in items if x.get("exec_id")]
             has_unmatched_slice = any(x.get("has_unmatched") for x in items)
             sw_targets = [{"kind": "exec", "id": eid} for eid in eids]
@@ -1388,9 +1352,9 @@ def build_subbook_report(
                     linked_orders.append(dict(mo, leg_role="open", leg_role_zh="建仓", leg_target_kind="exec", leg_switch_targets=lo_targets))
             linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", "")))
 
-            unreal_by_trader[tid] += u_sum
-            unreal_by_sym[sym]["all"] += u_sum
-            unreal_by_sym[sym][tid] += u_sum
+            unreal_by_trader[tid] += u_sum or 0.0
+            unreal_by_sym[sym]["all"] += u_sum or 0.0
+            unreal_by_sym[sym][tid] += u_sum or 0.0
             open_qty_by_sym[sym] += q_sum * (-1.0 if live_dir == "short" else 1.0)
             known_owner_ids.add(tid)
             if tid not in names:
@@ -1419,7 +1383,9 @@ def build_subbook_report(
                     "market_value_usd": mv_usd,
                     "unrealized_pnl_usd": u_sum,
                     "unrealized_pct": u_pct,
-                    "source_zh": "成交配对" if eids else "实盘持仓",
+                    "currency": pd["currency"],
+                    "pending_reason": pending_reason,
+                    "source_zh": ("成交配对" if eids else "实盘持仓") + ("（待核）" if pending_reason else ""),
                 }
             )
 
@@ -1675,6 +1641,7 @@ def build_subbook_report(
         "view_count": len(view_open_lots),
         "market_value_usd": sum(float(x.get("market_value_usd") or 0.0) for x in view_open_lots),
         "unrealized_pnl_usd": sum(float(x.get("unrealized_pnl_usd") or 0.0) for x in view_open_lots),
+        "no_fx_symbols": sorted({x["symbol"] for x in view_open_lots if x["market_value_usd"] is None}),
     }
 
     from ibkr_engine.trader_daily_reports import enrich_cards_and_build_daily
@@ -1776,8 +1743,8 @@ def export_positions_csv(report: dict[str, Any]) -> str:
             f"{lot.get('qty', 0):g}",
             f"{float(lot.get('cost_price') or 0.0):.2f}",
             f"{float(lot.get('market_price') or 0.0):.2f}",
-            f"{float(lot.get('market_value_usd') or 0.0):.2f}",
-            f"{float(lot.get('unrealized_pnl_usd') or 0.0):.2f}",
+            "" if lot.get("market_value_usd") is None else f"{float(lot['market_value_usd']):.2f}",
+            "" if lot.get("unrealized_pnl_usd") is None else f"{float(lot['unrealized_pnl_usd']):.2f}",
             upct,
             lot.get("trade_date", ""),
             lot.get("source_zh", ""),

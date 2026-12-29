@@ -859,6 +859,7 @@ def build_bookkeeping_summary(
         "undistributed_profit_usd": undistributed_profit_usd,
         "valuation_available": bool(valuation_available),
         "valuation_error": str(valuation_error or ""),
+        "no_fx_symbols": sub["open_summary"]["no_fx_symbols"],
         "pending_reconcile_count": pending_reconcile_count,
         "needs_review_count": needs_review_count,
         "sections": [
@@ -989,9 +990,9 @@ def build_bookkeeping_summary(
                 "currency": "USD",
                 "fx_rate": 1.0,
                 "raw_amount": abs(float(lot.get("unrealized_pnl_usd") or 0.0)),
-                "amount_usd": round(float(lot.get("unrealized_pnl_usd") or 0.0), 2),
-                "note": f"持仓 {lot.get('qty', 0):g} 股 · 成本 {lot.get('cost_price', 0):.2f}" + (" · 同单历史归属冲突待确认" if lot.get("owner_conflict") else ""),
-                "needs_review": bool(lot.get("owner_conflict")),
+                "amount_usd": None if lot.get("unrealized_pnl_usd") is None else round(float(lot["unrealized_pnl_usd"]), 2),
+                "note": f"持仓 {lot.get('qty', 0):g} 股 · 成本 {lot.get('cost_price', 0):.2f}" + (f" · {lot['pending_reason']}" if lot.get("pending_reason") else "") + (" · 没有汇率" if lot.get("unrealized_pnl_usd") is None else "") + (" · 同单历史归属冲突待确认" if lot.get("owner_conflict") else ""),
+                "needs_review": bool(lot.get("owner_conflict") or lot.get("pending_reason")),
                 "owner_conflict": bool(lot.get("owner_conflict")),
                 "conflict_reason": str(lot.get("conflict_reason") or ""),
                 "can_delete": False,
@@ -1208,7 +1209,7 @@ def export_bookkeeping_csv(summary: dict[str, Any]) -> str:
                 safe_csv_cell(e.get("currency") or "USD"),
                 f"{float(e.get('raw_amount') or 0):.2f}",
                 f"{float(e.get('fx_rate') or 1):.4f}",
-                f"{float(e.get('amount_usd') or 0):.2f}",
+                "" if e.get("amount_usd") is None else f"{float(e['amount_usd']):.2f}",
                 safe_csv_cell(e.get("note") or ""),
             ]
         )

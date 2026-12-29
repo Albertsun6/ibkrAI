@@ -111,6 +111,7 @@
     }
     var alerts = [];
     if (!valAvail) alerts.push(U.esc(gl.valuation_error || "实盘持仓读取失败，未实现估值暂不可用"));
+    if ((gl.no_fx_symbols || []).length) alerts.push(U.esc(gl.no_fx_symbols.join("、")) + " 没有汇率，没算进未实现");
     var pCount = (gl.pending_reconcile_count || 0) + (gl.needs_review_count || 0);
     if (pCount > 0) {
       var pendInt = Number(gl.pending_interest_usd || 0);
@@ -223,7 +224,7 @@
           return { html: U.fmtNum(r.raw_amount || 0, false) + " " + U.esc(r.currency || "") };
         }
         if (col.k === "amount_usd") {
-          return { html: U.fmtNum(r.amount_usd || 0, true), cls: U.pnlCls(r.amount_usd) };
+          return { html: U.fmtNum(r.amount_usd, true), cls: U.pnlCls(r.amount_usd) };
         }
         if (col.k === "note") {
           return { html: U.esc(r.note || "—") + (r.needs_review ? ' <span class="dui-badge is-warn">待复核</span>' : "") };

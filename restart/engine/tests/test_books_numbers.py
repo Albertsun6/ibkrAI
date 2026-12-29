@@ -42,6 +42,7 @@ def _raw(store) -> list[dict]:
 def _report(store, positions=(), **kw) -> dict:
     kw.setdefault("start_str", "2026-01-01")
     kw.setdefault("end_str", "2026-12-31")
+    kw.setdefault("trader_filter", "all")
     return build_subbook_report(
         raw_executions=_raw(store),
         manual_pairings=store.list_manual_pairings(),
@@ -316,3 +317,98 @@ def test_option_root(code, root):
     from ibkr_engine.lot_pairing import option_root
 
     assert option_root(code) == root
+
+
+# ---- 批次和持仓对不上 ----
+
+
+def _lots(rep: dict) -> list[tuple]:
+    return sorted((x["trader_id"], x["qty"], round(x["cost_price"], 4), round(x["unrealized_pnl_usd"], 4), bool(x.get("pending_reason"))) for x in rep["open_lots"])
+
+
+@pytest.mark.usefixtures("two_person_ledger")
+@pytest.mark.parametrize(
+    ("bought", "held", "avg", "price"),
+    [(10, 100, 100, 110), (100, 10, 10_000, 11_000)],  # 一拆十、十合一
+)
+def test_split_position_uses_broker_cost_and_is_marked_for_review(engine, bought, held, avg, price):
+    """1000 买入后拆股：成本价按券商的显示，浮盈全归买的人，标待核。"""
+    _add(engine.store, _fill("b1", "BOT", bought, 1000, _t(12, 1), order_id=1))
+    _own(engine.store, "b1", "partner")
+    pnl = held * (price - avg)
+    rep = _report(engine.store, [Position("AAA", 7, held, avg, price, held * price, pnl, multiplier=1)])
+    assert _lots(rep) == [("partner", held, avg, pnl, True)]
+    assert rep["open_lots"][0]["unrealized_pct"] == pytest.approx(10)
+
+
+@pytest.mark.usefixtures("two_person_ledger")
+def test_position_with_missing_early_buys_keeps_numbers_and_is_marked(engine):
+    _add(engine.store, _fill("b1", "BOT", 60, 120, _t(12, 1), order_id=1))
+    _own(engine.store, "b1", "partner")
+    pos = Position("AAA", 7, 100, 120, 130, 13_000, 1000, multiplier=1)
+    engine.store.save_trader_config({"position_overrides": {"STK:AAA:USD": "me"}})
+    assert _lots(_report(engine.store, [pos])) == [("me", 40, 120, 400, True), ("partner", 60, 120, 600, True)]
+    _add(engine.store, _fill("b2", "BOT", 40, 120, _t(12, 2), order_id=2))
+    _own(engine.store, "b2", "me")
+    assert _lots(_report(engine.store, [pos])) == [("me", 40, 120, 400, False), ("partner", 60, 120, 600, False)]
+
+
+def test_position_note_in_bookkeeping_says_why_it_needs_review(engine):
+    _add(engine.store, _fill("b1", "BOT", 10, 1000, _t(12, 1), order_id=1))
+    book = _book(engine.store, [Position("AAA", 7, 100, 100, 110, 11_000, 1000, multiplier=1)], preset="all")
+    [row] = [j for j in book["journal"] if j["kind"] == "unrealized"]
+    assert (row["amount_usd"], row["needs_review"]) == (1000, True)
+    assert "成本 100.00 · 成交和持仓数量对不上" in row["note"]
+
+
+# ---- 非美元持仓 ----
+
+
+def test_foreign_position_is_converted_with_latest_rate(engine):
+    """2 种外币 + 美元：换成美元再加总；汇率用最近一次成交的。"""
+    _add(
+        engine.store,
+        _fill("h1", "BOT", 1000, 25, _t(12, 1), symbol="2800", currency="HKD", fx_rate_to_base=0.12, order_id=1),
+        _fill("e1", "BOT", 1, 50, _t(12, 1), symbol="EEE", currency="EUR", fx_rate_to_base=1.2, order_id=2),
+        _fill("e2", "SLD", 1, 50, _t(12, 2), symbol="EEE", currency="EUR", fx_rate_to_base=1.25, order_id=3),
+    )
+    positions = [
+        Position("2800", 1, 1000, 25, 26, 26_000, 1000, currency="HKD", multiplier=1),
+        Position("FFF", 2, 10, 40, 44, 440, 40, currency="EUR", multiplier=1),
+        Position("AAA", 3, 10, 10, 12, 120, 20, multiplier=1),
+    ]
+    rep = _report(engine.store, positions)
+    got = {x["symbol"]: (round(x["market_value_usd"], 4), round(x["unrealized_pnl_usd"], 4), round(x["unrealized_pct"], 4)) for x in rep["open_lots"]}
+    assert got == {"2800": (3120, 120, 4), "FFF": (550, 50, 10), "AAA": (120, 20, 20)}
+    assert rep["open_summary"]["market_value_usd"] == pytest.approx(3790)
+    assert rep["cards"]["all"]["unrealized_pnl_usd"] == pytest.approx(190)
+    assert _book(engine.store, positions, preset="all")["general_ledger"]["stock_unrealized_usd"] == pytest.approx(190)
+
+
+def test_position_without_rate_shows_dashes_and_is_left_out_of_totals(engine):
+    from ibkr_engine.bookkeeping import export_bookkeeping_csv
+    from ibkr_engine.trader_reports import export_positions_csv
+    from ibkr_engine.web.report_html import export_report_html
+
+    positions = [Position("GGG", 2, 10, 40, 44, 440, 40, currency="GBP", multiplier=1), Position("AAA", 3, 10, 10, 12, 120, 20, multiplier=1)]
+    rep = _report(engine.store, positions)
+    [lot] = [x for x in rep["open_lots"] if x["symbol"] == "GGG"]
+    assert (lot["market_value_usd"], lot["unrealized_pnl_usd"], lot["cost_price"]) == (None, None, 40)
+    assert rep["open_summary"]["market_value_usd"] == 120
+    assert rep["open_summary"]["no_fx_symbols"] == ["GGG"]
+    assert ",40.00,44.00,,,10.00%," in export_positions_csv(rep)
+    html = export_report_html(rep)
+    assert "GGG 没有汇率，没算进合计" in html and "None" not in html
+    book = _book(engine.store, positions, preset="all")
+    assert book["general_ledger"]["stock_unrealized_usd"] == 20
+    assert book["general_ledger"]["no_fx_symbols"] == ["GGG"]
+    assert [j["amount_usd"] for j in book["journal"] if j["symbol"] == "GGG"] == [None]
+    assert ",0.00,1.0000,,持仓 10 股" in export_bookkeeping_csv(book)
+
+
+def test_gifted_foreign_stock_is_not_converted_twice(engine):
+    from ibkr_engine.gifted_stock import take_out_gift_positions
+
+    lots = [{"symbol": "HHH", "sec_type": "STK", "direction": "long", "qty": 10, "price": 10, "fx_rate": 0.125, "open_comm_usd": 1.0}]
+    [pos] = take_out_gift_positions([Position("HHH", 1, 12, 9, 12, 144, 36, currency="HKD", multiplier=1)], {"gift": {"left": {"HHH": 2}}, "open_lots": lots})
+    assert pos["unrealized_pnl"] == 10 * 2 - 8  # 仍是港币，由报告统一换成美元
