@@ -325,6 +325,9 @@ class EngineExecutionsMixin:
                 put_if_changed(column, value)
         overridden: dict[str, list[float]] = {}
         if from_flex:
+            old_sym = str(existing["symbol"] or "")
+            if ex.sec_type == "OPT" and ex.symbol != old_sym.replace(" ", ""):  # 旧行存的是合约长代码；BRK B 不改成 BRKB
+                put_if_changed("symbol", ex.symbol)
             for column in ("qty", "price"):
                 value = float(getattr(ex, column) or 0)
                 if (value > 0 or column == "price") and abs(value - float(existing[column] or 0)) > 1e-6:
@@ -389,6 +392,8 @@ class EngineExecutionsMixin:
                 f"UPDATE observed_executions SET {', '.join(sets)} WHERE exec_id = ?",
                 params,
             )
+            if "symbol = ?" in sets:
+                self.conn.execute("UPDATE manual_match_groups SET symbol = ? WHERE symbol = ?", (ex.symbol, old_sym))
         self._exec_method_rev += 1
         if overridden:
             self.audit("system", "flex_override_execution", {"exec_id": ex.exec_id, "symbol": ex.symbol, **overridden})

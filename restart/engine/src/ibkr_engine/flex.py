@@ -19,6 +19,8 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ibkr_engine.lot_pairing import option_root
+
 log = logging.getLogger("ibkr_engine.flex")
 
 SEND_URL = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest"
@@ -243,6 +245,11 @@ def _parse_flex_trade(attrs: dict[str, str]) -> FlexTrade | None:
         acct_masked = ""
     raw_desc = (attrs.get("description") or "").strip()
     contract_desc = raw_desc if (sec_type != "STK" and raw_desc) else ""
+    if sec_type == "OPT":  # 报表里期权的 symbol 是合约长代码，归到它的股票下
+        underlying = (attrs.get("underlyingSymbol") or "").strip().upper() or option_root(symbol)
+        if underlying and underlying != symbol:
+            contract_desc = contract_desc or symbol
+            symbol = underlying
     ccy = (attrs.get("currency") or "USD").strip().upper() or "USD"
     fx_raw = _float(attrs.get("fxRateToBase"))
     fx_rate = 1.0 if (ccy == "USD" or fx_raw is None or fx_raw <= 0) else float(fx_raw)

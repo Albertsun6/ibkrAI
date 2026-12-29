@@ -238,3 +238,81 @@ def test_daily_report_says_not_enough_data_when_deposit_day_has_no_nav():
 
     out = period_change([(date(2026, 12, 1), 100.0), (date(2026, 12, 3), 220.0)], start=None, flows=[(date(2026, 12, 2), 100.0)])
     assert (out["amount"], out["pct"]) == (20, None)
+
+
+# ---- 报表里的期权归到正股 ----
+
+_CODE = "AAA   270115C00020000"
+
+
+def _option_trade(eid: str, *, qty: int, price: float, pnl: float = 0, conid: str = "77", underlying: str = "AAA", desc: str = "AAA 15JAN27 20 C") -> str:
+    under = f' underlyingSymbol="{underlying}"' if underlying else ""
+    return (
+        f'<Trade ibExecID="{eid}" ibOrderID="{abs(qty)}{eid[-1]}" symbol="{_CODE}"{under} description="{desc}" conid="{conid}" assetCategory="OPT"'
+        f' multiplier="100" buySell="{"BUY" if qty > 0 else "SELL"}" quantity="{qty}" tradePrice="{price}" fifoPnlRealized="{pnl}"'
+        f' tradeDate="20261{"202" if qty > 0 else "203"}" dateTime="20261{"202" if qty > 0 else "203"};110000" currency="USD"/>'
+    )
+
+
+@pytest.mark.parametrize("underlying", ["AAA", ""])
+@pytest.mark.parametrize("filter_", ["", "=AAA"])
+def test_flex_option_is_grouped_with_its_stock(engine, underlying, filter_):
+    store = engine.store
+    _add(store, _fill("s1", "BOT", 10, 20, _t(12, 1), order_id=1), _fill("s2", "SLD", 10, 21, _t(12, 2), pnl=10, order_id=2))
+    engine._apply_flex_trades(
+        _statement("<Trades>" + _option_trade("o1", qty=1, price=1, underlying=underlying) + _option_trade("o2", qty=-1, price=2, pnl=100, underlying=underlying) + "</Trades>").trades
+    )
+    rep = _report(store, symbol_filter=filter_)
+    assert [(s["symbol"], s["closed_count"], s["net_pnl_usd"]) for s in rep["by_symbol"]] == [("AAA", 2, 110)]
+
+
+@pytest.mark.parametrize("desc", ["", "AAA 15JAN27 20 C"])
+@pytest.mark.parametrize("con_id", [0, 77])
+def test_old_option_rows_keep_contract_owner_and_pairing(engine, con_id, desc):
+    """库里原来存长代码的期权：读出来就归到正股，合约标识、归属不变；重新同步后库里也改过来。"""
+    from ibkr_engine.manual_matching import build_manual_match_workbench
+    from ibkr_engine.pnl_reports import _normalize_all_fills
+
+    store = engine.store
+    opt = {"sec_type": "OPT", "con_id": con_id, "multiplier": 100.0, "symbol": _CODE, "contract_desc": desc, "order_ref": "flex"}
+    _add(store, _fill("o1", "BOT", 1, 1, _t(12, 2, 16), order_id=11, trade_date="2026-12-02", **opt), _fill("o2", "SLD", 1, 2, _t(12, 3, 16), order_id=12, pnl=100, trade_date="2026-12-03", **opt))
+    _own(store, "o1", "partner")
+    key = f"OPT:conid:{con_id}" if con_id else f"OPT:desc:{desc or _CODE}:USD"
+    store.conn.execute(
+        "INSERT INTO manual_match_groups(match_id, account_key, contract_key, symbol, owner_id, note, created_at, updated_at) VALUES ('m1', 'default', ?, ?, 'me', '', 'x', 'x')",
+        (key, _CODE),
+    )
+
+    def check():
+        fills = _normalize_all_fills(_raw(store))
+        assert {(f["symbol"], f["contract_key"]) for f in fills} == {("AAA", key)}
+        assert [(r["symbol"], r["trader_id"], r["net_pnl_usd"]) for r in _report(store)["round_trips"]] == [("AAA", "partner", 100)]
+        assert [g["match_id"] for g in build_manual_match_workbench(store=store, raw_executions=_raw(store), symbol="AAA")["groups"]] == ["m1"]
+
+    check()
+    engine._apply_flex_trades(
+        _statement("<Trades>" + "".join(_option_trade(e, qty=q, price=p, pnl=r, conid=str(con_id), desc=desc) for e, q, p, r in (("o1", 1, 1, 0), ("o2", -1, 2, 100))) + "</Trades>").trades
+    )
+    assert {r["symbol"] for r in _raw(store)} == {"AAA"}
+    assert [r[0] for r in store.conn.execute("SELECT symbol FROM manual_match_groups")] == ["AAA"]
+    check()
+
+
+def test_resync_does_not_strip_space_from_class_share_symbol(engine):
+    opt = {"sec_type": "OPT", "con_id": 5, "multiplier": 100.0, "order_ref": "flex"}
+    _add(engine.store, _fill("k1", "BOT", 1, 1, _t(12, 2), symbol="BRK B", **opt))
+    _add(engine.store, _fill("k1", "BOT", 1, 1, _t(12, 2), symbol="BRKB", **opt))
+    assert _raw(engine.store)[0]["symbol"] == "BRK B"
+    _add(engine.store, _fill("k2", "BOT", 1, 1, _t(12, 2), symbol="BRKB", **opt))
+    _add(engine.store, _fill("k2", "BOT", 1, 1, _t(12, 2), symbol="BRK B", **opt))
+    assert {r["symbol"] for r in _raw(engine.store)} == {"BRK B"}
+
+
+@pytest.mark.parametrize(
+    ("code", "root"),
+    [("AAPL  261218C00200000", "AAPL"), ("AAPL1 261218C00200000", "AAPL"), ("AAPL261218P00200000", "AAPL"), ("AAPL", ""), ("BRK B", ""), ("ESZ6 C5000", "")],
+)
+def test_option_root(code, root):
+    from ibkr_engine.lot_pairing import option_root
+
+    assert option_root(code) == root

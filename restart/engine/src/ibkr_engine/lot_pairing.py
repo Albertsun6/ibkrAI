@@ -14,11 +14,21 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from itertools import groupby
 from typing import Any
 
 EPS = 1e-9
+
+
+_OPTION_CODE_RE = re.compile(r"([A-Z][A-Z.]{0,5})\d?\s*\d{6}[CP]\d{8}")
+
+
+def option_root(symbol: str) -> str:
+    """期权长代码里的股票代码：「AAPL  261218C00200000」→「AAPL」；不是长代码返回空。"""
+    m = _OPTION_CODE_RE.fullmatch(str(symbol or "").strip().upper())
+    return m.group(1) if m else ""
 
 
 def contract_key_for_fill(fill: dict[str, Any]) -> str:

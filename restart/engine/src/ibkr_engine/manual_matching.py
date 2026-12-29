@@ -12,6 +12,7 @@ from ibkr_engine.lot_pairing import (
     _calc_spread_pnl,
     _simulate_contract,
     contract_key_for_fill,
+    option_root,
     order_contract_fills,
 )
 
@@ -1588,7 +1589,9 @@ def build_manual_match_workbench(
         fills, raw_by_id, assignments, cfg, names, default_history=default_history, default_owner=eff_default
     )
 
-    groups_all = store.list_manual_match_groups(symbol=sym) if hasattr(store, "list_manual_match_groups") else []
+    groups_all = store.list_manual_match_groups() if hasattr(store, "list_manual_match_groups") else []
+    if sym:  # 以前的期权匹配组，代码存的是合约长代码
+        groups_all = [dict(g, symbol=sym) for g in groups_all if sym in {g["symbol"], option_root(g["symbol"])}]
     legacy_all = store.list_manual_pairings() if hasattr(store, "list_manual_pairings") else []
     evaluated_groups, used_groups = resolve_effective_manual_groups(by_exec_id, groups_all)
     mm_owner_map = build_exec_manual_owner_map(by_exec_id, groups_all)
