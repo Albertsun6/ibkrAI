@@ -214,7 +214,7 @@
   var BANDS = [["5min", "5 分钟"], ["60min", "1 小时"], ["day", "日线"]];
   function pullBands() {
     var symbol = form.symbol, sameForm = form, turn = form.bandsTurn = (form.bandsTurn || 0) + 1, waiting = false;
-    if (form.bandsOf !== symbol) { form.bands = {}; form.bandsOf = symbol; }
+    if (form.bandsOf !== symbol) { form.bands = {}; form.halves = null; form.bandsOf = symbol; }
     form.bandsNext = Infinity;
     paintBands();
     if (!symbol || symbol === "MNQ") return;
@@ -224,11 +224,18 @@
       form.bands.day = bar && bar.boll_up != null ? bar : null;
       paintBands();
     });
-    Promise.all(BANDS.slice(0, 2).map(function (b) {
+    Promise.all([BANDS[0], BANDS[1], ["30min"]].map(function (b) {
       return api("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + b[0] + "&rth=0&watch=0&chart_req=1").then(function (res) {
         if (form !== sameForm || turn !== form.bandsTurn) return;
         var c = (res.ok && res.chart) || {}, bar = (c.bars || []).slice(-1)[0];
         if (c.status === "loading") waiting = true;
+        if (b[0] === "30min") {  // 不画布林带，用来定默认的最高、最低
+          if (c.view !== "30min" || c.error || c.stale_until || !bar) { waiting = waiting || !!c.stale_until; return; }
+          var had = form.halves;
+          form.halves = c.bars;
+          if (!had && (!form.ownHigh || !form.ownLow)) fill();
+          return;
+        }
         form.bands[b[0]] = c.view === b[0] && !c.error && !c.stale_until && bar && bar.boll_up != null ? bar : null;
         paintBands();
       });
@@ -244,7 +251,7 @@
   /* 没动过的最高、最低、股数先填一个默认的 */
   function fill() {
     var M = root.AutoTradeMath, last = ctx.lastOf(form.symbol), info = ctx.chart(form.symbol), active = document.activeElement;
-    var half = last && info ? M.halfRange(info.bars, form.len / 3600) : 0;
+    var half = last && info ? M.clockHalf(form.halves, form.start, form.len, last) || M.halfRange(info.bars, form.len / 3600) : 0;
     [["at-high", "ownHigh", 1], ["at-low", "ownLow", -1]].forEach(function (row) {
       if (form[row[1]]) return;
       $(row[0]).value = half ? (last + row[2] * half).toFixed(2) : "";

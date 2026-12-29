@@ -284,3 +284,28 @@ def test_running_card_shows_what_it_made_so_far():
     assert json.loads(out) == [2, 1, None]
     pane = JS.with_name("auto-trade-pane.js").read_text(encoding="utf-8")
     assert "!q.stale && !q.delayed ? q : null" in pane
+
+
+def test_default_range_follows_the_same_clock_time():
+    """默认高低价：看前几天同一钟点走多宽。平日不看周末，缺一截的那天不算，不够 5 天就交回 0。"""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    def bar(t, wide):
+        return {"ts": t.strftime("%Y-%m-%d %H:%M"), "open": 100, "high": 100 + wide / 2, "low": 100 - wide / 2}
+
+    # 2030-06-17 是周一；往前三周，每天 10:00 起两小时宽 2，20:00 起两小时宽 6，周末全是 50；有一天突然宽 40
+    start = datetime(2030, 6, 17, 10, 0)
+    bars = []
+    for back in range(21, 0, -1):
+        day = start - timedelta(days=back)
+        for hour, wide in ((0, 2), (10, 6)):
+            wide = 50 if day.weekday() >= 5 else 40 if back == 4 else wide
+            bars += [bar(day + timedelta(hours=hour, minutes=30 * i), wide) for i in range(4)]
+    bars.append(bar(start, 99))  # 还没走完的那根
+    at = lambda h: datetime(2030, 6, 17, h, 0, tzinfo=ZoneInfo("America/New_York")).timestamp()  # noqa: E731
+    assert js("M.clockHalf(D.b, D.t, 7200, 200)", b=bars, t=at(10)) == pytest.approx(2)  # 宽 2% 的一半，乘现价 200
+    assert js("M.clockHalf(D.b, D.t, 7200, 200)", b=bars, t=at(20)) == pytest.approx(6)
+    assert js("M.clockHalf(D.b, D.t, 7200, 200)", b=bars, t=at(14)) == 0  # 那个钟点没有 K 线
+    assert js("M.clockHalf(D.b, D.t, 7200, 200)", b=bars[-33:], t=at(10)) == 0  # 只剩四天
+    assert js("M.clockHalf(null, D.t, 7200, 200)", t=at(10)) == 0

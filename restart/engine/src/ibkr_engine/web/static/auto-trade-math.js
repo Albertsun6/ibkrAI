@@ -57,10 +57,28 @@
     return rows.reduce(function (a, v) { return a + v; }, 0) / rows.length * Math.sqrt(hours / 6.5) / 2;
   }
 
+  /* 同一钟点、同样时长，前 14 天走了多宽，取中间那天的一半（个别大波动的日子不把它拉宽）。bars 是 30 分钟 K 线（美东时间），平日只比平日，周末只比周末；
+     凑不齐 5 天返回 0，由上面那个折算的顶上 */
+  var HALF_HOUR = 1800000, DAY = 86400000;
+  function clockHalf(bars, start, len, last) {
+    var at = {}, n = Math.max(1, Math.round(len / 1800)), wide = [];
+    (bars || []).slice(0, -1).forEach(function (b) { at[Date.parse(b.ts.replace(" ", "T") + ":00Z")] = b; });  // 最后一根还没走完
+    var first = Math.round(Date.parse(new Date(start * 1000).toLocaleString("sv-SE", { timeZone: "America/New_York" }).replace(" ", "T") + "Z") / HALF_HOUR) * HALF_HOUR;
+    var rest = function (t) { return new Date(t).getUTCDay() % 6 === 0; };
+    for (var back = 1; back <= 40 && wide.length < 14; back++) {
+      var t = first - back * DAY, high = 0, low = Infinity, i = 0;
+      if (rest(t) !== rest(first)) continue;
+      for (; i < n && at[t + i * HALF_HOUR]; i++) { high = Math.max(high, at[t + i * HALF_HOUR].high); low = Math.min(low, at[t + i * HALF_HOUR].low); }
+      if (i === n && low > 0) wide.push((high - low) / at[t].open);
+    }
+    if (wide.length < 5) return 0;
+    return (wide.sort(function (a, b) { return a - b; }), (wide[(wide.length - 1) >> 1] + wide[wide.length >> 1]) / 2) * Math.sqrt(len / (n * 1800)) / 2 * last;
+  }
+
   /* 最多能买、能卖几股：按买入 25%、卖空 30% 的常见保证金粗算 */
   function most(funds, price) {
     return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25)), sell: Math.floor(funds / (price * 0.3)) } : null;
   }
 
-  root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, most: most, round: round, lots: lots };
+  root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots };
 })(typeof window !== "undefined" ? window : globalThis);
