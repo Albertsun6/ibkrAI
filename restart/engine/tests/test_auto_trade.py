@@ -118,7 +118,7 @@ def test_live_is_refused(conn, tmp_path):
     "bad",
     [
         item(low=155), item(low="x"), item(low=float("nan")), item(low=-1), item(low=0), item(low=15), item("0700"), item("ABC'27C"),
-        item(minutes=29), item(minutes=-60), item(minutes=24 * 60 + 1), item(start=START - timedelta(days=1)),
+        item(minutes=0), item(minutes=-60), item(minutes=24 * 60 + 1), item(start=START - timedelta(days=1)),
         item(start=START + timedelta(days=15)), {}, {**item(), "start": "abc"}, {**item(), "plan_id": "没有这条"},
         *(item(**wrong) for wrong in (
             {"strategy": "4"}, {"strategy": ""}, {"shares": 0}, {"shares": "x"}, {"shares": 100}, {"shares": 1e12}, {"shares": 12},
