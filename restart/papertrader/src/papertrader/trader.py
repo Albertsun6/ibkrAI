@@ -218,9 +218,9 @@ class Trader:
     @staticmethod
     def _undo(o: Order) -> None:
         """改单没成，盈透那边还是原来的。"""
-        for k, v in o.before.items():
+        for k, v in (o.before or {}).items():
             setattr(o, k, v)
-        o.before = {}
+        o.before, o.refused = None, True
 
     def _unsent(self, o: Order) -> None:
         for x in (o, *(g for g in self.orders.values() if g.parent == o.oid)):
@@ -273,7 +273,7 @@ class Trader:
         else:                                   # 改单没成，原来的单还在
             log.warning("%s 改单被拒 %s %s", o.ref, code, text)
             self._undo(o)
-            self.runners[o.plan_id].trouble(f"改单被拒：{code} {text}"[:120])
+            self.runners[o.plan_id].trouble(f"改单被拒，点「恢复」再改一次：{code} {text}"[:120])
 
     def _dead(self, o: Order, why: str) -> None:
         mine, o.state = o.ending, "dead"
@@ -494,6 +494,9 @@ class Trader:
             r.holds.pop("user", None)
             r.holds.pop("trouble", None)
             r.lost.clear()
+            for o in r.open(self):
+                if o.refused:
+                    o.refused, o.rev = False, -1
         elif action == "edit":
             new = json.loads(token)  # 合天已经查过填得对不对
             if set(new) != EDITABLE:

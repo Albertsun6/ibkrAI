@@ -265,3 +265,22 @@ def test_running_chart_takes_every_new_price():
     assert "DeskChart.ingestLiveQuote(p.symbol, q, session, el)" in js and "session = res.session" in js
     chart = JS.with_name("desk-chart.js").read_text(encoding="utf-8")
     assert "var el = host || $(\"big-chart\")" in chart and "(!host && window._sTab" in chart
+
+
+def test_running_card_shows_what_it_made_so_far():
+    """个股页那张进行中的小卡：赚亏和回报跟着这一页的实时价走；旧价不用，没成交过不写。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    lots = [{"side": 1, "qty": 10, "open": 100, "open_ts": 1, "net": 10}]
+    code = (
+        "globalThis.DeskUI = { esc: String };" + f"require({json.dumps(str(JS.with_name('auto-trade-run.js')))});"
+        f"const p = () => ({{symbol: 'ABCD', run: {{state: '运行', pos: 10, last: 101, realized: 0, floating: 10, lots: {json.dumps(lots)}, trades: []}}}});"
+        "const got = (q) => { const x = p(); AutoTradeRun.reprice(x, q); return AutoTradeRun.back(x); };"
+        "const none = p(); none.run.lots = [];"
+        "console.log(JSON.stringify([got({last: 102}), got(null), AutoTradeRun.back(none)]))"
+    )
+    out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [2, 1, None]
+    pane = JS.with_name("auto-trade-pane.js").read_text(encoding="utf-8")
+    assert "!q.stale && !q.delayed ? q : null" in pane

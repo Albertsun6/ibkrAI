@@ -72,13 +72,15 @@
       return all.reduce(function (sum, y) { return y.open_ts <= x.open_ts && !(y.close_ts <= x.open_ts) ? sum + y.qty * y.open : sum; }, 0);
     }));
   }
+  /* 赚亏 ÷ 投入，百分比；还没成交过就是 null */
+  function back(p) { var paid = spent(p); return paid ? net(p) / paid * 100 : null; }
   function figures(p) {
     var r = p.run, s = status(p);
     var dl = !r || !r.count && !r.pos ? "" : "<dl><dt>持仓</dt><dd>" + (r.pos ? (r.pos > 0 ? "多 " : "空 ") + count(r.pos) : "0") + "</dd>" + (r.pos ? "<dt>均价</dt><dd>" + ctx.money(r.avg) + "</dd>" : "") + "</dl>" +
       '<dl><dt data-tip="已经平掉的赚亏，减去到现在付的手续费">已平</dt><dd class="' + root.DeskUI.pnlCls(r.realized) + '">' + ctx.signed(r.realized) + "</dd>" +
       (r.pos ? '<dt>浮动</dt><dd class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + '</dd></dl><dl><dt data-tip="现在这些打到止损再赚亏多少">止损时</dt><dd class="' + root.DeskUI.pnlCls(r.at_stop) + '">' + ctx.signed(r.at_stop) + "</dd>" : "") + "</dl>";
-    var paid = spent(p), back = paid ? net(p) / paid * 100 : 0;
-    if (paid) dl += '<dl><dt data-tip="同时最多占用了多少钱，平掉再买的不重复算">投入</dt><dd>' + count(Math.round(paid)) + '</dd><dt data-tip="赚亏 ÷ 投入，手续费已经减掉">回报</dt><dd class="' + root.DeskUI.pnlCls(back) + '">' + root.DeskUI.pct(back) + "</dd></dl>";
+    var paid = spent(p), pct = back(p);
+    if (paid) dl += '<dl><dt data-tip="同时最多占用了多少钱，平掉再买的不重复算">投入</dt><dd>' + count(Math.round(paid)) + '</dd><dt data-tip="赚亏 ÷ 投入，手续费已经减掉">回报</dt><dd class="' + root.DeskUI.pnlCls(pct) + '">' + root.DeskUI.pct(pct) + "</dd></dl>";
     return (dl ? '<div class="dui-figures">' + dl + "</div>" : "") + '<div class="' + (s.warn ? "dui-warn-text" : "dui-muted") + '" aria-live="polite">' + s.html + "</div>";
   }
   /* 价位图：开始后画盈透那边真的挂单；程序停了就画它最后一次报来的 */
@@ -342,7 +344,7 @@
     return true;
   }
 
-  root.AutoTradeRun = { reprice: reprice, spent: spent,
+  root.AutoTradeRun = { reprice: reprice, spent: spent, back: back,
     init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };

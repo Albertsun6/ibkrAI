@@ -63,7 +63,8 @@ class Order:
     asked: float = 0.0  # 上次要求撤单的时间
     born: float = 0.0
     rev: int = 0        # 按第几版计划挂的
-    before: dict[str, Any] = field(default_factory=dict)  # 刚改过什么，被拒了退回去
+    before: dict[str, Any] | None = None  # 刚改过什么，被拒了退回去
+    refused: bool = False  # 改单被拒过，点恢复再改一次
     lost: bool = False  # 发出去没回音，先当没有；万一又冒出来要认得
 
     @property

@@ -120,6 +120,30 @@ def test_broker_says_no(rig):
     assert rig.covered() == 100 and "改单被拒" in rig.r.holds["trouble"]
     held = [o for o in rig.r.open(rig.t) if o.kind == "guard" and rig.t.orders[o.parent].filled]
     assert [o.trigger for o in held] == [98.0] == [rig.ib.book[o.oid].trigger for o in held]
+    sent = len(rig.ib.sent)
+    rig.wait(60, 101.0)
+    assert len(rig.ib.sent) == sent  # 不反复去撞
+    rig.ib.reject.clear()
+    assert rig.t.command(PID, "resume") == ""
+    rig.wait(20, 101.0)
+    assert [rig.ib.book[o.oid].trigger for o in held] == [97.0] and rig.covered() == 100 and not rig.r.holds
+
+
+def test_old_records_survive_a_refusal(rig):
+    """更新前存下的单子没有新加的几项，被拒时也不能把程序带崩。"""
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(20, 101.0)
+    for o in rig.t.orders.values():
+        for k in ("rev", "before", "refused"):
+            o.__dict__.pop(k, None)
+    rig.r.__dict__.pop("rev", None)
+    o = next(o for o in rig.r.open(rig.t) if o.kind == "guard" and rig.t.orders[o.parent].filled)
+    rig.t.on_error(o.oid, 201, "no")
+    assert "改单被拒" in rig.r.holds["trouble"]
+    assert rig.t.command(PID, "resume") == "" and edit(rig, stop_low=97.0) == ""
+    rig.wait(20, 101.0)
+    assert rig.ib.book[o.oid].trigger == 97.0
 
 
 @pytest.mark.parametrize(
