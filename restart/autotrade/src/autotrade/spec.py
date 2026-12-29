@@ -1,8 +1,12 @@
 """每种标的的最小变动、成本和撮合步长；一条计划和它的行情。"""
 
-from dataclasses import dataclass, replace
+from __future__ import annotations
 
-import numpy as np
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np  # 只写类型用；下单程序那套环境里没有 numpy
 
 
 @dataclass(frozen=True)

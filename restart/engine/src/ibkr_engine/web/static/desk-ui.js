@@ -493,7 +493,7 @@
       '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + (o.cls ? " " + esc(o.cls) : "") + '" role="dialog" aria-modal="true">' +
         '<div class="dui-modal-head">' +
           '<strong class="dui-modal-title">' + esc(o.title || "") + "</strong>" +
-          (o.headHtml || '<button type="button" class="dui-chip-x" ' + closeAttr + ' aria-label="关闭">×</button>') +
+          (o.headHtml || "") + '<button type="button" class="dui-modal-x" ' + closeAttr + ' aria-label="关闭">×</button>' +
         "</div>" +
         '<div class="dui-modal-body">' + (o.bodyHtml || "") + "</div>" +
         footHtml +

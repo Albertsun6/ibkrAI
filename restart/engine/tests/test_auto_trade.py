@@ -169,7 +169,8 @@ def test_page_and_api(engine):
     assert client.post(url, json=item()).status_code == 403
     assert client.post(url + "/cancel", json={"plan_id": "x"}).status_code == 403
     headers = {"X-CSRF-Token": panel_csrf_token(engine)}
-    assert client.post(url, json=item(), headers=headers).json() == {"ok": True}
+    saved = client.post(url, json=item(), headers=headers).json()
+    assert saved == {"ok": True, "plan_id": client.get(url).json()["plans"][0]["plan_id"]}
     for old in ("/grid-forecast", "/auto-trade"):  # 老地址跳到面板里的页
         assert client.get(old, follow_redirects=False).headers["location"] == "/#auto-trade"
     old = client.get("/auto-trade?symbol=BRK.B", follow_redirects=False)

@@ -35,14 +35,13 @@
     return [round(p.symbol, lo), round(p.symbol, hi)];
   }
 
-  /* 做成一轮赚多少；下方、上方止损各亏多少。网格只在下跌时多亏：四格都买进后打到下方止损。不含手续费 */
+  /* 做成一轮赚多少；下方、上方止损各亏多少，网格的下两格先买、上两格先卖，也算进去。不含手续费 */
   function outcome(p) {
-    var n = lots(p), k = p.symbol === "MNQ" ? 2 : 1, R = p.high - p.low, step = (R - 2 * p.dev) / 6, held = 0;
-    for (var i = 1; i < 5; i++) held += p.low + p.dev + step * i - p.stop_low;
+    var n = lots(p), k = p.symbol === "MNQ" ? 2 : 1, R = p.high - p.low, step = (R - 2 * p.dev) / 6;
     return {
       win: k * (3 * n.edge * (R - p.dev) + 4 * n.cell * step),
-      down: k * (3 * n.edge * (p.low + p.dev / 2 - p.stop_low) + n.cell * held),
-      up: k * 3 * n.edge * (p.stop_high - p.high + p.dev / 2)
+      down: k * (3 * n.edge * (p.low + p.dev / 2 - p.stop_low) + n.cell * (2 * (p.low + p.dev - p.stop_low) + 3 * step)),
+      up: k * (3 * n.edge * (p.stop_high - p.high + p.dev / 2) + n.cell * (2 * (p.stop_high - p.high + p.dev) + 3 * step))
     };
   }
 
@@ -63,5 +62,8 @@
     return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25)), sell: Math.floor(funds / (price * 0.3)) } : null;
   }
 
-  root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, most: most, round: round, lots: lots };
+  /* 全部成交、且都按最高价算，最多占用多少钱。期货是合约价值，不是保证金 */
+  function worth(p) { return p.shares * p.high * (p.symbol === "MNQ" ? 2 : 1); }
+
+  root.AutoTradeMath = { worth: worth, levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, most: most, round: round, lots: lots };
 })(typeof window !== "undefined" ? window : globalThis);
