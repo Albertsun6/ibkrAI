@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`223` 个业务模块（共 `104746` 行） · 前端静态 JS：`84` 个文件（共 `54782` 行）
+- 后端 Python：`223` 个业务模块（共 `104767` 行） · 前端静态 JS：`84` 个文件（共 `54782` 行）
 - HTTP/WS 路由：`176` 条 · SQLite 表：`35` 张 · 自动化测试：`197` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -46,7 +46,7 @@
 - `restart/engine/src/ibkr_engine/api_health.py` (742L) — API 协议契约漂移与异常跟踪自愈模块（ADR-0010，纯只读追踪与安全自愈，绝不触碰报单边界）。
 - `restart/engine/src/ibkr_engine/assistant_reads.py` (237L) — 助手只读：新闻短文、合并关注、缓存日 K。
 - `restart/engine/src/ibkr_engine/atomic_json.py` (99L) — 统一 JSON 原子持久化与 CSV 安全转义基础设施。
-- `restart/engine/src/ibkr_engine/auto_updater.py` (916L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
+- `restart/engine/src/ibkr_engine/auto_updater.py` (926L) — 合天双时机自动快进升级、原子交易排空闸门与冷启动回滚引擎（ADR-0018）。
 - `restart/engine/src/ibkr_engine/backup.py` (967L) — SQLite WAL 一致性在线热备、校验、滚动清理与隔离恢复演练（叶子模块，零报单写入口）。
 - `restart/engine/src/ibkr_engine/bar_freshness.py` (46L) — 日 K 够不够拿来算列表涨幅。
 - `restart/engine/src/ibkr_engine/bookkeeping.py` (1214L) — 统一财务记账总账/明细账引擎（ADR-0024 v11）：多归属零毁坏管理、唯一分润台账、同源总账与批量改归属。
@@ -78,7 +78,7 @@
 - `restart/engine/src/ibkr_engine/grid/bars_store.py` (120L) — 1 分钟 K 线的本地库。独立于 engine.db，删掉可以重新下载。
 - `restart/engine/src/ibkr_engine/grid/download.py` (313L) — 从本机 IB Gateway 只读下载 1 分钟 K 线（TRADES，常规时段）。
 - `restart/engine/src/ibkr_engine/grid/experiment.py` (286L) — 网格第 1 步的回测实验：前段选参数，后段只验证一次。
-- `restart/engine/src/ibkr_engine/grid/paper.py` (245L) — 下单程序的开关和传话：到时间把它拉起来、读它写的状态、把用户点的按钮记给它。
+- `restart/engine/src/ibkr_engine/grid/paper.py` (256L) — 下单程序的开关和传话：到时间把它拉起来、读它写的状态、把用户点的按钮记给它。
 - `restart/engine/src/ibkr_engine/grid/simulate.py` (165L) — 自动交易的事后模拟：计划截止后取这段时间的真实行情，交给单独的模拟程序算，结果写进数据目录。
 - `restart/engine/src/ibkr_engine/grid/strategy.py` (129L) — 单日网格的策略内核：纯状态机，不碰行情来源，也不下单。
 - `restart/engine/src/ibkr_engine/grokbot.py` (221L) — Grok Bot 提醒。向可配置的 HTTPS webhook POST JSON。

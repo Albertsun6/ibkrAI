@@ -2,7 +2,7 @@
 
 安全红线：
 - 本模块仅执行受控 Git 快进检查/合并、离体导入预检与本地进程平滑自重启，绝不触碰任何报单接口。
-- 合并前强制完成离体 detached worktree 子进程 import 预检与 4 项服务端交易空闲真值校验。
+- 合并前强制完成离体 detached worktree 子进程 import 预检与服务端交易空闲校验（含自动交易没在跑、也没有快开始的）。
 - 异常一律使用 git reset --keep 回退，绝不清理未跟踪运行数据（data/*.db、.env）。
 """
 
@@ -305,6 +305,15 @@ class AutoUpdater:
                         return True, f"存在处于中间态（{getattr(order, 'status', st)}）的在途委托"
             except Exception:
                 return True, "无法确认活动委托中间态"
+        if getattr(engine, "auto_trade_live", None) is not None:
+            from ibkr_engine.grid.auto_trade import latest
+
+            try:
+                program = engine.auto_trade_paper if engine.cfg.is_paper else engine.auto_trade_live
+                if why := program.holding(latest(engine.store.conn), engine.clock.now_utc().timestamp()):
+                    return True, why
+            except Exception:
+                return True, "无法确认自动交易有没有在跑"
         return False, ""
 
     def _compute_deps_changed(self, local_ref: str, remote_ref: str) -> bool:
@@ -630,7 +639,7 @@ class AutoUpdater:
                     "message": f"新版本离体预检失败，已封禁该提交并保持引擎运行：{pre_err}",
                 }
 
-            # 2) 原子进入排空闸门（同锁复核 4 项服务端交易空闲真值）
+            # 2) 原子进入排空闸门（同锁复核服务端交易空闲真值）
             global _UPGRADE_DRAINING
             with _GATE_LOCK:
                 busy, busy_reason = self.check_trading_busy(engine)
@@ -646,6 +655,7 @@ class AutoUpdater:
                             "code": "trading_busy",
                             "message": f"{reason}，已暂缓自动重启",
                         }
+                    advice = "等它结束再升级" if reason.startswith("自动交易") else "请完成或关闭交易弹窗后再升级"
                     return {
                         **chk,
                         "ok": False,
@@ -653,8 +663,8 @@ class AutoUpdater:
                         "restarting": False,
                         "code": "trading_busy",
                         "status_code": 409,
-                        "error": f"{reason}，请完成或关闭交易弹窗后再升级",
-                        "message": f"{reason}，请完成或关闭交易弹窗后再升级",
+                        "error": f"{reason}，{advice}",
+                        "message": f"{reason}，{advice}",
                     }
                 _UPGRADE_DRAINING = True
 

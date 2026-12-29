@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import sys
 import threading
 import time
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
 
+from ibkr_engine.auto_updater import AutoUpdater
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
-from ibkr_engine.grid.auto_trade import PlanError, latest, session_error
+from ibkr_engine.grid.auto_trade import PlanError, latest, mark, session_error
 from ibkr_engine.grid.paper import IDLE, Live, Paper, leftovers, read_account
 
 SRC = Path(__file__).resolve().parents[1] / "src/ibkr_engine"
@@ -466,3 +469,38 @@ def test_page_edit_button():
     [line] = [x for x in js.splitlines() if re.search(r"attr: .*data-atr-edit", x)] or [""]
     assert "data-atr-edit" in line
     assert 'period = "intraday"' in (SRC / "web/static/auto-trade.js").read_text(encoding="utf-8")  # 监控页一打开是曲线
+
+
+# ---------- 在跑或快开始时不升级 ----------
+@pytest.mark.parametrize("live", [False, True])
+@pytest.mark.parametrize(("state", "running", "minutes", "busy"), [
+    (None, False, -30, False),      # 还早
+    (None, False, -10, True),       # 快开始了，程序马上要被拉起来
+    ("待开", True, -10, True),
+    ("运行", True, 30, True),
+    ("运行", False, 30, True),      # 做到一半退了，正等着重开
+    ("运行", True, 125, True),      # 过了截止还没平干净
+    ("运行", False, 125, False),    # 起不来又过了截止：要能升级，才修得好
+    ("已结束", True, 30, False),
+    ("没跑", True, 30, False),
+])  # fmt: skip
+def test_no_upgrade_while_a_plan_runs(engine, monkeypatch, live, state, running, minutes, busy):
+    pid = auto_trade.save(engine.store.conn, engine.cfg.data_dir, START - timedelta(hours=1), item(), paper=True)
+    program = engine.auto_trade_live if live else engine.auto_trade_paper
+    folder = program.folder
+    folder.mkdir(parents=True, exist_ok=True)
+    if live:
+        monkeypatch.setattr(type(engine.cfg), "is_paper", property(lambda self: False))
+        with closing(sqlite3.connect(folder / "live.db")) as db, db:
+            db.execute("CREATE TABLE confirmed (plan_id TEXT, mark TEXT)")
+            db.execute("INSERT INTO confirmed VALUES (?, ?)", (pid, mark(latest(engine.store.conn)[0])))
+    plans = {pid: {"state": state}} if state else {}
+    (folder / f"{program.name}_status.json").write_text(json.dumps({"at": time.time(), "stopped": not running, "plans": plans}))
+    engine.clock = NS(now_utc=lambda: START + timedelta(minutes=minutes))
+    got, why = AutoUpdater(data_dir=engine.cfg.data_dir).check_trading_busy(engine)
+    assert got is busy and ("AT1" in why) is busy
+
+
+def test_upgrade_waits_when_plans_cannot_be_read(engine, monkeypatch):
+    monkeypatch.setattr(auto_trade, "latest", lambda conn: 1 / 0)
+    assert AutoUpdater(data_dir=engine.cfg.data_dir).check_trading_busy(engine)[0] is True

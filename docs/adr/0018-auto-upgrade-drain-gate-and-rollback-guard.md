@@ -57,7 +57,7 @@ tags:
    - **资格与来源守卫**：仅允许独立 `.git` 目录（默认保护开发 `git worktree` 不被自动覆盖）、`main` 分支、受跟踪文件干净且 `origin` 匹配 `Albertsun6/ibkrAI` 白名单的仓库升级；人工 `apply` 绑定 `expected_sha`，远端变动返回 `409`。
    - **第三方依赖 TOML 精准差分**：用 `tomllib` 对比 `HEAD` 与 `origin/main` 的 `restart/engine/pyproject.toml` `[project].dependencies`；依赖未变免跑 `pip`；新增第三方依赖时自动模式暂缓并转为人工确认。
    - **离体预检**：合并前在 `<data_dir>/upgrade_stage` 建立临时 detached `worktree` 并以子进程运行 `import ibkr_engine, ibkr_engine.version_info, ibkr_engine.web.app`，失败即封禁该 SHA，零污染主工作区。
-   - **原子排空闸门**：`fcntl.flock` 单飞锁 + 进程内闸门锁统一校验 4 项服务端真值（`_DRAFT_ACTION_INFLIGHT`、`OrderPreviewStore.has_active()`、`OrderActionPreviewStore.has_active_or_pending()`、券商 `PendingSubmit`/`PendingCancel`/`ApiPending` 中间态挂单）及前端 `client_busy`；放行后原子置 `_UPGRADE_DRAINING=True`，`guard_panel_write` 对新交易写请求返回 `503`。
+   - **原子排空闸门**：`fcntl.flock` 单飞锁 + 进程内闸门锁统一校验服务端真值（`_DRAFT_ACTION_INFLIGHT`、`OrderPreviewStore.has_active()`、`OrderActionPreviewStore.has_active_or_pending()`、券商 `PendingSubmit`/`PendingCancel`/`ApiPending` 中间态挂单）、自动交易在跑或 15 分钟内要开始（`Paper.holding`），及前端 `client_busy`；放行后原子置 `_UPGRADE_DRAINING=True`，`guard_panel_write` 对新交易写请求返回 `503`。
    - **优雅原地重启与冷启动崩溃回滚**：Uvicorn 设置 `timeout_graceful_shutdown=3`，优雅停机释放 `clientId=71` 与 SQLite WAL 后由 `__main__.py` 执行 `os.execv` 原地替换进程镜像；`/healthz` 输出进程唯一 `boot_id` 供前端校验刷新；若 `pending_upgrade` 连续 2 次冷启动未达健康态，启动前自动 `git reset --keep <old_sha>` 回滚并封禁坏 SHA。
 
 ---

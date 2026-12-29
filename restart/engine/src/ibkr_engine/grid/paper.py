@@ -85,6 +85,17 @@ class Paper:
         """这条归不归它做。"""
         return bool(plan["live"])
 
+    def holding(self, plans: list[dict[str, Any]], now: float) -> str:
+        """哪条计划在跑或快开始，这时候不能升级；没有就是空。下单程序起不来又过了截止的不算，不然修好它的新版也装不上。"""
+        status = self.status()
+        for p in plans:
+            state = (status["plans"].get(p["plan_id"]) or {}).get("state")
+            if state == "运行" and (status["running"] or now < p["end_ts"]):
+                return f"自动交易 AT{p['num']} 在跑"
+            if state in (None, "待开") and p["start_ts"] - EARLY <= now <= p["start_ts"] + LATE and self.wants(p):
+                return f"自动交易 AT{p['num']} 快开始了"
+        return ""
+
     def wake(self, cfg: Any, plans: list[dict[str, Any]], now: float) -> bool:
         """有计划快开始，或者有做到一半的，而程序没在跑，就在后台拉起来。连着没拉起来就越隔越久再试。"""
         if not self.ready(cfg):
