@@ -135,8 +135,9 @@
     var orders = r.orders || [], lots = (r.lots || []).slice().reverse(), done = r.trades || [];
     var rows = function () { return orderList(p, orders); };
     if (p.state === "待开") {  // 还没发，先列出到点要挂的
-      orders = root.AutoTradeMath.levels(p).filter(function (l) { return l.kind === "buy" || l.kind === "sell"; }).map(function (l) {
-        return { side: l.kind === "buy" ? 1 : -1, kind: "entry", price: l.p, qty: l.qty, stop: l.kind === "buy" ? p.stop_low : p.stop_high };
+      orders = root.AutoTradeMath.levels(p).filter(function (l) { return l.kind === "buy" || l.kind === "sell" || l.side; }).map(function (l) {
+        var side = l.side || (l.kind === "buy" ? 1 : -1);
+        return { side: side, kind: "entry", price: l.p, qty: l.qty, stop: side > 0 ? p.stop_low : p.stop_high };
       });
       return part("预挂", orders.length, rows, "没有");
     }
@@ -244,12 +245,12 @@
     }) + (asking.action === "resume" ? "" : '<div class="dui-sub"><b>撤单 <span class="dui-muted">' + gone.length + "</span></b>" + (gone.length ? orderList(p, gone) : "") + "</div>");
   }
   /* ---------- 盘中修改 ----------
-     能改价位、止损、截止、股数；标的、策略、开始不能改。容差和止损默认跟着高低点按原来的比例走，自己填过止损就用填的 */
+     能改价位、止损、截止、股数；标的、策略、开始不能改；带网格的只能改截止。容差和止损默认跟着高低点按原来的比例走，自己填过止损就用填的 */
   function askEdit(id) {
     var p = planOf(id), U = root.DeskUI, M = ctx.money;
     close();
     asking = { id: id, edit: true, own: {} };
-    var box = function (name, value) { return U.input({ id: "ate-" + name, value: value, dataAttr: 'inputmode="decimal" autocomplete="off" data-atr-field="' + name + '"' }); };
+    var box = function (name, value) { return U.input({ id: "ate-" + name, value: value, dataAttr: 'inputmode="decimal" autocomplete="off" data-atr-field="' + name + '"' + (p.strategy === "1" || name === "end" ? "" : ' disabled data-tip="带网格的盘中只能改截止"') }); };
     var pair = function (a, av, b, bv) { return '<label for="ate-' + a[0] + '">' + a[1] + "</label>" + box(a[0], av) + '<label for="ate-' + b[0] + '">' + b[1] + "</label>" + box(b[0], bv); };
     asking.close = U.confirm({
       title: "修改 AT" + p.num, tag: [ctx.kindName(p), true], okLabel: "确认修改",
@@ -277,12 +278,15 @@
   /* 框里现在填的，和能不能改 */
   function edited(p) {
     var num = function (name) { return Number($("ate-" + name).value.replace(/,/g, "").trim() || NaN); }, r = p.run;
-    var n = Object.assign({}, p, { high: num("high"), low: num("low"), shares: num("shares") }), scale = (n.high - n.low) / (p.high - p.low), M = root.AutoTradeMath;
+    var free = p.strategy === "1", n = Object.assign({}, p, free ? { high: num("high"), low: num("low"), shares: num("shares") } : {}), scale = (n.high - n.low) / (p.high - p.low), M = root.AutoTradeMath;
     var no = function (error) { return { plan: n, error: error }; };
     if (!(n.low > 0 && n.high > n.low)) return no("最高要大于最低");
-    n.dev = Math.round(p.dev * scale * 100) / 100;
-    n.stop_high = asking.own.stop_high ? num("stop_high") : M.round(p.symbol, n.high + (p.stop_high - p.high) * scale);
-    n.stop_low = asking.own.stop_low ? num("stop_low") : M.round(p.symbol, n.low - (p.low - p.stop_low) * scale);
+    if (n.high !== p.high || n.low !== p.low) {  // 高低点没动，容差和止损就原样，免得取整出假改动
+      n.dev = Math.round(p.dev * scale * 100) / 100;
+      n.stop_high = M.round(p.symbol, n.high + (p.stop_high - p.high) * scale);
+      n.stop_low = M.round(p.symbol, n.low - (p.low - p.stop_low) * scale);
+    }
+    ["stop_high", "stop_low"].forEach(function (k) { if (asking.own[k]) n[k] = num(k); });
     if (!(n.stop_high > n.high && n.stop_low < n.low)) return no("止损要在最高最低外面");
     if (r.pos > 0 && r.last <= n.stop_low || r.pos < 0 && r.last >= n.stop_high) return no("现价已经过了这个止损");
     var t = /^(\d{1,2})[:：]?(\d{2})$/.exec($("ate-end").value.trim());
@@ -303,13 +307,14 @@
     var M = root.AutoTradeMath, was = M.levels(p), will = M.levels(n), out = [], unit = ctx.unit(p), sides = {}, last = p.run.last;
     var near = function (kind, price) { var best = -1; was.forEach(function (l, i) { if (l.kind === kind && (best < 0 || Math.abs(l.p - price) < Math.abs(was[best].p - price))) best = i; }); return best; };
     var add = function (row) { if (row.from !== row.to) out.push(row); };
-    p.run.orders.slice().sort(function (a, b) { return b.price - a.price; }).forEach(function (o) {
+    (p.strategy === "1" ? p.run.orders : []).slice().sort(function (a, b) { return b.price - a.price; }).forEach(function (o) {
       var i = near(o.side > 0 ? "buy" : "sell", o.price), buy = o.side > 0;
       if (o.kind === "stop") { sides[buy ? -1 : 1] = true; return; }
       if (o.kind !== "entry" && o.kind !== "take" || i < 0) return;
       var qty = o.kind === "entry" && will[i].qty !== o.qty, text = function (px, q) { return ctx.money(px) + (qty ? " × " + count(q) + unit : ""); };
       if (o.kind === "entry") sides[o.side] = true;
-      add({ no: "#" + o.no, name: o.kind === "take" ? "止盈" : buy ? "买入" : "卖出", buy: buy, from: text(o.price, o.qty), to: text(will[i].p, will[i].qty), note: last && (buy ? will[i].p >= last : will[i].p <= last) ? "会马上成交" : "" });
+      var past = last && will[i].p !== o.price && (buy ? will[i].p >= last : will[i].p <= last);
+      add({ no: "#" + o.no, name: o.kind === "take" ? "止盈" : buy ? "买入" : "卖出", buy: buy, from: text(o.price, o.qty), to: text(will[i].p, will[i].qty), note: !past ? "" : o.kind === "entry" ? "先不挂，等价格回来" : "会马上成交" });
     });
     if (sides[-1]) add({ name: "上止损", from: ctx.money(p.stop_high), to: ctx.money(n.stop_high) });
     if (sides[1]) add({ name: "下止损", from: ctx.money(p.stop_low), to: ctx.money(n.stop_low) });
