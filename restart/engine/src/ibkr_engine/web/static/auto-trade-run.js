@@ -108,7 +108,8 @@
   function orderList(p, orders) {
     var U = root.DeskUI, list = orders.slice().sort(function (a, b) { return b.price - a.price; }), size = function (n) { return count(n) + ctx.unit(p); };
     list.forEach(function (o, i) { o.tag = o.no ? "#" + o.no : p.state === "待开" ? String(i + 1) : ""; });
-    var paired = function (o) { return o.kind === "entry" && o.stop > 0 && p.strategy === "1"; };  // 网格的止盈不对称，还是一行一张
+    var paired = function (o) { return o.kind === "entry" && o.stop > 0 && p.strategy === "1"; };
+    if (p.strategy !== "1") return gridList(p, list, size);
     var sets = [-1, 1].map(function (side) { return list.filter(function (o) { return paired(o) && o.side === side; }); }).filter(function (g) { return g.length; }).map(function (g) {
       var stops = g.map(function (o) { return ctx.money(o.stop); }).filter(function (v, i, all) { return all.indexOf(v) === i; });
       return {
@@ -120,6 +121,21 @@
     return (sets.length ? U.orderSets(sets) : "") + (rest.length ? U.orderRows(rest.map(function (o) {
       return { no: o.tag, buy: o.side > 0, what: { entry: "开仓", take: "止盈", stop: "止损", close: "平仓" }[o.kind], price: ctx.money(o.price), qty: o.qty, unit: ctx.unit(p), note: o.stop ? "止损 " + ctx.money(o.stop) : "" };
     })) : "");
+  }
+  /* 网格：一买一卖一行，中间几格在上，两头在下。已经成交的那半边写「已买」「已卖」 */
+  function gridList(p, list, size) {
+    var U = root.DeskUI, M = root.AutoTradeMath, lines = M.levels(p).filter(function (l) { return l.kind === "grid"; }).map(function (l) { return l.p; });
+    var stops = list.filter(function (o) { return o.kind === "stop" || o.kind === "close"; }), rest = list.filter(function (o) { return stops.indexOf(o) < 0; });
+    var pairs = function (mid) {
+      var mine = rest.filter(function (o) { return (lines.indexOf(o.price) >= 0) === mid; }).map(function (o) {
+        var done = o.kind === "take", other = M.mate(p, o.price, o.side);
+        return { no: o.tag, buy: done ? o.side < 0 : o.side > 0, from: ctx.money(done ? other : o.price), to: ctx.money(done ? o.price : other), qty: size(o.qty), done: done, low: Math.min(o.price, other) };
+      });
+      return mine.length ? U.orderPairs(mid ? mine.sort(function (a, b) { return b.low - a.low; }) : mine) : "";
+    };
+    return pairs(true) + pairs(false) + (stops.length ? U.orderRows(stops.map(function (o) {
+      return { no: o.tag, buy: o.side > 0, what: o.kind === "stop" ? "止损" : "平仓", price: ctx.money(o.price), qty: o.qty, unit: ctx.unit(p) };
+    })) : "") + '<div class="dui-muted">止损 买 ' + ctx.money(p.stop_low) + " · 卖 " + ctx.money(p.stop_high) + " · " + ctx.clock(p.end_ts) + " 平仓</div>";
   }
   /* 右边三块：现在挂着什么、手里拿着什么、做完的每一笔 */
   /* 手里的：多、空各一块，总数在上，一笔一行。现价左边已经有了，这里不写 */

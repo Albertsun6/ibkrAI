@@ -184,6 +184,14 @@
     }).join("") + "</div>";
   }
 
+  /* 一买一卖配成一对，一对一行，先做的写前面。items: [{no, buy（先买）, from, to, qty, done（前一半已经成交）}] */
+  function orderPairs(items) {
+    var leg = function (buy, price, on) { return '<span class="' + (on ? buy ? "is-buy" : "is-sell" : "dui-muted") + '">' + (buy ? "买 " : "卖 ") + "<b>" + esc(price) + "</b></span>"; };
+    return '<div class="dui-orders is-pairs num">' + items.map(function (o) {
+      return "<div" + (o.done ? ' class="is-done"' : "") + "><small>" + esc(o.no || "") + "</small>" + leg(o.buy, o.from, !o.done) + '<span class="dui-muted">→</span>' + leg(!o.buy, o.to, o.done) + "<span>" + esc(o.qty) + '</span><span class="' + (o.done ? "" : "dui-muted") + '">' + (o.done ? "已" : "等") + (o.buy ? "买" : "卖") + "</span></div>";
+    }).join("") + "</div>";
+  }
+
   /* 手里的仓位：同方向合成一块，头一行是总数、均价、总赚亏，下面一笔一行。sets: [{long, qty, avg, net, pct, rows: [{price, qty, net, pct, at}]}] */
   function lotSets(sets) {
     var gain = function (v, p) { v = Math.round(v); return '<b class="' + U.pnlCls(v) + '">' + (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US") + "</b><small>" + (p == null ? "" : pct(p)) + "</small>"; };
@@ -347,6 +355,6 @@
 
   Object.assign(U, {
     confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
-    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pct: pct, orderRows: orderRows, orderSets: orderSets, lotSets: lotSets, changeRows: changeRows, pie: pie, valueLine: valueLine, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
+    priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pct: pct, orderRows: orderRows, orderPairs: orderPairs, orderSets: orderSets, lotSets: lotSets, changeRows: changeRows, pie: pie, valueLine: valueLine, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

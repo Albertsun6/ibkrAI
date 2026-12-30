@@ -172,6 +172,31 @@ def test_entries_merge_into_two_blocks_with_targets():
     assert sell["foot"] == "止损 105.00 · 23:30 平仓" and buy["qty"] == "20股"
 
 
+def test_grid_orders_are_listed_in_pairs():
+    """一买一卖一行：中间四格配旁边那条线，两头配对称的那档；止盈单要倒查出当初的进场价。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    o = lambda price, side, kind="entry", qty=30: {"price": price, "side": side, "kind": kind, "qty": qty, "no": 1, "stop": 98 if side > 0 else 106}
+    orders = [o(100, 1, qty=70), o(101, 1), o(101.5, 1, "take"), o(102, -1, "take"), o(103, -1), o(104, -1, qty=70), o(98, -1, "stop")]
+    plan = {"plan_id": "p", "state": "进行中", "live": True, "symbol": "ZZZ", "strategy": "2", "low": 100, "high": 104, "dev": 0.5, "shares": 400,
+            "stop_low": 98, "stop_high": 106, "end_ts": 0, "run": {"state": "运行", "orders": orders}}
+    code = (
+        "const got = []; globalThis.DeskCore = { esc: String }; globalThis.DeskUI = { esc: String, pnlCls: () => '', button: () => '', orderPairs: (g) => (got.push(g), ''), orderRows: (g) => (got.push(g), '') };"
+        "const el = {}; globalThis.document = { getElementById: (id) => (el[id] = el[id] || {}), addEventListener() {} };"
+        f"require({json.dumps(str(JS))}); require({json.dumps(str(JS.with_name('auto-trade-run.js')))});"
+        "AutoTradeRun.init({ money: (v) => v.toFixed(2), signed: String, unit: () => '股', clock: () => '23:30', now: () => 0, data: () => ({ paper: { running: true, connected: true } }), plans: () => [] });"
+        f"AutoTradeRun.tick({json.dumps(plan)}); console.log(JSON.stringify(got))"
+    )
+    done = subprocess.run([node, "-e", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    mid, edge, stop = json.loads(done.stdout)
+    see = lambda rows: [(r["buy"], r["from"], r["to"], r["done"]) for r in rows]
+    assert see(mid) == [(False, "103.00", "102.50", False), (True, "101.50", "102.00", True), (False, "102.00", "101.50", True), (True, "101.00", "101.50", False)]
+    assert see(edge) == [(False, "104.00", "100.00", False), (True, "100.00", "104.00", False)]
+    assert stop[0]["price"] == "98.00"
+
+
 def test_floating_follows_the_faster_quote():
     node = shutil.which("node")
     if not node:
