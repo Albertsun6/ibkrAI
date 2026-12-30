@@ -134,6 +134,7 @@ class EngineFlexMixin:
         bf = getattr(result, "borrow_fees", ()) or ()
         if bf and hasattr(self.store, "merge_flex_borrow_fees"):
             self.store.merge_flex_borrow_fees(bf)
+        self.store.merge_flex_splits(getattr(result, "splits", ()) or ())
         divs = getattr(result, "dividends", ()) or ()
         if divs and hasattr(self.store, "merge_flex_dividends"):
             self.store.merge_flex_dividends(divs)

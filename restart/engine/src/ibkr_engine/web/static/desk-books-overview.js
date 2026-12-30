@@ -112,10 +112,11 @@
     var lockedRows = hideLocked ? rawPos.filter(function (r) { return isLocked(r); }) : [];
     var allPos = rawPos.filter(function (r) { return r && !r.is_total && !(hideLocked && isLocked(r)); });
     var posCount = allPos.length;
-    var priced = allPos.filter(function (r) { return r.market_value != null && isFinite(Number(r.market_value)); });
+    var usd = ctx.usdAmount || function (_r, v) { return v; };
+    var priced = allPos.filter(function (r) { return r.market_value != null && isFinite(Number(r.market_value)) && usd(r, 1) != null; });
     // 卖空记负数，和表里「合计」的市值一致；有一笔没价格就不给总数
-    var posVal = priced.length === posCount ? ovMoneyHtml(priced.reduce(function (acc, r) { return acc + Number(r.market_value); }, 0), false) : "--";
-    var lockedUnreal = lockedRows.reduce(function (acc, r) { return acc + (Number(r.unrealized_pnl) || 0); }, 0);
+    var posVal = priced.length === posCount ? ovMoneyHtml(priced.reduce(function (acc, r) { return acc + usd(r, Number(r.market_value)); }, 0), false) : "--";
+    var lockedUnreal = lockedRows.reduce(function (acc, r) { return acc + (usd(r, Number(r.unrealized_pnl) || 0) || 0); }, 0);
     var adjUnreal = (p.unrealized != null && isFinite(Number(p.unrealized))) ? (Number(p.unrealized) - lockedUnreal) : p.unrealized;
     var nav = ovMoneyHtml(p.net_liquidation, false);
     var daily = ovMoneyHtml(p.daily, true);

@@ -738,7 +738,7 @@ def build_bookkeeping_summary(
     mm_sig = tuple((str(g.get("match_id") or ""), str(g.get("owner_id") or "")) for g in mm_groups)
     sub_cache_key = (
         (
-            (id(store), store.executions_stamp(), store.manual_pairings_stamp()),
+            (store.store_uid, store.executions_stamp(), store.manual_pairings_stamp()),
             store.trader_report_stamp(),
             (len(raw_executions or ()), len(manual_pairings or ()), mm_sig, len(borrows_raw), len(divs_raw)),
         )

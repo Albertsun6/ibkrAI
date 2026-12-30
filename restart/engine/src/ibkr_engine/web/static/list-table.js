@@ -429,6 +429,27 @@
     return { filename: csvFilename(spec.title || "列表", spec.now), text: "\uFEFF" + lines.join("\r\n") };
   }
 
+  var MONEY_KEYS = ["market_value", "cost_amount", "unrealized_pnl", "daily_pnl"];
+
+  // 外币行换成美元再加总；有一行没有汇率，金额合计就不给
+  function usdRows(rows) {
+    return rows.map(function (row) {
+      if (!row || !("fx_to_usd" in row)) return row;
+      var out = Object.assign({}, row, { cost_amount: rowCost(row) });
+      MONEY_KEYS.forEach(function (k) {
+        out[k] = row.fx_to_usd && !isEmpty(out[k]) ? Number(out[k]) * row.fx_to_usd : null;
+      });
+      return out;
+    });
+  }
+
+  function hideWithoutRate(total, rows) {
+    if (rows.some(function (row) { return row && "fx_to_usd" in row && !row.fx_to_usd; })) {
+      MONEY_KEYS.concat("unrealized_pnl_pct").forEach(function (k) { total[k] = null; });
+    }
+    return total;
+  }
+
   function sumKey(rows, key) {
     var total = 0;
     rows.forEach(function (row) {
@@ -487,24 +508,25 @@
       }
       var groupCost = 0;
       var groupBase = 0;
-      children.forEach(function (child) {
+      var usd = usdRows(children);
+      usd.forEach(function (child) {
         var c = rowCost(child);
         if (c != null) {
           groupCost += c;
           groupBase += Math.abs(c);
         }
       });
-      var groupUnreal = sumKey(children, "unrealized_pnl");
-      return {
+      var groupUnreal = sumKey(usd, "unrealized_pnl");
+      return hideWithoutRate({
         kind: "group",
         is_total: false,
         symbol: symbol,
         display_name: name,
-        market_value: sumKey(children, "market_value"),
+        market_value: sumKey(usd, "market_value"),
         cost_amount: groupCost,
         unrealized_pnl: groupUnreal,
         unrealized_pnl_pct: groupBase > 1e-9 ? groupUnreal / groupBase : null,
-        daily_pnl: sumOptional(children, "daily_pnl"),
+        daily_pnl: sumOptional(usd, "daily_pnl"),
         weight_pct: sumOptional(children, "weight_pct"),
         market_value_stale: children.some(function (child) {
           return !!child.market_value_stale;
@@ -517,7 +539,7 @@
         day_range_title: rangeSource(children).day_range_title,
         day_range_zone: rangeSource(children).day_range_zone,
         children: children,
-      };
+      }, usd);
     });
   }
 
@@ -545,9 +567,9 @@
 
   // labelOptions：表里不列期权行（持仓平铺），但合计含期权时标签写明。
   function totalsOf(rows, labelOptions) {
-    var data = (rows || []).filter(function (row) {
+    var data = usdRows((rows || []).filter(function (row) {
       return row && !row.is_total && row.kind !== "group";
-    });
+    }));
     var daily = sumOptional(data, "daily_pnl");
     var cost = 0;
     var costBase = 0;
@@ -562,7 +584,7 @@
     var hasOption = data.some(function (row) {
       return row.sec_type === "OPT";
     });
-    return {
+    return hideWithoutRate({
       is_total: true,
       symbol: "合计",
       label: labelOptions && hasOption ? "合计（含期权）" : "合计",
@@ -581,7 +603,7 @@
         data.some(function (row) {
           return !!row.daily_pnl_stale;
         }),
-    };
+    }, data);
   }
 
   function columnSpec() {
@@ -1089,7 +1111,7 @@
         if (key === "market_value") {
           return (
             '<td class="num mono" data-k="market_value" data-type="num" data-v="' +
-            esc(total.market_value) +
+            esc(total.market_value == null ? "" : total.market_value) +
             '">' +
             (col.trunc === "1"
               ? truncHtml(total.market_value, !!total.market_value_stale, staleHint(total))
@@ -1104,7 +1126,7 @@
             '<td class="num mono pnl-amt total-pnl ' +
             unrealTone +
             '" data-k="unrealized_pnl" data-type="num" data-v="' +
-            esc(total.unrealized_pnl) +
+            esc(total.unrealized_pnl == null ? "" : total.unrealized_pnl) +
             '">' +
             TOTAL_PNL_LABEL_HTML +
             '<span class="total-pnl-num">' +
