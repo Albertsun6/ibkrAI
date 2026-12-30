@@ -84,8 +84,8 @@ GENERIC_TICKS = "165,106"
 # 1 的「YYYYMMDD HH:MM:SS」是 Gateway 登录时区的墙钟，不是合约时区，也不是美东。
 FORMAT_DATE_DAILY = 1
 FORMAT_DATE_INTRADAY = 2
-# 旧分钟缓存按登录时区墙钟或双轨 OVERNIGHT 存过，升到 3 后丢掉旧分钟缓存以切换 23×5 SMART 单轨。
-INTRADAY_STAMP_REV = 3
+# 旧分钟缓存按登录时区墙钟或双轨 OVERNIGHT 存过，升到 3 后丢掉旧分钟缓存以切换 23×5 SMART 单轨。升到 4：旧的没存盈透给的每根均价。
+INTRADAY_STAMP_REV = 4
 _DATE_ONLY_BAR_SIZES = frozenset({"1 day", "1 week", "1 month"})
 
 # 详情页用到的 tick 编号（IB TickType）。实时与延时各一套。
@@ -1603,7 +1603,7 @@ class DetailFeed:
             "close": close,
             "volume": _num(getattr(bar, "volume", None)),
         }
-        wap = _num(getattr(bar, "average", None))
+        wap = _num(getattr(bar, "wap", None))
         if wap and wap > 0:
             row["wap"] = wap
         if hm:

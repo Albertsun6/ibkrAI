@@ -1056,11 +1056,13 @@ global.DeskChart.redrawGridChart("AAPL", false);
 if (mini.innerHTML.indexOf("218.25") < 0) fail("多图微图在尺寸未变时未随最新价更新胶囊 218.25");
 
 // 5) trade_date 单调守卫 + 跨日清理非新批次旧行 + clearQuotes 清理且不被 syncMirror 复活 + quotePriceTip
+Object.assign(mirror.AAPL, { open: 211, high: 219, vol: 700 });
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5100, session: { trade_date: "2026-12-10" }, rows: [{ symbol: "OLDX", last: 100.0, prev: 99.0, vol: 5000, iv: 45.0, last_ts: 1796944020, label: "盘后", price_source: "session", price_date: "2026-12-10" }] }, mirror);
 if (!mirror.OLDX || mirror.OLDX.last !== 100.0) fail("OLDX 应写入 mirror");
-global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5200, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "AAPL", last: 219.0, prev: null, iv: null }] }, mirror);
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5200, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "AAPL", last: 219.0, prev: null, iv: null, open: null, high: null, vol: null }] }, mirror);
 if (mirror.OLDX || global.DeskTable.getQuote("OLDX")) fail("跨日翻转未清理旧日遗留标的 OLDX");
 if (mirror.AAPL.prev !== null || mirror.AAPL.iv !== null) fail("显式 null 未清理 prev/iv");
+if (mirror.AAPL.open !== null || mirror.AAPL.high !== null || mirror.AAPL.vol !== null) fail("换了交易日，昨天的开高低量没清掉: " + JSON.stringify(mirror.AAPL));
 const staleRet = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 9999, session: { trade_date: "2026-12-10" }, rows: [{ symbol: "OLDX", last: 999.0 }] }, mirror);
 if (!staleRet || !staleRet.staleBatch) fail("旧 trade_date 批次未返回 staleBatch 标记");
 if (mirror.OLDX || global.DeskTable.getQuote("OLDX")) fail("旧 trade_date 迟到包污染了新日行情");
@@ -1074,6 +1076,45 @@ mirror.DETONLY = { symbol: "DETONLY", last: 88.0, quote_ts: 9500 };
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5600, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "NVDA", last: 141.0 }] }, mirror);
 if (!mirror.DETONLY || mirror.DETONLY.last !== 88.0) fail("syncMirror 误删了仅由详情页写入 mirror 的 DETONLY");
 // 等时间戳无关更新不得抹掉 mirror 上的详情扩展字段；precomputed changedMap 不得用更旧 quote_ts 覆盖 mirror 新详情
+// 今开、最高、最低来自详情那一路；列表那一路这几项是空的，同一天不能把它们抹掉（不然页面来回跳）
+{
+  const day = { trade_date: "2026-12-11" }, blank = { open: null, high: null, low: null, vol: null, amt: null };
+  const full = { open: 50.5, high: 52, low: 49, vol: 900, amt: 45000 };
+  const m2 = { FLIK: Object.assign({ symbol: "FLIK", last: 51, quote_ts: 5650 }, full) };
+  const same = (q) => Object.keys(full).every((k) => q[k] === full[k]);
+  global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5660, session: day, rows: [Object.assign({ symbol: "FLIK", last: 51.2 }, blank)] }, m2);
+  if (!same(m2.FLIK) || m2.FLIK.last !== 51.2) throw new Error("空值抹掉了今开最高最低: " + JSON.stringify(m2.FLIK));
+  const again = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5670, session: day, rows: [Object.assign({ symbol: "FLIK", last: 51.2 }, blank)] }, m2);
+  if (again.changedSymbols.FLIK) throw new Error("没变也报有变化，会一直重画");
+  // 详情先写进页面、没带时间戳，下一包也不能抹掉
+  const m3 = { FLIK: Object.assign({}, m2.FLIK, { high: 53 }) };
+  global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5680, session: day, rows: [Object.assign({ symbol: "FLIK", last: 51.3 }, blank, { low: 48 })] }, m3);
+  if (m3.FLIK.low !== 48 || m3.FLIK.open !== 50.5) throw new Error("新值要盖上、空值不能盖: " + JSON.stringify(m3.FLIK));
+  // 底栏指数那几只走另一段代码，也不能被空值抹掉
+  const m4 = { SPYX: Object.assign({ symbol: "SPYX", last: 51, quote_ts: 5650 }, full) };
+  const idx = Object.assign({ symbol: "SPYX", last: 51.4 }, blank);
+  global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5690, session: day, rows: [idx], indices: [idx] }, m4);
+  if (!same(m4.SPYX) || m4.SPYX.last !== 51.4) throw new Error("指数的开高低被抹掉: " + JSON.stringify(m4.SPYX));
+}
+{
+  // 两份页面各自轮询：第一份先翻到新交易日，第二份再来时不能把昨天的开高低带回来
+  const old = { trade_date: "2026-12-11" }, next = { trade_date: "2026-12-12" }, a = {}, b = {}, shared = global.DeskTable;
+  vm.runInThisContext(fs.readFileSync(process.env.DESK_TABLE_JS, "utf8")); // 单独一份，别把日期翻到后面的用例里
+  const T = global.DeskTable;
+  global.DeskTable = shared;
+  T.ingestQuotes({ ok: true, quote_ts: 5691, session: old, rows: [{ symbol: "TWOM", last: 9, open: 8, high: 10, low: 7, vol: 5, amt: 45 }] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5692, session: old, rows: [{ symbol: "TWOM", last: 9, open: 8, high: 10, low: 7, vol: 5, amt: 45 }] }, b);
+  a.TWOM = Object.assign({}, a.TWOM); b.TWOM = Object.assign({}, b.TWOM);
+  const empty = { symbol: "TWOM", last: 9, open: null, high: null, low: null, vol: null, amt: null };
+  T.ingestQuotes({ ok: true, quote_ts: 5693, session: next, rows: [empty] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5694, session: next, rows: [empty] }, b);
+  T.ingestQuotes({ ok: true, quote_ts: 5695, session: next, rows: [empty] }, a);
+  if ([a, b].some((m) => m.TWOM.high != null || m.TWOM.open != null || m.TWOM.vol != null)) throw new Error("昨天的开高低又回来了: " + JSON.stringify([a.TWOM, b.TWOM]));
+  // 详情那一路把昨天的行原样送回来，不能标成今天的，下一包空值要能清掉
+  T.ingestQuotes({ ok: true, quote_ts: 5696, session: next, rows: [{ symbol: "TWOM", last: 9, high: 10, day: "2026-12-11" }] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5697, session: next, rows: [empty] }, a);
+  if (a.TWOM.high != null) throw new Error("昨天的行被标成了今天: " + JSON.stringify(a.TWOM));
+}
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5700, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "META", last: 500.0 }] }, mirror);
 mirror.META = { ...mirror.META, bid_size: 75 };
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5701, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "NVDA", last: 142.0 }] }, mirror);

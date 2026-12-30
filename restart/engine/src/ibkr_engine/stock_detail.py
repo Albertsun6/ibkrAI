@@ -597,7 +597,7 @@ def _chart_block(
             )
             + "MA / EMA / BOLL / MACD / KDJ / RSI 按这些 K 线自算。"
             + (
-                "分时均价只累计盘中 09:30–16:00。"
+                "分时均价和盈透一样，从图上当天第一根起算。"
                 if spec.style == "line" and extended
                 else ("分时均价按这些 K 线自算。" if spec.style == "line" else "")
             )

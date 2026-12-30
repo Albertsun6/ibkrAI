@@ -1,6 +1,7 @@
 """Wave 2 统一超级表格协议（L3）与单一关注真源收口（L2）回归测试。"""
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -369,3 +370,34 @@ console.log("L2_CMD_CTX_OK");
     assert 'DeskTable.bindHeaderInteractions(' in ledger_src
     assert 'DT.bindHeaderInteractions(' in ledger_schemas_src
     assert 'DT.renderHeaderHtml(' in desk_ui_src
+
+
+def test_top_quick_overflow_goes_into_the_menu():
+    """放不下的关注股票要收进「⋯」，不能挤没；正在看的那只留在外面。"""
+    js = (Path(__file__).resolve().parents[1] / "src/ibkr_engine/web/static/desk-follow.js").read_text(encoding="utf-8")
+    script = """
+const els = {};
+function el(html) { return {innerHTML: html || "", hidden: false, style: {}, setAttribute() {}, getBoundingClientRect: () => ({left: 0, bottom: 20}),
+  cls: new Set(), get classList() { const c = this.cls; return {contains: (n) => c.has(n), toggle: (n, v) => v ? c.add(n) : c.delete(n)}; },
+  addEventListener() {}, appendChild(x) { els[x.id] = x; }}; }
+let pills = [], more = null;
+const box = {clientWidth: 300, parentNode: {children: []}, _h: "",
+  set innerHTML(h) { this._h = h; more = el();
+    pills = [...h.matchAll(/class="sq-pill( on)?" data-qsym="([A-Z]+)"/g)].map((m) => { const p = el(m[2]); p.getAttribute = () => m[2]; if (m[1]) p.cls.add("on"); return p; }); },
+  get scrollWidth() { return 50 * (pills.filter((p) => !p.hidden).length + (more.hidden ? 0 : 1) + 1); },
+  querySelector: () => more, querySelectorAll: () => pills};
+els["top-quick"] = box;
+global.document = {getElementById: (i) => els[i] || null, createElement: () => el(), body: el(), addEventListener() {}, querySelector: () => more};
+global.ResizeObserver = class { observe() {} };
+global.window = global; window.innerWidth = 1000;
+""" + js + """
+const names = "AAA BBB CCC DDD EEE FFF GGG HHH III JJJ KKK LLL".split(" ");
+const show = (sym) => { DeskFollow.paintTopQuick({symbols: names}, {stockSymbol: () => sym, getQuotes: () => ({})});
+  return [pills.filter((p) => !p.hidden).map((p) => p.getAttribute()).join(" "), [...els["quick-menu"].innerHTML.matchAll(/data-qsym="([A-Z]+)"/g)].map((m) => m[1]).join(" "), more.hidden]; };
+console.log(JSON.stringify([show("LLL"), (box.clientWidth = 9999, show("AAA"))]));
+"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    narrow, wide = json.loads(out.stdout)
+    assert narrow == ["AAA BBB CCC LLL", "DDD EEE FFF GGG HHH III JJJ KKK", False]
+    assert wide == ["AAA BBB CCC DDD EEE FFF GGG HHH III JJJ KKK LLL", "", True]
