@@ -209,7 +209,7 @@
       from += it.pct;
       return arc;
     }).join("");
-    var legend = items.map(function (it) { return '<span><i style="background:' + it.color + '"></i>' + U.esc(it.label) + "<b>" + U.esc(it.text) + "</b></span>"; }).join("");
+    var legend = items.map(function (it) { return "<span" + (it.cls ? ' class="' + it.cls + '"' : "") + '><i style="background:' + it.color + '"></i>' + U.esc(it.label) + "<b>" + U.esc(it.text) + "</b></span>"; }).join("");
     return '<div class="dui-pie num"><svg viewBox="0 0 100 100" role="img" aria-label="占比">' + arcs + '</svg><div class="dui-pie-leg">' + legend + "</div></div>";
   }
 

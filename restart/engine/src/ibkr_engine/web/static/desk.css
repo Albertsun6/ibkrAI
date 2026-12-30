@@ -2296,10 +2296,21 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-grid { display: flex; align-items: stretch; gap: 22px; flex-wrap: wrap; }
 .pos-ov-hero { min-width: 200px; padding-right: 22px; border-right: 1px solid var(--c-line); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .pos-ov-nav { font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--c-text); line-height: 1.2; }
-.pos-ov-day { font-size: var(--fs-detail); color: var(--c-text-2); }
+.pos-ov-top { display: flex; gap: 12px 32px; flex-wrap: wrap; }
+.pos-ov-daybtn { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pos-ov-daybtn b { border-bottom: 1.5px solid currentColor; }
+.pos-ov-daybtn i { font-style: normal; font-size: 1.3em; line-height: 1; }
+.pos-ov-dayrow { display: flex; align-items: baseline; gap: 7px; }
+.pos-ov-dayrow.up .pos-ov-nav, .pos-ov-dayrow.down .pos-ov-nav { color: inherit; }
+.pos-day-sym { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.pos-day-sym i { margin-left: 6px; font-style: normal; display: inline-block; }
+.pos-day-sum td { font-weight: var(--fw-semibold); }
 .pos-ov-metrics { flex: 1 1 380px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .pos-ov-pair { flex: 1 0 auto; white-space: nowrap; display: flex; flex-direction: column; gap: 10px; }
 .pos-ov-pie { display: flex; align-items: center; }
+.pos-ov-days { flex: none; }
+.pos-ov-dayshd { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+.pos-ov-daysgo { display: block; padding: 0; border: 0; background: none; cursor: pointer; }
 /* 右侧详情开着、地方不够一行时：净值和饼图并排，数字放下面一行 */
 @container (max-width: 760px) {
   .pos-ov-grid { gap: 12px 22px; }
@@ -3474,6 +3485,7 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"]:not(.is-mo
 }
 .dh-bbo-r:hover:not(:disabled) { background: var(--c-hover); }
 .dh-bbo-r:disabled { cursor: default; opacity: .7; }
+.dh-bbo-r.is-most, .dh-bbo-r.is-most:hover { cursor: default; background: none; }
 .dh-bbo-r .k { color: var(--c-text-2); font-size: var(--fs-sm); text-align: left; white-space: nowrap; }
 .dh-bbo-r .px-v { text-align: right; font-variant-numeric: var(--lb-num); white-space: nowrap; }
 .dh-bbo-r .ask { color: var(--c-trade-sell); font-weight: var(--fw-semibold); }

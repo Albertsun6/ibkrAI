@@ -524,7 +524,7 @@
 
   function renderDailyTab(d, U) {
     if (LS() && typeof LS().renderDailyTab === "function") {
-      return LS().renderDailyTab(d, U, { chartMode: dailyChartMode, sort: sortByTab.daily });
+      return LS().renderDailyTab(d, U, { chartMode: dailyChartMode, sort: sortByTab.daily, start: startDate, end: endDate, repaint: paint });
     }
     var rows = (d && d.by_day) || [];
     return (U.dailyPnlChart ? U.dailyPnlChart({ rows: rows, mode: dailyChartMode, modeAttr: "data-lg-daily-mode" }) : "") +
@@ -1046,7 +1046,7 @@
     if (o.trader !== undefined) traderFilter = String(o.trader || "all");
     if (o.symbol !== undefined) symbolFilter = String(o.symbol || "");
     if (o.chart_mode === "total" || o.chart_mode === "realized") symChartMode = o.chart_mode;
-    if (o.chart_mode === "cum" || o.chart_mode === "daily") dailyChartMode = o.chart_mode;
+    if (["cum", "daily", "net"].indexOf(o.chart_mode) >= 0) dailyChartMode = o.chart_mode;
     return loadSubbook();
   }
 

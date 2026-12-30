@@ -130,10 +130,10 @@ def register_ledger_routes(
         return {"ok": True, "reports": engine.store.list_daily_reports()}
 
     @app.get("/api/nav-history")
-    def api_nav_history() -> dict[str, Any]:
-        """近 30 个有记录的日子的净值，和这段时间里每天的出入金。"""
+    def api_nav_history(days: int = 30) -> dict[str, Any]:
+        """近几个有记录的日子的净值（默认 30），和这段时间里每天的出入金。"""
         navs, flows = _nav_and_flow_dates()
-        days = navs[-30:]
+        days = navs[-max(1, min(days, 3700)):]
         moved = [[d.isoformat(), amt] for d, amt in flows if days and amt and d > days[0][0]]
         return {"ok": True, "days": [[d.isoformat(), nav] for d, nav in days], "flows": moved}
 

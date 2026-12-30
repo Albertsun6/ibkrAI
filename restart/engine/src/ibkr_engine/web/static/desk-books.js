@@ -1442,6 +1442,18 @@
     }
   }
 
+  /* 当天的成交，带已实现盈亏；「当天」按快照里的 executions_today */
+  function dayFills() {
+    var snap = lastSnap || {}, today = {};
+    (snap.executions_today || []).forEach(function (x) { today[x.exec_id] = 1; });
+    return (snap.fills || []).filter(function (x) { return today[x.exec_id]; });
+  }
+
+  function accountCard(id) {
+    var c = ((lastSnap || {}).account_cards || []).find(function (x) { return x.id === id; });
+    return c ? c.primary : null;
+  }
+
   function renderOverview() {
     var helper = ordHelper();
     if (!helper || !helper.renderOverview) return;
@@ -1454,6 +1466,10 @@
       hideLocked: posTableState().hide_locked !== false,
       isLockedStock: isLockedStock,
       usdAmount: usdAmount,
+      dayFills: dayFills(),
+      buyingPower: accountCard("buying_power"),
+      cash: accountCard("total_cash"),
+      tradeDate: ((lastSnap || {}).session || {}).trade_date,
       cleanSymbol: cleanSymbol,
       cushionWarn: Number(((lastSnap || {}).cushion_thresholds || {}).yellow),
       onNav: renderOverview,
@@ -1703,7 +1719,12 @@
   function bind() {
     var ovBox = $("pos-overview");
     if (ovBox) ovBox.addEventListener("click", function (event) {
-      if (!event.target || !event.target.closest || !event.target.closest("[data-pos-ov-toggle]")) return;
+      if (!event.target || !event.target.closest) return;
+      if (event.target.closest("[data-ov-day]")) return window.DeskBooksOverview.openDayDetail();
+      if (event.target.closest("[data-ov-report]")) return window.DeskBooksOverview.openReport();
+      var rangeBtn = event.target.closest("[data-ov-range]");
+      if (rangeBtn) { window.DeskBooksOverview.setRange(rangeBtn.getAttribute("data-ov-range")); renderOverview(); return; }
+      if (!event.target.closest("[data-pos-ov-toggle]")) return;
       ovCollapsed = !ovCollapsed;
       lastOverviewFp = "";
       try { localStorage.setItem("desk.posOvCollapsed", ovCollapsed ? "1" : "0"); } catch (err) {}
