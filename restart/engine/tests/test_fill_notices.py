@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 import shutil
 import subprocess
 from dataclasses import replace
@@ -570,3 +572,17 @@ setImmediate(() => {
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
+
+
+def test_news_card_shows_publish_time_in_the_second_clock_zone():
+    js = (WEB / "static" / "fill-notices.js").read_text(encoding="utf-8")
+    body = js.split("  function newsTime(n) {", 1)[1].split("\n  }\n", 1)[0]
+    code = (
+        "const esc = String, document = { getElementById: () => null };"
+        "function newsTime(n) {" + body + "}"
+        "console.log(JSON.stringify([newsTime({ published_at: '2020-01-02T18:05:09Z' }), newsTime({ published_at: new Date().toISOString() }), newsTime({})]))"
+    )
+    old, today, none = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert ">01-03 02:05<" in old and "2020-01-03 02:05:09 香港 / 2020-01-02 13:05:09 美东" in old
+    assert re.search(r">\d\d:\d\d<", today) and none == ""
+    assert js.count("newsViaBadge(n) + newsTime(n)") == 2

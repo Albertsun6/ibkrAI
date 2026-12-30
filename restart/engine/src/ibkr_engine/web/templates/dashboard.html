@@ -1050,6 +1050,7 @@
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake-ui.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('voice') %}<script src="/static/voice-stream-stt.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') and feature_on('voice') %}<script src="/static/voice-strip.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('voice') %}<script src="/static/voice-ptt.js?v={{ asset_v() }}"></script>{% endif %}
   <script src="/static/desk-logos.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-chart-config.js?v={{ asset_v() }}"></script>
