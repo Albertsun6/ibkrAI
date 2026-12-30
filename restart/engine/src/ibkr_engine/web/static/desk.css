@@ -2304,6 +2304,12 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
   .pos-ov-hero { flex: 1; }
   .pos-ov-metrics { order: 1; flex-basis: 100%; }
 }
+/* 再窄就两列两列放，图上下叠，数字不压在一起 */
+@container (max-width: 520px) {
+  .pos-ov-metrics { grid-template-columns: 1fr 1fr; }
+  .pos-ov-charts { flex-wrap: wrap; gap: 12px; }
+  .pos-ov-days { flex-basis: 100%; max-width: none; }
+}
 .pos-ov-cell { display: flex; flex-direction: column; gap: 3px; }
 .pos-ov-k { font-size: var(--fs-detail); color: var(--c-text-2); }
 .pos-ov-v { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); }
