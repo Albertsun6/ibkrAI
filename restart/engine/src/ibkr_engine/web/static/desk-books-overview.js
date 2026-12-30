@@ -190,11 +190,12 @@
   function refreshNavBig() {
     var el = document.getElementById(NAV_ID), pts = el && navNow();
     if (!el || pts.length < 2) return;
-    var end = pts[pts.length - 1], won = end.value - end.base, moved = end.base - pts[0].base;
+    var end = pts[pts.length - 1], won = end.value - end.base, start = pts[0].value;
+    var sum = function (sign) { return flowAll.reduce(function (acc, f) { var v = Number(f[1]); return f[0] > pts[0].day && f[0] <= end.day && v * sign > 0 ? acc + v : acc; }, 0); }, put = sum(1), took = sum(-1);
     var cell = function (cls, label, v) { return '<span class="' + cls + '"><i aria-hidden="true"></i>' + label + " <b>" + v + "</b></span>"; };
     var html = '<div class="pos-nav-top num"><span>净值 <b>' + ovMoneyHtml(end.value) + "</b></span>" + cell("is-base", "本金", ovMoneyHtml(end.base)) +
       cell(won < 0 ? "is-down" : "is-up", "盈亏", '<em class="' + ovCls(won) + '">' + ovMoneyHtml(won, true) + "</em>") +
-      (moved ? "<span>出入金 <b>" + ovMoneyHtml(moved, true) + "</b></span>" : "") + rangeHtml() + "</div>" + window.DeskUI.valueLine(pts, true);
+      "<span>开始 <b>" + ovMoneyHtml(start) + "</b></span>" + (put ? "<span>入金 <b>" + ovMoneyHtml(put) + "</b></span>" : "") + (took ? "<span>出金 <b>" + ovMoneyHtml(-took) + "</b></span>" : "") + rangeHtml() + "</div>" + window.DeskUI.valueLine(pts, true);
     if (el._html === html) return;
     el._html = html;
     el.querySelector(".dui-modal-body").innerHTML = html;

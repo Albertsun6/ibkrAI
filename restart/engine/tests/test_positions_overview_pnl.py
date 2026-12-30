@@ -58,6 +58,17 @@ def test_nav_line_splits_gain_and_loss_where_it_crosses():
     assert line["up"].startswith("M390.0,") and "L780.0," in line["up"]
 
 
+def test_nav_line_shows_the_starting_amount():
+    pts = [{"day": f"2026-12-{d:02d}", "value": v, "base": 100} for d, v in ((7, 100), (8, 105), (9, 90), (10, 95), (11, 120), (14, 110))]
+    code = (
+        "global.window=global;global.DeskUI={esc:String};global.DeskCore={esc:String};global.document={addEventListener(){}};"
+        f"require({json.dumps(str(STATIC / 'desk-ui-plan.js'))});console.log(DeskUI.valueLine({json.dumps(pts)}, true));"
+    )
+    res = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert all(f">{v}</text>" in res.stdout for v in ("$100", "$90", "$120"))
+
+
 def test_alloc_shows_loan_when_cash_negative():
     got = _run('O.allocItems([{symbol:"A",market_value:120},{symbol:"B",market_value:30}],100,-50,usd,String)')
     assert [(x["label"], x["pct"]) for x in got] == [("A", 120), ("B", 30), ("借款", -50)]

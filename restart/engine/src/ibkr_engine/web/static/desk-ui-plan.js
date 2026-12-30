@@ -222,7 +222,7 @@
     var min = Math.min.apply(null, all), max = Math.max.apply(null, all), span = max - min || 1;
     var x = function (i) { return i / (n - 1) * W; }, y = function (v) { return top + (max - v) / span * (low - top - (big ? 14 : 0)); };
     var at = function (px, py) { return px.toFixed(1) + "," + py.toFixed(1); };
-    var money = function (v) { return "$" + Math.round(v).toLocaleString("en-US"); };
+    var money = function (v) { return "$" + Math.trunc(v).toLocaleString("en-US"); };
     var text = function (px, h, anchor, s) { return '<text x="' + px.toFixed(1) + '" y="' + h.toFixed(1) + '" text-anchor="' + anchor + '">' + U.esc(s) + "</text>"; };
     var edge = function (i) { return i < n / 4 ? "start" : i >= n * 3 / 4 ? "end" : "middle"; };
     var gain = ["", ""], line = ["", ""];
@@ -240,11 +240,14 @@
     }
     var base = points.map(function (p, i) { return at(x(i), y(p.base)); }).join(" ");
     var iHi = vals.lastIndexOf(Math.max.apply(null, vals)), iLo = vals.lastIndexOf(Math.min.apply(null, vals));
+    // 起点的金额；和最高、最低价挨太近就不写
+    var near = [iHi, iLo].some(function (i) { return x(i) < (big ? 90 : 62) && Math.abs(y(vals[i]) - y(vals[0])) < (big ? 32 : 24); });
     return '<svg class="dui-vline num' + (big ? " is-big" : "") + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="净值走势">' +
       '<polygon points="' + at(0, low) + " " + base + " " + at(W, low) + '"></polygon>' +
       '<path class="fill up" d="' + gain[0] + '"></path><path class="fill down" d="' + gain[1] + '"></path><polyline points="' + base + '"></polyline>' +
       '<path class="up" d="' + line[0] + '"></path><path class="down" d="' + line[1] + '"></path>' +
       text(x(iHi), y(vals[iHi]) - 3, edge(iHi), money(vals[iHi])) + (iLo === iHi ? "" : text(x(iLo), y(vals[iLo]) + (big ? 14 : 10), edge(iLo), money(vals[iLo]))) +
+      (near ? "" : text(0, y(vals[0]) - 3, "start", money(vals[0]))) +
       text(0, H - 2, "start", points[0].day.slice(5)) + text(W, H - 2, "end", points[n - 1].day.slice(5)) +
       points.map(function (p, i) {
         var w = W / (n - 1), from = Math.max(0, x(i) - w / 2), won = Math.round(p.value - p.base);
