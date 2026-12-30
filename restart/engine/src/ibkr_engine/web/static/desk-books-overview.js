@@ -323,6 +323,25 @@
     el.querySelector(".dui-modal-x").focus();
   }
 
+  /* 保证金提醒：把 #page-risk 里现成的内容搬进弹框，关掉再放回去 */
+  var MARGIN_ID = "margin-detail";
+  function openMargin() {
+    var home = document.getElementById("page-risk"), core = window.DeskCore, PR = window.PanelRender;
+    if (!home || document.getElementById(MARGIN_ID)) return;
+    var el = document.createElement("div");
+    el.id = MARGIN_ID;
+    el.innerHTML = window.DeskUI.modal({ title: "保证金提醒", wide: true, maskAttr: 'data-margin-mask="1"', closeAttr: 'data-margin-close="1" data-ai-exempt="pure-visual"' });
+    var body = el.querySelector(".dui-modal-body");
+    function move(from, to) { while (from.firstChild) to.appendChild(from.firstChild); }
+    function close() { move(body, home); el.remove(); core.popEsc(MARGIN_ID); }
+    el.addEventListener("click", function (ev) { if (ev.target.hasAttribute("data-margin-mask") || ev.target.closest("[data-margin-close]")) close(); });
+    move(home, body);
+    document.body.appendChild(el);
+    if (PR.lastSnap) PR.renderRisk(PR.lastSnap);
+    core.pushEsc(MARGIN_ID, close);
+    el.querySelector(".dui-modal-x").focus();
+  }
+
   function renderOverview(ctx) {
     var box = ctx && ctx.box;
     if (!box) return;
@@ -387,7 +406,7 @@
           '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + "</span><b>" + liq + " (" + esc(cush) + ")</b></span>" +
+          '<button type="button" class="pos-ov-mitem pos-ov-daybtn" data-ov-margin data-ai-exempt="pure-visual"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + "</span><b>" + liq + " (" + esc(cush) + ')</b><i aria-hidden="true">›</i></button>' +
           '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
     } else {
@@ -419,7 +438,7 @@
             "</div>" +
             '<div class="pos-ov-pair">' +
               '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
-              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="距强平占净值的比例">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + cushBar + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="距强平占净值的比例">' + esc(gT("account.cushion", "缓冲", true)) + '</span><span class="pos-ov-v"><button type="button" class="pos-ov-daybtn" data-ov-margin data-ai-exempt="pure-visual" aria-label="保证金提醒"><b>' + esc(cush) + '</b> <i aria-hidden="true">›</i></button>' + cushBar + "</span></div>" +
             "</div>" +
             '<div class="pos-ov-pair">' +
               '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="盈透给的数，最多能买多少钱的股票。各只股票保证金不同，实际可能少一些">购买力</span><b class="pos-ov-v">' + ovMoneyHtml(ctx.buyingPower, false) + "</b></div>" +
@@ -451,6 +470,7 @@
     rangeStart: rangeStart,
     openReport: openReport,
     dailyRows: dailyRows,
-    openDayDetail: openDayDetail
+    openDayDetail: openDayDetail,
+    openMargin: openMargin
   };
 })();

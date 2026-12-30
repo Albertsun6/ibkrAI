@@ -17,7 +17,7 @@ URL = "https://grokbot.example/hooks/ibkr-drafts"
 
 
 def _status_block(html: str) -> str:
-    return html[html.index('id="page-status"') : html.index('id="page-help"')]
+    return html[html.index('id="grokbot-box"') : html.index('id="api-health-box"')]
 
 
 def _open(engine):

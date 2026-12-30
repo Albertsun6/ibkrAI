@@ -1,9 +1,7 @@
-/* 侧栏导航与飞出层定位（fixed 防裁剪）、顶部导航按钮、快捷键与选股外围事件绑定（window.DeskNav）。 */
+/* 侧栏导航、顶部导航按钮、快捷键与选股外围事件绑定（window.DeskNav）。 */
 (function () {
   "use strict";
 
-  var flyAnchor = null;
-  var openFlyId = "";
   var _lastChromeCtx = null;
   var _lastBridgeCtx = null;
 
@@ -18,71 +16,6 @@
     });
   }
 
-  function placeFlyout(fly, btn) {
-    if (!fly || !btn || !btn.getBoundingClientRect) return;
-    var rect = btn.getBoundingClientRect();
-    var vw = (typeof window !== "undefined" && window.innerWidth) || 1280;
-    var vh = (typeof window !== "undefined" && window.innerHeight) || 800;
-    var fw = (fly.offsetWidth || 156);
-    var fh = (fly.offsetHeight || 180);
-    var left = Math.min(Math.max(8, Math.round((rect.right || 52) + 6)), Math.max(8, vw - fw - 8));
-    var top;
-    if (rect.top > vh * 0.55) {
-      top = Math.round(rect.bottom - fh);
-    } else {
-      top = Math.round(rect.top);
-    }
-    top = Math.max(8, Math.min(top, Math.max(8, vh - fh - 8)));
-    if (fly.style) {
-      fly.style.left = left + "px";
-      fly.style.top = top + "px";
-      fly.style.bottom = "auto";
-    }
-  }
-
-  function closeFlyouts(restoreFocus) {
-    ["fly-reports"].forEach(function (fid) {
-      var fly = $(fid);
-      if (fly) fly.hidden = true;
-    });
-    if (restoreFocus && flyAnchor && typeof flyAnchor.focus === "function") {
-      try { flyAnchor.focus(); } catch (_err) {}
-    }
-    openFlyId = "";
-    if (restoreFocus) flyAnchor = null;
-    if (window.DeskCore && window.DeskCore.popEsc) window.DeskCore.popEsc("nav-flyout");
-  }
-
-  function toggleFlyout(btn, flyId) {
-    var fly = $(flyId);
-    if (!fly) return;
-    var nextOpen = !!fly.hidden;
-    if (!nextOpen) {
-      fly.hidden = true;
-      openFlyId = "";
-      if (window.DeskCore && window.DeskCore.popEsc) window.DeskCore.popEsc("nav-flyout");
-      return;
-    }
-    flyAnchor = btn || null;
-    openFlyId = flyId;
-    fly.hidden = false;
-    placeFlyout(fly, btn);
-    if (window.DeskCore && window.DeskCore.pushEsc) {
-      window.DeskCore.pushEsc("nav-flyout", function () { closeFlyouts(true); });
-    }
-  }
-
-  function repositionOpenFlyout() {
-    if (!openFlyId || !flyAnchor) return;
-    var fly = $(openFlyId);
-    if (!fly || fly.hidden) return;
-    if (document.documentElement && document.documentElement.classList && document.documentElement.classList.contains("nav-collapsed")) {
-      closeFlyouts(false);
-      return;
-    }
-    placeFlyout(fly, flyAnchor);
-  }
-
   function applyNav(ctx) {
     var root = document.documentElement;
     var navCollapsed = !!ctx.getNavCollapsed();
@@ -90,7 +23,6 @@
       if (navCollapsed) root.classList.add("nav-collapsed");
       else root.classList.remove("nav-collapsed");
     }
-    if (navCollapsed) closeFlyouts(false);
     var btn = $("btn-side");
     if (!btn) return;
     var label = navCollapsed ? "展开" : "收起";
@@ -103,15 +35,6 @@
     if (bar) bar.setAttribute("d", navCollapsed ? "M12.5 4v12" : "M7.5 4v12");
     var tip = $("tipx");
     if (tip && tip.classList.contains("on") && tip._for === btn) ctx.showTip(btn);
-  }
-
-  function handleFlyoutEsc(event) {
-    if (event && event.key === "Escape" && openFlyId) {
-      event.preventDefault();
-      closeFlyouts(true);
-      return true;
-    }
-    return false;
   }
 
   function renderFilter(filters) {
@@ -324,11 +247,7 @@
       btn.addEventListener("click", function () {
         var nav = btn.getAttribute("data-nav");
         if (nav === "ai") { handleAiEntryClick(ctx); return; }
-        if (nav === "reports") {
-          toggleFlyout(btn, "fly-reports");
-          return;
-        }
-        closeFlyouts(false);
+        if (nav === "reports") { location.hash = "status?tab=features"; return; }
         if (nav === "list") {
           if (ctx.hashPage() && ctx.hashPage() !== "picks") location.hash = "picks";
           else ctx.syncChrome();
@@ -338,24 +257,6 @@
         if (nav) location.hash = nav;
       });
     });
-    ["fly-reports"].forEach(function (fid) {
-      var fly = $(fid);
-      if (!fly) return;
-      fly.addEventListener("click", function (event) {
-        var link = event.target.closest("a");
-        if (link) {
-          var fb = link.getAttribute("data-focus-box") || "";
-          if (fb) window.__deskFocusBox = fb;
-          closeFlyouts(false);
-        }
-      });
-    });
-    document.addEventListener("mousedown", function (event) {
-      if (event.target && event.target.closest && event.target.closest(".sidenav, .nv-fly")) return;
-      closeFlyouts(false);
-    });
-    var sidenavEl = $("sidenav");
-    if (sidenavEl) sidenavEl.addEventListener("scroll", function () { closeFlyouts(false); });
     var mask = $("cmd");
     if (mask) mask.addEventListener("mousedown", function (event) { if (event.target === mask) ctx.closeCmd(); });
     var gPeriods = $("g-periods");
@@ -386,7 +287,6 @@
     if (window.addEventListener) {
       window.addEventListener("hashchange", ctx.syncChrome);
       window.addEventListener("resize", function () {
-        repositionOpenFlyout();
         ctx.onResize();
       });
     }
@@ -550,13 +450,6 @@
       else if (nav === "overview") on = id === "returns";
       else on = nav === id;
       btn.classList.toggle("on", on);
-    });
-    ["fly-reports"].forEach(function (fid) {
-      var fly = $(fid);
-      if (!fly) return;
-      fly.querySelectorAll("a").forEach(function (link) {
-        link.classList.toggle("on", link.getAttribute("data-page") === id);
-      });
     });
     ctx.paintTopQuick();
     var lc = ctx.lifecycle();
@@ -823,9 +716,6 @@
 
   window.DeskNav = {
     applyNav: applyNav,
-    closeFlyouts: closeFlyouts,
-    toggleFlyout: toggleFlyout,
-    handleFlyoutEsc: handleFlyoutEsc,
     renderFilter: renderFilter,
     exportPicksCsv: exportPicksCsv,
     openCols: openCols,

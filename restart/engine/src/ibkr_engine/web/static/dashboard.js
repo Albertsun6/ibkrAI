@@ -149,11 +149,9 @@
       if (window.OwnerSettings && OwnerSettings.onPage) OwnerSettings.onPage(id);
       if (window.FeatureSettings) FeatureSettings.onPage();
       if (window.__deskFocusBox) {
-        var fbox = document.getElementById(window.__deskFocusBox);
+        var fbox = window.__deskFocusBox;
         window.__deskFocusBox = "";
-        if (fbox && fbox.scrollIntoView) {
-          setTimeout(function () { fbox.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
-        }
+        setTimeout(function () { SettingsPage.showBox(fbox); }, 60);
       }
     }
     if (id === "help") {

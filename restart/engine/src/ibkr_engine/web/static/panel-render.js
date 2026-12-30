@@ -433,6 +433,8 @@
     setText("card-margin-stamp", (snap.cushion_thresholds && snap.cushion_thresholds.phrase) || "");
     setText("pending-n", String(st.pending_confirm == null ? 0 : st.pending_confirm));
     setText("card-conn", (st.ib_host || "") + ":" + (st.ib_port == null ? "" : st.ib_port));
+    setText("conn-addr", (st.ib_host || "") + ":" + (st.ib_port == null ? "" : st.ib_port));
+    setText("conn-account", "账户 " + (st.account_masked || "（未返回）"));
     setText("card-account", "账户 " + (st.account_masked || "（未返回）"));
     renderAccountCards(snap);
   }
@@ -1046,6 +1048,7 @@
     if (isHiddenLegacyShell()) {
       deferredSnap = snap;
       syncDeskChromeFromSnap(snap);
+      if ($("margin-detail")) renderRisk(snap);
       return;
     }
     deferredSnap = null;

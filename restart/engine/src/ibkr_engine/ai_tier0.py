@@ -420,7 +420,8 @@ def match_tier0_command(
                     return None
                 target, err = validate_ui_route(page_name, tab=tab_name)
                 if not err and target:
-                    extra_act = {"navigate": target, "focus_box": "prompts-admin-box"} if key in _PROMPTS_FOCUS_KEYS else None
+                    box = "prompts-admin-box" if key in _PROMPTS_FOCUS_KEYS else "feature-settings-box" if key in {"设置", "系统设置"} else ""
+                    extra_act = {"navigate": target, "focus_box": box} if box else None
                     return Tier0Match(
                         kind="nav",
                         reason="tier0_nav",

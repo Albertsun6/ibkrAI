@@ -1,4 +1,4 @@
-/* 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 首次配置向导」重新打开。
+/* 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 账户 → 首次配置向导」重新打开。
    每步点「下一步」才保存，没改过的不保存。密钥输入框提交后清空，页面只显示「已配置 / 未配置」。 */
 (function (root) {
   "use strict";
@@ -172,7 +172,7 @@
   var VIEWS = {
     welcome: function () {
       if (!state.data.can_import) return head("欢迎使用合天", "每一步都能跳过，以后在「设置」里再改。");
-      return head("搬到这台电脑", "旧电脑上点「设置 → 导出」，把文件拷过来。") + root.HetianTransfer.fieldsHtml("import");
+      return head("搬到这台电脑", "旧电脑上点「设置 → 系统 → 导出」，把文件拷过来。") + root.HetianTransfer.fieldsHtml("import");
     },
     gateway: function () {
       if (moved() && state.locked) return head("最后一步：允许下单", "取消后自动进入合天。") + unlockHtml();
