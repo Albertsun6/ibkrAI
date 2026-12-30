@@ -163,15 +163,57 @@
     return (before ? [before] : []).concat(out, nowNav > 0 ? [{ day: today, value: Number(nowNav) }] : []);
   }
 
+  /* 给每个点配上本金：这段时间开头的净值，加上之后的出入金 */
+  function withBase(pts, flows) {
+    var base = pts.length ? pts[0].value : 0;
+    return pts.map(function (p, i) {
+      var moved = !i ? [] : (flows || []).filter(function (f) { return f[0] > pts[i - 1].day && f[0] <= p.day; }).map(function (f) { return Number(f[1]); });
+      base += moved.reduce(function (acc, v) { return acc + v; }, 0);
+      return { day: p.day, value: p.value, base: base, note: moved.map(function (v) { return (v > 0 ? "入金 $" : "出金 $") + Math.round(Math.abs(v)).toLocaleString("en-US"); }).join("　") };
+    });
+  }
+
+  var navSeen = [];
+  function navNow() { return navSeen[0] && navAll.length ? withBase(navPoints(navAll, rangeStart(range, navSeen[0]), navSeen[0], navSeen[1]), flowAll) : []; }
+  function rangeHtml() { return window.DeskUI.segmented({ attr: 'data-ai-exempt="pure-visual" data-ov-range', value: range, items: RANGES }); }
+
   function navLineHtml(today, nowNav) {
     var U = window.DeskUI;
+    navSeen = [today, nowNav];
     if (!today || !U || !U.valueLine || !navAll.length) return "";
-    var pts = navPoints(navAll, rangeStart(range, today), today, nowNav);
-    var marks = flowAll.filter(function (f) { return f[0] > pts[0].day; }).map(function (f) {
-      return { day: f[0], text: (f[1] > 0 ? "入金 $" : "出金 $") + Math.round(Math.abs(f[1])).toLocaleString("en-US") };
+    return '<div class="pos-ov-days"><div class="pos-ov-dayshd"><span class="pos-ov-k">净值走势</span>' + rangeHtml() + "</div>" +
+      '<button type="button" class="pos-ov-daysgo" data-ov-nav data-ai-exempt="pure-visual" aria-label="看大图">' + U.valueLine(navNow()) + "</button></div>";
+  }
+
+  /* 点开的大图 */
+  var NAV_ID = "pos-nav-big";
+  function refreshNavBig() {
+    var el = document.getElementById(NAV_ID), pts = el && navNow();
+    if (!el || pts.length < 2) return;
+    var end = pts[pts.length - 1], won = end.value - end.base, moved = end.base - pts[0].base;
+    var cell = function (cls, label, v) { return '<span class="' + cls + '"><i aria-hidden="true"></i>' + label + " <b>" + v + "</b></span>"; };
+    var html = '<div class="pos-nav-top num"><span>净值 <b>' + ovMoneyHtml(end.value) + "</b></span>" + cell("is-base", "本金", ovMoneyHtml(end.base)) +
+      cell(won < 0 ? "is-down" : "is-up", "盈亏", '<em class="' + ovCls(won) + '">' + ovMoneyHtml(won, true) + "</em>") +
+      (moved ? "<span>出入金 <b>" + ovMoneyHtml(moved, true) + "</b></span>" : "") + rangeHtml() + "</div>" + window.DeskUI.valueLine(pts, true);
+    if (el._html === html) return;
+    el._html = html;
+    el.querySelector(".dui-modal-body").innerHTML = html;
+  }
+  function openNavBig() {
+    if (document.getElementById(NAV_ID)) return;
+    var el = document.createElement("div"), core = window.DeskCore;
+    function close() { el.remove(); core.popEsc(NAV_ID); }
+    el.id = NAV_ID;
+    el.innerHTML = window.DeskUI.modal({ title: "净值走势", wide: true, maskAttr: 'data-day-mask="1"', closeAttr: 'data-day-close="1" data-ai-exempt="pure-visual"' });
+    el.addEventListener("click", function (ev) {
+      if (ev.target.hasAttribute("data-day-mask") || ev.target.closest("[data-day-close]")) return close();
+      var b = ev.target.closest("[data-ov-range]");
+      if (b) { setRange(b.getAttribute("data-ov-range")); refreshNavBig(); }
     });
-    return '<div class="pos-ov-days"><div class="pos-ov-dayshd"><span class="pos-ov-k">净值走势</span>' +
-      U.segmented({ attr: 'data-ai-exempt="pure-visual" data-ov-range', value: range, items: RANGES }) + "</div>" + U.valueLine(pts, marks) + "</div>";
+    document.body.appendChild(el);
+    refreshNavBig();
+    core.pushEsc(NAV_ID, close);
+    el.querySelector(".dui-modal-x").focus();
   }
 
   /* ---------- 当日盈亏明细 ---------- */
@@ -327,7 +369,7 @@
     var cushBar = cush !== "--" && window.DeskUI && window.DeskUI.levelBar ? window.DeskUI.levelBar(Number(p.cushion) * 100, warn, "低于 " + warn + "% 会提醒，到 0 被强制平仓") : "";
     var asof = p.account_asof ? "更新 " + esc(p.account_asof) : "";
 
-    if (typeof document !== "undefined" && document.getElementById) refreshDayDetail(ctx);
+    if (typeof document !== "undefined" && document.getElementById) { refreshDayDetail(ctx); refreshNavBig(); }
 
     var nextHtml;
     if (ctx.ovCollapsed) {
@@ -401,6 +443,8 @@
     follow: follow,
     dayGains: dayGains,
     navPoints: navPoints,
+    withBase: withBase,
+    openNavBig: openNavBig,
     setRange: setRange,
     netRows: netRows,
     rangeStart: rangeStart,

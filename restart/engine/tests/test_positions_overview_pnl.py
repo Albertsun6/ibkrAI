@@ -37,6 +37,27 @@ def test_nav_points_start_from_previous_close_and_skip_weekend():
     assert got == [{"day": "2026-12-11", "value": 110}, {"day": "2026-12-14", "value": 130}, {"day": "2026-12-15", "value": 140}]
 
 
+def test_nav_base_steps_only_on_deposits():
+    pts = [{"day": "2026-12-11", "value": 100}, {"day": "2026-12-14", "value": 130}, {"day": "2026-12-15", "value": 125}]
+    flows = [["2026-12-11", 50], ["2026-12-13", 40], ["2026-12-15", -10]]
+    got = _run(f"O.withBase({json.dumps(pts)}, {json.dumps(flows)})")
+    assert [p["base"] for p in got] == [100, 140, 130]
+    assert [p["note"] for p in got] == ["", "入金 $40", "出金 $10"]
+
+
+def test_nav_line_splits_gain_and_loss_where_it_crosses():
+    pts = [{"day": "2026-12-14", "value": 90, "base": 100}, {"day": "2026-12-15", "value": 110, "base": 100}]
+    code = (
+        "global.window=global;global.DeskUI={esc:String};global.DeskCore={esc:String};global.document={addEventListener(){}};"
+        f"require({json.dumps(str(STATIC / 'desk-ui-plan.js'))});console.log(DeskUI.valueLine({json.dumps(pts)}, true));"
+    )
+    res = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    line = {k: res.stdout.split(f'<path class="{k}" d="')[1].split('"')[0] for k in ("up", "down")}
+    assert line["down"].startswith("M0.0,") and "L390.0," in line["down"]
+    assert line["up"].startswith("M390.0,") and "L780.0," in line["up"]
+
+
 def test_alloc_shows_loan_when_cash_negative():
     got = _run('O.allocItems([{symbol:"A",market_value:120},{symbol:"B",market_value:30}],100,-50,usd,String)')
     assert [(x["label"], x["pct"]) for x in got] == [("A", 120), ("B", 30), ("借款", -50)]

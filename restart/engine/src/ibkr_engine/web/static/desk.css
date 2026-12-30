@@ -2317,6 +2317,13 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-days { flex: 1 1 0; min-width: 0; max-width: 300px; }
 .pos-ov-dayshd { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-bottom: 2px; white-space: nowrap; }
 .pos-ov-dayshd .dui-seg { margin-left: auto; }
+.pos-nav-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 12px; font-size: var(--fs-detail); color: var(--c-text-2); font-variant-numeric: tabular-nums; }
+.pos-nav-top b { color: var(--c-text); font-size: var(--fs-body, 14px); }
+.pos-nav-top em { font-style: normal; }
+.pos-nav-top i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; background: var(--c-trade-buy); }
+.pos-nav-top .is-up i { background: var(--c-up); }
+.pos-nav-top .is-down i { background: var(--c-down); }
+.pos-nav-top > :last-child { margin-left: auto; }
 .pos-ov-daysgo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 /* 右侧详情开着、地方不够一行时：净值和饼图并排，数字放下面一行 */
 @container (max-width: 760px) {
