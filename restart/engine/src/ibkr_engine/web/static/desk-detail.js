@@ -361,7 +361,7 @@
         if (dq.ask != null && !isNaN(Number(dq.ask))) merged.ask = Number(dq.ask);
         if (dq.bid_size != null && !isNaN(Number(dq.bid_size))) merged.bid_size = Number(dq.bid_size);
         if (dq.ask_size != null && !isNaN(Number(dq.ask_size))) merged.ask_size = Number(dq.ask_size);
-        if (merged.amt == null && merged.last != null && merged.vol != null && merged.last > 0 && merged.vol > 0) {
+        if ((merged.amt == null || dq.volume != null) && merged.last != null && merged.vol != null && merged.last > 0 && merged.vol > 0) {
           merged.amt = merged.last * merged.vol;
         }
         quotes[sym] = merged;
