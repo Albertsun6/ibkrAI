@@ -102,7 +102,7 @@
         if (want.indexOf(r.symbol) < 0) return;
         quotes[r.symbol] = r;
         var c = charts[r.symbol];
-        if (c && r.last > 0 && !isOld(r.symbol)) { c.points.push(Number(r.last)); c.times.push(now()); if (c.points.length > 160) { c.points.shift(); c.times.shift(); } }
+        if (c && r.last > 0 && !isOld(r.symbol) && !(now() - c.times[c.times.length - 1] < 0.9)) { c.points.push(Number(r.last)); c.times.push(now()); if (c.points.length > 160) { c.points.shift(); c.times.shift(); } }
       });
       plans().forEach(function (p) { if (p.live) root.AutoTradeRun.reprice(p, fresh(p.symbol)); });
       tick();
@@ -371,11 +371,14 @@
     el._levels = (root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p)).map(function (l) {
       return { price: l.p, kind: l.kind === "grid" ? "alert" : l.kind, label: (l.tag || ({ buy: "买 ", sell: "卖 " }[l.kind] || "网格 ") + l.qty) + " " + money(l.p) };
     });
+    el._stockFills = root.DeskChartTrading.extractStockFills(p.symbol, { fills: root.AutoTradeRun.fills(p) }, [], true);
     var draw = function () {
-      var box = { w: el.clientWidth, h: el.clientHeight }, key = JSON.stringify([box, el._levels, s.at]), q = fresh(p.symbol);
+      var box = { w: el.clientWidth, h: el.clientHeight }, key = JSON.stringify([box, el._levels, s.at, el._stockFills.length]), q = fresh(p.symbol);
       if (!s.bars || !box.w) return;
-      if (key !== s.key) root.DeskChart.drawChart(el, s.bars, s.chart, box);
-      s.key = key;
+      var live = q ? q.last + "|" + Math.floor(now() / 5) : "", redo = key !== s.key;
+      if (redo) root.DeskChart.drawChart(el, s.bars, s.chart, box);
+      if (!redo && live === s.live) return;  // 价没变就不重画
+      s.key = key; s.live = live;
       if (q) root.DeskChart.ingestLiveQuote(p.symbol, q, session, el);  // 曲线末尾和价格标签一秒一跳，和个股页同一套
     };
     draw();
@@ -522,7 +525,7 @@
     var busy = function () { return document.hidden || !(onPage() || root.AutoTradeForm.isOpen()); };
     root.setInterval(function () { if (!busy()) tick(); }, 1000);
     var beat = 0;
-    root.setInterval(function () { if (!busy() && (detailId() || ++beat % 2)) pull(); }, 1000);  // 监控页一秒一次，别处两秒
+    root.setInterval(function () { if (!busy() && (detailId() || ++beat % 8 === 1)) pull(); }, 250);  // 监控页一秒四次（盈透的股票行情就是 250 毫秒一份），别处两秒
     root.setInterval(function () { if (!document.hidden && onPage() && root.AutoTradeRun.wanted()) root.AutoTradeRun.poll(); }, 2000);
     // 状态会随时间变（待开 → 进行中 → 已结束），开着页面时跟着刷新
     root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen()) load(); }, 30000);

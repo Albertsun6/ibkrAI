@@ -139,7 +139,8 @@
           date_et: dateEt,
           hm_et: hmEt,
           hms_et: hmsEt || hmEt,
-          us_session: usSession
+          us_session: usSession,
+          link: item.link
         }
       };
     }
@@ -208,19 +209,10 @@
       var sideKey = f.side === "SELL" ? "sell" : "buy";
       var bkt = slot[sideKey];
       if (!bkt) {
-        bkt = {
-          side: f.side,
-          qty: 0,
-          notional: 0,
-          avgPrice: 0,
-          fillCount: 0,
-          orderKeys: {},
-          orderCount: 0,
-          latestTime: "",
-          isExt: false
-        };
+        bkt = { side: f.side, qty: 0, notional: 0, avgPrice: 0, fillCount: 0, orderKeys: {}, orderCount: 0, latestTime: "", isExt: false };
         slot[sideKey] = bkt;
       }
+      if (f.link != null) (slot.links = slot.links || []).push({ id: f.link, price: f.price });
       bkt.qty += f.qty;
       bkt.notional += f.qty * f.price;
       bkt.avgPrice = bkt.qty > 0 ? (bkt.notional / bkt.qty) : f.price;
@@ -923,7 +915,15 @@
 
   function renderBarFillsSvg(parts, barFills, bars, ctx) {
     if (!Array.isArray(barFills) || !barFills.length) return;
-    var n = bars.length;
+    var n = bars.length, ends = {};  // 同一对的进和出（link 相同）连一条浅色虚线，画在箭头下面
+    barFills.forEach(function (entry) {
+      (entry.links || []).forEach(function (l) {
+        var x = ctx.xAt(entry.idx), y = ctx.yPrice(l.price), from = ends[l.id];
+        if (!isFinite(x) || !isFinite(y) || x < ctx.plotL || x > ctx.plotR) return;
+        if (!from) ends[l.id] = [x, y];
+        else parts.push('<line class="sd-fill-link" x1="' + from[0].toFixed(1) + '" y1="' + from[1].toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>');
+      });
+    });
     barFills.forEach(function (entry) {
       if (!entry || entry.idx == null || entry.idx < 0 || entry.idx >= n) return;
       var barObj = bars[entry.idx];

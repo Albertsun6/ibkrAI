@@ -422,3 +422,26 @@ def test_chart_bars_get_local_time_across_daylight_saving():
         "console.log(JSON.stringify([localText({date: '2026-12-23', time: '09:30'}), localText({date: '2026-07-01', time: '09:30'}), localText({date: '2026-12-23', time: '20:00'}), localText({date: '2026-12-23'})]));")
     done = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20)
     assert json.loads(done.stdout) == ["（香港 22:30）", "（香港 21:30）", "（香港 09:00）", ""], done.stderr
+
+
+def test_chart_marks_this_plans_fills_and_links_each_round_trip():
+    """图上的箭头来自这条计划自己的成交；一进一出连一条线，还拿着的只有箭头。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    t0 = 1785936600  # 2026-08-05 09:30 美东
+    run = {"trades": [{"side": -1, "qty": 10, "open": 103, "open_ts": t0, "close": 102, "close_ts": t0 + 120}], "lots": [{"side": 1, "qty": 5, "open": 101, "open_ts": t0 + 60}]}
+    bars = [{"date": "2026-08-05", "time": f"09:3{i}", "open": 102, "high": 104, "low": 100, "close": 102} for i in range(3)]
+    code = (
+        "globalThis.window = globalThis;"
+        + "".join(f"require({json.dumps(str(JS.with_name(n)))});" for n in ("desk-chart-trading.js", "auto-trade-run.js"))
+        + f"const T = DeskChartTrading, fills = T.extractStockFills('ZZZ', {{ fills: AutoTradeRun.fills({{ symbol: 'ZZZ', run: {json.dumps(run)} }}) }}, [], true);"
+        + f"const bars = {json.dumps(bars)}, got = T.matchFillsToBars(bars, fills, '1min', false), parts = [];"
+        + "T.renderBarFillsSvg(parts, got, bars, { plotL: 0, plotR: 400, topInset: 0, botInset: 0, PH: 400, xAt: (i) => 50 + i * 100, yPrice: (p) => (110 - p) * 20 });"
+        + "console.log(JSON.stringify([got.map((g) => [g.idx, g.buy && g.buy.qty, g.sell && g.sell.qty]), parts.filter((x) => x.includes('sd-fill-link')), parts.filter((x) => x.includes('sd-fill-arrow')).length]))"
+    )
+    done = subprocess.run([node, "-e", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    marks, links, arrows = json.loads(done.stdout)
+    assert marks == [[0, None, 10], [1, 5, None], [2, 10, None]] and arrows == 3
+    assert links == ['<line class="sd-fill-link" x1="50.0" y1="140.0" x2="250.0" y2="160.0"/>']

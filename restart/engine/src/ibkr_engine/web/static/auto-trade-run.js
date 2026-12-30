@@ -33,6 +33,18 @@
     r.floating = b.floating + r.pos * d;
     (r.lots || []).forEach(function (l, i) { l.net = b.nets[i] + l.side * l.qty * d; });
   }
+  /* 图上的买卖箭头：这条计划自己成交的。做完的一进一出 link 相同，图上连一条线 */
+  function fills(p) {
+    var r = p.run || {}, out = [], add = function (id, link, side, qty, price, ts) {
+      out.push({ exec_id: id, link: link, symbol: p.symbol, side: side > 0 ? "BUY" : "SELL", qty: qty, price: price, time: new Date(ts * 1000).toISOString() });
+    };
+    (r.trades || []).forEach(function (t, i) {
+      add("t" + i + "a", i, t.side, t.qty, t.open, t.open_ts);
+      add("t" + i + "b", i, -t.side, t.qty, t.close, t.close_ts);
+    });
+    (r.lots || []).forEach(function (l, i) { add("l" + i, null, l.side, l.qty, l.open, l.open_ts); });
+    return out;
+  }
   function net(p) { return p.run && p.run.state !== "没跑" && p.run.state !== "待开" ? p.run.realized + p.run.floating : null; }
 
   /* ---------- 状态和按钮 ---------- */
@@ -373,7 +385,7 @@
     return true;
   }
 
-  root.AutoTradeRun = { reprice: reprice, stopped: stopped, spent: spent, back: back,
+  root.AutoTradeRun = { fills: fills, reprice: reprice, stopped: stopped, spent: spent, back: back,
     init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };

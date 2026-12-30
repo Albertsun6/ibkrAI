@@ -171,6 +171,7 @@ html[data-theme="light"] .stock-detail {
 .sd-chart .sd-ord-axis-pill-buy { fill: #008f85; }
 .sd-chart .sd-ord-axis-t { fill: #ffffff; font-size: 13px; font-family: var(--sans); font-weight: 600; pointer-events: none; }
 .sd-chart .sd-fill-mk { cursor: pointer; }
+.sd-chart .sd-fill-link { stroke: var(--c-text-2); stroke-width: 1.2; stroke-dasharray: 4 4; opacity: .55; pointer-events: none; }
 .sd-chart .sd-draw-line { stroke: #f59e0b; stroke-width: 1.5; pointer-events: none; }
 .sd-chart .sd-draw-line.sd-draw-preview { stroke-dasharray: 5 3; opacity: 0.8; }
 .sd-chart .sd-draw-pill { fill: #f59e0b; pointer-events: none; }

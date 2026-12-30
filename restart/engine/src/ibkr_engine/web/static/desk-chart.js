@@ -788,17 +788,17 @@
       if (el._yRange && isFinite(el._yRange.lo) && isFinite(el._yRange.hi) && el._yRange.hi > el._yRange.lo) renderBox.yRange = el._yRange;
       if (el._lockedPadR > 0) renderBox.lockedPadR = el._lockedPadR;
     }
+    if (trd && trd.matchFillsToBars && (el._levels || isBig(el) && prefs.showHoldings)) {
+      var matchedFills = trd.matchFillsToBars(bars, el._stockFills || [], el._view, !!el._rth);
+      renderBox.barFills = matchedFills;
+      var fMap = {};
+      matchedFills.forEach(function (entry) { fMap[entry.idx] = entry; });
+      el._barFillMap = fMap;
+    } else { el._barFillMap = null; }
     if (isBig(el)) {
       renderBox.hasOrderOverlay = !!(trd && trd.renderOverlays && el.parentNode);
       if (prefs.showHoldings && Array.isArray(el._stockOrders) && el._stockOrders.length) renderBox.nearOrderPrices = el._stockOrders.map(function (o) { return o.price; });
       if (el._ordDragState && el._ordDragState.active) renderBox.draggingOrder = el._ordDragState;
-      if (trd && trd.matchFillsToBars && prefs.showHoldings) {
-        var matchedFills = trd.matchFillsToBars(bars, el._stockFills || [], el._view, !!el._rth);
-        renderBox.barFills = matchedFills;
-        var fMap = {};
-        matchedFills.forEach(function (entry) { fMap[entry.idx] = entry; });
-        el._barFillMap = fMap;
-      } else { el._barFillMap = null; }
       renderBox.drawings = resolveDrawingsForWindow(el, bars, i0);
       renderBox.measure = resolveMeasureForWindow(el, i0, bars.length);
     }
