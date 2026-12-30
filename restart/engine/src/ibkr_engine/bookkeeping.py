@@ -840,6 +840,7 @@ def build_bookkeeping_summary(
         "valuation_available": bool(valuation_available),
         "valuation_error": str(valuation_error or ""),
         "no_fx_symbols": sub["open_summary"]["no_fx_symbols"],
+        "no_fx_fills": sub["open_summary"]["no_fx_fills"],
         "pending_reconcile_count": pending_reconcile_count,
         "needs_review_count": needs_review_count,
         "sections": [

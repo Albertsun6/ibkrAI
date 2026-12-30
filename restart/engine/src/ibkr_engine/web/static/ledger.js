@@ -242,7 +242,7 @@
       );
     }
     statItems.push(
-      { label: "已实现", value: U.fmtNum(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd, true), cls: U.pnlCls(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd), tip: ownerTip || "当前区间股票已实现净盈亏" },
+      { label: "已实现", value: U.fmtNum(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd, true), cls: U.pnlCls(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd), tip: (ownerTip || "当前区间股票已实现净盈亏") + (d && d.open_summary && (d.open_summary.no_fx_fills || []).length ? "；还没有汇率、暂按 1 比 1 算：" + d.open_summary.no_fx_fills.join("、") : "") },
       { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" + (d && d.open_summary && (d.open_summary.no_fx_symbols || []).length ? "；没有汇率、没算进来：" + d.open_summary.no_fx_symbols.join("、") : "") }
     );
 

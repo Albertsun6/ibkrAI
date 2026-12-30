@@ -216,7 +216,7 @@
   /* 一段时间的净值。points：{day, value, base, note}，从旧到新，base 是投进去的钱。
      蓝线以下是本金；净值高出本金的部分是赚的，涂绿，低于本金的是亏的，涂红。big 画大图 */
   function valueLine(points, big) {
-    var n = points.length, W = big ? 780 : 300, H = big ? 320 : 72, top = big ? 18 : 12, foot = big ? 30 : 23, low = H - foot;
+    var n = points.length, W = big ? 780 : 480, H = big ? 320 : 108, top = big ? 18 : 16, foot = big ? 30 : 36, low = H - foot;
     if (n < 2) return "";
     var vals = points.map(function (p) { return p.value; }), all = vals.concat(points.map(function (p) { return p.base; }));
     var min = Math.min.apply(null, all), max = Math.max.apply(null, all), span = max - min || 1;
@@ -241,9 +241,9 @@
     var base = points.map(function (p, i) { return at(x(i), y(p.base)); }).join(" ");
     var iHi = vals.lastIndexOf(Math.max.apply(null, vals)), iLo = vals.lastIndexOf(Math.min.apply(null, vals));
     // 写在图上的金额，先写的优先，会压住别的就不写：开头、结尾、最高、最低；大图再写每次出入金后的本金
-    var used = [], size = big ? 12 : 9;
+    var used = [], size = big ? 12 : 13;
     function mark(i, v, below, cls) {
-      var s = money(v), w = s.length * size * 0.62, a = cls && x(i) + w < W ? "start" : edge(i), left = x(i) - (a === "end" ? w : a === "middle" ? w / 2 : 0), h = y(v) + (below ? size + 2 : -3);
+      var s = money(v), w = s.length * size * 0.62, a = cls && x(i) + w < W ? "start" : edge(i), left = x(i) - (a === "end" ? w : a === "middle" ? w / 2 : 0), h = y(v) + (below ? size + (big ? 2 : 3) : -3);
       if (used.some(function (u) { return left < u[0] + u[2] && u[0] < left + w && Math.abs(h - u[1]) < size + 1; })) return "";
       used.push([left, h, w]);
       return text(x(i), h, a, s).replace("<text", "<text" + (cls || ""));

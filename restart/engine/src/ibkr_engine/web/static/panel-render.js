@@ -845,6 +845,8 @@
     );
   }
 
+  var SEVERITY_ZH = { ok: "正常", yellow: "黄", orange: "橙", red: "红" };
+
   function renderRisk(snap) {
     var pnl = snap.pnl || {};
     var st = snap.status || {};
@@ -855,7 +857,7 @@
       el.className = "num sev-" + (pnl.severity_level || "ok");
       el.textContent = cush == null ? "—" : cush + "%";
     }
-    setText("risk-cushion-detail", "HighestSeverity " + (pnl.highest_severity || "—") + " · 档位 " + (pnl.severity_level || ""));
+    setText("risk-cushion-detail", "档位 " + (SEVERITY_ZH[pnl.severity_level] || "—"));
     setHtml("risk-excess", moneyTotalHtml(pnl.excess_liquidity, false));
     setHtml("risk-init", moneyTotalHtml(pnl.init_margin, false));
     setHtml("risk-maint", moneyTotalHtml(pnl.maint_margin, false));
@@ -879,13 +881,11 @@
         "risk-severity",
         '<p class="alarm-inline sev-' +
           esc(sev) +
-          '">保证金警示 ' +
-          esc(sev) +
+          '">保证金警示：' +
+          SEVERITY_ZH[sev] +
           "。缓冲 " +
-          esc(pnl.cushion == null ? "" : pnl.cushion) +
-          "。" +
-          esc((snap.cushion_thresholds && snap.cushion_thresholds.phrase) || "") +
-          "</p>"
+          (cush == null ? "—" : cush + "%") +
+          "。</p>"
       );
     } else {
       setHtml("risk-severity", "");

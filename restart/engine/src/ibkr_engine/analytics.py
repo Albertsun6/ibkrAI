@@ -175,7 +175,7 @@ def format_cushion_pct(value: float) -> str:
 def cushion_threshold_phrase(yellow: float, orange: float, red: float) -> str:
     """面板上那句阈值。数字来自配置，不写死。"""
     return (
-        f"Cushion 阈值黄 {format_cushion_pct(yellow)}"
+        f"缓冲低于：黄 {format_cushion_pct(yellow)}"
         f" / 橙 {format_cushion_pct(orange)}"
         f" / 红 {format_cushion_pct(red)}"
     )

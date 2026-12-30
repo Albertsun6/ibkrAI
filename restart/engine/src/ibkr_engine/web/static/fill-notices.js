@@ -29,6 +29,7 @@
   var articleCache = {};
   var loadingArticles = {};
   var analyzingNews = {};
+  var aiNotes = {};
 
   function $(id) {
     return global.document.getElementById(id);
@@ -201,10 +202,17 @@
     var fetchFn = global.fetch;
     if (!key || !fetchFn || analyzingNews[key]) return;
     analyzingNews[key] = 1;
+    delete aiNotes[key];
     if (btnEl) {
       btnEl.disabled = true;
       btnEl.textContent = "⏳ AI分析中…";
     }
+    var done = function (note) {
+      delete analyzingNews[key];
+      if (note) aiNotes[key] = note;
+      lastRenderFp = "";
+      renderList(lastNotices);
+    };
     var tok = (global.DeskCore && global.DeskCore.csrfToken && global.DeskCore.csrfToken()) || "";
     var hdrs = { Accept: "application/json", "Content-Type": "application/json" };
     if (tok) hdrs["X-CSRF-Token"] = tok;
@@ -214,9 +222,8 @@
       headers: hdrs,
       body: JSON.stringify({ key: key }),
     })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
       .then(function (data) {
-        delete analyzingNews[key];
         if (data && data.ok && data.analysis) {
           for (var i = 0; i < lastNotices.length; i++) {
             var n = lastNotices[i];
@@ -234,22 +241,12 @@
           if (data.content_zh) {
             articleCache[key] = { ok: true, content_zh: data.content_zh, full_available: !!data.full_available };
           }
-          lastRenderFp = "";
-          renderList(lastNotices);
+          done(data.ai_note ? (data.analysis.via === "llm" ? "AI 解读失败：" : "改用规则：") + data.ai_note : "");
           return;
         }
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = "✨ AI解读";
-        }
+        done("AI 解读失败" + (data && data.error ? "：" + data.error : ""));
       })
-      .catch(function () {
-        delete analyzingNews[key];
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = "✨ AI解读";
-        }
-      });
+      .catch(function () { done("AI 解读失败：没连上"); });
   }
 
   function line(n, opts) {
@@ -311,7 +308,8 @@
         esc(artKey) +
         '" data-tts-idle-label="🔈 朗读全文">🔈 朗读全文</button>' : "") +
         aiBtn +
-        "</span></p>"
+        "</span></p>" +
+        (!compact && aiNotes[artKey] ? '<p class="fn-news-reason">' + esc(aiNotes[artKey]) + "</p>" : "")
       );
     }
     if (n && n.kind && n.kind !== "fill") {

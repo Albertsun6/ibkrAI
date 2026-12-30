@@ -438,7 +438,7 @@ global.PanelRender = { apply() {} };
 function fail(msg) { throw new Error(msg); }
 function click(target) {
   if (!listeners.click || !listeners.click.length) fail("no click");
-  listeners.click[0]({ target, preventDefault() {} });
+  listeners.click[0]({ target, preventDefault() {}, stopPropagation() {} });
 }
 require(process.argv[1]);
 const api = global.FillNotices;
@@ -551,7 +551,17 @@ click({
 });
 if (idsOf(pop.innerHTML).join() !== "t2,t3,t4") fail("queue promote " + idsOf(pop.innerHTML).join());
 if (calls.length) fail("unexpected post");
-console.log("ok");
+
+// AI 解读没成要写出原因，不能悄悄变回原样
+api.onSnapshot({ messages: [{ id: "nw", kind: "news", title: "News", tier: "A", via: "rule", read: false }], message_unread: 1 });
+global.fetch = () => Promise.resolve({ ok: false, status: 429, json: () => Promise.resolve({ ok: false, error: "AI 分析请求过于频繁" }) });
+const ai = { disabled: false, textContent: "", getAttribute() { return "nw"; } };
+click({ closest(sel) { return sel === "[data-news-ai]" ? ai : null; } });
+setImmediate(() => {
+  if (!list.innerHTML.includes("AI 解读失败：AI 分析请求过于频繁")) fail("silent ai failure " + list.innerHTML);
+  if (!list.innerHTML.includes('data-news-ai="nw"')) fail("no retry button");
+  console.log("ok");
+});
 """
     proc = subprocess.run(
         [node, "-e", script, str(WEB / "static" / "fill-notices.js")],

@@ -407,7 +407,7 @@
           '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
           '<button type="button" class="pos-ov-mitem pos-ov-daybtn" data-ov-margin data-ai-exempt="pure-visual"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + "</span><b>" + liq + " (" + esc(cush) + ')</b><i aria-hidden="true">›</i></button>' +
-          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
+          '<button type="button" class="dui-fold" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
     } else {
       box.classList.remove("is-collapsed");
@@ -416,7 +416,7 @@
           '<span class="pos-ov-ttl">组合概览</span>' +
           '<span class="pos-ov-hr">' +
             (asof ? '<span class="pos-ov-asof num">' + asof + "</span>" : "") +
-            '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>收起 ▴</button>' +
+            '<button type="button" class="dui-fold" data-pos-ov-toggle>收起 ▴</button>' +
           "</span>" +
         "</div>" +
         '<div class="pos-ov-grid num">' +

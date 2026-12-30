@@ -81,6 +81,11 @@
     "</div>";
   }
 
+  /* 收起 / 展开。up：内容在按钮上方展开（页面最底下那条） */
+  function foldButton(open, attr, up) {
+    return '<button type="button" class="dui-fold" ' + attr + ' aria-expanded="' + !!open + '" data-ai-exempt="pure-visual">' + (open ? "收起 " : "展开 ") + (open === !up ? "▴" : "▾") + "</button>";
+  }
+
   function segmented(opts) {
     var o = opts || {};
     return '<div class="dui-seg"' + tipAttr(o.tip) + ">" +
@@ -356,7 +361,7 @@
       chartBody = '<div class="dui-empty">暂无按日统计数据</div>';
     } else {
       var few = small && rows.length <= 7;
-      var W = small ? 300 : 1220, H = small ? 72 : 136, PL = small ? 0 : 62, PR = small ? 0 : 18, PT = small ? 11 : 14, PB = small ? 23 : 24;
+      var W = small ? 480 : 1220, H = small ? 108 : 136, PL = small ? 0 : 62, PR = small ? 0 : 18, PT = small ? 16 : 14, PB = small ? 36 : 24;
       var vals = rows.map(function (r) { return Number(mode === "cum" ? (r.cum_net_pnl_usd || 0) : (r.net_pnl_usd || 0)); });
       var minV = Math.min.apply(null, [0].concat(vals));
       var maxV = Math.max.apply(null, [0].concat(vals));
@@ -392,7 +397,7 @@
           parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.5" fill="' + col + '" style="cursor:pointer" data-lg-day-drill="' + esc(r.trade_date || "") + '" data-closed="' + String(Number(r.closed_count || 0)) + '" data-tip="' + esc(tip) + '" />');
         });
       } else {
-        var bw = small ? Math.min(24, stepX * 0.66) : Math.min(28, Math.max(rows.length > 100 ? 1 : 8, stepX * 0.58));
+        var bw = small ? Math.min(38, stepX * 0.66) : Math.min(28, Math.max(rows.length > 100 ? 1 : 8, stepX * 0.58));
         rows.forEach(function (r, i) {
           var cx = PL + (i + 0.5) * stepX;
           var val = Number(r.net_pnl_usd || 0);
@@ -401,7 +406,7 @@
           var bh = Math.max(2, Math.abs(yv - y0));
           var col = val > 0.004 ? "var(--c-up)" : (val < -0.004 ? "var(--c-down)" : "var(--c-text-2)");
           var tip = (r.trade_date || "") + " · 当日 " + fmtNum(val, true) + (mode === "net" ? "" : " · 累计 " + fmtNum(r.cum_net_pnl_usd || 0, true)) + (small ? "" : " · 点击下钻");
-          if (few) parts.push('<text x="' + cx.toFixed(1) + '" y="' + (val >= 0 ? top - 2 : top + bh + 9).toFixed(1) + '" text-anchor="middle" fill="' + col + '" font-size="9.5">' + esc((val > 0 ? "+" : val < 0 ? "−" : "") + Math.abs(Math.round(val)).toLocaleString("en-US")) + "</text>");
+          if (few) parts.push('<text x="' + cx.toFixed(1) + '" y="' + (val >= 0 ? top - 3 : top + bh + 15).toFixed(1) + '" text-anchor="middle" fill="' + col + '" font-size="13">' + esc((val > 0 ? "+" : val < 0 ? "−" : "") + Math.abs(Math.round(val)).toLocaleString("en-US")) + "</text>");
           parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + col + '" style="cursor:pointer" data-lg-day-drill="' + esc(r.trade_date || "") + '" data-closed="' + String(Number(r.closed_count || 0)) + '" data-tip="' + esc(tip) + '" />');
         });
       }
@@ -410,7 +415,7 @@
       rows.forEach(function (r, i) {
         if (i === 0 || i === rows.length - 1 || i % stepLbl === 0) {
           var edge = small && !few, cx = edge ? (i ? W : 0) : PL + (i + 0.5) * stepX;
-          parts.push('<text x="' + cx.toFixed(1) + '" y="' + (H - (small ? 2 : 6)) + '" text-anchor="' + (edge ? (i ? "end" : "start") : "middle") + '" fill="var(--c-text-2)" font-size="' + (small ? 9.5 : 11) + '">' + esc(String(r.trade_date || "").slice(5)) + "</text>");
+          parts.push('<text x="' + cx.toFixed(1) + '" y="' + (H - (small ? 2 : 6)) + '" text-anchor="' + (edge ? (i ? "end" : "start") : "middle") + '" fill="var(--c-text-2)" font-size="' + (small ? 13 : 11) + '">' + esc(String(r.trade_date || "").slice(5)) + "</text>");
         }
       });
       parts.push("</svg>");
@@ -510,6 +515,7 @@
     topPanel: topPanel,
     pageHead: pageHead,
     inlineStats: inlineStats,
+    foldButton: foldButton,
     segmented: segmented,
     dateQuick: dateQuick,
     sessionPicker: sessionPicker,

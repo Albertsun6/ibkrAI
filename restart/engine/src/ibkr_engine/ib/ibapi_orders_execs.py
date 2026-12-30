@@ -573,6 +573,7 @@ class IbapiOrdersExecsMixin:
                     realized_pnl=pending.get("realized_pnl"),
                     currency=str(pending.get("currency") or rec.currency),
                 )
+            rec = replace(rec, fx_rate_to_base=self._fx_rates.get(rec.currency, 1.0))
             self._execs[exec_id] = rec
             prev_origin = self._exec_origin.get(exec_id)
             if prev_origin != "live":
