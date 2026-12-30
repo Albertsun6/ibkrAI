@@ -457,6 +457,7 @@ _UI_ACTION_BADGE_MAP: dict[str, str] = {
     "returns_deep": "报告下钻",
     "bookkeeping_modal": "弹窗预填",
     "status_cards": "设置卡片",
+    "auto_trade": "自动交易",
 }
 
 

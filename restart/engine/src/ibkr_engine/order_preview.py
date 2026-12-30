@@ -653,7 +653,7 @@ def csrf_headers_error(
     """对写操作路由执行 Content-Type + 同源（Origin/Referer/Sec-Fetch-Site）+ 无条件 CSRF token 校验。"""
 
     def _err(msg: str, status_code: int) -> JSONResponse:
-        payload: dict[str, Any] = {"ok": False, "placed": False, "message": msg}
+        payload: dict[str, Any] = {"ok": False, "placed": False, "message": msg, "error": msg}  # 有的页面读 error，有的读 message
         if err_key and err_key != "message":
             payload[err_key] = msg
         return JSONResponse(payload, status_code=status_code)

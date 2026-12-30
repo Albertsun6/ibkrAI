@@ -64,6 +64,7 @@ def carried_factors(fills: list[dict[str, Any]], splits: list[StockSplit]) -> di
         pending = list(by_symbol[symbol])
         pos = 0.0
         held: list[str] = []
+        flip: dict[str, tuple[float, float]] = {}  # 反手那笔：平掉的、新开的股数，拆股只乘新开的
 
         def apply_due(now: str) -> None:
             nonlocal pos
@@ -72,7 +73,12 @@ def carried_factors(fills: list[dict[str, Any]], splits: list[StockSplit]) -> di
                 if abs(pos) > EPS:
                     pos *= ratio
                     for eid in held:
-                        out[eid] = out.get(eid, 1.0) * ratio
+                        if eid in flip:
+                            closed, opened = flip[eid]
+                            flip[eid] = (closed, opened * ratio)
+                            out[eid] = out.get(eid, 1.0) * (closed + opened * ratio) / (closed + opened)
+                        else:
+                            out[eid] = out.get(eid, 1.0) * ratio
 
         for f in items:
             apply_due(f["at"])
@@ -82,6 +88,7 @@ def carried_factors(fills: list[dict[str, Any]], splits: list[StockSplit]) -> di
                 pos, held = 0.0, []
             elif before * pos < 0:
                 held = [f["exec_id"]]
+                flip[f["exec_id"]] = (abs(before), abs(pos))
             else:
                 held.append(f["exec_id"])
         apply_due("9999")

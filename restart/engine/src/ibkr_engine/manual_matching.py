@@ -1050,6 +1050,8 @@ def build_close_fill_records(
         raw_qty = float(ef["qty"] or 0.0)
         if raw_qty <= EPS:
             continue
+        if pinfo.get("close_leg_price"):
+            ef = dict(ef, price=pinfo["close_leg_price"])
 
         mult = float(ef.get("multiplier") or 1.0)
         fx = ef["fx_rate"] or 1.0

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -64,6 +66,24 @@ def test_no_placeorder_call_outside_guard():
         text = path.read_text(encoding="utf-8")
         if CALL_RE.search(text):
             offenders.append(str(path.relative_to(ROOT)))
+    assert offenders == []
+
+
+def test_new_modules_are_checked_too():
+    """别的子工程也查。以后新加的模块不在名单里，写了报单就会在这里失败。"""
+    repo = ROOT.parents[1]
+    if ROOT.parent.name != "restart" or not (repo / ".git").exists():
+        pytest.skip("独立部署：没有完整仓库")
+    names = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"], capture_output=True, check=True).stdout
+    allowed = ("restart/engine/", "restart/papertrader/src/papertrader/guard.py", "restart/papertrader/src/papertrader/gateway.py", "restart/papertrader/tests/",
+               "restart/macbook-kit/", "restart/starter-kit/")  # 后两个是教学用的旧套件，各有自己的客户端和测试
+    offenders = []
+    for name in filter(None, os.fsdecode(names).split("\0")):
+        if name.startswith(allowed) or not (repo / name).is_file():
+            continue
+        text = (repo / name).read_text(encoding="utf-8")
+        if CALL_RE.search(text) or GLOBAL_CANCEL_RE.search(text) or TRANSMIT_RE.search(text):
+            offenders.append(name)
     assert offenders == []
 
 

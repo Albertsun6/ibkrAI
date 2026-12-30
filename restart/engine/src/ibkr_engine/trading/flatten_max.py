@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import secrets
 import threading
@@ -23,6 +24,8 @@ from ibkr_engine.trading.locks import (  # noqa: F401
     flatten_contract_lock,
 )
 from ibkr_engine.trading.order_ack import _unwrap_broker, is_real_ibapi_broker
+
+log = logging.getLogger(__name__)
 
 _MANUAL_TOKENS_LOCK = threading.Lock()
 _MANUAL_TOKENS: dict[str, dict[str, Any]] = {}
@@ -97,7 +100,8 @@ def collect_contract_open_orders(
         try:
             raw_orders = list(rt.broker.open_orders() or [])
         except Exception:
-            raw_orders = []
+            log.exception("读挂单失败")
+            raise
     engine_cid = int(getattr(rt.cfg, "ib_client_id", 0) or 0)
     out: list[dict[str, Any]] = []
     for o in raw_orders:
@@ -158,6 +162,7 @@ def context_symbol_open_orders(
     try:
         raw_open = list(rt.broker.open_orders() or []) if rt.broker.is_connected() else []
     except Exception:
+        log.exception("读挂单失败，票据上先不列这只的挂单")
         raw_open = []
     want_sec = str(sec_type or "STK").strip().upper()
     want_exp = str(expiry or "").replace("-", "").strip()
@@ -625,7 +630,11 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
 
     max_qty = flatten_qty + open_qty
     margin_rate_pct = max(1, min(100, int(round((per_share_margin / ref_px) * 100)))) if (per_share_margin > 0 and ref_px > 0) else 0
-    pending_same_qty = int(round(sum(float(x.get("qty") or 0) for x in collect_contract_open_orders(rt, symbol=symbol, sec_type="STK", con_id=con_id) if x.get("side") == side)))
+    pending_same_qty: int | None = None
+    try:
+        pending_same_qty = int(round(sum(float(x.get("qty") or 0) for x in collect_contract_open_orders(rt, symbol=symbol, sec_type="STK", con_id=con_id) if x.get("side") == side)))
+    except Exception:
+        log.warning("%s 的在途数量没读到", symbol)
     msg = ""
     if max_qty <= 0:
         msg = "当前可用资金不足，最大可下单股数为 0"
@@ -634,9 +643,11 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
         msg = f"含平仓 {flatten_qty} + 新开 {open_qty}"
         hint = f"{'做空' if side == 'SELL' else '做多'}保证金 ~{margin_rate_pct}% · 含{'平多' if side == 'SELL' else '平空'} {flatten_qty} + 新开 {open_qty}，最多 {max_qty}"
     else:
-        pend_tail = f"（含在途 {pending_same_qty}）" if pending_same_qty > 0 else ""
+        pend_tail = "（在途没读到）" if pending_same_qty is None else f"（含在途 {pending_same_qty}）" if pending_same_qty else ""
         hint = f"{'做多' if side == 'BUY' else '做空'}保证金 ~{margin_rate_pct}% · 可用 ${avail_funds:,.0f}{pend_tail}，最多可{'买' if side == 'BUY' else '卖'} {max_qty}"
     res = {"ok": True, "max_qty": int(max_qty), "flatten_qty": int(flatten_qty), "open_qty": int(open_qty), "per_share_margin": round(per_share_margin, 4), "margin_rate_pct": margin_rate_pct, "pending_same_qty": pending_same_qty, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": False, "hint": hint, "message": msg}
+    if pending_same_qty is None:
+        return res
     with _MAX_QTY_CACHE_LOCK:
         if len(_MAX_QTY_CACHE) > 64:
             _MAX_QTY_CACHE.clear()

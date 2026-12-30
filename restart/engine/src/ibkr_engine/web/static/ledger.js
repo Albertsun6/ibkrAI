@@ -467,6 +467,7 @@
         if (col.k === "gross_loss_usd") return { html: Number(s.gross_loss_usd || 0) < 0 ? U.fmtNum(s.gross_loss_usd, true) : "--", cls: Number(s.gross_loss_usd || 0) < 0 ? "dui-down" : "dui-muted" };
         if (col.k === "borrow_fee_usd") return { html: Math.abs(Number(s.borrow_fee_usd || 0)) > 0.004 ? U.fmtNum(s.borrow_fee_usd, true) : "--", cls: Math.abs(Number(s.borrow_fee_usd || 0)) > 0.004 ? "dui-down" : "dui-muted" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(s.net_pnl_usd || 0, true), cls: U.pnlCls(s.net_pnl_usd || 0) };
+        if (col.k === "unrealized_pnl_usd" && s.no_fx) return { html: "没有汇率", cls: "dui-muted" };
         if (col.k === "unrealized_pnl_usd") return { html: Math.abs(Number(s.unrealized_pnl_usd || 0)) > 0.004 ? U.fmtNum(s.unrealized_pnl_usd, true) : "--", cls: Math.abs(Number(s.unrealized_pnl_usd || 0)) > 0.004 ? U.pnlCls(s.unrealized_pnl_usd) : "dui-muted" };
         if (col.k === "total_pnl_usd") return { html: U.fmtNum(tot, true), cls: U.pnlCls(tot) };
         if (col.k === "owners_summary") return { html: '<span class="dui-muted">' + U.esc(s.owners_summary || "--") + "</span>" };

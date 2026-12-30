@@ -440,7 +440,8 @@ def register_desk_routes(
         if sec is not None:
             return sec
         body = await _json_dict_soft(request)
-        result = engine.watchlist_add(
+        result = await asyncio.to_thread(  # 要等盈透查合约，不占主循环
+            engine.watchlist_add,
             str(body.get("symbol") or ""),
             con_id=_watch_con_id(body.get("con_id")),
             sec_type=str(body.get("sec_type") or body.get("secType") or ""),

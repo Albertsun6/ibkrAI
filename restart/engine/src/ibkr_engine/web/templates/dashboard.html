@@ -674,7 +674,7 @@
             配置：token={{ "已配置" if snap.flex.has_token else "未配置" }}
             · query={{ "已配置" if snap.flex.query_id else "未配置" }}
             · 上次成功 {{ snap.flex.last_ok_at or "—" }}
-            · 结果 {{ snap.flex.last_result or "—" }}
+            · 结果 {{ {"disabled_paper": "模拟盘不用"}.get(snap.flex.last_result, snap.flex.last_result) or "—" }}
             · 覆盖 {{ snap.flex.coverage_from or "—" }} → {{ snap.flex.coverage_to or "—" }}
             {% if snap.flex.nav_count %}（{{ snap.flex.nav_count }} 天）{% endif %}
           </p>

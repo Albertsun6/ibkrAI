@@ -277,6 +277,27 @@ def test_flatten_mode_locks_qty_auto_cancels_engine_and_tws_orders_and_guards_ra
     assert len(_live_orders(gw)) == 1
 
 
+def test_max_qty_says_when_pending_orders_cannot_be_read(engine, fake, monkeypatch):
+    """读不到挂单：数量照给（盈透算的），但写明在途没读到，也不把这次结果存下来。"""
+    fake.set_account_extra({"AvailableFunds": 80_000.0, "BuyingPower": 320_000.0})
+    _arm_v7(engine, fake, init_margin_rate=0.25, short_margin_rate=0.50)
+    from ibkr_engine.trading.flatten_max import compute_ticket_max_qty
+
+    ask = lambda: compute_ticket_max_qty(engine, {"symbol": "AAPL", "side": "BUY", "order_type": "LMT", "limit_price": 171.0}, actor="t")  # noqa: E731
+    real = engine.broker.open_orders
+
+    def broken():
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(fake, "open_orders", broken)
+    first = ask()
+    monkeypatch.setattr(fake, "open_orders", real)
+    second = ask()
+    assert first["max_qty"] == second["max_qty"] > 0
+    assert "在途没读到" in first["hint"] and first["pending_same_qty"] is None
+    assert "在途没读到" not in second["hint"] and second["pending_same_qty"] == 0
+
+
 def test_max_qty_bidirectional_cross_zero_short_fallback_and_cache(engine, fake):
     """POST /api/order-ticket/max-qty：CSRF 强拦截、选项 A 跨零轴反手、禁空降级与 3s 缓存。"""
     fake.set_positions([Position("AAPL", 265598, qty=600.0, avg_cost=180.0, market_price=190.0)])

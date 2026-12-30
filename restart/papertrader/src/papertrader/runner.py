@@ -358,7 +358,7 @@ class Runner:
         for key, held in self.pos.items():
             if moved and held and (last - (plan["stop_low"] if held > 0 else plan["stop_high"])) * held <= 0:
                 return "现价已经过了新的止损，要平就点平仓"
-        self.plan = {**plan, "most": max(plan["shares"], old.get("most", old["shares"]))}  # 改小以后，手里原来那几张仍按原来的数量管
+        self.plan = {**plan, "most": max(plan["shares"], old.get("most", old["shares"]))}  # 改小以后，手里原来那些的止盈止损、平仓仍按原来的数量放行；新开仓只看 shares
         self.rules.amend(self.shape(plan), plan["end_ts"])
         self.rev += 1
         self.past_stop.clear()
@@ -398,6 +398,8 @@ class Runner:
                 w.parked = True
             if w.parked and not held and not frozen and last and (last > w.price if w.side == B else last < w.price):
                 w.parked = False  # 价格回到该在的一边了，才重新挂
+            if o is None and not w.is_closed and t.taken(self, w.side) + w.quantity - w.got > self.plan["shares"]:
+                w.parked = True  # 盘中把股数改小了，手里已经占满，腾出来再挂
             go = not w.is_closed and not w.parked
             if o is not None:
                 if not go or o.left != w.quantity - w.got or self._outdated(t, o, w):

@@ -243,7 +243,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 get_readonly_universe=lambda: universe_from_engine(self),
                 drain_ib_news=drain_fn if callable(drain_fn) else None,
             )
-        if not isinstance(self.broker, FakeBroker):
+        if not isinstance(getattr(self.broker, "_inner", self.broker), FakeBroker):
             self.news_monitor.start()
 
     def apply_feature_change(self, name: str) -> None:
@@ -465,7 +465,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 try:
                     cur_open = list(self.broker.open_orders() or []) if self.broker is not None else []
                 except Exception:
-                    cur_open = []
+                    log.exception("改单前读挂单失败")
+                    return "", "读不到现在的挂单，没有改，请再试一次"
                 tok_leg_role, _leg_d, live_m, tok_orig_qty, tok_filled = resolve_amend_leg_target(
                     draft, record, order_id or draft.ib_order_id, live_orders=cur_open, engine_cid=int(getattr(self.cfg, "ib_client_id", 0) or 0)
                 )

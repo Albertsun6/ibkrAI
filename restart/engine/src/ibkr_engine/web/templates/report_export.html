@@ -277,7 +277,7 @@
               <td data-n="{{ s.win_rate_pct if s.win_rate_pct is not none else '' }}">{{ s.win_rate_pct|pct }}</td>
               <td data-n="{{ s.borrow_fee_usd }}" class="{{ s.borrow_fee_usd|cls }}">{{ s.borrow_fee_usd|num(true) }}</td>
               <td data-n="{{ s.net_pnl_usd }}" class="{{ s.net_pnl_usd|cls }}">{{ s.net_pnl_usd|num(true) }}</td>
-              <td data-n="{{ s.unrealized_pnl_usd }}" class="{{ s.unrealized_pnl_usd|cls }}">{{ s.unrealized_pnl_usd|num(true) }}</td>
+              <td data-n="{{ s.unrealized_pnl_usd }}" class="{{ s.unrealized_pnl_usd|cls }}">{{ "没有汇率" if s.no_fx else s.unrealized_pnl_usd|num(true) }}</td>
               <td data-n="{{ s.total_pnl_usd }}" class="{{ s.total_pnl_usd|cls }}"><strong>{{ s.total_pnl_usd|num(true) }}</strong></td>
             </tr>
             {% else %}

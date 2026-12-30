@@ -60,7 +60,7 @@ def test_held_shares_are_changed_in_place_and_never_uncovered(rig):
     assert all(x.state == "live" and x.qty == 100 for x in kept.values())  # 还是那三张，数量没动
     by = {ref.rsplit("-", 1)[1]: x for ref, x in kept.items()}
     assert by["take"].price == 104.4 and by["guard"].trigger == 97.0 and by["clock"].gat == "20260106-16:00:00"
-    assert sorted(x.price for x in rig.live("entry")) == [99.0, 99.3, 104.4, 104.7, 105.0]  # 买过的那档不再买
+    assert sorted(x.price for x in rig.live("entry")) == [99.3, 104.4, 104.7, 105.0]  # 买过的那档不再买；改成 150 股后手里 100，只够再挂一档
     assert not rig.r.holds and not rig.live("solo") and not rig.live("stop")
 
 
@@ -267,7 +267,8 @@ def test_from_the_page_to_the_broker(tmp_path, monkeypatch):
     press(page, rig, old, new, lambda: auto_trade.record(conn, now, new), monkeypatch)
     rig.wait(20, 101.0)
     assert not rig.r.holds and rig.covered() == 100 == rig.ib.pos  # 股数改小了，手里的 100 股还是 100 股
-    assert {x.qty for x in rig.live("entry")} == {20} and {x.trigger for x in rig.ib.active() if x.trigger and x.side < 0} == {97.0}
+    assert {(x.side, x.qty) for x in rig.live("entry")} == {(-1, 20)}  # 手里已经超过 60 股，不再加买；卖出那边照挂
+    assert not rig.r.holds and {x.trigger for x in rig.ib.active() if x.trigger and x.side < 0} == {97.0}
     saved = latest(conn)[0]
     assert (saved["shares"], saved["end_ts"]) == (60, T0 + 3600) and page.wants(saved) and not page.wants(old)
     assert rig.t.venue.wants(saved)
@@ -282,6 +283,17 @@ def test_refused_on_the_way(tmp_path, monkeypatch):
     with pytest.raises(PlanError, match="正在平仓"):
         press(page, rig, old, new, lambda: pytest.fail("存了"), monkeypatch)
     assert page.wants(old) and not page.wants(new) and latest(conn)[0]["shares"] == 300
+
+
+def test_claimed_or_withdrawn_never_both(tmp_path):
+    """页面作废的指令，程序接不到；程序接下的，页面作废不掉，也不会执行第二遍。"""
+    store = Store(tmp_path, "live")
+    put = "INSERT INTO commands (at, plan_id, action) VALUES (0, 'x', 'edit')"
+    void = "UPDATE commands SET reply='作废' WHERE id=? AND reply IS NULL"
+    first, second = store.conn.execute(put).lastrowid, store.conn.execute(put).lastrowid
+    assert store.conn.execute(void, (first,)).rowcount == 1 and not store.claim(first)
+    assert store.claim(second) and store.conn.execute(void, (second,)).rowcount == 0
+    assert not store.claim(second) and store.commands() == []
 
 
 def test_both_sides_agree_on_what_can_change():

@@ -74,6 +74,10 @@ if (ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space trigger
 // 3) Bare Space on desktop canvas DIV still allowed (ADR-0009 compat)
 bodyClasses.delete("desk-legacy");
 if (!ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space blocked on desktop canvas DIV");
+
+// 4) 弹窗开着、焦点在空白处：空格不录音
+ctx.document.querySelector = (sel) => (/dui-modal-mask|dialog\[open\]/.test(sel) ? {} : null);
+if (ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space triggered behind an open dialog");
 console.log("ok");
 """
     proc = subprocess.run([node, "-e", script, str(STATIC / "voice-ptt.js")], capture_output=True, text=True)
@@ -125,6 +129,16 @@ if (selected !== "NVDA" || opened !== "") throw new Error("Cross-page keyboard l
 curHash = "#stock/NVDA";
 ctx.window.DeskCmd.onKey({ key: "Escape", target: { tagName: "DIV" }, preventDefault() {} }, bridge);
 if (curHash !== "#positions") throw new Error("Expected Escape to return to #positions, got " + curHash);
+
+// 弹窗开着：按字母、上下键、Esc 都不动后面的页面
+curHash = "#stock/NVDA";
+ctx.document.querySelector = (sel) => (/dui-modal-mask|dialog\[open\]/.test(sel) ? {} : null);
+["a", "ArrowDown", "Escape"].forEach((key) => {
+  ctx.window.DeskCmd.onKey({ key, target: { tagName: "DIV" }, preventDefault() { throw new Error(key + " leaked behind an open dialog"); } }, bridge);
+});
+if (curHash !== "#stock/NVDA") throw new Error("Escape left the page behind an open dialog");
+ctx.document.querySelector = () => null;
+curHash = "#positions";
 
 // LedgerPage nav tab toggles #history-panel
 const histPanel = { hidden: false };
