@@ -39,15 +39,37 @@
 
   function round(symbol, v) { var t = symbol === "MNQ" ? 0.25 : 0.01; return Number((Math.round(v / t) * t).toFixed(2)); }
 
-  /* ladder：[{ price }] 支撑和阻力位。推荐止损放在最近一个再外一点，太远就按最低盈亏比截住，找不到就用固定的 */
-  function stops(p, set, ladder) {
-    var R = p.high - p.low, fixed = R * beyond(set.tol, set.ratio), lo = p.low - fixed, hi = p.high + fixed;
-    if (set.stop === "levels") {
-      var most = R * beyond(set.tol, set.floor), pad = R * 0.02, prices = (ladder || []).map(function (l) { return Number(l.price); });
-      var below = prices.filter(function (v) { return v > 0 && v < p.low; }), above = prices.filter(function (v) { return v > p.high; });
-      if (below.length) lo = Math.max(p.low - most, Math.max.apply(null, below) - pad);
-      if (above.length) hi = Math.min(p.high + most, Math.min.apply(null, above) + pad);
+  /* 最近三个交易日的 5 分钟高低点：前后各半小时里最高（最低）的那根。pad 是挪到高低点外面多远，按最近两小时一根线的平均幅度取三成 */
+  function swings(bars) {
+    var day = function (b) { return b.session_date || String(b.ts || b.date).slice(0, 10); }, days = [], highs = [], lows = [];
+    (bars || []).forEach(function (b) { if (days.indexOf(day(b)) < 0) days.push(day(b)); });
+    var from = days.slice(-3)[0], rows = (bars || []).filter(function (b) { return day(b) >= from; }), tail = rows.slice(-24);
+    for (var i = 6; i < rows.length - 6; i++) {
+      var near = rows.slice(i - 6, i + 7), high = Number(rows[i].high), low = Number(rows[i].low);
+      if (near.every(function (b) { return Number(b.high) <= high; })) highs.push(high);
+      if (near.every(function (b) { return Number(b.low) >= low; })) lows.push(low);
     }
+    return { highs: highs, lows: lows, pad: tail.reduce(function (a, b) { return a + Number(b.high) - Number(b.low); }, 0) / (tail.length || 1) * 0.3 };
+  }
+
+  /* 从基准往外挪多少：gaps 是各高低点在基准外多远。挪到最近一个外面，紧挨着的一起越过去；超过 most 就不挪 */
+  var LOOSE = 0.75;  // 微调最多把盈亏比放宽到四分之三，2 : 1 就是 1.5 : 1
+  function nudge(gaps, pad, most) {
+    var out = 0, moved = false;
+    gaps.filter(function (g) { return g > -pad; }).sort(function (a, b) { return a - b; }).every(function (g) {
+      if (g + pad > most || (moved && g >= out + pad)) return false;
+      out = Math.max(out, g + pad);
+      return (moved = true);
+    });
+    return out;
+  }
+  /* 止损先按盈亏比算基准；选了微调，再躲开基准外面不远的高低点（marks 来自 swings）。base 是没微调的 */
+  function stops(p, set, marks) {
+    var R = p.high - p.low, far = R * beyond(set.tol, set.ratio), lo = p.low - far, hi = p.high + far, base = [round(p.symbol, lo), round(p.symbol, hi)];
+    if (set.stop !== "levels" || !marks) return base;
+    var most = R * beyond(set.tol, set.ratio * LOOSE) - far;
+    lo -= nudge(marks.lows.map(function (v) { return lo - v; }), marks.pad, most);
+    hi += nudge(marks.highs.map(function (v) { return v - hi; }), marks.pad, most);
     return [round(p.symbol, lo), round(p.symbol, hi)];
   }
 
@@ -97,5 +119,5 @@
     return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25 * n)), sell: Math.floor(funds / (price * 0.3 * n)) } : null;
   }
 
-  root.AutoTradeMath = { levels: levels, mate: mate, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };
+  root.AutoTradeMath = { levels: levels, mate: mate, swings: swings, stops: stops, loose: LOOSE, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };
 })(typeof window !== "undefined" ? window : globalThis);

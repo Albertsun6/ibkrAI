@@ -294,6 +294,20 @@
       });
   }
 
+  /* K 线的美东日期、时间换成顶栏第二个时钟那个时区的钟点。选的就是美东、或换不出来，返回 null */
+  function localTime(bar) {
+    if (!bar || !bar.time) return null;
+    var el = document.getElementById("top-clocks"), get = function (k) { return (el && el.getAttribute && el.getAttribute(k)) || ""; }, tz = get("data-local-tz") || "Asia/Hong_Kong";
+    var utc = Date.parse(bar.date + "T" + String(bar.time).slice(0, 5) + ":00Z");
+    if (tz === "America/New_York" || !isFinite(utc)) return null;
+    try {
+      var ny = Date.parse(new Date(utc).toLocaleString("sv-SE", { timeZone: "America/New_York" }).replace(" ", "T") + "Z");
+      return { label: get("data-local-label") || "香港", hm: new Date(2 * utc - ny).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }) };
+    } catch (err) { return null; }
+  }
+
+  function localText(bar) { var home = localTime(bar); return home ? "（" + home.label + " " + home.hm + "）" : ""; }
+
   function pushEsc(id, closeFn) {
     if (!id || typeof closeFn !== "function") return;
     popEsc(id);
@@ -899,6 +913,8 @@
     loadJson: loadJson,
     saveJson: saveJson,
     readScriptJson: readScriptJson,
+    localTime: localTime,
+    localText: localText,
     pushEsc: pushEsc,
     popEsc: popEsc,
     hasOpenOverlay: hasOpenOverlay,

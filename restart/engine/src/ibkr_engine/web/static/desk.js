@@ -863,7 +863,7 @@
       symbols = viewportSymbols();
       lastListSymbols = symbols.slice();
     } else {
-      var base = sym ? [sym] : (hashPage() === "screener" ? rows.slice(0, 40).map(function (row) { return row.symbol; }) : []);
+      var base = sym ? [sym] : (hashPage() === "screener" ? rows.slice(0, 40).map(function (row) { return row.symbol; }) : hashPage() === "auto-trade" && window.AutoTradePage ? AutoTradePage.symbols() : []);
       if (!expireGrace && lastListSymbols.length && !window.__DESK_TEST) {
         // 离开选股页 60 秒内保留原订阅流，避免短时间来回切换触发 120 次/分钟退订重订预算
         var seen = {};
@@ -1257,7 +1257,7 @@
   }
 
   window.DeskPanel = {
-    sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
+    sync: syncChrome, syncPresence: syncPresence, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
     rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
     onQuotes: applyQuotesPayload, onSnapshot: function (snap) { latestSnap = snap || latestSnap; return onSnapshot(snap); }, latestSnapshot: function () { return latestSnap; }, syncFollow: applyFollowList, renderStatus: renderStatus,
     onTicketCommitted: onTicketCommitted, applyOptimisticOrderMutation: applyOptimisticOrderMutation, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,

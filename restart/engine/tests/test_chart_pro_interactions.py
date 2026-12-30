@@ -283,7 +283,7 @@ global.fetch = (url) => {
         holdings: {
           stocks: [{ symbol: "AAPL", sec_type: "STK", qty: 100, avg_cost: 220.0 }],
           orders: [
-            { symbol: "AAPL", sec_type: "STK", order_type: "LMT", side: "BUY", limit_price: 215.0, status: "Submitted" },
+            { symbol: "AAPL", sec_type: "STK", order_type: "LMT", side: "BUY", qty: 30, limit_price: 215.0, status: "Submitted" },
             { symbol: "AAPL", sec_type: "STK", order_type: "MKT", side: "BUY", limit_price: 0, status: "Submitted" },
             { symbol: "AAPL", sec_type: "OPT", order_type: "LMT", side: "SELL", limit_price: 225.0, expiry: "20261218", strike: 220, right: "C", status: "Submitted" },
           ],
@@ -301,6 +301,7 @@ global.fetch = (url) => {
 };
 
 vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "desk-chart-trading.js"), "utf8"), { filename: "desk-chart-trading.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), { filename: "stock-detail-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
@@ -310,7 +311,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   const midPrice = global.StockDetail.yToPrice(110, { ph: 220, topInset: 10, botInset: 10, lo: 100, hi: 400, log: true });
   if (Math.abs(midPrice - 200) / 200 > 0.005) fail("对数坐标垂直中点未读 200: " + midPrice);
 
-  // 2) 初始化加载完整 252 根日 K，但开箱默认窗口必须是近 126 根且保留 rightPad=3
+  // 2) 初始化加载完整 252 根日 K，但开箱默认窗口必须是近 126 根右边给挂单标签留白
   const big = byId["big-chart"];
   const sc = global.PageLifecycle.openView("test-pro-chart");
   let activePeriod = "day";
@@ -328,9 +329,9 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   if (!fetches.some((u) => u.indexOf("full=1") >= 0)) fail("day 未请求 full=1");
   if (big._fullBars.length !== 252) fail("未缓存完整 252 根: " + big._fullBars.length);
   if (big._bars.length !== 126) fail("开箱可视窗口不是 126 根: " + big._bars.length);
-  if (big._rightPad !== 3) fail("默认 rightPad 不是 3: " + big._rightPad);
+  if (big._rightPad !== 32) fail("有挂单时右边没空出四分之一: " + big._rightPad);
   if (byId["s-nav"].hidden !== false) fail("252 根时缩略导航滑块未显示");
-  if (big.innerHTML.indexOf("持仓 220.00") < 0 || big.innerHTML.indexOf("买单 215.00") < 0) {
+  if (big.innerHTML.indexOf("持仓 220.00") < 0 || big.innerHTML.indexOf("买 30 215.00") < 0) {
     fail("正股持仓/限价挂单参考线未渲染");
   }
   if (big.innerHTML.indexOf("225.00") >= 0) fail("错误把期权单 225.00 画成了正股参考线");
@@ -338,7 +339,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   // 重绘两次后 rightPad 不变
   global.DeskChart.redrawZoomedChart(big);
   global.DeskChart.redrawZoomedChart(big);
-  if (big._rightPad !== 3) fail("多次重绘后 rightPad 漂移: " + big._rightPad);
+  if (big._rightPad !== 32) fail("多次重绘后 rightPad 漂移: " + big._rightPad);
 
   // 3) 滚轮低灵敏度 + 横向滑动平移 + 拖拽死区 + 向左看历史 + 回到最新浮标 + 重置回 126 根
   const beforeSpan = big._winF.end - big._winF.start;
@@ -351,11 +352,13 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
 
   // 重置应回到 126 根 homeWin（而不是 252 根）
   global.DeskChart.resetChartZoom(big);
-  if (big._bars.length !== 126 || big._rightPad !== 3) fail("resetChartZoom 未回到 126 根默认窗口");
+  if (big._bars.length !== 126 || big._rightPad !== 32) fail("resetChartZoom 未回到 126 根默认窗口");
 
   // 触控板双指横向滑动向左看历史
-  const prevEnd = big._winF.end;
+  const prevEnd = big._winF.end, prevPad = big._rightPad;
   big.dispatch("wheel", { deltaMode: 0, deltaX: -120, deltaY: 2, clientX: 480, clientY: 200, preventDefault() {} });
+  if (!(big._rightPad < prevPad)) fail("双指横滑先收右边的空白");
+  for (let i = 0; i < 3; i++) big.dispatch("wheel", { deltaMode: 0, deltaX: -120, deltaY: 2, clientX: 480, clientY: 200, preventDefault() {} });
   if (!(big._winF.end < prevEnd)) fail("双指横滑未向左平移");
   if (byId["c-jump-live"].hidden !== false) fail("偏离最新时回到最新浮标未出现");
   const anchoredRightDate = big._fullBars[big._win.end - 1].date;
@@ -417,7 +420,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
     positions: [{ symbol: "AAPL", sec_type: "STK", qty: 100, avg_cost: 220.0 }],
     open_orders: [],
   }, "AAPL");
-  if (big.innerHTML.indexOf("买单 215.00") >= 0) fail("撤单快照后参考线残留");
+  if (big.innerHTML.indexOf("买 30 215.00") >= 0) fail("撤单快照后参考线残留");
   if (big.innerHTML.indexOf("持仓 220.00") < 0) fail("持仓成本线被误删");
 
   // 水平线画线持久化 & 清线（必须同时清掉测距框）
@@ -458,7 +461,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   if (Number(big._svgNode.getAttribute("data-padr") || 0) < 48) fail("右侧价格轴宽度不足");
   big.dispatch("mousemove", { clientX: 300, clientY: 160 });
   if (!big.children.some((c) => c.className === "xhair-px")) fail("悬停未生成右侧价格标签 .xhair-px");
-  if (big.children.some((c) => c.className === "xhair-pct")) fail("不应渲染百分比标签 .xhair-pct");
+  if (big.children.some((c) => c.className === "xhair-pct")) fail("没有昨收时不该有百分比标签");
   const hoverInfoBeforeRedraw = byId["s-info"].innerHTML;
   big.children = [];
   global.DeskChart.redrawZoomedChart(big);
@@ -699,7 +702,8 @@ global.DeskChart.drawChart(big, bars, { view: "intraday", style: "line" }, { w: 
 // 1) 校验 ±3% 近端挂单纳入首屏、远端挂单不压扁 K 线而收为顶边 ▲ 浮标
 const hi0 = Number(big._svgNode.getAttribute("data-hi"));
 if (hi0 < 47.80 || hi0 > 50.0) fail("近端/远端挂单纵轴策略异常: hi0=" + hi0);
-if (byId["c-ord-layer"].innerHTML.indexOf("d_dr1_101") < 0) fail("近端挂单胶囊未渲染在独立浮层");
+if (big.innerHTML.indexOf('data-ord-key="d_dr1_101"') < big.innerHTML.indexOf('id="sd-hit"')) fail("挂单标签要在鼠标层上面，不然点不到");
+if (big.innerHTML.indexOf("卖 400 47.80") < 0) fail("挂单标签没写数量和价格");
 if (byId["c-edge-top"].innerHTML.indexOf("52.50") < 0) fail("远端挂单未渲染为顶边 ▲ 浮标");
 
 // 2) 校验正股成交去重(.01覆盖)、rth=1过滤盘前、过滤OPT、白边高对比箭头(#059669)
@@ -745,6 +749,13 @@ byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fak
 if (calls.amend.length !== 1 || !(calls.amend[0].nextLimitPrice > 0) || calls.amend[0].limitPrice !== 47.80) {
   fail("拖拽挂单未透传原价与 nextLimitPrice: " + JSON.stringify(calls.amend));
 }
+
+// 不拖只点：露出小卡，不发改单；再点收起
+const tap = () => { byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fakePill, stopPropagation() {}, preventDefault() {} }); (winListeners.mouseup || []).forEach((fn) => fn()); };
+tap();
+if (calls.amend.length !== 1 || byId["c-ord-layer"].innerHTML.indexOf('data-ord-cancel="d_dr1_101"') < 0) fail("点标签没有露出改价撤单小卡");
+tap();
+if (byId["c-ord-layer"].innerHTML !== "") fail("再点一下小卡没收起");
 
 // Escape 中止拖拽改价 -> 松手零改单
 byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fakePill, stopPropagation() {}, preventDefault() {} });

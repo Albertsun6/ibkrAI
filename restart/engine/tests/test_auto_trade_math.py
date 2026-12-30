@@ -31,12 +31,27 @@ def test_fixed_stop_gives_the_ratio_the_user_set():
     assert js("M.ratioText(100, 250)") == "1 : 2.5"
 
 
-def test_suggested_stop_sits_outside_the_nearest_level_but_not_too_far():
+def test_stop_starts_from_the_ratio_and_steps_outside_a_close_level():
+    """基准 98.75 / 109.25（4 : 1）。最多放宽到 3 : 1，也就是再往外 0.58。"""
     s = {**FIXED, "stop": "levels"}
-    # 垫一点 = 区间 2% = 0.16；下方 99 和 90 取近的 99；上方只有 120，太远，按 2:1 截在 3 以内
-    ladder = [{"price": 99}, {"price": 90}, {"price": 120}]
-    assert js("M.stops(D.p, D.s, D.l)", p=BASE, s=s, l=ladder) == [98.84, 111.0]
-    assert js("M.stops(D.p, D.s, [])", p=BASE, s=s) == [98.75, 109.25]
+    stops = lambda highs, lows: js("M.stops(D.p, D.s, D.m)", p=BASE, s=s, m={"highs": highs, "lows": lows, "pad": 0.1})  # noqa: E731
+    assert stops([], []) == [98.75, 109.25]  # 旁边没有就停在基准
+    assert stops([109.3, 109.45, 120], [98.7, 90]) == [98.6, 109.55]  # 109.45 紧挨着第一个，一起越过去；120、90 太远不管
+    assert stops([109.3, 109.7], []) == [98.75, 109.4]  # 109.7 不挨着，不追
+    assert stops([109.2], [98.95]) == [98.75, 109.3]  # 刚好压在高点上也算贴着；98.95 早就在里面
+    assert stops([109.8], [98.2]) == [98.75, 109.25]  # 要放宽过头才躲得开，不挪
+    assert js("M.stops(D.p, D.s)", p=BASE, s=s) == [98.75, 109.25]  # K 线还没到
+    assert js("M.stops(D.p, D.s, D.m)", p=BASE, s=FIXED, m={"highs": [109.3], "lows": [], "pad": 0.1}) == [98.75, 109.25]
+
+
+def test_swings_only_look_at_the_last_three_days():
+    bars = []
+    for day, top in (("01", 130), ("02", 111), ("03", 112), ("04", 113)):
+        bars += [{"ts": f"2026-01-{day} 10:{i:02d}", "high": top if i == 10 else 101, "low": 95 if i == 15 and day == "03" else 100} for i in range(25)]
+    out = js("M.swings(D.b)", b=bars)
+    assert {v for v in out["highs"] if v > 101} == {111, 112, 113} and min(out["lows"]) == 95  # 130 是第四天前的
+    assert 0.3 < out["pad"] < 1.2
+    assert js("M.swings([])") == {"highs": [], "lows": [], "pad": 0}
 
 
 def test_levels_and_lots_per_strategy():
@@ -173,7 +188,7 @@ def test_entries_merge_into_two_blocks_with_targets():
 
 
 def test_grid_orders_are_listed_in_pairs():
-    """一买一卖一行：中间四格配旁边那条线，两头配对称的那档；止盈单要倒查出当初的进场价。"""
+    """已成交的在最上面；中间四格配旁边那条线；两头两边都挂着的并成一行；止盈单要倒查出当初的进场价。"""
     node = shutil.which("node")
     if not node:
         pytest.skip("本机没有 node")
@@ -190,10 +205,11 @@ def test_grid_orders_are_listed_in_pairs():
     )
     done = subprocess.run([node, "-e", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    mid, edge, stop = json.loads(done.stdout)
+    held, mid, edge, stop = json.loads(done.stdout)
     see = lambda rows: [(r["buy"], r["from"], r["to"], r["done"]) for r in rows]
-    assert see(mid) == [(False, "103.00", "102.50", False), (True, "101.50", "102.00", True), (False, "102.00", "101.50", True), (True, "101.00", "101.50", False)]
-    assert see(edge) == [(False, "104.00", "100.00", False), (True, "100.00", "104.00", False)]
+    assert sorted(see(held)) == [(False, "102.00", "101.50", True), (True, "101.50", "102.00", True)]
+    assert see(mid) == [(False, "103.00", "102.50", False), (True, "101.00", "101.50", False)]
+    assert see(edge) == [(True, "100.00", "104.00", False)] and edge[0]["both"]
     assert stop[0]["price"] == "98.00"
 
 
@@ -396,3 +412,36 @@ def test_no_variable_takes_a_functions_name():
         text = js.read_text(encoding="utf-8")
         names = set(re.findall(r"^  function (\w+)\(", text, re.M)) & set(re.findall(r"^  (?:var|let|const) (\w+)\b", text, re.M))
         assert not names, f"{js.name}：{names}"
+
+
+def test_chart_bars_get_local_time_across_daylight_saving():
+    """美东夏令时差 12 小时、冬令时差 13 小时；日线没有钟点，不换。"""
+    core = JS.with_name("desk-core.js").read_text(encoding="utf-8")
+    fn = core[core.index("  function localTime(bar)") : core.index("  function pushEsc(id, closeFn)")]
+    code = "const document = { getElementById: () => null };" + fn + (
+        "console.log(JSON.stringify([localText({date: '2026-12-23', time: '09:30'}), localText({date: '2026-07-01', time: '09:30'}), localText({date: '2026-12-23', time: '20:00'}), localText({date: '2026-12-23'})]));")
+    done = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20)
+    assert json.loads(done.stdout) == ["（香港 22:30）", "（香港 21:30）", "（香港 09:00）", ""], done.stderr
+
+
+def test_chart_marks_this_plans_fills_and_links_each_round_trip():
+    """图上的箭头来自这条计划自己的成交；一进一出连一条线，还拿着的只有箭头。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    t0 = 1785936600  # 2026-08-05 09:30 美东
+    run = {"trades": [{"side": -1, "qty": 10, "open": 103, "open_ts": t0, "close": 102, "close_ts": t0 + 120}], "lots": [{"side": 1, "qty": 5, "open": 101, "open_ts": t0 + 60}]}
+    bars = [{"date": "2026-08-05", "time": f"09:3{i}", "open": 102, "high": 104, "low": 100, "close": 102} for i in range(3)]
+    code = (
+        "globalThis.window = globalThis;"
+        + "".join(f"require({json.dumps(str(JS.with_name(n)))});" for n in ("desk-chart-trading.js", "auto-trade-run.js"))
+        + f"const T = DeskChartTrading, fills = T.extractStockFills('ZZZ', {{ fills: AutoTradeRun.fills({{ symbol: 'ZZZ', run: {json.dumps(run)} }}) }}, [], true);"
+        + f"const bars = {json.dumps(bars)}, got = T.matchFillsToBars(bars, fills, '1min', false), parts = [];"
+        + "T.renderBarFillsSvg(parts, got, bars, { plotL: 0, plotR: 400, topInset: 0, botInset: 0, PH: 400, xAt: (i) => 50 + i * 100, yPrice: (p) => (110 - p) * 20 });"
+        + "console.log(JSON.stringify([got.map((g) => [g.idx, g.buy && g.buy.qty, g.sell && g.sell.qty]), parts.filter((x) => x.includes('sd-fill-link')), parts.filter((x) => x.includes('sd-fill-arrow')).length]))"
+    )
+    done = subprocess.run([node, "-e", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    marks, links, arrows = json.loads(done.stdout)
+    assert marks == [[0, None, 10], [1, 5, None], [2, 10, None]] and arrows == 3
+    assert links == ['<line class="sd-fill-link" x1="50.0" y1="140.0" x2="250.0" y2="160.0"/>']

@@ -222,7 +222,7 @@
           var c = Math.abs(Number(r.comm_usd || 0));
           return { html: U.fmtNum(-c, true), cls: c > 0.004 ? "dui-down" : "dui-muted" };
         }
-        if (col.k === "net_pnl_usd" && !Number(r.closed_count || 0) && Math.abs(Number(r.net_pnl_usd || 0)) < 0.005) return { html: "未平仓", cls: "dui-muted", tip: "当天没有平仓，盈亏记在以后平仓那天" };
+        if (col.k === "net_pnl_usd" && !Number(r.closed_count || 0) && Math.abs(Number(r.net_pnl_usd || 0)) < 0.005) return { html: "0.00", cls: "dui-muted" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(r.net_pnl_usd || 0, true), cls: U.pnlCls(r.net_pnl_usd || 0) };
         if (col.k === "cum_net_pnl_usd") return { html: U.fmtNum(r.cum_net_pnl_usd || 0, true), cls: U.pnlCls(r.cum_net_pnl_usd || 0) };
         if (col.k === "symbols_summary") return { html: '<span class="dui-muted">' + U.esc(r.symbols_summary || "--") + "</span>" };

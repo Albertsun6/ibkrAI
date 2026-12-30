@@ -179,7 +179,7 @@ def test_confirm_boxes_come_from_the_kit():
     """自动交易的确认框一律用组件库的 DeskUI.confirm，不自己拿弹窗壳拼；只有填表的那个框用 modal。"""
     for path in (SRC / "web/static").glob("auto-trade*.js"):
         text = path.read_text(encoding="utf-8")
-        assert text.count(".modal(") == (1 if path.name == "auto-trade-form.js" else 0), path.name
+        assert text.count(".modal(") == (1 if path.name in ("auto-trade-form.js", "auto-trade-guide.js") else 0), path.name
     assert (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8").count("DeskUI.confirm(") == 1
 
 

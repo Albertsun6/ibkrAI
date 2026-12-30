@@ -29,7 +29,7 @@ STRATEGIES = (
 )
 RESULTS = "auto_trade_results.json"
 SETTINGS_KEY = "auto_trade_settings"
-# tol 容差，占区间的百分比；stop 止损算法；ratio 固定止损的盈亏比；floor 推荐止损的最低盈亏比
+# tol 容差，占区间的百分比；stop 止损算法；ratio 固定止损的盈亏比；floor 旧设置，已不用
 DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 3.0, "floor": 2.0}
 FIELDS = (
     "plan_id", "num", "day", "symbol", "contract", "start_ts", "end_ts", "low", "high",
@@ -119,7 +119,7 @@ def save_settings(store: Any, body: dict[str, Any]) -> None:
     if not 0 < tol < 25:
         raise PlanError("容差要在 0 到 25 之间")
     if body.get("stop") not in ("fixed", "levels"):
-        raise PlanError("止损只能选固定或推荐")
+        raise PlanError("止损只能选固定或微调")
     top = math.floor((1 - tol / 100) / (tol / 200) * 10 - 1) / 10  # 再大止损就落到最低价里面了
     out: dict[str, Any] = {"tol": tol, "stop": body["stop"]}
     for key, label in (("ratio", "盈亏比"), ("floor", "最低盈亏比")):

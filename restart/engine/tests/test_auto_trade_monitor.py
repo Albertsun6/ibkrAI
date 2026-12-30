@@ -21,7 +21,7 @@ w.document = { getElementById: el, querySelector: () => make("q"), querySelector
 vm.createContext(w);
 w.DeskCore = { esc: String, leverageOf: () => 1, toast: (m, k) => toasts.push([m, k]), pushEsc() {}, popEsc() {}, cleanSymbol: (s) => s, readScriptJson: () => ({}),
   apiJson: (u, o) => { calls.push(u); const k = Object.keys(routes).find((x) => u.startsWith(x)); return Promise.resolve().then(() => k ? routes[k](u, o) : { ok: true }); } };
-for (const f of ["desk-ui", "desk-ui-plan", "auto-trade-math", "auto-trade-form", "auto-trade-run", "auto-trade-pane", "auto-trade"]) vm.runInContext(fs.readFileSync(process.argv[1] + "/" + f + ".js", "utf8"), w, { filename: f });
+for (const f of ["desk-ui", "desk-ui-plan", "auto-trade-math", "auto-trade-form", "auto-trade-run", "auto-trade-pane", "auto-trade-guide", "auto-trade"]) vm.runInContext(fs.readFileSync(process.argv[1] + "/" + f + ".js", "utf8"), w, { filename: f });
 let dialog = null; w.DeskUI.confirm = (o) => { dialog = o; return () => {}; };
 w.LedgerSchemas = { getSchema: () => ({ columns: [] }), bindTable() {} }; w.DeskUI.renderDeskTableBlock = () => "TABLE";
 const text = (id) => el(id).innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), wait = () => new Promise((r) => setTimeout(r, 20));
@@ -91,15 +91,14 @@ def test_levels_are_fetched_again():
     """没取到的不记；取到的五分钟后重取，走势点不丢。"""
     out = stage("""
       await open({}, {});
-      const day = (price) => (u) => /chart=day/.test(u) ? { ok: true, chart: { bars: [{ high: 10, low: 9 }], view: "day" }, analysis: { today_levels: { ladder: [{ price }] } } } : { ok: true, chart: { bars: [], view: "5min" } };
-      const see = async () => { const c = await ctx.chartOf("NEWX"); return [c.bars.length, c.ladder.map((l) => l.price)]; };
+      const day = (price) => (u) => /chart=day/.test(u) ? { ok: true, chart: { bars: [{ high: 10, low: 9 }], view: "day" } } : { ok: true, chart: { bars: Array(13).fill({ ts: "2026-01-02 10:00", high: price, low: price }), view: "5min" } };
+      const see = async () => { const c = await ctx.chartOf("NEWX"); await new Promise((r) => setTimeout(r, 5)); return [c.bars.length, c.marks ? c.marks.highs : []]; };
       out.loading = await see();
       routes["/api/stock/"] = day(9); out.first = await see();
       routes["/api/stock/"] = day(8); out.kept = await see();
-      ctx.chart("NEWX").points.push(1);
       const real = Date.now; vm.runInContext("Date.now = () => " + (real() + 301000), w);
       out.later = await see(); out.points = ctx.chart("NEWX").points.length""")
-    assert out == {"loading": [0, []], "first": [1, [9]], "kept": [1, [9]], "later": [1, [8]], "points": 1}
+    assert out == {"loading": [0, []], "first": [1, [9]], "kept": [1, [9]], "later": [1, [8]], "points": 13}
 
 
 def test_failed_submit_is_told_even_after_the_box_closed():
@@ -114,3 +113,26 @@ def test_failed_submit_is_told_even_after_the_box_closed():
         pytest.skip("本机没有 node")
     done = subprocess.run([node, "-e", code.replace("SEND;", send)], capture_output=True, text=True)
     assert json.loads(done.stdout) == [["error", "没连上"]], done.stderr
+
+
+def test_guide_shows_one_picture_per_step_with_the_plans_own_numbers():
+    js = (STATIC / "auto-trade-guide.js").read_text(encoding="utf-8")
+    assert "AutoTradeMath.lots" in js or "M.lots(p)" in js  # 股数、价位、止损都现算，不另抄一份
+    assert "M.stops(p, set, marks)" in js and "M.outcome(p)" in js
+    assert 'title="策略"' not in js and 'data-at-guide="1"' in (STATIC / "auto-trade.js").read_text(encoding="utf-8")
+
+
+def test_quotes_come_over_the_panel_connection_and_polling_is_only_a_fallback():
+    """连着长连接时页面只报要哪些股票、收推送；断了才自己去问。"""
+    out = stage("""
+      let told = 0, ready = true; const asks = () => calls.filter((u) => u.startsWith("/api/picks/quotes")).length;
+      w.DeskPanel = { syncPresence: () => { told++; } }; w.__PANEL_LIVE = { isWsReady: () => ready };
+      await open({}, {}); out.told = told; out.symbols = w.AutoTradePage.symbols();
+      const q = (last) => ({ rows: [{ symbol: "ABCD", last, price_source: "live" }, { symbol: "OTHER", last: 5 }] });
+      w.AutoTradePage.onQuotes(q(102)); out.first = el("at-last").textContent; out.net = text("at-net");
+      w.AutoTradePage.onQuotes(q(103)); out.second = el("at-last").textContent; out.other = !!ctx.quote("OTHER");
+      let n = asks(); await ctx.pull(); out.live = asks() - n; ready = false; n = asks(); await ctx.pull(); out.down = asks() - n""")
+    assert out["told"] == 1 and out["symbols"] == ["ABCD"]
+    assert out["first"] == "102.00" and out["second"] == "103.00" and "+160" in out["net"].replace(" ", "")
+    assert out["other"] is False
+    assert out["live"] == 0 and out["down"] == 1
