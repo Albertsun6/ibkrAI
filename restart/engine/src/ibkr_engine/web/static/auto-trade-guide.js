@@ -22,7 +22,7 @@
       { name: "进场", text: "两头各挂三档。最里面一档往里收 " + n2(p.dev) + "，差一点没到也能成交。", levels: ends }
     ];
     if (n.cell) out.push({ name: "网格", text: "中间分四格：下面两格先买后卖，上面两格先卖后买。做完一格自动重新挂，来回做。", levels: ask, fit: ends });
-    out.push({ name: "股数", text: "总股数是单边的。往下一路买，三档各 " + n.edge + (n.cell ? "，两格各 " + n.cell : "") + "，一共 " + (3 * n.edge + 2 * n.cell) + "；往上一路卖也一样多。", levels: ends.concat(ask) });
+    out.push({ name: "股数", text: "往下一路买，三档各 " + n.edge + (n.cell ? "，两格各 " + n.cell : "") + "，一共 " + (3 * n.edge + 2 * n.cell) + "；往上一路卖也一样多。", levels: ends.concat(ask) });
     out.push({ name: "止盈", text: "两头的单平在对面同一档" + (n.cell ? "，格子平在旁边那条线" : "") + "。", levels: pair(p.low, 1, "1").concat(n.cell ? pair(grid[1].p, 1, "2") : pair(p.high - p.dev, -1, "2")), fit: ends });
     var near = [];
     if (moved) near = [[marks.highs, stop[1], base[1], "前高"], [marks.lows, stop[0], base[0], "前低"]].reduce(function (list, r) {

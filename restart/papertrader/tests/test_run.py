@@ -686,20 +686,6 @@ def grid_rig(tmp_path, strategy="2"):
     return rig
 
 
-@pytest.mark.parametrize("strategy", ["2", "3"])
-def test_grid_holds_all_the_shares_at_both_ends(tmp_path, strategy):
-    """总股数说的是单边：一路跌到最低点做多这么多，一路涨到最高点卖空也这么多，来回走不超。"""
-    rig = grid_rig(tmp_path, strategy)
-    down = [102, 101.5, 101.4, 100.9, 100.4, 100.2, 100, 99.9]
-    for q in down:
-        rig.bar(q)
-    assert rig.ib.pos == 600 == rig.r.net and not rig.r.holds
-    for q in [*reversed(down), *(204 - x for x in down)]:
-        rig.bar(q)
-        assert abs(rig.ib.pos) <= 600 and rig.r.net == rig.ib.pos
-    assert rig.ib.pos == -600 and not rig.r.holds
-
-
 def cells(rig):
     return [round(x.price, 2) for x in rig.live("entry") if x.price not in (100.0, 100.2, 100.4, 103.6, 103.8, 104.0)]
 
@@ -717,7 +703,7 @@ def test_grid_does_not_reopen_after_a_stop(tmp_path, stop, restart):
     rig = grid_rig(tmp_path)
     for q in ([101.4, 100.9] if stop < 102 else [102.6, 103.1]):
         rig.bar(q)
-    assert abs(rig.ib.pos) == 108
+    assert abs(rig.ib.pos) == 90
     rig.bar(stop)
     rig.wait(20, stop)
     if restart:
