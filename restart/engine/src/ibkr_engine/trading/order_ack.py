@@ -549,7 +549,7 @@ def finalize_cancel_ack(
     """在操作锁之外等待撤单 202/Cancelled 回执；拒绝假定已撤单，失败时刷新真挂单。"""
     result = dict(outcome_dict)
     sent_ids = [int(x) for x in (targets or ([order_id] if int(order_id or 0) > 0 else [])) if int(x) > 0]
-    wait_id = int(parent_id or (sent_ids[0] if sent_ids else 0) or int(order_id or 0))
+    wait_id = int((0 if parent_filled else parent_id) or (sent_ids[0] if sent_ids else 0) or int(order_id or 0))
     if not result.get("ok") or result.get("status") not in {"cancelled", "cancel_sent"} or wait_id <= 0:
         return result
     wait_fn = getattr(broker, "wait_order_ack", None)

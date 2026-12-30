@@ -617,6 +617,7 @@ def parse_voice_order(
         "qty": qty,
         "order_type": order_type,
         "limit_price": limit_px,
+        "price_mode": "" if limit_px is not None else price_mode,
         "stop_price": stop_px,
         "trailing_percent": trailing_pct,
         "trail_amount": trail_amt,
@@ -660,7 +661,7 @@ def parse_voice_order(
     missing_stk = []
     if qty is None and not is_close:
         missing_stk.append("股数")
-    if order_type in {"LMT", "LOC"} and limit_px is None:
+    if (order_type == "LOC" or order_type == "LMT" and not price_mode) and limit_px is None:
         missing_stk.append("限价")
     if order_type in {"STP LMT", "LIT"}:
         if stop_px is None:

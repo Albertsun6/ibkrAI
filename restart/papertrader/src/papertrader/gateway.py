@@ -85,6 +85,8 @@ class Gateway(EWrapper):
         self.asking: dict[int, tuple[str, Any]] = {}
         self.missing: set[str] = set()
         self.listed = False     # 挂单给全了，等成交明细也到齐再对账
+        self.listed_at = 0.0
+        self.summary = 0
         self.mine: set[int] = set()
         self.others: dict[int, dict[str, Any]] = {}
         self.found: dict[int, list[Any]] = {}
@@ -138,27 +140,36 @@ class Gateway(EWrapper):
         self.up = True
         self.t.held.clear()  # 盈透只报手里有的，断线时平掉的不会再提，旧数不能留
         self.t.on_connected(next_id)
+        self.summary = 0
+        self._ask_all()
+
+    def _ask_all(self) -> None:
         c = self.client
         c.reqMarketDataType(max(self.t.venue.kinds))  # 3：有实时就给实时，没订阅就给延迟（只有模拟盘）；1：只要实时
-        c.reqAccountSummary(self._next("account"), "All", TAGS)
+        if self.summary:
+            c.cancelAccountSummary(self.summary)
+        self.summary = self._next("account")
+        c.reqAccountSummary(self.summary, "All", TAGS)
         c.reqPositions()
-        f = ExecutionFilter()
-        f.clientId = self.t.venue.client_id
-        c.reqExecutions(self._next("execs"), f)
         self.refresh()
 
     def refresh(self) -> None:
         """要一份全部挂单。只看，不绑定别人的单。"""
-        self.mine, self.others, self.listed = set(), {}, False
+        self.mine, self.others, self.listed, self.listed_at = set(), {}, False, self.t.now()
         self.client.reqAllOpenOrders()
 
     def _done(self, what: str) -> None:
         first = what in self.missing
         self.missing.discard(what)
-        self.listed = self.listed or what == "orders"
-        if self.listed and "execs" not in self.missing:  # 断线时成交的单已经不在挂单里，没看到成交就会当成被撤
+        if what == "orders":  # 刚成交的单已经不在挂单里。再要一份成交，看过了才对账，不然会当成被撤、重复平仓
+            self.listed = True
+            self.missing.add("execs")
+            f = ExecutionFilter()
+            f.clientId = self.t.venue.client_id
+            self.client.reqExecutions(self._next("execs"), f)
+        elif what == "execs" and self.listed:
             self.listed = False
-            self.t.on_snapshot(self.mine, self.others)
+            self.t.on_snapshot(self.mine, self.others, self.listed_at)
         if first and not self.missing:
             self.t.on_synced()
 
@@ -205,7 +216,11 @@ class Gateway(EWrapper):
             self._put(self._hello, orderId)
 
     def connectionClosed(self) -> None:  # noqa: N802
-        self._put(self.t.on_disconnected)
+        self._put(self._closed)
+
+    def _closed(self) -> None:
+        if not self.alive():  # 已经重新连上的，是上一条连接晚到的消息
+            self.t.on_disconnected()
 
     def error(self, *args: Any, **kwargs: Any) -> None:
         self._put(self._error, *parse_ib_error(*args, **kwargs))
@@ -226,12 +241,10 @@ class Gateway(EWrapper):
         elif code in (1101, 1102) and self.up:
             for symbol in list(self.watching):
                 self.unwatch(symbol)
-            self.missing |= {"execs", "orders"}  # 刚连上还没收到的持仓、账户接着等
+            self.missing |= set(SYNC)  # 断的时候在别处平掉的，持仓不重新要就一直是旧数
+            self.t.held.clear()
             self.t.on_connected(self.t.next_id)
-            f = ExecutionFilter()
-            f.clientId = self.t.venue.client_id
-            self.client.reqExecutions(self._next("execs"), f)
-            self.refresh()
+            self._ask_all()
         elif rid in self.asking:
             what, key = self.asking[rid]
             if what == "contract":

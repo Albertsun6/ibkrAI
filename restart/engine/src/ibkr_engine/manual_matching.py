@@ -974,6 +974,8 @@ def simulate_contract_with_manual_groups(
                 "utc_date": f.get("utc_date") or "",
                 "utc_time": f.get("utc_time") or "",
                 "price": float(f["price"]),
+                "close_leg_price": rs.get("close_leg_price") if rs else None,
+                "open_leg_price": rs.get("open_leg_price") if rs else None,
                 "qty": fq,
                 "currency": f.get("currency") or "USD",
                 "multiplier": float(f.get("multiplier") or 1.0),
@@ -1568,6 +1570,7 @@ def build_manual_match_workbench(
 ) -> dict[str, Any]:
     """构建人工匹配弹窗所需候选挂单列表与当前已生效人工匹配组摘要。"""
     from ibkr_engine.bookkeeping import list_people
+    from ibkr_engine.gifted_stock import take_out_gift_fills
     from ibkr_engine.pnl_reports import _normalize_all_fills
     from ibkr_engine.trader_reports import _build_owner_catalog, _default_trader_cfg, _enrich_fills_with_traders
 
@@ -1591,6 +1594,7 @@ def build_manual_match_workbench(
         fills, raw_by_id, assignments, cfg, names, default_history=default_history, default_owner=eff_default
     )
 
+    enriched, _gift = take_out_gift_fills(enriched, by_exec_id, cfg)
     groups_all = store.list_manual_match_groups() if hasattr(store, "list_manual_match_groups") else []
     if sym:  # 以前的期权匹配组，代码存的是合约长代码
         groups_all = [dict(g, symbol=sym) for g in groups_all if sym in {g["symbol"], option_root(g["symbol"])}]

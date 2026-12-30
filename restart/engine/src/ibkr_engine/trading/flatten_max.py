@@ -448,6 +448,7 @@ def _probe_whatif(
     outside_rth: bool,
     include_early: bool = False,
     actor: str,
+    stop_price: float | None = None,
 ) -> tuple[bool, float | None, str, str]:
     from ibkr_engine.trading.submit import preview_what_if_detail
 
@@ -461,6 +462,8 @@ def _probe_whatif(
         order_type=order_type,
         limit_price=float(limit_price),
         extra={
+            "source": "ticket",  # 和真提交时同一套订单类型，不然市价、触发单试算不了
+            "stop_price": float(stop_price or limit_price),
             "sec_type": "STK",
             "con_id": int(con_id),
             "primary_exchange": primary_exchange,
@@ -510,6 +513,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     q_obj = rt._book_quote(symbol)
     last_px = float(getattr(q_obj, "last", 0) or 0) if q_obj is not None else 0.0
     lmt_in = _to_float(data.get("limit_price"))
+    stop_in = _to_float(data.get("stop_price"))
     ref_px = float(lmt_in) if (lmt_in is not None and lmt_in > 0 and order_type not in {"MKT", "MOC"}) else last_px
     if ref_px <= 0:
         return {"ok": False, "max_qty": 0, "message": _pmsg("max_qty.no_price")}
@@ -521,7 +525,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     st = order_ticket_status(rt)
     avail_funds = float(st.get("available_funds") or 0.0)
     acc_mode = str(getattr(rt.cfg, "account_mode", "paper") or "paper")
-    cache_key = (acc_mode, symbol, side, order_type, round(ref_px, 2), int(round(pos_qty)), round(avail_funds, 0))
+    cache_key = (acc_mode, symbol, side, order_type, round(ref_px, 2), int(round(pos_qty)), round(avail_funds, 0), stop_in, tif, outside_rth, include_early)
     now_m = time.monotonic()
     with _MAX_QTY_CACHE_LOCK:
         hit = _MAX_QTY_CACHE.get(cache_key)
@@ -550,6 +554,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             outside_rth=outside_rth,
             include_early=include_early,
             actor=actor,
+            stop_price=stop_in,
         )
         if ok0 and av0 is not None:
             avail_at_flat = av0
@@ -569,11 +574,12 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
         outside_rth=outside_rth,
         include_early=include_early,
         actor=actor,
+        stop_price=stop_in,
     )
     if not ok1:
         if probe_step > 1:
             probe_step = 1
-            ok1, av1, err1, kind1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, include_early=include_early, actor=actor)
+            ok1, av1, err1, kind1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, include_early=include_early, actor=actor, stop_price=stop_in)
     if not ok1:
         from ibkr_engine.trading.ib_error_zh import translate_ibkr_error
 
@@ -618,6 +624,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             outside_rth=outside_rth,
             include_early=include_early,
             actor=actor,
+            stop_price=stop_in,
         )
         need_buf = _safety_buf(est_open)
         if not ok2 or (av2 is not None and av2 < need_buf):

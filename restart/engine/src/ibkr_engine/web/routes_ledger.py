@@ -364,6 +364,7 @@ def register_ledger_routes(
         sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
         if sec is not None:
             return sec
+        from ibkr_engine.gifted_stock import without_gifts
         from ibkr_engine.manual_matching import validate_and_preview_manual_match_group
         from ibkr_engine.pnl_reports import _normalize_all_fills
         from ibkr_engine.position_lots import fill_fx_rate, known_fx_rates
@@ -378,6 +379,7 @@ def register_ledger_routes(
             fx = fill_fx_rate(f["currency"], raw.get("fx_rate_to_base"), known_fx)
             f["fx_rate"] = fx
             f["comm_usd"] = (float(f["commission"]) * fx) if f.get("commission") is not None else 0.0
+        fills = without_gifts(fills, engine.store)
         groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
         res = validate_and_preview_manual_match_group(
             fills=fills,

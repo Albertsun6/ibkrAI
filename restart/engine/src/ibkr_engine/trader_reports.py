@@ -1373,7 +1373,8 @@ def build_subbook_report(
                     linked_orders.append(dict(mo, leg_role="open", leg_role_zh="建仓", leg_target_kind="exec", leg_switch_targets=lo_targets))
             linked_orders.sort(key=lambda lo: (lo.get("trade_date", ""), lo.get("sort_ts", "")))
 
-            unreal_by_trader[tid] += u_sum or 0.0
+            if _match_sym(sym):
+                unreal_by_trader[tid] += u_sum or 0.0
             unreal_by_sym[sym]["all"] += u_sum or 0.0
             unreal_by_sym[sym][tid] += u_sum or 0.0
             open_qty_by_sym[sym] += q_sum * (-1.0 if live_dir == "short" else 1.0)
@@ -1434,7 +1435,7 @@ def build_subbook_report(
     all_charges = interest_charges(interest_vouchers, assignments, known_owner_ids, eff_default_owner)
     charges = [v for v in all_charges if start_iso <= v["entry_date"] <= end_iso]
     int_by_trader: dict[str, float] = defaultdict(float)
-    for v in charges:
+    for v in (() if sym_clean else charges):  # 融资利息是整个账户的，只看一只股票时不算进去
         int_by_trader[v["trader_id"]] += float(v["amount_usd"])
     known_owner_ids.update(int_by_trader)
     mi_usd = sum(int_by_trader.values())
@@ -1618,7 +1619,7 @@ def build_subbook_report(
     )
 
     reconcile: dict[str, Any] = {"ok": True, "has_gap": False, "gap_usd": 0.0, "date": ""}
-    if broker_daily_realized_usd is not None and all_dates:
+    if broker_daily_realized_usd is not None and all_dates and all_dates[-1] == datetime.now(ET).date().isoformat():  # 券商给的只是今天的
         latest_day = all_dates[-1]
         local_day_usd = sum(
             float(ef["broker_rpnl_usd"])

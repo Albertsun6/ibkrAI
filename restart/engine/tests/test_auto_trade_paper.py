@@ -503,6 +503,17 @@ def test_edit_over_http(engine, web, monkeypatch):
     assert sent[0][0] == ("edit", pid) and sent[0][1]["high"] == 105 and latest(engine.store.conn)[0]["high"] == 105
 
 
+def test_fills_and_orders_say_auto_trade():
+    from ibkr_engine.models import AUTO_TRADE_CLIENT_IDS, fill_source_zh, order_source_zh
+
+    trader = SRC.parents[2] / "papertrader/src/papertrader"
+    if trader.is_dir():
+        ids = {int(re.search(r"^CLIENT_ID = (\d+)", (trader / f).read_text(), re.M)[1]) for f in ("guard.py", "live.py")}
+        assert ids == set(AUTO_TRADE_CLIENT_IDS)
+    assert [fill_source_zh(c, True, 71) for c in (71, 77, 75, 0)] == ["引擎单", "自动交易", "自动交易", "手动单"]
+    assert fill_source_zh(77, False, 71) == "" and order_source_zh(NS(client_id=77), 71) == "自动交易"
+
+
 def test_page_edit_button():
     js = (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8")
     [line] = [x for x in js.splitlines() if re.search(r"attr: .*data-atr-edit", x)] or [""]

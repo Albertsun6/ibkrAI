@@ -205,7 +205,8 @@
     var scrState = ctx.getScrState();
     var isUni = scrState.source === "universe";
     var uDoc = isUni && ctx.getUniverseDoc ? ctx.getUniverseDoc() : null;
-    if (isUni && !uDoc && ctx.fetchUniverse && (!ctx.isUniverseBusy || !ctx.isUniverseBusy())) {
+    var uFailed = isUni && !uDoc && !!(ctx.isUniverseFailed && ctx.isUniverseFailed());  // 失败了等人点「重试」，不自己接着要
+    if (isUni && !uDoc && !uFailed && ctx.fetchUniverse && (!ctx.isUniverseBusy || !ctx.isUniverseBusy())) {
       ctx.fetchUniverse();
     }
     var rows = isUni ? ((uDoc && uDoc.rows) || []) : (ctx.rows || []);
@@ -353,7 +354,7 @@
         radarBadge = (uDoc.radar_hit_count ? (" · 雷达命中 " + uDoc.radar_hit_count + " 只") : " · 雷达 0 命中") + cachedTag;
       }
     }
-    var scanTag = isUni
+    var scanTag = uFailed ? "" : isUni
       ? ((uBusy ? " · 底池加载中…" : (uDoc && uDoc.data_as_of ? (" · L0 截至 " + esc(uDoc.data_as_of)) : "")) +
          radarBadge +
          (watchMsg ? (" · " + esc(watchMsg)) : ""))
@@ -384,6 +385,7 @@
             return "<td" + (c.l ? ' class="l"' : "") + ">" + c.html(row) + "</td>";
           }).join("") + "</tr>";
         }).join("");
+    if (uFailed) scrBodyHtml = '<tr><td colspan="' + scrVis.length + '">' + DeskUI.errorBlock({ message: "百亿底池没拿到", retryAttr: 'data-s="u-retry" data-ai-exempt="pure-visual"' }) + "</td></tr>";
     if (opts && opts.liveOnly) {
       var scrTb = document.getElementById("scr-tb");
       if (scrTb) {
@@ -608,6 +610,7 @@
           hooks.renderScreener();
           return;
         }
+        if (action === "u-retry") { hooks.fetchUniverse(true); return; }
         if (action === "u-scan") {
           if (typeof hooks.runUniverseRadarScan === "function") hooks.runUniverseRadarScan();
           return;

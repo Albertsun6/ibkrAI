@@ -148,6 +148,10 @@ def test_silent_success_does_not_vouch_for_later_claims_without_turn_end(live, m
         box[0].push_upstream({"serverContent": {"inputTranscription": {"text": "打开 SpaceX"}}})
         box[0].push_upstream(_call("ui_navigate", {"page": "stock", "symbol": "SpaceX"}))
         _until(ws, "ui_done")
+        for _ in range(200):  # 等工具结果真的交回去了再说下一句；只等固定时间，机器忙时会失败
+            if any("toolResponse" in m for m in box[0].sent):
+                break
+            time.sleep(0.02)
         time.sleep(0.1)
         box[0].push_upstream({"serverContent": {"inputTranscription": {"text": "把弹窗关掉"}}})
         box[0].push_upstream({"serverContent": {"outputTranscription": {"text": "已为您关闭弹窗。"}, "turnComplete": True}})

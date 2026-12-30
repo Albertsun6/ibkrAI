@@ -181,15 +181,15 @@ bash scripts/install.sh
 # 密钥（任选其一）。面板不登录，不必设 panel-token。
 # A) 编辑 .env，填 IBKR_ENGINE_ASSISTANT_TOKEN（或 HMAC）
 # B) 钥匙串
-bash scripts/keychain.sh set assistant-token '请换成自己的长随机串'
-bash scripts/keychain.sh set assistant-hmac '请换成 HMAC 密钥'
+bash scripts/keychain.sh set assistant-token   # 接着输入自己的长随机串，屏幕上不显示
+bash scripts/keychain.sh set assistant-hmac    # 接着输入 HMAC 密钥
 
 # 确认 .env 里：
 #   IBKR_ENGINE_ACCOUNT_MODE=live
 #   IBKR_ENGINE_IB_PORT=4001
 #   IBKR_ENGINE_PANEL_AUTH=tailscale
 #   IBKR_ENGINE_FLEX_QUERY_ID=（Client Portal 里那条 Activity Flex 的 Query ID）
-#   IBKR_ENGINE_FLEX_TOKEN=（或钥匙串：bash scripts/keychain.sh set flex-token '……'）
+#   IBKR_ENGINE_FLEX_TOKEN=（或钥匙串：bash scripts/keychain.sh set flex-token）
 
 # 开机自启 + 崩溃自动拉起（LaunchAgent：RunAtLoad + KeepAlive，10 秒节流）
 bash scripts/install-launchd.sh

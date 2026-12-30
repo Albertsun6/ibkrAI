@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from ibkr_engine.order_algo import coerce_tri_bool
 
 PREVIEW_TTL_SEC = 180.0
 MAX_PREVIEW_RECORDS = 256
@@ -189,6 +190,9 @@ def canonicalize_ticket_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
         "conditions_ignore_rth": _opt_bool(src.get("conditions_ignore_rth")),
         "underlying_trigger": und_norm,
         "planned_take_profit_price": _opt_float(src.get("planned_take_profit_price"), 6),
+        "use_price_mgmt_algo": coerce_tri_bool(src.get("use_price_mgmt_algo")),
+        "algo_strategy": str(src.get("algo_strategy") or "").strip(),
+        "adaptive_priority": str(src.get("adaptive_priority") or "").strip(),
         "draft_id": str(src.get("draft_id") or "").strip(),
     }
 
@@ -272,6 +276,9 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
         "conditions_cancel_order": bool(getattr(prepared, "conditions_cancel_order", False)),
         "conditions_ignore_rth": bool(getattr(prepared, "conditions_ignore_rth", False)),
         "planned_take_profit_price": getattr(prepared, "planned_take_profit_price", None),
+        "use_price_mgmt_algo": getattr(prepared, "use_price_mgmt_algo", None),
+        "algo_strategy": str(getattr(prepared, "algo_strategy", "") or ""),
+        "adaptive_priority": str(getattr(prepared, "adaptive_priority", "") or ""),
         "draft_id": str(src.get("draft_id") or "").strip(),
         "source": str(src.get("source") or getattr(prepared, "source", "ticket") or "ticket"),
         "ai_note": str(src.get("ai_note") or src.get("note") or "")[:160].strip(),

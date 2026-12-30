@@ -8,7 +8,7 @@ set -euo pipefail
 #   bash restart/engine/scripts/local_llm.sh /path/to/model.gguf
 
 MODEL_PATH="${1:-${LOCAL_LLM_MODEL_PATH:-}}"
-HOST="${LOCAL_LLM_HOST:-127.0.0.1}"
+HOST="127.0.0.1"  # 没有口令，只许本机用
 PORT="${LOCAL_LLM_PORT:-18080}"
 CTX_SIZE="${LOCAL_LLM_CTX:-16384}"
 NGL="${LOCAL_LLM_NGL:-99}"
@@ -47,4 +47,5 @@ exec "$LLAMA_BIN" \
   --ctx-size "$CTX_SIZE" \
   -ngl "$NGL" \
   --jinja \
+  --no-webui \
   "${EXTRA_ARGS[@]}"

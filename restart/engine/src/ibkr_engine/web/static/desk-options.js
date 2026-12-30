@@ -712,8 +712,8 @@
     if (opts.expiry) {
       var ex = String(opts.expiry).replace(/-/g, "").toLowerCase();
       var exps = (state.data && Array.isArray(state.data.expirations)) ? state.data.expirations : [];
-      if (ex === "nearest" && exps.length) state.expiry = exps[0];
-      else if (ex === "next" && exps.length > 1) state.expiry = exps[1];
+      if (ex === "nearest" && exps.length) state.expiry = exps[0].value;
+      else if (ex === "next" && exps.length > 1) state.expiry = exps[1].value;
       else if (/^20\d{6}$/.test(ex)) state.expiry = ex;
       needFetch = true;
     }

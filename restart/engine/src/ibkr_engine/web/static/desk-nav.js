@@ -678,12 +678,12 @@
     });
   }
 
-  function controlListGrid(opts) {
+  function controlListGrid(opts, ctx) {
     var p = opts || {};
-    var c = _lastChromeCtx;
+    var c = ctx || _lastChromeCtx;
     if (!c) return { ok: false, error: "选股网格控制器未就绪" };
     if (p.grid_layout && c.setGridLayout) c.setGridLayout(Number(p.grid_layout));
-    else if (p.grid_step === "cycle_layout" && c.cycleGridLayout) c.cycleGridLayout();
+    else if (p.grid_step === "cycle_layout" && _lastChromeCtx) _lastChromeCtx.cycleGridLayout();
     if (p.grid_step === "prev" && c.stepGridPage) c.stepGridPage(-1);
     else if (p.grid_step === "next" && c.stepGridPage) c.stepGridPage(1);
     if (p.grid_source && c.setGridSrc) {

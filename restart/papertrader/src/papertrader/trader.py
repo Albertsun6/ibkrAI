@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -70,6 +71,7 @@ class Trader:
         self.outbox: list[tuple[str, Order]] = []
         self.off_since: dict[str, float] = {}
         self.minds: list[str] = []                      # 实盘：现在管着哪几条
+        self.still_on: Callable[[dict[str, Any]], bool] = lambda p: True  # 计划还在不在，App 接上
 
     # ---------- 给 Runner 和 guard 用的 ----------
     @property
@@ -281,14 +283,14 @@ class Trader:
                 self._late_why(o, why)
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
             self._dead(o, o.why)
-        elif code in (161, 10148):              # 撤不了，多半是刚成交，等成交消息
-            log.info("%s 撤不了 %s %s", o.ref, code, text)
+        elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
+            log.info("%s 改不了或撤不了 %s %s", o.ref, code, text)
         elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
             log.info("%s 提示 %s %s", o.ref, code, text)
         elif o.state == "new":
             o.why = o.why or why
             self._dead(o, o.why)
-        elif o.before is None:                  # 没改过它，是盈透收下以后又出的事
+        elif o.before is None or self.now() - o.changed > 30:                  # 没改过它，是盈透收下以后又出的事
             log.warning("%s 出错 %s", o.ref, why)
             o.why = why
             self.runners[o.plan_id].trouble(f"{NAMES[o.kind]}单出错：{why}")
@@ -345,11 +347,11 @@ class Trader:
                 if f.exec_id == exec_id:
                     f.fee = fee
 
-    def on_snapshot(self, mine: set[int], others: dict[int, dict[str, Any]]) -> None:
-        """盈透那边现在的全部挂单。自己账上有、那边没有的，算结束。"""
-        self.others = others
+    def on_snapshot(self, mine: set[int], others: dict[int, dict[str, Any]], at: float = 0.0) -> None:
+        """盈透那边在 at 这一刻的全部挂单。自己账上有、那边没有的，算结束。"""
+        self.others, at = others, at or self.now()
         for o in list(self.orders.values()):
-            if not o.done and o.state != "dead" and o.oid not in mine and self.now() - o.changed > 5:
+            if not o.done and o.state != "dead" and o.oid not in mine and at - o.changed > 5:
                 o.lost = o.state == "new"
                 if o.lost:
                     log.warning("%s 发出去没回音", o.ref)
@@ -363,8 +365,11 @@ class Trader:
                         r.trouble("盈透那边有一张没记过账的单，请核对")
 
     def on_synced(self) -> None:
-        self.synced = True
+        """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
+        fresh, self.synced = not self.synced, True
         for r in self.runners.values():
+            if fresh and self.held.get(r.con_id, 0) != r.net:
+                self.off_since[r.plan["plan_id"]] = self.now() - OFF_WAIT - 1
             r.sync(self)
 
     # ---------- 行情 ----------
@@ -434,6 +439,8 @@ class Trader:
 
     def start_error(self, r: Runner) -> str:
         p, f = r.plan, self.feeds[r.plan["symbol"]]
+        if not self.still_on(p):  # 开始前两秒里删掉、改成推演的
+            return "已取消"
         if error := session_error(p):
             return error
         if not self.ready:

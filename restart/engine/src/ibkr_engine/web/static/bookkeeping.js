@@ -86,7 +86,7 @@
     }
     if (state.person && state.person !== "all" && ownersOn()) qs.push("person=" + encodeURIComponent(state.person));
     if (state.tab === "journal" && state.kind && state.kind !== "all") qs.push("kind=" + encodeURIComponent(state.kind));
-    if (state.tab === "journal" && state.query) qs.push("q=" + encodeURIComponent(state.query));
+    if (state.tab === "journal" && state.query) qs.push("q=" + encodeURIComponent(state.query.trim()));
     return qs.join("&");
   }
 
@@ -379,7 +379,10 @@
       bodyHtml = renderGlBody(d, U);
     }
 
+    var was = document.activeElement, typing = was && was.hasAttribute && was.hasAttribute("data-bk-q") ? was.selectionStart : -1;
     host.innerHTML = topHtml + bodyHtml + renderAddModal(d, U);
+    var box = typing >= 0 && host.querySelector("[data-bk-q]");
+    if (box) { box.focus(); box.setSelectionRange(typing, typing); }  // 整页重画，光标放回去接着打
     if (state.tab === "journal" && root.LedgerSchemas) {
       root.LedgerSchemas.bindTable("bk-journal-thead", "bk_journal", state.journalSort, function (nextSort) {
         state.journalSort = nextSort;
@@ -389,6 +392,7 @@
     bindOnce(host);
   }
 
+  var _queryTimer = 0;
   function load() {
     var seq = ++state.reqSeq;
     state.loading = true;
@@ -624,8 +628,9 @@
       var t = ev.target;
       if (!t || !t.getAttribute) return;
       if (t.hasAttribute("data-bk-q")) {
-        state.query = (t.value || "").trim();
-        load();
+        state.query = t.value || "";
+        clearTimeout(_queryTimer);
+        _queryTimer = setTimeout(load, 250);
         return;
       }
       if (t.hasAttribute("data-bk-f")) {

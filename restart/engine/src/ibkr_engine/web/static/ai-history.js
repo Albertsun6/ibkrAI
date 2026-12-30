@@ -75,14 +75,18 @@
       .catch(function () {});
   }
 
+  var loadSeq = 0;
   function loadSessionMessages(sid, provHint, ctx) {
     if (!sid || !root.fetch || !ctx) return;
     if (ctx.stopSpeaking) ctx.stopSpeaking();
     if (root.DeskAIPrompts && root.DeskAIPrompts.close) root.DeskAIPrompts.close();
+    var seq = ++loadSeq, turn0 = ctx.turnSeq ? ctx.turnSeq() : 0;
     fetch("/api/ai/sessions/" + encodeURIComponent(sid) + "?limit=40", { credentials: "same-origin" })
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (d) {
-        var msgs = (d && Array.isArray(d.messages)) ? d.messages : [];
+        if (seq !== loadSeq || (ctx.turnSeq && ctx.turnSeq() !== turn0)) return;  // 又点了别的，或已经问了新问题
+        if (!d) throw new Error("load");
+        var msgs = Array.isArray(d.messages) ? d.messages : [];
         var log = $("ai-log");
         if (!log) return;
         log.innerHTML = "";
@@ -117,7 +121,7 @@
         }
         if (ctx.onLoaded) ctx.onLoaded(sid, provHint);
       })
-      .catch(function () {});
+      .catch(function () { if (seq === loadSeq && ctx.onFailed) ctx.onFailed(); });
   }
 
   root.DeskAIHistory = {

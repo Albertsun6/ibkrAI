@@ -777,13 +777,144 @@ def test_stopped_out_while_offline_is_not_a_missing_order(rig, first):
 
 def test_blip_right_after_connecting_still_waits_for_positions(rig):
     """刚连上、持仓还没报过来，Gateway 和盈透又闪断一下：没收到持仓就不算对过账。"""
-    rig.gw.missing, rig.t.synced = {"positions", "account", "execs", "orders"}, False
+    rig.gw.missing, rig.t.synced, rig.ib.answers = {"positions", "account", "execs", "orders"}, False, False
     rig.gw.error(-1, 1102, "restored")
+    rig.gw.pump(0)
     rig.gw.execDetailsEnd(1)
-    rig.gw.openOrderEnd()
     rig.gw.pump(0)
     assert not rig.t.ready
     rig.gw.positionEnd()
     rig.gw.accountSummaryEnd(1)
     rig.gw.pump(0)
     assert rig.t.ready
+
+
+# ---------- 2026-12-31 复评时补的 ----------
+def bought(rig):
+    """手里 100 股，止盈止损都挂好。"""
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 100 == rig.covered()
+
+
+@pytest.mark.parametrize("left", [0, 60])
+@pytest.mark.parametrize("price", [0.0, 101.5])
+def test_sold_elsewhere_while_closing_never_reverses(rig, left, price):
+    """平仓单挂着的时候，用户在别处又卖了：多出来的平仓单和止损都要撤，价格走到哪都不反手。"""
+    bought(rig)
+    rig.ib.cap = 0  # 平仓单先不成交
+    assert rig.t.command("p" * 32, "flat", price) == ""
+    rig.wait(10, 100.6)
+    rig.ib.pos = left
+    rig.ib.positions()
+    rig.wait(30, 100.6)
+    assert sum(x.qty for x in rig.live("close")) == left
+    assert sum(x.qty for x in rig.live("stop")) == (left if price else 0)
+    rig.ib.cap = 10**9
+    for p in (102.0, 97.0, 97.0):
+        rig.wait(10, p)
+        assert rig.ib.pos in (0, left)
+    assert rig.ib.pos == 0
+
+
+def test_limit_flat_gets_its_stop_back_after_a_reject(rig):
+    bought(rig)
+    rig.ib.reject["stop"] = (201, "Order rejected - reason:x")
+    assert rig.t.command("p" * 32, "flat", 101.5) == ""
+    rig.wait(10, 100.6)
+    assert rig.live("close") and not rig.live("stop")
+    del rig.ib.reject["stop"]
+    rig.wait(10, 100.6)
+    assert [x.qty for x in rig.live("stop")] == [100] == [x.qty for x in rig.live("close")]
+    rig.wait(10, 97.5)
+    assert rig.ib.pos == 0
+
+
+def test_fill_that_is_reported_late_is_not_taken_for_a_missing_order(rig):
+    """止盈刚成交、消息还没到，这时核对挂单：不能当成单子没了又配一组，那样会卖两遍。"""
+    bought(rig)
+    rig.ib.mute = True
+    rig.ib.trade(103.6)
+    assert rig.ib.pos == -100  # 100 股止盈卖掉，同价的卖出进场单也成交
+    rig.ib.mute = False
+    rig.ib.positions()
+    sent = len(rig.ib.sent)
+    rig.gw.refresh()
+    rig.gw.pump(0)
+    sells = [r for r in rig.ib.sent[sent:] if r.order.action == "SELL" and not r.order.parentId]
+    assert not sells and rig.r.net == -100
+    rig.wait(30, 103.5)
+    assert rig.ib.pos == -100 == rig.r.net and "trouble" not in rig.r.holds
+
+
+def test_waits_for_old_attached_orders_before_new_ones(rig):
+    """进场单成交一半被撤：它带的几张还没撤掉时不配新的止盈，只用单独的止损护着。"""
+    rig.go()
+    rig.ib.cap = 40
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    entry = next(x for x in rig.live("entry") if x.filled)
+    rig.ib.cap, rig.ib.hang_cancel = 0, True
+    rig.ib.kill(entry)
+    rig.gw.pump(0)
+    rig.wait(10, 100.6)
+    own = [x for x in rig.live("take") if not x.parent]
+    assert not own and sum(x.qty for x in rig.live("solo")) == 40
+    rig.ib.hang_cancel = False
+    rig.wait(15, 100.6)
+    assert [x.qty for x in rig.live("take") if not x.parent] == [40] and rig.covered() == 40
+
+
+@pytest.mark.parametrize("code", [1101, 1102])
+def test_position_is_asked_again_after_a_break(rig, code):
+    """Gateway 和盈透断了又通：断的时候在手机上平掉的，要重新问，不能照旧数去平。"""
+    bought(rig)
+    rig.gw.error(-1, 1100, "lost")
+    rig.gw.pump(0)
+    rig.ib.pos = 0
+    rig.gw.error(-1, code, "restored")
+    rig.gw.pump(0)
+    assert rig.t.ready and rig.t.held.get(77, 0) == 0
+    rig.t.command("p" * 32, "flat")
+    rig.wait(30, 100.6)
+    assert rig.ib.pos == 0
+
+
+def test_entry_is_pulled_when_its_stop_vanishes_without_a_reason(rig):
+    rig.go()
+    guard = rig.live("guard")[0]
+    entry = guard.parent
+    guard.state = "dead"
+    rig.ib.say("orderStatus", guard.oid, "Cancelled", Decimal(0), Decimal(0), 0.0, 0, 0, 0.0, 75, "", 0.0)
+    rig.gw.pump(0)
+    rig.settle()
+    assert rig.ib.book[entry].state == "dead" and "trouble" in rig.r.holds
+
+
+def test_change_that_meets_a_fill_is_not_a_reject(rig):
+    bought(rig)
+    take = next(o for o in rig.t.orders.values() if o.kind == "take" and o.state == "live" and rig.ib.book[o.parent].state == "filled")
+    rig.t.on_error(take.oid, 104, "Cannot modify a filled order")
+    assert "trouble" not in rig.r.holds
+
+
+def test_old_connection_saying_goodbye_late(rig):
+    rig.go()
+    rig.gw.connectionClosed()
+    rig.gw.pump(0)
+    assert rig.t.ready
+
+
+def test_other_books_are_still_covered_while_one_is_closing(rig):
+    rig.go()
+    rig.wait(20, 103.6)
+    assert rig.ib.pos == -100
+    rig.ib.hang_cancel = True
+    rig.r.close("s")
+    rig.ib.cap = 40
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.settle()
+    assert rig.r.job.what == "s" and rig.r.pos["b0"] == 40
+    assert [(x.side, x.qty) for x in rig.live("solo")] == [(-1, 40)]

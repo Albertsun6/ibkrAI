@@ -538,6 +538,7 @@
       delete prefetched[idx];
       prom.then(function (out) {
         if (!out || !stillAllowed()) {
+          if (mySeq === ttsSeq) ttsAbort = null;  // 不清掉就一直算「正在朗读」，旺财叫不醒
           finishAll();
           return;
         }

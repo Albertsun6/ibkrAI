@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+from ibkr_engine.prompts import msg as _pmsg
+
 
 def cancelled_note(items: list[dict[str, Any]]) -> str:
     """平仓没成、但挂单已经撤了：把撤掉的列出来，让人知道现在没有保护。"""

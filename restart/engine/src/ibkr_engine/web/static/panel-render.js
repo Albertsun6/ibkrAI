@@ -958,7 +958,7 @@
         " · 上次成功 " +
         (flex.last_ok_at || "—") +
         " · 结果 " +
-        (flex.last_result || "—") +
+        (flex.last_result === "disabled_paper" ? "模拟盘不用" : flex.last_result || "—") +
         " · 覆盖 " +
         (flex.coverage_from || "—") +
         " → " +

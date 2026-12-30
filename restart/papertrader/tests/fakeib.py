@@ -65,6 +65,7 @@ class FakeIB:
         self.swallow = False                # Gateway 收了单却不吭声
         self.held_back: list[Any] = []
         self.reject: dict[str, tuple[int, str]] = {}   # 单子种类 → 拒单
+        self.answers = False                # 连上那一次由 answer_all 一起给，之后随问随答
         self.gw: Gateway | None = None
         self.now = float(T0)
         self.cap = 10**9                    # 一次最多成交多少
@@ -87,6 +88,16 @@ class FakeIB:
             self._cancel(r.orderId)
         elif mid == int(OUT.REQ_ALL_OPEN_ORDERS):
             self.snapshot()
+        elif mid == int(OUT.REQ_EXECUTIONS) and self.answers:
+            for e in self.execs:
+                self._exec(e)
+            self.say("execDetailsEnd", 1)
+        elif mid == int(OUT.REQ_POSITIONS) and self.answers:
+            if self.pos:
+                self.positions()
+            self.say("positionEnd")
+        elif mid == int(OUT.REQ_ACCOUNT_SUMMARY) and self.answers:
+            self.say("accountSummaryEnd", 1)
 
     def say(self, name: str, *args: Any) -> None:
         if self.slow:
@@ -262,11 +273,12 @@ class Rig:
         c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, self.t.venue.client_id, 222
         c.setConnState(EClient.CONNECTED)
         self.gw.up, self.gw.missing = False, {"positions", "account", "execs", "orders"}
-        self.ib.mute = False
+        self.ib.mute = self.ib.answers = False
         self.gw.managedAccounts(self.ib.accounts)
         self.gw.nextValidId(1)
         self.gw.pump(0)
         if self.gw.up:
+            self.ib.answers = True
             self.ib.answer_all()
             self.gw.pump(0)
 

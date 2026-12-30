@@ -630,7 +630,7 @@ async def run_voice_transcribe_ws(
             return
         read_only = bool(turn.read_only or msg.get("read_only"))
         allow_esc = bool(turn.allow_cloud_escalate and not read_only and (msg.get("allow_cloud_escalate", True) is not False))
-        mode = turn.mode
+        mode = msg.get("mode") if msg.get("mode") in {"dispatch", "transcribe_only"} else turn.mode  # 说完才定：点「发送」还是「填入」
         prov = turn.provider
         ctx = turn.context
 
