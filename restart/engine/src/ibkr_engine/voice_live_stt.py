@@ -40,7 +40,7 @@ log = logging.getLogger("ibkr_engine.voice_live_stt")
 
 TRANSCRIBE_LIVE_MODEL = "models/gemini-transcribe-live-1"
 TRANSCRIBE_LIVE_FALLBACK_MODEL = "models/gemini-3.5-transcribe-live"
-TRANSCRIBE_HTTP_MODEL = "gemini-3.5-transcribe"
+TRANSCRIBE_HTTP_MODEL = "gemini-transcribe-1"
 WARM_IDLE_TTL_SEC = 75.0
 WARM_MAX_AGE_SEC = 480.0
 WARM_MAX_GLOBAL = 2
@@ -327,7 +327,7 @@ async def transcribe_pcm_fast_fallback(
     wake_keyword: str = DEFAULT_WAKE_KEYWORD,
     provider: str = "",
 ) -> dict[str, Any]:
-    """上游流式 WS 超时/故障时的热连接池 HTTP 极速兜底（先走 gemini-3.5-transcribe，再回落 Hydrogen）。"""
+    """上游流式 WS 超时/故障时的热连接池 HTTP 极速兜底（先走 gemini-transcribe-1，再回落 Hydrogen）。"""
     allowed, reason = is_cloud_voice_stream_allowed(engine, provider=provider)
     if not allowed:
         return {"ok": False, "text": "", "error": reason, "auth_denied": True}
