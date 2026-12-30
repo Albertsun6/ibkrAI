@@ -782,7 +782,7 @@ async def run_voice_transcribe_ws(
                 await _emit_terminal({"type": "fast_done", "turn_id": turn.turn_id, "voice_ctrl": "empty", "heard": clean_text})
                 return
             if res.get("status") == "escalate_cloud" and allow_esc and not read_only:
-                await _emit_terminal({"type": "escalate_cloud", "turn_id": turn.turn_id, "text": clean_text})
+                await _emit_terminal({"type": "escalate_cloud", "turn_id": turn.turn_id, "text": str(res.get("utterance") or clean_text)})
                 return
 
             if res.get("ok") and res.get("status") not in {"probe_cancelled"}:

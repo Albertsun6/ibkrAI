@@ -37,8 +37,7 @@ from ibkr_engine.voice_intent_router import (
     INTENT_JSON_SCHEMA as _INTENT_JSON_SCHEMA,
     call_fast_cloud_intent_router,
     clean_colloquial_utterance,
-    extract_symbol_order_action,
-    is_cloud_escalate_allowed,
+    extract_symbol_order_action, hand_order_to_model, is_cloud_escalate_allowed,
     is_cloud_route_authorized,
     is_registry_match_enabled,
     match_registered_intent_local,
@@ -851,6 +850,7 @@ async def dispatch_local_fixed_intent(
                         utterance=text,
                         reply="检测到犹豫、疑问或多动作表述，请直接明确说出单一确定参数。",
                     )
+                if active_draft.intent_kind == "order_create" and (to_model := hand_order_to_model(engine, text, norm, earlier="，".join(active_draft.utterance_history), provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)): probe_store.delete(active_draft.probe_id); return to_model
                 delta, ack, soft_warn = extract_probe_turn_delta(
                     text, draft=active_draft, names=names, frozen_symbol=frozen_symbol, now=now_utc
                 )
@@ -1440,6 +1440,7 @@ async def dispatch_local_fixed_intent(
         ):
             cand_part["price_mode"] = "natural"
             parsed = {"ok": True, "payload": cand_part, "message": ""}
+    if (to_model := hand_order_to_model(engine, text, norm, parsed=parsed, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)): return to_model
     if parsed.get("ok") and isinstance(parsed.get("payload"), dict):
         payload = dict(parsed["payload"])
         bare_err = validate_inferred_bare_limit(engine, payload)
