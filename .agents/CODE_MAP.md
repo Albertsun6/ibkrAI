@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`236` 个业务模块（共 `106569` 行） · 前端静态 JS：`88` 个文件（共 `56029` 行）
+- 后端 Python：`236` 个业务模块（共 `106569` 行） · 前端静态 JS：`88` 个文件（共 `56039` 行）
 - HTTP/WS 路由：`181` 条 · SQLite 表：`36` 张 · 自动化测试：`215` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -341,7 +341,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk.js` (1285L) [`DeskPanel`] — 新面板：左侧图标栏、选股列表、详情栏、命令面板、AI 入口。
 - `restart/engine/src/ibkr_engine/web/static/feature-settings.js` (63L) [`FeatureSettings`] — 功能开关（ADR-0039）：「设置 → 功能」的列表，和首次配置向导里的「要用哪些功能」共用。
 - `restart/engine/src/ibkr_engine/web/static/feedback.js` (35L) [`Feedback`] — 顶栏右上角的「反馈」：把写好的内容带到 GitHub 的新建 Issue 页，由本人登录后提交。
-- `restart/engine/src/ibkr_engine/web/static/fill-notices.js` (992L) — 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
+- `restart/engine/src/ibkr_engine/web/static/fill-notices.js` (1002L) — 右上角消息。铃铛和列表面板是消息中心；新消息另起固定在视口右上角的一条条提示。
 - `restart/engine/src/ibkr_engine/web/static/ledger-detail.js` (295L) [`LedgerDetail`] — 报告独立详情页（已实现/未实现）与成交明细弹窗（window.LedgerDetail，ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/static/ledger-matching.js` (596L) [`LedgerMatching`] — 报告页挂单级人工匹配工作台弹窗（window.LedgerMatching，ADR-0033）：双入口唤起、自动按差额填量、解绑恢复 FIFO。
 - `restart/engine/src/ibkr_engine/web/static/ledger-schemas.js` (257L) [`LedgerSchemas`] — 报告与记账统一 DeskTable 列定义与跨页渲染辅助（window.LedgerSchemas）。

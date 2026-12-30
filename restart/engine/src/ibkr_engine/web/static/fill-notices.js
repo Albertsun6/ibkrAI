@@ -105,6 +105,16 @@
     return '<span class="fn-via">规则</span>';
   }
 
+  /* 新闻什么时候发的，按顶栏第二个时钟的时区；不是今天的带上日期，秒数和美东时间放提示里 */
+  function newsTime(n) {
+    var at = new Date(n.published_at || ""), el = document.getElementById("top-clocks");
+    if (isNaN(at)) return "";
+    var get = function (k) { return (el && el.getAttribute && el.getAttribute(k)) || ""; }, tz = get("data-local-tz") || "Asia/Hong_Kong";
+    var show = function (d, zone) { return d.toLocaleString("sv-SE", { timeZone: zone }); };
+    var text = show(at, tz), today = text.slice(0, 10) === show(new Date(), tz).slice(0, 10);
+    return ' <span class="fn-via" title="' + esc(text + " " + (get("data-local-label") || "香港") + " / " + show(at, "America/New_York") + " 美东") + '">' + esc((today ? "" : text.slice(5, 10) + " ") + text.slice(11, 16)) + "</span>";
+  }
+
   function noticeMetaTag(n) {
     if (isFillNotice(n)) return { cls: "is-fill", label: "成交" };
     if (isNewsNotice(n)) {
@@ -364,7 +374,7 @@
         var extraBadges = "";
         if (isNewsNotice(n)) {
           var st = newsStanceMeta(n);
-          extraBadges = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n);
+          extraBadges = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n) + newsTime(n);
         }
         return (
           '<li data-notice-id="' +
@@ -433,7 +443,7 @@
           var stanceHtml = "";
           if (isNewsNotice(n)) {
             var st = newsStanceMeta(n);
-            stanceHtml = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n);
+            stanceHtml = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n) + newsTime(n);
           }
           return (
             '<div class="' +
