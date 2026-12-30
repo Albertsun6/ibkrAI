@@ -102,9 +102,15 @@
   function enterWhenConnected() {
     if (el().hidden) return;
     api("/api/setup").then(function (d) {
-      if (d.ok && d.connected && !d.restart_needed && !state.busy) return run(function () { return finish(false); });
-      setTimeout(enterWhenConnected, 3000);
-    });
+      if (!d.ok || !d.connected || d.restart_needed || state.busy) return false;
+      return api("/api/setup/read-only", "POST").then(function (r) {
+        /* 勾着只读就换成「怎么取消」那一屏，取消了再进。没问出来的不拦。 */
+        if (!r.ok || state.busy) return false;
+        if (r.read_only === true) { if (!state.locked) { state.locked = true; paint(); } return false; }
+        run(function () { return finish(false); });
+        return true;
+      });
+    }).then(function (entered) { if (!entered) setTimeout(enterWhenConnected, 3000); });
   }
 
   /* ---------- 每一步的内容 ---------- */
@@ -155,12 +161,21 @@
     try { return new Date().toLocaleString("zh-CN", { timeZone: tz, hour12: false }); } catch (err) { return ""; }
   }
 
+  /* 怎么取消 Read-Only API：盈透只让本人在 Gateway 里取消。 */
+  function unlockHtml() {
+    var row = function (on, text, extra, here) { return "<div" + (here ? ' class="is-here"' : "") + '><i aria-hidden="true">' + (on ? "✓" : "") + "</i>" + text + "<em>" + extra + "</em></div>"; };
+    return '<ol class="sw-steps"><li>在 ' + (state.form.terminal === "tws" ? "TWS 里打开 File → Global Configuration → API → Settings" : "IB Gateway 里打开 Configure → Settings → API → Settings") + "。</li><li>取消勾选 Read-Only API。</li><li>点 Apply，再点 OK。</li></ol>" +
+        '<figure class="sw-shot" role="img" aria-label="示意图：API 设置里 Read-Only API 那一项不要打勾"><figcaption>示意图：API → Settings</figcaption>' +
+        row(false, "Read-Only API", "这一项不要打勾", true) + row(true, "Allow connections from localhost only", "保持打勾") + "</figure>";
+  }
+
   var VIEWS = {
     welcome: function () {
       if (!state.data.can_import) return head("欢迎使用合天", "每一步都能跳过，以后在「设置」里再改。");
       return head("搬到这台电脑", "旧电脑上点「设置 → 导出」，把文件拷过来。") + root.HetianTransfer.fieldsHtml("import");
     },
     gateway: function () {
+      if (moved() && state.locked) return head("最后一步：允许下单", "取消后自动进入合天。") + unlockHtml();
       var L = state.data.locked, p = state.probe;
       return head("登录 IB Gateway", moved() ? "打开它并登录，连上后自动进入合天。" : "打开它并登录，再点「测试连接」。") + lockNote(["terminal", "host", "port", "client_id"]) +
         (moved() ? "<details><summary>连不上？改端口</summary>" : "") +
@@ -172,12 +187,9 @@
         '<div role="status">' + (p ? note("<strong>" + esc(p.title) + "</strong>" + esc(p.hint || ""), p.passed ? "is-ok" : "is-bad") + (p.passed && p.account ? accountCard() : "") : "") + "</div>";
     },
     trading: function () {
-      var row = function (on, text, extra, here) { return "<div" + (here ? ' class="is-here"' : "") + '><i aria-hidden="true">' + (on ? "✓" : "") + "</i>" + text + "<em>" + extra + "</em></div>"; };
       return head("能不能下单，看 Gateway", "Gateway 勾着 Read-Only API 就只能看，取消勾选才能下单。") + accountCard() +
         (!state.data.trading_enabled ? note("启动时的设置把下单关掉了（环境变量 IBKR_ENGINE_TRADING_ENABLED）。不管 Gateway 怎么设，现在都不能下单。", "is-bad") : "") +
-        '<ol class="sw-steps"><li>在 ' + (state.form.terminal === "tws" ? "TWS 里打开 File → Global Configuration → API → Settings" : "IB Gateway 里打开 Configure → Settings → API → Settings") + "。</li><li>取消勾选 Read-Only API。</li><li>点 Apply，再点 OK。</li></ol>" +
-        '<figure class="sw-shot" role="img" aria-label="示意图：API 设置里 Read-Only API 那一项不要打勾"><figcaption>示意图：API → Settings</figcaption>' +
-        row(false, "Read-Only API", "这一项不要打勾", true) + row(true, "Allow connections from localhost only", "保持打勾") + "</figure>" +
+        unlockHtml() +
         (state.data.readonly_confirmed
           ? note("<strong>Gateway 现在是只读</strong>上一次操作被 Gateway 以只读为由退回了。取消勾选后，要重启一次面板才会重新检查。", "is-bad")
           : "");
@@ -254,7 +266,7 @@
   function footer() {
     var btn = function (act, label, cls) { return '<button type="button" class="sw-btn ' + (cls || "") + '" data-sw="' + act + '"' + (state.busy ? " disabled" : "") + ">" + label + "</button>"; };
     if (state.at === "welcome" && state.data.can_import) return btn("next", "没有备份，全新开始", "is-text") + '<span class="sw-sp"></span>' + btn("import", "导入", "is-primary");
-    if (moved()) return btn("later", "稍后再登录", "is-text") + '<span class="sw-sp"></span>' + btn("enter", "进入合天", "is-primary");
+    if (moved()) return btn("later", state.locked ? "稍后再说" : "稍后再登录", "is-text") + '<span class="sw-sp"></span>' + btn("enter", state.locked ? "只看，不下单" : "进入合天", state.locked ? "" : "is-primary");
     if (state.at === "welcome") return btn("skip-all", "全部跳过，直接进面板", "is-text") + '<span class="sw-sp"></span>' + btn("next", "开始配置", "is-primary");
     var html = btn("back", "上一步") + btn("later", state.first ? "稍后再配" : "关闭", "is-text") + '<span class="sw-sp"></span>';
     if (state.at !== "finish") return (state.at === "gateway" && !state.first ? html.replace(/^<button.*?<\/button>/, "") : html) + btn("skip", "跳过这步", "is-text") + btn("next", "下一步", "is-primary");

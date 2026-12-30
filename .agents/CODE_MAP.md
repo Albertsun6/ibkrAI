@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`234` 个业务模块（共 `106277` 行） · 前端静态 JS：`85` 个文件（共 `55526` 行）
-- HTTP/WS 路由：`179` 条 · SQLite 表：`36` 张 · 自动化测试：`212` 个文件 · 架构 ADR：`43` 篇
+- 后端 Python：`235` 个业务模块（共 `106352` 行） · 前端静态 JS：`85` 个文件（共 `55538` 行）
+- HTTP/WS 路由：`180` 条 · SQLite 表：`36` 张 · 自动化测试：`212` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -185,6 +185,7 @@
 - `restart/engine/src/ibkr_engine/ib/detail_cache.py` (332L) — 个股详情磁盘缓存读写、过期清理、只读日 K 加载与主上市合约筛选（从 detail_feed.py 抽离，零循环导入）。
 - `restart/engine/src/ibkr_engine/ib/detail_feed.py` (1651L) — 个股详情页的按需数据（#52 第一版，#81 加上多周期，#96 分时四时段）。只读，不碰下单。
 - `restart/engine/src/ibkr_engine/ib/fake.py` (833L) — 测试用假 IB 客户端。不连网、不报单。placeOrder 仍抛错。
+- `restart/engine/src/ibkr_engine/ib/gateway_config.py` (60L) — 问 Gateway 的 API 设置里「Read-Only API」勾没勾。只读，不改设置。
 - `restart/engine/src/ibkr_engine/ib/gateway_freeze.py` (189L) — IB Gateway L7 假死（TCP 通但 API 握手无响应）探针与无阻塞留证（ADR-0011）。
 - `restart/engine/src/ibkr_engine/ib/gateway_probe.py` (123L) — 「测试连接」：只做一次握手，读到账户类型就断开。不订阅、不下单、不返回账号。
 - `restart/engine/src/ibkr_engine/ib/ibapi_book_tape.py` (1254L) — IbapiBroker 合约搜索、关注/桌面行情池预算、深度与逐笔成交 Mixin（只读，不含报单边界）。
@@ -226,7 +227,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (114L) — 日内高低点期权定量选优与受控预览子路由。
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (796L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (207L) — 全局提示词与 IBKR 拒单自定义翻译受控配置路由。
-- `restart/engine/src/ibkr_engine/web/routes_setup.py` (129L) — 首次配置向导接口。写接口一律走 guard_panel_write（面板门禁 + 同源 + CSRF）。
+- `restart/engine/src/ibkr_engine/web/routes_setup.py` (144L) — 首次配置向导接口。写接口一律走 guard_panel_write（面板门禁 + 同源 + CSRF）。
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (215L) — 多归属分账报告（我 / 合作 / 成员）、归属切换、分账配置与分润台账路由模块（ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/routes_transfer.py` (85L) — 导出导入接口（ADR-0040）。导出哪种安装都有；导入只有安装版有，因为换数据要由它的启动程序来做。
 - `restart/engine/src/ibkr_engine/web/routes_wake.py` (152L) — AI 入口本地常驻语音唤醒 HTTP 配置、票据签发与 WS 安全代理路由模块。
@@ -360,7 +361,7 @@
 - `restart/engine/src/ibkr_engine/web/static/panel-live.js` (509L) — 面板数据订阅：WebSocket 长连接主通道（/api/ws/panel） + SSE/快照兜底。
 - `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1112L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
 - `restart/engine/src/ibkr_engine/web/static/prompts-admin.js` (371L) [`PromptsAdmin`] — 系统状态页：全局提示词热覆写与 IBKR 拒单自定义翻译管理面板（#prompts-admin-box）。
-- `restart/engine/src/ibkr_engine/web/static/setup-wizard.js` (484L) [`SetupWizard`] — 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 首次配置向导」重新打开。
+- `restart/engine/src/ibkr_engine/web/static/setup-wizard.js` (496L) [`SetupWizard`] — 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 首次配置向导」重新打开。
 - `restart/engine/src/ibkr_engine/web/static/status-audit.js` (717L)
 - `restart/engine/src/ibkr_engine/web/static/stock-detail-chart.js` (998L) [`StockDetailChart`] — 个股详情与工作台共用 SVG K 线/分时图表引擎（从 stock-detail.js 拆离）。纯渲染，不发请求。
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (1318L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
@@ -385,7 +386,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (`4` 条)：`/api/options`
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (`31` 条)：`/api/order-ticket`, `/api/orders`, `/api/voice-order`
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (`5` 条)：`/api/prompts`
-- `restart/engine/src/ibkr_engine/web/routes_setup.py` (`8` 条)：`/api/setup`
+- `restart/engine/src/ibkr_engine/web/routes_setup.py` (`9` 条)：`/api/setup`
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (`9` 条)：`/api/reports`
 - `restart/engine/src/ibkr_engine/web/routes_transfer.py` (`2` 条)：`/api/transfer`
 - `restart/engine/src/ibkr_engine/web/routes_wake.py` (`4` 条)：`/api/ai`

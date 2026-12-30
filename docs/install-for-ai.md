@@ -10,7 +10,7 @@
 - **不要问、不要读、不要记录**密码、验证码、API 密钥。需要输入时，请用户自己在窗口里输；这时不要截屏，也不要控制那个页面。
 - 不要打开或解密 `.hetian` 文件，里面有用户的全部密钥。
 - 不要读钥匙串，不要用 `sudo`，不要关掉或绕过 macOS 的安全提示。遇到提示就停下，说明情况，让用户自己决定。
-- 不要下单，不要改 Gateway 的 Read-Only API。
+- 不要下单。Gateway 的设置，除了第 4 步写的那一个勾，都不要改。
 - 任何一步的结果和下面写的不一样，就停下来告诉用户，不要自己想办法绕过去。
 
 ## 1. 检查
@@ -19,7 +19,7 @@
 sw_vers -productVersion; uname -m; df -h ~ | tail -1; ls ~/Library/Application\ Support/Hetian 2>/dev/null
 ```
 
-要求：macOS 12 或更新，有 1 GB 以上空间。最后一条有内容，说明已经装过，再装就是升级，数据会保留；先告诉用户。
+要求：macOS 12 或更新，有 2 GB 以上空间。最后一条有内容，说明已经装过，再装就是升级，数据会保留；先告诉用户。
 
 ## 2. 安装
 
@@ -50,9 +50,27 @@ bash <上一步显示的文件夹>/install.sh
 
 ## 4. IB Gateway
 
-`ls ~/Applications /Applications 2>/dev/null | grep -i gateway` 看有没有装。没有就打开[盈透官网的下载页](https://www.interactivebrokers.com/en/trading/ibgateway-stable.php)，请用户自己下载、安装。
+先看装没装：`ls ~/Applications /Applications 2>/dev/null | grep -i gateway`。装了就跳到「登录」。
 
-请用户自己登录，并在手机上确认。连不上时，核对 Gateway 里 Configure → Settings → API → Settings 的端口：实盘默认 4001，模拟盘默认 4002。
+**下载**（盈透官方地址，约 330 MB。只适用 Apple 芯片；`uname -m` 显示 `x86_64` 就请用户到官网下载页自己下）：
+
+```bash
+g=$(mktemp -d) && curl -fL -o "$g/ibgateway.dmg" https://download2.interactivebrokers.com/installers/ibgateway/stable-standalone/ibgateway-stable-standalone-macos-arm.dmg && hdiutil attach -nobrowse -readonly -mountpoint "$g/mnt" "$g/ibgateway.dmg" && ls "$g/mnt" && echo "$g"
+```
+
+**核对签名**，再打开安装程序：
+
+```bash
+codesign --verify --deep --strict <安装程序.app> && codesign -dv --verbose=2 <安装程序.app> 2>&1 | grep TeamIdentifier
+```
+
+必须是 `TeamIdentifier=L6H6D9Q7DY`（Interactive Brokers LLC），不是就停。然后用 `open <安装程序.app>` 打开，请用户看过许可条款自己点同意，其余一路默认。装完用 `hdiutil detach` 推出。
+
+下载失败就打开[官网下载页](https://www.interactivebrokers.com/en/trading/ibgateway-stable.php)，请用户自己下。
+
+**登录**：用 `open` 打开 IB Gateway，请用户自己登录，并在手机上确认。连不上时，核对 Configure → Settings → API → Settings 里的端口：实盘默认 4001，模拟盘默认 4002。
+
+**允许下单**：Gateway 默认勾着 Read-Only API，勾着就不能下单。盈透规定只能在 Gateway 界面里取消，合天发现勾着会显示怎么做。请用户到 Configure → Settings → API → Settings 取消勾选，点 Apply 和 OK。你能操作屏幕的话，先说明「取消后合天就能真的下单」，用户同意了可以替他点这一个勾，别的设置不动。
 
 **完成标准**：合天自动进入持仓页，顶上显示「实盘」或「模拟盘」。告诉用户现在是哪一种。
 
@@ -61,7 +79,7 @@ bash <上一步显示的文件夹>/install.sh
 告诉用户：
 
 - 合天的地址，以及以后开机会自动运行。
-- 要下单，由用户自己在 Gateway 里取消 Read-Only API；只看不下单就一直勾着。
+- 每次下单，合天都会先弹确认框，点了确认才会发出去。
 - 新电脑正常后，把旧电脑上的合天停掉或卸载，免得两台同时连一个账户。
 
 后面的使用问题，可以问合天里的 AI 助手。
