@@ -1060,7 +1060,7 @@
     if (res && res.status === "escalate_cloud" && allowEsc && !readOnly) {
       pendingVoiceProbeId = "";
       if (els.turnEl && els.turnEl.parentNode) els.turnEl.parentNode.removeChild(els.turnEl);
-      sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
+      sendPrompt(res.utterance || text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
       return;
     }
     if (res && res.ok) {
@@ -1205,6 +1205,7 @@
       qEl._voiceCtxSnap = null;
     }
 
+    if (opts.bypassLocalFast) pendingVoiceProbeId = "";  // 交给模型后旧追问作废，免得下一句报超时
     if (!opts.bypassLocalFast && (activeProvider === "local-fast" || fromPttPaste || pendingVoiceProbeId) && !audioPayload && !imagesPayload.length && text !== "stop" && !busy) {
       sendVoiceCommand(text, opts.context || pttCtx || currentContext(), { allowCloudEscalate: activeProvider !== "local-fast" });
       return;

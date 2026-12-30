@@ -733,6 +733,33 @@ def match_text_tier0_5_ui_control(
     return hit
 
 
+# 本机规则听不准的说法：带条件、要先查持仓或现价才算得出、要改已有的单、接着上一句说
+_CONDITIONAL_RE = re.compile(r"涨到|跌到|涨破|跌破|突破|回到|比现价|比市价|[低高]于?[一两二三四五0-9.]+(?:块|元|毛|%|个点)|[万千](?:块|元|美元|美金)?钱?的?(?:买|卖)|(?:用|拿|花)\S{0,8}(?:万|千|块|元)")
+_LOOKUP_RE = re.compile(r"撤|取消|改|全部|全都|一半|三分之|手里|手上|剩下|仓位|刚才|那[个张笔]|挂个?止[损盈]|加个?止[损盈]|^(?:就|那|对|好|嗯)")
+
+
+def needs_model_for_order(norm: str, parsed: dict[str, Any]) -> bool:
+    """下单口令该不该交给模型：标准说法本机秒回，只缺一样的本机追问，其余交给模型去查、去算、去问。"""
+    if _CONDITIONAL_RE.search(norm):
+        return True
+    if parsed.get("ok"):
+        return False
+    part = parsed.get("partial") if isinstance(parsed.get("partial"), dict) else {}
+    if not part.get("side") and re.search(r"(?:委托|挂单|订单)\D*[0-9]", norm):
+        return False  # 改单有自己的路，后面会逐笔核对委托号
+    price = any(part.get(k) for k in ("limit_price", "stop_price", "price_mode", "trailing_percent", "trail_amount")) or re.search(r"现价|最新价|当前价|市价", norm)
+    have = [bool(part.get("side") or part.get("intent") == "close"), bool(part.get("qty")), bool(price)]
+    return bool(_LOOKUP_RE.search(norm)) or have.count(False) > 1
+
+
+def hand_order_to_model(engine: Any, text: str, norm: str, *, parsed: dict[str, Any] | None = None, earlier: str = "", **auth: Any) -> dict[str, Any] | None:
+    """该交给模型就返回升云结果，否则 None。追问中的回答连同上一句一起交过去，模型才知道在说哪张单。"""
+    need = bool(_CONDITIONAL_RE.search(norm) or re.search(r"全部|全都|一半|三分之|剩下|(?:块|元)钱?的", norm)) if parsed is None else needs_model_for_order(norm, parsed)
+    if not need or not is_cloud_escalate_allowed(engine, **auth)[0]:
+        return None
+    return {"ok": True, "tier": "tier2", "status": "escalate_cloud", "utterance": f"{earlier}，{text}" if earlier else text, "message": "已转入 AI 副驾解析"}
+
+
 def extract_symbol_order_action(
     utterance: str,
     *,
