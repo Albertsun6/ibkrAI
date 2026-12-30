@@ -184,6 +184,13 @@
     return { shown: shown, exact: exact, hasFrac: hasFrac, tone: toneVal, whole: whole };
   }
 
+  /* 名字里写着几倍的杠杆基金，保证金也是普通股票的几倍。没有名字的认不出，按三倍算，宁可少报 */
+  function leverageOf(name) {
+    var s = String(name || "");
+    if (!s.trim() || /[三3]倍|\b3x\b|ultrapro/i.test(s)) return 3;
+    return /[两二2]倍|\b(2|1\.\d+)x\b|\bultra(short)?\b/i.test(s) ? 2 : 1;
+  }
+
   function fmtTruncMoneyHtml(value, opts) {
     var o = opts || {};
     var parts = fmtTruncMoneyParts(value, o);
@@ -881,6 +888,7 @@
     fmtVol: fmtVol,
     fmtMoney: fmtMoney,
     fmtTruncMoneyParts: fmtTruncMoneyParts,
+    leverageOf: leverageOf,
     fmtTruncMoneyHtml: fmtTruncMoneyHtml,
     fmtSigned: fmtSigned,
     fmtPct: fmtPct,

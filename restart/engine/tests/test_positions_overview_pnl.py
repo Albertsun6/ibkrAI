@@ -63,3 +63,15 @@ def test_flex_close_replaces_half_day_nav(tmp_path):
     store.upsert_daily_nav("2026-12-10", 1000.0, 5.0)
     assert store.merge_flex_nav([("2026-12-10", 1080.0), ("2026-12-11", 1100.0)]) == 1
     assert [(d, n) for d, n, _ in store.list_daily_nav()] == [("2026-12-10", 1080.0), ("2026-12-11", 1100.0)]
+
+
+def test_leverage_read_from_fund_name():
+    names = ["三倍做多半导体", "Direxion Daily TSLA Bull 2X Shares", "ProShares UltraPro QQQ", "ProShares Ultra QQQ", "英伟达", "Ulta Beauty", ""]
+    code = (
+        "global.window=global;global.document={addEventListener(){},querySelector(){return null},getElementById(){return null}};"
+        f"require({json.dumps(str(STATIC / 'desk-core.js'))});"
+        f"console.log(JSON.stringify({json.dumps(names)}.map(DeskCore.leverageOf)))"
+    )
+    res = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [3, 2, 3, 2, 1, 1, 3]

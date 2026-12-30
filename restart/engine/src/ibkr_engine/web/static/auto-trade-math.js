@@ -85,9 +85,10 @@
     return (wide.sort(function (a, b) { return a - b; }), (wide[(wide.length - 1) >> 1] + wide[wide.length >> 1]) / 2) * Math.sqrt(len / (n * 1800)) / 2 * last;
   }
 
-  /* 最多能买、能卖几股：按买入 25%、卖空 30% 的常见保证金粗算 */
-  function most(funds, price) {
-    return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25)), sell: Math.floor(funds / (price * 0.3)) } : null;
+  /* 最多能买、能卖几股：按买入 25%、卖空 30% 的常见保证金粗算，几倍杠杆的基金就乘几 */
+  function most(funds, price, times) {
+    var n = times || 1;
+    return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25 * n)), sell: Math.floor(funds / (price * 0.3 * n)) } : null;
   }
 
   root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };

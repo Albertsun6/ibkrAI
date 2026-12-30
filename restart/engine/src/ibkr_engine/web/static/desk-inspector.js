@@ -536,13 +536,14 @@
     }
   }
 
-  /* 还能买多少股：可用资金 ÷（卖价 × 25%），和自动交易新建框同一个算法 */
-  function canBuyHtml(ask) {
+  /* 还能买多少股：可用资金 ÷（卖价 × 25% × 杠杆倍数），和自动交易新建框同一个算法 */
+  function canBuyHtml(ask, name) {
     if (!(funds > 0 && ask > 0)) return "";
-    return '<div class="dh-bbo-r is-most" data-tip="按 25% 保证金粗算，个股可能更高，下单时以盈透为准"><span class="k">可买</span><b class="px-v">' + Math.floor(funds / (ask * 0.25)).toLocaleString("en-US") + '</b><span class="sz">股</span></div>';
+    var rate = 0.25 * root.DeskCore.leverageOf(name);
+    return '<div class="dh-bbo-r is-most" data-tip="按 ' + rate * 100 + '% 保证金粗算，个股可能更高，下单时以盈透为准"><span class="k">可买</span><b class="px-v">' + Math.floor(funds / (ask * rate)).toLocaleString("en-US") + '</b><span class="sz">股</span></div>';
   }
 
-  function bboStripHtml(q) {
+  function bboStripHtml(q, name) {
     var obj = q || {};
     var bidNum = Number(obj.bid);
     var askNum = Number(obj.ask);
@@ -557,7 +558,7 @@
         '<span class="k">卖价</span><b class="ask px-v">' + esc(ask) + '</b><span class="ask sz">' + (asz ? "× " + esc(asz) : "") + "</span></button>" +
       '<button type="button" class="dh-bbo-r"' + (hasBid ? ' data-bbo-pick="bid" data-bbo-px="' + esc(bid) + '" title="点击带入买价 ' + esc(bid) + '"' : " disabled") + '>' +
         '<span class="k">买价</span><b class="bid px-v">' + esc(bid) + '</b><span class="bid sz">' + (bsz ? "× " + esc(bsz) : "") + "</span></button>" +
-      canBuyHtml(askNum) +
+      canBuyHtml(askNum, name) +
       "</div>";
   }
 
@@ -608,10 +609,16 @@
     return bboStripHtml(q) + modeBarHtml(activeMode);
   }
 
+  /* 右栏标题里的公司名；没有名字时那里写的是代码，当没有 */
+  function shownName(box) {
+    var n = box.querySelector(".dh-top .n"), c = box.querySelector(".dh-top .c");
+    return n && c && n.textContent !== c.textContent ? n.textContent : "";
+  }
+
   function patchBbo(containerEl, q) {
     if (!containerEl || !containerEl.querySelector) return;
     var slot = containerEl.querySelector('[data-dh-slot="bbo"]');
-    var next = bboStripHtml(q);
+    var next = bboStripHtml(q, shownName(containerEl));
     if (slot) {
       if (slot.innerHTML !== next) slot.innerHTML = next;
       return;
@@ -653,7 +660,7 @@
     if (chEl && spec.chHtml !== undefined && chEl.innerHTML !== spec.chHtml) chEl.innerHTML = spec.chHtml;
     var bboEl = headEl.querySelector('[data-dh-slot="bbo"]');
     if (bboEl && spec.quote !== undefined) {
-      var nextBbo = bboStripHtml(spec.quote);
+      var nextBbo = bboStripHtml(spec.quote, shownName(headEl));
       if (bboEl.innerHTML !== nextBbo) bboEl.innerHTML = nextBbo;
     }
     var posEl = headEl.querySelector('[data-dh-slot="pos"]');

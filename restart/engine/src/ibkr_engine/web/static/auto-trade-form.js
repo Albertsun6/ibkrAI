@@ -259,7 +259,7 @@
       if (active === $(row[0])) active.select();
     });
     if (!form.ownShares) {
-      var most = M.most(ctx.data().funds, last), n = most ? Math.min(most.buy, most.sell) * 0.9 : 300;
+      var most = M.most(ctx.data().funds, last, timesOf(form.symbol)), n = most ? Math.min(most.buy, most.sell) * 0.9 : 300;
       n = form.symbol === "MNQ" ? 3 : n >= 60 ? Math.floor(n / 30) * 30 : Math.max(3, Math.floor(n / 3) * 3);
       $("at-shares").value = form.live && ctx.real() && !(form.ai && most) ? "" : Math.min(n, 999990);  // 真钱的股数不替用户填；语音没说股数时用户要求按推荐的填，查不到资金就空着
     }
@@ -278,12 +278,13 @@
     p.stop_high = stops[1];
     return p;
   }
+  function timesOf(symbol) { return root.DeskCore.leverageOf(ctx.allNames()[symbol]); }
   function calc() {
     if (!isPlan()) return;
-    var M = root.AutoTradeMath, U = root.DeskUI, p = form.symbol ? values() : null, most = M.most(ctx.data().funds, ctx.lastOf(form.symbol));
+    var M = root.AutoTradeMath, U = root.DeskUI, p = form.symbol ? values() : null, most = M.most(ctx.data().funds, ctx.lastOf(form.symbol), timesOf(form.symbol)), n = timesOf(form.symbol);
     $("at-unit").textContent = form.symbol === "MNQ" ? "数量" : "股数";
-    $("at-most").innerHTML = form.symbol && form.symbol !== "MNQ" ? '<span data-tip="按买入 25% 保证金粗算，个股可能更高">可买 <b>' + (most ? most.buy.toLocaleString("en-US") : "--") +
-      '</b></span><span data-tip="按卖空 30% 保证金粗算，没查能不能借到券">可卖 <b>' + (most ? most.sell.toLocaleString("en-US") : "--") + "</b></span>" : "";
+    $("at-most").innerHTML = form.symbol && form.symbol !== "MNQ" ? '<span data-tip="按买入 ' + 25 * n + '% 保证金粗算，个股可能更高">可买 <b>' + (most ? most.buy.toLocaleString("en-US") : "--") +
+      '</b></span><span data-tip="按卖空 ' + 30 * n + '% 保证金粗算，没查能不能借到券">可卖 <b>' + (most ? most.sell.toLocaleString("en-US") : "--") + "</b></span>" : "";
     if (p && p.shares > 0) {
       var o = M.outcome(p), same = Math.round(o.down) === Math.round(o.up);
       $("at-sum").innerHTML = o.win > 0 ? '<div class="dui-sum" data-tip="做成一轮约赚；打到止损约亏，不含手续费"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + "</b></span><span>亏约 <b class=\"dui-down\">" +

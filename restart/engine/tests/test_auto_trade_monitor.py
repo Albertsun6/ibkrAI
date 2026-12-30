@@ -19,7 +19,7 @@ const w = { location: { hash: "" }, addEventListener() {}, setInterval() {}, set
 w.window = w; w.globalThis = w;
 w.document = { getElementById: el, querySelector: () => make("q"), querySelectorAll: () => [], createElement: make, addEventListener() {}, body: make("body"), hidden: false, activeElement: null };
 vm.createContext(w);
-w.DeskCore = { esc: String, toast: (m, k) => toasts.push([m, k]), pushEsc() {}, popEsc() {}, cleanSymbol: (s) => s, readScriptJson: () => ({}),
+w.DeskCore = { esc: String, leverageOf: () => 1, toast: (m, k) => toasts.push([m, k]), pushEsc() {}, popEsc() {}, cleanSymbol: (s) => s, readScriptJson: () => ({}),
   apiJson: (u, o) => { calls.push(u); const k = Object.keys(routes).find((x) => u.startsWith(x)); return Promise.resolve().then(() => k ? routes[k](u, o) : { ok: true }); } };
 for (const f of ["desk-ui", "desk-ui-plan", "auto-trade-math", "auto-trade-form", "auto-trade-run", "auto-trade-pane", "auto-trade"]) vm.runInContext(fs.readFileSync(process.argv[1] + "/" + f + ".js", "utf8"), w, { filename: f });
 let dialog = null; w.DeskUI.confirm = (o) => { dialog = o; return () => {}; };

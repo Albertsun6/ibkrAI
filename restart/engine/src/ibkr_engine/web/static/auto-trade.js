@@ -121,7 +121,7 @@
       got.bars = bars;
       got.ladder = (res.analysis && res.analysis.today_levels && res.analysis.today_levels.ladder) || got.ladder;
       got.at = Date.now();
-      if (res.header && res.header.name_zh) allNames()[symbol] = res.header.name_zh;
+      if (res.header && (res.header.name_zh || res.header.name_en)) allNames()[symbol] = res.header.name_zh || res.header.name_en;
       return got;
     });
     if (!got.drawn) get("5min").then(function (res) {

@@ -63,6 +63,7 @@ def test_mnq_counts_two_dollars_a_point_and_quarter_ticks():
 
 def test_rough_buying_power_never_guesses_without_funds():
     assert js("M.most(10000, 100)") == {"buy": 400, "sell": 333}
+    assert js("M.most(10000, 100, 3)") == {"buy": 133, "sell": 111}
     assert js("M.most(null, 100)") is None
 
 
