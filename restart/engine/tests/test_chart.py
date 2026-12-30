@@ -6,11 +6,13 @@ import json
 import shutil
 import subprocess
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from ibapi.common import BarData
 
 from ibkr_engine.chart_math import (
     CHART_SPECS,
@@ -166,7 +168,8 @@ def test_feed_intraday_is_cached_and_does_not_replace_daily(tmp_path, monkeypatc
     assert len(hist) == 1
     assert hist[0][3:8] == ("1 D", "1 min", "TRADES", 1, FORMAT_DATE_INTRADAY)
     req = hist[0][0]
-    bar = SimpleNamespace(date="20261002  09:30:00", open=10, high=11, low=9, close=10.5, volume=100, average=10.2)
+    bar = BarData()  # 用盈透自己的类，字段名改了测试才会发现
+    bar.date, bar.open, bar.high, bar.low, bar.close, bar.volume, bar.wap = "20261002  09:30:00", 10.0, 11.0, 9.0, 10.5, Decimal(100), Decimal("10.2")
     assert feed.on_hist_bar(req, bar)
     feed.on_hist_end(req)
     saved = json.loads((tmp_path / "AAPL.json").read_text(encoding="utf-8"))
@@ -569,7 +572,7 @@ def test_extended_chart_requests_smart_then_overnight(tmp_path):
     )
     feed.on_contract_details(contract_req, details)
     feed.on_contract_end(contract_req)
-    feed.on_hist_bar(smart_req, SimpleNamespace(date="1797641940", open=153.8, high=154.0, low=153.7, close=153.91, volume=14302, average=153.85))
+    feed.on_hist_bar(smart_req, SimpleNamespace(date="1797641940", open=153.8, high=154.0, low=153.7, close=153.91, volume=14302, wap=153.85))
     feed.on_hist_end(smart_req)
     # 跨轨间隔 < 1s 时不并发发 EARLY，满 1s 后串行补拉 EARLY；且绝不发 reqContractDetails(EARLY)/reqMktData(EARLY)/OVERNIGHT
     feed.pump(rec.send, rec.next_req, rec.contract, now=0.5)
@@ -581,7 +584,7 @@ def test_extended_chart_requests_smart_then_overnight(tmp_path):
     assert all(c[1][1].exchange == "SMART" for c in rec.calls if c[0] == "reqContractDetails")
     assert all(c[1][1].exchange == "SMART" for c in rec.calls if c[0] == "reqMktData")
     early_req = hist2[1][0]
-    feed.on_hist_bar(early_req, SimpleNamespace(date="1797747420", open=153.0, high=153.1, low=152.9, close=153.0, volume=395, average=153.0))
+    feed.on_hist_bar(early_req, SimpleNamespace(date="1797747420", open=153.0, high=153.1, low=152.9, close=153.0, volume=395, wap=153.0))
     feed.on_hist_end(early_req)
     st = feed.state("ANT", now=2.0)
     assert st["chart_bars"] and st["chart_bars"][0]["close"] == 153.91
@@ -717,8 +720,8 @@ def test_old_minute_cache_without_stamp_rev_is_dropped(tmp_path, monkeypatch):
     week = feed.state("AAPL", now=1.0)
     assert week["chart_bars"][0]["close"] == 8
     # 新版 stamp_rev 下旧 |ovn 仍必须丢弃，SMART 与新 |early 保留
-    payload_rev3 = {**payload, "intraday_stamp_rev": 3}
-    (tmp_path / "TSLA.json").write_text(json.dumps({**payload_rev3, "symbol": "TSLA"}), encoding="utf-8")
+    payload_new = {**payload, "intraday_stamp_rev": INTRADAY_STAMP_REV}
+    (tmp_path / "TSLA.json").write_text(json.dumps({**payload_new, "symbol": "TSLA"}), encoding="utf-8")
     feed2 = DetailFeed(tmp_path, wall=lambda: wall + 10)
     feed2.want("TSLA", con_id=2, now=0.0, chart="intraday", use_rth=0)
     st_tsla = feed2.state("TSLA", now=1.0)
