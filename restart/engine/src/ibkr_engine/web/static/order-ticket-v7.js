@@ -225,6 +225,7 @@
     if (role === "parent") return '<span class="ot-ord-role role-parent">主单</span>';
     if (role === "take_profit") return '<span class="ot-ord-role role-tp">' + (isOca ? "OCA·止盈" : "止盈") + "</span>";
     if (role === "stop_loss") return '<span class="ot-ord-role role-sl">' + (isOca ? "OCA·止损" : "止损") + "</span>";
+    if (role === "close") return '<span class="ot-ord-role">到点平仓</span>';
     if (role === "child") return '<span class="ot-ord-role">' + (isOca ? "OCA" : "子单") + "</span>";
     return "";
   }
