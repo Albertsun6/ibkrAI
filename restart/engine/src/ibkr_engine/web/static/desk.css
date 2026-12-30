@@ -2065,8 +2065,8 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .sidenav .nvl { font-size: var(--fs-detail); line-height: 1.1; white-space: nowrap; }
 
 /* 顶部全局与个股页快捷切票条 */
-.top-quick { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; overflow-x: auto; max-width: 58%; scrollbar-width: none; }
-.top-quick::-webkit-scrollbar { display: none; }
+.top-quick { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; overflow: hidden; }
+.sq-pill[hidden] { display: none; }
 .s-quick { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; overflow-x: auto; max-width: 62%; scrollbar-width: none; }
 .s-quick::-webkit-scrollbar { display: none; }
 .sq-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--c-head-line); border-radius: var(--r-pill); background: var(--c-bg); color: var(--c-text-2); font-size: var(--fs-detail); cursor: pointer; white-space: nowrap; flex: none; }
@@ -3313,7 +3313,8 @@ body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"]:not(.is-mo
 .topbar .books-top-search { width: 148px; min-width: 104px; max-width: 168px; height: 22px; padding: 0 9px; gap: 5px; }
 .topbar .books-top-search svg { width: 13px; height: 13px; }
 .topbar .books-top-search #books-q { font-size: var(--fs-detail); line-height: 20px; }
-.topbar > .top-quick { flex: 0 1 auto; min-width: 0; }
+.topbar > .top-quick { flex: 1 1 0; min-width: 0; }
+.topbar > .top-quick + .tb-sp { flex: none; }
 
 /* 2026-12-07 专业交易终端消息中心（顶栏下方防遮挡、三级语义色条、分类筛选、标的跳转） */
 .desk-body .fill-notices-pop {
