@@ -68,8 +68,9 @@
     var hm = $("ai-hist-menu");
     if (hm && !hm.hidden) return true;
     if (typeof document !== "undefined" && document.querySelector) {
-      if (document.querySelector(".pr-modal-mask.on, .dui-modal-mask, dialog[open]")) return true;
+      if (document.querySelector(".pr-modal-mask.on")) return true;
     }
+    if (window.DeskCore && DeskCore.modalOpen && DeskCore.modalOpen()) return true;
     if (!target) return false;
     var tag = String(target.tagName || "").toUpperCase();
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target.isContentEditable) {

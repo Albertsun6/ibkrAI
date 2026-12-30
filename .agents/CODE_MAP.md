@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`236` 个业务模块（共 `106649` 行） · 前端静态 JS：`89` 个文件（共 `56203` 行）
+- 后端 Python：`236` 个业务模块（共 `106649` 行） · 前端静态 JS：`89` 个文件（共 `56210` 行）
 - HTTP/WS 路由：`181` 条 · SQLite 表：`36` 张 · 自动化测试：`216` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -319,7 +319,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-trading.js` (1063L) [`DeskChartTrading`] — 个股主图交易交互层（window.DeskChartTrading）：
 - `restart/engine/src/ibkr_engine/web/static/desk-chart.js` (2208L) [`DeskChartConfig, requestAnimationFrame, _sTab`] — 个股与多图交互式 K 线/分时 SVG 图表引擎（window.DeskChart）。
 - `restart/engine/src/ibkr_engine/web/static/desk-cmd.js` (513L) [`DeskCmd`] — 命令面板（Cmd+K / /）、全局键盘导航与选股搜索建议（window.DeskCmd）。
-- `restart/engine/src/ibkr_engine/web/static/desk-core.js` (947L) [`DeskCore, DeskGlossary, featureOn`] — 合天前端统一基础底座（window.DeskCore）。
+- `restart/engine/src/ibkr_engine/web/static/desk-core.js` (953L) [`DeskCore, DeskGlossary, featureOn`] — 合天前端统一基础底座（window.DeskCore）。
 - `restart/engine/src/ibkr_engine/web/static/desk-detail.js` (801L) [`DeskDetail`] — 桌面端右侧详情抽屉、分栏拖拽与个股深度资料异步加载模块。纯只读，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-follow.js` (279L) [`_sTab, DeskFollow`] — 桌面端关注快捷栏、星标切换、顺序调整与全局刷新协作模块。只读与关注列表写盘，绝不触发报单。
 - `restart/engine/src/ibkr_engine/web/static/desk-grid.js` (1056L) [`fetch, DeskGrid`] — 多图宫格（1/2/4/6/9 联动与拖拽换位）及选股筛选器（#vScreener + DeskTable）（window.DeskGrid）。
@@ -372,7 +372,7 @@
 - `restart/engine/src/ibkr_engine/web/static/theme.js` (228L) [`SiteTheme`] — 全站日间 / 夜间及多配色方案。挂在 <html data-theme="light|dark" data-palette="..."> 上，…
 - `restart/engine/src/ibkr_engine/web/static/trades-history.js` (51L) [`TradesHistory`] — 兼容层（#trades -> #returns?tab=fills，ADR-0024 v11）：旧链接/函数统一转发至报告页「成交明细」。
 - `restart/engine/src/ibkr_engine/web/static/transfer.js` (83L) [`HetianTransfer`] — 导出、导入：把合天整个搬到另一台电脑，密钥也带上。文件用密码加密。
-- `restart/engine/src/ibkr_engine/web/static/voice-ptt.js` (726L) [`VoicePTT`] — 全局裸空格 / 麦克风 Push-to-Talk 语音输入条（默认云端流式转写快车道 + 离线回退 18081，严守人工确认报单边界，ADR-…
+- `restart/engine/src/ibkr_engine/web/static/voice-ptt.js` (727L) [`VoicePTT`] — 全局裸空格 / 麦克风 Push-to-Talk 语音输入条（默认云端流式转写快车道 + 离线回退 18081，严守人工确认报单边界，ADR-…
 - `restart/engine/src/ibkr_engine/web/static/voice-stream-stt.js` (391L) [`DeskAIVoiceStream`] — 合天 AI 流式专有词转写客户端（window.DeskAIVoiceStream，ADR-0030）。
 - `restart/engine/src/ibkr_engine/web/static/voice-strip.js` (141L) [`VoiceStrip`] — 按住空格说话的小条（window.VoiceStrip）：声波、听到的字、回答都在底下这一条里，读完自己收。大对话框开着时不用它。只显示，不碰…
 - `restart/engine/src/ibkr_engine/web/static/watchlist.js` (809L) — 导航「关注」页。和选股「峰哥关注」（#watch）不是同一份名单。

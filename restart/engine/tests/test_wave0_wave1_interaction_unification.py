@@ -76,7 +76,7 @@ bodyClasses.delete("desk-legacy");
 if (!ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space blocked on desktop canvas DIV");
 
 // 4) 弹窗开着、焦点在空白处：空格不录音
-ctx.document.querySelector = (sel) => (/dui-modal-mask|dialog\[open\]/.test(sel) ? {} : null);
+ctx.DeskCore = ctx.window.DeskCore = { modalOpen: () => true };
 if (ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space triggered behind an open dialog");
 console.log("ok");
 """
@@ -132,12 +132,12 @@ if (curHash !== "#positions") throw new Error("Expected Escape to return to #pos
 
 // 弹窗开着：按字母、上下键、Esc 都不动后面的页面
 curHash = "#stock/NVDA";
-ctx.document.querySelector = (sel) => (/dui-modal-mask|dialog\[open\]/.test(sel) ? {} : null);
+ctx.window.DeskCore = { modalOpen: () => true };
 ["a", "ArrowDown", "Escape"].forEach((key) => {
   ctx.window.DeskCmd.onKey({ key, target: { tagName: "DIV" }, preventDefault() { throw new Error(key + " leaked behind an open dialog"); } }, bridge);
 });
 if (curHash !== "#stock/NVDA") throw new Error("Escape left the page behind an open dialog");
-ctx.document.querySelector = () => null;
+delete ctx.window.DeskCore;
 curHash = "#positions";
 
 // LedgerPage nav tab toggles #history-panel
