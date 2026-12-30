@@ -83,8 +83,7 @@ def test_html_numbers_match_csv(client: TestClient) -> None:
     days, day_foot, daily = body("t-daily", "daily")
     assert [r[0] for r in days] == [r[1] for r in daily[1:-1]] == ["2026-12-03", "2026-12-02", "2026-12-01"]
     # 列对应：挂单 平仓 股数 成交额 当日盈亏 累计盈亏
-    assert [(r[2], r[6] == "未平仓") for r in days] == [("1", False), ("1", False), ("0", True)]
-    days[2][6] = "0.00"  # 当天没有平仓的写「未平仓」，CSV 里是 0
+    assert (days[2][2], days[2][6]) == ("0", "0.00")  # 当天没有平仓，盈亏就是 0
     for row, ref in zip([*days, day_foot], daily[1:]):
         assert [_f(row[i]) for i in (1, 2, 3, 4, 6, 7)] == [_f(ref[i]) for i in (2, 4, 7, 10, 13, 14)]
         assert -_f(row[5]) == _f(ref[11])
