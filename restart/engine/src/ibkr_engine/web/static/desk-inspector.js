@@ -11,6 +11,7 @@
   var MAX_WIDTH = 720;
   var liveOpenOrders = null;
   var liveExecutions = null;
+  var funds = 0;
   var fillsExpandedBySym = {};
   var liveSnapSeq = 0;
   var lastSnapSeq = 0;
@@ -295,6 +296,8 @@
       ctxOrdersBySym = {};
       changed = true;
     }
+    var af = (snap.account_cards || []).find(function (c) { return c.id === "available_funds"; });
+    if (af) funds = Number(af.primary) || 0;
     if (Array.isArray(snap.executions_today)) {
       liveExecutions = snap.executions_today;
       changed = true;
@@ -533,6 +536,12 @@
     }
   }
 
+  /* 还能买多少股：可用资金 ÷（卖价 × 25%），和自动交易新建框同一个算法 */
+  function canBuyHtml(ask) {
+    if (!(funds > 0 && ask > 0)) return "";
+    return '<div class="dh-bbo-r is-most" data-tip="按 25% 保证金粗算，个股可能更高，下单时以盈透为准"><span class="k">可买</span><b class="px-v">' + Math.floor(funds / (ask * 0.25)).toLocaleString("en-US") + '</b><span class="sz">股</span></div>';
+  }
+
   function bboStripHtml(q) {
     var obj = q || {};
     var bidNum = Number(obj.bid);
@@ -548,6 +557,7 @@
         '<span class="k">卖价</span><b class="ask px-v">' + esc(ask) + '</b><span class="ask sz">' + (asz ? "× " + esc(asz) : "") + "</span></button>" +
       '<button type="button" class="dh-bbo-r"' + (hasBid ? ' data-bbo-pick="bid" data-bbo-px="' + esc(bid) + '" title="点击带入买价 ' + esc(bid) + '"' : " disabled") + '>' +
         '<span class="k">买价</span><b class="bid px-v">' + esc(bid) + '</b><span class="bid sz">' + (bsz ? "× " + esc(bsz) : "") + "</span></button>" +
+      canBuyHtml(askNum) +
       "</div>";
   }
 

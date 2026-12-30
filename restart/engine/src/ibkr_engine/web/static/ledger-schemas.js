@@ -173,7 +173,7 @@
     var rows = (d && d.by_day) || [];
     var dt = (d && d.daily_totals) || null;
     var schema = getSchema("ledger_daily");
-    var chartHtml = U.dailyPnlChart({ rows: rows, mode: o.chartMode || "cum", modeAttr: "data-lg-daily-mode" });
+    var chartHtml = U.dailyPnlChart({ rows: o.chartMode === "net" && root.DeskBooksOverview ? root.DeskBooksOverview.netRows(o.start, o.end, o.repaint) : rows, mode: o.chartMode || "cum", modeAttr: "data-lg-daily-mode" });
     var totOrders = 0, totClosed = 0, totQty = 0, totNot = 0, totComm = 0, totPnl = 0, totCum = 0, uniqSyms = 0, daysCnt = rows.length;
     if (dt && dt.active_days != null) {
       daysCnt = Number(dt.active_days || rows.length);
