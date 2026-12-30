@@ -1,5 +1,6 @@
 """实盘怎么都发不出单。判据是假盈透那头有没有收到下单报文，不是程序自己怎么说。"""
 
+import json
 import fcntl
 import re
 from pathlib import Path
@@ -246,7 +247,10 @@ def test_second_copy_will_not_start(tmp_path, monkeypatch):
 def test_unreadable_book_will_not_start(tmp_path, monkeypatch):
     monkeypatch.setattr(Gateway, "connect", lambda *a: pytest.fail("真去连了"))
     Store(tmp_path).conn.execute("INSERT INTO book VALUES (1, 0, x'00')")
+    path = tmp_path / "auto_trade/paper_status.json"
+    path.write_text(json.dumps({"plans": {"x": {"state": "运行"}}}))
     assert app.main(["--data-dir", str(tmp_path), "--port", "4002"]) == 4
+    assert json.loads(path.read_text())["plans"] == {"x": {"state": "运行"}}  # 合天靠它知道还有没做完的
 
 
 # ---------- 源码 ----------

@@ -74,7 +74,7 @@ def test_handshake_then_drop(tmp_path, monkeypatch):
     srv, t, gw = boot(tmp_path, monkeypatch, "DU0000001")
     assert until(gw, lambda: t.connected), gw.fatal
     assert t.next_id >= 5 and gw.client.identity_error() == ""
-    want = {int(getattr(OUT, n)) for n in ("REQ_MARKET_DATA_TYPE", "REQ_ACCOUNT_SUMMARY", "REQ_POSITIONS", "REQ_EXECUTIONS", "REQ_ALL_OPEN_ORDERS")}
+    want = {int(getattr(OUT, n)) for n in ("REQ_MARKET_DATA_TYPE", "REQ_ACCOUNT_SUMMARY", "REQ_POSITIONS", "REQ_ALL_OPEN_ORDERS")}  # 成交要等挂单给全了才要，见 Gateway._done
     assert until(gw, lambda: want <= set(srv.got)), srv.got
     assert not {PLACE, CANCEL} & set(srv.got) and not t.ready  # 没对完账之前不算准备好
     srv.c.shutdown(socket.SHUT_RDWR)

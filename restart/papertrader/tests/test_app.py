@@ -152,3 +152,28 @@ def test_paper_leaves_when_nothing_is_left(world):
     rig.ib.now += 121
     turn()
     assert app.quit
+
+
+@pytest.mark.parametrize("change", [{"cancelled": 1}, {"live": 0}])
+def test_dropped_in_the_last_two_seconds(world, change):
+    """程序两秒看一次计划。刚好在开始前删掉、改成推演的，也不能开跑。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    put(conn, **change)
+    rig.go()
+    assert rig.r.state == "没跑" and rig.r.note == "已取消" and not rig.live("entry")
+
+
+def test_silent_gateway_is_dropped_and_tried_again(world, monkeypatch):
+    """连上了却一直不打招呼：断开重来，不能一直占着。"""
+    conn, rig, app, turn = world
+    shut = []
+    monkeypatch.setattr(rig.gw, "close", lambda: shut.append(1))
+    rig.gw.up, rig.gw.hello = False, time.monotonic() - 10
+    turn()
+    assert not shut
+    rig.gw.hello -= 30
+    turn()
+    assert shut

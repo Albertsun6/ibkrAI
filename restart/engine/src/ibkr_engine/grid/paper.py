@@ -185,16 +185,15 @@ class Paper:
                 "INSERT INTO commands (at, plan_id, action, price, token, actor) VALUES (?,?,?,?,?,?)",
                 (time.time(), plan_id, action, price, token, actor),
             ).lastrowid
-            for _ in range(60):
+            for i in range(300):  # 接下了的多等一会儿；6 秒还没接的作废，不让它过一会儿又做
                 time.sleep(0.1)
                 [reply] = conn.execute("SELECT reply FROM commands WHERE id = ?", (cid,)).fetchone()
                 if reply is not None and reply != TAKEN:
                     if reply:
                         raise PlanError(reply)
                     return
-            late = "UPDATE commands SET reply = ? WHERE id = ? AND reply IS NULL"
-            if action == "edit" and conn.execute(late, ("没来得及，作废", cid)).rowcount:  # 不让它过一会儿又改
-                raise PlanError("下单程序没有回话，没有改")
+                if i >= 59 and conn.execute("UPDATE commands SET reply = ? WHERE id = ? AND reply IS NULL", ("没来得及，作废", cid)).rowcount:
+                    raise PlanError("下单程序没有回话，没有改" if action == "edit" else "下单程序没有回话，没有照办，再点一次")
         raise Unsure("下单程序没有回话，请看盈透软件里有没有照办")
 
     def edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str = "") -> None:

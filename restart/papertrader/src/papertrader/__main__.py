@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import json
 import logging
 import signal
 import sys
@@ -24,6 +25,7 @@ from papertrader.trader import Trader
 log = logging.getLogger("papertrader")
 EARLY = 900     # 开始前多久开始看行情
 RETRY = 5       # 断线后隔多久再连
+HELLO = 30      # 连上后多久没打招呼就断开重来
 SNAPSHOT = 20   # 隔多久要一份全部挂单来核对
 LINGER = 120    # 都做完后再守多久，等迟到的成交
 
@@ -32,6 +34,7 @@ class App:
     def __init__(self, store: Any, trader: Trader, gw: Any) -> None:
         self.store, self.t, self.gw = store, trader, gw
         self.asked: set[str] = set()
+        trader.still_on = lambda p: p["plan_id"] in {x["plan_id"] for x in store.plans()}
         self.next_connect = self.next_snapshot = self.next_plans = self.next_minds = 0.0
         self.quit = False
         self.idle = 0.0
@@ -90,6 +93,8 @@ class App:
                 self.t.on_disconnected()
             self.next_connect = now + RETRY
             self.gw.connect()
+        elif not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
+            self.gw.close()
         self.gw.pump(wait)
         if self.gw.fatal:
             self.quit, self.t.error = True, self.gw.fatal
@@ -173,7 +178,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _refuse(store: Store, why: str, code: int) -> int:
-    store.publish({"at": time.time(), "connected": False, "plans": {}, "stopped": True, "error": why})
+    try:  # 上次管着哪几条要留着，合天靠它知道还有没做完的，会提醒、会再试
+        plans = json.loads((store.folder / f"{store.name}_status.json").read_text(encoding="utf-8"))["plans"]
+    except (OSError, ValueError, KeyError):
+        plans = {}
+    store.publish({"at": time.time(), "connected": False, "plans": plans, "stopped": True, "error": why})
     return code
 
 
