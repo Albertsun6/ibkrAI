@@ -494,7 +494,7 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
   const typeSel = detail.querySelector('select[data-f="type"]');
   typeSel.value = "ADAPTIVE_LMT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
-  if (!detail.querySelector('input[data-f="rth"]').disabled || !detail.querySelector('input[data-f="pma"]').disabled) {
+  if (!detail.querySelector('select[data-f="sess"]').disabled || !detail.querySelector('input[data-f="pma"]').disabled) {
     throw new Error("Adaptive did not disable RTH and PMA");
   }
   if (!detail.querySelector('[data-o="aprio"][data-v="Patient"]')) throw new Error("Adaptive priority buttons missing");

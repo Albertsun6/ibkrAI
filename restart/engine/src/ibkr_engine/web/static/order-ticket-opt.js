@@ -579,6 +579,7 @@
     state.early = !!checked;
     if (!state.early) return;
     state.rth = true;
+    if (state.tif !== "DAY" && typeof toastFn === "function") toastFn("盈透的 24/7 只收当日单，有效期已改成当日", "info");
     state.tif = "DAY";
     if (state.algoStrategy === "Adaptive") state.algoStrategy = "";
     if (state.tp || state.sl) {

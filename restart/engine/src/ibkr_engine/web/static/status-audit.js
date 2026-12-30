@@ -334,7 +334,7 @@
     var curSess = cur.trading_session || (cur.outside_rth === false ? "rth" : (cur.include_early === true && cur.tif === "DAY" ? "24_7" : "extended"));
     var rthRow = !isOpt
       ? '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认时段</span><select data-preset-sec="STK" data-preset-f="trading_session" style="min-width:130px">' +
-          [["24_7", "24/7 含周末"], ["extended", "23×5 盘外"], ["rth", "仅盘中"]].map(function (kv) {
+          [["rth", "盘中"], ["extended", "盘外 23/5"], ["24_7", "24/7"]].map(function (kv) {
             return '<option value="' + kv[0] + '"' + (curSess === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>";
           }).join("") +
         "</select></label>"

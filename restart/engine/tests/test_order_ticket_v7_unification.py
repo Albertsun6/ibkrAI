@@ -462,18 +462,18 @@ const qa = (s) => document.querySelectorAll(s);
 
   // 3) 分离式 TIF + 盘外胶囊 + 价格管理算法默认全开
   const tifVal = q("select[data-f='tif']").value;
-  const rthChecked = !!q("input[data-f='rth']").checked && q(".rth-chk").classList.contains("on");
+  const rthChecked = q("select[data-f='sess']").value === "extended";
   const pmaChecked = !!q("input[data-f='pma']").checked && q(".pma-chk").classList.contains("on");
   const typeSel = q("select[data-f='type']");
   typeSel.value = "MKT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
-  const rthDisabledOnMkt = !!q("input[data-f='rth']").disabled && !q("input[data-f='rth']").checked;
+  const rthDisabledOnMkt = !!q("select[data-f='sess']").disabled && q("select[data-f='sess']").value === "rth";
   typeSel.value = "LOC";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
   const locTifDay = q("select[data-f='tif']").value === "DAY";
   typeSel.value = "LMT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
-  const restoredAfterLoc = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked;
+  const restoredAfterLoc = q("select[data-f='tif']").value === "GTC" && q("select[data-f='sess']").value === "extended";
 
   // 4) formEpoch 丢弃过期「最多」响应 + 正常「最多」展示 .ot-allin-note
   q("[data-o='qmax']").click();
@@ -513,9 +513,9 @@ const qa = (s) => document.querySelectorAll(s);
   // 7) 从「平仓」切回「买入」与「卖出」，默认恢复 100 / GTC / 盘外 / 价格管理算法
   q("[data-o='side'][data-v='buy']").click();
   const qtyResetAfterFlat = q("input[data-f='qty']").value;
-  const buyDefaultsAfterFlat = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked && !!q("input[data-f='pma']").checked;
+  const buyDefaultsAfterFlat = q("select[data-f='tif']").value === "GTC" && q("select[data-f='sess']").value === "extended" && !!q("input[data-f='pma']").checked;
   q("[data-o='side'][data-v='sell']").click();
-  const sellDefaults = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked && !!q("input[data-f='pma']").checked;
+  const sellDefaults = q("select[data-f='tif']").value === "GTC" && q("select[data-f='sess']").value === "extended" && !!q("input[data-f='pma']").checked;
 
   process.stdout.write(JSON.stringify({
     openedByDefault, hasCloseTab, hasQtyModeBtn, hasOccBanner, noBilingualType, presets, stkQuoteLabels,
