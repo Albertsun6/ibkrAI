@@ -179,7 +179,10 @@
   function defaultRightPad(view, fullLen, el) {
     var home = homeSpanFor(view, fullLen), few = view === "intraday" || view === "d5" || !!MIN_VIEWS[view];  // 右边空出一块，标签不压在线上：挂单多的多留
     if (el && el._levels) return Math.round(home * 0.4);
-    if (isBig(el) && fullLen >= 10 && (few || (el._stockOrders || []).length)) return Math.round(home * ((el._stockOrders || []).length ? 0.25 : 0.08));
+    if (isBig(el) && fullLen >= 10 && (few || (el._stockOrders || []).length)) {
+      var need = Math.min(0.35, 130 / Math.max(1, el.clientWidth - 150));  // 窄图要多留，才放得下一个标签
+      return Math.round(home * ((el._stockOrders || []).length ? Math.max(0.25, el.clientWidth ? need / (1 - need) : 0) : 0.08));
+    }
     if (fullLen >= 10 && view !== "intraday" && view !== "d5") return view === "1min" ? 2 : 3;
     return 0;
   }
@@ -1675,7 +1678,7 @@
           var nxt = Object.assign({}, o);
           if (ev.limitPrice != null && isFinite(Number(ev.limitPrice)) && Number(ev.limitPrice) > 0) {
             nxt.limitPrice = Number(ev.limitPrice);
-            if (nxt.priceField === "limit" || nxt.orderType !== "STP") nxt.price = Number(ev.limitPrice);
+            if (nxt.priceField === "limit") nxt.price = Number(ev.limitPrice);
           }
           if (ev.stopPrice != null && isFinite(Number(ev.stopPrice)) && Number(ev.stopPrice) > 0) {
             nxt.stopPrice = Number(ev.stopPrice);

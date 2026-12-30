@@ -445,3 +445,27 @@ def test_chart_marks_this_plans_fills_and_links_each_round_trip():
     marks, links, arrows = json.loads(done.stdout)
     assert marks == [[0, None, 10], [1, 5, None], [2, 10, None]] and arrows == 3
     assert links == ['<line class="sd-fill-link" x1="50.0" y1="140.0" x2="250.0" y2="160.0"/>']
+
+
+def test_same_price_orders_share_one_label_and_stop_limit_sits_on_its_trigger():
+    """监控页同价同方向的单合成一个标签；个股页止损限价单画在触发价，不画在限价。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("本机没有 node")
+    run = {"state": "运行", "orders": [
+        {"kind": "entry", "side": -1, "qty": 70, "price": 104, "stop": 106}, {"kind": "take", "side": -1, "qty": 70, "price": 104},
+        {"kind": "take", "side": -1, "qty": 20, "price": 103}, {"kind": "stop", "side": -1, "qty": 90, "price": 98}]}
+    orders = [{"symbol": "ZZZ", "sec_type": "STK", "side": "SELL", "order_type": "STP LMT", "limit_price": 97, "stop_price": 98, "qty": 90, "ib_order_id": 7, "status": "Submitted"}]
+    code = (
+        "globalThis.window = globalThis;"
+        + "".join(f"require({json.dumps(str(JS.with_name(n)))});" for n in ("auto-trade-math.js", "desk-chart-trading.js", "auto-trade-run.js"))
+        + f"const rows = AutoTradeRun.levels({{ symbol: 'ZZZ', run: {json.dumps(run)} }}).map((l) => [l.p, l.kind, l.tag]);"
+        + f"const refs = DeskChartTrading.orderRefs(DeskChartTrading.extractStockOrders('ZZZ', {{ orders: {json.dumps(orders)} }}), '', null);"
+        + "console.log(JSON.stringify([rows, refs.map((r) => [r.price, r.kind])]))"
+    )
+    done = subprocess.run([node, "-e", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    rows, refs = json.loads(done.stdout)
+    assert [106, "stop", "止损"] in rows and [98, "stop", "止损 90"] in rows
+    assert [r for r in rows if r[1] == "sell"] == [[104, "sell", "卖 140"], [103, "sell", "止盈 20"]]
+    assert refs == [[98, "stop"]]

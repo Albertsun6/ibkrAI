@@ -108,9 +108,16 @@
     p.run.orders.forEach(function (o) {  // 没成交的进场单，止损线也先画上
       if (o.stop && !drawn[o.stop]) { drawn[o.stop] = true; stops.push({ p: o.stop, kind: "stop", qty: 0, tag: "止损" }); }
     });
-    return stops.concat(p.run.orders.map(function (o) {
-      return { p: o.price, kind: o.kind === "stop" ? "stop" : o.side > 0 ? "buy" : "sell", qty: o.qty, tag: (TAG[o.kind] || (o.side > 0 ? "买" : "卖")) + " " + count(o.qty) };
-    })).sort(function (a, b) { return (b.kind === "stop") - (a.kind === "stop"); });
+    var rows = [];  // 同价同方向的合成一个标签，写总数
+    p.run.orders.forEach(function (o) {
+      var kind = o.kind === "stop" ? "stop" : o.side > 0 ? "buy" : "sell", side = o.side > 0 ? "买" : "卖", name = TAG[o.kind] || side;
+      var same = rows.filter(function (r) { return r.p === o.price && r.kind === kind; })[0];
+      if (!same) rows.push(same = { p: o.price, kind: kind, qty: 0, name: name });
+      same.qty += o.qty;
+      if (same.name !== name) same.name = side;
+      same.tag = same.name + " " + count(same.qty);
+    });
+    return stops.concat(rows).sort(function (a, b) { return (b.kind === "stop") - (a.kind === "stop"); });
   }
   /* 待开和在跑的计划用程序自己收到的行情，MNQ 也有 */
   function quote(p) { return p.live && p.run && paper().running && p.state !== "已结束" && p.run.last ? p.run : null; }
