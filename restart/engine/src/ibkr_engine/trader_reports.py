@@ -369,6 +369,37 @@ def _fill_leg_status(ef: dict[str, Any], pairing_map: dict[str, dict[str, Any]])
     return "none", "—"
 
 
+def split_pending_rpnl_by_lot(enriched: list[dict[str, Any]], by_exec_id: dict[str, dict[str, Any]], pairing_map: dict[str, dict[str, Any]]) -> None:
+    """未对账的平仓改按配对批次算盈亏：盈透实时回报用平均成本，次日对账单用先进先出，不改则单笔和自己的买卖价对不上。
+
+    只在同账户、同合约、同交易日两种算法合计相等（当天把分批的仓平完）时改，合计仍等于盈透原值；否则保留原值等对账单。
+    """
+    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    for ef in enriched:
+        if not ef["reconciled"] and float((pairing_map.get(ef["exec_id"]) or {}).get("close_qty") or 0.0) > EPS:
+            groups[(str(ef.get("account") or "default"), contract_key_for_fill(ef), ef["trade_date"])].append(ef)
+    for items in groups.values():
+        infos = [pairing_map[ef["exec_id"]] for ef in items]
+        if any(
+            ef["broker_rpnl_usd"] is None or p.get("contract_has_manual") or float(p.get("unmatched_close_qty") or 0.0) > EPS
+            for ef, p in zip(items, infos, strict=True)
+        ):
+            continue
+        nets: list[float] = []
+        for ef, p in zip(items, infos, strict=True):
+            net = -float(ef["comm_usd"]) * float(p["close_qty"]) / float(ef["qty"])
+            for pair in p["close_pairings"]:
+                of = by_exec_id[str(pair["open_exec_id"])]
+                net += float(pair["spread_pnl"]) * float(ef["fx_rate"] or 1.0) - float(of["comm_usd"]) * float(pair["qty"]) / float(of["qty"])
+            nets.append(net)
+        diff = sum(float(ef["broker_rpnl_usd"]) for ef in items) - sum(nets)
+        if abs(diff) > 0.5:
+            continue
+        total_qty = sum(float(p["close_qty"]) for p in infos)
+        for ef, p, net in zip(items, infos, nets, strict=True):
+            ef["broker_rpnl_usd"] = net + diff * float(p["close_qty"]) / total_qty
+
+
 def _build_close_round_trips(
     enriched: list[dict[str, Any]],
     by_exec_id: dict[str, dict[str, Any]],
@@ -1002,6 +1033,7 @@ def _simulate_all_subbooks(
         if any(bool(v.get("contract_open_lots_changed")) for v in res.values()):
             manual_acks.add(ack)
         pairing_map.update(res)
+    split_pending_rpnl_by_lot(enriched, by_exec_id, pairing_map)
 
     open_lots_all: list[dict[str, Any]] = []
     short_intervals_by_sym: dict[str, list[dict[str, Any]]] = defaultdict(list)
