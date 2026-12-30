@@ -9,7 +9,7 @@
       columns: [
         { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
-        { k: "trade_date", t: "日期", w: 96, l: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
+        { k: "trade_date", t: "日期", w: 112, l: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
         { k: "symbol", t: "股票", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "direction_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.direction_zh || ""; } },
         { k: "qty", t: "数量", w: 72, group: "成交", sort: function (r) { return Number(r.qty || 0); } },
@@ -23,7 +23,7 @@
     ledger_daily: {
       columns: [
         { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
-        { k: "trade_date", t: "日期", w: 102, l: true, pin: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
+        { k: "trade_date", t: "日期", w: 112, l: true, pin: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
         { k: "order_count", t: "成交单数", w: 84, group: "统计", sort: function (r) { return Number(r.order_count || 0); } },
         { k: "closed_count", t: "平仓笔数", w: 84, group: "统计", sort: function (r) { return Number(r.closed_count || 0); } },
         { k: "total_qty", t: "股数", w: 88, group: "成交", sort: function (r) { return Number(r.total_qty || 0); } },
@@ -68,7 +68,7 @@
       columns: [
         { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
-        { k: "trade_date", t: "美东交易日", w: 98, l: true, group: "时间", sort: function (r) { return r.trade_date || ""; } },
+        { k: "trade_date", t: "美东交易日", w: 112, l: true, group: "时间", sort: function (r) { return r.trade_date || ""; } },
         { k: "time_hkt", t: "时间(香港)", w: 118, l: true, group: "时间", sort: function (r) { return r.sort_ts || r.time_hkt || ""; } },
         { k: "symbol", t: "代码", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "side_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.side_zh || ""; } },
@@ -85,7 +85,7 @@
       columns: [
         { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
-        { k: "entry_date", t: "日期", w: 96, l: true, group: "基础", sort: function (r) { return r.entry_date || ""; } },
+        { k: "entry_date", t: "日期", w: 112, l: true, group: "基础", sort: function (r) { return r.entry_date || ""; } },
         { k: "kind_zh", t: "科目/类型", w: 162, l: true, group: "基础", sort: function (r) { return (r.kind_zh || "") + (r.category || ""); } },
         { k: "symbol", t: "代码", w: 76, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "raw_amount", t: "原币", w: 110, absSort: true, group: "金额", sort: function (r) { return Number(r.raw_amount || 0); } },

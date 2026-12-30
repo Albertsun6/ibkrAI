@@ -511,7 +511,7 @@
       { k: "side", t: "方向", l: 1, w: 62, sort: function (r) { return String(r.side || ""); }, html: function (r) { return esc(r.side === "BUY" ? "买" : (r.side === "SELL" ? "卖" : (r.side || "--"))); } },
       { k: "qty", t: "数量", w: 76, sort: function (r) { return num(r.qty); }, html: function (r) { return esc(r.qty != null ? r.qty : "--"); } },
       { k: "limit", t: "价格", w: 84, sort: function (r) { return num(r.limit_price); }, html: function (r) { return esc(r.order_type === "MKT" ? "市价" : (r.limit_price != null ? Number(r.limit_price).toFixed(2) : "--")); } },
-      { k: "tif", t: "有效期", l: 1, w: 116, sort: formatOrderTifSession, html: function (r) { return esc(formatOrderTifSession(r)); }, tip: function (r) { return r.tif; } },
+      { k: "tif", t: "有效期", l: 1, w: 136, sort: formatOrderTifSession, html: function (r) { return esc(formatOrderTifSession(r)); }, tip: function (r) { return r.tif; } },
       { k: "status", t: "终态", l: 1, w: 116, sort: function (r) { return String(r.status || ""); }, tip: function (r) { return String(r.status || "").trim(); }, html: function (r) {
         var raw = String(r.status || "").trim(), zh = raw ? gStatus(raw, raw) : "--";
         return esc(r.vanished ? (zh + " · " + gT("order_lifecycle.vanished", "已离开")) : zh);
