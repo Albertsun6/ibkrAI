@@ -1110,6 +1110,10 @@ if (!mirror.DETONLY || mirror.DETONLY.last !== 88.0) fail("syncMirror 误删了�
   T.ingestQuotes({ ok: true, quote_ts: 5694, session: next, rows: [empty] }, b);
   T.ingestQuotes({ ok: true, quote_ts: 5695, session: next, rows: [empty] }, a);
   if ([a, b].some((m) => m.TWOM.high != null || m.TWOM.open != null || m.TWOM.vol != null)) throw new Error("昨天的开高低又回来了: " + JSON.stringify([a.TWOM, b.TWOM]));
+  // 详情那一路把昨天的行原样送回来，不能标成今天的，下一包空值要能清掉
+  T.ingestQuotes({ ok: true, quote_ts: 5696, session: next, rows: [{ symbol: "TWOM", last: 9, high: 10, day: "2026-12-11" }] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5697, session: next, rows: [empty] }, a);
+  if (a.TWOM.high != null) throw new Error("昨天的行被标成了今天: " + JSON.stringify(a.TWOM));
 }
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5700, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "META", last: 500.0 }] }, mirror);
 mirror.META = { ...mirror.META, bid_size: 75 };
