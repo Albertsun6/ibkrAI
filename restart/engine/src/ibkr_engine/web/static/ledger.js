@@ -260,6 +260,7 @@
       count: listed ? listed.length : null,
       metaHtml: U.inlineStats(statItems),
       actionsHtml:
+        U.button({ label: "日报", attr: 'data-daily-open="1" data-ai-exempt="pure-visual"' }) +
         U.button({ label: "导出 CSV", href: csvHref(), tip: "导出当前视图 CSV" }) +
         U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前筛选导出整份报告，断网可看，可直接发给别人" }) +
         U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +

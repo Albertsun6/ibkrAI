@@ -213,30 +213,59 @@
     return '<div class="dui-pie num"><svg viewBox="0 0 100 100" role="img" aria-label="占比">' + arcs + '</svg><div class="dui-pie-leg">' + legend + "</div></div>";
   }
 
-  /* 一段时间的走势，和饼图一样高。points：{day, value}，从旧到新；marks：{day, text}，画竖虚线 */
-  function valueLine(points, marks) {
-    var n = points.length, W = 300, H = 72, top = 12, foot = 23;
+  /* 一段时间的净值。points：{day, value, base, note}，从旧到新，base 是投进去的钱。
+     蓝线以下是本金；净值高出本金的部分是赚的，涂绿，低于本金的是亏的，涂红。big 画大图 */
+  function valueLine(points, big) {
+    var n = points.length, W = big ? 780 : 300, H = big ? 320 : 72, top = big ? 18 : 12, foot = big ? 30 : 23, low = H - foot;
     if (n < 2) return "";
-    var vals = points.map(function (p) { return p.value; }), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), span = hi - lo || 1;
-    var x = function (i) { return i / (n - 1) * W; }, y = function (v) { return top + (hi - v) / span * (H - top - foot); };
-    var money = function (v) { return "$" + Math.round(v).toLocaleString("en-US"); };
-    var text = function (at, h, anchor, s) { return '<text x="' + at.toFixed(1) + '" y="' + h.toFixed(1) + '" text-anchor="' + anchor + '">' + U.esc(s) + "</text>"; };
-    var edge = function (i) { return i < n / 4 ? "start" : i > n * 3 / 4 ? "end" : "middle"; };
-    var pts = points.map(function (p, i) { return x(i).toFixed(1) + "," + y(p.value).toFixed(1); }).join(" ");
-    var iLo = vals.lastIndexOf(lo), iHi = vals.lastIndexOf(hi), notes = {};
-    var lines = (marks || []).map(function (m) {
-      var i = points.findIndex(function (p) { return p.day >= m.day; });
-      if (i < 0) return "";
-      notes[i] = (notes[i] || "") + "　" + m.text;
-      return '<line x1="' + x(i).toFixed(1) + '" x2="' + x(i).toFixed(1) + '" y1="' + top + '" y2="' + (H - foot) + '"></line>';
-    }).join("");
-    return '<svg class="dui-vline num" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="走势">' +
-      '<polygon points="0,' + (H - foot) + " " + pts + " " + W + "," + (H - foot) + '"></polygon>' + lines + '<polyline points="' + pts + '"></polyline>' +
-      text(x(iHi), y(hi) - 3, edge(iHi), money(hi)) + (iLo === iHi ? "" : text(x(iLo), y(lo) + 10, edge(iLo), money(lo))) +
+    var vals = points.map(function (p) { return p.value; }), all = vals.concat(points.map(function (p) { return p.base; }));
+    var min = Math.min.apply(null, all), max = Math.max.apply(null, all), span = max - min || 1;
+    var x = function (i) { return i / (n - 1) * W; }, y = function (v) { return top + (max - v) / span * (low - top - (big ? 14 : 0)); };
+    var at = function (px, py) { return px.toFixed(1) + "," + py.toFixed(1); };
+    var money = function (v) { return "$" + Math.trunc(v).toLocaleString("en-US"); };
+    var text = function (px, h, anchor, s) { return '<text x="' + px.toFixed(1) + '" y="' + h.toFixed(1) + '" text-anchor="' + anchor + '">' + U.esc(s) + "</text>"; };
+    var edge = function (i) { return i < n / 4 ? "start" : i >= n * 3 / 4 ? "end" : "middle"; };
+    var gain = ["", ""], line = ["", ""];
+    function piece(x0, v0, b0, x1, v1, b1) {
+      var k = v0 + v1 >= b0 + b1 ? 0 : 1;
+      gain[k] += "M" + at(x0, y(v0)) + "L" + at(x1, y(v1)) + "L" + at(x1, y(b1)) + "L" + at(x0, y(b0)) + "Z";
+      line[k] += "M" + at(x0, y(v0)) + "L" + at(x1, y(v1));
+    }
+    for (var s = 1; s < n; s++) {
+      var a = points[s - 1], b = points[s], da = a.value - a.base, db = b.value - b.base;
+      if (da * db >= 0) { piece(x(s - 1), a.value, a.base, x(s), b.value, b.base); continue; }
+      var t = da / (da - db), cx = x(s - 1) + t / (n - 1) * W, cv = a.value + (b.value - a.value) * t;  // 中途穿过本金，从交点分两段
+      piece(x(s - 1), a.value, a.base, cx, cv, cv);
+      piece(cx, cv, cv, x(s), b.value, b.base);
+    }
+    var base = points.map(function (p, i) { return at(x(i), y(p.base)); }).join(" ");
+    var iHi = vals.lastIndexOf(Math.max.apply(null, vals)), iLo = vals.lastIndexOf(Math.min.apply(null, vals));
+    // 写在图上的金额，先写的优先，会压住别的就不写：开头、结尾、最高、最低；大图再写每次出入金后的本金
+    var used = [], size = big ? 12 : 9;
+    function mark(i, v, below, cls) {
+      var s = money(v), w = s.length * size * 0.62, a = cls && x(i) + w < W ? "start" : edge(i), left = x(i) - (a === "end" ? w : a === "middle" ? w / 2 : 0), h = y(v) + (below ? size + 2 : -3);
+      if (used.some(function (u) { return left < u[0] + u[2] && u[0] < left + w && Math.abs(h - u[1]) < size + 1; })) return "";
+      used.push([left, h, w]);
+      return text(x(i), h, a, s).replace("<text", "<text" + (cls || ""));
+    }
+    var marks = mark(0, vals[0], iLo === 0) + mark(n - 1, vals[n - 1], iLo === n - 1) + mark(iHi, vals[iHi]) + mark(iLo, vals[iLo], true);
+    if (big) points.forEach(function (p, i) {
+      if (!i || p.base === points[i - 1].base) return;
+      for (var k = i; k < n - 1 && points[k + 1].base === p.base; k++);
+      if (x(k) - x(i) > 40 || k === n - 1) marks += mark(i, p.base, points.slice(i, i + 12).some(function (q) { return q.value > q.base; }), ' class="is-base"');
+    });
+    return '<svg class="dui-vline num' + (big ? " is-big" : "") + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="净值走势">' +
+      '<polygon points="' + at(0, low) + " " + base + " " + at(W, low) + '"></polygon>' +
+      '<path class="fill up" d="' + gain[0] + '"></path><path class="fill down" d="' + gain[1] + '"></path><polyline points="' + base + '"></polyline>' +
+      '<path class="up" d="' + line[0] + '"></path><path class="down" d="' + line[1] + '"></path>' +
+      marks +
       text(0, H - 2, "start", points[0].day.slice(5)) + text(W, H - 2, "end", points[n - 1].day.slice(5)) +
       points.map(function (p, i) {
-        var w = W / (n - 1), from = Math.max(0, x(i) - w / 2);
-        return "<g" + tip(p.day + "　" + money(p.value) + (notes[i] || "")) + '><rect x="' + from.toFixed(1) + '" y="0" width="' + (Math.min(W, x(i) + w / 2) - from).toFixed(1) + '" height="' + H + '"></rect><circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.value).toFixed(1) + '" r="3"></circle></g>';
+        var w = W / (n - 1), from = Math.max(0, x(i) - w / 2), won = Math.trunc(p.value - p.base);
+        // 指到哪天，下面那行固定的字就换成哪天
+        var say = (big ? p.day + "　净值 " : p.day.slice(5) + "　") + money(p.value) + (big ? "　本金 " + money(p.base) + "　盈亏 " : "　");
+        return '<g><rect x="' + from.toFixed(1) + '" y="0" width="' + (Math.min(W, x(i) + w / 2) - from).toFixed(1) + '" height="' + H + '"></rect><circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.value).toFixed(1) + '" r="' + (big ? 3 : 2.5) + '"></circle>' +
+          '<text class="say" x="' + W / 2 + '" y="' + (H - 2) + '" text-anchor="middle">' + U.esc(say) + '<tspan class="' + (won < 0 ? "down" : "up") + '">' + (won < 0 ? "−" : "+") + money(Math.abs(won)) + "</tspan>" + (big && p.note ? U.esc("　" + p.note) : "") + "</text></g>";
       }).join("") + "</svg>";
   }
 

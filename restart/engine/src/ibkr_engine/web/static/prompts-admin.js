@@ -333,18 +333,6 @@
         render();
       }
     });
-
-    if (typeof document !== "undefined") {
-      document.addEventListener("click", function (e) {
-        var link = e.target && e.target.closest ? e.target.closest('[data-focus-box="prompts-admin-box"]') : null;
-        if (!link) return;
-        setTimeout(function () {
-          var target = $("prompts-admin-box");
-          if (target && target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "start" });
-          reload();
-        }, 80);
-      });
-    }
   }
 
   function init() {

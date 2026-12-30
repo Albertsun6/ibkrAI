@@ -1721,6 +1721,8 @@
     if (ovBox) ovBox.addEventListener("click", function (event) {
       if (!event.target || !event.target.closest) return;
       if (event.target.closest("[data-ov-day]")) return window.DeskBooksOverview.openDayDetail();
+      if (event.target.closest("[data-ov-margin]")) return window.DeskBooksOverview.openMargin();
+      if (event.target.closest("[data-ov-nav]")) return window.DeskBooksOverview.openNavBig();
       if (event.target.closest("[data-ov-report]")) return window.DeskBooksOverview.openReport();
       var rangeBtn = event.target.closest("[data-ov-range]");
       if (rangeBtn) { window.DeskBooksOverview.setRange(rangeBtn.getAttribute("data-ov-range")); renderOverview(); return; }

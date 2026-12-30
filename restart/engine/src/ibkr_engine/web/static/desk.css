@@ -123,33 +123,6 @@ html.nav-collapsed .sidenav { display: none; }
 .nv:hover { background: var(--c-hover); }
 .nv.on { background: var(--c-seg-on); color: var(--c-text); }
 .nv-sp { flex: 1; }
-.nv-fly {
-  position: fixed;
-  left: calc(var(--nav-w) + 6px);
-  top: auto;
-  z-index: 60;
-  min-width: 148px;
-  background: var(--c-bg);
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-dropdown);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-}
-.nv-fly[hidden] { display: none; }
-.nv-fly a {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--r-sm);
-  display: flex;
-  align-items: center;
-  color: var(--c-text);
-  text-decoration: none;
-  font-size: var(--fs-base);
-  white-space: nowrap;
-}
-.nv-fly a:hover, .nv-fly a.on { background: var(--c-hover); }
 
 .topbar {
   height: var(--topbar-h);
@@ -2292,6 +2265,7 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-hr { display: inline-flex; align-items: center; gap: 10px; }
 .pos-ov-asof { font-size: var(--fs-detail); color: var(--c-text-3); }
 .pos-ov-tgl { height: 24px; padding: 0 9px; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); background: transparent; color: var(--c-text-2); font-size: var(--fs-detail); cursor: pointer; }
+.pos-ov-dim { margin-left: 3px; }
 .pos-ov-tgl:hover { color: var(--c-text); border-color: var(--c-brand); }
 .pos-ov-grid { display: flex; align-items: stretch; gap: 22px; flex-wrap: wrap; }
 .pos-ov-hero { min-width: 200px; padding-right: 22px; border-right: 1px solid var(--c-line); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
@@ -2316,6 +2290,13 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-days { flex: 1 1 0; min-width: 0; max-width: 300px; }
 .pos-ov-dayshd { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-bottom: 2px; white-space: nowrap; }
 .pos-ov-dayshd .dui-seg { margin-left: auto; }
+.pos-nav-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 12px; font-size: var(--fs-detail); color: var(--c-text-2); font-variant-numeric: tabular-nums; }
+.pos-nav-top b { color: var(--c-text); font-size: var(--fs-body, 14px); }
+.pos-nav-top em { font-style: normal; }
+.pos-nav-top i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; background: var(--c-trade-buy); }
+.pos-nav-top .is-up i { background: var(--c-up); }
+.pos-nav-top .is-down i { background: var(--c-down); }
+.pos-nav-top > :last-child { margin-left: auto; }
 .pos-ov-daysgo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 /* 右侧详情开着、地方不够一行时：净值和饼图并排，数字放下面一行 */
 @container (max-width: 760px) {
@@ -2323,13 +2304,19 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
   .pos-ov-hero { flex: 1; }
   .pos-ov-metrics { order: 1; flex-basis: 100%; }
 }
+/* 再窄就两列两列放，图上下叠，数字不压在一起 */
+@container (max-width: 520px) {
+  .pos-ov-metrics { grid-template-columns: 1fr 1fr; }
+  .pos-ov-charts { flex-wrap: wrap; gap: 12px; }
+  .pos-ov-days { flex-basis: 100%; max-width: none; }
+}
 .pos-ov-cell { display: flex; flex-direction: column; gap: 3px; }
 .pos-ov-k { font-size: var(--fs-detail); color: var(--c-text-2); }
 .pos-ov-v { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); }
 .pos-ov-dim { color: var(--c-text-3); font-weight: var(--fw-regular); }
 .pos-ov .up { color: var(--c-up); }
 .pos-ov .down { color: var(--c-down); }
-.pos-ov-mini { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-detail); color: var(--c-text); }
+.pos-ov-mini { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-detail); color: var(--c-text); }
 .pos-ov-mini::-webkit-scrollbar { display: none; }
 .pos-ov-mitem { display: inline-flex; align-items: baseline; gap: 5px; flex: none; font-variant-numeric: tabular-nums; }
 .pos-ov-mitem > b { min-width: 60px; }
@@ -3610,40 +3597,24 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
   bottom: 30px;
   z-index: 45;
 }
-.desk-body.desk-legacy .shell a:not(.b-btn):not(.lg-wbtn):not(.desk-sys-tab) {
+.desk-body.desk-legacy .shell a:not(.b-btn):not(.lg-wbtn) {
   color: var(--c-brand);
 }
-.desk-sys-tabs {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  margin-bottom: 10px;
-  border: 1px solid var(--c-head-line);
-  border-radius: var(--r-md);
-  background: var(--c-bg);
-}
-.desk-sys-tab {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: var(--r-xs);
-  font-size: var(--fs-detail);
-  color: var(--c-text-2);
-  text-decoration: none;
-}
-.desk-sys-tab:hover { color: var(--c-text); }
-.desk-sys-tab.on {
-  background: var(--c-bg);
-  color: var(--c-text);
-  font-weight: var(--fw-medium);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
-}
-.desk-sys-daily {
-  margin-left: auto;
-  font-size: var(--fs-detail);
-  text-decoration: none;
-}
+/* 设置页：左边六类，右边内容 */
+.desk-body.desk-legacy :is(.page-status, #page-pacing, .page-help).is-active { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: start; }
+.set-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-nav a { padding: 8px 12px; border-radius: var(--r-sm); font-size: var(--fs-base); }
+.set-nav a:hover { background: var(--c-hover); }
+.set-nav a.on { background: var(--c-seg-on); font-weight: var(--fw-medium); }
+.desk-body.desk-legacy .shell :is(.set-nav, .set-sub) a:any-link:not(.b-btn) { color: var(--c-text); text-decoration: none; }
+.set-sub { margin-bottom: 12px; }
+.set-sub a { padding: 4px 10px; border-radius: var(--r-xs); font-size: var(--fs-detail); }
+.set-sub a.on { background: var(--c-bg); font-weight: var(--fw-medium); }
+.set-off { display: none !important; }
+#margin-detail .cards-4 { grid-template-columns: repeat(4, 1fr); }
+#margin-detail .panel { margin-top: 12px; }
+.set-head { display: flex; align-items: center; gap: 8px; }
+.set-head h3 { margin: 0 auto 0 0; }
 .desk-daily-wrap {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);

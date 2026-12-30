@@ -88,7 +88,7 @@ def test_dashboard_keeps_existing_fields():
         "<h2>成交</h2>",
         "统一承载「活动委托 / 历史归档 / 成交明细」",
         "<h2>本地日报</h2>",
-        "<h2>Flex</h2>",
+        "<h3>Flex</h3>",
         "<h2>净值曲线 · 历史盈亏 · 风险</h2>",
         "cushion_thresholds.phrase",
         "positions-scroll",
@@ -132,7 +132,7 @@ def test_paged_dashboard_renders_and_serves_js(engine):
     assert 'id="page-fills"' in page.text
     assert 'id="theme-toggle"' in page.text
     assert 'id="fills-theme-light"' not in page.text
-    assert "<h2>Flex</h2>" in page.text
+    assert "<h3>Flex</h3>" in page.text
     assert "/static/dashboard.js" in page.text
     assert "/static/panel-live.js" in page.text
     js = client.get("/static/dashboard.js")
@@ -330,4 +330,4 @@ def test_demo_seed_renders_all_pages(engine, fake, clock):
     assert "ex-demo-11" in html
     assert "示例：行情农场延迟" in html
     assert "2026-10-03" in html
-    assert "<h2>Flex</h2>" in html
+    assert "<h3>Flex</h3>" in html

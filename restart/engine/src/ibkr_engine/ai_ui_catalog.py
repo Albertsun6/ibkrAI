@@ -15,7 +15,7 @@ import re
 import secrets
 from typing import Any
 
-from ibkr_engine import ai_ui_auto_trade as auto_trade_ui
+from ibkr_engine import ai_ui_auto_trade as auto_trade_ui, ai_ui_transfer as transfer_ui
 from ibkr_engine.stock_detail import normalize_symbol
 
 PHASE1_SCOPES: frozenset[str] = frozenset({"global", "list", "stock_chart", "options", "ledger_news"})
@@ -544,7 +544,7 @@ UI_CONTROL_CATALOG: tuple[dict[str, Any], ...] = (
             "refresh_only",
         ),
     },
-    auto_trade_ui.SPEC,
+    auto_trade_ui.SPEC, transfer_ui.SPEC,
 )
 
 CATALOG_BY_ID: dict[str, dict[str, Any]] = {item["action_id"]: item for item in UI_CONTROL_CATALOG}
@@ -680,7 +680,7 @@ def select_scoped_action_ids(*, page: str = "", prompt: str = "") -> tuple[str, 
 
 
 def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bool = False) -> dict[str, Any]:
-    """构建 ui_control 工具的 JSON Schema（全量 21 项，本地按页裁剪 4–12 项）。"""
+    """构建 ui_control 工具的 JSON Schema（全量 22 项，本地按页裁剪 4–12 项）。"""
     action_ids = select_scoped_action_ids(page=page, prompt=prompt) if scoped else ALL_ACTION_IDS
     return {
         "name": "ui_control",
@@ -688,7 +688,7 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
             "受控操控合天前端非下单界面视图（主题配色、侧边栏/检视坞/搜索/提醒/AI面板、列表排序/列预设/多图网格/筛选/导出、"
             "个股7页签与K线周期/主副图指标、期权链到期日与Call/Put筛选、挂单视图与归档筛选、报告深层下钻与归桶、"
             "记账弹窗预填、新闻筛选与播报、状态设置卡片只读操控）。"
-            "严禁用于下单、改单、撤单或业务写盘（交易与写盘一律走确认弹窗或 confirm_card 工具）。" + auto_trade_ui.TOOL_HINT
+            "严禁用于下单、改单、撤单或业务写盘（交易与写盘一律走确认弹窗或 confirm_card 工具）。" + auto_trade_ui.TOOL_HINT + transfer_ui.TOOL_HINT
         ),
         "inputSchema": {
             "type": "object",
@@ -767,6 +767,7 @@ def build_ui_control_tool_schema(*, page: str = "", prompt: str = "", scoped: bo
                         "changelog": {"type": "string", "enum": list(STATUS_CHANGELOG_CHOICES)},
                         "refresh_only": {"type": "boolean"},
                         **auto_trade_ui.SCHEMA_PROPS,
+                        **transfer_ui.SCHEMA_PROPS,
                     },
                     "additionalProperties": False,
                 },
@@ -1051,7 +1052,7 @@ def match_tier0_ui_control(
     s = str(clean_prompt or "").strip().rstrip("。！？!? ")
     if not s or len(s) > 36:
         return None
-    if hit := auto_trade_ui.match_spoken(s, context):
+    if hit := auto_trade_ui.match_spoken(s, context) or transfer_ui.match_spoken(s):
         return hit
     for pat, pal, label in _T0_THEME_RULES:
         if pat.match(s):

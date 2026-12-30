@@ -22,7 +22,8 @@
       var forced = "{{ initial_page or '' }}";
       var raw = forced || (location.hash || "").replace(/^#/, "").split(/[?&\/]/)[0];
       if (raw === "names") raw = "help";
-      if (raw === "options") raw = "positions";
+      if (raw === "options" || raw === "risk") raw = "positions";
+      if (raw === "reports") raw = "returns";
       if (raw === "drafts" || raw === "ai-drafts" || raw === "place") raw = "orders";
       if (!raw{% if not feature_on('news') %} || raw === "news"{% endif %}) raw = "positions";
       if (raw === "picks") raw = "desk";
@@ -52,19 +53,6 @@
     {% if feature_on('news') %}<button type="button" class="nv" data-nav="news" data-ai-exempt="route-nav" title="新闻"><svg viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1.5"/><path d="M10 3.5v13M10 9h6.5"/></svg><span class="nvl">新闻</span></button>{% endif %}
     <div class="nv-sp"></div>
     <button type="button" class="nv" data-nav="reports" title="设置" data-ai-exempt="route-nav"><svg viewBox="0 0 20 20"><path d="M8.38 4.70L8.58 3.10A0.55 0.55 0 0 1 9.13 2.55L10.87 2.55A0.55 0.55 0 0 1 11.42 3.10L11.62 4.70A1.45 1.45 0 0 0 13.78 5.95L15.27 5.32A0.55 0.55 0 0 1 16.02 5.52L16.89 7.03A0.55 0.55 0 0 1 16.69 7.78L15.40 8.75A1.45 1.45 0 0 0 15.40 11.25L16.69 12.22A0.55 0.55 0 0 1 16.89 12.97L16.02 14.48A0.55 0.55 0 0 1 15.27 14.68L13.78 14.05A1.45 1.45 0 0 0 11.62 15.30L11.42 16.90A0.55 0.55 0 0 1 10.87 17.45L9.13 17.45A0.55 0.55 0 0 1 8.58 16.90L8.38 15.30A1.45 1.45 0 0 0 6.22 14.05L4.73 14.68A0.55 0.55 0 0 1 3.98 14.48L3.11 12.97A0.55 0.55 0 0 1 3.31 12.22L4.60 11.25A1.45 1.45 0 0 0 4.60 8.75L3.31 7.78A0.55 0.55 0 0 1 3.11 7.03L3.98 5.52A0.55 0.55 0 0 1 4.73 5.32L6.22 5.95A1.45 1.45 0 0 0 8.38 4.70Z"/><circle cx="10" cy="10" r="2.25"/></svg><span class="nvl">设置</span></button>
-    <div class="nv-fly" id="fly-reports" hidden>
-      <a href="#reports" data-page="reports">日报</a>
-      <a href="#risk" data-page="risk">保证金提醒</a>
-      <a href="#status" data-page="status">状态</a>
-      <a href="#status" data-page="status" data-focus-box="feature-settings-box">功能</a>
-      <a href="#" data-open-setup="1">首次配置向导</a>
-      {% if packaged() %}<a href="#status" data-page="status" data-focus-box="backup-box">备份与恢复</a>
-      <a href="#status" data-page="status" data-focus-box="version-info-box">版本与升级</a>{% endif %}
-      <a href="#status" data-page="status" data-focus-box="owner-settings-box">{{ '归属管理' if feature_on('owners') else '对账配置' }}</a>
-      <a href="#pacing" data-page="pacing">出站节奏</a>
-      <a href="#status" data-page="status" data-focus-box="prompts-admin-box">{{ '提示词与翻译' if feature_on('ai') else '拒单翻译' }}</a>
-      <a href="#help" data-page="help">说明</a>
-    </div>
   </nav>
   <div class="desk-main">
     <div class="upd-boot-banner" id="upd-boot-banner" hidden role="status" aria-live="polite">
@@ -466,17 +454,6 @@
     </section>
 
     <section class="page" id="page-reports" data-page="reports">
-    <section class="panel" id="flex-panel">
-      <h2>Flex</h2>
-      <p class="stamp" id="flex-stamp">
-        配置：token={{ "已配置" if snap.flex.has_token else "未配置" }}
-        · query={{ "已配置" if snap.flex.query_id else "未配置" }}
-        · 上次成功 {{ snap.flex.last_ok_at or "—" }}
-        · 结果 {{ snap.flex.last_result or "—" }}
-        · 覆盖 {{ snap.flex.coverage_from or "—" }} → {{ snap.flex.coverage_to or "—" }}
-        {% if snap.flex.nav_count %}（{{ snap.flex.nav_count }} 天）{% endif %}
-      </p>
-    </section>
     <section class="panel grow">
       <h2>本地日报</h2>
       <p class="muted small"><a href="/reports">查看全部</a></p>
@@ -605,8 +582,7 @@
 
     <section class="page page-status" id="page-status" data-page="status">
       <section class="panel grow">
-        <h2>状态</h2>
-        <div class="pills" id="pills">
+        <div class="pills" id="pills" data-set="diag">
           <span class="mode-banner {{ status.account_mode_banner }}" id="mode-badge"{% if status.account_mode == 'live' %} hidden{% endif %}>{% if status.account_mode != 'live' %}{{ status.account_mode_zh }}{% endif %}</span>
           <span class="pill on">{{ status.panel_access_zh }}</span>
           {% if status.paused %}<span class="pill hot">已暂停</span>{% else %}<span class="pill on">运行中</span>{% endif %}
@@ -619,27 +595,26 @@
           {% if status.ib_alarm_hot %}<span class="pill hot">IB 告警</span>{% endif %}
           <span class="pill mono" id="status-version-pill">{{ status.version_display or ('v' ~ status.version) }}</span>
         </div>
-        <div class="row-actions" id="row-actions">
+        <div class="row-actions" id="row-actions" data-set="diag">
           {% if status.paused %}
           <form method="post" action="/actions/resume"><input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}"><button class="btn" type="submit" data-ai-exempt="order-boundary">恢复运行</button></form>
           {% else %}
           <form method="post" action="/actions/pause"><input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}"><button class="btn danger" type="submit" data-ai-exempt="order-boundary">暂停运行</button></form>
           {% endif %}
         </div>
-        <p class="infobar" id="status-readonly">{{ status.readonly_warning }}</p>
-        <div class="grokbot-box" id="feature-settings-box">
+        <p class="infobar" id="status-readonly" data-set="diag">{{ status.readonly_warning }}</p>
+        <div class="grokbot-box" id="feature-settings-box" data-set="features">
           <h3>功能</h3>
           <p class="small">不用的可以关掉。关掉后入口收起、后台不再运行，已有的数据都留着，再打开就回来。持仓、挂单、报告、记账和手动下单一直都在。</p>
           <div id="feature-settings-body"></div>
         </div>
-        {% if packaged() %}{% include "backup_box.html" %}{% endif %}
-        <div class="grokbot-box" id="grokbot-box">
+        <div class="grokbot-box" id="grokbot-box" data-set="diag">
           <h3>Grok Bot webhook</h3>
           <p class="small">Webhook：<span id="grokbot-configured">{{ status.grokbot.configured_zh }}</span></p>
           <p class="small">URL：<span class="mono grokbot-url" id="grokbot-url">{{ status.grokbot.url_zh }}</span></p>
           <p class="small">密钥：<span id="grokbot-key">{{ status.grokbot.key_configured_zh }}</span></p>
         </div>
-        <div class="grokbot-box" id="api-health-box">
+        <div class="grokbot-box" id="api-health-box" data-set="diag">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">{{ g("nav_system.api_contract") }}</h3>
             <div style="display:flex;gap:8px;align-items:center">
@@ -651,7 +626,7 @@
           <div class="small" id="api-health-msg" style="margin-top:4px;color:var(--muted)"></div>
           <div id="api-health-list" style="margin-top:8px"></div>
         </div>
-        {% if feature_on('ai') %}<div class="grokbot-box" id="ai-audit-box">
+        {% if feature_on('ai') %}<div class="grokbot-box" id="ai-audit-box" data-set="diag">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">{{ g("nav_system.ai_audit") }}</h3>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -667,7 +642,7 @@
           <div class="pills" id="ai-audit-lanes" style="margin-top:6px"></div>
           <div id="ai-audit-list" style="margin-top:8px"></div>
         </div>{% endif %}
-        <div class="grokbot-box" id="order-presets-box">
+        <div class="grokbot-box" id="order-presets-box" data-set="trade">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">交易默认预设（正股 / 期权）</h3>
             <div style="display:flex;gap:8px;align-items:center">
@@ -678,14 +653,32 @@
           <div class="small" id="order-presets-status" style="margin-top:4px;color:var(--muted)"></div>
           <div id="order-presets-form" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"></div>
         </div>
-        <div class="grokbot-box" id="owner-settings-box">
+        <div class="grokbot-box" id="conn-box" data-set="account">
+          <div class="set-head">
+            <h3>连接</h3>
+            <button type="button" class="btn" data-open-setup="1" data-ai-exempt="pure-visual">首次配置向导</button>
+          </div>
+          <p class="small"><span class="mono" id="conn-addr">{{ status.ib_host }}:{{ status.ib_port }}</span> · <span id="conn-account">账户 {{ status.account_masked or "（未返回）" }}</span></p>
+        </div>
+        <div class="grokbot-box" id="owner-settings-box" data-set="account">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">{{ '归属管理与对账配置' if feature_on('owners') else '对账配置' }}</h3>
             <span class="pill" id="owner-settings-badge"{% if not feature_on('owners') %} hidden{% endif %}>—</span>
           </div>
           <div id="owner-settings-body" style="margin-top:8px"></div>
         </div>
-        <div class="grokbot-box" id="prompts-admin-box">
+        <div class="grokbot-box" id="flex-panel" data-set="account">
+          <h3>Flex</h3>
+          <p class="stamp" id="flex-stamp">
+            配置：token={{ "已配置" if snap.flex.has_token else "未配置" }}
+            · query={{ "已配置" if snap.flex.query_id else "未配置" }}
+            · 上次成功 {{ snap.flex.last_ok_at or "—" }}
+            · 结果 {{ snap.flex.last_result or "—" }}
+            · 覆盖 {{ snap.flex.coverage_from or "—" }} → {{ snap.flex.coverage_to or "—" }}
+            {% if snap.flex.nav_count %}（{{ snap.flex.nav_count }} 天）{% endif %}
+          </p>
+        </div>
+        <div class="grokbot-box" id="prompts-admin-box" data-set="text">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <h3 style="margin:0">{{ '提示词与拒单翻译设置' if feature_on('ai') else '拒单翻译设置' }}</h3>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -700,7 +693,7 @@
           <div class="small" id="prompts-admin-msg" style="margin-top:4px;color:var(--muted)"></div>
           <div id="prompts-admin-body" style="margin-top:10px"></div>
         </div>
-        <div class="grokbot-box" id="version-info-box">
+        <div class="grokbot-box" id="version-info-box" data-set="system">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <h3 style="margin:0">{{ '版本与升级' if packaged() else '系统版本与自动升级' }}</h3>
@@ -732,6 +725,7 @@
           </div>
           <div id="version-changelog-list" style="margin-top:8px" hidden></div>
         </div>
+        {% include "settings_boxes.html" %}
       </section>
     </section>
 
@@ -747,7 +741,7 @@
         <section class="help-section" id="help-positions">
           <h3>持仓</h3>
           <p class="small">同一代码的股票和期权在这一页。用「全部 / 正股 / 期权」分段，默认全部。「逐笔」把当前分段的每一行都列出来；「合并」把同一代码收成一组，期权子行缩进并标「期」。期权名字用 OCC 风格短写，不带中文：「代码 月-日 行权价C/P」，如「NOK 10-9 11C」「AAPL 10-16 182.5P」，C 是看涨、P 是看跌；到期年不是今年时前面加两位年份，如「TSLA 27-1-15 400C」。鼠标停在名字上看原始代码。期权均价按每股，停上去看每张成本和乘数。离到期天数按美东日期，到期当天是 0，正股是 —。Delta、Gamma、Theta、Vega 在「列设置」里，默认先藏着，正股这些格子是 —。合计按当前分段里的行加总。总成本里空头记负数，每行和合计都是「市值 − 总成本 = 未实现盈亏」；盈亏% 的分母仍是 |成本|。合计行的未实现盈亏前面写「未实现盈亏」，数字放大加粗，红亏绿盈。数量、成本金额、市值、未实现盈亏只显示整数（直接去掉小数，不四舍五入）；不足 1 的亏损截断后显示 0。带灰蓝虚线的是截掉了小数的，鼠标停上去看精确值。</p>
-          <p class="small">顶栏右侧是美股时段：盘前、盘中、盘后、夜盘、24/7·周末、休市·周末、休市·假日、早收盘。它旁边是美东时间和本地时间（时区在「设置 → 首次配置向导」里改），字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘和盘前盘后走同一条行情。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、订单、成交、选股或本页名称对照里点代码或公司名打开。</p>
+          <p class="small">顶栏右侧是美股时段：盘前、盘中、盘后、夜盘、24/7·周末、休市·周末、休市·假日、早收盘。它旁边是美东时间和本地时间（时区在「设置 → 账户 → 首次配置向导」里改），字号比导航略小。现价列只显示一个主价格；行情延时才在数字旁标「延时」。盘外时市值和盈亏仍按盘外价计算。夜盘和盘前盘后走同一条行情。休市时市值和当日盈亏变灰。当日盈亏是 IB 口径，美东 23:55 重置（香港 11:55，冬令时 12:55）；周末和假日显示上一交易日重置前的最后一笔。日涨跌% 是（现价 − 昨收）÷ 昨收。当天数量变少时，当日盈亏旁标含当日卖出，并拆成持仓部分和当日已实现。个股详情从持仓、订单、成交、选股或本页名称对照里点代码或公司名打开。</p>
           <p class="small">统一表格与 IBKR 持仓增强：持仓、选股、订单共用同一套列配置引擎，配置自动双写本地与后端。持仓页的「列设置」里可以选列，并提供 4 套预设（标准看盘 / 技术分析 / 风控全景 / 期权 Greeks），支持表头拖拽换序、边缘拖拽调宽、三态排序（降序 → 升序 → 绝对值降序）与 CSV 导出；默认隐藏未解禁赠股（IBKR），保留 IBKR 原生小数精度（碎股最多 4 位、金额 2 位），可在列设置里一键切换「总额取整」「合并同一标的」与「隐藏未解禁」。顶部概览附带仓位与现金占比饼图；右侧迷你详情默认展开，点右上角侧栏按钮可以收起（可拖拽调宽），单击持仓行切换到那只股票，双击持仓行直达个股页。</p>
         </section>
         <section class="help-section" id="help-options">
@@ -768,7 +762,7 @@
         </section>
         <section class="help-section" id="help-risk">
           <h3>保证金提醒</h3>
-          <p class="small">顶部横幅在每一页都保留。保证金提醒页再列一遍 IB 告警与保证金档位，方便投屏时单独停留。</p>
+          <p class="small">顶部横幅在每一页都保留。持仓页概览里点「缓冲」，看 IB 告警与保证金档位。</p>
         </section>
         <section class="help-section" id="help-pacing">
           <h3>出站节奏</h3>
@@ -776,11 +770,11 @@
         </section>
         <section class="help-section" id="help-reports">
           <h3>日报</h3>
-          <p class="small">每天收盘后生成 Markdown，只存在本地，不自动发送。净值曲线来自 Flex 历史或本地面板自存净值，不足时显示「数据不足」。未配置 Flex token 或 Query ID 时不拉取。</p>
+          <p class="small">在报告页点「日报」看。每天收盘后生成 Markdown，只存在本地，不自动发送。净值曲线来自 Flex 历史或本地面板自存净值，不足时显示「数据不足」。未配置 Flex token 或 Query ID 时不拉取。</p>
         </section>
         <section class="help-section" id="help-shortcuts">
           <h3>全局导航与快捷键</h3>
-          <p class="small">左侧图标栏从上到下：持仓、{{ '选股' if feature_on('picks') else '关注' }}、报告、{% if feature_on('ai') %}AI、{% endif %}挂单、{% if feature_on('grid') %}自动交易、{% endif %}记账、{% if feature_on('news') %}新闻、{% endif %}设置。设置里有日报、保证金提醒、状态、功能、首次配置向导、{% if packaged() %}备份与恢复、版本与升级、{% endif %}{{ '归属管理' if feature_on('owners') else '对账配置' }}、出站节奏、{{ '提示词与翻译' if feature_on('ai') else '拒单翻译' }}、说明。左上角按钮收起或展开左栏。</p>
+          <p class="small">左侧图标栏从上到下：持仓、{{ '选股' if feature_on('picks') else '关注' }}、报告、{% if feature_on('ai') %}AI、{% endif %}挂单、{% if feature_on('grid') %}自动交易、{% endif %}记账、{% if feature_on('news') %}新闻、{% endif %}设置。设置分六类：功能、交易、账户、文字、系统、诊断。左上角按钮收起或展开左栏。</p>
           <p class="small">顶栏左边是关注的快捷切票（点一下直达个股详情，「+」添加关注）；右边依次是实盘或模拟盘标记（新安装才有）、美股时段、美东时间和本地时间、配色、消息铃铛、反馈。</p>
           <p class="small">快捷键：Cmd/Ctrl+K（或非输入态直接敲字母/数字、斜杠 /、顿号 、）打开命令面板并按回车直达个股；Shift+T 开关右侧交易抽屉；{% if feature_on('ai') %}Cmd/Ctrl+J 开关底部 AI 对话框；{% if feature_on('voice') %}按住空格或 Option+空格说话，松开发送；{% endif %}{% endif %}持仓与选股列表双击行进入个股详情，↑/↓ 切换选中行，Esc 依次关闭弹层或返回列表。</p>
         </section>
@@ -808,7 +802,7 @@
         {% if feature_on('news') %}<section class="help-section" id="help-news">
           <h3>新闻</h3>
           <p class="small">只读。列表默认中文标题，点一行先看中文摘要，英文原文收在「英文」里。对得上持仓、关注或选股时，给出利好、利空或中性，以及一句中文结论。持仓相关且不是中性，或模型标成重要，标题为红色。</p>
-          <p class="small">来源是公开 RSS（Yahoo Finance、MarketWatch 头条、MarketWatch 实时、CNBC 头条、CNBC 市场）和 7x24 快讯，不用密钥。Finnhub、Alpaca、Polygon、Benzinga 要密钥，在「设置 → 首次配置向导 → 更多新闻源」里填。另有 SEC 8-K，SEC 要有 SEC_USER_AGENT 或 IBKR_ENGINE_SEC_USER_AGENT。列表缓存约 3 分钟。</p>
+          <p class="small">来源是公开 RSS（Yahoo Finance、MarketWatch 头条、MarketWatch 实时、CNBC 头条、CNBC 市场）和 7x24 快讯，不用密钥。Finnhub、Alpaca、Polygon、Benzinga 要密钥，在「设置 → 账户 → 首次配置向导 → 更多新闻源」里填。另有 SEC 8-K，SEC 要有 SEC_USER_AGENT 或 IBKR_ENGINE_SEC_USER_AGENT。列表缓存约 3 分钟。</p>
           <p class="small">分析默认用规则，结论是中文，不写买卖指令。打开 AI 助手并填好 Gemini 密钥后，利好利空分析和中文翻译会自动用它。要改用别的模型，设 IBKR_ENGINE_NEWS_LLM_API_KEY（或钥匙串 ibkr-engine.news-llm-api-key），加上 IBKR_ENGINE_NEWS_LLM_BASE（https）和 IBKR_ENGINE_NEWS_LLM_MODEL。译文按链接缓存在数据目录 news_translations.json。IBKR_ENGINE_NEWS_TRANSLATE=0 时不翻译。没配密钥或翻译失败时仍显示英文。</p>
           <p class="small">重要条目写成数据目录 news_push.json，也可读 /api/news/push。这一页不调用 Grok Bot，也不下单。例程以后自己读这个文件再决定要不要推送。</p>
         </section>{% endif %}
@@ -995,6 +989,7 @@
   <script src="/static/page-lifecycle.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-core.js?v={{ asset_v() }}"></script>
   <script src="/static/ai-ui-registry.js?v={{ asset_v() }}"></script>
+  <script src="/static/settings-page.js?v={{ asset_v() }}"></script>
   <script src="/static/dashboard.js?v={{ asset_v() }}"></script>
   <script src="/static/theme.js?v={{ asset_v() }}"></script>
   <script src="/static/list-table.js?v={{ asset_v() }}"></script>
@@ -1039,9 +1034,7 @@
   <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
   {% include "feedback_box.html" %}
   <script src="/static/feedback.js?v={{ asset_v() }}"></script>
-  <div id="setup-wizard"{% if setup_pending %} data-pending="1"{% endif %} hidden></div>
-  {% if packaged() %}<script src="/static/backup-settings.js?v={{ asset_v() }}"></script>{% endif %}
-  <script src="/static/setup-wizard.js?v={{ asset_v() }}"></script>
+  {% include "setup_scripts.html" %}
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('voice') %}<script src="/static/ai-tts.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('news') %}<script src="/static/news-alerts.js?v={{ asset_v() }}"></script>{% endif %}

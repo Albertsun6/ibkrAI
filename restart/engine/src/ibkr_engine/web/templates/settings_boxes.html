@@ -1,0 +1,8 @@
+<div class="grokbot-box" id="transfer-box" data-set="system">
+  <div class="set-head">
+    <h3>换电脑</h3>
+    <button type="button" class="btn" id="transfer-link" data-open-transfer="export" data-import="{{ 1 if packaged() else 0 }}" data-ai-action="transfer.open">导出</button>
+    {% if packaged() %}<button type="button" class="btn" data-open-transfer="import" data-ai-action="transfer.open">导入</button>{% endif %}
+  </div>
+</div>
+{% if packaged() %}{% include "backup_box.html" %}{% endif %}

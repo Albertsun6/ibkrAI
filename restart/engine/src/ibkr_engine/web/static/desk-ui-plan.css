@@ -201,10 +201,23 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-pie-leg b { min-width: 62px; text-align: right; margin-left: auto; padding-left: 10px; font-weight: var(--fw-medium); color: var(--c-text); }
 .dui-pie-leg .is-loan, .dui-pie-leg .is-loan b { color: var(--c-down); }
 .dui-pie-leg i { width: 8px; height: 8px; border-radius: 2px; }
+.tf-row { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 10px; margin: 0 0 10px; }
+.tf-row .dui-inp { width: 100%; box-sizing: border-box; }
 .dui-vline { display: block; width: 100%; overflow: visible; }
-.dui-vline polyline { fill: none; stroke: var(--c-brand); stroke-width: 1.5; stroke-linejoin: round; }
-.dui-vline polygon { fill: var(--c-brand); fill-opacity: .12; }
-.dui-vline line { stroke: var(--c-text-3); stroke-dasharray: 2 2; }
+.dui-vline polyline { fill: none; stroke: var(--c-trade-buy); stroke-width: 1; }
+.dui-vline polygon { fill: var(--c-trade-buy); fill-opacity: .12; }
+.dui-vline path { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.dui-vline path.up { stroke: var(--c-up); }
+.dui-vline path.down { stroke: var(--c-down); }
+.dui-vline path.fill { stroke: none; fill-opacity: .22; }
+.dui-vline path.fill.up { fill: var(--c-up); }
+.dui-vline path.fill.down { fill: var(--c-down); }
+.dui-vline.is-big text { font-size: 12px; }
+.dui-vline text.is-base { fill: var(--c-trade-buy); }
+.dui-vline text.say { visibility: hidden; fill: var(--c-text); }
+.dui-vline g:hover text.say { visibility: visible; }
+.dui-vline tspan.up { fill: var(--c-up); }
+.dui-vline tspan.down { fill: var(--c-down); }
 .dui-vline text { font-size: 9.5px; fill: var(--c-text-2); }
 .dui-vline rect { fill: transparent; }
 .dui-vline circle { fill: var(--c-brand); opacity: 0; }

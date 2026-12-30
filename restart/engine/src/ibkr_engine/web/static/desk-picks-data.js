@@ -708,7 +708,7 @@
       if (ver) verDisp = "v" + ver + (sha ? " · " + sha : "");
     }
     var verHtml = verDisp
-      ? '<a class="ver-badge mono" href="#status" title="查看版本与更新日志">' + esc(verDisp) + "</a>"
+      ? '<a class="ver-badge mono" href="#status?tab=system" title="查看版本与更新日志">' + esc(verDisp) + "</a>"
       : "";
     var updHtml = (verDisp && window.DeskUpdater && typeof window.DeskUpdater.footerHtml === "function")
       ? window.DeskUpdater.footerHtml()

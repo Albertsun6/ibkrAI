@@ -284,7 +284,7 @@ def test_dashboard_and_reports_routes(engine, fake, clock):
     assert ">距强平</h3>" in page.text
     assert "近似上一交易日净值" in page.text
     assert "<h2>成交</h2>" in page.text
-    assert "<h2>Flex</h2>" in page.text
+    assert "<h3>Flex</h3>" in page.text
     assert "黄 5% / 橙 2.5% / 红 1.25%" in page.text
     top = page.text.split("<header", 1)[1].split("</header>", 1)[0]
     assert top.index('id="clock-et"') < top.index('id="clock-hk"') < top.index('id="session-badge"')

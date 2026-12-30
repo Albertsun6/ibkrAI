@@ -2,6 +2,9 @@
 .sw-mask { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--c-body); color: var(--c-text); }
 .sw-mask.is-over { background: rgba(7, 10, 19, .55); }
 .sw-card { display: flex; width: min(860px, 100%); height: min(620px, 100%); background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 12px; overflow: hidden; }
+.sw-card.is-one { width: min(560px, 100%); height: auto; }
+.sw-body details { margin: 0 0 14px; }
+.sw-body summary { margin-bottom: 10px; color: var(--c-text-meta); cursor: pointer; }
 .sw-side { flex: 0 0 200px; padding: 24px 16px; background: var(--c-nav); border-right: 1px solid var(--c-line); }
 .sw-side h2 { margin: 0 0 16px 8px; font-size: 16px; }
 .sw-side ol { margin: 0; padding: 0; list-style: none; }

@@ -28,7 +28,17 @@
 2. 一个盈透证券账户，实盘或模拟盘都行。
 3. 装好并登录 [IB Gateway](https://www.interactivebrokers.com/en/trading/ibgateway-stable.php)，这是盈透官方的连接程序，免费。
 
-## 下载和安装
+## 让 AI 帮你装
+
+把下面这句话发给能在你电脑上运行命令的 AI 助手，比如 Claude Code：
+
+```text
+请帮我在这台 Mac 上安装合天。先完整读一遍 https://raw.githubusercontent.com/Albertsun6/ibkrAI/main/docs/install-for-ai.md ，告诉我你要做什么，我同意后再一步步做。密码、验证码和密钥我自己输，不要问我要。
+```
+
+它会下载、安装合天和 IB Gateway。你只要选备份文件、输密码、登录。只能聊天、不能操作电脑的 AI 装不了，但可以照着说明一步步教你。
+
+## 自己下载和安装
 
 1. 打开[下载页](https://github.com/Albertsun6/ibkrAI/releases/latest)，在 Assets 里下载 `hetian-版本号-mac.zip`。
 2. 双击解开，再双击里面的「安装合天」。

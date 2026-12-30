@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from ibkr_engine import setup_wizard as wizard
 from ibkr_engine.account_ledger import connected_kind, remember_account
 from ibkr_engine.auto_updater import BOOT_ID
+from ibkr_engine.ib.gateway_config import read_only_checked
 from ibkr_engine.ib.gateway_probe import probe_gateway
 from ibkr_engine.runtime import Engine
 from ibkr_engine.secrets import SecretError
@@ -90,6 +91,20 @@ def register_setup_routes(
                 # 下次启动先按这种账户打开账本，少重启一次。真正记账前还会再核对。
                 remember_account(cfg.data_dir, result["account"])
             return result
+
+        return await _write(request, work)
+
+    @app.post("/api/setup/read-only")
+    async def api_setup_read_only(request: Request) -> Any:
+        """Gateway 现在勾没勾 Read-Only API。面板没连着就不问。"""
+        def work(_body: dict[str, Any]) -> Any:
+            cfg = engine.cfg
+            if not engine.broker.is_connected() or not probing.acquire(blocking=False):
+                return {"ok": True, "read_only": None}
+            try:
+                return {"ok": True, "read_only": read_only_checked(cfg.ib_host, cfg.ib_port)}
+            finally:
+                probing.release()
 
         return await _write(request, work)
 

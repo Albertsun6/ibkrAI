@@ -58,6 +58,6 @@
   /* 直接打开 #status 时，dashboard.js 已经先切过页了。 */
   if (typeof document !== "undefined" && /^#status/.test(root.location.hash)) {
     onPage();
-    if (root.__deskFocusBox === BOX) { root.__deskFocusBox = ""; setTimeout(function () { document.getElementById(BOX).scrollIntoView({ block: "start" }); }, 60); }
+    if (root.__deskFocusBox === BOX) { root.__deskFocusBox = ""; setTimeout(function () { root.SettingsPage.showBox(BOX); }, 60); }
   }
 })(typeof window !== "undefined" ? window : globalThis);
