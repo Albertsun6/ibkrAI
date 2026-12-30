@@ -45,14 +45,14 @@ def test_levels_and_lots_per_strategy():
     assert sorted((x["p"], x["qty"]) for x in levels if x["kind"] == "sell") == [(107, 100), (107.5, 100), (108, 100)]
     assert not [x for x in levels if x["kind"] == "grid"]
     grid = js("M.levels({...D.p, strategy: '2', stop_low: 98.75, stop_high: 109.25})", p=BASE)
-    assert [(x["p"], x["qty"]) for x in grid if x["kind"] == "grid"] == [(102, 22), (103, 22), (104, 22), (105, 22), (106, 22)]
-    assert {x["qty"] for x in grid if x["kind"] in ("buy", "sell")} == {70}
+    assert [(x["p"], x["qty"]) for x in grid if x["kind"] == "grid"] == [(102, 27), (103, 27), (104, 27), (105, 27), (106, 27)]
+    assert {x["qty"] for x in grid if x["kind"] in ("buy", "sell")} == {82}  # 82×3 + 27×2 = 300，单边铺满
 
 
 def test_grid_loses_the_same_on_both_sides():
-    """两头各 70，格子 22：下两格在 102、103 买，上两格在 105、106 卖，都带到止损。"""
+    """两头各 82，格子 27：下两格在 102、103 买，上两格在 105、106 卖，都带到止损。"""
     out = js("M.outcome({...D.p, strategy: '2', stop_low: 98.75, stop_high: 109.25})", p=BASE)
-    assert out["down"] == out["up"] == 210 * 1.75 + 22 * (3.25 + 4.25)
+    assert out["down"] == out["up"] == 246 * 1.75 + 27 * (3.25 + 4.25)
 
 
 def test_mnq_counts_two_dollars_a_point_and_quarter_ticks():

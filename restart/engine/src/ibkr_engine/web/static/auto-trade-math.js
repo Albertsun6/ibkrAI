@@ -5,10 +5,10 @@
   /* 网格一格多宽。比 narrow 还窄就不够付手续费，下单程序不开网格；和 autotrade 的 spec.py 同一个数 */
   function step(p) { return (p.high - p.low - 2 * p.dev) / 6; }
   function narrow(p) { return step(p) < (p.symbol === "MNQ" ? 4 : p.symbol === "SPCX" ? 0.05 : Math.max(0.02, 0.05 * p.low / 150)); }
-  /* 两头各三档，网格类两头用七成，剩下三成分给中间四格 */
+  /* 两头各三档。网格四格里两格买、两格卖，不会同时拿着，所以三档加两格正好是总股数，往上往下一样 */
   function lots(p) {
-    var grid = p.strategy !== "1";
-    return { edge: Math.floor(p.shares * (grid ? 0.7 : 1) / 3 + 1e-9), cell: grid && !narrow(p) ? Math.floor(p.shares * 0.3 / 4 + 1e-9) : 0 };
+    var grid = p.strategy !== "1", edge = Math.floor(grid ? p.shares * 14 / 51 + 1e-9 : p.shares / 3 + 1e-9);
+    return { edge: edge, cell: grid && !narrow(p) ? Math.floor((p.shares - 3 * edge) / 2) : 0 };
   }
   /* 发单时按最小跳动取整，正好在两格中间的取偶数那格，和下单程序一样 */
   function snap(symbol, v) {

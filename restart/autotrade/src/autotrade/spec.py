@@ -65,5 +65,11 @@ def spec_for(symbol, price, dev):
 
 
 def lots(strategy, shares):
-    """两头每档、中间每格各几股。和页面 auto-trade-math.js 的 lots 同一算法。"""
-    return (shares // 3, 0) if strategy == "1" else (shares * 7 // 30, shares * 3 // 40)
+    """两头每档、中间每格各几股。和页面 auto-trade-math.js 的 lots 同一算法。
+
+    网格四格里两格买、两格卖，不会同时拿着：跌到底是两头三档加两格，涨到顶也是，凑起来就是总股数。
+    """
+    if strategy == "1":
+        return shares // 3, 0
+    edge = shares * 14 // 51
+    return edge, (shares - 3 * edge) // 2

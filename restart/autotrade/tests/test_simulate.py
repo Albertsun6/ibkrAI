@@ -163,7 +163,7 @@ def test_old_box_grid_round_trip(monkeypatch):
     s = session([(0, 151.7), (5, 151.65), (10, 151.85), (15, 151.45), (20, 151.75), (120, 151.75)])
     r = play(s, version=2, shares=4000, sig={T0: ((151.3, 152.1), 0, 0)})
     assert r["info"]["cells"] == 1 and all(t["grid"] for t in r["trades"])
-    assert r["net"] == pytest.approx(300 * (0.2 + 0.05 - 0.02 - 0.01), abs=1)
+    assert r["net"] == pytest.approx(353 * (0.2 + 0.05 - 0.02 - 0.01), abs=1)
 
 
 def test_two_trend_signals_stop_the_short_side():
@@ -237,3 +237,6 @@ def test_same_lots_as_the_page():
     page = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     for k, rows in page.items():
         assert rows == [list(lots(k, 3 * i + 3)) for i in range(4000)]
+    for n in range(15, 3000):  # 单边铺满：三档加两格就是总股数，除不尽最多差一股
+        edge, cell = lots("2", n)
+        assert 0 <= n - 3 * edge - 2 * cell <= 1
