@@ -18,9 +18,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.atomic_json import safe_csv_cell
+from ibkr_engine.flex_confirm import flex_status_fields
 from ibkr_engine.lot_pairing import EPS, compute_lot_pairings
 from ibkr_engine.pnl_reports import _normalize_all_fills
-from ibkr_engine.trader_reports import resolve_trader_id
+from ibkr_engine.trader_reports import resolve_trader_id, split_pending_rpnl_by_lot
 from ibkr_engine.us_session import equity_trade_date, is_early_close
 
 ET = ZoneInfo("America/New_York")
@@ -250,6 +251,7 @@ def _prepare_enriched_fills(
                 "comm_ccy": comm_ccy,
                 "comm_usd": comm_ccy * fx,
                 "broker_rpnl_usd": rpnl_usd,
+                "reconciled": flex_status_fields(raw or {}, date_et, "")["reconciled"],
                 "order_group_key": _order_group_key(f, date_et),
                 "name_zh": name_lookup.get(sym_u, ""),
                 "exchange": str((raw or {}).get("exchange") or f.get("exchange") or "").strip(),
@@ -550,6 +552,7 @@ def build_pnl_time_report(
         trader_config=trader_config,
     )
     pairing_map = compute_lot_pairings(enriched, manual_pairings, manual_match_groups=manual_match_groups)
+    split_pending_rpnl_by_lot(enriched, by_exec_id, pairing_map)
 
     all_dates = sorted({ef["date_et"] for ef in enriched if ef["date_et"]})
     now_et_day = (now_utc or datetime.now(timezone.utc)).astimezone(ET).date()
