@@ -32,9 +32,9 @@ def _run_node(script: str) -> dict:
 def test_ui_catalog_metadata_and_no_overlap_with_ui_navigate():
     from ibkr_engine import ai_ui_catalog, mcp_readonly
 
-    assert len(ai_ui_catalog.UI_CONTROL_CATALOG) == 21
-    assert len(ai_ui_catalog.ALL_ACTION_IDS) == 21
-    assert len(set(ai_ui_catalog.ALL_ACTION_IDS)) == 21
+    assert len(ai_ui_catalog.UI_CONTROL_CATALOG) == 22
+    assert len(ai_ui_catalog.ALL_ACTION_IDS) == 22
+    assert len(set(ai_ui_catalog.ALL_ACTION_IDS)) == 22
 
     full_schema = ai_ui_catalog.build_ui_control_tool_schema(scoped=False)
     schema_param_keys = set(full_schema["inputSchema"]["properties"]["params"]["properties"].keys())
@@ -247,9 +247,9 @@ def test_router_and_scoped_schema_preserve_limits():
     assert "list.set_sort" in enum_vals
     assert "global.set_theme" in enum_vals
 
-    # 全量（Live / Cloud）枚举为 21 项
+    # 全量（Live / Cloud）枚举为 22 项
     full_schema = ai_ui_catalog.build_ui_control_tool_schema(scoped=False)
-    assert len(full_schema["inputSchema"]["properties"]["action_id"]["enum"]) == 21
+    assert len(full_schema["inputSchema"]["properties"]["action_id"]["enum"]) == 22
 
 
 def test_phase2_long_tail_validators_and_tier0_commands():

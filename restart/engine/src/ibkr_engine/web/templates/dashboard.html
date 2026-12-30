@@ -58,6 +58,8 @@
       <a href="#status" data-page="status">状态</a>
       <a href="#status" data-page="status" data-focus-box="feature-settings-box">功能</a>
       <a href="#" data-open-setup="1">首次配置向导</a>
+      <a href="#" id="transfer-link" data-open-transfer="export" data-import="{{ 1 if packaged() else 0 }}" data-ai-action="transfer.open">导出</a>
+      {% if packaged() %}<a href="#" data-open-transfer="import" data-ai-action="transfer.open">导入</a>{% endif %}
       {% if packaged() %}<a href="#status" data-page="status" data-focus-box="backup-box">备份与恢复</a>
       <a href="#status" data-page="status" data-focus-box="version-info-box">版本与升级</a>{% endif %}
       <a href="#status" data-page="status" data-focus-box="owner-settings-box">{{ '归属管理' if feature_on('owners') else '对账配置' }}</a>
@@ -1039,9 +1041,7 @@
   <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
   {% include "feedback_box.html" %}
   <script src="/static/feedback.js?v={{ asset_v() }}"></script>
-  <div id="setup-wizard"{% if setup_pending %} data-pending="1"{% endif %} hidden></div>
-  {% if packaged() %}<script src="/static/backup-settings.js?v={{ asset_v() }}"></script>{% endif %}
-  <script src="/static/setup-wizard.js?v={{ asset_v() }}"></script>
+  {% include "setup_scripts.html" %}
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-live-audio.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('voice') %}<script src="/static/ai-tts.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('news') %}<script src="/static/news-alerts.js?v={{ asset_v() }}"></script>{% endif %}

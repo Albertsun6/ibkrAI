@@ -193,6 +193,7 @@ _UI_EXTRA_SYNONYMS: dict[str, str] = {
     "returns.inspect_deep": "下钻 穿透 返回 入场基准 出场基准 报告子表",
     "bookkeeping.prefill_entry": "记一笔 录入弹窗 记账弹窗 费用 预填",
     "auto_trade.prefill": "自动交易 预测 高低点",
+    "transfer.open": "导出 导入 备份 换电脑 搬家",
     "status.control_card": "更新日志 审计视图 工具调用 提示词筛选 拒单翻译",
 }
 
@@ -436,7 +437,7 @@ def _resolve_explicit_symbol_in_ui(clean: str, company_names: dict[str, Any] | N
 
 
 def _extract_deterministic_ui_params(clean: str, *, context: dict[str, Any] | None = None, company_names: dict[str, Any] | None = None) -> tuple[str, dict[str, Any], str, float] | None:
-    """高置信度语义槽位直提：覆盖 21 项注册 ui_control 口语变体与当前页指代（F9/F10/F11/F12 强防冲突）。"""
+    """高置信度语义槽位直提：覆盖 22 项注册 ui_control 口语变体与当前页指代（F9/F10/F11/F12 强防冲突）。"""
     s = clean.lower()
     ctx = context or {}
     cur_page = _normalize_page(ctx)

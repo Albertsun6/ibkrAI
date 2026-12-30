@@ -146,6 +146,8 @@
     welcome: function () {
       return head("欢迎使用合天", "接下来几步把面板配成你自己的。每一步都能跳过，以后在左下角「设置 → 首次配置向导」里随时再改。") +
         "<p>先在这台电脑上打开 IB Gateway 并登录。用实盘还是模拟盘，看你登录的是哪个账户，合天会自动认出来。还没装也可以先跳过。</p>" +
+        (state.data.can_import ? '<div class="sw-src"><p><strong>从旧电脑搬过来</strong></p><p>旧电脑的合天里点「设置 → 导出」，把文件拷过来。账本、设置和密钥都会带上，不用重新填。</p>' +
+          root.HetianTransfer.fieldsHtml("import") + '<div class="sw-row"><button type="button" class="sw-btn" data-sw="import">导入</button></div></div>' : "") +
         note("合天能下单。每一笔都要你本人确认才会发出去，AI 和语音只能帮你填好，不能替你确认。");
     },
     gateway: function () {
@@ -395,6 +397,20 @@
     done: function () { run(function () { return finish(false); }); },
     restart: function () { run(function () { return finish(true); }); },
     probe: function () { run(probe); },
+    "import": function () {
+      /* 重画会清掉选好的文件，所以成功前不走 run()。 */
+      var box = el().querySelector(".sw-body"), said = box.querySelector('[role="alert"]');
+      if (state.busy) return;
+      state.busy = true;
+      said.innerHTML = note("正在导入…");
+      root.HetianTransfer.send("import", box).then(function (r) {
+        state.busy = false;
+        if (!r.ok) { said.innerHTML = note(esc(r.error || "没有成功，请重试。"), "is-bad"); return; }
+        el().querySelector(".sw-foot").innerHTML = "";
+        box.innerHTML = head("正在导入…", "大约一分钟，好了会自动刷新，请不要关掉这个页面。");
+        root.DeskUpdater.waitForPackage(r.old_boot_id, "正在导入");
+      });
+    },
     rename: function (b) {
       var id = b.getAttribute("data-id"), name = el().querySelector('[data-person="' + id + '"]').value.trim();
       run(function () { return renamePerson(id, name); });

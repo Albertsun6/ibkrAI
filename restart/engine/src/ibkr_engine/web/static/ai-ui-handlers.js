@@ -426,6 +426,9 @@
     return { ok: false, error: "自动交易没有打开" };
   });
 
+  // ---------------- 导出、导入：只打开窗口，密码由用户自己输 ----------------
+  reg("transfer.open", function (p) { return root.HetianTransfer.open((p || {}).direction); });
+
   // ---------------- 域 9：status_cards（状态设置页卡片只读操控，1 项） ----------------
   reg("status.control_card", function (p) {
     var o = p || {};
