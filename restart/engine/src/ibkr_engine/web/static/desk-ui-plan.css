@@ -135,8 +135,11 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-col small { color: var(--c-text-2); font-size: 13px; line-height: 1.2; }
 .dui-col.is-main { margin: 0; padding: 0 16px; border-left: 1px solid var(--c-line); }
 .dui-col.is-main ~ .dui-col { margin: 0; padding: 0 clamp(8px, calc((100vw - 900px) / 14), 24px); border-left: 1px solid var(--c-line); }
-.dui-hero { min-width: 2.6em; padding: 2px 6px; border-radius: var(--r-sm); font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.dui-hero { min-width: 240px; box-sizing: border-box; padding: 2px 6px; border-radius: var(--r-sm); font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
 .dui-hero b { font-weight: var(--fw-semibold); }
+.dui-hero i { font-size: .62em; font-style: normal; } /* 只有这个大数字才缩小数位，小字号处不缩 */
+.dui-hero.is-long { font-size: 38px; line-height: 44px; } /* 十万以上缩一点，宽度不变 */
+@media (max-width: 1120px) { .dui-hero { min-width: 192px; font-size: 36px; } .dui-hero.is-long { font-size: 31px; line-height: 36px; } .dui-col.is-main { padding: 0 8px; } .dui-countdown small { display: none; } }
 .dui-hero.is-tick-up { animation: dui-jump-up .9s ease-out; }
 .dui-hero.is-tick-down { animation: dui-jump-down .9s ease-out; }
 @keyframes dui-jump-up { 0% { background: color-mix(in srgb, var(--c-up) 45%, transparent); transform: translateY(-3px) scale(1.05); } }
@@ -162,6 +165,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 #at-chart .pbar { flex: none; }
 #at-chart .dui-chart { flex: 1; height: auto; min-height: 0; }
 .dui-countdown { color: var(--c-text-2); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dui-countdown small { font-size: inherit; }
 .dui-countdown b { margin-left: 4px; color: var(--c-text); font-size: 22px; font-weight: var(--fw-semibold); vertical-align: -2px; }
 .dui-countdown.is-soon b { color: var(--c-warn); }
 .dui-kv-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
@@ -175,8 +179,10 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-trade > .dui-trade-top { grid-template-columns: auto auto 1fr auto; align-items: baseline; }
 .dui-orders { display: grid; gap: 4px; }
 .dui-orders > div { display: grid; grid-template-columns: 28px 62px 78px 46px 1fr; gap: 6px; white-space: nowrap; align-items: baseline; padding: 5px 10px; border: 1px solid var(--c-line); border-radius: var(--r); }
-.dui-orders.is-pairs > div { grid-template-columns: 32px 78px 14px 78px 46px 1fr; }
-.dui-orders.is-pairs > .is-done { background: var(--c-muted); }
+.dui-orders.is-pairs > div { grid-template-columns: 54px 76px 14px 76px 42px 1fr; }
+.dui-orders.is-pairs b { font-weight: var(--fw-regular); }
+.dui-orders.is-pairs .is-on b, .dui-orders .is-state { font-weight: var(--fw-bold); }
+.dui-orders.is-pairs > .is-done { background: color-mix(in srgb, var(--c-text) 16%, var(--c-bg)); border-color: var(--c-text-2); box-shadow: inset 4px 0 0 var(--c-text); }
 .dui-orders + .dui-orders { margin-top: 8px; }
 .dui-order-sets { display: grid; gap: 8px; }
 .dui-order-sets + .dui-orders { margin-top: 8px; }
@@ -229,7 +235,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
   .dui-acts .dui-btn { flex: 1; justify-content: center; text-align: center; min-height: 46px; font-size: 17px; box-shadow: var(--shadow-dropdown); }
   .dui-trade > div { gap: 5px; }
   .dui-orders > div { grid-template-columns: 24px 60px 76px 1fr; gap: 5px; }
-  .dui-orders.is-pairs > div { grid-template-columns: 26px 68px 12px 68px 38px 1fr; gap: 4px; padding: 5px 6px; font-size: 13px; }
+  .dui-orders.is-pairs > div { grid-template-columns: 46px 68px 12px 68px 38px 1fr; gap: 4px; padding: 5px 6px; font-size: 13px; }
   .dui-lg .dui-trade > div, .dui-lg .dui-trade .dui-muted { font-size: 14px; }
   .dui-body.dui-lg { max-width: calc(100vw - 84px); } /* 顶栏比手机宽，会把页面撑宽；减掉侧栏和两边留白 */
   .dui-lg .dui-top-row, .dui-lg .dui-top-row .dui-spacer { flex-wrap: wrap; flex-shrink: 1; }

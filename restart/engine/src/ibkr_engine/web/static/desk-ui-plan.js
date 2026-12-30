@@ -184,11 +184,13 @@
     }).join("") + "</div>";
   }
 
-  /* 一买一卖配成一对，一对一行，先做的写前面。items: [{no, buy（先买）, from, to, qty, done（前一半已经成交）}] */
+  /* 一买一卖配成一对，一对一行，先做的写前面。买绿卖红，挂着的那半边加粗。
+     items: [{no, buy（先买）, from, to, qty, done（前一半已经成交）, both（两边都挂着，谁先到都行）}] */
   function orderPairs(items) {
-    var leg = function (buy, price, on) { return '<span class="' + (on ? buy ? "is-buy" : "is-sell" : "dui-muted") + '">' + (buy ? "买 " : "卖 ") + "<b>" + esc(price) + "</b></span>"; };
+    var leg = function (buy, price, on) { return '<span class="' + (buy ? "is-buy" : "is-sell") + (on ? " is-on" : "") + '">' + (buy ? "买 " : "卖 ") + "<b>" + esc(price) + "</b></span>"; };
     return '<div class="dui-orders is-pairs num">' + items.map(function (o) {
-      return "<div" + (o.done ? ' class="is-done"' : "") + "><small>" + esc(o.no || "") + "</small>" + leg(o.buy, o.from, !o.done) + '<span class="dui-muted">→</span>' + leg(!o.buy, o.to, o.done) + "<span>" + esc(o.qty) + '</span><span class="' + (o.done ? "" : "dui-muted") + '">' + (o.done ? "已" : "等") + (o.buy ? "买" : "卖") + "</span></div>";
+      return "<div" + (o.done ? ' class="is-done"' : "") + "><small>" + esc(o.no || "") + "</small>" + leg(o.buy, o.from, !o.done) + '<span class="dui-muted">' + (o.both ? "⇄" : "→") + "</span>" + leg(!o.buy, o.to, o.done || o.both) +
+        "<span>" + esc(o.qty) + '</span><span class="' + (o.done ? "is-state" : "dui-muted") + '">' + (o.both ? "都等" : (o.done ? "已" : "等") + (o.buy ? "买" : "卖")) + "</span></div>";
     }).join("") + "</div>";
   }
 

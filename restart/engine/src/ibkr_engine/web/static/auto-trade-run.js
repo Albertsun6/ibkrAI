@@ -121,18 +121,22 @@
       return { no: o.tag, buy: o.side > 0, what: { entry: "开仓", take: "止盈", stop: "止损", close: "平仓" }[o.kind], price: ctx.money(o.price), qty: o.qty, unit: ctx.unit(p), note: o.stop ? "止损 " + ctx.money(o.stop) : "" };
     })) : "");
   }
-  /* 网格：一买一卖一行，中间几格在上，两头在下。已经成交的那半边写「已买」「已卖」 */
+  /* 网格：手里已经成交的在最上面，再是中间几格，两头在下。两头同一对两边都挂着的并成一行 */
   function gridList(p, list, size) {
     var U = root.DeskUI, M = root.AutoTradeMath, lines = M.levels(p).filter(function (l) { return l.kind === "grid"; }).map(function (l) { return l.p; });
-    var stops = list.filter(function (o) { return o.kind === "stop" || o.kind === "close"; }), rest = list.filter(function (o) { return stops.indexOf(o) < 0; });
-    var pairs = function (mid) {
-      var mine = rest.filter(function (o) { return (lines.indexOf(o.price) >= 0) === mid; }).map(function (o) {
-        var done = o.kind === "take", other = M.mate(p, o.price, o.side);
-        return { no: o.tag, buy: done ? o.side < 0 : o.side > 0, from: ctx.money(done ? other : o.price), to: ctx.money(done ? o.price : other), qty: size(o.qty), done: done, low: Math.min(o.price, other) };
-      });
-      return mine.length ? U.orderPairs(mid ? mine.sort(function (a, b) { return b.low - a.low; }) : mine) : "";
+    var stops = list.filter(function (o) { return o.kind === "stop" || o.kind === "close"; }), rows = [];
+    list.forEach(function (o) {
+      if (stops.indexOf(o) >= 0) return;
+      var done = o.kind === "take", other = M.mate(p, o.price, o.side), low = Math.min(o.price, other), high = Math.max(o.price, other);
+      var twin = !done && rows.filter(function (r) { return !r.done && !r.both && r.low === low && r.high === high && r.n === o.qty && r.buy !== o.side > 0; })[0];
+      if (twin) return Object.assign(twin, { both: true, buy: true, from: ctx.money(low), to: ctx.money(high), no: twin.no + "/" + String(o.tag).replace("#", "") });
+      rows.push({ no: o.tag, buy: done ? o.side < 0 : o.side > 0, from: ctx.money(done ? other : o.price), to: ctx.money(done ? o.price : other), qty: size(o.qty), n: o.qty, done: done, low: low, high: high, group: done ? 0 : lines.indexOf(o.price) >= 0 ? 1 : 2 });
+    });
+    var pairs = function (group) {
+      var mine = rows.filter(function (r) { return r.group === group; }).sort(function (a, b) { return b.low - a.low; });
+      return mine.length ? U.orderPairs(mine) : "";
     };
-    return pairs(true) + pairs(false) + (stops.length ? U.orderRows(stops.map(function (o) {
+    return pairs(0) + pairs(1) + pairs(2) + (stops.length ? U.orderRows(stops.map(function (o) {
       return { no: o.tag, buy: o.side > 0, what: o.kind === "stop" ? "止损" : "平仓", price: ctx.money(o.price), qty: o.qty, unit: ctx.unit(p) };
     })) : "") + '<div class="dui-muted">止损 买 ' + ctx.money(p.stop_low) + " · 卖 " + ctx.money(p.stop_high) + " · " + ctx.clock(p.end_ts) + " 平仓</div>";
   }

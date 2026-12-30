@@ -26,6 +26,11 @@
   function clock(ts, seconds) { var d = new Date(ts * 1000); return two(d.getHours()) + ":" + two(d.getMinutes()) + (seconds ? ":" + two(d.getSeconds()) : ""); }
   function day(ts) { var d = new Date(ts * 1000); return two(d.getMonth() + 1) + "/" + two(d.getDate()); }
   function money(v) { return Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function centsHtml(v) {
+    v = Math.round(v * 100) / 100;
+    var t = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2 }).split(".");
+    return (v < 0 ? "−" : v > 0 ? "+" : "") + t[0] + "<i>." + t[1] + "</i>";
+  }
   function signed(v) { v = Math.round(v); return (v < 0 ? "−" : v > 0 ? "+" : "") + Math.abs(v).toLocaleString("en-US"); }
   function nextDay(p) { return '<span class="dui-next-day">' + (day(p.end_ts) !== day(p.start_ts) ? "+1" : "") + "</span>"; }
   function span(sec) {
@@ -46,10 +51,10 @@
     var r = p.result && p.result.strategies && p.result.strategies[p.strategy];
     return r && !r.skipped ? r.net : null;
   }
-  function netHtml(p) {
-    var v = netOf(p);
-    if (v != null && root.AutoTradeRun.stopped(p)) return '<b class="dui-muted" data-tip="程序停了，这是它最后报的">' + signed(v) + "</b>";
-    return v == null ? "--" : '<b class="' + root.DeskUI.pnlCls(v) + '">' + signed(v) + "</b>";
+  function netHtml(p, cents) {  // cents：带两位小数，监控页的大数字用
+    var v = netOf(p), text = (cents ? centsHtml : signed)(v || 0);
+    if (v != null && root.AutoTradeRun.stopped(p)) return '<b class="dui-muted" data-tip="程序停了，这是它最后报的">' + text + "</b>";
+    return v == null ? "--" : '<b class="' + root.DeskUI.pnlCls(v) + '">' + text + "</b>";
   }
   var names = null;
   function nameOf(symbol) {
@@ -265,7 +270,7 @@
       ["最低", money(r.low) + ' <span class="dui-muted">差 ' + money(Math.abs(p.low - r.low)) + "</span>"],
       ["最高", money(r.high) + ' <span class="dui-muted">差 ' + money(Math.abs(p.high - r.high)) + "</span>"]]);
     return '<div class="dui-pin">' + U.topPanel([back + '<div class="dui-col"><small>' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + '</small><strong class="dui-code">' + esc(p.symbol) + "</strong></div>" +
-        '<div class="dui-col is-main"><small>盈亏 <span id="at-back" data-tip="盈亏 ÷ 投入"></span></small><span class="dui-hero" id="at-net" data-tip="手续费已经减掉">' + netHtml(p) + "</span></div>" +
+        '<div class="dui-col is-main"><small>盈亏 <span id="at-back" data-tip="盈亏 ÷ 投入"></span></small><span class="dui-hero" id="at-net" data-tip="手续费已经减掉">' + netHtml(p, true) + "</span></div>" +
         (ended ? "" : (p.live ? '<div class="dui-col"><small>持仓</small><span class="dui-figure" id="at-pos" data-tip="负数是卖空"></span></div>' : "") +
           '<div class="dui-col"><small>现价 <span id="at-pct" data-tip="和昨天收盘比"></span></small><span class="dui-figure is-last" id="at-last">--</span></div>' +
           (p.live ? '<div class="dui-col"><small>均价</small><span class="dui-figure is-avg" id="at-avg"></span></div>' : "")) +
@@ -318,7 +323,7 @@
     var left = $("at-left"), own = root.AutoTradeRun.quote(p), last = priceOf(p), sec = p.end_ts - now();
     if (!left) return;
     left.classList.toggle("is-soon", p.state === "进行中" && sec <= 300);
-    left.innerHTML = p.state === "已结束" ? "<b>已结束</b>" : p.state === "进行中" ? "距截止 <b>" + span(sec) + "</b>" : "距开始 <b>" + span(p.start_ts - now()) + "</b>";
+    left.innerHTML = p.state === "已结束" ? "<b>已结束</b>" : p.state === "进行中" ? "<small>距截止 </small><b>" + span(sec) + "</b>" : "<small>距开始 </small><b>" + span(p.start_ts - now()) + "</b>";
     if ($("at-last")) {
       $("at-last").textContent = last == null ? "--" : money(last);
       $("at-last").setAttribute("data-tip", last != null && !own && isOld(p.symbol) ? "旧价" : "现价");
@@ -332,8 +337,9 @@
     }
     if (p.live) {
       root.AutoTradeRun.tick(p);
-      var value = netOf(p), pay = root.AutoTradeRun.back(p), html = netHtml(p);
+      var value = netOf(p), pay = root.AutoTradeRun.back(p), html = netHtml(p, true);
       if ($("at-net").innerHTML !== html) $("at-net").innerHTML = html;
+      $("at-net").classList.toggle("is-long", Math.abs(value) >= 1e5);
       $("at-back").innerHTML = pay == null ? "" : '<span class="' + U.pnlCls(pay) + '">' + U.pct(pay) + "</span>";
       if (before.id === p.plan_id && before.net != null && value != null) flash($("at-net"), before.net, value);
       if ($("at-pos")) {
