@@ -78,7 +78,7 @@
       }
     }
     const qtyCtrl = isFlat
-      ? `<div class="otqty-lock num"><span>${state.qty}</span><small>已锁全部持仓 · 提交自动全撤挂单</small><input type="hidden" data-f="qty" value="${state.qty}"></div>`
+      ? `<div class="otqty-lock num"><span>${Math.abs(Number(state.position && state.position.qty) || 0)}</span><input type="hidden" data-f="qty" value="${state.qty}"></div>`
       : step("qty", state.qty);
     f += row(state.secType === "OPT" ? "张数" : "数量", qtyCtrl);
     if (!isFlat) {

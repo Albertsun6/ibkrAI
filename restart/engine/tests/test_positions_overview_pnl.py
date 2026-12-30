@@ -27,8 +27,14 @@ def test_day_gains_merge_weekend_and_exclude_deposits():
 
 
 def test_range_starts():
-    assert _run('["week","month","quarter"].map(k=>O.rangeStart(k,"2026-12-30"))') == ["2026-12-28", "2026-12-01", "2026-10-01"]
+    assert _run('["week","month","quarter","year"].map(k=>O.rangeStart(k,"2026-12-30"))') == ["2026-12-28", "2026-12-01", "2026-10-01", "2026-01-01"]
     assert _run('O.rangeStart("week","2026-12-27")') == "2026-12-21"
+
+
+def test_nav_points_start_from_previous_close_and_skip_weekend():
+    days = [["2026-12-10", 100], ["2026-12-11", 110], ["2026-12-12", 111], ["2026-12-14", 130], ["2026-12-15", 999]]
+    got = _run(f'O.navPoints({json.dumps(days)}, "2026-12-14", "2026-12-15", 140)')
+    assert got == [{"day": "2026-12-11", "value": 110}, {"day": "2026-12-14", "value": 130}, {"day": "2026-12-15", "value": 140}]
 
 
 def test_alloc_shows_loan_when_cash_negative():
@@ -57,3 +63,15 @@ def test_flex_close_replaces_half_day_nav(tmp_path):
     store.upsert_daily_nav("2026-12-10", 1000.0, 5.0)
     assert store.merge_flex_nav([("2026-12-10", 1080.0), ("2026-12-11", 1100.0)]) == 1
     assert [(d, n) for d, n, _ in store.list_daily_nav()] == [("2026-12-10", 1080.0), ("2026-12-11", 1100.0)]
+
+
+def test_leverage_read_from_fund_name():
+    names = ["三倍做多半导体", "Direxion Daily TSLA Bull 2X Shares", "ProShares UltraPro QQQ", "ProShares Ultra QQQ", "英伟达", "Ulta Beauty", ""]
+    code = (
+        "global.window=global;global.document={addEventListener(){},querySelector(){return null},getElementById(){return null}};"
+        f"require({json.dumps(str(STATIC / 'desk-core.js'))});"
+        f"console.log(JSON.stringify({json.dumps(names)}.map(DeskCore.leverageOf)))"
+    )
+    res = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [3, 2, 3, 2, 1, 1, 3]

@@ -37,7 +37,7 @@ document.body.appendChild(root);
 _RUN = r"""
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const held = (q) => { pos = q ? Object.assign({}, pos, { qty: q }) : null; };
-const see = () => { const s = root._orderTicket.getState(); return [s.intent, s.side, s.qty, s.tif, document.querySelector(".ot").innerHTML.includes("已锁全部持仓")]; };
+const see = () => { const s = root._orderTicket.getState(); return [s.intent, s.side, s.qty, s.tif, document.querySelector(".ot").innerHTML.includes("otqty-lock")]; };
 (async () => {
   await tick();
   const out = {};
