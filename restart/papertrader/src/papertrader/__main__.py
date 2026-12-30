@@ -99,9 +99,9 @@ class App:
                 self.t.on_disconnected()
             self.next_connect = now + RETRY
             self.gw.connect()
-        elif not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
+        elif self.gw.alive() and not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
             self._reset(now)
-        elif self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > LOST:  # 要的一直没给全
+        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > LOST:  # 要的一直没给全
             self._reset(now)
         self.gw.pump(wait)
         if self.gw.fatal:

@@ -201,3 +201,22 @@ def test_saved_before_it_says_done(world, monkeypatch):
     monkeypatch.setattr(app.store, "reply", lambda *a: order.append("reply"))
     app.commands()
     assert order == ["save", "reply"]
+
+
+@pytest.mark.parametrize("why", ["没打招呼", "没给全"])
+def test_reset_really_reconnects(world, monkeypatch, why):
+    """断开重来：等几秒就要连回来，不能每圈都把时间往后推。"""
+    conn, rig, app, turn = world
+    monkeypatch.setattr(rig.gw, "close", lambda: setattr(rig.gw.client.conn, "up", False))
+    if why == "没打招呼":
+        rig.gw.up, rig.gw.hello = False, time.monotonic() - 40
+    else:
+        rig.t.synced, rig.gw.asked = False, time.monotonic() - 70
+    turn()
+    assert not rig.gw.alive()
+    due = app.next_connect
+    turn(3)
+    assert app.next_connect == due and not rig.gw.alive()
+    app.next_connect = 0
+    turn(2)
+    assert rig.gw.alive() and rig.t.ready

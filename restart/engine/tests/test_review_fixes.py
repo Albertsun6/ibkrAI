@@ -180,8 +180,8 @@ def test_failed_import_leaves_no_new_keys(monkeypatch, tmp_path):
     from ibkr_engine.packaged import boot
     from ibkr_engine.web import routes_transfer as rt
 
-    held = {"flex-token": "old", "panel-token": "old2"}
-    new = {"flex-token": "a", "panel-token": "b", "gemini-api-key": "c"}
+    held = {"flex-token": "old", "panel-token": "old2", "webhook-url": "?"}
+    new = {"flex-token": "a", "panel-token": "b", "gemini-api-key": "c", "webhook-url": "d"}
     stuck = []
 
     def save(entry, value):
@@ -193,7 +193,8 @@ def test_failed_import_leaves_no_new_keys(monkeypatch, tmp_path):
         stuck.append(1)
         raise packaged.PackagedError("没成")
 
-    monkeypatch.setattr(transfer, "read_keychain", held.get)
+    monkeypatch.setattr(transfer, "read_keychain", lambda e: None if e == "webhook-url" else held.get(e))  # 有这条，但没读出来
+    monkeypatch.setattr(rt, "has_keychain", held.__contains__)
     monkeypatch.setattr(rt, "save_secret", save)
     monkeypatch.setattr(rt, "remove_secret", held.pop)
     monkeypatch.setattr(rt, "guard_panel_write", lambda *a, **k: None)
@@ -204,7 +205,7 @@ def test_failed_import_leaves_no_new_keys(monkeypatch, tmp_path):
     engine = NS(store=None, auto_updater=NS(switch=lambda _e, work: work()))
     rt.register_transfer_routes(app, engine, deny_panel_api=None, actor_of=str, ip_of=str)
     TestClient(app).post("/api/transfer/import", data={"password": "p"}, files={"file": ("a", b"x")})
-    assert stuck and held == {"flex-token": "a", "panel-token": "old2"}
+    assert stuck and held == {"flex-token": "a", "panel-token": "old2", "webhook-url": "d"}
 
 
 # ---------- 语音 ----------

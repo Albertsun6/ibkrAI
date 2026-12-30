@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from ibkr_engine import packaged, transfer
 from ibkr_engine.packaged import Layout, PackagedError
 from ibkr_engine.runtime import Engine
-from ibkr_engine.secrets import SecretError, remove_secret, save_secret
+from ibkr_engine.secrets import SecretError, has_keychain, remove_secret, save_secret
 from ibkr_engine.web.http_helpers import guard_panel_write, read_json_dict
 
 
@@ -75,16 +75,20 @@ def register_transfer_routes(
                 secrets, name = transfer.take_in(str(form.get("password") or ""), upload.file.read(), layout.backups)
 
                 def switch_over() -> None:
-                    old: dict[str, str | None] = {}
+                    done: list[tuple[str, bool, str | None]] = []  # 写成了的：原来有没有、原来的值
                     try:
                         for entry, value in secrets.items():
-                            old[entry] = transfer.read_keychain(entry)
+                            had, old = has_keychain(entry), transfer.read_keychain(entry)
                             save_secret(entry, value)
+                            done.append((entry, had, old))
                         boot.request_restore(layout, name)
                     except Exception:  # 写到一半不行：原来有的放回去，原来没有的去掉
-                        for entry, value in old.items():
+                        for entry, had, old in done:
                             with contextlib.suppress(Exception):  # 一条放不回去，别的照样放
-                                save_secret(entry, value) if value else remove_secret(entry)
+                                if old:
+                                    save_secret(entry, old)
+                                elif not had:  # 有却没读出来的不删
+                                    remove_secret(entry)
                         raise
 
                 engine.auto_updater.switch(engine, switch_over)
