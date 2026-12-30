@@ -550,6 +550,12 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
   if (!brkHtml.includes('data-ord-key="p_9501"') || !brkHtml.includes('data-ord-key="p_9502"')) {
     throw new Error("Bracket legs failed to produce distinct perm_id data-ord-key: " + brkHtml);
   }
+  // 自动交易一组带三张：到点市价平仓那张没有价，不能当成止盈；进场成交后主单没了也一样
+  const leg = (id, type, extra) => Object.assign({ ib_order_id: id, perm_id: 9600 + id, client_id: 77, parent_id: 601, oca_group: "g2", symbol: "CRWV", side: "SELL", qty: 10, remaining: 10, order_type: type, tif: "GTC", status: "PreSubmitted", manual: true }, extra);
+  const autoLegs = [leg(604, "MKT", { order_ref: "AT1-1-clock" }), leg(602, "LMT", { limit_price: 51, order_ref: "AT1-1-take" }), leg(603, "STP LMT", { limit_price: 44, stop_price: 45, order_ref: "AT1-1-stop" })];
+  const autoEntry = leg(601, "LMT", { parent_id: 0, oca_group: "", side: "BUY", limit_price: 48 });
+  const roles = (list) => (window.IbkrTicketV7.openOrdersSectionHtml({ symbol: "CRWV", openOrders: list }, String).match(/ot-ord-role[^>]*>[^<]+/g) || []).map((x) => x.split(">")[1]).join();
+  if (roles([autoEntry, ...autoLegs]) !== "主单,止盈,止损,到点平仓" || roles(autoLegs) !== "OCA·止盈,OCA·止损,到点平仓") throw new Error("Auto-trade leg labels: " + roles([autoEntry, ...autoLegs]) + " / " + roles(autoLegs));
   const dupIdOrders = [
     { ib_order_id: 5, perm_id: 0, client_id: 71, symbol: "CRWV", side: "BUY", qty: 100, remaining: 100, limit_price: 45.0, order_type: "LMT", tif: "DAY", status: "Submitted", allowed_actions: { can_amend: true, can_cancel: true } },
     { ib_order_id: 5, perm_id: 0, client_id: 0, symbol: "CRWV", side: "SELL", qty: 100, remaining: 100, limit_price: 55.0, order_type: "LMT", tif: "DAY", status: "Submitted", manual: true, allowed_actions: { can_amend: false, can_cancel: false } },
