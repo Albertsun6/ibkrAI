@@ -349,7 +349,7 @@
   }
 
   /* 和个股页同一套图，线换成这条计划的挂单和止损。MNQ 没有个股图，做完的要看当时那一段，还用价位图 */
-  var stock = null, period = "intraday";
+  var stock = null, period = "1min";
   function stockChart(host, p, last) {
     if (!stock || stock.symbol !== p.symbol || stock.view !== period) {
       stock = { symbol: p.symbol, view: period, at: 0, key: "", box: document.createElement("div") };  // 换周期、换股票就从头来，缩放也复位

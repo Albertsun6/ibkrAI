@@ -174,7 +174,8 @@
     return fullLen;
   }
 
-  function defaultRightPad(view, fullLen) {
+  function defaultRightPad(view, fullLen, el) {
+    if (el && el._levels) return Math.round(homeSpanFor(view, fullLen) * 0.4);  // 自动交易的图右边空出一块，不和挂单标签叠在一起
     if (fullLen >= 10 && view !== "intraday" && view !== "d5") return view === "1min" ? 2 : 3;
     return 0;
   }
@@ -567,7 +568,7 @@
       el._anchorRightKey = barKey(el._fullBars[Math.max(0, Math.round(span) - 1)]);
     } else {
       el._winF = { start: Math.max(0, fullLen - span), end: fullLen };
-      el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen) : 0;
+      el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen, el) : 0;
       el._pinnedRight = true;
       el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
     }
@@ -580,7 +581,7 @@
     var fullLen = el._fullBars.length;
     var homeSpan = canZoom(el) ? homeSpanFor(el._view, fullLen) : fullLen;
     el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
-    el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen) : 0;
+    el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen, el) : 0;
     el._pinnedRight = true;
     el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
     el._yScale = 1;
@@ -665,7 +666,7 @@
     }
     el._winF = { start: sIdx, end: eIdx };
     el._pinnedRight = eIdx >= fullLen;
-    el._rightPad = el._pinnedRight ? defaultRightPad(el._view, fullLen) : 0;
+    el._rightPad = el._pinnedRight ? defaultRightPad(el._view, fullLen, el) : 0;
     el._anchorRightKey = barKey(full[Math.max(0, eIdx - 1)]);
     el._rangeId = pr.rangeId || "";
     el._yScale = 1;
@@ -737,7 +738,7 @@
         var homeSpan = homeSpanFor(el._view, fullLen);
         el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
         el._pinnedRight = true;
-        el._rightPad = defaultRightPad(el._view, fullLen);
+        el._rightPad = defaultRightPad(el._view, fullLen, el);
         el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
         el._rangeId = "";
         el._hasWin = true;
