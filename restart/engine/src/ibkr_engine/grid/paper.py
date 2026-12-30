@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import subprocess
@@ -24,6 +25,8 @@ from ibkr_engine.account_ledger import classify_accounts
 from ibkr_engine.config import ENGINE_ROOT
 from ibkr_engine.grid.auto_trade import CHANGEABLE, PlanError, mark
 
+log = logging.getLogger(__name__)
+
 HOME = ENGINE_ROOT.parent / "papertrader" / "src"
 RULES = ENGINE_ROOT.parent / "autotrade" / "src"
 PORTS = frozenset({4002, 7497})
@@ -35,7 +38,12 @@ LOG_MAX = 5_000_000
 FRESH = 10  # 状态多少秒没更新算没在跑
 EARLY, LATE = 900, 60  # 开始前多久拉起来；过了开始时间多久就不再为它拉
 IDLE = "这条没在跑"  # 下单程序对不归它管、或已经收工的那条的回话，和 papertrader/trader.py 一样
+TAKEN = "处理中"  # 下单程序接下了指令、还没办完
 ACTIONS = ("hold", "resume", "flat")
+
+
+class Unsure(PlanError):
+    """下单程序接了指令却没回话，不知道照办了没有。"""
 
 
 def read_account(data_dir: Path | str) -> str:
@@ -65,6 +73,7 @@ class Paper:
         self.proc: subprocess.Popen | None = None
         self.trouble = ""  # 上一次没拉起来的原因，给页面看
         self._waking = threading.Lock()
+        self._editing = threading.Lock()
         self._next = self._since = 0.0
         self._fails = 0
 
@@ -81,6 +90,17 @@ class Paper:
         if self.proc is not None:
             self.proc.poll()  # 收掉已经退出的子进程
         return {"running": running, "connected": running and bool(raw.get("connected")), "error": "" if running else str(raw.get("error") or self.trouble), "plans": raw.get("plans") or {}, "code": str(raw.get("code") or ""), "minds": raw.get("minds") or []}
+
+    def alarms(self) -> list[dict[str, Any]]:
+        """有计划没做完程序却停了、或者拉不起来：放进右上角的提醒。"""
+        status = self.status()
+        if status["running"]:
+            return []
+        half = any(r.get("state") == "运行" for r in status["plans"].values())
+        if not half and not (self.trouble and time.monotonic() < self._next):
+            return []
+        what = "自动交易程序停了，正在自动重开，已挂的止损还在盈透" if half else "自动交易程序没启动成，在重试"
+        return [{"key": f"auto-trade:{self.name}", "code": 0, "kind": "severe", "message": what + (f"。{status['error']}" if status["error"] else "")}]
 
     def wants(self, plan: dict[str, Any]) -> bool:
         """这条归不归它做。"""
@@ -114,12 +134,16 @@ class Paper:
         self._since, self._next = tick, tick + min(300, 15 * 2**self._fails)
         self._fails = min(self._fails + 1, 5)
 
+        if half:
+            log.warning("%s下单程序停了，还有计划没做完，重新拉起来", self.label)
+
         def run() -> None:
             try:
                 self.start(cfg)
                 self.trouble = ""
             except Exception as exc:  # noqa: BLE001  原因留给页面，下一轮再试
                 self.trouble = str(exc)
+                log.warning("%s下单程序没拉起来：%s", self.label, exc)
             finally:
                 self._waking.release()
 
@@ -164,17 +188,25 @@ class Paper:
             for _ in range(60):
                 time.sleep(0.1)
                 [reply] = conn.execute("SELECT reply FROM commands WHERE id = ?", (cid,)).fetchone()
-                if reply is not None:
+                if reply is not None and reply != TAKEN:
                     if reply:
                         raise PlanError(reply)
                     return
             late = "UPDATE commands SET reply = ? WHERE id = ? AND reply IS NULL"
             if action == "edit" and conn.execute(late, ("没来得及，作废", cid)).rowcount:  # 不让它过一会儿又改
                 raise PlanError("下单程序没有回话，没有改")
-        raise PlanError("下单程序没有回话，请看盈透软件里有没有照办")
+        raise Unsure("下单程序没有回话，请看盈透软件里有没有照办")
 
     def edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str = "") -> None:
         """盘中改计划。下单程序照办了才由 record 存下来。"""
+        if not self._editing.acquire(blocking=False):
+            raise PlanError("上一次修改还没做完，过几秒再改")
+        try:
+            self._edit(old, new, record, actor)
+        finally:
+            self._editing.release()
+
+    def _edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str) -> None:
         self.ask("edit", new["plan_id"], token=json.dumps({k: new[k] for k in CHANGEABLE}), actor=actor)
         record()
 
@@ -228,10 +260,12 @@ class Live(Paper):
                 raise PlanError("还有另一个账户的计划在跑，结束后再提交")
             write_account(data_dir, account)
 
-    def edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str = "") -> None:
+    def _edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str) -> None:
         self.approve(new, actor, old)  # 改的那几秒两份都算确认过的，中途断了也接得上
         try:
-            super().edit(old, new, record, actor)
+            super()._edit(old, new, record, actor)
+        except Unsure:  # 说不准改了没有：两份都留着算确认过的，改没改都接得上
+            raise
         except PlanError:
             self.approve(old, actor)
             raise

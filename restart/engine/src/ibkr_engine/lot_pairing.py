@@ -87,6 +87,15 @@ def order_contract_fills(fills: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _leg_prices(st: dict[str, Any]) -> dict[str, float]:
+    """反手那笔成交后来拆过股：平掉的是拆股前的价，新开的是拆股后的价。别的成交只有一个价，返回空的。"""
+    f, factor = st["fill"], float(st["fill"].get("split_factor") or 1.0)
+    if abs(factor - 1.0) < 1e-9 or st["close_qty"] <= EPS or st["open_qty"] <= EPS:
+        return {}
+    raw = float(f["price"]) * factor
+    return {"close_leg_price": raw, "open_leg_price": raw * (float(f["qty"]) / factor - st["close_qty"]) / st["open_qty"]}
+
+
 def _classify_contract_fills(ordered: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """计算同一合约流中每笔成交的开仓数量与平仓数量（支持多空与反向开仓拆分）。"""
     net_pos = 0.0  # >0 表示多头持仓，<0 表示空头持仓
@@ -175,8 +184,11 @@ def _simulate_contract(
     has_manual_close: set[str] = set()
 
     def _record_pair(open_st: dict[str, Any], close_st: dict[str, Any], qty: float, mode: str) -> None:
-        of = open_st["fill"]
-        cf = close_st["fill"]
+        of, cf = open_st["fill"], close_st["fill"]
+        if legs := _leg_prices(open_st):
+            of = dict(of, price=legs["open_leg_price"])
+        if legs := _leg_prices(close_st):
+            cf = dict(cf, price=legs["close_leg_price"])
         spread = _calc_spread_pnl(of, cf, qty)
         direction = "long" if of["side"] == "BOT" else "short"
         item = {
@@ -364,6 +376,7 @@ def _simulate_contract(
             "close_pairings": c_pairs_sorted,
             "open_pairings": o_pairs_sorted,
             "candidates": candidates,
+            **_leg_prices(st),
         }
 
     return out, None

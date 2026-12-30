@@ -78,13 +78,11 @@
     paint();
     return Promise.all([
       apiJson("/api/bookkeeping/people"),
-      apiJson("/api/reports/traders/config"),
-      apiJson("/api/reports/subbook")
+      apiJson("/api/reports/traders/config")
     ]).then(function (arr) {
       state.loading = false;
       var pRes = arr[0] || {};
       var cRes = arr[1] || {};
-      var sRes = arr[2] || {};
       if (!pRes.ok) {
         state.error = pRes.error || "加载归属设置失败";
         paint();
@@ -92,9 +90,9 @@
       }
       state.people = pRes.people || [];
       state.defaultOwner = pRes.default_owner || pRes.default_trader || "";
-      state.config = cRes.config || sRes.config || {};
+      state.config = cRes.config || {};
       state.giftText = giftText(state.config);
-      var fm = sRes.flex_meta || {};
+      var fm = cRes.flex_meta || {};
       state.flexQueryId = fm.query_id || "";
       state.tcQueryId = fm.trade_confirm_query_id || "";
       paint();

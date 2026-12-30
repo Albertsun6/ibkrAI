@@ -13,6 +13,7 @@ from typing import Any
 
 from autotrade import rules, signals, spec
 from ibkr_engine.grid.auto_trade import latest
+from ibkr_engine.grid.paper import TAKEN
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY CHECK (id = 1), at REAL NOT NULL, data BLOB NOT NULL);
@@ -68,6 +69,10 @@ class Store:
 
     def commands(self) -> list[tuple]:
         return self.conn.execute("SELECT id, at, plan_id, action, price, token FROM commands WHERE reply IS NULL ORDER BY id").fetchall()
+
+    def claim(self, cid: int) -> bool:
+        """接下这条指令。页面等不及已经作废的就接不到，两边不会一个说没改、一个改了。"""
+        return self.conn.execute("UPDATE commands SET reply = ? WHERE id = ? AND reply IS NULL", (TAKEN, cid)).rowcount == 1
 
     def reply(self, cid: int, text: str) -> None:
         self.conn.execute("UPDATE commands SET reply = ? WHERE id = ?", (text, cid))

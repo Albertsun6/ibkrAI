@@ -266,6 +266,7 @@
     }
     if (!cmd.open) {
       if (typing(event.target)) return;
+      if (window.DeskCore && window.DeskCore.modalOpen && window.DeskCore.modalOpen()) return;
       if (event.defaultPrevented) return;
       if (event.shiftKey && String(key || "").toUpperCase() === "T") return;
       if (!event.isComposing && event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey) {

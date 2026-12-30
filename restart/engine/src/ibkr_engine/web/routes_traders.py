@@ -172,7 +172,7 @@ def register_trader_routes(
 
     @app.get("/api/reports/traders/config")
     def api_traders_config_get() -> dict[str, Any]:
-        return {"ok": True, "config": engine.store.get_trader_config()}
+        return {"ok": True, "config": engine.store.get_trader_config(), "flex_meta": effective_flex_report_meta(engine)}
 
     @app.put("/api/reports/traders/config")
     async def api_traders_config_put(request: Request):

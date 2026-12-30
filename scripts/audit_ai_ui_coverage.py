@@ -113,7 +113,7 @@ def audit_controls() -> dict[str, Any]:
         else:
             unclassified.append(fp)
 
-    for js_name in FORBIDDEN_ORDER_JS_FILES:
+    for js_name in (*FORBIDDEN_ORDER_JS_FILES, *sorted(p.name for p in STATIC_DIR.glob("auto-trade*.js"))):
         js_path = STATIC_DIR / js_name
         if js_path.is_file() and "data-ai-action" in js_path.read_text(encoding="utf-8"):
             errors.append(f"资金红线阻断：交易弹窗/票据模块 {js_name} 严禁出现 data-ai-action")

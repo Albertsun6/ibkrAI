@@ -74,6 +74,8 @@ class App:
 
     def commands(self) -> None:
         for cid, at, plan_id, action, price, token in self.store.commands():
+            if not self.store.claim(cid):
+                continue
             if self.t.now() - at > COMMAND_TTL:
                 self.store.reply(cid, "等太久了，没有执行")
             else:

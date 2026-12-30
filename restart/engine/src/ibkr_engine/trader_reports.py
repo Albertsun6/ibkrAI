@@ -703,7 +703,8 @@ def _allocate_flex_dividends(
             split = _round_cents_largest_remainder(sorted(long_by_trader.items()), amt)
             emitted = [(tid, part_usd) for tid, part_usd in split.items() if abs(part_usd) >= 0.01 or len(split) == 1]
             for tid, part_usd in emitted:
-                out.append(dict(dv, trader_id=tid, amount_usd=part_usd, entry_date=pay_d or ex_d, is_split_shared=is_shared))
+                raw = float(dv.get("raw_amount") or 0.0) * (part_usd / amt)
+                out.append(dict(dv, trader_id=tid, amount_usd=part_usd, raw_amount=raw, entry_date=pay_d or ex_d, is_split_shared=is_shared))
         else:
             fb_tid = _resolve_from_default_history(
                 symbol=sym,
@@ -1052,7 +1053,7 @@ def _simulate_all_subbooks(
                     "direction": "long" if ef["side"] == "BOT" else "short",
                     "trade_date": ef["trade_date"],
                     "qty": rem,
-                    "price": float(ef["price"]),
+                    "price": float(pinfo.get("open_leg_price") or ef["price"]),
                     "open_comm_usd": float(ef.get("comm_usd") or 0.0) * (rem / ef_q) if ef_q > EPS else 0.0,
                 }
             )
@@ -1601,6 +1602,7 @@ def build_subbook_report(
             ),
             2,
         )
+        b["no_fx"] = any(lot["symbol"] == b["symbol"] and lot.get("unrealized_pnl_usd") is None for lot in view_open_lots)
         b["total_pnl_usd"] = round(float(b["net_pnl_usd"]) + float(b["unrealized_pnl_usd"]), 2)
         decided = int(b["win_count"]) + int(b["loss_count"])
         b["win_rate_pct"] = round(b["win_count"] / decided * 100.0, 1) if decided > 0 else None
@@ -1768,7 +1770,7 @@ def export_symbols_csv(report: dict[str, Any]) -> str:
             f"{float(s.get('gross_loss_usd') or 0.0):.2f}",
             f"{float(s.get('borrow_fee_usd') or 0.0):.2f}",
             f"{float(s.get('net_pnl_usd') or 0.0):.2f}",
-            f"{float(s.get('unrealized_pnl_usd') or 0.0):.2f}",
+            "没有汇率" if s.get("no_fx") else f"{float(s.get('unrealized_pnl_usd') or 0.0):.2f}",
             f"{tot:.2f}",
             s.get("owners_summary", ""),
         ]

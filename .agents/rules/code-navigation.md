@@ -14,4 +14,4 @@ trigger: always_on
 4. **索引与链路图零漂移**：凡增删或重命名源码 `.py`/`.js`、HTTP/WS 路由、关键分发符号、SQLite 表或新建编号 ADR，提交前必跑：
    `python3 scripts/code_index.py sync --write && python3 scripts/code_index.py check-flows`
    （新建架构 ADR 时须同步更新 `docs/FLOW_MAP.md` 与 `docs/现行架构.md` 头部的 `ADR 水位上限`）。
-5. **受保护边界**：严禁修改 `CLAUDE.md`，严禁提交 `.mcp.json`，报单写入口物理唯一限制在 `restart/engine/src/ibkr_engine/trading/submit.py`。
+5. **受保护边界**：严禁修改 `CLAUDE.md`，严禁提交 `.mcp.json`，报单口只有两处：引擎的 `restart/engine/src/ibkr_engine/trading/submit.py`，和自动交易下单程序的 `restart/papertrader/src/papertrader/`（发单只经 `guard.py`，ADR-0041、ADR-0042）。

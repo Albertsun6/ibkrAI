@@ -109,6 +109,10 @@ class Trader:
     def _value(self, r: Runner, qty: int, price: float) -> float:
         return abs(qty) * price * (2 if r.sec_type == "FUT" else 1)
 
+    def taken(self, r: Runner, side: int, skip: int = 0) -> int:
+        """这个方向已经占了多少股：手里的，加上还挂着的进场单。"""
+        return sum(max(0, v * side) for v in r.pos.values()) + sum(x.left for x in r.open(self) if x.kind == "entry" and x.side == side and x.oid != skip)
+
     def room_error(self, o: Order) -> str:
         """进场单：不超过计划的股数，全部计划加起来不超过净值的 2 倍。"""
         r = self.runners[o.plan_id]
@@ -116,9 +120,7 @@ class Trader:
             return "现在不开新仓"
         if self.now() >= r.plan["end_ts"]:
             return "已经到截止时间"
-        side = [x for x in r.open(self) if x.kind == "entry" and x.side == o.side and x.oid != o.oid]
-        have = sum(max(0, v * o.side) for v in r.pos.values())
-        if have + sum(x.left for x in side) + o.left > r.plan.get("most", r.plan["shares"]):
+        if self.taken(r, o.side, o.oid) + o.left > r.plan["shares"]:
             return "超过这条计划的股数"
         nav = self.net_liq()
         if nav <= 0:

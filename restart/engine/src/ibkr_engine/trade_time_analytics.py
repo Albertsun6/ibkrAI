@@ -572,6 +572,8 @@ def build_pnl_time_report(
         total_qty = float(ef["qty"] or 0.0)
         if total_qty <= EPS:
             continue
+        if pinfo.get("close_leg_price"):
+            ef = dict(ef, price=pinfo["close_leg_price"])
         fx = ef["fx_rate"] or 1.0
         mult = float(ef.get("multiplier") or 1.0) or 1.0
         all_pairs = list(pinfo.get("close_pairings") or ())

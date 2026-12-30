@@ -277,6 +277,9 @@ class EngineSnapshotMixin:
                 active.extend(tracker_items)
             if not self._flex_blocked_in_paper():
                 active.extend(flex_alarm_items(self.store))
+            program = getattr(self, "auto_trade_paper" if self.cfg.is_paper else "auto_trade_live", None)
+            if program is not None:
+                active.extend(program.alarms())
             active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict) and item.get("key")}
             known_retired = set(tracker.known_retired_unknown_keys()) if tracker is not None else set()
             auto_retirable = {
@@ -287,6 +290,8 @@ class EngineSnapshotMixin:
                 "farm-down-2105",
                 "farm-down-2157",
                 "gateway-frozen",
+                "auto-trade:paper",
+                "auto-trade:live",
             }
             for row in self.store.list_alarm_notices():
                 akey = str(row["alarm_key"] or "")

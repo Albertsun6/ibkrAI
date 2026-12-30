@@ -151,7 +151,7 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
     return {
         "exec_id": exec_id, "account": acct, "symbol": symbol, "sec_type": sec_type, "con_id": con_id, "contract_key": ck,
         "contract_desc": contract_desc or (f"{symbol} ({sec_type})" if sec_type != "STK" else symbol),
-        "side": side, "side_zh": side_zh, "qty": qty, "price": price, "realized_pnl": rpnl, "commission": comm,
+        "side": side, "side_zh": side_zh, "qty": qty, "price": price, "split_factor": split, "realized_pnl": rpnl, "commission": comm,
         "currency": ccy, "multiplier": mult, "utc_date": utc_date, "trade_date": us_trade_date, "order_date": order_date, "utc_time": utc_time, "utc_ts": utc_ts,
         "perm_id": perm_id, "ib_order_id": ib_order_id, "client_id": cid_val, "client_known": cknown, "client_tag": ctag,
         "order_key": order_key, "order_id_label": order_id_label, "has_order_id": has_order_id, "exchange": str(row.get("exchange") or ""),

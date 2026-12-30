@@ -411,7 +411,7 @@ def register_ledger_routes(
             return JSONResponse(saved, status_code=400)
         sym = str((saved.get("group") or {}).get("symbol") or "")
         raw_execs2, _m2, _ck2 = _execs_and_cache_key()
-        wb = build_manual_match_workbench(store=engine.store, raw_executions=raw_execs2, symbol=sym)
+        wb = await asyncio.to_thread(build_manual_match_workbench, store=engine.store, raw_executions=raw_execs2, symbol=sym)
         return {"ok": True, "match_id": saved["match_id"], "group": saved["group"], "preview": saved["preview"], "workbench": wb}
 
     @app.delete("/api/reports/manual-matches/{match_id}")

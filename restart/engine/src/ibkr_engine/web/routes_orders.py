@@ -680,7 +680,7 @@ def register_orders_routes(
             return JSONResponse({"ok": False, "message": "JSON 无效"}, status_code=400)
         text = str(payload.get("text") or "").strip()
         sym = str(payload.get("symbol") or "").strip().upper()
-        out = engine.parse_voice_order_ticket(text, default_symbol=sym)
+        out = await asyncio.to_thread(engine.parse_voice_order_ticket, text, default_symbol=sym)
         if not out.get("ok") and not out.get("kind"):
             from ibkr_engine.voice_local_intent import dispatch_local_fixed_intent, local_intent_status
 

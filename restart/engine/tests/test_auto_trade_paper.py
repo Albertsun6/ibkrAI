@@ -19,7 +19,7 @@ from ibkr_engine.auto_updater import AutoUpdater
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
 from ibkr_engine.grid.auto_trade import PlanError, latest, mark, session_error
-from ibkr_engine.grid.paper import IDLE, Live, Paper, leftovers, read_account
+from ibkr_engine.grid.paper import IDLE, TAKEN, Live, Paper, leftovers, read_account
 
 SRC = Path(__file__).resolve().parents[1] / "src/ibkr_engine"
 START = datetime(2026, 12, 29, 14, 0, tzinfo=UTC)  # 周二美东 9:00
@@ -452,6 +452,42 @@ def test_unanswered_edit_is_withdrawn(tmp_path, monkeypatch):
     with pytest.raises(PlanError, match="没有改"):
         p.edit(new, new, lambda: pytest.fail("存了"))
     assert db.execute("SELECT count(*) FROM commands WHERE reply IS NULL").fetchone() == (0,)
+
+
+def test_unsure_edit_keeps_both_confirmed(tmp_path, monkeypatch):
+    """程序接下了却没回话：不说「没改」，两份都还算确认过；同时来第二次修改直接回绝。"""
+    p = Live(tmp_path)
+    old, new = ({**item(), "plan_id": "x", "end_ts": e} for e in (1, 2))
+    monkeypatch.setattr("ibkr_engine.grid.paper.mark", lambda plan: f"m{plan['end_ts']}")
+    p.approve(old)
+    db = sqlite3.connect(p.folder / "live.db", isolation_level=None)
+    db.execute("CREATE TABLE commands (id INTEGER PRIMARY KEY, at REAL, plan_id TEXT, action TEXT, price REAL, token TEXT, actor TEXT, reply TEXT)")
+    monkeypatch.setattr(p, "status", lambda: {"running": True})
+
+    def taken(_):
+        db.execute("UPDATE commands SET reply=? WHERE reply IS NULL", (TAKEN,))
+        with pytest.raises(PlanError, match="上一次修改还没做完"):
+            p.edit(old, new, lambda: None)
+
+    monkeypatch.setattr("ibkr_engine.grid.paper.time", NS(time=time.time, sleep=taken))
+    with pytest.raises(PlanError, match="有没有照办"):
+        p.edit(old, new, lambda: pytest.fail("存了"))
+    assert p.wants(old) and p.wants(new)
+
+
+@pytest.mark.parametrize(("stopped", "state", "says"), [(True, "运行", True), (False, "运行", False), (True, "已结束", False)])
+def test_stopped_program_shows_in_the_alarm_list(engine, stopped, state, says):
+    p = engine.auto_trade_paper
+    p.folder.mkdir(parents=True, exist_ok=True)
+    path = p.folder / "paper_status.json"
+    path.write_text(json.dumps({"at": time.time(), "stopped": stopped, "plans": {"x": {"state": state}}}))
+    active = lambda: [r["alarm_key"] for r in engine.store.list_alarm_notices() if r["active"]]  # noqa: E731
+    engine.snapshot()
+    assert ("auto-trade:paper" in active()) is says
+    path.write_text(json.dumps({"at": time.time(), "stopped": False, "plans": {}}))
+    engine._snapshot_cache = None
+    engine.snapshot()
+    assert "auto-trade:paper" not in active()
 
 
 def test_edit_over_http(engine, web, monkeypatch):

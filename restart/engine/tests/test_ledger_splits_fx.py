@@ -10,13 +10,14 @@ from pathlib import Path
 
 import pytest
 
+from ibkr_engine.bookkeeping import build_bookkeeping_summary
 from ibkr_engine.db import init_db
 from ibkr_engine.flex import FlexBorrowFee, parse_flex_statement
 from ibkr_engine.models import ObservedExecution, Position
 from ibkr_engine.pnl_reports import _normalize_all_fills
 from ibkr_engine.state_machine import EngineStore
 from ibkr_engine.trade_time_analytics import _prepare_enriched_fills
-from ibkr_engine.trader_reports import build_subbook_report
+from ibkr_engine.trader_reports import _allocate_flex_dividends, build_subbook_report
 from ibkr_engine.web.pages.lists import group_by_underlying, totals_row
 
 STATIC = Path(__file__).resolve().parents[1] / "src/ibkr_engine/web/static"
@@ -84,6 +85,29 @@ def test_closed_before_split_and_later_fills_untouched(store):
     fill(store, "new_b", "BOT", 5, 100, "2026-11-02T15:00")
     apply_split(store)
     assert {r["exec_id"]: r["split_factor"] for r in store.list_observed_executions()} == {"old_b": 1, "old_s": 1, "new_b": 1}
+
+
+def test_flip_then_split_only_grows_the_new_side(store):
+    """买 100、卖 150 反手，再 1 拆 2：平掉的 100 股照旧，空的 50 股变 100 股、成本减半。"""
+    fill(store, "b1", "BOT", 100, 10, "2026-10-05T15:00")
+    fill(store, "s1", "SLD", 150, 12, "2026-10-06T15:00", 200.0)
+    apply_split(store, text="XYZ(US0000000000) SPLIT 2 FOR 1 (XYZ, XYZ INC, US0000000000)")
+    got = {f["exec_id"]: f["qty"] for f in _normalize_all_fills(store.list_observed_executions())}
+    assert got == pytest.approx({"b1": 100, "s1": 200})
+    rep = report(store, [Position("XYZ", 7, -100, 6, 5, -500, 100, multiplier=1)])
+    assert [(r["qty"], r["open_avg_price"], round(r["close_avg_price"], 6), round(r["net_pnl_usd"], 6)) for r in rep["round_trips"]] == [(100, 10, 12, 200)]
+    assert [(round(x["qty"], 6), round(x["cost_price"], 6), x["pending_reason"]) for x in rep["open_lots"]] == [(100, 6, "")]
+
+
+def test_foreign_amounts_stay_in_their_currency(store):
+    """外币平仓盈亏的原币数，和分给几个人的外币分红，都是原币、加起来等于总数。"""
+    fill(store, "h1", "BOT", 100, 10, "2026-11-02T03:00", symbol="9999", currency="HKD", fx_rate_to_base=0.125)
+    fill(store, "h2", "SLD", 100, 12, "2026-11-03T03:00", 200.0, symbol="9999", currency="HKD", fx_rate_to_base=0.125)
+    book = build_bookkeeping_summary(store=store, manual_pairings=[], raw_executions=[dict(r) for r in store.list_observed_executions()], start_str="2026-10-01", end_str="2026-12-30")
+    assert [(j["raw_amount"], j["amount_usd"]) for j in book["journal"] if j["kind"] == "realized"] == [(200, 25)]
+    held = {"9999": [{"trader_id": t, "open_date": "2026-10-01", "close_date": "9999-12-31", "qty": q} for t, q in (("a", 75), ("b", 25))]}
+    div = {"div_key": "d", "symbol": "9999", "ex_date": "2026-11-05", "pay_date": "2026-11-20", "amount_usd": 10.0, "raw_amount": 80.0, "currency": "HKD"}
+    assert [(d["trader_id"], d["amount_usd"], d["raw_amount"]) for d in _allocate_flex_dividends([div], held, {}, {}, None, "a")] == [("a", 7.5, 60), ("b", 2.5, 20)]
 
 
 def test_reverse_split_and_resync_and_late_fill(store):
