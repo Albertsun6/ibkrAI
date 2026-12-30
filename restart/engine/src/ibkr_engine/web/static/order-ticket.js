@@ -865,9 +865,9 @@
       if (f === "condCancel") { state.condCancel = t.checked; return; }
       if (f === "condRth") { state.condIgnoreRth = t.checked; return; }
       if (f === "childRth") { state.childRth = t.checked; return; }
-      if (f === "tif") { presetTouched = true; state.tif = String(t.value || defaultTifForSec(state.secType)).toUpperCase(); if (state.tif === "IOC" || state.tif === "OPG") Object.assign(state, { rth: false, early: false, tp: false, sl: false, tpslOpen: false }); else if (state.tif === "GTD") { state.early = false; if (!state.gtd) state.gtd = defaultTime(); } else if (state.tif !== "DAY") state.early = false; render(); return; }
+      if (f === "tif") { presetTouched = true; const was247 = state.early; state.tif = String(t.value || defaultTifForSec(state.secType)).toUpperCase(); if (state.tif === "IOC" || state.tif === "OPG") Object.assign(state, { rth: false, early: false, tp: false, sl: false, tpslOpen: false }); else if (state.tif === "GTD") { state.early = false; if (!state.gtd) state.gtd = defaultTime(); } else if (state.tif !== "DAY") state.early = false; if (was247 && !state.early) toast("盈透的 24/7 只收当日单，时段已改成" + (state.rth ? "盘外 23/5" : "盘中"), "info"); render(); return; }
       if (f === "rth") { presetTouched = true; state.rth = !!t.checked; if (!state.rth) state.early = false; if (state.rth && state.algoStrategy === "Adaptive") state.algoStrategy = ""; render(); return; }
-      if (f === "early") { presetTouched = true; if (optHelper() && optHelper().syncEarlyToggle) optHelper().syncEarlyToggle(state, t.checked, toast); else { state.early = !!t.checked; if (state.early) { state.rth = true; state.tif = "DAY"; } } render(); return; }
+      if (f === "sess") { presetTouched = true; state.rth = t.value !== "rth"; if (state.rth && state.algoStrategy === "Adaptive") state.algoStrategy = ""; optHelper().syncEarlyToggle(state, t.value === "24_7", toast); render(); return; }
       if (f === "pma") { presetTouched = true; state.pma = !!t.checked; render(); return; }
       if (f === "tifSession") {
         presetTouched = true; const [nextTif, nextSess] = String(t.value || "GTC_EXT").split("_");

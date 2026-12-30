@@ -97,15 +97,14 @@
       opt("IOC", "即成剩撤", !iocAllowed || isCloseOnly) +
       opt("OPG", "开盘竞价", !opgAllowed || isCloseOnly) +
       "</select>";
-    var rthOk = rthAllowedFor(state, isOca);
-    var rthOn = rthOk && !!state.rth;
-    var rthChk = '<label class="ock rth-chk' + (rthOn ? " on" : "") + (rthOk ? "" : " dis") + '" title="IBKR Outside RTH：覆盖盘前/盘后/夜盘 23×5"><input type="checkbox" data-f="rth"' +
-      (rthOn ? " checked" : "") + (rthOk ? "" : " disabled") + ">盘外</label>";
-    var earlyOk = earlyAllowedFor(state, isOca);
-    var earlyOn = earlyOk && rthOn && state.tif === "DAY" && !!state.early;
-    var earlyChk = '<label class="ock rth-chk' + (earlyOn ? " on" : "") + (earlyOk ? "" : " dis") + '" title="IBKR 24/7 含周末（EARLY + DAY）：覆盖周末与 20:00–21:00 ET，仅限美股整股限价当日单；勾选后自动切换为当日（DAY）"><input type="checkbox" data-f="early"' +
-      (earlyOn ? " checked" : "") + (earlyOk ? "" : " disabled") + ">24/7</label>";
-    return rowFn("有效期", '<div class="tif-row">' + sel + rthChk + earlyChk + "</div>");
+    var rthOk = rthAllowedFor(state, isOca), earlyOk = earlyAllowedFor(state, isOca);
+    var sess = !rthOk || !state.rth ? "rth" : earlyOk && state.tif === "DAY" && state.early ? "24_7" : "extended";
+    var one = function (v, lbl, ok) {
+      return '<option value="' + v + '"' + (sess === v ? " selected" : "") + (ok ? "" : " disabled") + ">" + lbl + "</option>";
+    };
+    // 和盈透新版下单框一样分两栏：先选时段，再选有效期。盈透接口的 24/7 只收当日单（10052），两栏互相带着改
+    return rowFn("时段", '<select data-f="sess"' + (rthOk ? "" : " disabled") + ">" + one("rth", "盘中", true) + one("extended", "盘外 23/5", rthOk) + one("24_7", "24/7", earlyOk) + "</select>") +
+      rowFn("有效期", sel);
   }
 
   function qtyPresetsHtml(state) {
