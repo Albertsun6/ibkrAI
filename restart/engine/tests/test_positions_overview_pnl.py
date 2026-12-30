@@ -27,8 +27,14 @@ def test_day_gains_merge_weekend_and_exclude_deposits():
 
 
 def test_range_starts():
-    assert _run('["week","month","quarter"].map(k=>O.rangeStart(k,"2026-12-30"))') == ["2026-12-28", "2026-12-01", "2026-10-01"]
+    assert _run('["week","month","quarter","year"].map(k=>O.rangeStart(k,"2026-12-30"))') == ["2026-12-28", "2026-12-01", "2026-10-01", "2026-01-01"]
     assert _run('O.rangeStart("week","2026-12-27")') == "2026-12-21"
+
+
+def test_nav_points_start_from_previous_close_and_skip_weekend():
+    days = [["2026-12-10", 100], ["2026-12-11", 110], ["2026-12-12", 111], ["2026-12-14", 130], ["2026-12-15", 999]]
+    got = _run(f'O.navPoints({json.dumps(days)}, "2026-12-14", "2026-12-15", 140)')
+    assert got == [{"day": "2026-12-11", "value": 110}, {"day": "2026-12-14", "value": 130}, {"day": "2026-12-15", "value": 140}]
 
 
 def test_alloc_shows_loan_when_cash_negative():

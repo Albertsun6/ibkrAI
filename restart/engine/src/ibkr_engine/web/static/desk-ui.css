@@ -1088,7 +1088,7 @@ table.qt.dui-dt tfoot td {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.dui-daily-small { display: block; width: 300px; height: 72px; }
+.dui-daily-small { display: block; width: 100%; }
 .dui-daily-svg {
   width: 100%;
   height: 136px;

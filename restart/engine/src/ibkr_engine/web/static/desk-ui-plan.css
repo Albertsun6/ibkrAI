@@ -201,9 +201,14 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-pie-leg b { margin-left: auto; padding-left: 10px; font-weight: var(--fw-medium); color: var(--c-text); }
 .dui-pie-leg .is-loan, .dui-pie-leg .is-loan b { color: var(--c-down); }
 .dui-pie-leg i { width: 8px; height: 8px; border-radius: 2px; }
-.dui-spark { display: block; width: 100%; height: 24px; }
-.dui-spark polyline { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.dui-spark line { stroke: var(--c-text-3); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.dui-vline { display: block; width: 100%; overflow: visible; }
+.dui-vline polyline { fill: none; stroke: var(--c-brand); stroke-width: 1.5; stroke-linejoin: round; }
+.dui-vline polygon { fill: var(--c-brand); fill-opacity: .12; }
+.dui-vline line { stroke: var(--c-text-3); stroke-dasharray: 2 2; }
+.dui-vline text { font-size: 9.5px; fill: var(--c-text-2); }
+.dui-vline rect { fill: transparent; }
+.dui-vline circle { fill: var(--c-brand); opacity: 0; }
+.dui-vline g:hover circle { opacity: 1; }
 .dui-level { display: inline-block; position: relative; width: 72px; height: 8px; margin-left: 8px; border-radius: 4px; overflow: hidden; background: var(--c-line); }
 .dui-level i, .dui-level u { position: absolute; left: 0; top: 0; bottom: 0; }
 .dui-level i { background: var(--c-brand); }

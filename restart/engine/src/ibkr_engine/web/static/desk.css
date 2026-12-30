@@ -2308,9 +2308,12 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-metrics { flex: 1 1 380px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .pos-ov-pair { flex: 1 0 auto; white-space: nowrap; display: flex; flex-direction: column; gap: 10px; }
 .pos-ov-pie { display: flex; align-items: center; }
-.pos-ov-days { flex: none; }
-.pos-ov-dayshd { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
-.pos-ov-daysgo { display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+.pos-ov-charts { flex: 1 1 480px; min-width: 0; display: flex; gap: 22px; }
+.pos-ov-charts:empty { display: none; }
+.pos-ov-days { flex: 1 1 0; min-width: 0; max-width: 300px; }
+.pos-ov-dayshd { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-bottom: 2px; white-space: nowrap; }
+.pos-ov-dayshd .dui-seg { margin-left: auto; }
+.pos-ov-daysgo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 /* 右侧详情开着、地方不够一行时：净值和饼图并排，数字放下面一行 */
 @container (max-width: 760px) {
   .pos-ov-grid { gap: 12px 22px; }
