@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`236` 个业务模块（共 `106761` 行） · 前端静态 JS：`89` 个文件（共 `56244` 行）
+- 后端 Python：`236` 个业务模块（共 `106761` 行） · 前端静态 JS：`89` 个文件（共 `56248` 行）
 - HTTP/WS 路由：`181` 条 · SQLite 表：`36` 张 · 自动化测试：`217` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -333,7 +333,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js` (204L) [`_sTab, DeskScreenerData`] — 选股全市场雷达、指标拉取、自选同步与个股简洁看盘切换（window.DeskScreenerData，从 desk.js 拆出）。
 - `restart/engine/src/ibkr_engine/web/static/desk-stock-view.js` (570L) [`_sTab, DeskStockView`] — 个股详情壳层编排与跨页共享右侧迷你详情（window.DeskStockView）。
 - `restart/engine/src/ibkr_engine/web/static/desk-table-modal.js` (413L) [`DeskTableModal`] — 统一超级表格引擎：列配置弹窗与 CSV 导出模块（window.DeskTableModal，从 desk-table.js 拆出）。
-- `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1147L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
+- `restart/engine/src/ibkr_engine/web/static/desk-table.js` (1151L) [`DeskTable`] — 统一超级表格引擎：持仓（positions）、选股（picks）、挂单（orders）共用。
 - `restart/engine/src/ibkr_engine/web/static/desk-tech.js` (384L) [`DeskTech`] — 状态自适应技术分析与涨跌评估前端渲染器（window.DeskTech）。
 - `restart/engine/src/ibkr_engine/web/static/desk-ui-plan.js` (362L) — DeskUI 扩展（ADR-0019）：两行页头、左右开关、位置条、价位图、名值卡片、列宽贴合。全局规则，别的列表也用这里的。
 - `restart/engine/src/ibkr_engine/web/static/desk-ui.js` (535L) [`DeskUI`] — 合天公共 UI 组件库（window.DeskUI，ADR-0019）：统一高密度紧凑顶栏（≤2行）、零常驻帮助、data-tip 悬停提示。
