@@ -87,8 +87,8 @@
     { id: "act:theme", name: "切换深色 / 浅色主题", hint: "主题", kw: "theme dark light 主题 深色 浅色", run: function () {
       var t = $("theme-toggle"); if (t && t.click) t.click();
     } },
-    { id: "act:update", name: "检查系统更新 / 立即升级", hint: "#status", kw: "update upgrade version 更新 升级 版本 检测", run: function () {
-      location.hash = "status";
+    { id: "act:update", name: "检查系统更新 / 立即升级", hint: "设置", kw: "update upgrade version 更新 升级 版本 检测", run: function () {
+      location.hash = "status?tab=system";
       if (window.DeskUpdater && DeskUpdater.manualCheck) DeskUpdater.manualCheck();
     } }
   ];
@@ -238,7 +238,6 @@
   }
 
   function onKey(event, ctx) {
-    if (window.DeskNav && DeskNav.handleFlyoutEsc && DeskNav.handleFlyoutEsc(event)) return;
     var key = event.key;
     var meta = event.metaKey || event.ctrlKey;
     var cmd = ctx.getCmd();

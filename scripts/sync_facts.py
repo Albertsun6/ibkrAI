@@ -44,9 +44,7 @@ def facts(root: Path) -> dict:
     type_order = re.findall(r'\("([A-Z ]+)", "[^"]+", "[A-Z ]+", True\)', _one(ticket, r"TYPE_ROWS = \((.*?)\n\)", "订单类型"))
     opt = set(re.findall(r'"([A-Z ]+)"', _one(ticket, r"ENABLED_OPT_TYPES = frozenset\(\{(.*?)\}", "期权订单类型")))
     tabs = re.findall(r'\{ id: "(\w+)", label: "([^"]+)"', _one(ledger, r'attr: "data-lg-tab".*?items: \[(.*?)\]', "报告页签"))
-    labels = re.compile(r">([^<>{}]+)</a>|'([^']+)' if feature_on[^}]*? else '([^']+)' \}\}</a>")
-    fly = _one(html, r'id="fly-reports" hidden>(.*?)</div>', "设置菜单")
-    nav = _one(html, r'id="sidenav".*?(<button.*?)<div class="nv-fly"', "左栏")
+    nav = _one(html, r'id="sidenav".*?(<button.*?)</nav>', "左栏")
     return {
         "version": read("VERSION").strip(),
         "adr": max(p.name[:4] for p in (root / "docs/adr").glob("[0-9][0-9][0-9][0-9]-*.md")),
@@ -61,7 +59,7 @@ def facts(root: Path) -> dict:
         "reconcile": str(int(float(_one(const, r"DEFAULT_RECONCILE_SEC = ([\d.]+)", "对账间隔")))),
         "features": re.findall(r'^    \("\w+", "([^"]+)", "', _one(features, r"FEATURES = \((.*?)\n\)", "可选功能"), re.M),
         "nav": [x for x in re.findall(r'class="nvl">([^<{]+)</span>|\{\{ \'([^\']+)\' if feature_on', nav) for x in x if x and x != "关注"],
-        "menu": [x for m in labels.findall(fly) for x in m if x],
+        "menu": re.findall(r'label: "([^"]+)"', _one(read(WEB + "static/settings-page.js"), r"var CATS = \[(.*?)\];", "设置分类")),
         "wizard": [re.sub(r"（.*?）", "", s) for s in re.findall(r'\["\w+", "([^"]+)"\]', _one(wizard, r"var STEPS = \[(.*?)\];", "向导步骤"))],
     }
 
@@ -89,6 +87,8 @@ def rules(f: dict) -> list[tuple[str, str, str]]:
         (MANUAL, r"(?:`#returns`（|收益账本 )(?P<v>\d+) 页签", str(n)),
         (MANUAL, r"收益账本（\*\*(?P<v>\d+) 个页签\*\*", str(n)),
         (MANUAL, r"\*\*\d+ 个页签\*\*：(?P<v>.+?)，原 `#trades`", " / ".join(f"`{t}` `?tab={i}`" for i, t in f["tab_ids"])),
+        (MANUAL, r"`设置`（左边六类：(?P<v>[^）]+)）", " / ".join(f["menu"])),
+        (HELP, r"设置分六类：(?P<v>[^。]+)。", "、".join(f["menu"])),
         (MANUAL, r"\*\*(?P<v>\d+) 套预设\*\*", str(len(f["presets"]))),
         (MANUAL, r"\*\*\d+ 套预设\*\*（(?P<v>[^）]+)）", " / ".join(f"`{p}`" for p in f["presets"])),
         (MANUAL, r"正股开放全部 (?P<v>\d+) 种", str(len(f["types"]))),
@@ -114,7 +114,6 @@ def must_mention(f: dict) -> list[tuple[str, str, list[str]]]:
     return [
         ("可选功能", MANUAL, f["features"]),
         ("左栏", MANUAL, f["nav"]),
-        ("设置菜单", MANUAL, f["menu"]),
         ("个股页签", HELP, f["stock_tabs"]),
         ("订单类型", HELP, f["types"]),
         ("向导步骤", "docs/hetian-install.html", [s for s in f["wizard"] if s not in {"开始", "完成", "人员与分账", "AI 密钥"}]),

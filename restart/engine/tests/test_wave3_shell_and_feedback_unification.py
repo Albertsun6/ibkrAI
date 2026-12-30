@@ -49,7 +49,7 @@ def test_wave3_screener_keeps_list_nav_active_and_preserves_group():
     assert 'class="dui-seg scr-vseg"' in grid_src
 
 
-def test_wave3_system_tabs_daily_reader_and_report_link_interception():
+def test_wave3_daily_reader_and_report_link_interception():
     out = _run_node(
         r"""
 const fs = require("fs");
@@ -69,10 +69,7 @@ function makeEl(id, tag) {
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
     insertBefore(ch, ref) { children.unshift(ch); ch.parentNode = el; return ch; },
     appendChild(ch) { children.push(ch); ch.parentNode = el; return ch; },
-    querySelector(sel) {
-      if (sel === ".desk-sys-tabs") return children.find((c) => c.className === "desk-sys-tabs") || null;
-      return null;
-    },
+    querySelector() { return null; },
     classList: {
       add(...a) { a.forEach((x) => cls.add(x)); },
       contains(x) { return cls.has(x); },
@@ -81,7 +78,6 @@ function makeEl(id, tag) {
   if (id) nodes[id] = el;
   return el;
 }
-["page-status", "page-risk", "page-pacing", "page-help"].forEach((id) => makeEl(id, "SECTION"));
 
 const loc = { hash: "#returns?tab=daily&day=2026-12-08" };
 const win = {
@@ -107,15 +103,7 @@ win.window = win;
 vm.createContext(win);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), win);
 
-// 1) 4 个系统页均已幂等注入统一页签栏
-["page-status", "page-risk", "page-pacing", "page-help"].forEach((id) => {
-  const bar = nodes[id].querySelector(".desk-sys-tabs");
-  if (!bar || bar.innerHTML.indexOf("#risk") < 0 || bar.innerHTML.indexOf("#returns?tab=daily") < 0) {
-    throw new Error("missing unified system tabs on " + id);
-  }
-});
-
-// 2) 每日日报异步加载后，重绘直接输出缓存正文
+// 1) 每日日报异步加载后，重绘直接输出缓存正文
 let repaints = 0;
 win.DeskSystemHub.renderDailyReportsTab(() => { repaints += 1; });
 setTimeout(() => {
@@ -123,7 +111,7 @@ setTimeout(() => {
   if (html.indexOf("12-08 日报") < 0 || html.indexOf("净值创新高") < 0) {
     throw new Error("daily report markdown did not render from cache: " + html);
   }
-  // 3) 左键普通点击 /reports/2026-12-07 拦截为 SPA hash；metaKey=true 不拦截
+  // 2) 左键普通点击 /reports/2026-12-07 拦截为 SPA hash；metaKey=true 不拦截
   let prev1 = false;
   const linkA = {
     getAttribute(k) { return k === "href" ? "/reports/2026-12-07" : null; },

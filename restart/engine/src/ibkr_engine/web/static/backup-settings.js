@@ -65,11 +65,5 @@
     var btn = ev.target.closest("[data-restore]");
     if (btn) restore(btn);
   });
-  // 已经在这一页时再点菜单，地址没变，页面不会自己滚过去。
-  document.querySelectorAll('[data-focus-box="backup-box"], [data-focus-box="version-info-box"]').forEach(function (link) {
-    link.addEventListener("click", function () {
-      setTimeout(function () { $(link.getAttribute("data-focus-box")).scrollIntoView({ behavior: "smooth", block: "start" }); }, 80);
-    });
-  });
   load();
 })(typeof window !== "undefined" ? window : globalThis);

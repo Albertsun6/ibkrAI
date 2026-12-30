@@ -115,7 +115,7 @@ def test_turning_one_on_does_not_wake_the_others(boot, only):
     html = client.get("/").text
     shown = {
         "news": 'data-nav="news"', "ai": 'data-nav="ai"', "grid": 'data-nav="auto-trade"',
-        "voice": "/static/voice-ptt.js", "picks": '<span class="nvl">选股</span>', "owners": ">归属管理</a>",
+        "voice": "/static/voice-ptt.js", "picks": '<span class="nvl">选股</span>', "owners": ">归属管理与对账配置</h3>",
     }
     assert {name for name, mark in shown.items() if mark in html} == {only}
 

@@ -1,4 +1,4 @@
-<div class="grokbot-box" id="backup-box">
+<div class="grokbot-box" id="backup-box" data-set="system">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
     <h3 style="margin:0">备份与恢复</h3>
     <div style="display:flex;gap:8px">
@@ -7,7 +7,7 @@
       <input type="file" id="backup-file" accept=".zip" hidden data-ai-exempt="destructive">
     </div>
   </div>
-  <p class="small">每天自动备份一次，保留最近 14 份；升级和恢复之前也会先备份。备份里有你的交易记录，没有密钥。换电脑用设置菜单里的「导出」，密钥一起带走。</p>
+  <p class="small">每天自动备份一次，保留最近 14 份；升级和恢复之前也会先备份。备份里有你的交易记录，没有密钥。</p>
   <div class="small" id="backup-msg" role="status" aria-live="polite"></div>
   <div id="backup-list" style="margin-top:8px"></div>
   <p class="small" style="color:var(--muted)">备份放在：<span class="mono" id="backup-folder"></span></p>

@@ -1,4 +1,4 @@
-/* 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 首次配置向导」重新打开。
+/* 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 账户 → 首次配置向导」重新打开。
    每步点「下一步」才保存，没改过的不保存。密钥输入框提交后清空，页面只显示「已配置 / 未配置」。 */
 (function (root) {
   "use strict";
@@ -144,9 +144,9 @@
 
   var VIEWS = {
     welcome: function () {
-      return head("欢迎使用合天", "接下来几步把面板配成你自己的。每一步都能跳过，以后在左下角「设置 → 首次配置向导」里随时再改。") +
+      return head("欢迎使用合天", "接下来几步把面板配成你自己的。每一步都能跳过，以后在左下角「设置 → 账户 → 首次配置向导」里随时再改。") +
         "<p>先在这台电脑上打开 IB Gateway 并登录。用实盘还是模拟盘，看你登录的是哪个账户，合天会自动认出来。还没装也可以先跳过。</p>" +
-        (state.data.can_import ? '<div class="sw-src"><p><strong>从旧电脑搬过来</strong></p><p>旧电脑的合天里点「设置 → 导出」，把文件拷过来。账本、设置和密钥都会带上，不用重新填。</p>' +
+        (state.data.can_import ? '<div class="sw-src"><p><strong>从旧电脑搬过来</strong></p><p>旧电脑的合天里点「设置 → 系统 → 导出」，把文件拷过来。账本、设置和密钥都会带上，不用重新填。</p>' +
           root.HetianTransfer.fieldsHtml("import") + '<div class="sw-row"><button type="button" class="sw-btn" data-sw="import">导入</button></div></div>' : "") +
         note("合天能下单。每一笔都要你本人确认才会发出去，AI 和语音只能帮你填好，不能替你确认。");
     },
