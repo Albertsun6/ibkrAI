@@ -336,7 +336,7 @@ class Runner:
     def close(self, what: str, price: float = 0.0) -> None:
         if self.job and self.job.what == "all" and what != "all":
             return
-        self.job = Job(what, price)
+        self.job, self.bare_since = Job(what, price), 0.0
 
     def edit(self, t: Any, plan: dict[str, Any]) -> str:
         """换成改过的计划，单子由 sync 跟上。不能改就返回原因，什么都不动。"""
@@ -370,9 +370,11 @@ class Runner:
         if not self.running or self.rules is None or not t.ready:
             return
         r = self.rules
-        for what in r.asked:
+        for what in list(r.asked):
+            if self.job and what != "all" and self.job.what not in (what, "all"):
+                continue  # 正在平另一部分，平完再说，不然成交会冲到别的账上
             self.close(what)
-        r.asked.clear()
+            r.asked.remove(what)
         if self.job:
             if self.job.what != "all":  # 只平一部分：别的账照样要有止损
                 rest = set(self.books("all")) - set(self.books(self.job.what))
@@ -608,7 +610,7 @@ class Runner:
             for o in flat:
                 t.cancel(o)
             return
-        if j.price and self._bare(t, sum(o.left for o in live if not any(x.oca == o.oca and x.kind == "stop" and x.state == "live" for x in flat))):
+        if j.price and self._bare(t, max(0, room - sum(x.left for x in flat if x.kind == "stop" and x.state == "live" and not x.ending))):
             return
         if now < self.retry_at:
             return
@@ -641,7 +643,7 @@ class Runner:
         have = sum(o.left for o in live)
         for o in live:  # 同组的止损没了，补一张。没给原因的多等几秒，可能是限价那张刚成交、消息还没到
             stops = [x for x in self.mine(t) if x.oca == o.oca and x.kind == "stop"]
-            sure = any(x.why for x in stops) or self.bare_since and t.now() - self.bare_since > ECHO
+            sure = stops and stops[-1].why or self.bare_since and t.now() - self.bare_since > ECHO
             if o.state == "live" and not o.ending and stops and sure and all(x.state == "dead" and not x.filled for x in stops):
                 t.send(t.new(self, "stop", "flat", side, o.left, self._slack(side, trigger), trigger=trigger, oca=o.oca, group=o.group))
         if have < room and not any(o.state == "new" for o in live):

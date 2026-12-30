@@ -9,7 +9,6 @@ import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from ibapi.contract import Contract
 from ibapi.execution import ExecutionFilter
@@ -19,6 +18,7 @@ from ibapi.wrapper import EWrapper
 
 from ibkr_engine.grid.simulate import day_open
 from ibkr_engine.ib.readonly import parse_ib_error
+from ibkr_engine.ib_time import parse_ib_time
 from papertrader import guard
 
 log = logging.getLogger("papertrader")
@@ -63,13 +63,14 @@ def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
     return x
 
 
+def _set(v: Any) -> float:
+    """没填的价格，盈透给的是一个极大的数。"""
+    return float(v) if abs(float(v)) < 1e100 else 0.0
+
+
 def exec_ts(text: str) -> float:
-    parts = str(text).replace("-", " ", 1).split()
-    try:
-        tz = ZoneInfo(parts[2]) if len(parts) > 2 else ZoneInfo("America/New_York")
-        return datetime.strptime(f"{parts[0]} {parts[1]}", "%Y%m%d %H:%M:%S").replace(tzinfo=tz).timestamp()
-    except (IndexError, KeyError, ValueError, OSError):
-        return time.time()
+    at = parse_ib_time(str(text))
+    return at.timestamp() if at else time.time()
 
 
 class Gateway(EWrapper):
@@ -126,6 +127,7 @@ class Gateway(EWrapper):
         return self.client.isConnected()
 
     def close(self) -> None:
+        self.up = False  # 还排着的旧消息不再当真
         self.client.disconnect()
 
     def _next(self, what: str, key: Any = None) -> int:
@@ -279,7 +281,7 @@ class Gateway(EWrapper):
 
     def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
         self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
-                  int(order.totalQuantity), float(order.auxPrice), float(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
+                  int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
 
     def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
         if client == self.t.venue.client_id and oid in self.t.orders:

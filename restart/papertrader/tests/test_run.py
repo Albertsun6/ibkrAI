@@ -1063,3 +1063,82 @@ def test_hello_after_a_drop_is_not_fatal(rig):
     rig.gw._put(rig.gw._hello, 1)
     rig.gw.pump(0)
     assert not rig.gw.fatal
+
+
+def test_order_echo_without_a_trigger_counts_as_accepted(rig):
+    """限价单没有触发价，盈透给的是一个极大的数，要当成没填。"""
+    bought(rig)
+    o = next(o for o in rig.t.orders.values() if o.kind == "take" and o.state == "live" and rig.ib.book[o.parent].state == "filled")
+    rig.t.change(o, price=104.0)
+    rig.settle()
+    rig.ib.now += 6
+    rig.ib.book[o.oid].trigger = 1.7976931348623157e308
+    rig.ib._open(rig.ib.book[o.oid])
+    rig.gw.pump(0)
+    assert o.before is None
+
+
+def test_filled_limit_flat_is_not_given_another_stop(rig):
+    """止损被拒过一次、补上了。限价那张成交时止损自动撤掉，成交消息晚一步：不能再补一张反手的。"""
+    bought(rig)
+    rig.ib.reject["stop"] = (201, "Order rejected - reason:x")
+    rig.ib.cap = 0
+    rig.t.command("p" * 32, "flat", 101.5)
+    rig.wait(5, 100.6)
+    del rig.ib.reject["stop"]
+    rig.wait(10, 100.6)
+    [stop] = rig.live("stop")
+    sent = len(rig.ib.sent)
+    rig.ib.kill(stop)
+    rig.gw.pump(0)
+    rig.settle()
+    assert len(rig.ib.sent) == sent
+
+
+def test_limit_flat_starts_its_own_clock(rig):
+    """之前裸着的计时不算到新点的限价平仓头上。"""
+    bought(rig)
+    rig.ib.cap = 0
+    rig.r.bare_since = rig.ib.now - 60
+    rig.r.close("all", 101.5)
+    assert rig.r.bare_since == 0
+
+
+def test_limit_flat_with_both_refused_turns_into_a_plain_close(rig):
+    bought(rig)
+    for kind in ("stop", "close"):
+        rig.ib.reject[kind] = (201, "Order rejected - reason:x")
+    rig.t.command("p" * 32, "flat", 101.5)
+    rig.wait(40, 100.6)
+    assert not rig.r.job.price
+
+
+def test_grid_waits_until_the_side_is_closed(rig):
+    """正在平买入那边，网格又要收工：等平完再来，成交不会冲到别的账上。"""
+    bought(rig)
+    rig.ib.cap = 0
+    rig.r.close("b")
+    rig.settle()
+    rig.r.rules.asked.append("grid")
+    rig.settle()
+    assert rig.r.job.what == "b" and rig.r.rules.asked == ["grid"]
+    rig.ib.cap = 10**9
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 0 == rig.r.net and not rig.r.rules.asked
+
+
+def test_times_with_a_dash_are_utc():
+    from datetime import UTC, datetime
+
+    from papertrader.gateway import exec_ts
+
+    want = datetime(2026, 12, 31, 14, 30, 5, tzinfo=UTC).timestamp()
+    assert exec_ts("20261231-14:30:05") == want == exec_ts("20261231 09:30:05 US/Eastern")
+
+
+def test_old_mismatch_clock_does_not_survive_a_reconnect(rig):
+    bought(rig)
+    rig.t.off_since["p" * 32] = rig.ib.now - 60
+    rig.drop()
+    rig.connect()
+    assert "p" * 32 not in rig.t.off_since

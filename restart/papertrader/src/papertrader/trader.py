@@ -373,7 +373,9 @@ class Trader:
         """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
         fresh, self.synced = not self.synced, True
         for r in self.runners.values():
-            just = any(self.now() - f.ts < OFF_WAIT for f in r.fills)  # 同步这几秒里刚成交的，持仓可能晚一步到
+            just = any(abs(self.now() - f.ts) < OFF_WAIT for f in r.fills)  # 同步这几秒里刚成交的，持仓可能晚一步到
+            if fresh:
+                self.off_since.pop(r.plan["plan_id"], None)
             if fresh and not just and self.held.get(r.con_id, 0) != r.net:
                 self.off_since[r.plan["plan_id"]] = self.now() - OFF_WAIT - 1
             r.sync(self)
@@ -498,6 +500,8 @@ class Trader:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
         for r in self.runners.values():
+            if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and row["symbol"] == r.plan["symbol"]:
+                r.plan = row  # 断线时推迟过的，不算过了时间
             if r.state == "待开" and now > r.plan["start_ts"] + LATE:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:

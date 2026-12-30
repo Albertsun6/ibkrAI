@@ -220,3 +220,39 @@ def test_reset_really_reconnects(world, monkeypatch, why):
     app.next_connect = 0
     turn(2)
     assert rig.gw.alive() and rig.t.ready
+
+
+def test_list_lost_in_a_break_does_not_blind_it_for_a_minute(world, monkeypatch):
+    conn, rig, app, turn = world
+    shut = []
+    monkeypatch.setattr(rig.gw, "close", lambda: shut.append(1))
+    rig.gw.busy, rig.gw.listed_at = True, rig.ib.now  # 断的时候正等着一份
+    rig.gw.error(-1, 1100, "lost")
+    rig.gw.error(-1, 1102, "restored")
+    rig.gw.pump(0)
+    assert not rig.t.synced and rig.gw.again
+    rig.gw.asked -= 11
+    turn()
+    assert shut and not rig.t.connected
+
+
+def test_leftovers_after_a_reset_do_nothing(world):
+    """断开重来的那一圈，排着的「给全了」不再当真，不然会往断了的连接上发单。"""
+    conn, rig, app, turn = world
+    rig.gw.missing, rig.t.synced = {"execs"}, False
+    rig.gw.listed, rig.gw.asked = True, time.monotonic() - 70
+    rig.gw.execDetailsEnd(1)
+    app.next_connect = time.monotonic() + 60
+    turn()
+    assert not rig.t.ready
+
+
+def test_put_off_while_disconnected(world):
+    """断线时把开始时间推迟：原来的时间到了，不算「过了开始时间」。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    put(conn, start_ts=T0 + 600)
+    rig.ib.now = T0 + 200.0
+    rig.t.tick()
+    assert rig.r.state == "待开" and rig.r.plan["start_ts"] == T0 + 600

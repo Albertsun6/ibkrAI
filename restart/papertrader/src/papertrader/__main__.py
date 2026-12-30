@@ -26,6 +26,7 @@ log = logging.getLogger("papertrader")
 EARLY = 900     # 开始前多久开始看行情
 RETRY = 5       # 断线后隔多久再连
 HELLO = 30      # 连上后多久没打招呼就断开重来
+STUCK = 10      # 断线前要的那份挂单多久没回音，就不等了，断开重来
 SNAPSHOT = 20   # 隔多久要一份全部挂单来核对
 LINGER = 120    # 都做完后再守多久，等迟到的成交
 
@@ -90,6 +91,8 @@ class App:
 
     def _reset(self, now: float) -> None:
         self.gw.close()
+        if self.t.connected:
+            self.t.on_disconnected()
         self.next_connect = now + RETRY  # 等 Gateway 放掉这个编号，不然会说被占用
 
     def once(self, wait: float = 0.5) -> None:
@@ -101,7 +104,7 @@ class App:
             self.gw.connect()
         elif self.gw.alive() and not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
             self._reset(now)
-        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > LOST:  # 要的一直没给全
+        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.again else LOST):  # 要的一直没给全
             self._reset(now)
         self.gw.pump(wait)
         if self.gw.fatal:
