@@ -1163,3 +1163,14 @@ def test_real_mismatch_is_remembered_across_a_quick_reconnect(rig):
     rig.gw.pump(0)
     rig.wait(20, 100.6)
     assert rig.ib.pos == 0
+
+
+def test_ids_used_by_hand_orders_are_skipped(rig):
+    """手动单用了更大的号，自己的新单号要跟上，不然盈透报重复。"""
+    rig.go()
+    n = rig.t.next_id
+    rig.gw._open_order(n + 50, 0, 999, 1, 1, 0.0, 1.0, "Submitted", "", "")
+    assert rig.t.next_id == n + 51
+    rig.gw.nextValidId(n + 90)
+    rig.gw.pump(0)
+    assert rig.t.next_id == n + 90

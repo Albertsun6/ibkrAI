@@ -68,6 +68,13 @@ class IbapiWhatIfContractsMixin:
             if self._next_order_id is None or candidate > self._next_order_id:
                 self._next_order_id = candidate
 
+    def note_seen_order_id(self, order_id: int) -> None:
+        """看到别的程序（自动交易）用过的单号：盈透要求新单号比它大，不然报 103 重复。"""
+        with self._lock:
+            after = int(order_id or 0) + 1
+            if self._next_order_id is not None and 0 < after - self._next_order_id <= ORDER_ID_FLOOR_MAX_JUMP:
+                self._next_order_id = after
+
     def take_order_id(self) -> int | None:
         with self._lock:
             if getattr(self, "_order_id_floor_failed", False) or self._next_order_id is None:

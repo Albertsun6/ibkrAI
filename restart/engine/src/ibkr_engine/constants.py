@@ -289,6 +289,7 @@ ALLOWED_ECLIENT_METHODS = frozenset(
         "reqPnLSingle",
         "cancelPnLSingle",
         "reqAllOpenOrders",
+        "reqIds",  # 只问下一个能用的单号，不下单
         "reqCompletedOrders",
         "reqExecutions",
         "reqAccountUpdates",

@@ -234,8 +234,10 @@ class Gateway(EWrapper):
         self.client.accounts = [a.strip().upper() for a in accountsList.split(",") if a.strip()]
 
     def nextValidId(self, orderId: int) -> None:  # noqa: N802, N803
-        if not self.up:
-            self._put(self._hello, orderId)
+        self._put(self._newer if self.up else self._hello, orderId)
+
+    def _newer(self, next_id: int) -> None:
+        self.t.next_id = max(self.t.next_id, next_id)
 
     def connectionClosed(self) -> None:  # noqa: N802
         self._put(self._closed)
@@ -275,6 +277,8 @@ class Gateway(EWrapper):
                 self.t.feeds[key].error = f"行情：{code} {text}"[:120]
                 log.warning("%s 行情 %s %s", key, code, text)
         elif rid in self.t.orders:
+            if code == 103:  # 单号重复，重新问一次能用的号
+                self.client.reqIds(-1)
             self.t.on_error(rid, code, text)
         elif code not in (2104, 2106, 2107, 2108, 2119, 2158):
             log.info("盈透 %s %s %s", rid, code, text)
@@ -284,6 +288,7 @@ class Gateway(EWrapper):
                   int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
 
     def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
+        self.t.next_id = max(self.t.next_id, oid + 1 if oid < self.t.next_id + 10_000 else 0)  # 手动下的单用过的号，新单号要比它大
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
             self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why))
