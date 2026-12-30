@@ -239,6 +239,7 @@
             const ordFp = (arr) => JSON.stringify((arr || []).map((x) => [x.ib_order_id, x.perm_id, x.limit_price, x.stop_price, x.qty, x.remaining, x.status, x.amend_count, x.tif, x.outside_rth, x.include_early]));
             if (ordFp(symOrds) !== ordFp(state.openOrders)) { state.openOrders = symOrds; if (v7() && v7().patchOpenOrdersDom) v7().patchOpenOrdersDom(el, state, f2); }
           }
+          if (state.intent === "flatten" && optHelper() && optHelper().heldQtyChanged && optHelper().heldQtyChanged(state, snap)) loadContext({ seedMode: "none" });
           const qRow = (snap && Array.isArray(snap.quotes) && snap.quotes.find((item) => String((item && item.symbol) || "").toUpperCase() === state.symbol))
             || (typeof window !== "undefined" && window.DeskTable && window.DeskTable.getQuote ? window.DeskTable.getQuote(state.symbol) : null);
           if (!qRow) return;
@@ -395,7 +396,7 @@
         state.last = Number(body.last || 0); state.bid = Number(body.bid || 0); state.ask = Number(body.ask || 0);
         state.chg = body.chg != null && !isNaN(Number(body.chg)) ? Number(body.chg) : null;
         state.pct = body.pct != null && !isNaN(Number(body.pct)) ? Number(body.pct) : null;
-        state.position = body.position || null;
+        const heldBefore = state.position; state.position = body.position || null;
         if (Array.isArray(body.open_orders)) {
           const bEp = String(body.snapshot_epoch || ""), bSeq = Number(body.snapshot_seq || 0), epChg = !!(bEp && lastOrdEpoch && bEp !== lastOrdEpoch);
           if (epChg) { lastOrdEpoch = bEp; lastOrdSeq = 0; } else if (bEp && !lastOrdEpoch) lastOrdEpoch = bEp;
@@ -422,7 +423,10 @@
         if ("available_funds" in body) state.availableFunds = body.available_funds != null ? Number(body.available_funds) : null;
         if (body.prompt_overrides && window.DeskGlossary && window.DeskGlossary.setPromptOverrides) window.DeskGlossary.setPromptOverrides(body.prompt_overrides);
         const h = optHelper(); if (h && h.applyOptContextNonDestructive) h.applyOptContextNonDestructive(state, body);
-        if (quiet) { const qw = el.querySelector(".otoptq"); if (qw && h && h.pricingQuickBarHtml) qw.outerHTML = h.pricingQuickBarHtml(state, f2); return; }
+        const flatStep = state.intent === "flatten" && h && h.flattenAfterRefresh ? h.flattenAfterRefresh(state, heldBefore) : "";
+        if (flatStep) { formEpoch += 1; state.busy = false; invalidatePreview(); }
+        if (flatStep === "done") { Object.assign(state, { intent: "open", side: "buy" }); presetTouched = false; lmtTouched = false; applyPresetForSec(state.secType, true); seedPrices(); }
+        if (quiet && !flatStep) { const qw = el.querySelector(".otoptq"); if (qw && h && h.pricingQuickBarHtml) qw.outerHTML = h.pricingQuickBarHtml(state, f2); return; }
         if (mode === "default") { const pl = state.lmt; seedPrices(); if (lmtTouched && pl > 0) state.lmt = pl; if (state.secType === "OPT" && !(state.lmt > 0)) { const m = optMid(); if (m > 0) state.lmt = m; } }
         else if (mode === "close") enterCloseMode(state.secType === "OPT" ? (optMid() || state.lmt) : 0);
         else if (mode === "oca") enterOcaMode(state.secType === "OPT" ? (optMid() || state.lmt) : state.last, true);

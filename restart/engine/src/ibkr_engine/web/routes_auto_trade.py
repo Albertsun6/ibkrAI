@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from ibkr_engine.grid import auto_trade, simulate
 from ibkr_engine.grid.paper import ACTIONS, leftovers
+from ibkr_engine.trading.side_check import check_sides
 from ibkr_engine.web.http_helpers import guard_panel_write, require_json_dict
 
 
@@ -109,6 +110,17 @@ def register_auto_trade_routes(
             return pid
 
         return await write(request, save)
+
+    @app.post("/api/auto-trade/check")
+    async def api_auto_trade_check(request: Request):
+        """确认框开着时问盈透：这个账户能不能买、能不能卖。用试算，不发单。"""
+        denied = guard_panel_write(request, engine, deny_panel_api, csrf_err_key="error")
+        if denied is not None:
+            return denied
+        body, bad = await require_json_dict(request)
+        if bad is not None:
+            return bad
+        return await asyncio.to_thread(check_sides, engine, body, actor=actor_of(request))
 
     @app.post("/api/auto-trade/plans/cancel")
     async def api_auto_trade_cancel(request: Request):

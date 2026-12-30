@@ -227,7 +227,7 @@ def web(engine, monkeypatch):
     return TestClient(create_app(engine)), {"X-CSRF-Token": panel_csrf_token(engine)}
 
 
-@pytest.mark.parametrize("name", ["paper/act", "plans"])
+@pytest.mark.parametrize("name", ["paper/act", "plans", "check"])
 def test_buttons_need_csrf(web, name):
     assert web[0].post(f"/api/auto-trade/{name}", json={}).status_code == 403
 

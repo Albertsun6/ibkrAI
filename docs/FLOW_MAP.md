@@ -99,7 +99,7 @@
 
 ### 5.1 提交与拉起
 - **前端入口**：`restart/engine/src/ibkr_engine/web/static/auto-trade.js`（列表、监控页）、`restart/engine/src/ibkr_engine/web/static/auto-trade-form.js`（新建与确认框）、`restart/engine/src/ibkr_engine/web/static/auto-trade-run.js`（监控页内容与修改）、`restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js`（个股右栏）
-- **路由**：`GET /api/auto-trade/plans`、`POST /api/auto-trade/plans`、`POST /api/auto-trade/plans/cancel`、`POST /api/auto-trade/paper/act` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`
+- **路由**：`GET /api/auto-trade/plans`、`POST /api/auto-trade/plans`、`POST /api/auto-trade/check`（确认框里用试算问盈透能不能买卖，不发单，见 `restart/engine/src/ibkr_engine/trading/side_check.py::check_sides`）、`POST /api/auto-trade/plans/cancel`、`POST /api/auto-trade/paper/act` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`
 - **确认与拉起**：`restart/engine/src/ibkr_engine/grid/paper.py::Live.approve` 记下确认过的那份；`restart/engine/src/ibkr_engine/runtime.py::Engine._wake_auto_trade` 每次心跳调 `restart/engine/src/ibkr_engine/grid/paper.py::Paper.wake`，快到点或有做到一半的就启动下单程序
 
 ### 5.2 下单程序（单独进程）
