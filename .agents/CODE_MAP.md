@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`228` 个业务模块（共 `105727` 行） · 前端静态 JS：`84` 个文件（共 `55014` 行）
-- HTTP/WS 路由：`176` 条 · SQLite 表：`35` 张 · 自动化测试：`208` 个文件 · 架构 ADR：`43` 篇
+- 后端 Python：`229` 个业务模块（共 `105773` 行） · 前端静态 JS：`84` 个文件（共 `55024` 行）
+- HTTP/WS 路由：`177` 条 · SQLite 表：`35` 张 · 自动化测试：`209` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -173,6 +173,7 @@
 - `restart/engine/src/ibkr_engine/trading/order_ack.py` (616L) — 订单回执分类、纸盘账号实名防呆与无锁状态确认。
 - `restart/engine/src/ibkr_engine/trading/order_checks.py` (1156L) — 共享的委托归属证明、挂单快照 fail-closed 读取、并发锁、统一取整与出站核对（严禁包含报单/撤单调用）。
 - `restart/engine/src/ibkr_engine/trading/reconcile.py` (628L) — 未知发送结果自动对账、预写记录原子清理与未决手动改单防重锁（严禁包含报单/撤单调用）。
+- `restart/engine/src/ibkr_engine/trading/side_check.py` (34L) — 新建自动交易时，拿盈透的试算问一遍这个账户能不能买、能不能卖。只问不发单，结果只提醒、不拦。
 - `restart/engine/src/ibkr_engine/trading/submit.py` (1948L) — 双通道确认后的唯一报单入口。
 
 ### IB 接口与行情池 (`ib/`)
@@ -213,7 +214,7 @@
 - `restart/engine/src/ibkr_engine/web/report_html.py` (134L) — 报告页「导出 HTML」：把当前筛选下的 build_subbook_report 结果渲染成单个离线文件。
 - `restart/engine/src/ibkr_engine/web/routes_ai.py` (847L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (197L) — 外部炒股小助 /assistant/v1/* 受控命令路由模块（带 HMAC 防重放鉴权与速率限制）。
-- `restart/engine/src/ibkr_engine/web/routes_auto_trade.py` (139L) — 自动交易页：记预测、选策略、改设置，给下单程序传话。这里不发单，也不碰订单与草稿。
+- `restart/engine/src/ibkr_engine/web/routes_auto_trade.py` (151L) — 自动交易页：记预测、选策略、改设置，给下单程序传话。这里不发单，也不碰订单与草稿。
 - `restart/engine/src/ibkr_engine/web/routes_backup.py` (96L) — 安装版的备份与恢复接口（ADR-0040）。只有安装包装出来的才注册；写接口一律走 guard_panel_write。
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (370L) — 统一总账/明细账、多归属管理、交易流水与时段分析路由模块（ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (500L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
@@ -293,7 +294,7 @@
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-endpoint.js` (193L) [`DeskAIWakeEndpoint`] — 合天 AI 语音唤醒实时字幕快照与三档语义动态断句控制器（window.DeskAIWakeEndpoint，ADR-0027）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake-ui.js` (674L) [`getComputedStyle, DeskAIWakeUI`] — 合天 AI 语音唤醒 DOM 挂载、旺财悬浮宠与声波视图模块（window.DeskAIWakeUI，ADR-0023）。
 - `restart/engine/src/ibkr_engine/web/static/ai-wake.js` (1328L) [`isSecureContext, cancelAnimationFrame, requestAnimationFrame`] — 合天 AI 入口本地常驻语音唤醒控制器（默认「旺财旺财」，AudioWorklet + 18081 KWS-only 离线待机唤醒 + 唤醒后…
-- `restart/engine/src/ibkr_engine/web/static/auto-trade-form.js` (508L) [`AutoTradeForm`] — 自动交易的表单：弹框里新建、修改、设置，也能嵌进个股右栏（openDock）只管新建。字段、默认值、算法、保存只有这一套。
+- `restart/engine/src/ibkr_engine/web/static/auto-trade-form.js` (518L) [`AutoTradeForm`] — 自动交易的表单：弹框里新建、修改、设置，也能嵌进个股右栏（openDock）只管新建。字段、默认值、算法、保存只有这一套。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-math.js` (94L) [`AutoTradeMath`] — 自动交易的算术：挂单价位、止损、赚约亏约。只算数，不碰页面，样稿和合天用同一套公式。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js` (155L) [`AutoTradePane`] — 个股右栏的「自动交易」：和「挂单」一样，这一格永远是新建表单，标的就是当前这只。
 - `restart/engine/src/ibkr_engine/web/static/auto-trade-run.js` (361L) [`AutoTradeRun`] — 自动交易真下单的部分（模拟盘，或实盘）：监控页上的真实挂单、成交、持仓，以及「停止」「平仓」。到时间自动开始，不用启动（ADR-0043）。
@@ -369,7 +370,7 @@
 - `restart/engine/src/ibkr_engine/web/app.py` (`6` 条)：`/`, `/api/snapshot`, `/api/stream`, `/healthz`, `/picks`, `/stock/{symbol}`
 - `restart/engine/src/ibkr_engine/web/routes_ai.py` (`11` 条)：`/api/ai`
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (`4` 条)：`/assistant/v1`
-- `restart/engine/src/ibkr_engine/web/routes_auto_trade.py` (`8` 条)：`/api/auto-trade`, `/auto-trade`, `/grid-forecast`
+- `restart/engine/src/ibkr_engine/web/routes_auto_trade.py` (`9` 条)：`/api/auto-trade`, `/auto-trade`, `/grid-forecast`
 - `restart/engine/src/ibkr_engine/web/routes_backup.py` (`5` 条)：`/api/backups`
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (`13` 条)：`/api/bookkeeping`, `/api/reports`
 - `restart/engine/src/ibkr_engine/web/routes_desk.py` (`25` 条)：`/api/desk-tables`, `/api/list-columns`, `/api/picks`, `/api/row-numbers`, `/api/stock`, `/api/watchlist`
