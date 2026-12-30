@@ -21,6 +21,7 @@ import httpx
 
 from ibkr_engine.interest_ledger import interest_cash_key, is_interest_cash
 from ibkr_engine.lot_pairing import option_under_stock
+from ibkr_engine.stock_splits import StockSplit, parse_split
 
 log = logging.getLogger("ibkr_engine.flex")
 
@@ -143,6 +144,7 @@ class FlexParseResult:
     raw_redacted: str = ""
     trades: tuple[FlexTrade, ...] = ()
     borrow_fees: tuple[FlexBorrowFee, ...] = ()
+    splits: tuple[StockSplit, ...] = ()
     dividends: tuple[FlexDividend, ...] = ()
     interest_vouchers: tuple[FlexInterestVoucher, ...] = ()
     interest_cash: tuple[FlexInterestCash, ...] = ()
@@ -565,6 +567,7 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
     has_flow_detail = False
     trades_map: dict[str, FlexTrade] = {}
     borrow_map: dict[str, FlexBorrowFee] = {}
+    split_map: dict[str, StockSplit] = {}
     div_map: dict[str, FlexDividend] = {}
     div_fp_counter: Counter[str] = Counter()
     interest_vouchers: dict[str, FlexInterestVoucher] = {}
@@ -642,6 +645,10 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
             trade = _parse_flex_trade(attrs)
             if trade is not None:
                 trades_map[trade.exec_id] = trade
+        elif name == "CorporateAction":
+            split = parse_split(attrs)
+            if split is not None:
+                split_map[split.key] = split
         elif name == "HardToBorrowDetail":
             bf = _parse_flex_borrow_fee(attrs, stmt_acct=stmt_acct)
             if bf is not None:
@@ -711,6 +718,7 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
         raw_redacted=redact_account_ids(text),
         trades=tuple(trades_map.values()),
         borrow_fees=tuple(borrow_map.values()),
+        splits=tuple(split_map.values()),
         dividends=tuple(div_map.values()),
         interest_vouchers=tuple(interest_vouchers.values()),
         interest_cash=tuple(interest_cash.values()),

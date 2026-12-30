@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from ibkr_engine.borrow_ledger import drop_revised_borrow_fees
 from ibkr_engine.db import dumps, loads, transaction
 from ibkr_engine.interest_ledger import save_interest_cash
+from ibkr_engine.stock_splits import save_splits
 
 
 class EngineFlexVouchersMixin:
@@ -14,6 +16,7 @@ class EngineFlexVouchersMixin:
             return 0
         count = 0
         with transaction(self.conn):
+            drop_revised_borrow_fees(self.conn, fees)
             for bf in fees:
                 self.conn.execute(
                     "INSERT INTO flex_borrow_fees("
@@ -38,6 +41,13 @@ class EngineFlexVouchersMixin:
         if count:
             self._bump_ledger_rev()
         return count
+
+    def merge_flex_splits(self, splits: tuple | list) -> None:
+        with transaction(self.conn):
+            changed = save_splits(self.conn, splits)
+        if changed:
+            self._exec_method_rev += 1
+            self._bump_ledger_rev()
 
     def list_flex_borrow_fees(self) -> list[dict[str, Any]]:
         rows = self.conn.execute(

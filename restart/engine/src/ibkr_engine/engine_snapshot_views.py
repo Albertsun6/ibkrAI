@@ -44,6 +44,21 @@ def _pos(p: Position) -> dict:
     }
 
 
+def use_native_currency(view: dict, rates: dict[str, float]) -> None:
+    """外币持仓：每行按原币显示，带上换美元的汇率供合计用；没有真实汇率时为空，合计显示「--」。
+
+    盈透的单只盈亏接口没写明是原币还是美元，拿它给的市值和「价格 × 数量」比一下，是美元就换回原币。
+    """
+    rate = rates.get(str(view["currency"]).upper())
+    view["fx_to_usd"] = rate
+    value = view.get("pnl_single_value")
+    native = float(view["market_price"] or 0.0) * float(view["qty"]) * float(view["multiplier"] or 1.0)
+    if rate and value is not None and native and abs(value - native * rate) < abs(value - native):
+        view["pnl_single_value"] = view["market_value"] = value / rate
+        if view.get("daily_pnl") is not None:
+            view["daily_pnl"] /= rate
+
+
 def _exec(e) -> dict:
     when = e.time
     if isinstance(when, datetime):

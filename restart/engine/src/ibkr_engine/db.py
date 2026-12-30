@@ -716,6 +716,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_alarm_notices_active ON alarm_notices(active, updated_at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_manual_pairings_close ON manual_lot_pairings(close_exec_id)")
     exec_cols = {row[1] for row in conn.execute("PRAGMA table_info(observed_executions)")}
+    if "split_factor" not in exec_cols:
+        conn.execute("ALTER TABLE observed_executions ADD COLUMN split_factor REAL NOT NULL DEFAULT 1.0")
     if "fx_rate_to_base" not in exec_cols:
         conn.execute("ALTER TABLE observed_executions ADD COLUMN fx_rate_to_base REAL NOT NULL DEFAULT 1.0")
     if "trade_date" not in exec_cols:
@@ -737,6 +739,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "fee_rate REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'USD')"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_borrow_fees_date ON flex_borrow_fees(value_date, symbol)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS flex_splits ("
+        "split_key TEXT PRIMARY KEY, symbol TEXT NOT NULL, effective_at TEXT NOT NULL, ratio REAL NOT NULL)"
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_settlements_trader ON trader_settlements(trader_id, settle_date DESC)")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS order_change_log ("

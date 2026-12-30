@@ -28,7 +28,7 @@ from ibkr_engine.interest_ledger import NO_CHARGE_NOTE, interest_charges
 from ibkr_engine.lot_pairing import EPS, _simulate_contract, contract_key_for_fill, order_contract_fills
 from ibkr_engine.owner_defaults import SOLO_DEFAULTS
 from ibkr_engine.pnl_reports import _normalize_all_fills
-from ibkr_engine.position_lots import DEFAULT_FX, latest_fx_rates, split_position
+from ibkr_engine.position_lots import fill_fx_rate, known_fx_rates, latest_fx_rates, split_position
 from ibkr_engine.store_ledger_reports import _VALID_PERSON_ID_RE, normalize_utc_iso
 
 ET = ZoneInfo("America/New_York")
@@ -68,19 +68,6 @@ def infer_us_trade_date(row: dict[str, Any]) -> str:
             dt = dt.replace(tzinfo=timezone.utc)
         return equity_trade_date(dt).isoformat()
     return str(row.get("utc_date") or "")[:10]
-
-
-def _fx_rate_for_fill(row: dict[str, Any]) -> float:
-    ccy = str(row.get("currency") or "USD").strip().upper() or "USD"
-    if ccy == "USD":
-        return 1.0
-    try:
-        fx = float(row.get("fx_rate_to_base") or 0.0)
-    except (TypeError, ValueError):
-        fx = 0.0
-    if fx > 0 and abs(fx - 1.0) > 1e-9:
-        return fx
-    return DEFAULT_FX.get(ccy, 1.0)
 
 
 def _default_trader_cfg(cfg: dict[str, Any] | None) -> dict[str, Any]:
@@ -291,6 +278,7 @@ def _enrich_fills_with_traders(
     """为标准化成交补齐美东交易日、汇率折算、默认/显式归属与对账状态。"""
     enriched: list[dict[str, Any]] = []
     by_exec_id: dict[str, dict[str, Any]] = {}
+    known_fx = known_fx_rates(raw_by_id.values())
     for f in fills:
         raw = raw_by_id.get(f["exec_id"]) or {}
         ef = dict(f)
@@ -302,7 +290,7 @@ def _enrich_fills_with_traders(
                 "utc_date": ef.get("utc_date") or "",
             }
         )
-        fx = _fx_rate_for_fill({"currency": ef["currency"], "fx_rate_to_base": raw.get("fx_rate_to_base")})
+        fx = fill_fx_rate(ef["currency"], raw.get("fx_rate_to_base"), known_fx)
         ef["fx_rate"] = fx
         ef["comm_usd"] = (float(ef["commission"]) * fx) if ef.get("commission") is not None else 0.0
         ef["broker_rpnl_usd"] = (float(ef["realized_pnl"]) * fx) if ef.get("realized_pnl") is not None else None

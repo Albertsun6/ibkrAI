@@ -559,15 +559,24 @@
     return readJson("list-rows-positions");
   }
 
+  // 合计用：外币行的金额换成美元；没有汇率返回 null，合计显示「--」
+  function usdAmount(row, value) {
+    if (!row || !("fx_to_usd" in row)) return value;
+    return row.fx_to_usd ? value * row.fx_to_usd : null;
+  }
+
   function sumOf(rows, key) {
     var total = 0;
-    var any = false;
+    var any = false, noRate = false;
+    var money = key === "_cost" || key === "market_value" || key === "unrealized_pnl" || key === "daily_pnl";
     rows.forEach(function (row) {
       var v = key === "_cost" ? costOf(row) : (key === "_portDelta" ? portDeltaOf(row) : row[key]);
-      var n = Number(v);
-      if (v != null && v !== "" && isFinite(n)) { total += n; any = true; }
+      if (v == null || v === "" || !isFinite(Number(v))) return;
+      var n = money ? usdAmount(row, Number(v)) : Number(v);
+      if (n == null) { noRate = true; return; }
+      total += n; any = true;
     });
-    return any ? total : null;
+    return any && !noRate ? total : null;
   }
 
   function positionTotal(rows) {
@@ -1444,6 +1453,7 @@
       rawPos: snapPositions() || readJson("list-rows-positions"),
       hideLocked: posTableState().hide_locked !== false,
       isLockedStock: isLockedStock,
+      usdAmount: usdAmount,
       cleanSymbol: cleanSymbol,
       cushionWarn: Number(((lastSnap || {}).cushion_thresholds || {}).yellow),
       onNav: renderOverview,

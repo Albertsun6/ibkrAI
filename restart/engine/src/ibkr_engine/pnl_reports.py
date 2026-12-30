@@ -126,8 +126,8 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
     side_raw = str(row.get("side") or "").strip().upper()
     side = "BOT" if side_raw in {"BOT", "BUY"} else ("SLD" if side_raw in {"SLD", "SELL"} else side_raw)
     side_zh = "买入" if side == "BOT" else ("卖出" if side == "SLD" else side)
-    qty = abs(_num(row.get("qty")) or 0.0)
-    price = _num(row.get("price")) or 0.0
+    split = (_num(row.get("split_factor")) or 1.0) if sec_type == "STK" else 1.0
+    qty, price = abs(_num(row.get("qty")) or 0.0) * split, (_num(row.get("price")) or 0.0) / split
     rpnl = _num(row.get("realized_pnl"))
     comm_raw = _num(row.get("commission"))
     comm = abs(comm_raw) if comm_raw is not None else None

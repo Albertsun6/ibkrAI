@@ -40,6 +40,7 @@ from ibkr_engine.listfmt import cost_amount, is_fresh
 from ibkr_engine.row_numbers import number_executions, number_orders, number_positions
 from ibkr_engine.flex_confirm import FLEX_ALARM_PREFIX, flex_alarm_items
 from ibkr_engine.models import AccountPnL, EngineStatus, Position, is_manual_order, order_source_zh
+from ibkr_engine.position_lots import stored_fx_rates
 from ibkr_engine.position_protection import summarize_position_protection
 from ibkr_engine.quote_display import DailyPnlCache, apply_position_quote, positions_stamp_text
 from ibkr_engine.state_machine import _parse_ts
@@ -961,6 +962,9 @@ class EngineSnapshotMixin:
         views = []
         for pos in positions:
             view = self._position_view(pos, nlv=nlv)
+            foreign = str(view["currency"]).upper() != "USD"
+            if foreign:
+                use_native_currency(view, stored_fx_rates(self.store.conn))
             quote = indexed.get(pos.symbol) or indexed.get(pos.symbol.replace(" ", ".")) or indexed.get(pos.symbol.replace(".", " "))
             view.update(position_range_fields(pos.sec_type, pos.market_price, quote, stock_px.get(pos.symbol)))
             apply_position_quote(
@@ -973,6 +977,9 @@ class EngineSnapshotMixin:
                 cache=self._daily_cache if self.account.matches() else DailyPnlCache(None),
                 now=self.clock.now_et(),
             )
+            if foreign:
+                rate, value = view["fx_to_usd"], view.get("market_value")
+                view["weight_pct"] = value * rate / float(nlv) if rate and value is not None and nlv else None
             prot = summarize_position_protection(pos, active_orders, connected=connected)
             view["protection"] = prot
             view["available_close_qty"] = prot["available_close_qty"]
@@ -1015,4 +1022,5 @@ from ibkr_engine.engine_snapshot_views import (  # noqa: E402
     _exec,
     _ord,
     _pos,
+    use_native_currency,
 )

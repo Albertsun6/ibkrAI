@@ -21,6 +21,30 @@ def latest_fx_rates(fills: Iterable[dict[str, Any]]) -> dict[str, float]:
     return rates
 
 
+def known_fx_rates(raw_rows: Iterable[Any]) -> dict[str, float]:
+    """从成交原始行取每种货币最近的真实汇率。"""
+    return latest_fx_rates(
+        {"currency": str(r["currency"] or "USD").strip().upper() or "USD", "fx_rate": r["fx_rate_to_base"], "utc_ts": r["exec_time"]}
+        for r in map(dict, raw_rows)
+        if "fx_rate_to_base" in r and "currency" in r and "exec_time" in r
+    )
+
+
+def stored_fx_rates(conn: Any) -> dict[str, float]:
+    return known_fx_rates(conn.execute("SELECT currency, fx_rate_to_base, exec_time FROM observed_executions WHERE currency NOT IN ('', 'USD')"))
+
+
+def fill_fx_rate(currency: str, rate: Any, known: dict[str, float]) -> float:
+    """一笔成交换美元的汇率。还没对账的成交没有汇率（存的是 1），用这种货币最近一次的真实汇率。"""
+    if currency == "USD":
+        return 1.0
+    try:
+        fx = float(rate or 0.0)
+    except (TypeError, ValueError):
+        fx = 0.0
+    return fx if fx > 0 and abs(fx - 1.0) > 1e-9 else known.get(currency, 1.0)
+
+
 def split_position(
     pos: dict[str, Any],
     lots: list[dict[str, Any]],

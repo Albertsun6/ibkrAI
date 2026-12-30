@@ -59,7 +59,7 @@ def register_ledger_routes(
         pair_stamp_fn = getattr(engine.store, "manual_pairings_stamp", None)
         if callable(cached_fn) and callable(exec_stamp_fn) and callable(pair_stamp_fn):
             raw_execs = cached_fn()
-            cache_key = (id(engine.store), exec_stamp_fn(), pair_stamp_fn())
+            cache_key = (engine.store.store_uid, exec_stamp_fn(), pair_stamp_fn())
             return raw_execs, manual, cache_key
         return [dict(r) for r in engine.store.list_observed_executions()], manual, None
 
@@ -366,15 +366,16 @@ def register_ledger_routes(
             return sec
         from ibkr_engine.manual_matching import validate_and_preview_manual_match_group
         from ibkr_engine.pnl_reports import _normalize_all_fills
-        from ibkr_engine.trader_reports import _fx_rate_for_fill
+        from ibkr_engine.position_lots import fill_fx_rate, known_fx_rates
 
         body = await read_json_dict(request)
         raw_execs, manual, _ck = _execs_and_cache_key()
         raw_by_id = {str((r if isinstance(r, dict) else dict(r)).get("exec_id") or ""): (r if isinstance(r, dict) else dict(r)) for r in raw_execs}
+        known_fx = known_fx_rates(raw_by_id.values())
         fills = _normalize_all_fills(list(raw_execs))
         for f in fills:
             raw = raw_by_id.get(str(f["exec_id"])) or {}
-            fx = _fx_rate_for_fill({"currency": f["currency"], "fx_rate_to_base": raw.get("fx_rate_to_base")})
+            fx = fill_fx_rate(f["currency"], raw.get("fx_rate_to_base"), known_fx)
             f["fx_rate"] = fx
             f["comm_usd"] = (float(f["commission"]) * fx) if f.get("commission") is not None else 0.0
         groups = engine.store.list_manual_match_groups() if hasattr(engine.store, "list_manual_match_groups") else []
