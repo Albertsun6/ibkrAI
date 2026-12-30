@@ -199,7 +199,8 @@ def register_bookkeeping_routes(
             return err
         try:
             raw_execs, manual = _raw_execs_and_pairings()
-            res = batch_update_entry_owners(
+            res = await run_in_threadpool(
+                batch_update_entry_owners,
                 engine.store,
                 targets=body.get("targets") or [],
                 owner_id=str(body.get("owner_id") or ""),
@@ -242,7 +243,7 @@ def register_bookkeeping_routes(
         if err is not None or body is None:
             return err
         try:
-            res = undo_owner_change(engine.store, int(body.get("change_id") or 0))
+            res = await run_in_threadpool(undo_owner_change, engine.store, int(body.get("change_id") or 0))
             _audit(request, "bookkeeping.batch_owner_undo", f"change={res['change_id']} count={res['restored_count']}")
             return res
         except (ValueError, TypeError) as exc:
