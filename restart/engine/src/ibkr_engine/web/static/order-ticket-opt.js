@@ -545,6 +545,28 @@
     if (base > 0) state.lmt = base;
   }
 
+  // 平仓框开着时持仓变了：平完返回 "done"（调用方退回新单），只成交一部分就把数量改成剩下的。
+  function flattenAfterRefresh(state, heldBefore) {
+    var whole = function (p) { return p ? Math.floor(Math.abs(Number(p.qty) || 0) + 1e-6) : 0; };
+    var before = whole(heldBefore), now = whole(state.position);
+    if (before < 1 || now === before) return "";
+    if (now < 1) return "done";
+    state.qty = now;
+    state.side = state.position.qty > 0 ? "sell" : "buy";
+    return "qty";
+  }
+
+  // 实时推送里这只的持仓和下单框里的不一样了，就该重取一次。
+  function heldQtyChanged(state, snap) {
+    if (!snap || !Array.isArray(snap.positions) || !state.position) return false;
+    var opt = state.secType === "OPT";
+    var row = snap.positions.find(function (p) {
+      if (!p || String(p.symbol || "").toUpperCase() !== state.symbol || String(p.sec_type || "STK").toUpperCase() !== state.secType) return false;
+      return !opt || (String(p.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(p.strike || 0) - state.optStrike) < 1e-4 && String(p.right || "").toUpperCase().slice(0, 1) === state.optRight);
+    });
+    return Math.abs((row ? Number(row.qty) || 0 : 0) - (Number(state.position.qty) || 0)) > 1e-6;
+  }
+
   function apply24x7WindowDefault(state, canApply) {
     if (!canApply || !state || !state.is24x7Window || state.secType !== "STK" || state.type !== "LMT" || !state.rth) return false;
     if (String(state.symbol || "").toUpperCase() === "VWRA") return false;
@@ -597,7 +619,7 @@
     headerHtml: headerHtml,
     seedOcaPrices: seedOcaPrices,
     enterOcaMode: enterOcaMode,
-    enterCloseMode: enterCloseMode,
+    flattenAfterRefresh: flattenAfterRefresh, heldQtyChanged: heldQtyChanged, enterCloseMode: enterCloseMode,
     groupOpenOrders: groupOpenOrders
   };
 })();
