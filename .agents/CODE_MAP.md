@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`235` 个业务模块（共 `106352` 行） · 前端静态 JS：`86` 个文件（共 `55533` 行）
-- HTTP/WS 路由：`180` 条 · SQLite 表：`36` 张 · 自动化测试：`213` 个文件 · 架构 ADR：`43` 篇
+- 后端 Python：`236` 个业务模块（共 `106519` 行） · 前端静态 JS：`87` 个文件（共 `55805` 行）
+- HTTP/WS 路由：`181` 条 · SQLite 表：`36` 张 · 自动化测试：`214` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -97,7 +97,7 @@
 - `restart/engine/src/ibkr_engine/notify.py` (82L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
 - `restart/engine/src/ibkr_engine/owner_change.py` (227L) — 归属修改的影响预览、改前记录与撤销（ADR-0036 补充）：预览只在内存账本副本上试算，绝不写真账本。
 - `restart/engine/src/ibkr_engine/owner_defaults.py` (72L) — 归属的默认值。新库只有「我」一个人；拆分前建的库继续用当年的两人默认（ADR-0037）。
-- `restart/engine/src/ibkr_engine/packaged/archive.py` (245L) — 安装版的备份：整个数据目录打成一个 zip，拷到哪台电脑都能恢复。
+- `restart/engine/src/ibkr_engine/packaged/archive.py` (248L) — 安装版的备份：整个数据目录打成一个 zip，拷到哪台电脑都能恢复。
 - `restart/engine/src/ibkr_engine/packaged/boot.py` (244L) — 安装版的启动入口：run.sh 总是用「当前版本」的 Python 调它。
 - `restart/engine/src/ibkr_engine/packaged/installer.py` (153L) — 安装的后半段：install.sh 把程序解开并核对好以后，用新版本自己的 Python 调它。
 - `restart/engine/src/ibkr_engine/packaged/release.py` (123L) — 找新版本、下载、核对、解开。更新地址可配置，不依赖 git，也不写死任何仓库。
@@ -118,6 +118,7 @@
 - `restart/engine/src/ibkr_engine/sec_edgar_dossier.py` (827L) — SEC EDGAR 半自动投研档案（stock_dossiers.json）拉取与无损合并工具。
 - `restart/engine/src/ibkr_engine/secrets.py` (169L) — 从环境变量和 macOS 钥匙串读密钥。仓库里不放真实值。
 - `restart/engine/src/ibkr_engine/session_bands.py` (308L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
+- `restart/engine/src/ibkr_engine/setup_assist.py` (149L) — 首次配置向导里的旺财：把一句话（文字或录音）变成要填的框。只填，不保存（ADR-0038 5.6）。
 - `restart/engine/src/ibkr_engine/setup_wizard.py` (314L) — 首次配置向导的后端（ADR-0038）：读现状、校验后写个人设置、存密钥。
 - `restart/engine/src/ibkr_engine/share_qty.py` (13L) — 平仓的整股数量。
 - `restart/engine/src/ibkr_engine/state_machine.py` (839L) — 草稿状态机与 SQLite 持久化存储（委托、成交、告警、净值与分账配置）。
@@ -227,7 +228,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (114L) — 日内高低点期权定量选优与受控预览子路由。
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (796L) — 统一订单与交易安全路由模块（从 app.py 与 routes_desk.py 收口合并）。
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (207L) — 全局提示词与 IBKR 拒单自定义翻译受控配置路由。
-- `restart/engine/src/ibkr_engine/web/routes_setup.py` (144L) — 首次配置向导接口。写接口一律走 guard_panel_write（面板门禁 + 同源 + CSRF）。
+- `restart/engine/src/ibkr_engine/web/routes_setup.py` (159L) — 首次配置向导接口。写接口一律走 guard_panel_write（面板门禁 + 同源 + CSRF）。
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (215L) — 多归属分账报告（我 / 合作 / 成员）、归属切换、分账配置与分润台账路由模块（ADR-0024 v11）。
 - `restart/engine/src/ibkr_engine/web/routes_transfer.py` (85L) — 导出导入接口（ADR-0040）。导出哪种安装都有；导入只有安装版有，因为换数据要由它的启动程序来做。
 - `restart/engine/src/ibkr_engine/web/routes_wake.py` (152L) — AI 入口本地常驻语音唤醒 HTTP 配置、票据签发与 WS 安全代理路由模块。
@@ -362,7 +363,8 @@
 - `restart/engine/src/ibkr_engine/web/static/panel-render.js` (1115L) — 把快照画到 8 页面板。订阅层在 panel-live.js，分页在 dashboard.js。
 - `restart/engine/src/ibkr_engine/web/static/prompts-admin.js` (359L) [`PromptsAdmin`] — 系统状态页：全局提示词热覆写与 IBKR 拒单自定义翻译管理面板（#prompts-admin-box）。
 - `restart/engine/src/ibkr_engine/web/static/settings-page.js` (95L) [`SettingsPage`] — 设置页：左边六类，右边是这一类的框。框都在 #page-status 里，用 data-set 标明归哪一类；
-- `restart/engine/src/ibkr_engine/web/static/setup-wizard.js` (496L) [`SetupWizard`] — 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 账户 → 首次配置向导」重新打开。
+- `restart/engine/src/ibkr_engine/web/static/setup-assist.js` (185L) [`SetupAssist`] — 向导里的旺财：说一句或打一句，它把框填上。它只填，保存要本人点或说「下一步」「确认」。
+- `restart/engine/src/ibkr_engine/web/static/setup-wizard.js` (583L) [`SetupWizard`] — 首次配置向导（ADR-0038）。新安装第一次打开面板时出现；以后从「设置 → 账户 → 首次配置向导」重新打开。
 - `restart/engine/src/ibkr_engine/web/static/status-audit.js` (716L)
 - `restart/engine/src/ibkr_engine/web/static/stock-detail-chart.js` (998L) [`StockDetailChart`] — 个股详情与工作台共用 SVG K 线/分时图表引擎（从 stock-detail.js 拆离）。纯渲染，不发请求。
 - `restart/engine/src/ibkr_engine/web/static/stock-detail.js` (1318L) [`StockDetail`] — 个股详情页（#52 / #81）。#stock/代码[?s=options]。只读：没有下单、改单、撤单。
@@ -387,7 +389,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (`4` 条)：`/api/options`
 - `restart/engine/src/ibkr_engine/web/routes_orders.py` (`31` 条)：`/api/order-ticket`, `/api/orders`, `/api/voice-order`
 - `restart/engine/src/ibkr_engine/web/routes_prompts.py` (`5` 条)：`/api/prompts`
-- `restart/engine/src/ibkr_engine/web/routes_setup.py` (`9` 条)：`/api/setup`
+- `restart/engine/src/ibkr_engine/web/routes_setup.py` (`10` 条)：`/api/setup`
 - `restart/engine/src/ibkr_engine/web/routes_traders.py` (`9` 条)：`/api/reports`
 - `restart/engine/src/ibkr_engine/web/routes_transfer.py` (`2` 条)：`/api/transfer`
 - `restart/engine/src/ibkr_engine/web/routes_wake.py` (`4` 条)：`/api/ai`

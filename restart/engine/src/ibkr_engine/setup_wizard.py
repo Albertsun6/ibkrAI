@@ -40,7 +40,7 @@ from ibkr_engine.secrets import (
     save_secret,
 )
 
-STEPS = ("welcome", "gateway", "trading", "timezone", "features", "people", "flex", "ai", "news", "push", "finish")
+STEPS = ("welcome", "ai", "gateway", "trading", "timezone", "features", "people", "flex", "news", "push", "finish")
 _CONFIG_ENV = {
     "terminal": "IBKR_ENGINE_IB_TERMINAL",
     "host": "IBKR_ENGINE_IB_HOST",

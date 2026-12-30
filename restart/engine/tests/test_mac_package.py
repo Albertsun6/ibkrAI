@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 from pathlib import Path
 import re
@@ -175,6 +176,28 @@ def test_old_automatic_backups_are_pruned_but_manual_kept(layout: Layout) -> Non
     assert {k: kinds.count(k) for k in set(kinds)} == {"auto": 14, "manual": 20, "before-upgrade": 3}
     assert archive.listing(layout.backups)[0]["name"].startswith("hetian-backup-20260120")
     assert (layout.backups / "我自己放的.zip").exists()
+
+
+
+def test_any_damaged_byte_is_said_plainly(layout, tmp_path):
+    """坏在哪个字节都给得出人话，不会冒出没接住的报错，也不留下坏文件。"""
+    raw = archive.create(layout.data, layout.backups, "manual").read_bytes()
+    kept, refused = {p.name for p in layout.backups.iterdir()}, 0
+    for at in range(0, len(raw), max(1, len(raw) // 400)):
+        bad = bytearray(raw)
+        bad[at] ^= 255
+        path = tmp_path / "bad.zip"
+        path.write_bytes(bad)
+        try:
+            archive.verify(path)
+        except PackagedError:
+            refused += 1
+    assert refused > 300
+    bad = bytearray(raw)
+    bad[len(raw) // 2] ^= 255
+    with pytest.raises(PackagedError):
+        archive.import_file(io.BytesIO(bad), layout.backups)
+    assert {p.name for p in layout.backups.iterdir()} == kept
 
 
 def test_restore_rejects_tampered_and_escaping_archives(layout: Layout, tmp_path: Path) -> None:
