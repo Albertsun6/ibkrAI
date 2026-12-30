@@ -28,6 +28,12 @@
     return out;
   }
 
+  /* 一张进场单和哪个价配成一对（止盈单反过来查进场价，同一条式子）。网格配旁边那条线，两头配对称的那档 */
+  function mate(p, price, side) {
+    var lines = levels(p).filter(function (l) { return l.kind === "grid"; }).map(function (l) { return l.p; }), i = lines.indexOf(price);
+    return i < 0 ? snap(p.symbol, p.low + p.high - price) : lines[i + (side > 0 ? 1 : -1)];
+  }
+
   /* 止损超出区间几分之几，由盈亏比反推：赚 =(1-容差)，亏 =(容差/2+超出) */
   function beyond(tol, ratio) { return (1 - tol / 100) / ratio - tol / 200; }
 
@@ -91,5 +97,5 @@
     return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25 * n)), sell: Math.floor(funds / (price * 0.3 * n)) } : null;
   }
 
-  root.AutoTradeMath = { levels: levels, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };
+  root.AutoTradeMath = { levels: levels, mate: mate, stops: stops, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };
 })(typeof window !== "undefined" ? window : globalThis);
