@@ -122,7 +122,7 @@
       var prev = pickPrev(sym, mirrorMap), rowTs = Number(row.quote_ts || batchTs || 0);
       var floorTs = clearedQuoteTs[sym] || 0;
       if (floorTs > 0 && rowTs > 0 && rowTs < floorTs) return;
-      var rowCand = { quote_ts: rowTs, last_ts: Number(row.last_ts || 0), stale: row.stale, day: lastTradeDate, flip: !!purgeKeep };
+      var rowCand = { quote_ts: rowTs, last_ts: Number(row.last_ts || 0), stale: row.stale, day: row.day || lastTradeDate, flip: !!purgeKeep };
       if (prev && isOlderQuote(rowCand, prev)) { if (mirrorMap && !mirrorMap[sym]) mirrorMap[sym] = prev; return; }
       if (floorTs > 0 && rowTs >= floorTs) delete clearedQuoteTs[sym];
       var merged = mergeRow(prev, row, rowCand);
@@ -134,7 +134,7 @@
       if (canFlash && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
       if (rowTs > 0) merged.quote_ts = rowTs;
       merged.symbol = sym;
-      merged.day = lastTradeDate;
+      merged.day = row.day || lastTradeDate;
       sharedQuotes[sym] = merged;
       if (mirrorMap) mirrorMap[sym] = merged;
     });
