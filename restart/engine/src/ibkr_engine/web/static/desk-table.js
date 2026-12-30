@@ -35,6 +35,9 @@
   );
   var CHG_KEYS = "last pct chg vol amt open high low prev label pre post night stale delayed iv last_ts price_source price_date frozen".split(" "), BBO_KEYS = "bid ask bid_size ask_size".split(" "), STATIC_SRC = keySet("bar_close ib_close stale_cache stale_quote none");
 
+  /* 当天的开高低量：几路报价里只有一路带，别的路是空的。同一天不用空值盖掉，换了交易日才清。 */
+  var DAY_KEYS = keySet("open high low vol amt");
+
   function qTs(r) { return [Number((r && r.quote_ts) || 0), Number((r && r.last_ts) || 0)]; }
   function isOlderQuote(cand, cur) {
     if (!cur || !cand) return false;
@@ -51,15 +54,16 @@
     var sq = sharedQuotes[sym] || null, m = (mirrorMap && mirrorMap[sym]) || null;
     if (!m) return sq;
     if (!sq || isNewerQuote(m, sq)) return m;
-    return isOlderQuote(sq, m) ? m : Object.assign({}, m, sq);
+    return isOlderQuote(sq, m) ? m : mergeRow(m, sq);
   }
-  function mergeRow(cur, incoming, cand) {
+  function mergeRow(cur, incoming, cand, newDay) {
     if (cur && cur === incoming) return incoming;
     var base = cur ? Object.assign({}, cur) : {};
     var keepDepth = !!(cur && !isNewerQuote(cand || incoming, cur) && !incoming.stale);
     if (cand && (Object.prototype.hasOwnProperty.call(incoming, "price_source") || Object.prototype.hasOwnProperty.call(incoming, "last")) && !Object.prototype.hasOwnProperty.call(incoming, "stale")) base.stale = false;
     Object.keys(incoming).forEach(function (k) {
       if (keepDepth && (k === "bid_size" || k === "ask_size") && incoming[k] == null && cur[k] != null) return;
+      if (cur && !newDay && DAY_KEYS[k] && incoming[k] == null) return;
       if (!cand || NULLABLE_QUOTE_KEYS[k] || (incoming[k] != null && incoming[k] !== "")) base[k] = incoming[k];
     });
     return base;
@@ -70,7 +74,7 @@
     Object.keys(sharedQuotes).forEach(function (k) {
       var cur = mirrorMap[k], sq = sharedQuotes[k];
       if (!cur) { mirrorMap[k] = sq; return; }
-      if (!isOlderQuote(sq, cur) && ((changedMap && changedMap[k]) || isNewerQuote(sq, cur)) && cur !== sq) mirrorMap[k] = mergeRow(cur, sq);
+      if (!isOlderQuote(sq, cur) && ((changedMap && changedMap[k]) || isNewerQuote(sq, cur)) && cur !== sq) mirrorMap[k] = mergeRow(cur, sq, null, !!purgeKeepMap);
     });
   }
   function bumpViewGen() { return ++quoteViewGen; }
@@ -120,13 +124,13 @@
       var rowCand = { quote_ts: rowTs, last_ts: Number(row.last_ts || 0), stale: row.stale };
       if (prev && isOlderQuote(rowCand, prev)) { if (mirrorMap && !mirrorMap[sym]) mirrorMap[sym] = prev; return; }
       if (floorTs > 0 && rowTs >= floorTs) delete clearedQuoteTs[sym];
-      var rowChanged = anyFieldDiff(prev, row, CHG_KEYS), rowBboChanged = anyFieldDiff(prev, row, BBO_KEYS);
+      var merged = mergeRow(prev, row, rowCand, !!purgeKeep);
+      var rowChanged = anyFieldDiff(prev, merged, CHG_KEYS), rowBboChanged = anyFieldDiff(prev, merged, BBO_KEYS);
       if (rowChanged) anyChanged = true;
       if (rowBboChanged) bboChanged = true;
       if (rowChanged || rowBboChanged) changedSymbols[sym] = true;
       var canFlash = !(!Array.isArray(bodyOrRows) && bodyOrRows && bodyOrRows.session && bodyOrRows.session.closed) && prev && !prev.stale && !row.stale && !prev.prior_close && !row.prior_close && !STATIC_SRC[prev.price_source || ""] && !STATIC_SRC[row.price_source || ""];
       if (canFlash && prev.last != null && row.last != null && Number(prev.last) !== Number(row.last)) flashes.push({ symbol: sym, dir: Number(row.last) > Number(prev.last) ? 1 : -1 });
-      var merged = mergeRow(prev, row, rowCand);
       if (rowTs > 0) merged.quote_ts = rowTs;
       merged.symbol = sym;
       sharedQuotes[sym] = merged;
