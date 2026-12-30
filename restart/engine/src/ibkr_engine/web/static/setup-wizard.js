@@ -4,8 +4,8 @@
   "use strict";
 
   var STEPS = [
-    ["welcome", "开始"], ["gateway", "连接 IB Gateway"], ["trading", "能不能下单"], ["timezone", "时区"], ["features", "要用哪些功能"],
-    ["people", "人员与分账"], ["flex", "对账单（可选）"], ["ai", "AI 密钥（可选）"], ["news", "更多新闻源（可选）"], ["push", "消息推送（可选）"], ["finish", "完成"]
+    ["welcome", "开始"], ["ai", "AI 密钥（可选）"], ["gateway", "连接 IB Gateway"], ["trading", "能不能下单"], ["timezone", "时区"], ["features", "要用哪些功能"],
+    ["people", "人员与分账"], ["flex", "对账单（可选）"], ["news", "更多新闻源（可选）"], ["push", "消息推送（可选）"], ["finish", "完成"]
   ];
   /* 新闻源：名称、申请密钥的网站、[密钥名, 输入框标签]。 */
   var NEWS = [
@@ -26,13 +26,13 @@
   }
   function fail(res) { state.note = { bad: true, text: (res && res.error) || "没有成功，请重试。" }; return false; }
   function isOn(name) { return state.data.features.some(function (f) { return f.name === name && f.on; }); }
-  /* 关着的功能用不到的步骤不出现：不分账就不问人员，AI 和语音都不用就不问密钥，新闻关着就不问新闻源。 */
+  /* 关着的功能用不到的步骤不出现：不分账就不问人员，新闻关着就不问新闻源。AI 密钥排第一，填了旺财就能帮着填后面的。 */
   /* 从旧电脑导入过来的：别的都带来了，只剩登录 Gateway。 */
   function moved() { return state.first && state.data.moved; }
   function steps() {
     if (moved()) return [STEPS[1]];
     return STEPS.filter(function (s) {
-      return s[0] === "people" ? isOn("owners") : s[0] === "ai" ? isOn("ai") || isOn("voice") : s[0] === "news" ? isOn("news") : true;
+      return s[0] === "people" ? isOn("owners") : s[0] === "news" ? isOn("news") : true;
     });
   }
   function index() { return steps().findIndex(function (s) { return s[0] === state.at; }); }
@@ -41,6 +41,7 @@
     state.first = !!first;
     state.note = state.probe = null;
     state.seen = "";
+    root.SetupAssist.reset();
     el().hidden = false;
     freeze(true);
     if (!first) root.DeskCore.pushEsc("setup-wizard", close);
@@ -71,6 +72,7 @@
     el().hidden = true;
     freeze(false);
     el().innerHTML = "";
+    root.SetupAssist.reset();
     state.form = {};
     /* 换过功能：导航和页面要重新出。 */
     if (state.data && root.FeatureSettings.stale(state.data.features)) root.location.reload();
@@ -89,6 +91,7 @@
   }
 
   function go(step) {
+    if (step !== state.at) root.SetupAssist.moved();
     state.at = step;
     state.probe = null;
     paint();
@@ -225,7 +228,7 @@
         '<label class="sw-field"><span>成交确认查询编号（可空）</span><input class="sw-in" data-flex="trade_confirm_query_id" inputmode="numeric" autocomplete="off" value="' + esc(f.trade_confirm_query_id) + '"></label></div>';
     },
     ai: function () {
-      return head("AI 密钥（可选）", "AI 助手、语音和新闻翻译要用。") +
+      return head("AI 密钥（可选）", "填了就打开 AI 助手，旺财陪你填后面的。没有就跳过。") +
         '<p>在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 登录后可以创建密钥。</p>' +
         note("Gemini 密钥：" + secretText("gemini-api-key")) + secretInput("gemini-api-key", "Gemini 密钥");
     },
@@ -250,7 +253,7 @@
         ["连接", (s.terminal === "tws" ? "TWS" : "IB Gateway") + " " + s.host + ":" + s.port + "，client id " + s.client_id],
         ["时区", s.timezone], ["打开的功能", state.data.features.filter(function (f) { return f.on; }).map(function (f) { return f.label; }).join("、") || "都没打开"],
         isOn("owners") && ["人员", state.people.map(function (p) { return p.name; }).join("、")],
-        ["Flex 令牌", secretText("flex-token")], (isOn("ai") || isOn("voice")) && ["AI 密钥", secretText("gemini-api-key")],
+        ["Flex 令牌", secretText("flex-token")], ["AI 密钥", secretText("gemini-api-key")],
         isOn("news") && ["更多新闻源", NEWS.filter(newsReady).map(function (n) { return n[0]; }).join("、") || "没有填，用自带的免费来源"],
         ["消息推送", secretText("webhook-url")]
       ].filter(Boolean);
@@ -269,20 +272,38 @@
     if (moved()) return btn("later", state.locked ? "稍后再说" : "稍后再登录", "is-text") + '<span class="sw-sp"></span>' + btn("enter", state.locked ? "只看，不下单" : "进入合天", state.locked ? "" : "is-primary");
     if (state.at === "welcome") return btn("skip-all", "全部跳过，直接进面板", "is-text") + '<span class="sw-sp"></span>' + btn("next", "开始配置", "is-primary");
     var html = btn("back", "上一步") + btn("later", state.first ? "稍后再配" : "关闭", "is-text") + '<span class="sw-sp"></span>';
-    if (state.at !== "finish") return (state.at === "gateway" && !state.first ? html.replace(/^<button.*?<\/button>/, "") : html) + btn("skip", "跳过这步", "is-text") + btn("next", "下一步", "is-primary");
+    if (state.at !== "finish") return (state.at === "ai" && !state.first ? html.replace(/^<button.*?<\/button>/, "") : html) + btn("skip", "跳过这步", "is-text") + btn("next", "下一步", "is-primary");
     return html + (needRestart() && state.data.restart_supported ? btn("restart", "重启并完成", "is-primary") : btn("done", "进入面板", "is-primary"));
   }
 
+  /* 有密钥旺财才能帮忙；导入过来的不用再填。 */
+  function dogOn() { return !moved() && state.data.secrets["gemini-api-key"].configured; }
+
   function paint() {
+    var kept = keepInputs();
     var one = moved() || (state.at === "welcome" && state.data.can_import);  // 只有一屏，不要左边的步骤栏
     var at = index(), box = el().querySelector(".sw-body"), top = box ? box.scrollTop : 0;
     el().innerHTML = '<div class="sw-mask' + (state.first ? "" : " is-over") + '"><div class="sw-card' + (one ? " is-one" : "") + '" role="dialog" aria-modal="true" aria-label="首次配置向导">' + (one ? "" : '<div class="sw-side"><h2>配置合天</h2><ol>' +
       steps().map(function (s, i) { return '<li class="' + (i === at ? "is-on" : i < at ? "is-done" : "") + '"' + (i === at ? ' aria-current="step"' : "") + ">" + (i + 1) + ". " + s[1] + "</li>"; }).join("") + "</ol></div>") +
       '<div class="sw-main"><div class="sw-body">' + VIEWS[state.at]() +
       '<div role="alert">' + (state.note ? note(esc(state.note.text), state.note.bad ? "is-bad" : "is-ok") : "") + "</div></div>" +
-      '<div class="sw-foot">' + footer() + "</div></div></div></div>";
+      (dogOn() ? root.SetupAssist.html(state.at) : "") + '<div class="sw-foot">' + footer() + "</div></div></div></div>";
     if (box) el().querySelector(".sw-body").scrollTop = top;
+    kept();
   }
+
+  /* 勾选、人名、密钥只在页面上，重画前记下，同一步里再放回去。 */
+  var painted = "";
+  function keepInputs() {
+    var same = painted === state.at, had = {};
+    if (same) el().querySelectorAll(KEEP).forEach(function (i) { had[keyOf(i)] = i.type === "checkbox" ? i.checked : i.value; });
+    painted = state.at;
+    return function () {
+      el().querySelectorAll(KEEP).forEach(function (i) { var v = had[keyOf(i)]; if (v != null) { if (i.type === "checkbox") i.checked = v; else i.value = v; } });
+    };
+  }
+  var KEEP = "[data-feature],[data-person],[data-new-person],[data-secret],[data-flex]";
+  function keyOf(i) { return ["data-feature", "data-person", "data-new-person", "data-secret", "data-flex"].map(function (a) { return i.getAttribute(a); }).join("|"); }
 
   /* ---------- 保存 ---------- */
 
@@ -341,7 +362,13 @@
         return ok && token ? put("/api/setup/secret", { name: "flex-token", value: token }) : ok;
       });
     },
-    ai: putSecrets,
+    ai: function () {
+      var typed = !!secretValue("gemini-api-key");
+      return Promise.resolve(putSecrets()).then(function (ok) {
+        var ai = state.data.features.filter(function (f) { return f.name === "ai"; })[0];
+        return ok && typed && ai && !ai.on && !ai.locked ? put("/api/setup/features", { ai: true }) : ok;
+      });
+    },
     news: putSecrets,
     push: putSecrets
   };
@@ -369,7 +396,13 @@
   }
 
   function renamePerson(id, name) { return peopleCall("/api/bookkeeping/people/" + encodeURIComponent(id), "PUT", { name: name }); }
-  function addPerson(name) { return peopleCall("/api/bookkeeping/people", "POST", { name: name, role: "" }); }
+  function addPerson(name) {
+    return peopleCall("/api/bookkeeping/people", "POST", { name: name, role: "" }).then(function (ok) {
+      var input = el().querySelector("[data-new-person]");
+      if (ok && input && input.value.trim() === name) input.value = "";  // 存好了就清掉，免得下一步又加一遍
+      return ok;
+    });
+  }
 
   function finish(restart) {
     return api("/api/setup/progress", "PUT", { done: true }).then(function (r) {
@@ -451,6 +484,59 @@
     if (pair && !state.data.locked.port) state.form.port = pair[state.form.terminal === "tws" ? 1 : 0];
   }
 
+  /* ---------- 旺财填 ---------- */
+
+  function setForm(s) {
+    if (s.terminal) { state.form.terminal = s.terminal; if (!s.port) autoPort(); }
+    ["port", "timezone"].forEach(function (k) { if (s[k]) state.form[k] = s[k]; });
+    if (s.terminal || s.port) state.probe = null;
+  }
+  function meId() { return (state.people.filter(function (p) { return p.id === "me"; })[0] || state.people[0] || {}).id; }
+  /* 只在页面上的框（勾选、人名）：这一步开着才有。 */
+  function setInputs(fill) {
+    Object.keys(fill.features).forEach(function (n) { var i = el().querySelector('[data-feature="' + n + '"]'); if (i && !i.disabled) i.checked = fill.features[n]; });
+    var me = fill.me && el().querySelector('[data-person="' + meId() + '"]');
+    if (me) me.value = fill.me;
+  }
+  function fillBoxes(fill) {
+    setForm(fill.settings);
+    paint();
+    setInputs(fill);
+    var extra = fill.people[0] && el().querySelector("[data-new-person]");
+    if (extra) extra.value = fill.people[0];
+  }
+  function savePlan(plan) {
+    var s = plan.settings, f = state.form, body = {}, work;
+    var known = state.people.map(function (p) { return p.name; });
+    setForm(s);
+    setInputs(plan);
+    if (s.terminal || s.port) ["terminal", "host", "port", "client_id"].forEach(function (k) { body[k] = f[k]; });
+    if (s.timezone) body.timezone = s.timezone;
+    work = Promise.resolve(Object.keys(body).length ? put("/api/setup/settings", body) : true);
+    if (Object.keys(plan.features).length) work = work.then(function (ok) { return ok && put("/api/setup/features", plan.features); });
+    if (plan.me && known.indexOf(plan.me) < 0) work = work.then(function (ok) { return ok && renamePerson(meId(), plan.me); });
+    plan.people.filter(function (n) { return known.indexOf(n) < 0; }).forEach(function (n) { work = work.then(function (ok) { return ok && addPerson(n); }); });
+    return work.then(function (ok) {
+      if (ok) go(state.data.connected && !s.terminal && !s.port ? "finish" : "gateway");  // 换了程序或端口，要再测一次
+      return ok;
+    });
+  }
+  var FOR_ASSIST = {
+    data: function () { return state.data; }, step: function () { return state.at; }, isOpen: function () { return !el().hidden; }, paint: paint, fill: fillBoxes,
+    form: function () { return { terminal: state.form.terminal, port: state.form.port, timezone: state.form.timezone }; },
+    /* 等于本人点了那个按钮；这一步没有的按钮就不动。 */
+    act: function (name) {
+      var b = (name === "next" ? ["next", "done", "restart"] : [name]).map(function (n) { return el().querySelector('.sw-foot [data-sw="' + n + '"]'); }).filter(Boolean)[0];
+      if (b) b.click();
+    },
+    save: function (plan) {
+      if (state.busy) return Promise.resolve(false);
+      return new Promise(function (done) {
+        run(function () { return savePlan(plan).catch(function () { return fail(); }).then(function (ok) { setTimeout(function () { done(ok); }, 0); return ok; }); });
+      });
+    }
+  };
+
   /* 顶栏：现在连的是实盘还是模拟盘。只有跟随账户的新安装有这个标记。 */
   var ledger = "";
   function account(st) {
@@ -465,6 +551,7 @@
   }
 
   function bind() {
+    root.SetupAssist.bind(el(), FOR_ASSIST);
     ["keydown", "keyup", "keypress"].forEach(function (t) { root.addEventListener(t, swallowKeys, true); });
     el().addEventListener("click", function (ev) {
       var b = ev.target.closest && ev.target.closest("[data-sw]");
