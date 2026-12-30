@@ -244,6 +244,7 @@
         if (dq.low != null && !isNaN(Number(dq.low))) merged.low = Number(dq.low);
         if (dq.prev_close != null && !isNaN(Number(dq.prev_close))) merged.prev = Number(dq.prev_close);
         if (dq.volume != null && !isNaN(Number(dq.volume))) merged.vol = Number(dq.volume);
+        if (dq.volume != null && merged.last > 0 && merged.vol > 0) merged.amt = merged.last * merged.vol;
         quotes[sym] = merged;
       }
     }

@@ -1090,6 +1090,26 @@ if (!mirror.DETONLY || mirror.DETONLY.last !== 88.0) fail("syncMirror 误删了�
   const m3 = { FLIK: Object.assign({}, m2.FLIK, { high: 53 }) };
   global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5680, session: day, rows: [Object.assign({ symbol: "FLIK", last: 51.3 }, blank, { low: 48 })] }, m3);
   if (m3.FLIK.low !== 48 || m3.FLIK.open !== 50.5) throw new Error("新值要盖上、空值不能盖: " + JSON.stringify(m3.FLIK));
+  // 底栏指数那几只走另一段代码，也不能被空值抹掉
+  const m4 = { SPYX: Object.assign({ symbol: "SPYX", last: 51, quote_ts: 5650 }, full) };
+  const idx = Object.assign({ symbol: "SPYX", last: 51.4 }, blank);
+  global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5690, session: day, rows: [idx], indices: [idx] }, m4);
+  if (!same(m4.SPYX) || m4.SPYX.last !== 51.4) throw new Error("指数的开高低被抹掉: " + JSON.stringify(m4.SPYX));
+}
+{
+  // 两份页面各自轮询：第一份先翻到新交易日，第二份再来时不能把昨天的开高低带回来
+  const old = { trade_date: "2026-12-11" }, next = { trade_date: "2026-12-12" }, a = {}, b = {}, shared = global.DeskTable;
+  vm.runInThisContext(fs.readFileSync(process.env.DESK_TABLE_JS, "utf8")); // 单独一份，别把日期翻到后面的用例里
+  const T = global.DeskTable;
+  global.DeskTable = shared;
+  T.ingestQuotes({ ok: true, quote_ts: 5691, session: old, rows: [{ symbol: "TWOM", last: 9, open: 8, high: 10, low: 7, vol: 5, amt: 45 }] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5692, session: old, rows: [{ symbol: "TWOM", last: 9, open: 8, high: 10, low: 7, vol: 5, amt: 45 }] }, b);
+  a.TWOM = Object.assign({}, a.TWOM); b.TWOM = Object.assign({}, b.TWOM);
+  const empty = { symbol: "TWOM", last: 9, open: null, high: null, low: null, vol: null, amt: null };
+  T.ingestQuotes({ ok: true, quote_ts: 5693, session: next, rows: [empty] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5694, session: next, rows: [empty] }, b);
+  T.ingestQuotes({ ok: true, quote_ts: 5695, session: next, rows: [empty] }, a);
+  if ([a, b].some((m) => m.TWOM.high != null || m.TWOM.open != null || m.TWOM.vol != null)) throw new Error("昨天的开高低又回来了: " + JSON.stringify([a.TWOM, b.TWOM]));
 }
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5700, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "META", last: 500.0 }] }, mirror);
 mirror.META = { ...mirror.META, bid_size: 75 };
