@@ -471,7 +471,7 @@ def test_page_edit_button():
     js = (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8")
     [line] = [x for x in js.splitlines() if re.search(r"attr: .*data-atr-edit", x)] or [""]
     assert "data-atr-edit" in line
-    assert 'period = "intraday"' in (SRC / "web/static/auto-trade.js").read_text(encoding="utf-8")  # 监控页一打开是曲线
+    assert 'period = "1min"' in (SRC / "web/static/auto-trade.js").read_text(encoding="utf-8")  # 监控页一打开是 1 分（用户平常看的）
 
 
 # ---------- 在跑或快开始时不升级 ----------
