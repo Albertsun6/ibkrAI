@@ -304,9 +304,10 @@
       var stp = Number(o.stop_price);
       var hasLmt = isFinite(lmt) && lmt > 0 && lmt < 1e9;
       var hasStp = isFinite(stp) && stp > 0 && stp < 1e9 && ot !== "MKT";
-      var px = hasLmt ? lmt : (hasStp ? stp : NaN);
+      var byStop = hasStp && (!hasLmt || ot.indexOf("STP") >= 0);  // 止损限价单画在触发价上，不画在限价上
+      var px = byStop ? stp : (hasLmt ? lmt : NaN);
       if (!isFinite(px)) return;
-      var priceField = hasLmt ? "limit" : "stop";
+      var priceField = byStop ? "stop" : "limit";
       var side = String(o.side || "").trim().toUpperCase();
       var isSell = side === "SELL" || side === "SLD";
       var isManual = !!o.manual;
@@ -449,7 +450,7 @@
     return out.map(function (list) {
       if (list.length < 2) return list[0];
       var sum = function (k) { return list.reduce(function (n, o) { return n + o[k]; }, 0); };
-      return Object.assign({}, list[0], { qty: sum("qty"), filled: sum("filled"), remaining: sum("remaining"), count: list.length });
+      return Object.assign({}, list[0], { qty: sum("qty"), filled: sum("filled"), remaining: sum("remaining"), count: list.length, parentId: list.every(function (o) { return o.parentId; }) ? list[0].parentId : 0 });
     });
   }
 
