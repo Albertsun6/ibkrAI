@@ -495,7 +495,7 @@ def _freeze(row: object) -> object:
 class _SerializedCursor:
     """语句执行期间占着连接锁。取完行就放开，返回值已经是拷贝。"""
 
-    def __init__(self, cursor: sqlite3.Cursor, lock: threading.RLock) -> None:
+    def __init__(self, cursor: sqlite3.Cursor, lock: threading.RLock | None) -> None:
         self._cursor = cursor
         self._lock = lock
         self.rowcount = cursor.rowcount
@@ -557,6 +557,16 @@ class SerializedConnection:
         except BaseException:
             self._lock.release()
             raise
+        return self._wrap(cursor)
+
+    def _wrap(self, cursor: sqlite3.Cursor) -> _SerializedCursor:
+        """没有结果行的（写入）当场放锁。
+
+        等变量回收才放的话，出错时它跟着异常到了别的线程，那边放不掉，整个程序就卡死了。
+        """
+        if cursor.description is None:
+            self._lock.release()
+            return _SerializedCursor(cursor, None)
         return _SerializedCursor(cursor, self._lock)
 
     def executemany(self, *args, **kwargs) -> _SerializedCursor:
@@ -566,7 +576,7 @@ class SerializedConnection:
         except BaseException:
             self._lock.release()
             raise
-        return _SerializedCursor(cursor, self._lock)
+        return self._wrap(cursor)
 
     def executescript(self, *args: object, **kwargs: object) -> sqlite3.Cursor:
         with self._lock:

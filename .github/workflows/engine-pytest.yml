@@ -71,6 +71,14 @@ jobs:
               "IBKR_ENGINE_CURSOR_API_KEY",
               "IBKR_ENGINE_GROKBOT_WEBHOOK_KEY",
               "IBKR_ENGINE_GROKBOT_WEBHOOK_URL",
+              "IBKR_ENGINE_GEMINI_API_KEY",
+              "GEMINI_API_KEY",
+              "GOOGLE_API_KEY",
+              "IBKR_ENGINE_WEBHOOK_URL",
+              "IBKR_ENGINE_POLYGON_API_KEY",
+              "IBKR_ENGINE_ALPACA_API_KEY",
+              "IBKR_ENGINE_ALPACA_API_SECRET",
+              "IBKR_ENGINE_BENZINGA_API_KEY",
           )
           present = [key for key in secret_keys if os.environ.get(key)]
           if present:

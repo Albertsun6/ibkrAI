@@ -703,7 +703,7 @@
       tkRec.start(150);
       tkTimer = setTimeout(function () {
         if (tkRec && tkRec.state === "recording") { try { tkRec.stop(); } catch (_e) {} }
-      }, MAX_REC_MS);
+      }, MAX_RECORD_MS);
     }).catch(function () {
       _stopTicketMedia();
       if (o.onStateChange) o.onStateChange("idle");

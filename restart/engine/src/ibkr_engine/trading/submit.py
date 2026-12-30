@@ -1737,8 +1737,8 @@ def preview_what_if_only(
         expect.expect_what_if(preview_id)
     permit = SubmitPermit(str(getattr(draft, "id", "") or "whatif"), "whatif", preview_id, True, channel="panel")
     legs = list((getattr(draft, "extra", None) or {}).get("legs") or [])
-    order = _build_leg_order(draft, permit, legs[0]) if legs else _build_order(draft, permit)
     try:
+        order = _build_leg_order(draft, permit, legs[0]) if legs else _build_order(draft, permit)
         _send_place(client, permit, contract, order)
     except Exception as exc:
         return SubmitOutcome(False, "rejected", f"whatIf 失败：{exc}", order_id=preview_id)

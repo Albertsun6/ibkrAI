@@ -117,12 +117,12 @@
         root.DeskCmd.clearRecent();
         return { ok: true, target: target, cleared_recent: true };
       }
-      if (mode === "close" && root.DeskCmd && typeof root.DeskCmd.closeCmd === "function") {
-        root.DeskCmd.closeCmd();
+      if (mode === "close" && root.DeskPanel && typeof root.DeskPanel.closeCmd === "function") {
+        root.DeskPanel.closeCmd();
         return { ok: true, target: target, open: false };
       }
       if (root.DeskPanel && typeof root.DeskPanel.openCmd === "function") {
-        root.DeskPanel.openCmd(p && p.query ? String(p.query) : "");
+        root.DeskPanel.openCmd({ seed: p && p.query ? String(p.query) : "" });
         return { ok: true, target: target, open: true };
       }
       return { ok: false, error: "全局搜索未就绪" };
@@ -244,8 +244,8 @@
     if (p && p.view_mode && root.DeskPanel && typeof root.DeskPanel.setListViewMode === "function") {
       root.DeskPanel.setListViewMode(String(p.view_mode));
     }
-    if (p && (p.grid_layout || p.grid_step || p.grid_source) && root.DeskNav && typeof root.DeskNav.controlListGrid === "function") {
-      root.DeskNav.controlListGrid(p);
+    if (p && (p.grid_layout || p.grid_step || p.grid_source) && root.DeskPanel && typeof root.DeskPanel.controlListGrid === "function") {
+      root.DeskPanel.controlListGrid(p);
     }
     if (root.DeskPanel || root.DeskNav) {
       return { ok: true, table: tid, view_mode: (p && p.view_mode) || "" };

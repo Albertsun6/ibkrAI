@@ -55,6 +55,7 @@ def known_secrets() -> list[bytes]:
     from ibkr_engine.secrets import KEYCHAIN_MAP, read_keychain
 
     values = {(os.environ.get(env) or "").strip() or (read_keychain(entry) or "") for entry, env in KEYCHAIN_MAP.items()}
+    values |= {(os.environ.get(env) or "").strip() for env in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}  # 也认的两个别名
     return [v.encode() for v in values if len(v) >= 8]
 
 

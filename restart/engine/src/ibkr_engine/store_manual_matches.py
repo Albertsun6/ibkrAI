@@ -83,6 +83,7 @@ class EngineManualMatchesMixin:
     ) -> dict[str, Any]:
         """在写事务内原子校验归属、同户同合约、买卖平衡与防超配后落库并同事务落审计。"""
         from ibkr_engine.bookkeeping import ensure_seeded_people
+        from ibkr_engine.gifted_stock import without_gifts
         from ibkr_engine.manual_matching import validate_and_preview_manual_match_group
         from ibkr_engine.pnl_reports import _normalize_all_fills
         from ibkr_engine.position_lots import fill_fx_rate, known_fx_rates
@@ -110,6 +111,7 @@ class EngineManualMatchesMixin:
                 fx = fill_fx_rate(f["currency"], raw.get("fx_rate_to_base"), known_fx)
                 f["fx_rate"] = fx
                 f["comm_usd"] = (float(f["commission"]) * fx) if f.get("commission") is not None else 0.0
+            fills = without_gifts(fills, self)
             existing_groups = self.list_manual_match_groups()
             existing_legacy = self.list_manual_pairings()
             pv = validate_and_preview_manual_match_group(

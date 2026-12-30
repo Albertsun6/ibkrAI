@@ -525,6 +525,7 @@
         el._dcReleaseTimer = 0;
       }
       el._dcPointerDown = true;
+      _pressedEl = el;
       var t = event && event.target;
       el._dcPressedTd = t && t.closest ? t.closest("td, th") : null;
       armSafety();
@@ -543,19 +544,26 @@
       if (o && typeof o.onHoverLeave === "function") o.onHoverLeave();
     });
 
-    if (typeof window !== "undefined" && window.addEventListener) {
-      window.addEventListener("pointermove", function (ev) {
-        if (el._dcPointerDown && ev && typeof ev.buttons === "number" && ev.buttons === 0) scheduleRelease();
-      });
-      window.addEventListener("pointerup", scheduleRelease);
-      window.addEventListener("mouseup", scheduleRelease);
-      window.addEventListener("pointercancel", scheduleRelease);
-      window.addEventListener("blur", scheduleRelease);
-    }
+    el._dcScheduleRelease = scheduleRelease;
+    watchRelease();
+  }
+
+  /* 松手可能在表格外面。全站只听一次，只管正按着的那张表；每张表各听各的话，表重建后旧的收不走。 */
+  var _pressedEl = null, _releaseWatched = false;
+  function watchRelease() {
+    if (_releaseWatched || typeof window === "undefined" || !window.addEventListener) return;
+    _releaseWatched = true;
+    var release = function () {
+      var el = _pressedEl;
+      _pressedEl = null;
+      if (el) el._dcScheduleRelease();
+    };
+    window.addEventListener("pointermove", function (ev) {
+      if (_pressedEl && ev && typeof ev.buttons === "number" && ev.buttons === 0) release();
+    });
+    ["pointerup", "mouseup", "pointercancel", "blur"].forEach(function (name) { window.addEventListener(name, release); });
     if (typeof document !== "undefined" && document.addEventListener) {
-      document.addEventListener("visibilitychange", function () {
-        if (document.hidden) scheduleRelease();
-      });
+      document.addEventListener("visibilitychange", function () { if (document.hidden) release(); });
     }
   }
 

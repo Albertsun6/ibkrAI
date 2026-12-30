@@ -38,7 +38,7 @@ tailscale serve status
 
 `https://<your-machine>.<tailnet>.ts.net/`
 
-应直接进面板，顶栏有小灰标 **真实**（live，下单开关关着；打开后是 **真实·可下单**）和 **Tailscale 内网免登录**，没有登录页。
+应直接进面板，没有登录页。
 
 ## 4. 关掉 Serve
 

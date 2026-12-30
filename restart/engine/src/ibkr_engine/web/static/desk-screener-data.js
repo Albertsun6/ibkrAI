@@ -81,18 +81,20 @@
   function fetchUniverse(force, ctx) {
     if (!window.fetch || (ctx.isUniverseBusy() && !force)) return;
     ctx.setUniverseBusy(true);
+    ctx.setUniverseFailed(false);
     ctx.renderScreener();
     fetch("/api/picks/universe", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (body) {
         ctx.setUniverseBusy(false);
+        ctx.setUniverseFailed(!body);
         if (body) {
           ctx.setUniverseDoc(body);
           if (body.screening) ctx.setScreeningCfg(Object.assign({}, ctx.getScreeningCfg(), body.screening));
         }
         ctx.renderScreener();
       })
-      .catch(function () { ctx.setUniverseBusy(false); ctx.renderScreener(); });
+      .catch(function () { ctx.setUniverseBusy(false); ctx.setUniverseFailed(true); ctx.renderScreener(); });
   }
 
   function runUniverseRadarScan(ctx) {

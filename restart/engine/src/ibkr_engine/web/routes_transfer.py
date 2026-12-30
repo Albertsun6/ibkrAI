@@ -74,9 +74,16 @@ def register_transfer_routes(
                 secrets, name = transfer.take_in(str(form.get("password") or ""), upload.file.read(), layout.backups)
 
                 def switch_over() -> None:
-                    for entry, value in secrets.items():
-                        save_secret(entry, value)
-                    boot.request_restore(layout, name)
+                    old = {entry: transfer.read_keychain(entry) for entry in secrets}
+                    try:
+                        for entry, value in secrets.items():
+                            save_secret(entry, value)
+                        boot.request_restore(layout, name)
+                    except Exception:  # 写到一半不行，原来的密钥放回去
+                        for entry, value in old.items():
+                            if value:
+                                save_secret(entry, value)
+                        raise
 
                 engine.auto_updater.switch(engine, switch_over)
                 _audit(request, "transfer.import", name)

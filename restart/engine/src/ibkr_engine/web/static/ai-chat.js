@@ -1019,6 +1019,9 @@
   function refreshHistoryMenu() { if (root.DeskAIHistory && root.DeskAIHistory.refreshHistoryMenu) root.DeskAIHistory.refreshHistoryMenu(); }
 
   function loadSessionMessages(sid, provHint) {
+    streamReqSeq += 1;
+    if (abortCtrl) { try { abortCtrl.abort(); } catch (_e) {} abortCtrl = null; }
+    setBusy(false);
     if (root.DeskAIHistory && root.DeskAIHistory.loadSessionMessages) {
       root.DeskAIHistory.loadSessionMessages(sid, provHint, {
         stopSpeaking: stopSpeaking,
@@ -1027,6 +1030,8 @@
         createAssistantTurn: createAssistantTurn,
         renderMarkdown: renderMarkdown,
         actionTools: ACTION_TOOLS,
+        turnSeq: function () { return streamReqSeq; },
+        onFailed: function () { appendSysNotice("这段对话没打开，再点一次。"); },
         onLoaded: function (loadedSid, hint) {
           pendingConfirmCards = []; syncWakeAvoid();
           threadMap[activeProvider] = loadedSid;

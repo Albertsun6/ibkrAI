@@ -13,6 +13,7 @@ from typing import Any
 
 from ibkr_engine.constants import FORBIDDEN_SUBMIT_METHODS, WRITE_ACCESS_METHODS
 from ibkr_engine.ib.readonly import parse_ib_error
+from ibkr_engine.trading.order_ack import classify_order_error
 
 _GUARD_INSTALLED = False
 _PERMIT = threading.local()
@@ -492,7 +493,7 @@ def open_bound_manual_order_client0(
                 elif code == 321:
                     state["err"] = {"code": "readonly_321", "message": f"IB Gateway 处于只读模式（Error 321），无法改价：{msg}"}
                     open_end_ev.set(); ack_ev.set()
-                elif (state["amended"] or open_end_ev.is_set()) and int(state["bound_oid"]) != 0 and int(reqId) == int(state["bound_oid"]) and code in {103, 104, 105, 110, 135, 136, 161, 201, 202, 387, 463, 10147, 10148}:
+                elif (state["amended"] or open_end_ev.is_set()) and int(state["bound_oid"]) != 0 and int(reqId) == int(state["bound_oid"]) and classify_order_error(code, msg, action="amend") in {"reject", "cancelled"}:
                     state["err"].setdefault("code", f"amend_err_{code}")
                     state["err"].setdefault("message", f"手动单改价被拒（{code} {msg}）")
                     ack_ev.set()

@@ -628,9 +628,17 @@ class IbapiOrdersExecsMixin:
             return False
         t = time.monotonic() if now is None else now
         with self._lock:
-            if self._orders_snapshot is None:
+            fresh = self._orders_snapshot is None
+            if fresh:
                 self._orders_snapshot = set()
-        return self._send("reqAllOpenOrders", now=t, skippable=not force)
+        sent = False
+        try:
+            sent = self._send("reqAllOpenOrders", now=t, skippable=not force)
+        finally:
+            if fresh and not sent:  # 没发出去就不会有回话，不能一直当成“正在同步”
+                with self._lock:
+                    self._orders_snapshot = None
+        return sent
 
     def request_completed_orders(self, now: float | None = None, force: bool = False) -> bool:
         """纯只读拉取当日已完成/已撤/未生效委托（含 TWS 手工单，apiOnly=False），绝不绑单。"""
@@ -638,9 +646,17 @@ class IbapiOrdersExecsMixin:
             return False
         t = time.monotonic() if now is None else now
         with self._lock:
-            if self._completed_orders_snapshot is None:
+            fresh = self._completed_orders_snapshot is None
+            if fresh:
                 self._completed_orders_snapshot = {}
-        return self._send("reqCompletedOrders", False, now=t, skippable=not force)
+        sent = False
+        try:
+            sent = self._send("reqCompletedOrders", False, now=t, skippable=not force)
+        finally:
+            if fresh and not sent:
+                with self._lock:
+                    self._completed_orders_snapshot = None
+        return sent
 
     def reconcile(
         self,
