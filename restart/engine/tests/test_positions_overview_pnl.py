@@ -58,15 +58,17 @@ def test_nav_line_splits_gain_and_loss_where_it_crosses():
     assert line["up"].startswith("M390.0,") and "L780.0," in line["up"]
 
 
-def test_nav_line_shows_the_starting_amount():
+def test_nav_line_shows_start_end_and_each_new_base():
     pts = [{"day": f"2026-12-{d:02d}", "value": v, "base": 100} for d, v in ((7, 100), (8, 105), (9, 90), (10, 95), (11, 120), (14, 110))]
+    pts += [{"day": f"2026-12-{d}", "value": 130, "base": 150} for d in (15, 16, 17)]
     code = (
         "global.window=global;global.DeskUI={esc:String};global.DeskCore={esc:String};global.document={addEventListener(){}};"
         f"require({json.dumps(str(STATIC / 'desk-ui-plan.js'))});console.log(DeskUI.valueLine({json.dumps(pts)}, true));"
     )
     res = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, res.stderr
-    assert all(f">{v}</text>" in res.stdout for v in ("$100", "$90", "$120"))
+    assert all(f">{v}</text>" in res.stdout for v in ("$100", "$90", "$130"))
+    assert 'class="is-base"' in res.stdout and ">$150</text>" in res.stdout
 
 
 def test_alloc_shows_loan_when_cash_negative():
