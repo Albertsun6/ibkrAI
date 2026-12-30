@@ -265,8 +265,8 @@
     if (onDone) onDone();
   }
 
-  function shouldAutoSpeak(fullMd, isPureNav) {
-    return !!(fullMd && !isPureNav && !isLiveOn() && root.DeskAITts && root.DeskAITts.isAutoEnabled && root.DeskAITts.isAutoEnabled());
+  function shouldAutoSpeak(fullMd, isPureNav, always) {
+    return !!(fullMd && !isPureNav && !isLiveOn() && root.DeskAITts && (always || (root.DeskAITts.isAutoEnabled && root.DeskAITts.isAutoEnabled())));
   }
   function unlockTtsAudio() { if (root.DeskAITts && root.DeskAITts.unlockAudio) root.DeskAITts.unlockAudio(); }
 
@@ -1060,7 +1060,7 @@
     if (res && res.status === "escalate_cloud" && allowEsc && !readOnly) {
       pendingVoiceProbeId = "";
       if (els.turnEl && els.turnEl.parentNode) els.turnEl.parentNode.removeChild(els.turnEl);
-      sendPrompt(res.utterance || text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
+      sendPrompt(res.utterance || text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, speak: o.speak, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
       return;
     }
     if (res && res.ok) {
@@ -1075,6 +1075,7 @@
       if (res.preview_ref) bodyMd += "\n\n预览编号 `" + res.preview_ref + "`";
       if (els.bubEl) { els.bubEl.hidden = false; els.bubEl.innerHTML = tierTag + renderMarkdown(bodyMd); }
       if (els.spkBtn) { els.spkBtn.hidden = false; els.spkBtn.setAttribute("data-raw-md", bodyMd); if (res.local_only_tts) els.spkBtn.setAttribute("data-local-tts", "1"); }
+      if (typeof o.onReply === "function") o.onReply(bodyMd);
       if (res.confirm_card) { if (quiet) { escalatedFromPet = true; setPetCollapsed(false, true); } appendConfirmCard(els.cardsEl, res.confirm_card); }
       var seqActs = Array.isArray(res.panel_actions) && res.panel_actions.length ? res.panel_actions : (res.panel_action ? [res.panel_action] : []);
       for (var ai = 0; ai < seqActs.length; ai++) applyUiAction(seqActs[ai], els.cardsEl);
@@ -1084,8 +1085,8 @@
       if (hasModal && !isClarify) {
         if (root.DeskAIWakeAudio && typeof root.DeskAIWakeAudio.playChime === "function") root.DeskAIWakeAudio.playChime("wake");
         fireDone(doneInfo);
-      } else if ((isClarify && o.forceSpeakClarify) || shouldAutoSpeak(bodyMd, isPureNavLocal)) {
-        speakText(bodyMd, els.spkBtn, function () { fireDone(doneInfo); }, { auto: true, bypassAiAuto: !!(isClarify && o.forceSpeakClarify), provider: res.local_only_tts ? "local-fast" : "auto" });
+      } else if ((isClarify && o.forceSpeakClarify) || shouldAutoSpeak(bodyMd, isPureNavLocal, o.speak)) {
+        speakText(bodyMd, els.spkBtn, function () { fireDone(doneInfo); }, { auto: true, bypassAiAuto: !!(o.speak || (isClarify && o.forceSpeakClarify)), provider: res.local_only_tts ? "local-fast" : "auto" });
       } else fireDone(doneInfo);
       scrollBottom();
       return;
@@ -1093,7 +1094,7 @@
     if (isCloudFu && allowEsc && !readOnly && (!res || (!res.safety_block && (res.too_short || res.tier !== "safety")))) {
       pendingVoiceProbeId = "";
       if (els.turnEl && els.turnEl.parentNode) els.turnEl.parentNode.removeChild(els.turnEl);
-      sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
+      sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, speak: o.speak, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
       return;
     }
     if (!res || res.probe_cleared || res.status === "probe_cancelled" || res.status === "rejected") pendingVoiceProbeId = "";
@@ -1167,7 +1168,7 @@
           var hasTradeCue = /(?:买|卖|做多|做空|平仓|清仓|全平|下单|撤|改价|改单|调整|修改|挂单|委托|止盈|止损|市价|限价|\d+\s*[股张手]|buy|sell|short|cancel|amend|mkt|lmt)/i.test(text);
           if (allowEsc && !readOnly && !o.requireBackendEscalate && !hasTradeCue) {
             if (turnEl && turnEl.parentNode) turnEl.parentNode.removeChild(turnEl);
-            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
+            sendPrompt(text, true, { bypassLocalFast: true, ignorePendingImages: true, skipUserBubble: true, skipClearInput: true, quietBubble: quiet, onStreamDelta: o.onStreamDelta, speak: o.speak, context: reqCtx, signal: o.signal, onTurnDone: fireDone });
             return;
           }
           if (els.bubEl) { els.bubEl.hidden = false; els.bubEl.innerHTML = '<span class="lg-down">本地语义服务请求失败</span>'; }
@@ -1383,7 +1384,7 @@
           if (hasModal && !isNeedClarify) {
             if (fromVoice && root.DeskAIWakeAudio && typeof root.DeskAIWakeAudio.playChime === "function") root.DeskAIWakeAudio.playChime("wake");
             if (opts.onTurnDone) opts.onTurnDone(donePayload);
-          } else if (forceClarifyTts || shouldAutoSpeak(fullMd, isPureNavStream)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true, bypassAiAuto: forceClarifyTts });
+          } else if (forceClarifyTts || shouldAutoSpeak(fullMd, isPureNavStream, opts.speak)) speakText(fullMd, spkBtn, function () { if (opts.onTurnDone) opts.onTurnDone(donePayload); }, { auto: true, bypassAiAuto: forceClarifyTts || !!opts.speak });
           else if (opts.onTurnDone) opts.onTurnDone(donePayload);
           if (escalatedFromPet && !hasModal && !hasPendingConfirm() && root.DeskAIPrompts && root.DeskAIPrompts.schedulePetReturn) root.DeskAIPrompts.schedulePetReturn(function () { var q = $("ai-q"); if (mySeq === streamReqSeq && !busy && !(q && String(q.value || "").trim()) && escalatedFromPet && !hasPendingConfirm()) { escalatedFromPet = false; setPetCollapsed(true, false); if (root.DeskAIWake && root.DeskAIWake.enterPetMode) root.DeskAIWake.enterPetMode("已完成 · 旺财待命中", 2000); } });
         }
@@ -1847,7 +1848,7 @@
 
   function sendVoiceAudio(audioObj, ctx, vOpts) {
     var o = vOpts && typeof vOpts === "object" ? vOpts : {};
-    return sendPrompt("", true, { audio: audioObj, providerOverride: "gemini-4-hydrogen", threadKey: "voice-direct", preemptBusy: true, readOnly: !!o.readOnly, bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, quietBubble: !!o.quietLocal, forceSpeakClarify: !!o.forceSpeakClarify, context: ctx, signal: o.signal, onHeard: o.onHeard, onStreamDelta: o.onStreamDelta, onTurnDone: o.onTurnDone });
+    return sendPrompt("", true, { audio: audioObj, providerOverride: "gemini-4-hydrogen", threadKey: "voice-direct", preemptBusy: true, readOnly: !!o.readOnly, bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, quietBubble: !!o.quietLocal, forceSpeakClarify: !!o.forceSpeakClarify, context: ctx, signal: o.signal, onHeard: o.onHeard, onStreamDelta: o.onStreamDelta, speak: o.speak, onTurnDone: o.onTurnDone });
   }
 
   root.DeskAI = {

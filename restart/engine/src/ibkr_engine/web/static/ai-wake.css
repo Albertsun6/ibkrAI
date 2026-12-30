@@ -565,3 +565,22 @@ html[data-theme="dark"] .ai-wake-pet.is-followup .ai-wake-pet-orb {
   0%, 100% { opacity: .45; transform: scale(.86); }
   50% { opacity: 1; transform: scale(1.1); }
 }
+
+/* 按住空格说话的小条 */
+.voice-strip { position: fixed; left: 50%; bottom: 40px; z-index: 96; transform: translateX(-50%); max-width: min(520px, calc(100vw - 32px)); padding: 10px 18px; border-radius: 24px; background: var(--c-text); color: var(--c-bg); box-shadow: var(--shadow-cmd); font-size: var(--fs-base); line-height: 1.5; }
+.voice-strip.is-card { width: min(480px, calc(100vw - 32px)); border-radius: 18px; }
+.voice-strip.is-wait .vs-text { opacity: .7; }
+.voice-strip [hidden] { display: none !important; }
+.voice-strip[hidden] { display: none; }
+.vs-rec, .vs-acts { display: flex; align-items: center; gap: 12px; }
+.vs-rec canvas { flex: none; width: 180px; height: 28px; }
+.vs-live { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; }
+.vs-heard, .vs-rec .num, .vs-acts { font-size: var(--fs-detail); opacity: .78; }
+.vs-text { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.vs-acts { margin-top: 6px; }
+.vs-gap { flex: 1; }
+.vs-acts button { padding: 2px 6px; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
+.vs-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+.vs-bars i { width: 2px; height: 100%; border-radius: 1px; background: currentColor; animation: aiPetWave .75s ease-in-out infinite; }
+.vs-bars i:nth-child(2n) { animation-delay: .15s; }
+.vs-bars i:nth-child(3n) { animation-delay: .3s; }
