@@ -224,7 +224,7 @@
     var at = function (px, py) { return px.toFixed(1) + "," + py.toFixed(1); };
     var money = function (v) { return "$" + Math.round(v).toLocaleString("en-US"); };
     var text = function (px, h, anchor, s) { return '<text x="' + px.toFixed(1) + '" y="' + h.toFixed(1) + '" text-anchor="' + anchor + '">' + U.esc(s) + "</text>"; };
-    var edge = function (i) { return i < n / 4 ? "start" : i > n * 3 / 4 ? "end" : "middle"; };
+    var edge = function (i) { return i < n / 4 ? "start" : i >= n * 3 / 4 ? "end" : "middle"; };
     var gain = ["", ""], line = ["", ""];
     function piece(x0, v0, b0, x1, v1, b1) {
       var k = v0 + v1 >= b0 + b1 ? 0 : 1;
