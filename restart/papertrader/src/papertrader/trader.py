@@ -53,6 +53,11 @@ class Feed:
             self.trades.append(price)
 
 
+def same_contract(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """还是不是同一个合约。期货换月也算换了。"""
+    return (a["symbol"], a.get("contract") or "") == (b["symbol"], b.get("contract") or "")
+
+
 class Trader:
     def __init__(self, store: Any, clock: Any = time.time, venue: Any = guard.PAPER) -> None:
         self.store, self.now, self.venue = store, clock, venue
@@ -71,7 +76,7 @@ class Trader:
         self.outbox: list[tuple[str, Order]] = []
         self.off_since: dict[str, float] = {}
         self.minds: list[str] = []                      # 实盘：现在管着哪几条
-        self.still_on: Callable[[dict[str, Any]], bool] = lambda p: True  # 计划还在不在，App 接上
+        self.latest: Callable[[dict[str, Any]], dict[str, Any] | None] = lambda p: p  # 这条计划现在的样子，没了就是 None，App 接上
 
     # ---------- 给 Runner 和 guard 用的 ----------
     @property
@@ -161,10 +166,13 @@ class Trader:
     def change(self, o: Order, **new: Any) -> None:
         if o.ending or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
-        o.before = {k: getattr(o, k) for k in new if k != "qty"}  # 数量以盈透报回来的为准
+        if was := {k: getattr(o, k) for k in new if k != "qty"}:  # 数量以盈透报回来的为准
+            o.before = {**was, **(o.before or {})}
+        elif o.before is None:
+            o.before = {}
         for k, v in new.items():
             setattr(o, k, int(v) if k == "qty" else v)
-        o.changed = self.now()
+        o.changed = o.amended = self.now()
         self.outbox.append(("place", o))
 
     def cancel(self, o: Order) -> None:
@@ -266,6 +274,8 @@ class Trader:
             o.state = "live"
             if qty and not o.ending and self.now() - o.changed > 1:
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
+            if qty and o.before is not None and self.now() - o.amended > 5 and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6):
+                o.before = None  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
         elif status in GONE_STATES and o.state != "dead":
             self._dead(o, o.why)
         self.runners[o.plan_id].sync(self)
@@ -290,7 +300,7 @@ class Trader:
         elif o.state == "new":
             o.why = o.why or why
             self._dead(o, o.why)
-        elif o.before is None or self.now() - o.changed > 30:                  # 没改过它，是盈透收下以后又出的事
+        elif o.before is None:                  # 没改过它，是盈透收下以后又出的事
             log.warning("%s 出错 %s", o.ref, why)
             o.why = why
             self.runners[o.plan_id].trouble(f"{NAMES[o.kind]}单出错：{why}")
@@ -368,7 +378,8 @@ class Trader:
         """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
         fresh, self.synced = not self.synced, True
         for r in self.runners.values():
-            if fresh and self.held.get(r.con_id, 0) != r.net:
+            just = any(abs(self.now() - f.ts) < OFF_WAIT for f in r.fills)  # 同步这几秒里刚成交的，持仓可能晚一步到
+            if fresh and not just and self.held.get(r.con_id, 0) != r.net:
                 self.off_since[r.plan["plan_id"]] = self.now() - OFF_WAIT - 1
             r.sync(self)
 
@@ -439,8 +450,6 @@ class Trader:
 
     def start_error(self, r: Runner) -> str:
         p, f = r.plan, self.feeds[r.plan["symbol"]]
-        if not self.still_on(p):  # 开始前两秒里删掉、改成推演的
-            return "已取消"
         if error := session_error(p):
             return error
         if not self.ready:
@@ -468,8 +477,14 @@ class Trader:
         return ""
 
     def _start(self, r: Runner, minutes: list, price: float) -> None:
-        now = self.now()
-        error = "过了开始时间，没有启动" if now > r.plan["start_ts"] + LATE else self.start_error(r)
+        now, row = self.now(), self.latest(r.plan)
+        if row is not None:  # 计划两秒才看一次，开始前最后改的在这里跟上
+            if not same_contract(row, r.plan):  # 换了标的，由 App 重新接
+                return
+            r.plan = row
+            if row["start_ts"] > now:
+                return
+        error = "已取消" if row is None else "过了开始时间，没有启动" if now > r.plan["start_ts"] + LATE else self.start_error(r)
         if error == "开始时没连上 Gateway" and now <= r.plan["start_ts"] + LATE:
             return
         if error:
@@ -488,6 +503,8 @@ class Trader:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
         for r in self.runners.values():
+            if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and same_contract(row, r.plan):
+                r.plan = row  # 断线时推迟过的，不算过了时间
             if r.state == "待开" and now > r.plan["start_ts"] + LATE:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:

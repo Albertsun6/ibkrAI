@@ -17,15 +17,16 @@ from typing import Any
 
 from ibkr_engine.grid import paper as switch
 from papertrader import guard, live
-from papertrader.gateway import Gateway
+from papertrader.gateway import LOST, Gateway
 from papertrader.runner import LATE
 from papertrader.store import COMMAND_TTL, Store
-from papertrader.trader import Trader
+from papertrader.trader import Trader, same_contract
 
 log = logging.getLogger("papertrader")
 EARLY = 900     # 开始前多久开始看行情
 RETRY = 5       # 断线后隔多久再连
 HELLO = 30      # 连上后多久没打招呼就断开重来
+STUCK = 10      # 断线前要的那份挂单多久没回音，就不等了，断开重来
 SNAPSHOT = 20   # 隔多久要一份全部挂单来核对
 LINGER = 120    # 都做完后再守多久，等迟到的成交
 
@@ -34,7 +35,7 @@ class App:
     def __init__(self, store: Any, trader: Trader, gw: Any) -> None:
         self.store, self.t, self.gw = store, trader, gw
         self.asked: set[str] = set()
-        trader.still_on = lambda p: p["plan_id"] in {x["plan_id"] for x in store.plans()}
+        trader.latest = lambda p: next((x for x in store.plans() if x["plan_id"] == p["plan_id"]), None)
         self.next_connect = self.next_snapshot = self.next_plans = self.next_minds = 0.0
         self.quit = False
         self.idle = 0.0
@@ -45,7 +46,7 @@ class App:
         rows = {p["plan_id"]: p for p in self.store.plans() if t.venue.wants(p)}
         for pid, r in list(t.runners.items()):
             if r.state == "待开":
-                if pid not in rows or rows[pid]["symbol"] != r.plan["symbol"] or rows[pid]["start_ts"] > now + EARLY:
+                if pid not in rows or not same_contract(rows[pid], r.plan) or rows[pid]["start_ts"] > now + EARLY:
                     del t.runners[pid]
                 else:
                     r.plan = rows[pid]
@@ -80,11 +81,19 @@ class App:
             if not self.store.claim(cid):
                 continue
             if self.t.now() - at > COMMAND_TTL:
-                self.store.reply(cid, "等太久了，没有执行")
+                said = "等太久了，没有执行"
             else:
                 log.info("指令 %s %s %s", plan_id, action, price or "")
-                self.store.reply(cid, self.t.command(plan_id, action, price, token))
+                said = self.t.command(plan_id, action, price, token)
             self.t.flush()
+            self.store.save(self.t)  # 先落盘再回话：回了「办了」就算马上被杀，重启后也是办了的样子
+            self.store.reply(cid, said)
+
+    def _reset(self, now: float) -> None:
+        self.gw.close()
+        if self.t.connected:
+            self.t.on_disconnected()
+        self.next_connect = now + RETRY  # 等 Gateway 放掉这个编号，不然会说被占用
 
     def once(self, wait: float = 0.5) -> None:
         now = time.monotonic()
@@ -93,8 +102,10 @@ class App:
                 self.t.on_disconnected()
             self.next_connect = now + RETRY
             self.gw.connect()
-        elif not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
-            self.gw.close()
+        elif self.gw.alive() and not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
+            self._reset(now)
+        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.again else LOST):  # 要的一直没给全
+            self._reset(now)
         self.gw.pump(wait)
         if self.gw.fatal:
             self.quit, self.t.error = True, self.gw.fatal

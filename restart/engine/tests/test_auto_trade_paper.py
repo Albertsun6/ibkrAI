@@ -473,6 +473,15 @@ def test_unsure_edit_keeps_both_confirmed(tmp_path, monkeypatch):
     with pytest.raises(PlanError, match="有没有照办"):
         p.edit(old, new, lambda: pytest.fail("存了"))
     assert p.wants(old) and p.wants(new)
+    # 说不准那次其实改成了。再改一次被拒绝，正在跑的那份不能丢
+    third = {**new, "end_ts": 3}
+    monkeypatch.setattr(p, "ask", lambda *a, **k: (_ for _ in ()).throw(PlanError("现价已经过了新的止损")))
+    with pytest.raises(PlanError, match="止损"):
+        p.edit(old, third, lambda: None)
+    assert p.wants(old) and p.wants(new) and not p.wants(third)
+    monkeypatch.setattr(p, "ask", lambda *a, **k: None)
+    p.edit(old, third, lambda: None)
+    assert not p.wants(old) and not p.wants(new) and p.wants(third)
 
 
 @pytest.mark.parametrize(("stopped", "state", "says"), [(True, "运行", True), (False, "运行", False), (True, "已结束", False)])

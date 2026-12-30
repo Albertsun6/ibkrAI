@@ -918,3 +918,248 @@ def test_other_books_are_still_covered_while_one_is_closing(rig):
     rig.settle()
     assert rig.r.job.what == "s" and rig.r.pos["b0"] == 40
     assert [(x.side, x.qty) for x in rig.live("solo")] == [(-1, 40)]
+
+
+# ---------- 2026-12-31 第二轮复评时补的 ----------
+def test_overlapping_lists_do_not_kill_live_orders(rig):
+    """上一份挂单还没给全又要一份：不能拿清空了的名单说活着的单都没了，再配一套出来。"""
+    bought(rig)
+    sent = len(rig.ib.sent)
+    rig.ib.slow = True
+    rig.gw.refresh()
+    rig.gw.refresh()
+    rig.gw.openOrderEnd()  # 第一份的「给全了」先到，它的单子还没到第二份
+    rig.gw.execDetailsEnd(1)
+    rig.gw.pump(0)
+    rig.ib.slow = False
+    rig.ib.deliver()
+    rig.gw.pump(0)
+    rig.settle()
+    assert len(rig.ib.sent) == sent and rig.covered() == 100 and not rig.r.holds
+
+
+def test_lost_list_is_asked_again(rig):
+    rig.go()
+    rig.ib.mute = True
+    rig.gw.refresh()
+    rig.ib.mute = False
+    rig.ib.now += 61
+    rig.gw.refresh()
+    assert not rig.gw.again
+    rig.gw.pump(0)
+    assert not rig.gw.busy
+
+
+def test_stop_while_one_side_is_closing_pulls_the_other_entries(rig):
+    rig.go()
+    rig.wait(20, 103.6)
+    rig.ib.cap = 0
+    rig.r.close("s")
+    rig.wait(5, 103.6)
+    assert {x.side for x in rig.live("entry")} == {1}  # 正在平的这一边，没成交的进场单一起撤
+    rig.t.command("p" * 32, "hold")
+    rig.wait(5, 103.6)
+    assert not rig.live("entry")
+
+
+def test_stop_that_cannot_fill_is_taken_over_while_the_other_side_closes(rig):
+    """正在平卖出那边，买入那边跌穿止损又没成交：也要接手，一起全平。"""
+    rig.go()
+    rig.wait(20, 103.6)
+    rig.r.close("s")
+    rig.ib.cap = 0
+    rig.settle()
+    rig.r.pos["b0"] = 40
+    rig.wait(15, 90.0)
+    assert rig.r.job.what == "all"
+
+
+def test_fill_during_resync_is_not_a_mismatch(rig):
+    """重连那几秒里刚好成交，持仓晚一步到：不算对不上。"""
+    bought(rig)
+    rig.gw.error(-1, 1100, "lost")
+    rig.gw.pump(0)
+    rig.ib.lag_pos, rig.ib.answers = True, False
+    rig.gw.error(-1, 1102, "restored")
+    rig.gw.pump(0)
+    rig.ib.positions()
+    rig.ib.say("positionEnd")
+    rig.ib.say("accountSummaryEnd", 1)
+    rig.ib.trade(103.6)
+    rig.ib.say("execDetailsEnd", 1)
+    rig.gw.pump(0)
+    rig.settle()
+    assert rig.t.ready and rig.t.held[77] != rig.r.net
+    rig.ib.positions()
+    rig.wait(15, 103.5)
+    assert "trouble" not in rig.r.holds
+
+
+def test_oversize_close_is_pulled_even_while_cooling_down(rig):
+    bought(rig)
+    rig.ib.cap = 0
+    rig.t.command("p" * 32, "flat", 101.5)
+    rig.wait(5, 100.6)
+    rig.r.retry_at = rig.ib.now + 60
+    rig.t.off_since[rig.r.plan["plan_id"]] = rig.ib.now - 60
+    rig.ib.pos = 60
+    rig.ib.positions()
+    rig.gw.pump(0)
+    rig.settle()
+    assert not rig.live("close") and not rig.live("stop")
+
+
+@pytest.mark.parametrize("cap", [0, 20])
+def test_limit_flat_without_a_stop_turns_into_a_plain_close(rig, cap):
+    """限价平仓的止损一直挂不上，不能一直裸着；成交过一部分的也一样。"""
+    bought(rig)
+    rig.ib.reject["stop"] = (201, "Order rejected - reason:x")
+    rig.ib.cap = cap
+    rig.t.command("p" * 32, "flat", 100.7)
+    rig.wait(5, 100.7)
+    rig.ib.cap = 0
+    rig.wait(35, 100.6)
+    assert not rig.r.job.price
+    rig.ib.cap = 10**9
+    rig.wait(15, 100.6)
+    assert rig.ib.pos == 0
+
+
+def test_stop_cancelled_by_hand_is_put_back_on_a_limit_flat(rig):
+    bought(rig)
+    rig.ib.cap = 0
+    rig.t.command("p" * 32, "flat", 101.5)
+    rig.wait(5, 100.6)
+    rig.ib.kill(rig.live("stop")[0])
+    rig.wait(15, 100.6)
+    assert [x.qty for x in rig.live("stop")] == [100] and rig.r.job.price == 101.5
+
+
+def test_old_change_is_forgotten_once_accepted(rig):
+    """早就改成了的单，后来部分成交又报错：不能退回改之前的价。"""
+    bought(rig)
+    o = next(o for o in rig.t.orders.values() if o.kind == "take" and o.state == "live" and rig.ib.book[o.parent].state == "filled")
+    rig.t.change(o, price=104.0)
+    rig.wait(30, 100.6)
+    assert o.before is None
+    o.changed = rig.ib.now
+    rig.t.on_error(o.oid, 201, "Order rejected - reason:x")
+    assert o.price == 104.0
+
+
+def test_slow_reject_still_rolls_back(rig):
+    bought(rig)
+    o = next(o for o in rig.t.orders.values() if o.kind == "take" and o.state == "live" and rig.ib.book[o.parent].state == "filled")
+    was, rig.ib.swallow = o.price, True
+    rig.t.change(o, price=104.0)
+    rig.wait(40, 100.6)
+    rig.t.on_error(o.oid, 201, "Order rejected - reason:x")
+    assert o.price == was and o.refused
+
+
+def test_hello_after_a_drop_is_not_fatal(rig):
+    rig.gw.client.conn.up, rig.gw.up = False, False
+    rig.gw.hello -= 60
+    rig.gw._put(rig.gw._hello, 1)
+    rig.gw.pump(0)
+    assert not rig.gw.fatal
+
+
+def test_order_echo_without_a_trigger_counts_as_accepted(rig):
+    """限价单没有触发价，盈透给的是一个极大的数，要当成没填。"""
+    bought(rig)
+    o = next(o for o in rig.t.orders.values() if o.kind == "take" and o.state == "live" and rig.ib.book[o.parent].state == "filled")
+    rig.t.change(o, price=104.0)
+    rig.settle()
+    rig.ib.now += 6
+    rig.ib.book[o.oid].trigger = 1.7976931348623157e308
+    rig.ib._open(rig.ib.book[o.oid])
+    rig.gw.pump(0)
+    assert o.before is None
+
+
+def test_filled_limit_flat_is_not_given_another_stop(rig):
+    """止损被拒过一次、补上了。限价那张成交时止损自动撤掉，成交消息晚一步：不能再补一张反手的。"""
+    bought(rig)
+    rig.ib.reject["stop"] = (201, "Order rejected - reason:x")
+    rig.ib.cap = 0
+    rig.t.command("p" * 32, "flat", 101.5)
+    rig.wait(5, 100.6)
+    del rig.ib.reject["stop"]
+    rig.wait(10, 100.6)
+    [stop] = rig.live("stop")
+    sent = len(rig.ib.sent)
+    rig.ib.kill(stop)
+    rig.gw.pump(0)
+    rig.settle()
+    assert len(rig.ib.sent) == sent
+
+
+def test_limit_flat_starts_its_own_clock(rig):
+    """之前裸着的计时不算到新点的限价平仓头上。"""
+    bought(rig)
+    rig.ib.cap = 0
+    rig.r.bare_since = rig.ib.now - 60
+    rig.r.close("all", 101.5)
+    assert rig.r.bare_since == 0
+
+
+def test_limit_flat_with_both_refused_turns_into_a_plain_close(rig):
+    bought(rig)
+    for kind in ("stop", "close"):
+        rig.ib.reject[kind] = (201, "Order rejected - reason:x")
+    rig.t.command("p" * 32, "flat", 101.5)
+    rig.wait(40, 100.6)
+    assert not rig.r.job.price
+
+
+def test_grid_waits_until_the_side_is_closed(rig):
+    """正在平买入那边，网格又要收工：等平完再来，成交不会冲到别的账上。"""
+    bought(rig)
+    rig.ib.cap = 0
+    rig.r.close("b")
+    rig.settle()
+    rig.r.rules.asked.append("grid")
+    rig.settle()
+    assert rig.r.job.what == "b" and rig.r.rules.asked == ["grid"]
+    rig.ib.cap = 10**9
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 0 == rig.r.net and not rig.r.rules.asked
+
+
+def test_times_with_a_dash_are_utc():
+    from datetime import UTC, datetime
+
+    from papertrader.gateway import exec_ts
+
+    want = datetime(2026, 12, 31, 14, 30, 5, tzinfo=UTC).timestamp()
+    assert exec_ts("20261231-14:30:05") == want == exec_ts("20261231 09:30:05 US/Eastern")
+
+
+def test_old_mismatch_clock_does_not_survive_a_reconnect(rig):
+    bought(rig)
+    rig.t.off_since["p" * 32] = rig.ib.now - 60
+    rig.drop()
+    rig.connect()
+    rig.settle()
+    assert "p" * 32 not in rig.t.off_since
+
+
+def test_real_mismatch_is_remembered_across_a_quick_reconnect(rig):
+    """在别处卖了一半，程序又平掉剩下的；几秒内闪断重连。盈透那边已经是 0，不能照账上剩的再卖出去反手。"""
+    bought(rig)
+    rig.ib.pos = 60
+    rig.ib.positions()
+    rig.gw.pump(0)
+    rig.wait(10, 100.6)
+    rig.t.command("p" * 32, "flat")
+    for _ in range(6):
+        rig.settle()
+    rig.ib.trade(100.6)
+    rig.gw.pump(0)
+    assert rig.ib.pos == 0 and rig.r.net == 40
+    rig.gw.error(-1, 1100, "lost")
+    rig.gw.error(-1, 1102, "restored")
+    rig.gw.pump(0)
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 0

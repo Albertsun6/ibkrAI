@@ -9,7 +9,6 @@ import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from ibapi.contract import Contract
 from ibapi.execution import ExecutionFilter
@@ -19,10 +18,12 @@ from ibapi.wrapper import EWrapper
 
 from ibkr_engine.grid.simulate import day_open
 from ibkr_engine.ib.readonly import parse_ib_error
+from ibkr_engine.ib_time import parse_ib_time
 from papertrader import guard
 
 log = logging.getLogger("papertrader")
 SYNC = {"positions", "account", "execs", "orders"}
+LOST = 60       # 要了多久还没给全，当作丢了
 TAGS = "NetLiquidation,ExcessLiquidity"
 
 
@@ -62,13 +63,14 @@ def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
     return x
 
 
+def _set(v: Any) -> float:
+    """没填的价格，盈透给的是一个极大的数。"""
+    return float(v) if abs(float(v)) < 1e100 else 0.0
+
+
 def exec_ts(text: str) -> float:
-    parts = str(text).replace("-", " ", 1).split()
-    try:
-        tz = ZoneInfo(parts[2]) if len(parts) > 2 else ZoneInfo("America/New_York")
-        return datetime.strptime(f"{parts[0]} {parts[1]}", "%Y%m%d %H:%M:%S").replace(tzinfo=tz).timestamp()
-    except (IndexError, KeyError, ValueError, OSError):
-        return time.time()
+    at = parse_ib_time(str(text))
+    return at.timestamp() if at else time.time()
 
 
 class Gateway(EWrapper):
@@ -86,6 +88,8 @@ class Gateway(EWrapper):
         self.missing: set[str] = set()
         self.listed = False     # 挂单给全了，等成交明细也到齐再对账
         self.listed_at = 0.0
+        self.busy = self.again = False  # 正在等一份挂单；等的时候又有人要
+        self.asked = 0.0
         self.summary = 0
         self.mine: set[int] = set()
         self.others: dict[int, dict[str, Any]] = {}
@@ -114,6 +118,7 @@ class Gateway(EWrapper):
         self.client = guard.GuardedClient(self, self.t, self.t.venue)
         self.up, self.watching, self.asking = False, {}, {}
         self.missing, self.hello = set(SYNC), time.monotonic()
+        self.busy = self.again = False
         self.client.connect(guard.HOST, self.port, self.t.venue.client_id)
         if self.client.isConnected():
             threading.Thread(target=self.client.run, name="ib-reader", daemon=True).start()
@@ -122,6 +127,7 @@ class Gateway(EWrapper):
         return self.client.isConnected()
 
     def close(self) -> None:
+        self.up = False  # 还排着的旧消息不再当真
         self.client.disconnect()
 
     def _next(self, what: str, key: Any = None) -> int:
@@ -130,6 +136,8 @@ class Gateway(EWrapper):
         return self.req
 
     def _hello(self, next_id: int) -> None:
+        if not self.alive():  # 刚打完招呼就断了，等重连
+            return
         if error := self.client.identity_error():
             if not self.client.accounts and time.monotonic() - self.hello < 5:  # 账号的消息可能晚一步到
                 time.sleep(0.1)
@@ -144,7 +152,7 @@ class Gateway(EWrapper):
         self._ask_all()
 
     def _ask_all(self) -> None:
-        c = self.client
+        c, self.asked = self.client, time.monotonic()
         c.reqMarketDataType(max(self.t.venue.kinds))  # 3：有实时就给实时，没订阅就给延迟（只有模拟盘）；1：只要实时
         if self.summary:
             c.cancelAccountSummary(self.summary)
@@ -154,11 +162,25 @@ class Gateway(EWrapper):
         self.refresh()
 
     def refresh(self) -> None:
-        """要一份全部挂单。只看，不绑定别人的单。"""
+        """要一份全部挂单。只看，不绑定别人的单。
+
+        回话不带编号，所以一次只问一份：上一份还没给全又要，就等它给全了丢掉、再问一份。
+        不然上一份的「给全了」会配上刚清空的名单，把活着的单全当成没了。
+        """
+        if self.busy and self.t.now() - self.listed_at < LOST:
+            self.again = True
+            return
+        self.busy, self.again = True, False
         self.mine, self.others, self.listed, self.listed_at = set(), {}, False, self.t.now()
         self.client.reqAllOpenOrders()
 
     def _done(self, what: str) -> None:
+        if not self.up:  # 上一条连接晚到的
+            return
+        if what == "orders":
+            self.busy = False
+            if self.again:
+                return self.refresh()
         first = what in self.missing
         self.missing.discard(what)
         if what == "orders":  # 刚成交的单已经不在挂单里。再要一份成交，看过了才对账，不然会当成被撤、重复平仓
@@ -259,7 +281,7 @@ class Gateway(EWrapper):
 
     def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
         self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
-                  int(order.totalQuantity), float(order.auxPrice), float(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
+                  int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
 
     def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
         if client == self.t.venue.client_id and oid in self.t.orders:

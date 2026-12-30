@@ -165,7 +165,7 @@
 
     function refPrice() {
       if (state.type === "MKT" || state.type === "MOC") return state.secType === "OPT" ? (optMid() || state.lmt) : state.last;
-      if (state.type === "MIT") return state.stp || state.last;
+      if (state.type === "MIT" || state.type === "STP") return state.stp || state.last;
       if (state.type === "TRAIL LIMIT") return state.secType === "OPT" ? (optMid() || state.lmt) : state.last;
       return state.lmt || state.last;
     }

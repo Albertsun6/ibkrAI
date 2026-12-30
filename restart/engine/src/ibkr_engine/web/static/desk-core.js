@@ -325,7 +325,7 @@
 
   /* 屏幕上真有弹窗开着。藏起来的页面里没关的弹窗不算 */
   function modalOpen() {
-    return Array.prototype.some.call(document.querySelectorAll(".dui-modal-mask, dialog[open]"), function (el) { return el.getClientRects().length > 0; });
+    return Array.prototype.some.call(document.querySelectorAll(".dui-modal-mask, .otmask.on, .pr-modal-mask.on, dialog[open]"), function (el) { return el.getClientRects().length > 0; });
   }
 
   function handleEscape(event) {

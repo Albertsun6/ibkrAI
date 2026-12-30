@@ -1619,13 +1619,15 @@ def build_subbook_report(
     )
 
     reconcile: dict[str, Any] = {"ok": True, "has_gap": False, "gap_usd": 0.0, "date": ""}
-    if broker_daily_realized_usd is not None and all_dates and all_dates[-1] == datetime.now(ET).date().isoformat():  # 券商给的只是今天的
-        latest_day = all_dates[-1]
-        local_day_usd = sum(
-            float(ef["broker_rpnl_usd"])
-            for ef in (*sim["enriched"], *sim["gift"]["sales"])
-            if ef["trade_date"] == latest_day and ef["broker_rpnl_usd"] is not None
-        )
+    if broker_daily_realized_usd is not None and all_dates:
+        broker_by_day: dict[str, float] = defaultdict(float)
+        for ef in (*sim["enriched"], *sim["gift"]["sales"]):
+            broker_by_day[ef["trade_date"]] += float(ef["broker_rpnl_usd"] or 0.0)
+        # 券商给的只是今天的。休市日它还留着上一个交易日的数，对得上那天就不算差
+        latest_day = max(datetime.now(ET).date().isoformat(), all_dates[-1])
+        if latest_day not in broker_by_day and abs(float(broker_daily_realized_usd) - broker_by_day[all_dates[-1]]) < 2.0:
+            latest_day = all_dates[-1]
+        local_day_usd = broker_by_day[latest_day]
         gap = float(broker_daily_realized_usd) - local_day_usd
         reconcile = {
             "ok": abs(gap) < 2.0,

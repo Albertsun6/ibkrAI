@@ -177,3 +177,92 @@ def test_silent_gateway_is_dropped_and_tried_again(world, monkeypatch):
     rig.gw.hello -= 30
     turn()
     assert shut
+
+
+@pytest.mark.parametrize(("change", "state"), [({"shares": 30}, "运行"), ({"start_ts": T0 + 600}, "待开")])
+def test_changed_in_the_last_two_seconds(world, change, state):
+    """刚好在开始前改了股数或推迟了：按改过的做。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    put(conn, **change)
+    rig.go()
+    assert rig.r.state == state and all(x.qty <= 10 for x in rig.live("entry"))
+
+
+def test_saved_before_it_says_done(world, monkeypatch):
+    """先落盘再回话。回了话马上被杀，重启后也是办了的样子。"""
+    conn, rig, app, turn = world
+    order = []
+    monkeypatch.setattr(app.store, "commands", lambda: [(1, rig.t.now(), "x", "hold", 0.0, "")])
+    monkeypatch.setattr(app.store, "claim", lambda cid: True)
+    monkeypatch.setattr(app.store, "save", lambda t: order.append("save"))
+    monkeypatch.setattr(app.store, "reply", lambda *a: order.append("reply"))
+    app.commands()
+    assert order == ["save", "reply"]
+
+
+@pytest.mark.parametrize("why", ["没打招呼", "没给全"])
+def test_reset_really_reconnects(world, monkeypatch, why):
+    """断开重来：等几秒就要连回来，不能每圈都把时间往后推。"""
+    conn, rig, app, turn = world
+    monkeypatch.setattr(rig.gw, "close", lambda: setattr(rig.gw.client.conn, "up", False))
+    if why == "没打招呼":
+        rig.gw.up, rig.gw.hello = False, time.monotonic() - 40
+    else:
+        rig.t.synced, rig.gw.asked = False, time.monotonic() - 70
+    turn()
+    assert not rig.gw.alive()
+    due = app.next_connect
+    turn(3)
+    assert app.next_connect == due and not rig.gw.alive()
+    app.next_connect = 0
+    turn(2)
+    assert rig.gw.alive() and rig.t.ready
+
+
+def test_list_lost_in_a_break_does_not_blind_it_for_a_minute(world, monkeypatch):
+    conn, rig, app, turn = world
+    shut = []
+    monkeypatch.setattr(rig.gw, "close", lambda: shut.append(1))
+    rig.gw.busy, rig.gw.listed_at = True, rig.ib.now  # 断的时候正等着一份
+    rig.gw.error(-1, 1100, "lost")
+    rig.gw.error(-1, 1102, "restored")
+    rig.gw.pump(0)
+    assert not rig.t.synced and rig.gw.again
+    rig.gw.asked -= 11
+    turn()
+    assert shut and not rig.t.connected
+
+
+def test_leftovers_after_a_reset_do_nothing(world):
+    """断开重来的那一圈，排着的「给全了」不再当真，不然会往断了的连接上发单。"""
+    conn, rig, app, turn = world
+    rig.gw.missing, rig.t.synced = {"execs"}, False
+    rig.gw.listed, rig.gw.asked = True, time.monotonic() - 70
+    rig.gw.execDetailsEnd(1)
+    app.next_connect = time.monotonic() + 60
+    turn()
+    assert not rig.t.ready
+
+
+def test_put_off_while_disconnected(world):
+    """断线时把开始时间推迟：原来的时间到了，不算「过了开始时间」。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    put(conn, start_ts=T0 + 600)
+    rig.ib.now = T0 + 200.0
+    rig.t.tick()
+    assert rig.r.state == "待开" and rig.r.plan["start_ts"] == T0 + 600
+
+
+def test_futures_month_change_is_a_new_contract(world):
+    conn, rig, app, turn = world
+    put(conn, symbol="MNQ", contract="202612")
+    turn()
+    first = rig.r
+    put(conn, symbol="MNQ", contract="202703")
+    turn()
+    assert rig.r is not first and rig.r.plan["contract"] == "202703"

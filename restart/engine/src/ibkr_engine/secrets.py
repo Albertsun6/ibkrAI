@@ -122,6 +122,16 @@ def write_keychain(entry: str, value: str) -> None:
         raise SecretError("写入钥匙串失败。钥匙串可能被锁住了，请解锁后再试。")
 
 
+def remove_secret(entry: str) -> None:
+    """从钥匙串和当前进程里去掉。"""
+    if _keychain_available():
+        subprocess.run(
+            ["security", "delete-generic-password", "-s", _service(entry), "-a", KEYCHAIN_ACCOUNT],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+        )
+    drop_keychain_env(KEYCHAIN_MAP[entry])
+
+
 def loaded_from_keychain(env_name: str) -> bool:
     return env_name in (os.environ.get(KEYCHAIN_LOADED_ENV) or "").split(",")
 
