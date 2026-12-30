@@ -102,15 +102,16 @@
         { k: "symbol", t: "标的", w: 80, l: true, group: "基础", sort: function (r) { return r.symbol; } },
         { k: "strategy", t: "策略", w: 78, l: true, group: "基础", sort: function (r) { return r.strategy; } },
         { k: "state", t: "状态", w: 78, l: true, group: "基础", sort: function (r) { return r.state; } },
-        { k: "left", t: "剩余", w: 88, group: "时间", sort: function (r) { return r.state === "进行中" ? r.end_ts : 0; } },
+        { k: "left", t: "剩余", w: 80, group: "时间", sort: function (r) { return r.state === "进行中" ? r.end_ts : 0; } },
         { k: "day", t: "日期", w: 72, group: "时间", sort: function (r) { return r.start_ts; } },
         { k: "start", t: "开始", w: 70, group: "时间", sort: function (r) { return r.start_ts; } },
         { k: "end", t: "截止", w: 88, group: "时间", sort: function (r) { return r.end_ts; } },
-        { k: "low", t: "最低", w: 100, group: "价格", sort: function (r) { return r.low; } },
-        { k: "high", t: "最高", w: 100, group: "价格", sort: function (r) { return r.high; } },
-        { k: "last", t: "现价", w: 100, group: "价格" },
+        { k: "low", t: "最低", w: 84, group: "价格", sort: function (r) { return r.low; } },
+        { k: "high", t: "最高", w: 84, group: "价格", sort: function (r) { return r.high; } },
+        { k: "last", t: "现价", w: 84, group: "价格" },
         { k: "pos", t: "位置", w: 118, l: true, group: "价格" },
         { k: "net", t: "盈亏", w: 92, group: "结果" },
+        { k: "times", t: "次数", w: 60, group: "结果" },
         { k: "live", t: "类型", w: 70, l: true, group: "基础", sort: function (r) { return r.live; } }
       ]
     }

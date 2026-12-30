@@ -185,11 +185,12 @@
       case "last": return { html: last == null ? "--" : isOld(p.symbol) ? '<span class="dui-muted" data-tip="不是实时价">' + money(last) + "</span>" : money(last) };
       case "pos": return { html: p.state === "进行中" ? U.rangeBar(last, p.low, p.high) : "--" };
       case "net": return { html: netHtml(p) };
+      case "times": return { html: p.times == null ? "--" : String(p.times), tip: "一进一出平掉算一次" };
       default: return { html: kindName(p) };
     }
   }
   function shown() {
-    plans().forEach(function (p) { p.net = netOf(p); p.last = priceOf(p); });  // 给表头排序用
+    plans().forEach(function (p) { p.net = netOf(p); p.last = priceOf(p); p.times = root.AutoTradeRun.times(p); });  // 给表头排序用
     var find = state.find.trim().toUpperCase();
     return plans().filter(function (p) {
       var kept = state.filter === "all" || (state.filter === "end" ? p.state === "已结束" : (state.filter === "live") === !!p.live);

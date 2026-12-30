@@ -469,3 +469,16 @@ def test_same_price_orders_share_one_label_and_stop_limit_sits_on_its_trigger():
     assert [106, "stop", "止损"] in rows and [98, "stop", "止损 90"] in rows
     assert [r for r in rows if r[1] == "sell"] == [[104, "sell", "卖 140"], [103, "sell", "止盈 20"]]
     assert refs == [[98, "stop"]]
+
+
+def test_times_counts_closed_round_trips():
+    plans = [
+        {"state": "进行中", "run": {"trades": [{}, {}, {}], "lots": [{}]}},
+        {"state": "已结束", "result": {"trades": [{}, {}]}, "run": {"trades": []}},
+        {"state": "已结束", "result": {}},
+        {"state": "待开", "run": {"trades": []}},
+        {"state": "进行中"},
+    ]
+    code = f"require({json.dumps(str(JS.with_name('auto-trade-run.js')))}); console.log(JSON.stringify({json.dumps(plans)}.map(AutoTradeRun.times)))"
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [3, 2, 0, None, None]
