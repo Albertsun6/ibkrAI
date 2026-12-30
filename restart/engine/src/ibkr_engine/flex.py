@@ -21,6 +21,7 @@ import httpx
 
 from ibkr_engine.interest_ledger import interest_cash_key, is_interest_cash
 from ibkr_engine.lot_pairing import option_under_stock
+from ibkr_engine.position_lots import DEFAULT_FX
 from ibkr_engine.stock_splits import StockSplit, parse_split
 
 log = logging.getLogger("ibkr_engine.flex")
@@ -623,7 +624,7 @@ def parse_flex_statement(xml_text: str) -> FlexParseResult:
                 amount = _float(attrs.get("amount"))
                 if day and amount:
                     # amount 是原币（如港币），净值是基础货币，要先换算
-                    fx = _float(attrs.get("fxRateToBase")) or 1.0
+                    fx = _float(attrs.get("fxRateToBase")) or DEFAULT_FX.get(str(attrs.get("currency") or "USD").upper(), 1.0)
                     # 同一笔钱在报表里可能既有明细行又有汇总行：有明细就只算明细
                     is_summary = "SUMMARY" in (attrs.get("levelOfDetail") or "").upper()
                     has_flow_detail = has_flow_detail or not is_summary

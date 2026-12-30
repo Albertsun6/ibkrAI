@@ -20,11 +20,11 @@
       return rank[stateOf(a, now)] - rank[stateOf(b, now)] || a.start_ts - b.start_ts || a.num - b.num;
     });
     return !rows.length ? "" : '<div class="ot-ord-sec"><div class="ot-ord-list">' + rows.map(function (p) {
-      var st = stateOf(p, now), id = esc(p.plan_id);
-      return '<div class="ot-ord-row is-auto is-' + st + '" tabindex="0" data-at-top="' + id + '"><div class="ot-ord-l"><span class="ot-ord-role">' + { wait: "待开", run: "进行中", end: "已结束" }[st] + '</span><div class="ot-ord-main num">' +
-        '<div class="ot-ord-info"><b>' + (p.shares || 0).toLocaleString("en-US") + "</b> @ <b>" + c.money(p.low) + " ~ " + c.money(p.high) + "</b> · " + esc(c.strategyName(p.strategy)) + "</div>" +
-        '<div class="ot-ord-meta">AT' + p.num + " · " + esc(c.kindName(p)) + " · " + c.day(p.start_ts) + " " + c.clock(p.start_ts) + " ~ " + c.clock(p.end_ts) + "</div></div></div>" +
-        '<div class="ot-ord-acts">' + (st === "run" ? '<span class="ot-ord-net num" data-at-top-net="' + id + '"></span><b class="ot-ord-left num" data-at-until="' + p.end_ts + '"></b>' : st === "end" ? "<span>盈亏 " + c.netHtml(p) + "</span>" :
+      var st = stateOf(p, now), id = esc(p.plan_id), when = c.day(p.start_ts) + " " + c.clock(p.start_ts) + " ~ " + c.clock(p.end_ts);
+      return '<div class="ot-ord-row is-auto is-' + st + '" tabindex="0" data-at-top="' + id + '" data-tip="' + esc("AT" + p.num + " · " + c.kindName(p) + " · " + c.strategyName(p.strategy) + " · " + when) + '"><div class="ot-ord-l"><span class="ot-ord-role">' + { wait: "待开", run: "进行中", end: "已结束" }[st] + '</span><div class="ot-ord-main num">' +
+        '<div class="ot-ord-info"><b>' + c.money(p.low) + " ~ " + c.money(p.high) + "</b></div>" +
+        '<div class="ot-ord-meta">' + (p.shares || 0).toLocaleString("en-US") + (p.symbol === "MNQ" ? "手" : "股") + (st === "wait" ? " · " + when : "") + "</div></div></div>" +
+        '<div class="ot-ord-acts">' + (st === "run" ? '<span class="ot-ord-net num" data-at-top-net="' + id + '"></span><b class="ot-ord-left num" data-at-until="' + p.end_ts + '"></b>' : st === "end" ? '<span class="ot-ord-net num">' + c.netHtml(p) + "</span>" :
           '<button type="button" class="ot-ord-btn" data-at-top-edit="' + id + '" data-ai-exempt="destructive">改</button>' +
           '<button type="button" class="ot-ord-btn del" data-at-top-del="' + id + '" data-ai-exempt="destructive">撤</button>') + "</div></div>";
     }).join("") + "</div></div>";
@@ -60,7 +60,7 @@
       seen = true;
       var q = root.DeskTable && root.DeskTable.getQuote && root.DeskTable.getQuote(p.symbol), pct = R.back(p);
       R.reprice(p, q && q.last > 0 && !q.stale && !q.delayed ? q : null);
-      var html = pct == null ? "" : c.netHtml(p) + '<span class="' + (R.stopped(p) ? "dui-muted" : root.DeskUI.pnlCls(pct)) + '">' + root.DeskUI.pct(R.back(p)) + "</span>";
+      var html = c.netHtml(p) + (pct == null ? "" : '<span class="' + (R.stopped(p) ? "dui-muted" : root.DeskUI.pnlCls(pct)) + '">' + root.DeskUI.pct(pct) + "</span>");
       if (el._html !== html) el.innerHTML = el._html = html;
     });
     if (seen && !document.hidden && Date.now() - polled > 2000) { polled = Date.now(); R.poll(); }

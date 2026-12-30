@@ -372,7 +372,8 @@ class EngineExecutionsMixin:
                 cur_fx = float(existing["fx_rate_to_base"] or 1.0)
             except Exception:
                 cur_fx = 1.0
-            if abs(cur_fx - fx_in) > 1e-9:
+            # 对账单的汇率为准；Gateway 给的只补还没有汇率的
+            if abs(cur_fx - fx_in) > 1e-9 and (from_flex or cur_fx == 1.0):
                 sets.append("fx_rate_to_base = ?")
                 params.append(fx_in)
         td_in = str(getattr(ex, "trade_date", "") or "").strip()

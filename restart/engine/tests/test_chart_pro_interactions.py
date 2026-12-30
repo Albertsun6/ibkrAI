@@ -1567,3 +1567,31 @@ console.log(JSON.stringify({ ok: true }));
     proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_same_price_orders_share_one_label(tmp_path):
+    """一个价一个标签：等进场成交才生效的止盈不算进数量，能拖能撤的不合。"""
+    base = {"symbol": "ABCD", "sec_type": "STK", "order_type": "LMT", "status": "Submitted", "manual": True, "client_id": 7, "filled": 0, "tif": "GTC"}
+    rows = [
+        {**base, "ib_order_id": 1, "perm_id": 1, "side": "SELL", "qty": 100, "limit_price": 104, "tif": "GTD"},
+        {**base, "ib_order_id": 2, "perm_id": 2, "side": "BUY", "qty": 100, "limit_price": 100, "tif": "GTD"},
+        {**base, "ib_order_id": 3, "perm_id": 3, "side": "SELL", "qty": 100, "limit_price": 104, "parent_id": 2},
+        {**base, "ib_order_id": 4, "perm_id": 4, "side": "BUY", "qty": 100, "limit_price": 100, "parent_id": 1},
+        {**base, "ib_order_id": 5, "perm_id": 5, "side": "BUY", "qty": 30, "limit_price": 98},
+        {**base, "ib_order_id": 6, "perm_id": 6, "side": "BUY", "qty": 20, "limit_price": 98},
+        {**base, "ib_order_id": 8, "perm_id": 8, "side": "BUY", "qty": 5, "limit_price": 98, "client_id": 0},
+    ]
+    script = (
+        "global.window = global;"
+        f"require({json.dumps(str(WEB / 'static' / 'desk-chart-trading.js'))});"
+        "const T = window.DeskChartTrading;"
+        "const see = (rows) => T.mergeSamePrice(T.extractStockOrders('ABCD', {orders: rows})).map((o) => [o.side, o.price, o.qty, o.count || 1]);"
+        f"const rows = {json.dumps(rows)};"
+        "const filled = rows.filter((o) => o.ib_order_id !== 2);"
+        "console.log(JSON.stringify([see(rows), see(filled)]));"
+    )
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    both, filled = json.loads(out.stdout)
+    assert both == [["SELL", 104, 100, 1], ["BUY", 100, 100, 1], ["BUY", 98, 50, 2], ["BUY", 98, 5, 1]]
+    assert filled[0] == ["SELL", 104, 200, 2]  # 买的成交了，它的止盈就算数了

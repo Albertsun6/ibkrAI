@@ -198,6 +198,7 @@ class IbapiBroker(
         self._pnl = AccountPnL(0.0, 0.0, 0.0, 0.0)
         # 概览新卡片用的账户数。按字段名留一份，和上面 9 项一样，不按币种分行。
         self._account_extra: dict[str, Any] = {}
+        self._fx_rates: dict[str, float] = {}
         self._connected = False
         self._session_connected_once = False
         self._degraded = False
@@ -656,6 +657,9 @@ class IbapiBroker(
 
             def updateAccountValue(self, key, val, currency, accountName) -> None:  # noqa: N802
                 if str(accountName or "").strip().endswith(("-C", "-F")):
+                    return
+                if key == "ExchangeRate":
+                    broker._on_exchange_rate(str(currency or ""), val)
                     return
                 broker._on_account_summary(str(key or ""), val)
 

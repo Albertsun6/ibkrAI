@@ -1639,6 +1639,7 @@ def build_subbook_report(
         "market_value_usd": sum(float(x.get("market_value_usd") or 0.0) for x in view_open_lots),
         "unrealized_pnl_usd": sum(float(x.get("unrealized_pnl_usd") or 0.0) for x in view_open_lots),
         "no_fx_symbols": sorted({x["symbol"] for x in view_open_lots if x["market_value_usd"] is None}),
+        "no_fx_fills": sorted({x["symbol"] for x in sim["enriched"] if x["currency"] != "USD" and x["fx_rate"] == 1.0}),
     }
 
     from ibkr_engine.trader_daily_reports import enrich_cards_and_build_daily

@@ -2261,34 +2261,32 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov { container-type: inline-size; flex: none; padding: 12px 16px; border-bottom: 1px solid var(--c-head-line); background: var(--c-bg); }
 .pos-ov.is-collapsed { padding: 5px 12px; }
 .pos-ov-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.pos-ov-ttl { font-size: var(--fs-detail); font-weight: var(--fw-semibold); color: var(--c-text-2); letter-spacing: .02em; }
+.pos-ov-ttl { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text-2); letter-spacing: .02em; }
 .pos-ov-hr { display: inline-flex; align-items: center; gap: 10px; }
 .pos-ov-asof { font-size: var(--fs-detail); color: var(--c-text-3); }
-.pos-ov-tgl { height: 24px; padding: 0 9px; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); background: transparent; color: var(--c-text-2); font-size: var(--fs-detail); cursor: pointer; }
 .pos-ov-dim { margin-left: 3px; }
-.pos-ov-tgl:hover { color: var(--c-text); border-color: var(--c-brand); }
 .pos-ov-grid { display: flex; align-items: stretch; gap: 22px; flex-wrap: wrap; }
 .pos-ov-hero { min-width: 200px; padding-right: 22px; border-right: 1px solid var(--c-line); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .pos-ov .trunc-num { margin-right: 0; }
 .pos-ov-top > div { min-width: 104px; }
-.pos-ov-nav { font-variant-numeric: tabular-nums; font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--c-text); line-height: 1.2; }
+.pos-ov-nav { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: var(--fw-semibold); color: var(--c-text); line-height: 1.2; }
 .pos-ov-top { display: flex; gap: 12px 32px; flex-wrap: wrap; }
 .pos-ov-daybtn { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .pos-ov-daybtn b { border-bottom: 1.5px solid currentColor; }
 .pos-ov-daybtn i { font-style: normal; font-size: 1.3em; line-height: 1; }
-.pos-ov-dayrow { display: grid; grid-template-columns: minmax(104px, auto) minmax(50px, auto) auto; justify-items: start; align-items: baseline; gap: 7px; }
+.pos-ov-dayrow { display: grid; grid-template-columns: minmax(120px, auto) minmax(58px, auto) auto; font-size: var(--fs-base); justify-items: start; align-items: baseline; gap: 7px; }
 .pos-ov-dayrow.up .pos-ov-nav, .pos-ov-dayrow.down .pos-ov-nav { color: inherit; }
 .pos-day-sym { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .pos-day-sym i { margin-left: 6px; font-style: normal; display: inline-block; }
 .pos-day-sum td { font-weight: var(--fw-semibold); }
 /* 列宽只看页面多宽，不看数字多长：价格一跳，旁边的不跟着挪 */
-.pos-ov-metrics { flex: 1 1 420px; min-width: 0; display: grid; grid-template-columns: 1.6fr 1fr 1.3fr 1fr; gap: 10px 14px; align-items: center; font-variant-numeric: tabular-nums; }
+.pos-ov-metrics { flex: 1 1 420px; min-width: 0; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 10px 14px; align-items: center; font-variant-numeric: tabular-nums; }
 .pos-ov-pair { min-width: 0; white-space: nowrap; display: flex; flex-direction: column; gap: 10px; }
 .pos-ov-pie { display: flex; align-items: center; }
-.pos-ov-charts { flex: 1 1 480px; min-width: 0; display: flex; gap: 22px; }
+.pos-ov-charts { flex: 1 1 100%; min-width: 0; display: flex; gap: 32px; }
 .pos-ov-charts:empty { display: none; }
-.pos-ov-days { flex: 1 1 0; min-width: 0; max-width: 300px; }
-.pos-ov-dayshd { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-bottom: 2px; white-space: nowrap; }
+.pos-ov-days { flex: 1 1 0; min-width: 0; max-width: 580px; }
+.pos-ov-dayshd { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); min-height: 24px; margin-bottom: 2px; white-space: nowrap; }
 .pos-ov-dayshd .dui-seg { margin-left: auto; }
 .pos-nav-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 12px; font-size: var(--fs-detail); color: var(--c-text-2); font-variant-numeric: tabular-nums; }
 .pos-nav-top b { color: var(--c-text); font-size: var(--fs-body, 14px); }
@@ -2298,31 +2296,40 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-nav-top .is-down i { background: var(--c-down); }
 .pos-nav-top > :last-child { margin-left: auto; }
 .pos-ov-daysgo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+/* 一行放不下饼图：第一行数字，第二行两张图加饼图。图缩小了，图里的字补大 */
+@container (max-width: 1100px) {
+  .pos-ov-charts { flex-basis: 420px; gap: 24px; }
+  .pos-ov-pie { order: 1; }
+  .pos-ov-days svg text { font-size: 17px; }
+}
 /* 右侧详情开着、地方不够一行时：净值和饼图并排，数字放下面一行 */
 @container (max-width: 760px) {
   .pos-ov-grid { gap: 12px 22px; }
   .pos-ov-hero { flex: 1; }
   .pos-ov-metrics { order: 1; flex-basis: 100%; }
+  .pos-ov-charts { order: 2; flex-basis: 100%; }
+  .pos-ov-pie { order: 0; }
 }
 /* 再窄就两列两列放，图上下叠，数字不压在一起 */
 @container (max-width: 520px) {
-  .pos-ov-metrics { grid-template-columns: 1fr 1fr; }
+  .pos-ov-metrics { grid-template-columns: 1fr 1fr; justify-content: stretch; }
   .pos-ov-charts { flex-wrap: wrap; gap: 12px; }
   .pos-ov-days { flex-basis: 100%; max-width: none; }
+  .pos-ov-days svg text { font-size: 13px; }
 }
 .pos-ov-cell { display: flex; flex-direction: column; gap: 3px; }
-.pos-ov-k { font-size: var(--fs-detail); color: var(--c-text-2); }
-.pos-ov-v { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--c-text); }
+.pos-ov-k { font-size: var(--fs-base); color: var(--c-text-2); }
+.pos-ov-v { font-size: 17px; font-weight: var(--fw-semibold); color: var(--c-text); }
 .pos-ov-dim { color: var(--c-text-3); font-weight: var(--fw-regular); }
 .pos-ov .up { color: var(--c-up); }
 .pos-ov .down { color: var(--c-down); }
-.pos-ov-mini { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-detail); color: var(--c-text); }
+.pos-ov-mini { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-base); color: var(--c-text); }
 .pos-ov-mini::-webkit-scrollbar { display: none; }
 .pos-ov-mitem { display: inline-flex; align-items: baseline; gap: 5px; flex: none; font-variant-numeric: tabular-nums; }
 .pos-ov-mitem > b { min-width: 60px; }
 .pos-ov-mitem[data-ov-day] > b { min-width: 104px; }
 .pos-ov-sep { color: var(--c-text-3); flex: none; }
-.pos-ov-mini .pos-ov-tgl { flex: none; margin-left: auto; }
+.pos-ov-mini .dui-fold { flex: none; margin-left: auto; }
 
 /* AI 全功能操控徽标与破坏性操作二次确认卡 */
 .ai-tbadge.is-act { border-color: rgba(0, 184, 184, .45); background: rgba(0, 184, 184, .12); color: var(--c-brand); font-weight: var(--fw-medium); }
@@ -2918,7 +2925,7 @@ body.panel-body.desk-body {
   border: 1px solid transparent;
   background: transparent;
 }
-.lg-wbtn, .b-btn, .pos-ov-tgl, .lg-day-dt { white-space: nowrap; }
+.lg-wbtn, .b-btn, .dui-fold, .lg-day-dt { white-space: nowrap; }
 .pr-dbox { overflow-x: auto; }
 .pr-dhead, .pr-drow { min-width: 640px; }
 .pr-dhead > span { white-space: nowrap; }
@@ -3705,7 +3712,6 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
 .c-ord-body { padding: 2px 9px; display: inline-flex; align-items: center; gap: 6px; line-height: 1.4; }
 .c-ord-prog { opacity: .9; font-weight: var(--fw-regular); }
 .c-ord-arrow { padding: 0 5px; border-radius: var(--r-xs); background: rgba(255, 255, 255, .22); }
-.c-ord-ro { padding: 0 4px; border-radius: var(--r-xs); background: rgba(0, 0, 0, .24); font-weight: var(--fw-regular); }
 .c-ord-x {
   appearance: none;
   border: 0;

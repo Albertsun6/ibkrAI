@@ -447,19 +447,35 @@
     return "";
   }
 
+  /* 同价同方向的合成一个标签：数量是现在生效的总数，等进场成交才生效的止盈止损不算。能拖能撤的不合，免得分不清动的是哪张 */
+  function mergeSamePrice(orders) {
+    var groups = {}, out = [];
+    orders.forEach(function (o) {
+      var key = o.canAmend || o.canCancel ? o.ordKey : [o.side, o.orderType, fmtPx(o.price)].join("|");
+      if (groups[key]) groups[key].push(o); else out.push(groups[key] = [o]);
+    });
+    return out.map(function (list) {
+      if (list.length < 2) return list[0];
+      var asleep = function (o) { return o.parentId > 0 && orders.some(function (x) { return x.ibOrderId === o.parentId && !(x.filled > 0) && String(x.raw.client_id) === String(o.raw.client_id); }); };
+      var live = list.filter(function (o) { return !asleep(o); });
+      var on = live.length ? live : list, sum = function (k) { return on.reduce(function (n, o) { return n + o[k]; }, 0); };
+      return Object.assign({}, on[0], { qty: sum("qty"), filled: sum("filled"), remaining: sum("remaining"), count: on.length, tip: list.map(function (o) { return (o.side === "SELL" ? "卖 " : "买 ") + fmtQty(o.qty) + " · " + o.tif + (live.length && live.indexOf(o) < 0 ? " · 进场成交后生效" : ""); }).join("\n") });
+    });
+  }
+
   function capsuleInnerHtml(o, dispPrice, isDrag) {
     var sideZh = o.side === "SELL" ? "卖" : "买";
     var qtyTxt = o.qty > 0 ? (" " + fmtQty(o.qty)) : "";
-    var progTxt = o.qty > 0 ? ('<span class="c-ord-prog">' + esc(fmtQty(o.filled) + "/" + fmtQty(o.qty)) + "</span>") : "";
+    var progTxt = o.count > 1 ? '<span class="c-ord-prog">(' + o.count + ")</span>" : "";
+    progTxt += o.filled > 0 ? ('<span class="c-ord-prog">' + esc(fmtQty(o.filled) + "/" + fmtQty(o.qty)) + "</span>") : "";
     var dragTag = isDrag ? ('<span class="c-ord-arrow">→ ' + esc(fmtPx(dispPrice)) + "</span>") : "";
-    var roTag = o.canAmend ? "" : '<span class="c-ord-ro">只读</span>';
     var tifTxt = o.tif + (o.outsideRth ? " 盘外" : "");
     var cancelHtml = o.canCancel
       ? '<button type="button" class="c-ord-x" data-ord-cancel="' + esc(o.ordKey) + '" title="撤单">✕</button>'
       : "";
-    return '<span class="c-ord-body" title="' + esc(o.canAmend ? "上下拖动改价，或点击输入新价" : "外部只读委托") + '">' +
-      esc(sideZh + qtyTxt + " " + o.symbol + " " + o.typeZh + " " + fmtPx(dispPrice) + " · " + tifTxt) +
-      dragTag + progTxt + roTag +
+    return '<span class="c-ord-body" title="' + esc(o.tip || (o.canAmend ? "上下拖动改价，或点击输入新价" : "只读")) + '">' +
+      esc(sideZh + qtyTxt + " " + o.typeZh + " " + fmtPx(dispPrice) + " · " + tifTxt) +
+      dragTag + progTxt +
       "</span>" + cancelHtml;
   }
 
@@ -467,7 +483,7 @@
     var layers = ensureLayers(el);
     if (!layers || !m) return;
     var showOrders = !!(opts && opts.showHoldings);
-    var orders = showOrders && Array.isArray(el._stockOrders) ? el._stockOrders : [];
+    var orders = showOrders && Array.isArray(el._stockOrders) ? mergeSamePrice(el._stockOrders) : [];
     var dragState = el._ordDragState || null;
 
     if (layers.autoYBtn) {
@@ -1072,6 +1088,7 @@
     extractStockOrders: extractStockOrders,
     ensureLayers: ensureLayers,
     renderOverlays: renderOverlays,
+    mergeSamePrice: mergeSamePrice,
     showFillTip: showFillTip,
     hideFillTip: hideFillTip,
     barFillSummaryHtml: barFillSummaryHtml,

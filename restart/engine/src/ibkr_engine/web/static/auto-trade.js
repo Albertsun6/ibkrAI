@@ -249,7 +249,7 @@
     var r = p.result || {}, ended = p.state === "已结束";
     var twins = plans().filter(function (x) { return x.symbol === p.symbol && x.start_ts === p.start_ts && x.end_ts === p.end_ts; })
       .sort(function (a, b) { return a.num - b.num; });
-    var plan = [
+    var open = foldOpen(), plan = [
       ["时间", day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")],
       [p.symbol === "MNQ" ? "数量" : "股数", p.shares ? p.shares.toLocaleString("en-US") : "--"], ["容差", p.dev ? money(p.dev) : "--"]
     ];
@@ -262,22 +262,24 @@
     var real = r.low == null ? "" : U.kvCard("实际", [
       ["最低", money(r.low) + ' <span class="dui-muted">差 ' + money(Math.abs(p.low - r.low)) + "</span>"],
       ["最高", money(r.high) + ' <span class="dui-muted">差 ' + money(Math.abs(p.high - r.high)) + "</span>"]]);
-    return '<div class="dui-pin">' + U.topPanel([back + '<span class="dui-muted">AT' + p.num + '</span><div class="dui-spacer">' +
+    return '<div class="dui-pin">' + U.topPanel([back + '<strong class="dui-code">' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
+        (ended ? "" : '<span class="dui-figure" id="at-last">--</span><span class="dui-pct" id="at-pct" data-tip="和昨天收盘比">--</span>') +
+        '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + '</span><span class="dui-muted">AT' + p.num + '</span><div class="dui-spacer">' +
         (p.state === "待开" ? U.button({ label: "修改", attr: 'data-at-edit="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' }) + deleteButton(p) : "") +
-        '<span class="dui-acts" id="at-run-btns"></span><span class="dui-countdown" id="at-left"></span></div>']) + "</div>" +
-      '<div class="dui-split"><div class="dui-detail-box"><div class="dui-head-line"><strong>' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
-        '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + "</span></div>" +
-        '<div class="dui-figures"><div><span class="dui-muted">盈亏</span><span class="dui-figure is-big" id="at-net">' + netHtml(p) + "</span></div>" +
-        (ended ? "" : '<div><span class="dui-muted" id="at-last-name">现价</span><span class="dui-figure" id="at-last">--</span></div><div><span class="dui-muted" data-tip="和昨天收盘比">涨跌</span><span class="dui-figure" id="at-pct">--</span></div><dl id="at-gap"></dl>') + "</div>" +
-        (p.live ? '<div id="at-run"></div>' : "") + '<div id="at-chart"></div></div>' +
+        '<span class="dui-acts" id="at-run-btns"></span><span class="dui-countdown" id="at-left"></span></div>',
+        '<dl class="dui-facts"><dt>盈亏</dt><dd id="at-net">' + netHtml(p) + '</dd></dl><dl class="dui-facts" id="at-gap"></dl>' + (p.live ? '<div class="dui-facts" id="at-run"></div>' : "")]) + "</div>" +
+      '<div class="dui-split is-fill"><div class="dui-detail-box"><div id="at-chart"></div></div>' +
         (p.live ? '<div class="dui-detail-box" id="at-trades"></div>' : tradesHtml(U, p)) + "</div>" +
-      '<div class="dui-kv-row">' + U.kvCard("计划", plan) + (guess.length ? U.kvCard("预计", guess) : "") + real + "</div>" +
+      '<div class="dui-detail-box is-line">' + U.foldButton(open, 'data-at-fold="1"', true) +
+        '<button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再提交">复制</button>' +
+        (open ? "" : '<dl class="dui-facts">' + plan.concat(guess).map(function (r) { return "<dt>" + r[0] + '</dt><dd class="' + (r[2] || "") + '">' + r[1] + "</dd>"; }).join("") + "</dl>") + "</div>" +
+      (!open ? "" : '<div class="dui-kv-row">' + U.kvCard("计划", plan) + (guess.length ? U.kvCard("预计", guess) : "") + real + "</div>" +
       (twins.length > 1 ? '<div class="dui-detail-box is-line"><span class="dui-muted" data-tip="同一标的、同一时间段，不同的几条各赚多少；点一下切过去">对比</span>' + twins.map(function (x) {
         return '<button type="button" class="dui-btn' + (x === p ? " is-on" : "") + '" data-at-row="' + esc(x.plan_id) + '" data-ai-exempt="route-nav">AT' + x.num + " " + esc(strategyName(x.strategy)) + "&nbsp; " + netHtml(x) + "</button>";
       }).join("") + "</div>" : "") +
-      (editsHtml(p) ? '<div class="dui-detail-box">' + editsHtml(p) + "</div>" : "") +
-      '<div class="dui-foot-line"><button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再提交">复制</button></div>';
+      (editsHtml(p) ? '<div class="dui-detail-box">' + editsHtml(p) + "</div>" : ""));
   }
+  function foldOpen() { try { return localStorage.getItem("desk.atPlanOpen") === "1"; } catch (_e) { return false; } }
 
   /* 每秒和每次来行情时只改会变的那几处，不重画整页 */
   function tick() {
@@ -306,7 +308,7 @@
     left.innerHTML = p.state === "已结束" ? "<b>已结束</b>" : p.state === "进行中" ? "距截止 <b>" + span(sec) + "</b>" : "距开始 <b>" + span(p.start_ts - now()) + "</b>";
     if ($("at-last")) {
       $("at-last").textContent = last == null ? "--" : money(last);
-      $("at-last-name").textContent = last != null && !own && isOld(p.symbol) ? "旧价" : "现价";
+      $("at-last").setAttribute("data-tip", last != null && !own && isOld(p.symbol) ? "旧价" : "现价");
     }
     if ($("at-pct")) {
       var prev = (quotes[p.symbol] || {}).prev, pct = last != null && prev > 0 ? (last / prev - 1) * 100 : null;
@@ -322,7 +324,7 @@
     if (!$("at-chart") || !p.shares) return;
     if (p.state !== "已结束" && p.symbol !== "MNQ" && root.DeskChart) return stockChart($("at-chart"), p, last);
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
-    var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: wide < 500 ? 350 : 410, levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
+    var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: Math.max(350, $("at-chart").clientHeight - 4), levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
   }
 
@@ -449,6 +451,7 @@
       var id;
       if (root.AutoTradeRun.onClick(ev)) return;
       if (hit("retry")) return load();
+      if (hit("fold")) { try { localStorage.setItem("desk.atPlanOpen", foldOpen() ? "0" : "1"); } catch (_e) {} return paint(); }
       if ((id = hit("period"))) { period = id; return tick(); }
       if (hit("new")) return root.AutoTradeForm.openPlan(ctx, null, null);
       if (hit("settings")) return root.AutoTradeForm.openSettings(ctx);

@@ -13,6 +13,8 @@ HINT_KEYS = frozenset({"delayed-354"})
 HINT_CODES = frozenset({354})
 SEVERE_CODES = frozenset({1100})
 
+SEVERITY_ZH = {"yellow": "黄", "orange": "橙", "red": "红"}
+
 
 def alarm_kind(alarm: dict) -> str:
     kind = str(alarm.get("kind") or "")
@@ -74,11 +76,11 @@ def panel_alarm_items(
         if cushion is None:
             cush = "—"
         else:
-            cush = f"{float(cushion):.4f}".rstrip("0").rstrip(".")
+            cush = f"{float(cushion) * 100:.2f}%"
         items.append(
             {
                 "key": f"margin:{severity}",
-                "message": f"保证金警示 {severity}。缓冲 {cush}。{phrase}",
+                "message": f"保证金警示：{SEVERITY_ZH[severity]}。缓冲 {cush}。{phrase}",
                 "code": 0,
                 "kind": "severe",
             }

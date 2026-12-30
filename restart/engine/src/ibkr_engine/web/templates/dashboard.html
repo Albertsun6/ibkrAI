@@ -335,13 +335,14 @@
     </section>
 
     <section class="page" id="page-risk" data-page="risk">
+    {% set severity_zh = {"ok": "正常", "yellow": "黄", "orange": "橙", "red": "红"} %}
     <div class="cards cards-4">
       <div class="card">
         <h3>保证金缓冲</h3>
         <div class="num sev-{{ snap.pnl.severity_level }}" id="risk-cushion">
           {% if snap.pnl.cushion is not none %}{{ "%.2f"|format(snap.pnl.cushion * 100) }}%{% else %}—{% endif %}
         </div>
-        <p class="muted small" id="risk-cushion-detail">HighestSeverity {{ snap.pnl.highest_severity or "—" }} · 档位 {{ snap.pnl.severity_level }}</p>
+        <p class="muted small" id="risk-cushion-detail">档位 {{ severity_zh.get(snap.pnl.severity_level, "—") }}</p>
         <p class="stamp" id="risk-threshold">{{ snap.cushion_thresholds.phrase }}</p>
       </div>
       <div class="card">
@@ -372,7 +373,7 @@
       </div>
       <div id="risk-severity">
       {% if status.severity_level in ['yellow', 'orange', 'red'] %}
-      <p class="alarm-inline sev-{{ status.severity_level }}">保证金警示 {{ status.severity_level }}。缓冲 {{ snap.pnl.cushion }}。{{ snap.cushion_thresholds.phrase }}</p>
+      <p class="alarm-inline sev-{{ status.severity_level }}">保证金警示：{{ severity_zh[status.severity_level] }}。缓冲 {% if snap.pnl.cushion is not none %}{{ "%.2f"|format(snap.pnl.cushion * 100) }}%{% else %}—{% endif %}。</p>
       {% endif %}
       </div>
     </section>

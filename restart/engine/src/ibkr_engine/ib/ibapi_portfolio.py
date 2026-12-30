@@ -351,6 +351,17 @@ class IbapiPortfolioMixin:
             updated_at=now,
         )
 
+    def _on_exchange_rate(self, currency: str, value: Any) -> None:
+        """盈透给的外币兑美元汇率。成交常比汇率先到，到了就补给还没有汇率的成交。"""
+        rate = _finite(value)
+        if currency in ("", "BASE", "USD") or rate is None or rate <= 0:
+            return
+        with self._lock:
+            self._fx_rates[currency] = rate
+            for exec_id, rec in self._execs.items():
+                if rec.currency == currency and rec.fx_rate_to_base == 1.0:
+                    self._execs[exec_id] = replace(rec, fx_rate_to_base=rate)
+
     def _on_account_summary(self, tag: str, value: Any) -> None:
         if tag == "AccountReady":
             self._account_ready = str(value).lower() not in {"false", "0", "n"}

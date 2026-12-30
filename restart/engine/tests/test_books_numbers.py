@@ -547,3 +547,28 @@ def test_old_database_gets_interest_columns_and_can_run_twice(tmp_path):
         conn = init_db(path)
         assert [tuple(r) for r in conn.execute("SELECT interest_key, amount_usd, source, raw_amount FROM flex_interest_vouchers")] == [("k", -5, "accrual", 0)]
         conn.close()
+
+
+def test_broker_rate_reaches_fills_and_flex_rate_wins(engine, cfg):
+    """第一次买英镑股票：成交先到、汇率后到，也要按真实汇率换；对账单给了汇率以后，Gateway 的不再盖回去。"""
+    from types import SimpleNamespace
+
+    from ibkr_engine.ib.ibapi_session import IbapiBroker
+
+    broker = IbapiBroker(cfg)
+    contract = SimpleNamespace(symbol="GGG", currency="GBP", secType="STK", conId=2, multiplier="")
+    broker._on_exec(contract, SimpleNamespace(execId="g1", side="BOT", shares=10, price=40, time="20261201 15:00:00 UTC"))
+    _add(engine.store, *broker.executions())
+    assert _report(engine.store, [])["open_summary"]["no_fx_fills"] == ["GGG"]
+
+    broker._on_exchange_rate("BASE", "1.00")
+    broker._on_exchange_rate("GBP", "1.30")
+    broker._on_exec(contract, SimpleNamespace(execId="g2", side="SLD", shares=10, price=44, time="20261201 16:00:00 UTC"))
+    _add(engine.store, *broker.executions())
+    rates = lambda: dict(engine.store.conn.execute("SELECT exec_id, fx_rate_to_base FROM observed_executions").fetchall())  # noqa: E731
+    assert rates() == {"g1": 1.3, "g2": 1.3}
+    assert _report(engine.store, [])["open_summary"]["no_fx_fills"] == []
+
+    _add(engine.store, _fill("g1", "BOT", 10, 40, _t(12, 1), symbol="GGG", currency="GBP", order_ref="flex", trade_date="2026-12-01", fx_rate_to_base=1.25))
+    _add(engine.store, *broker.executions())
+    assert rates() == {"g1": 1.25, "g2": 1.3}

@@ -112,6 +112,7 @@
     var alerts = [];
     if (!valAvail) alerts.push(U.esc(gl.valuation_error || "实盘持仓读取失败，未实现估值暂不可用"));
     if ((gl.no_fx_symbols || []).length) alerts.push(U.esc(gl.no_fx_symbols.join("、")) + " 没有汇率，没算进未实现");
+    if ((gl.no_fx_fills || []).length) alerts.push(U.esc(gl.no_fx_fills.join("、")) + " 的成交还没有汇率，已实现暂按 1 比 1 算，对账单到了会改正");
     var pCount = (gl.pending_reconcile_count || 0) + (gl.needs_review_count || 0);
     if (pCount > 0) {
       alerts.push("存在 " + pCount + " 项待结单或迁移待复核记录，待美股收盘对账单核平或复核。");
