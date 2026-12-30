@@ -120,3 +120,19 @@ def test_guide_shows_one_picture_per_step_with_the_plans_own_numbers():
     assert "AutoTradeMath.lots" in js or "M.lots(p)" in js  # 股数、价位、止损都现算，不另抄一份
     assert "M.stops(p, set, marks)" in js and "M.outcome(p)" in js
     assert 'title="策略"' not in js and 'data-at-guide="1"' in (STATIC / "auto-trade.js").read_text(encoding="utf-8")
+
+
+def test_quotes_come_over_the_panel_connection_and_polling_is_only_a_fallback():
+    """连着长连接时页面只报要哪些股票、收推送；断了才自己去问。"""
+    out = stage("""
+      let told = 0, ready = true; const asks = () => calls.filter((u) => u.startsWith("/api/picks/quotes")).length;
+      w.DeskPanel = { syncPresence: () => { told++; } }; w.__PANEL_LIVE = { isWsReady: () => ready };
+      await open({}, {}); out.told = told; out.symbols = w.AutoTradePage.symbols();
+      const q = (last) => ({ rows: [{ symbol: "ABCD", last, price_source: "live" }, { symbol: "OTHER", last: 5 }] });
+      w.AutoTradePage.onQuotes(q(102)); out.first = el("at-last").textContent; out.net = text("at-net");
+      w.AutoTradePage.onQuotes(q(103)); out.second = el("at-last").textContent; out.other = !!ctx.quote("OTHER");
+      let n = asks(); await ctx.pull(); out.live = asks() - n; ready = false; n = asks(); await ctx.pull(); out.down = asks() - n""")
+    assert out["told"] == 1 and out["symbols"] == ["ABCD"]
+    assert out["first"] == "102.00" and out["second"] == "103.00" and "+160" in out["net"].replace(" ", "")
+    assert out["other"] is False
+    assert out["live"] == 0 and out["down"] == 1

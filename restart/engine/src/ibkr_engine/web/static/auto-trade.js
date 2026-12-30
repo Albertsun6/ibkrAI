@@ -87,26 +87,38 @@
   /* 能拿来算赚亏的实时行情；旧价、延迟的不用 */
   function fresh(symbol) { var q = quotes[symbol]; return q && q.last > 0 && !q.delayed && !isOld(symbol) ? q : null; }
   var session = null;
-  function pull(extra) {
+  /* 这一页要盯的股票。监控页只盯那一条 */
+  function wanted(extra) {
     var id = detailId(), want = extra ? [extra] : [];
     if (root.AutoTradeForm.symbol()) want.push(root.AutoTradeForm.symbol());
     if (onPage()) plans().forEach(function (p) { if (id ? p.plan_id === id : p.state !== "已结束") want.push(p.symbol); });
-    want = want.filter(function (s, i) { return s !== "MNQ" && want.indexOf(s) === i; }).slice(0, 40);
+    return want.filter(function (s, i) { return s !== "MNQ" && want.indexOf(s) === i; }).slice(0, 40);
+  }
+  /* 行情走面板那条长连接：报上要哪些股票，盈透来新价就推过来。连接断了、别的页面上开着新建框，才自己去问 */
+  var told = "";
+  function pull(extra, force) {
+    var want = wanted(extra), live = root.__PANEL_LIVE;
     rent(want);
+    if (onPage() && told !== want.join(",") && root.DeskPanel && root.DeskPanel.syncPresence) { told = want.join(","); root.DeskPanel.syncPresence(); }
+    if (!force && !extra && onPage() && live && live.isWsReady() && want.every(function (s) { return quotes[s]; })) return Promise.resolve();
     if (!want.length || (pulling && !extra)) return Promise.resolve();
     pulling = true;
-    return root.DeskCore.apiJson("/api/picks/quotes?symbols=" + encodeURIComponent(want.join(","))).then(function (res) {
-      pulling = false;
-      session = res.session || session;
-      (res.rows || []).forEach(function (r) {
-        if (want.indexOf(r.symbol) < 0) return;
-        quotes[r.symbol] = r;
-        var c = charts[r.symbol];
-        if (c && r.last > 0 && !isOld(r.symbol) && !(now() - c.times[c.times.length - 1] < 0.9)) { c.points.push(Number(r.last)); c.times.push(now()); if (c.points.length > 160) { c.points.shift(); c.times.shift(); } }
-      });
-      plans().forEach(function (p) { if (p.live) root.AutoTradeRun.reprice(p, fresh(p.symbol)); });
-      tick();
-      root.AutoTradeForm.onQuote();
+    return root.DeskCore.apiJson("/api/picks/quotes?symbols=" + encodeURIComponent(want.join(","))).then(function (res) { pulling = false; take(res, want); });
+  }
+  function take(res, want) {
+    session = res.session || session;
+    (res.rows || []).forEach(function (r) { if (want.indexOf(r.symbol) >= 0) quotes[r.symbol] = r; });
+    plans().forEach(function (p) { if (p.live) root.AutoTradeRun.reprice(p, fresh(p.symbol)); });
+    tick();
+    root.AutoTradeForm.onQuote();
+  }
+  /* 走势一秒记一个点，留 160 个 */
+  function sample() {
+    wanted().forEach(function (s) {
+      var c = charts[s], last = lastOf(s);
+      if (!c || !last || isOld(s)) return;
+      c.points.push(last); c.times.push(now());
+      if (c.points.length > 160) { c.points.shift(); c.times.shift(); }
     });
   }
   /* 近两周日线（定默认高低点）、最近的 5 分钟走势和它的高低点（微调止损用）。旧数据不画，免得和现价对不上。
@@ -425,7 +437,7 @@
       if (res.ok) { res.plans.forEach(root.AutoTradeRun.settle); state.data = res; state.at = Date.now() / 1000; state.skew = res.now - Date.now() / 1000; }
       if (onPage()) paint();
       root.AutoTradePane.paintTop();
-      if (res.ok) pull();
+      if (res.ok) pull(null, true);
       if (onPage() && root.DeskAIUIRegistry && root.DeskAIUIRegistry.notifyReady) root.DeskAIUIRegistry.notifyReady("auto-trade");
     });
   }
@@ -523,9 +535,9 @@
     root.addEventListener("pagehide", function () { rent([]); });
     root.addEventListener("resize", tick);
     var busy = function () { return document.hidden || !(onPage() || root.AutoTradeForm.isOpen()); };
-    root.setInterval(function () { if (!busy()) tick(); }, 1000);
+    root.setInterval(function () { if (!busy()) { sample(); tick(); } }, 1000);
     var beat = 0;
-    root.setInterval(function () { if (!busy() && (detailId() || ++beat % 8 === 1)) pull(); }, 250);  // 监控页一秒四次（盈透的股票行情就是 250 毫秒一份），别处两秒
+    root.setInterval(function () { if (!busy() && (detailId() || ++beat % 2)) pull(); }, 1000);
     root.setInterval(function () { if (!document.hidden && onPage() && root.AutoTradeRun.wanted()) root.AutoTradeRun.poll(); }, 2000);
     // 状态会随时间变（待开 → 进行中 → 已结束），开着页面时跟着刷新
     root.setInterval(function () { if (!busy() && !root.AutoTradeForm.isOpen()) load(); }, 30000);
@@ -547,5 +559,5 @@
     tick();
   };
   root.AutoTradeRun.init(ctx);
-  root.AutoTradePage = { open: open, refresh: load, ctx: ctx };
+  root.AutoTradePage = { symbols: function () { return wanted(); }, onQuotes: function (res) { if (res && (onPage() || root.AutoTradeForm.isOpen())) take(res, wanted()); }, open: open, refresh: load, ctx: ctx };
 })(window);
