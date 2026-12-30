@@ -195,6 +195,9 @@ class Gateway(EWrapper):
         if first and not self.missing:
             self.t.on_synced()
 
+    def fresh_id(self) -> None:
+        self.client.reqIds(-1)
+
     def place(self, o: Any, r: Any, transmit: bool = True) -> None:
         c = Contract()
         c.conId, c.symbol, c.secType, c.currency = r.con_id, r.plan["symbol"].replace(".", " "), r.sec_type, "USD"
@@ -234,10 +237,8 @@ class Gateway(EWrapper):
         self.client.accounts = [a.strip().upper() for a in accountsList.split(",") if a.strip()]
 
     def nextValidId(self, orderId: int) -> None:  # noqa: N802, N803
-        self._put(self._newer if self.up else self._hello, orderId)
+        self._put(self.t.on_next_id if self.up else self._hello, orderId)
 
-    def _newer(self, next_id: int) -> None:
-        self.t.next_id = max(self.t.next_id, next_id)
 
     def connectionClosed(self) -> None:  # noqa: N802
         self._put(self._closed)
@@ -277,8 +278,6 @@ class Gateway(EWrapper):
                 self.t.feeds[key].error = f"行情：{code} {text}"[:120]
                 log.warning("%s 行情 %s %s", key, code, text)
         elif rid in self.t.orders:
-            if code == 103:  # 单号重复，重新问一次能用的号
-                self.client.reqIds(-1)
             self.t.on_error(rid, code, text)
         elif code not in (2104, 2106, 2107, 2108, 2119, 2158):
             log.info("盈透 %s %s %s", rid, code, text)

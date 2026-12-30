@@ -65,6 +65,7 @@ class FakeIB:
         self.swallow = False                # Gateway 收了单却不吭声
         self.held_back: list[Any] = []
         self.reject: dict[str, tuple[int, str]] = {}   # 单子种类 → 拒单
+        self.taken = self.fresh = 0         # 别的程序用到的号；问新号时答什么（0 = 照实答）
         self.answers = False                # 连上那一次由 answer_all 一起给，之后随问随答
         self.gw: Gateway | None = None
         self.now = float(T0)
@@ -86,6 +87,8 @@ class FakeIB:
             r = CancelOrderRequest_pb2.CancelOrderRequest()
             r.ParseFromString(body)
             self._cancel(r.orderId)
+        elif mid == int(OUT.REQ_IDS):
+            self.say("nextValidId", self.fresh or max(self.taken, *self.book, 0) + 1)
         elif mid == int(OUT.REQ_ALL_OPEN_ORDERS):
             self.snapshot()
         elif mid == int(OUT.REQ_EXECUTIONS) and self.answers:
@@ -117,6 +120,8 @@ class FakeIB:
                trigger=o.auxPrice, parent=o.parentId, oca=o.ocaGroup, ref=o.orderRef, transmit=o.transmit, filled=0, hit=False,
                state="held", con=r.contract.conId, tif=o.tif, gtd=o.goodTillDate, gat=o.goodAfterTime, rth=o.outsideRth, account=o.account)  # fmt: skip
         kind = x.ref.rsplit("-", 1)[-1]
+        if old is None and x.oid <= self.taken:  # 别的程序用过更大的号
+            return self.say("error", x.oid, 0, 103, "Duplicate order id", "")
         if kind in self.reject:
             code, text = self.reject[kind]
             return self.say("error", x.oid, 0, code, text, "")

@@ -66,6 +66,8 @@ class Trader:
         self.orders: dict[int, Order] = {}
         self.seen: dict[str, tuple[int, int]] = {}      # 成交编号 → (单号, 数量)
         self.next_id = 1
+        self.renumber_until = 0.0                       # 单号撞了，等新号，先不发
+        self.renumbers: list[float] = []
         self.feeds: dict[str, Feed] = {}
         self.held: dict[int, int] = {}                  # 盈透那边的持仓：合约 → 数量
         self.others: dict[int, dict[str, Any]] = {}     # 盈透那边不是自己的挂单：永久编号 → 合约、来源
@@ -217,10 +219,7 @@ class Trader:
                 except guard.Refused as exc:
                     log.warning("没发：%s %s", o.ref, exc)
                     if what == "place" and o.state == "new":
-                        self._unsent(self.orders[o.parent] if o.parent else o)
-                        if o.parent:  # 进场单已经交过去、还没放行，撤掉
-                            self.orders[o.parent].state, self.orders[o.parent].ending = "new", False
-                            self.cancel(self.orders[o.parent])
+                        self._unsent_group(o)
                         r.retry_at = self.now() + 5
                     elif what == "place":
                         self._undo(o)
@@ -233,6 +232,27 @@ class Trader:
         for k, v in (o.before or {}).items():
             setattr(o, k, v)
         o.before, o.refused = None, True
+
+    def _renumber(self) -> bool:
+        """问盈透要新号。一分钟里换了好几次还撞，就不是这个原因，照被拒处理。"""
+        now = self.now()
+        if now >= self.renumber_until:
+            self.renumbers = [x for x in self.renumbers if now - x < 60]
+            if len(self.renumbers) >= 5:
+                return False
+            self.renumbers.append(now)
+            self.renumber_until = now + 2
+            self.gw.fresh_id()
+        return True
+
+    def on_next_id(self, next_id: int) -> None:
+        self.next_id, self.renumber_until = max(self.next_id, next_id), 0.0
+
+    def _unsent_group(self, o: Order) -> None:
+        self._unsent(self.orders[o.parent] if o.parent else o)
+        if o.parent:  # 进场单已经交过去、还没放行，撤掉
+            self.orders[o.parent].state, self.orders[o.parent].ending = "new", False
+            self.cancel(self.orders[o.parent])
 
     def _unsent(self, o: Order) -> None:
         for x in (o, *(g for g in self.orders.values() if g.parent == o.oid)):
@@ -297,6 +317,8 @@ class Trader:
             log.info("%s 改不了或撤不了 %s %s", o.ref, code, text)
         elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
             log.info("%s 提示 %s %s", o.ref, code, text)
+        elif code == 103 and o.state == "new" and self._renumber():  # 单号被手动下的单用过了，这张没进去，换号重发
+            self._unsent_group(o)
         elif o.state == "new":
             o.why = o.why or why
             self._dead(o, o.why)
