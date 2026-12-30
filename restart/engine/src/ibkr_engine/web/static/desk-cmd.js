@@ -258,7 +258,8 @@
       event.keyCode !== 229 &&
       event.target !== $("cmdq") &&
       (!typing(event.target) || (event.target && event.target.id === "desk-q" && key === "/")) &&
-      !cmd.open
+      !cmd.open &&
+      !(window.DeskCore && window.DeskCore.modalOpen && window.DeskCore.modalOpen())
     ) {
       event.preventDefault();
       openCmd(null, ctx);

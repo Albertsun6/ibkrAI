@@ -192,7 +192,7 @@ class Paper:
                     if reply:
                         raise PlanError(reply)
                     return
-                if i >= 59 and conn.execute("UPDATE commands SET reply = ? WHERE id = ? AND reply IS NULL", ("没来得及，作废", cid)).rowcount:
+                if i >= 59 and reply is None and conn.execute("UPDATE commands SET reply = ? WHERE id = ? AND reply IS NULL", ("没来得及，作废", cid)).rowcount:
                     raise PlanError("下单程序没有回话，没有改" if action == "edit" else "下单程序没有回话，没有照办，再点一次")
         raise Unsure("下单程序没有回话，请看盈透软件里有没有照办")
 
@@ -239,12 +239,16 @@ class Live(Paper):
 
     def wants(self, plan: dict[str, Any]) -> bool:
         """用户确认过，而且之后一个字没改。"""
+        return mark(plan) in self.marks(plan["plan_id"])
+
+    def marks(self, plan_id: str) -> tuple[str, ...]:
+        """确认过的指纹。正在改、或说不准改没改成时有好几份。"""
         try:
             with closing(sqlite3.connect(f"file:{self.folder / 'live.db'}?mode=ro", uri=True, timeout=5)) as conn:
-                row = conn.execute("SELECT mark FROM confirmed WHERE plan_id = ?", (plan["plan_id"],)).fetchone()
+                row = conn.execute("SELECT mark FROM confirmed WHERE plan_id = ?", (plan_id,)).fetchone()
         except sqlite3.OperationalError:  # 还没确认过任何一条
-            return False
-        return row is not None and mark(plan) in row[0].split()
+            return ()
+        return tuple(row[0].split()) if row else ()
 
     def set_account(self, cfg: Any, accounts: list[str]) -> None:
         """存计划之前先过这一关：连着实盘，并记下现在登录的账户，下单程序只往它发单。"""
@@ -260,24 +264,25 @@ class Live(Paper):
             write_account(data_dir, account)
 
     def _edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str) -> None:
-        self.approve(new, actor, old)  # 改的那几秒两份都算确认过的，中途断了也接得上
+        was = self.marks(new["plan_id"])
+        self.approve(new, actor, old, was)  # 改的那几秒改前改后都算确认过的，中途断了也接得上。上次说不准改没改成的那份也留着
         try:
             super()._edit(old, new, record, actor)
         except Unsure:  # 说不准改了没有：两份都留着算确认过的，改没改都接得上
             raise
         except PlanError:
-            self.approve(old, actor)
+            self.approve(old, actor, was=was)
             raise
         self.approve(new, actor)
 
-    def approve(self, plan: dict[str, Any], actor: str = "", also: dict[str, Any] | None = None) -> None:
+    def approve(self, plan: dict[str, Any], actor: str = "", also: dict[str, Any] | None = None, was: tuple[str, ...] = ()) -> None:
         """记下用户确认的就是这一份。只能由用户点确认框的那个请求走到这里。"""
         if not plan["live"]:
             raise PlanError("这条不是实盘计划")
         self.folder.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.folder / "live.db", timeout=5, isolation_level=None)) as conn:
             conn.execute(CONFIRMED)
-            conn.execute("INSERT OR REPLACE INTO confirmed (plan_id, mark, at, actor) VALUES (?,?,?,?)", (plan["plan_id"], " ".join(mark(p) for p in (also, plan) if p), time.time(), actor))
+            conn.execute("INSERT OR REPLACE INTO confirmed (plan_id, mark, at, actor) VALUES (?,?,?,?)", (plan["plan_id"], " ".join(dict.fromkeys([*was, *(mark(p) for p in (also, plan) if p)])), time.time(), actor))
 
     def command(self, cfg: Any) -> list[str]:
         return [*super().command(cfg), "--live"]

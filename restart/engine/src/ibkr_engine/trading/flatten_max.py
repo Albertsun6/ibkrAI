@@ -514,6 +514,8 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     last_px = float(getattr(q_obj, "last", 0) or 0) if q_obj is not None else 0.0
     lmt_in = _to_float(data.get("limit_price"))
     stop_in = _to_float(data.get("stop_price"))
+    if order_type in {"STP", "MIT"} and stop_in:  # 这两种没有限价，按触发价算
+        lmt_in = stop_in
     ref_px = float(lmt_in) if (lmt_in is not None and lmt_in > 0 and order_type not in {"MKT", "MOC"}) else last_px
     if ref_px <= 0:
         return {"ok": False, "max_qty": 0, "message": _pmsg("max_qty.no_price")}

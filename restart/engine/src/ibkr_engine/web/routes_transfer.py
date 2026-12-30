@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
@@ -14,7 +15,7 @@ from fastapi.responses import JSONResponse
 from ibkr_engine import packaged, transfer
 from ibkr_engine.packaged import Layout, PackagedError
 from ibkr_engine.runtime import Engine
-from ibkr_engine.secrets import SecretError, save_secret
+from ibkr_engine.secrets import SecretError, remove_secret, save_secret
 from ibkr_engine.web.http_helpers import guard_panel_write, read_json_dict
 
 
@@ -74,15 +75,16 @@ def register_transfer_routes(
                 secrets, name = transfer.take_in(str(form.get("password") or ""), upload.file.read(), layout.backups)
 
                 def switch_over() -> None:
-                    old = {entry: transfer.read_keychain(entry) for entry in secrets}
+                    old: dict[str, str | None] = {}
                     try:
                         for entry, value in secrets.items():
+                            old[entry] = transfer.read_keychain(entry)
                             save_secret(entry, value)
                         boot.request_restore(layout, name)
-                    except Exception:  # 写到一半不行，原来的密钥放回去
+                    except Exception:  # 写到一半不行：原来有的放回去，原来没有的去掉
                         for entry, value in old.items():
-                            if value:
-                                save_secret(entry, value)
+                            with contextlib.suppress(Exception):  # 一条放不回去，别的照样放
+                                save_secret(entry, value) if value else remove_secret(entry)
                         raise
 
                 engine.auto_updater.switch(engine, switch_over)

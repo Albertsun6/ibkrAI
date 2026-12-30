@@ -177,3 +177,27 @@ def test_silent_gateway_is_dropped_and_tried_again(world, monkeypatch):
     rig.gw.hello -= 30
     turn()
     assert shut
+
+
+@pytest.mark.parametrize(("change", "state"), [({"shares": 30}, "运行"), ({"start_ts": T0 + 600}, "待开")])
+def test_changed_in_the_last_two_seconds(world, change, state):
+    """刚好在开始前改了股数或推迟了：按改过的做。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    put(conn, **change)
+    rig.go()
+    assert rig.r.state == state and all(x.qty <= 10 for x in rig.live("entry"))
+
+
+def test_saved_before_it_says_done(world, monkeypatch):
+    """先落盘再回话。回了话马上被杀，重启后也是办了的样子。"""
+    conn, rig, app, turn = world
+    order = []
+    monkeypatch.setattr(app.store, "commands", lambda: [(1, rig.t.now(), "x", "hold", 0.0, "")])
+    monkeypatch.setattr(app.store, "claim", lambda cid: True)
+    monkeypatch.setattr(app.store, "save", lambda t: order.append("save"))
+    monkeypatch.setattr(app.store, "reply", lambda *a: order.append("reply"))
+    app.commands()
+    assert order == ["save", "reply"]

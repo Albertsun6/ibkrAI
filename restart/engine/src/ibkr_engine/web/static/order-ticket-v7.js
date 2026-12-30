@@ -250,7 +250,7 @@
       var canAmend = isManual ? (isTwsZero && priceAmendable) : (allow.can_amend !== false && priceAmendable && hasDraft);
       var useManualRoute = !hasDraft || isManual;
       var key = ordKeyOf(o, idx);
-      var twsTag = isManual ? '<span class="ot-ord-tws" title="外部 TWS/App 手动单（支持 clientId=0 受控改价与代撤）">TWS</span>' : "";
+      var twsTag = isManual ? '<span class="ot-ord-tws" title="外部 TWS/App 手动单（支持 clientId=0 受控改价与代撤）">' + (o.source_zh === "自动交易" ? "自动交易" : "TWS") + "</span>" : "";
       var foldBtn = opts.foldKey
         ? '<button type="button" class="ot-ord-fold" data-o="ordfold" data-fold-key="' + esc(opts.foldKey) + '" title="' + (opts.folded ? "展开关联子单" : "收起关联子单") + '">' + (opts.folded ? "▸" : "▾") + " " + opts.childCount + "子单</button>"
         : "";
@@ -416,7 +416,7 @@
     if (ctx.isDestroyed() || state.secType !== "STK" || state.intent === "flatten") return;
     var myEpoch = ctx.bumpEpoch(), sym = state.symbol, side = state.side;
     state.maxBusy = true; ctx.render();
-    ctx.post("/api/order-ticket/max-qty", { symbol: sym, sec_type: "STK", side: side.toUpperCase(), order_type: state.type, limit_price: ctx.refPrice(), tif: state.tif, outside_rth: !!state.rth, include_early: !!(state.rth && state.early) }).then(function (res) {
+    ctx.post("/api/order-ticket/max-qty", { symbol: sym, sec_type: "STK", side: side.toUpperCase(), order_type: state.type, limit_price: ctx.refPrice(), stop_price: Number(state.stp) || null, tif: state.tif, outside_rth: !!state.rth, include_early: !!(state.rth && state.early) }).then(function (res) {
       if (ctx.isDestroyed() || myEpoch !== ctx.getEpoch() || state.symbol !== sym || state.side !== side || state.secType !== "STK" || state.type === "OCA" || state.intent === "flatten") return;
       state.maxBusy = false;
       if (!res || !res.ok || !(Number(res.max_qty) > 0)) {

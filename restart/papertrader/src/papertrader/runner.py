@@ -61,6 +61,7 @@ class Order:
     state: str = "new"  # new 刚发 / live 盈透收下了 / dead 结束
     ending: bool = False
     changed: float = 0.0
+    amended: float = 0.0  # 上次改单的时间
     asked: float = 0.0  # 上次要求撤单的时间
     born: float = 0.0
     rev: int = 0        # 按第几版计划挂的
@@ -375,7 +376,11 @@ class Runner:
         if self.job:
             if self.job.what != "all":  # 只平一部分：别的账照样要有止损
                 rest = set(self.books("all")) - set(self.books(self.job.what))
-                self._bare(t, sum(self._protect(t, key) for key in sorted(rest)))
+                if self.holds:  # 已经停了开仓，没成交的进场单都撤
+                    for o in self.open(t):
+                        if o.kind == "entry":
+                            t.cancel(o)
+                self._watch(t, sum(self._protect(t, key) for key in sorted(rest)), rest)
             self._work(t)
             return
         if "user" in self.holds and self.flat:
@@ -387,7 +392,7 @@ class Runner:
         bare = 0
         for key in self.books("all"):
             bare += self._protect(t, key)
-        self._watch(t, bare)
+        self._watch(t, bare, self.books("all"))
 
     def _entries(self, t: Any) -> None:
         held, frozen = bool(self.holds), bool(t.frozen(self))  # frozen：没有现价，不发新的，已挂的留着
@@ -549,29 +554,29 @@ class Runner:
         self.close("all")
         return True
 
-    def _watch(self, t: Any, bare: int) -> None:
-        """止损没挂上、或过了止损价还没平掉，由程序接手。"""
+    def _watch(self, t: Any, bare: int, books: Any) -> None:
+        """止损没挂上、或过了止损价还没平掉，由程序接手。正在平另一部分时，就一起全平。"""
         now, last = t.now(), t.last(self.plan["symbol"])
         if self._bare(t, bare):
             return
         if t.late(self.plan["symbol"]):  # 旧价说「过了止损价」不算数，止损由盈透按真实价触发
             self.past_stop.clear()
             return
-        for key in self.books("all"):
+        for key in sorted(books):
             held = self.pos.get(key, 0)
             gone = held and last and (last - self.rules.levels(key, B if held > 0 else S)[0]) * held < 0
             if not gone:
                 self.past_stop.pop(key, None)
             elif now - self.past_stop.setdefault(key, now) > STOP_WAIT:
                 self.past_stop.pop(key)
-                self.close("grid" if key[0] == "g" else key[0])
+                self.close("all" if self.job else "grid" if key[0] == "g" else key[0])
 
     # ---------- 平仓 ----------
     def _work(self, t: Any) -> None:
         j, now = self.job, t.now()
         books = self.books(j.what)
         j.since = j.since or now
-        mine = [o for o in self.open(t) if j.what == "all" or o.book in books or o.book == "flat"]
+        mine = [o for o in self.open(t) if j.what == "all" or o.book[0] == j.what[0] or o.book == "flat"]  # 这一边还没成交的进场单也算
         if j.phase == "cancel":
             for o in mine:
                 t.cancel(o)
@@ -599,11 +604,13 @@ class Runner:
                 self.note = "盈透那边没有这些股，没有平，请自己核对"
                 return
         live = [o for o in flat if o.kind == "close"]
-        if now < self.retry_at:
-            return
         if sum(o.left for o in live) > room:
             for o in flat:
                 t.cancel(o)
+            return
+        if j.price and self._bare(t, sum(o.left for o in live if not any(x.oca == o.oca and x.kind == "stop" and x.state == "live" for x in flat))):
+            return
+        if now < self.retry_at:
             return
         if j.price:  # 限价平：和止损二选一
             if lone := [o for o in flat if o.oca not in {x.oca for x in live}]:  # 限价那张没了，剩下的止损先撤掉再重新配
@@ -632,9 +639,10 @@ class Runner:
         most = t.max_qty(self)
         trigger = self._r(self.plan["stop_low"] if side < 0 else self.plan["stop_high"])
         have = sum(o.left for o in live)
-        for o in live:  # 同组的止损被拒了，补一张；是成交后自动减掉的不算
+        for o in live:  # 同组的止损没了，补一张。没给原因的多等几秒，可能是限价那张刚成交、消息还没到
             stops = [x for x in self.mine(t) if x.oca == o.oca and x.kind == "stop"]
-            if o.state == "live" and not o.ending and not o.filled and stops and all(x.state == "dead" and not x.filled and x.why for x in stops):
+            sure = any(x.why for x in stops) or self.bare_since and t.now() - self.bare_since > ECHO
+            if o.state == "live" and not o.ending and stops and sure and all(x.state == "dead" and not x.filled for x in stops):
                 t.send(t.new(self, "stop", "flat", side, o.left, self._slack(side, trigger), trigger=trigger, oca=o.oca, group=o.group))
         if have < room and not any(o.state == "new" for o in live):
             q, oca = min(room - have, most), f"{n}-flat-{len(self.mine(t))}"

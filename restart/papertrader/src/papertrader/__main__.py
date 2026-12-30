@@ -17,7 +17,7 @@ from typing import Any
 
 from ibkr_engine.grid import paper as switch
 from papertrader import guard, live
-from papertrader.gateway import Gateway
+from papertrader.gateway import LOST, Gateway
 from papertrader.runner import LATE
 from papertrader.store import COMMAND_TTL, Store
 from papertrader.trader import Trader
@@ -34,7 +34,7 @@ class App:
     def __init__(self, store: Any, trader: Trader, gw: Any) -> None:
         self.store, self.t, self.gw = store, trader, gw
         self.asked: set[str] = set()
-        trader.still_on = lambda p: p["plan_id"] in {x["plan_id"] for x in store.plans()}
+        trader.latest = lambda p: next((x for x in store.plans() if x["plan_id"] == p["plan_id"]), None)
         self.next_connect = self.next_snapshot = self.next_plans = self.next_minds = 0.0
         self.quit = False
         self.idle = 0.0
@@ -80,11 +80,17 @@ class App:
             if not self.store.claim(cid):
                 continue
             if self.t.now() - at > COMMAND_TTL:
-                self.store.reply(cid, "等太久了，没有执行")
+                said = "等太久了，没有执行"
             else:
                 log.info("指令 %s %s %s", plan_id, action, price or "")
-                self.store.reply(cid, self.t.command(plan_id, action, price, token))
+                said = self.t.command(plan_id, action, price, token)
             self.t.flush()
+            self.store.save(self.t)  # 先落盘再回话：回了「办了」就算马上被杀，重启后也是办了的样子
+            self.store.reply(cid, said)
+
+    def _reset(self, now: float) -> None:
+        self.gw.close()
+        self.next_connect = now + RETRY  # 等 Gateway 放掉这个编号，不然会说被占用
 
     def once(self, wait: float = 0.5) -> None:
         now = time.monotonic()
@@ -94,7 +100,9 @@ class App:
             self.next_connect = now + RETRY
             self.gw.connect()
         elif not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
-            self.gw.close()
+            self._reset(now)
+        elif self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > LOST:  # 要的一直没给全
+            self._reset(now)
         self.gw.pump(wait)
         if self.gw.fatal:
             self.quit, self.t.error = True, self.gw.fatal

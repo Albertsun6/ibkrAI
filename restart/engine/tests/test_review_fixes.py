@@ -145,6 +145,9 @@ def test_one_stock_report_does_not_show_other_stocks_open_pnl():
 def test_todays_broker_number_is_not_compared_with_an_earlier_day():
     execs = [_x("a.01", "BOT", 10, 10, "2026-09-01"), _x("a.02", "SLD", 10, 20, "2026-09-02", realized_pnl=100.0)]
     assert _report(execs, live_positions=[], broker_daily_realized_usd=0.0)["reconcile"]["has_gap"] is False
+    # 休市日券商还留着上个交易日的数：不算差。今天在别处平了仓、这边一笔都没收到：要报差
+    assert _report(execs, live_positions=[], broker_daily_realized_usd=100.0)["reconcile"]["has_gap"] is False
+    assert _report(execs, live_positions=[], broker_daily_realized_usd=-40.0)["reconcile"]["gap_usd"] == pytest.approx(-40)
     today = datetime.now(ET).date().isoformat()
     execs[1] = _x("a.02", "SLD", 10, 20, today, realized_pnl=100.0)
     kw = {"live_positions": [], "broker_daily_realized_usd": 0.0}
@@ -159,6 +162,49 @@ def test_gift_shares_cannot_be_matched_by_hand(store):
     store.save_trader_config({"gifted_stocks": {"ABC": 5.0}})
     fills = _normalize_all_fills([_x("b.01", "BOT", 10, 10, "2026-09-01"), _x("s.01", "SLD", 15, 12, "2026-09-02")])
     assert {f["exec_id"]: f["qty"] for f in without_gifts(fills, store)} == {"b.01": 10, "s.01": 10}
+
+
+def test_archive_names_auto_trade():
+    from ibkr_engine.order_archive_query import _classify_archive_source
+
+    names = {c: _classify_archive_source(client_id=c, engine_client_id=11, first_source="")[1] for c in (0, 75, 77)}
+    assert names[75] == names[77] == "自动交易" != names[0]
+
+
+def test_failed_import_leaves_no_new_keys(monkeypatch, tmp_path):
+    """导入写到一半不行：原来有的放回去，原来没有的去掉；有一条放不回去，别的照样放。"""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from ibkr_engine import packaged, transfer
+    from ibkr_engine.packaged import boot
+    from ibkr_engine.web import routes_transfer as rt
+
+    held = {"flex-token": "old", "panel-token": "old2"}
+    new = {"flex-token": "a", "panel-token": "b", "gemini-api-key": "c"}
+    stuck = []
+
+    def save(entry, value):
+        if stuck and entry == "flex-token":
+            raise rt.SecretError("锁住了")
+        held[entry] = value
+
+    def broken(*_):
+        stuck.append(1)
+        raise packaged.PackagedError("没成")
+
+    monkeypatch.setattr(transfer, "read_keychain", held.get)
+    monkeypatch.setattr(rt, "save_secret", save)
+    monkeypatch.setattr(rt, "remove_secret", held.pop)
+    monkeypatch.setattr(rt, "guard_panel_write", lambda *a, **k: None)
+    monkeypatch.setattr(transfer, "take_in", lambda *a: (new, "x"))
+    monkeypatch.setattr(boot, "request_restore", broken)
+    monkeypatch.setenv(packaged.BASE_ENV, str(tmp_path))
+    app = FastAPI()
+    engine = NS(store=None, auto_updater=NS(switch=lambda _e, work: work()))
+    rt.register_transfer_routes(app, engine, deny_panel_api=None, actor_of=str, ip_of=str)
+    TestClient(app).post("/api/transfer/import", data={"password": "p"}, files={"file": ("a", b"x")})
+    assert stuck and held == {"flex-token": "a", "panel-token": "old2"}
 
 
 # ---------- 语音 ----------
@@ -221,6 +267,17 @@ const out = {}; api.fetchUniverse(false, ctx);
 setTimeout(() => { out.calls = calls; out.failed = failed; console.log(JSON.stringify(out)); process.exit(0); }, 30);
 """)
     assert out == {"calls": 1, "failed": True}
+
+
+def test_order_window_counts_as_open():
+    out = _node("""
+global.window = global; global.addEventListener = () => {};
+const el = { getClientRects: () => [1] };
+global.document = { addEventListener() {}, querySelector: () => null, readyState: "complete", hidden: false, querySelectorAll: (q) => q.includes(".otmask.on") ? [el] : [] };
+require(process.argv[1] + "/desk-core.js");
+const out = { open: DeskCore.modalOpen() }; console.log(JSON.stringify(out)); process.exit(0);
+""")
+    assert out == {"open": True}
 
 
 def test_no_undeclared_record_limit():
