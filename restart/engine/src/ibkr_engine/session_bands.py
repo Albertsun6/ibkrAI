@@ -136,17 +136,6 @@ def extended_last(bars: list[dict]) -> dict:
     }
 
 
-def in_regular_session(row: dict) -> bool:
-    """均价只累计盘中。已标好时段的听时段；老数据没有时段时看钟点，没时间的仍算进去。"""
-    session = row.get("session") or ""
-    if session:
-        return session == "rth"
-    minutes = _minutes(str(row.get("time") or ""))
-    if minutes is None:
-        return True
-    return _RTH_START <= minutes < _RTH_END
-
-
 def _put(chosen: dict[str, dict], row: dict, source: str, windows: list[tuple[datetime, datetime]]) -> None:
     if not isinstance(row, dict):
         return

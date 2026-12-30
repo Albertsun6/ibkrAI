@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`236` 个业务模块（共 `106761` 行） · 前端静态 JS：`89` 个文件（共 `56307` 行）
+- 后端 Python：`236` 个业务模块（共 `106737` 行） · 前端静态 JS：`89` 个文件（共 `56307` 行）
 - HTTP/WS 路由：`181` 条 · SQLite 表：`36` 张 · 自动化测试：`217` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -51,7 +51,7 @@
 - `restart/engine/src/ibkr_engine/bar_freshness.py` (46L) — 日 K 够不够拿来算列表涨幅。
 - `restart/engine/src/ibkr_engine/bookkeeping.py` (1196L) — 统一财务记账总账/明细账引擎（ADR-0024 v11）：多归属零毁坏管理、唯一分润台账、同源总账与批量改归属。
 - `restart/engine/src/ibkr_engine/borrow_ledger.py` (21L) — 借券费：盈透会改已经出过的借券费，同一天同一只股票以最新一次报表为准。
-- `restart/engine/src/ibkr_engine/chart_math.py` (665L) — 走势图用的周期表和指标。只根据 IB 已经返回的 K 线计算，不访问外部行情。
+- `restart/engine/src/ibkr_engine/chart_math.py` (652L) — 走势图用的周期表和指标。只根据 IB 已经返回的 K 线计算，不访问外部行情。
 - `restart/engine/src/ibkr_engine/clock.py` (49L) — 系统时钟与测试冻结时钟抽象（统一提供 UTC 与美东 ET 时间）。
 - `restart/engine/src/ibkr_engine/company_names.py` (345L) — 股票代码到中文名、英文全名。只读本地对照表，不向 IB 查合约。
 - `restart/engine/src/ibkr_engine/config.py` (564L) — 引擎配置加载器：合并程序默认、个人目录 engine.yaml、环境变量与 macOS Keychain 密钥，强制隔离实盘/模拟盘开关。
@@ -117,7 +117,7 @@
 - `restart/engine/src/ibkr_engine/runtime.py` (1587L) — 合天主引擎运行时：连接守护、风控状态机、快照与下单安全编排。
 - `restart/engine/src/ibkr_engine/sec_edgar_dossier.py` (827L) — SEC EDGAR 半自动投研档案（stock_dossiers.json）拉取与无损合并工具。
 - `restart/engine/src/ibkr_engine/secrets.py` (179L) — 从环境变量和 macOS 钥匙串读密钥。仓库里不放真实值。
-- `restart/engine/src/ibkr_engine/session_bands.py` (308L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
+- `restart/engine/src/ibkr_engine/session_bands.py` (297L) — 分时 / 五日 / 分钟 K 的四时段：夜盘、盘前、盘中、盘后。
 - `restart/engine/src/ibkr_engine/setup_assist.py` (149L) — 首次配置向导里的旺财：把一句话（文字或录音）变成要填的框。只填，不保存（ADR-0038 5.6）。
 - `restart/engine/src/ibkr_engine/setup_wizard.py` (314L) — 首次配置向导的后端（ADR-0038）：读现状、校验后写个人设置、存密钥。
 - `restart/engine/src/ibkr_engine/share_qty.py` (13L) — 平仓的整股数量。

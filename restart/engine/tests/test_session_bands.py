@@ -1,4 +1,4 @@
-"""#96 四时段：合并、分段、均价只算盘中、tradingHours（含周日 18:00）、无夜盘、开关默认。"""
+"""#96 四时段：合并、分段、均价从图上当天第一根起、tradingHours（含周日 18:00）、无夜盘、开关默认。"""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def test_boundary_without_volume_keeps_smart_premarket():
     assert merged[0]["source"] == "smart"
 
 
-def test_avg_counts_regular_session_only_and_prev_close_is_regular():
+def test_avg_runs_from_first_bar_shown_and_prev_close_is_regular():
     rows = [
         _bar("2026-10-04", "18:00", 50, volume=1000, wap=50),
         _bar("2026-10-05", "04:05", 80, volume=500, wap=80),
@@ -114,11 +114,12 @@ def test_avg_counts_regular_session_only_and_prev_close_is_regular():
     tagged = merge_session_bars(rows[1:], rows[:1], windows)
     series = prepare_series(tagged, spec_for("intraday"), prev_map={"2026-10-02": 9.0})
     by_ts = {row["ts"]: row for row in series}
-    assert by_ts["2026-10-04 18:00"]["avg"] is None
-    assert by_ts["2026-10-05 04:05"]["avg"] is None
-    assert by_ts["2026-10-05 09:30"]["avg"] == pytest.approx(10)
-    assert by_ts["2026-10-05 09:31"]["avg"] == pytest.approx(11)
-    assert by_ts["2026-10-05 16:00"]["avg"] is None
+    want = [50, 90000 / 1500, 91000 / 1600, 92200 / 1700, 101200 / 10700]  # 夜盘、盘前、盘后都算
+    assert [row["avg"] for row in series] == pytest.approx(want, abs=1e-3)
+    day_only = prepare_series(rows[2:4], spec_for("intraday"))  # 只看盘中就只算盘中
+    assert [row["avg"] for row in day_only] == pytest.approx([10, 11])
+    bare = prepare_series([_bar("2026-10-05", "09:30", 10, volume=100, wap=10), {**_bar("2026-10-05", "09:31", 99, volume=900), "wap": None}], spec_for("intraday"))
+    assert [row["avg"] for row in bare] == pytest.approx([10, 10])  # 盈透没给均价的不估
     # 周日夜盘和周一盘中都属于 10-05 这个交易日，昨收都是常规收盘 9。
     assert by_ts["2026-10-04 18:00"]["ref"] == pytest.approx(9)
     assert by_ts["2026-10-05 09:30"]["ref"] == pytest.approx(9)
@@ -177,8 +178,8 @@ def test_api_extended_quote_and_missing_overnight_note(engine, fake):
     assert [b["session"] for b in chart["bars"]] == ["pre", "rth", "post"]
     assert chart["overnight_note"] == NO_OVERNIGHT_NOTE
     assert chart["status"] != "error"
-    assert chart["bars"][1]["avg"] == pytest.approx(11)
-    assert chart["bars"][0]["avg"] is None
+    assert chart["bars"][1]["avg"] == pytest.approx(10.9901)  # 盘前那根也算
+    assert chart["bars"][0]["avg"] == pytest.approx(chart["bars"][0]["close"])
     quote = client.get("/api/stock/AAPL?chart=intraday&rth=0").json()["quote"]
     assert quote["ext_session_zh"] == "盘后"
     assert quote["ext_last"] == pytest.approx(12)

@@ -19,7 +19,7 @@ from ibkr_engine.order_policy import apply_order_policy
 from ibkr_engine.order_presets import DEFAULT_ORDER_PRESETS, load_order_presets, save_order_presets, validate_asset_preset
 from ibkr_engine.order_preview import canonicalize_ticket_payload, ticket_digest
 from ibkr_engine.order_ticket import TicketMarket, prepare_ticket
-from ibkr_engine.session_bands import in_regular_session, merge_session_bars
+from ibkr_engine.session_bands import merge_session_bars
 from ibkr_engine.trading.order_checks import negotiate_early_fields, verify_amend_outbound_parity
 from ibkr_engine.trading.submit import OutboundOrder, SubmitPermit, _build_leg_order, _build_order
 from ibkr_engine.us_session import session_status
@@ -138,7 +138,7 @@ def test_saturday_bars_never_pollute_rth_session_bucket():
     assert len(merged) == 2
     for row in merged:
         assert row["session"] == "overnight"
-        assert in_regular_session(row) is False
+        assert row["session"] != "rth"
 
 
 def test_presets_ticket_policy_and_digest_for_24x7(tmp_path):
