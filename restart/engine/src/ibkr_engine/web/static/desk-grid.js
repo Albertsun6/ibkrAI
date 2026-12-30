@@ -385,6 +385,7 @@
             return "<td" + (c.l ? ' class="l"' : "") + ">" + c.html(row) + "</td>";
           }).join("") + "</tr>";
         }).join("");
+    if (uFailed) scrBodyHtml = '<tr><td colspan="' + scrVis.length + '">' + DeskUI.errorBlock({ message: "百亿底池没拿到", retryAttr: 'data-s="u-retry" data-ai-exempt="pure-visual"' }) + "</td></tr>";
     if (opts && opts.liveOnly) {
       var scrTb = document.getElementById("scr-tb");
       if (scrTb) {
@@ -467,7 +468,6 @@
       '<select class="dui-sel" data-scr-sec-sel title="按板块筛选">' + secOpts + "</select>" +
       activeChips.join(""),
       toolsHtml:
-        (uFailed ? DeskUI.errorBlock({ message: "百亿底池没拿到", retryAttr: 'data-s="u-retry" data-ai-exempt="pure-visual"' }) : "") +
         '<button type="button" class="dui-btn' + (host._advOpen ? " is-primary" : "") + '" data-s="adv">高级区间' + (activeChips.length ? " (" + activeChips.length + ")" : "") + (host._advOpen ? " ▴" : " ▾") + "</button>" +
         '<button type="button" class="dui-btn" data-s="save">保存</button>' +
         '<button type="button" class="dui-btn" data-s="reset">重置</button>' +
@@ -610,7 +610,7 @@
           hooks.renderScreener();
           return;
         }
-        if (action === "u-retry") { ctx.fetchUniverse(true); return; }
+        if (action === "u-retry") { hooks.fetchUniverse(true); return; }
         if (action === "u-scan") {
           if (typeof hooks.runUniverseRadarScan === "function") hooks.runUniverseRadarScan();
           return;
