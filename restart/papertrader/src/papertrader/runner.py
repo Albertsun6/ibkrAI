@@ -644,7 +644,7 @@ class Runner:
         for o in live:  # 同组的止损没了，补一张。没给原因的多等几秒，可能是限价那张刚成交、消息还没到
             stops = [x for x in self.mine(t) if x.oca == o.oca and x.kind == "stop"]
             sure = stops and stops[-1].why or self.bare_since and t.now() - self.bare_since > ECHO
-            if o.state == "live" and not o.ending and stops and sure and all(x.state == "dead" and not x.filled for x in stops):
+            if o.state == "live" and not o.ending and o.ib_filled <= o.filled and stops and sure and all(x.state == "dead" and not x.filled for x in stops):
                 t.send(t.new(self, "stop", "flat", side, o.left, self._slack(side, trigger), trigger=trigger, oca=o.oca, group=o.group))
         if have < room and not any(o.state == "new" for o in live):
             q, oca = min(room - have, most), f"{n}-flat-{len(self.mine(t))}"

@@ -256,3 +256,13 @@ def test_put_off_while_disconnected(world):
     rig.ib.now = T0 + 200.0
     rig.t.tick()
     assert rig.r.state == "待开" and rig.r.plan["start_ts"] == T0 + 600
+
+
+def test_futures_month_change_is_a_new_contract(world):
+    conn, rig, app, turn = world
+    put(conn, symbol="MNQ", contract="202612")
+    turn()
+    first = rig.r
+    put(conn, symbol="MNQ", contract="202703")
+    turn()
+    assert rig.r is not first and rig.r.plan["contract"] == "202703"

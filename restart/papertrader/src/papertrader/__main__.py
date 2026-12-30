@@ -20,7 +20,7 @@ from papertrader import guard, live
 from papertrader.gateway import LOST, Gateway
 from papertrader.runner import LATE
 from papertrader.store import COMMAND_TTL, Store
-from papertrader.trader import Trader
+from papertrader.trader import Trader, same_contract
 
 log = logging.getLogger("papertrader")
 EARLY = 900     # 开始前多久开始看行情
@@ -46,7 +46,7 @@ class App:
         rows = {p["plan_id"]: p for p in self.store.plans() if t.venue.wants(p)}
         for pid, r in list(t.runners.items()):
             if r.state == "待开":
-                if pid not in rows or rows[pid]["symbol"] != r.plan["symbol"] or rows[pid]["start_ts"] > now + EARLY:
+                if pid not in rows or not same_contract(rows[pid], r.plan) or rows[pid]["start_ts"] > now + EARLY:
                     del t.runners[pid]
                 else:
                     r.plan = rows[pid]

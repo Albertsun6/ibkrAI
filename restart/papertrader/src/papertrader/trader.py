@@ -53,6 +53,11 @@ class Feed:
             self.trades.append(price)
 
 
+def same_contract(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """还是不是同一个合约。期货换月也算换了。"""
+    return (a["symbol"], a.get("contract") or "") == (b["symbol"], b.get("contract") or "")
+
+
 class Trader:
     def __init__(self, store: Any, clock: Any = time.time, venue: Any = guard.PAPER) -> None:
         self.store, self.now, self.venue = store, clock, venue
@@ -374,8 +379,6 @@ class Trader:
         fresh, self.synced = not self.synced, True
         for r in self.runners.values():
             just = any(abs(self.now() - f.ts) < OFF_WAIT for f in r.fills)  # 同步这几秒里刚成交的，持仓可能晚一步到
-            if fresh:
-                self.off_since.pop(r.plan["plan_id"], None)
             if fresh and not just and self.held.get(r.con_id, 0) != r.net:
                 self.off_since[r.plan["plan_id"]] = self.now() - OFF_WAIT - 1
             r.sync(self)
@@ -476,7 +479,7 @@ class Trader:
     def _start(self, r: Runner, minutes: list, price: float) -> None:
         now, row = self.now(), self.latest(r.plan)
         if row is not None:  # 计划两秒才看一次，开始前最后改的在这里跟上
-            if row["symbol"] != r.plan["symbol"]:
+            if not same_contract(row, r.plan):  # 换了标的，由 App 重新接
                 return
             r.plan = row
             if row["start_ts"] > now:
@@ -500,7 +503,7 @@ class Trader:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
         for r in self.runners.values():
-            if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and row["symbol"] == r.plan["symbol"]:
+            if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and same_contract(row, r.plan):
                 r.plan = row  # 断线时推迟过的，不算过了时间
             if r.state == "待开" and now > r.plan["start_ts"] + LATE:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"

@@ -1141,4 +1141,25 @@ def test_old_mismatch_clock_does_not_survive_a_reconnect(rig):
     rig.t.off_since["p" * 32] = rig.ib.now - 60
     rig.drop()
     rig.connect()
+    rig.settle()
     assert "p" * 32 not in rig.t.off_since
+
+
+def test_real_mismatch_is_remembered_across_a_quick_reconnect(rig):
+    """在别处卖了一半，程序又平掉剩下的；几秒内闪断重连。盈透那边已经是 0，不能照账上剩的再卖出去反手。"""
+    bought(rig)
+    rig.ib.pos = 60
+    rig.ib.positions()
+    rig.gw.pump(0)
+    rig.wait(10, 100.6)
+    rig.t.command("p" * 32, "flat")
+    for _ in range(6):
+        rig.settle()
+    rig.ib.trade(100.6)
+    rig.gw.pump(0)
+    assert rig.ib.pos == 0 and rig.r.net == 40
+    rig.gw.error(-1, 1100, "lost")
+    rig.gw.error(-1, 1102, "restored")
+    rig.gw.pump(0)
+    rig.wait(20, 100.6)
+    assert rig.ib.pos == 0
