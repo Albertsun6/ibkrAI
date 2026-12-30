@@ -2292,6 +2292,7 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-hr { display: inline-flex; align-items: center; gap: 10px; }
 .pos-ov-asof { font-size: var(--fs-detail); color: var(--c-text-3); }
 .pos-ov-tgl { height: 24px; padding: 0 9px; border: 1px solid var(--c-head-line); border-radius: var(--r-sm); background: transparent; color: var(--c-text-2); font-size: var(--fs-detail); cursor: pointer; }
+.pos-ov-dim { margin-left: 3px; }
 .pos-ov-tgl:hover { color: var(--c-text); border-color: var(--c-brand); }
 .pos-ov-grid { display: flex; align-items: stretch; gap: 22px; flex-wrap: wrap; }
 .pos-ov-hero { min-width: 200px; padding-right: 22px; border-right: 1px solid var(--c-line); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
@@ -2329,7 +2330,7 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-dim { color: var(--c-text-3); font-weight: var(--fw-regular); }
 .pos-ov .up { color: var(--c-up); }
 .pos-ov .down { color: var(--c-down); }
-.pos-ov-mini { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-detail); color: var(--c-text); }
+.pos-ov-mini { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-size: var(--fs-detail); color: var(--c-text); }
 .pos-ov-mini::-webkit-scrollbar { display: none; }
 .pos-ov-mitem { display: inline-flex; align-items: baseline; gap: 5px; flex: none; font-variant-numeric: tabular-nums; }
 .pos-ov-mitem > b { min-width: 60px; }
