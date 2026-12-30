@@ -108,6 +108,19 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-log div span:first-child { white-space: nowrap; }
 .dui-rows .dui-log { width: 0; min-width: 100%; max-height: 150px; overflow: auto; }
 
+/* 策略说明：左边一条一条，右边配图 */
+.dui-modal-card.is-guide { width: 940px; max-width: 100%; max-height: 92vh; }
+.dui-guide { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; margin-top: 12px; }
+.dui-guide-list { display: flex; flex-direction: column; gap: 4px; }
+.dui-guide-step { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--c-text-2); font: inherit; line-height: 1.5; text-align: left; cursor: pointer; }
+.dui-guide-step b { color: var(--c-text); }
+.dui-guide-step:hover, .dui-guide-step.is-on { background: var(--c-muted); }
+.dui-guide-step.is-on { border-color: var(--c-line); color: var(--c-text); }
+.dui-guide-pic { position: sticky; top: 0; align-self: start; }
+@media (max-width: 960px) {
+  .dui-guide { grid-template-columns: minmax(0, 1fr); }
+  .dui-guide-pic { position: static; order: -1; max-width: 460px; }
+}
 /* 监控页 */
 .dui-pin { position: sticky; top: 0; z-index: 20; }
 .dui-split { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 8px; }
@@ -120,7 +133,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 /* 页头一项一列：小标签在上，大数字在下 */
 .dui-col { display: grid; gap: 3px; justify-items: start; align-content: end; align-self: stretch; margin-right: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dui-col small { color: var(--c-text-2); font-size: 13px; line-height: 1.2; }
-.dui-col.is-main { margin: 0 14px 0 0; padding: 0 14px; border: solid var(--c-line); border-width: 0 1px; }
+.dui-col.is-main { margin: 0; padding: 0 16px; border-left: 1px solid var(--c-line); }
+.dui-col.is-main ~ .dui-col { margin: 0; padding: 0 clamp(8px, calc((100vw - 900px) / 14), 24px); border-left: 1px solid var(--c-line); }
 .dui-hero { min-width: 2.6em; padding: 2px 6px; border-radius: var(--r-sm); font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
 .dui-hero b { font-weight: var(--fw-semibold); }
 .dui-hero.is-tick-up { animation: dui-jump-up .9s ease-out; }
@@ -128,6 +142,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 @keyframes dui-jump-up { 0% { background: color-mix(in srgb, var(--c-up) 45%, transparent); transform: translateY(-3px) scale(1.05); } }
 @keyframes dui-jump-down { 0% { background: color-mix(in srgb, var(--c-down) 45%, transparent); transform: translateY(3px) scale(1.05); } }
 .dui-figure { font-size: 26px; font-weight: var(--fw-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dui-figure.is-last { color: var(--chart-last-pill); } /* 和图上现价那个标签同色 */
+.dui-figure.is-avg { color: var(--c-text-2); font-size: 20px; font-weight: var(--fw-medium); }
 .dui-facts, .dui-facts dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; font-variant-numeric: tabular-nums; }
 .dui-facts dt, .dui-kv dt { color: var(--c-text-2); }
 .dui-facts dd, .dui-kv dd { margin: 0; font-weight: var(--fw-semibold); }

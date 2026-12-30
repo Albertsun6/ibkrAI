@@ -5,7 +5,7 @@
   "use strict";
 
   var state = { data: null, error: "", filter: "all", find: "", sort: { key: "", dir: 0, mode: "val" }, seq: 0, bound: false, skew: 0, from: "", formAt: "" };  // from 进监控页之前在哪；formAt 弹框是在哪页打开的
-  var quotes = {}, charts = {}, asking = {};  // 代码 → 行情行 / { bars, ladder, points } / 正在取
+  var quotes = {}, charts = {}, asking = {};  // 代码 → 行情行 / { bars, marks, points } / 正在取
 
   function $(id) { return document.getElementById(id); }
   function esc(v) { return root.DeskCore.esc(v); }
@@ -104,14 +104,14 @@
       root.AutoTradeForm.onQuote();
     });
   }
-  /* 近两周日线（定默认高低点）、支撑阻力位、最近的 5 分钟走势。旧数据不画，免得和现价对不上。
-     日线和支撑阻力会变，五分钟后再有人要就重取；没取到的不记，下次接着取 */
+  /* 近两周日线（定默认高低点）、最近的 5 分钟走势和它的高低点（微调止损用）。旧数据不画，免得和现价对不上。
+     日线和高低点会变，五分钟后再有人要就重取；没取到的不记，下次接着取 */
   var KEEP = 300000;
   function chartOf(symbol) {
     var got = charts[symbol];
     if (symbol === "MNQ" || (got && Date.now() - got.at < KEEP)) return Promise.resolve(got);
     if (asking[symbol]) return asking[symbol];
-    got = got || { bars: [], ladder: [], points: [], times: [], at: 0, drawn: false };
+    got = got || { bars: [], marks: null, points: [], times: [], at: 0, drawn: false };
     var get = function (view) { return root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(symbol) + "?chart=" + view + "&rth=0&watch=0&chart_req=1"); };
     asking[symbol] = get("day").then(function (res) {
       var bars = (res.ok && res.chart && res.chart.bars) || [];
@@ -119,20 +119,22 @@
       charts[symbol] = got;
       if (!bars.length) return got;
       got.bars = bars;
-      got.ladder = (res.analysis && res.analysis.today_levels && res.analysis.today_levels.ladder) || got.ladder;
       got.at = Date.now();
       if (res.header && (res.header.name_zh || res.header.name_en)) allNames()[symbol] = res.header.name_zh || res.header.name_en;
       return got;
     });
-    if (!got.drawn) get("5min").then(function (res) {
+    get("5min").then(function (res) {
       var c = res.ok && res.chart, bars = (c && c.bars) || [];
-      if (!got.drawn && bars.length && c.view === "5min" && !c.error && !c.stale_until) {
+      var good = bars.length && c.view === "5min" && !c.error && !c.stale_until;
+      if (good) got.marks = root.AutoTradeMath.swings(bars);
+      if (!got.drawn && good) {
         got.drawn = true;
         bars = bars.slice(-110);
         got.points = bars.map(function (b) { return Number(b.close); }).concat(got.points).slice(-160);
         got.times = bars.map(function (b) { return fromEt(b.ts); }).concat(got.times).slice(-160);
       }
       tick();
+      root.AutoTradeGuide.refresh();
       root.AutoTradeForm.onQuote();
     });
     return asking[symbol];
@@ -184,8 +186,8 @@
     return U.pageHead({
       title: "自动交易", count: plans().length,
       metaHtml: '<button type="button" class="dui-meta" ' + attr + ' data-tip="离最高、最低还差多少就动手，占区间的百分比">容差 <b>' + set.tol + "%</b></button>" +
-        '<button type="button" class="dui-meta" ' + attr + ' data-tip="' + (fixed ? "赚 : 亏" : "止损按支撑、阻力位算，亏 1 至少赚几") + '">' + (fixed ? "盈亏比" : "推荐 至少") + " <b>" + (fixed ? set.ratio : set.floor) + " : 1</b></button>",
-      actionsHtml: U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
+        '<button type="button" class="dui-meta" ' + attr + ' data-tip="' + (fixed ? "赚 : 亏" : "先按盈亏比算止损，再躲开旁边的高低点") + '">盈亏比 <b>' + set.ratio + " : 1</b>" + (fixed ? "" : " 微调") + "</button>",
+      actionsHtml: U.button({ label: "策略", attr: 'data-at-guide="1" data-ai-exempt="pure-visual"' }) + U.button({ label: "设置", attr: attr }) + U.button({ label: "+ 新建", primary: true, attr: 'data-at-new="1" data-ai-exempt="pure-visual"' }),
       filtersHtml: U.segmented({ attr: 'data-ai-exempt="pure-visual" data-at-filter', value: state.filter, items: [
         { id: "all", label: "全部" }, { id: "live", label: real() ? "实盘" : "模拟盘", tip: real() ? "真的往盈透实盘账户发单，是真钱" : "真的往盈透模拟账户发单；实盘还没开放" }, { id: "sim", label: "推演", tip: "不下单，截止后用真实行情算一遍" }, { id: "end", label: "已结束" }] }),
       toolsHtml: U.input({ id: "at-find", cls: "dui-inp-find", placeholder: "搜索", value: state.find, tip: "编号、代码或名称" }) +
@@ -265,8 +267,8 @@
     return '<div class="dui-pin">' + U.topPanel([back + '<div class="dui-col"><small>' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + '</small><strong class="dui-code">' + esc(p.symbol) + "</strong></div>" +
         '<div class="dui-col is-main"><small>盈亏 <span id="at-back" data-tip="盈亏 ÷ 投入"></span></small><span class="dui-hero" id="at-net" data-tip="手续费已经减掉">' + netHtml(p) + "</span></div>" +
         (ended ? "" : (p.live ? '<div class="dui-col"><small>持仓</small><span class="dui-figure" id="at-pos" data-tip="负数是卖空"></span></div>' : "") +
-          '<div class="dui-col"><small>现价 <span id="at-pct" data-tip="和昨天收盘比"></span></small><span class="dui-figure" id="at-last">--</span></div>' +
-          (p.live ? '<div class="dui-col"><small>均价</small><span class="dui-figure" id="at-avg"></span></div>' : "")) +
+          '<div class="dui-col"><small>现价 <span id="at-pct" data-tip="和昨天收盘比"></span></small><span class="dui-figure is-last" id="at-last">--</span></div>' +
+          (p.live ? '<div class="dui-col"><small>均价</small><span class="dui-figure is-avg" id="at-avg"></span></div>' : "")) +
         '<div class="dui-spacer">' +
         (p.state === "待开" ? U.button({ label: "修改", attr: 'data-at-edit="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' }) + deleteButton(p) : "") +
         '<span class="dui-acts" id="at-run-btns"></span><span class="dui-countdown" id="at-left"></span></div>',
@@ -475,6 +477,7 @@
       if ((id = hit("period"))) { period = id; return tick(); }
       if (hit("new")) return root.AutoTradeForm.openPlan(ctx, null, null);
       if (hit("settings")) return root.AutoTradeForm.openSettings(ctx);
+      if (hit("guide")) return root.AutoTradeGuide.open(ctx);
       if (hit("cols")) return root.LedgerSchemas.openColsModal("auto_trade", t, paintTable);
       if (hit("back")) return back();
       if ((id = hit("filter"))) { state.filter = id; return paint(); }
@@ -502,6 +505,7 @@
     });
     root.addEventListener("hashchange", function () {
       root.AutoTradeRun.close();
+      root.AutoTradeGuide.close();
       if (where() !== state.formAt && !root.AutoTradePane.owns()) root.AutoTradeForm.close();
       if (!detailId()) state.from = "";
       if (!onPage() && !root.AutoTradeForm.symbol()) rent([]);

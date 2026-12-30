@@ -273,7 +273,7 @@
     // 高低点没改就沿用原来的容差和止损；改设置只影响之后新建的
     var keep = old && old.shares && old.symbol === p.symbol && old.low === p.low && old.high === p.high;
     p.dev = keep ? old.dev : Number(((p.high - p.low) * set.tol / 100).toFixed(2));
-    var stops = keep ? [old.stop_low, old.stop_high] : M.stops(p, set, info && info.ladder);
+    var stops = keep ? [old.stop_low, old.stop_high] : M.stops(p, set, info && info.marks);
     p.stop_low = stops[0];
     p.stop_high = stops[1];
     return p;
@@ -414,21 +414,17 @@
     var U = root.DeskUI, set = ctx.data().settings;
     show("settings", "设置", "is-fit", "", '<form id="at-form" class="dui-rows is-pair" autocomplete="off">' +
       '<label for="at-tol" data-tip="离最高、最低还差多少就动手，占区间的百分比">容差</label><span>' + box("at-tol", "is-short", 'inputmode="decimal"', set.tol) + " %</span>" +
-      '<label for="at-stop">止损</label>' + U.select({ id: "at-stop", value: set.stop, tip: "固定：按盈亏比算；推荐：放在支撑位、阻力位外面一点", options: [{ id: "fixed", label: "固定" }, { id: "levels", label: "推荐" }] }) +
-      '<label for="at-ratio" id="at-ratio-label"></label><span>' + box("at-ratio", "is-short", 'inputmode="decimal"') + " : 1</span>" +
+      '<label for="at-stop">止损</label>' + U.select({ id: "at-stop", value: set.stop, tip: "固定：按盈亏比算；微调：再躲开旁边的高低点", options: [{ id: "fixed", label: "固定" }, { id: "levels", label: "微调" }] }) +
+      '<label for="at-ratio" data-tip="打到一次止损亏 1，做成一轮赚几">盈亏比</label><span>' + box("at-ratio", "is-short", 'inputmode="decimal"') + " : 1</span>" +
       '<div class="is-full dui-muted" id="at-example"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div></form>');
-    form.ratio = set.ratio;
-    form.floor = set.floor;
-    paintSettings(true);
+    $("at-ratio").value = set.ratio;
+    form.floor = set.floor;  // 旧设置，留着原样存回去
+    paintSettings();
     focusOn("at-tol");
   }
-  function paintSettings(swap) {
-    var fixed = $("at-stop").value === "fixed", key = fixed ? "ratio" : "floor";
-    if (swap) $("at-ratio").value = form[key]; else form[key] = Number($("at-ratio").value);
-    $("at-ratio-label").textContent = fixed ? "盈亏比" : "至少";
-    $("at-ratio-label").setAttribute("data-tip", fixed ? "打到一次止损亏 1，做成一轮赚几" : "支撑、阻力太远时，止损收到亏 1 至少赚几");
-    var tol = Number($("at-tol").value), s = tol > 0 && form[key] > 0 ? root.AutoTradeMath.stops({ low: 154, high: 158 }, { tol: tol, stop: "fixed", ratio: form[key] }) : null;
-    $("at-example").textContent = s && s[0] < 154 ? "例 154 ~ 158：" + (fixed ? "止损 " : "最远 ") + s[0].toFixed(2) + " / " + s[1].toFixed(2) : "";
+  function paintSettings() {
+    var tol = Number($("at-tol").value), ratio = Number($("at-ratio").value), s = tol > 0 && ratio > 0 ? root.AutoTradeMath.stops({ low: 154, high: 158 }, { tol: tol, stop: "fixed", ratio: ratio }) : null;
+    $("at-example").textContent = s && s[0] < 154 ? "例 154 ~ 158：" + ($("at-stop").value === "fixed" ? "止损 " : "基准 ") + s[0].toFixed(2) + " / " + s[1].toFixed(2) : "";
   }
 
   /* ---------- 事件 ---------- */
@@ -441,7 +437,7 @@
     else if (hit("kind")) { if (paper()) { setLive(!form.live); if (form.symbol && !form.ownShares) fill(); } else say("实盘还没开放，先用推演"); }
     else if (hit("save")) {
       if (isPlan()) savePlan();
-      else send("/api/auto-trade/settings", { tol: $("at-tol").value, stop: $("at-stop").value, ratio: form.ratio, floor: form.floor });
+      else send("/api/auto-trade/settings", { tol: $("at-tol").value, stop: $("at-stop").value, ratio: $("at-ratio").value, floor: form.floor });
     } else return false;
     return true;
   }
@@ -470,7 +466,7 @@
     if (!form || !t.closest || !t.closest(FORMS)) return;
     say("");
     form.ai = false;
-    if (form.kind === "settings") return paintSettings(t.id === "at-stop");
+    if (form.kind === "settings") return paintSettings();
     if (t.id === "at-symbol") {
       if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; calc(); pullBands(); }
       return suggest();

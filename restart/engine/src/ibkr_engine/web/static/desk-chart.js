@@ -317,7 +317,7 @@
     var when = barField(bar, ["time", "date", "t"]);
     var date = barField(bar, ["date"]);
     var stamp = (date && when && date !== when) ? (date + " " + when) : when;
-    if (stamp && bar && bar.session_zh) stamp += " · " + String(bar.session_zh);
+    if (stamp && bar) stamp += (window.DeskCore && DeskCore.localText ? DeskCore.localText(bar) : "") + (bar.session_zh ? " · " + String(bar.session_zh) : "");
     var open = barField(bar, ["open", "o"]);
     var high = barField(bar, ["high", "h"]);
     var low = barField(bar, ["low", "l"]);
@@ -1468,8 +1468,8 @@
       }
       var tmText = slot < n ? barField(bar, ["time", "date", "t"]) : "";
       if (tmText) {
-        var tmTag = ensureOverlay(el, "xhair-tm");
-        tmTag.textContent = String(tmText); tmTag.style.left = Math.max(36, Math.min(m.rect.width - 36, snapX)).toFixed(1) + "px";
+        var tmTag = ensureOverlay(el, "xhair-tm"); tmTag.textContent = String(tmText) + (window.DeskCore && DeskCore.localText ? DeskCore.localText(bar) : "");
+        tmTag.style.left = Math.max(36, Math.min(m.rect.width - 36, snapX)).toFixed(1) + "px";
       } else { var oldTm = el.querySelector(".xhair-tm"); if (oldTm) oldTm.remove(); }
     }
     el._paintHoverAt = paintHoverAt;

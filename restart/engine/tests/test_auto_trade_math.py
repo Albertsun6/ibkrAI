@@ -31,12 +31,27 @@ def test_fixed_stop_gives_the_ratio_the_user_set():
     assert js("M.ratioText(100, 250)") == "1 : 2.5"
 
 
-def test_suggested_stop_sits_outside_the_nearest_level_but_not_too_far():
+def test_stop_starts_from_the_ratio_and_steps_outside_a_close_level():
+    """基准 98.75 / 109.25（4 : 1）。最多放宽到 3 : 1，也就是再往外 0.58。"""
     s = {**FIXED, "stop": "levels"}
-    # 垫一点 = 区间 2% = 0.16；下方 99 和 90 取近的 99；上方只有 120，太远，按 2:1 截在 3 以内
-    ladder = [{"price": 99}, {"price": 90}, {"price": 120}]
-    assert js("M.stops(D.p, D.s, D.l)", p=BASE, s=s, l=ladder) == [98.84, 111.0]
-    assert js("M.stops(D.p, D.s, [])", p=BASE, s=s) == [98.75, 109.25]
+    stops = lambda highs, lows: js("M.stops(D.p, D.s, D.m)", p=BASE, s=s, m={"highs": highs, "lows": lows, "pad": 0.1})  # noqa: E731
+    assert stops([], []) == [98.75, 109.25]  # 旁边没有就停在基准
+    assert stops([109.3, 109.45, 120], [98.7, 90]) == [98.6, 109.55]  # 109.45 紧挨着第一个，一起越过去；120、90 太远不管
+    assert stops([109.3, 109.7], []) == [98.75, 109.4]  # 109.7 不挨着，不追
+    assert stops([109.2], [98.95]) == [98.75, 109.3]  # 刚好压在高点上也算贴着；98.95 早就在里面
+    assert stops([109.8], [98.2]) == [98.75, 109.25]  # 要放宽过头才躲得开，不挪
+    assert js("M.stops(D.p, D.s)", p=BASE, s=s) == [98.75, 109.25]  # K 线还没到
+    assert js("M.stops(D.p, D.s, D.m)", p=BASE, s=FIXED, m={"highs": [109.3], "lows": [], "pad": 0.1}) == [98.75, 109.25]
+
+
+def test_swings_only_look_at_the_last_three_days():
+    bars = []
+    for day, top in (("01", 130), ("02", 111), ("03", 112), ("04", 113)):
+        bars += [{"ts": f"2026-01-{day} 10:{i:02d}", "high": top if i == 10 else 101, "low": 95 if i == 15 and day == "03" else 100} for i in range(25)]
+    out = js("M.swings(D.b)", b=bars)
+    assert {v for v in out["highs"] if v > 101} == {111, 112, 113} and min(out["lows"]) == 95  # 130 是第四天前的
+    assert 0.3 < out["pad"] < 1.2
+    assert js("M.swings([])") == {"highs": [], "lows": [], "pad": 0}
 
 
 def test_levels_and_lots_per_strategy():
@@ -396,3 +411,13 @@ def test_no_variable_takes_a_functions_name():
         text = js.read_text(encoding="utf-8")
         names = set(re.findall(r"^  function (\w+)\(", text, re.M)) & set(re.findall(r"^  (?:var|let|const) (\w+)\b", text, re.M))
         assert not names, f"{js.name}：{names}"
+
+
+def test_chart_bars_get_local_time_across_daylight_saving():
+    """美东夏令时差 12 小时、冬令时差 13 小时；日线没有钟点，不换。"""
+    core = JS.with_name("desk-core.js").read_text(encoding="utf-8")
+    fn = core[core.index("  function localTime(bar)") : core.index("  function pushEsc(id, closeFn)")]
+    code = "const document = { getElementById: () => null };" + fn + (
+        "console.log(JSON.stringify([localText({date: '2026-12-23', time: '09:30'}), localText({date: '2026-07-01', time: '09:30'}), localText({date: '2026-12-23', time: '20:00'}), localText({date: '2026-12-23'})]));")
+    done = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20)
+    assert json.loads(done.stdout) == ["（香港 22:30）", "（香港 21:30）", "（香港 09:00）", ""], done.stderr

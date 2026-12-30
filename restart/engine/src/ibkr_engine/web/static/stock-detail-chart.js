@@ -2,7 +2,6 @@
 (function (root) {
   "use strict";
 
-
   function esc(value) {
     if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.esc) return window.DeskCore.esc(value);
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
@@ -159,6 +158,7 @@
     return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy];
   }
 
+  function localOf(b) { return root.DeskCore && root.DeskCore.localTime ? root.DeskCore.localTime(b) : null; }
   /* 分时折线或 K 线 + 副图。纯 SVG，不引第三方库。涨绿跌红，跟面板盈亏同一套。 */
   function chartSvg(bars, chart, i0, box, ctx) {
     var _ctx = ctx || {};
@@ -173,7 +173,7 @@
     var noSub = !compact && sub === "none";
     var W = Math.max(compact ? 180 : medium ? 200 : 280, rawW || 1000);
     var H = compact ? Math.max(64, rawH) : medium ? Math.max(140, rawH) : Math.max(280, rawH || 520);
-    var axisH = compact ? 16 : medium ? 20 : 22;
+    var local = H >= 200 && bars.length ? localOf(bars[0]) : null, localH = local ? 17 : 0, axisH = (compact ? 16 : medium ? 20 : 22) + localH;  // 分钟图的时间下面再写一行本地时间
     var isLineView = baseStyle === "line" || style === "line" || style === "area";
     var GAP = (compact || noSub) ? 0 : (medium || isLineView) ? 8 : 18;
     var SH = (compact || noSub) ? 0 : medium ? Math.round(Math.max(30, Math.min(56, H * 0.22))) : (isLineView ? Math.round(Math.max(44, Math.min(72, H * 0.15))) : Math.round(Math.max(72, Math.min(150, H * 0.22))));
@@ -438,8 +438,7 @@
     var labelEvery = Math.max(1, Math.ceil((n * labelPx) / Math.max(plotW, 1)));
     var hasMultiDay = n > 1 && String(bars[0].date || "") !== String(bars[n - 1].date || "");
     var clockStepMin = labelEvery >= 45 ? 60 : (labelEvery >= 22 ? 30 : (labelEvery >= 11 ? 15 : (labelEvery >= 6 ? 10 : (labelEvery >= 3 ? 5 : 1))));
-    var lastDate = "";
-    var lastLabelRight = -Infinity;
+    var lastDate = "", lastLabelRight = -Infinity;
     var lastBarW = 0;
     if (n > 0) {
       var lastB = bars[n - 1];
@@ -478,9 +477,11 @@
       lastLabelRight = i === n - 1 ? plotR : (tx + estW);
       parts.push(
         '<line class="sd-grid" x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="0" y2="' + vGridBot + '"/>' +
-          '<text class="sd-axis" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (H - 4) + '">' + esc(label) + "</text>"
+          '<text class="sd-axis" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (H - 4 - localH) + '">' + esc(label) + "</text>" +
+          (local ? '<text class="sd-axis sd-axis-local" text-anchor="' + anchor + '" x="' + tx.toFixed(1) + '" y="' + (H - 4) + '">' + esc((localOf(b) || local).hm) + "</text>" : "")
       );
     });
+    if (local) parts.push('<text class="sd-axis" x="' + (plotR + 6) + '" y="' + (H - 4 - localH) + '">美东</text><text class="sd-axis sd-axis-local" x="' + (plotR + 6) + '" y="' + (H - 4) + '">' + esc(local.label) + "</text>");
     var prevLabelY = null;
     if (baseStyle === "line" && num(chart.prev_close) !== null) {
       var py = yPrice(num(chart.prev_close));
@@ -961,7 +962,7 @@
   function readout(b, chart, ctx) {
     var style = chart && chart.style;
     if (!b) return style === "line" ? "移动鼠标看分时价格、均价和相对昨收的涨跌" : "移动鼠标看这根 K 线的开高低收";
-    var when = esc(b.date || "") + (b.time ? " " + esc(b.time) : "") + (b.session_zh ? " " + esc(b.session_zh) : "");
+    var when = esc(b.date || "") + (b.time ? " " + esc(b.time) : "") + (root.DeskCore && root.DeskCore.localText ? esc(root.DeskCore.localText(b)) : "") + (b.session_zh ? " " + esc(b.session_zh) : "");
     if (style === "line") {
       return when + " · 价 " + esc(money(b.close)) + " · 均价 " + esc(money(b.avg)) + " · " + chgHtml(b) + " · 量 " + esc(bigCount(b.volume)) + subText(b, ctx);
     }
