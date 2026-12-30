@@ -282,7 +282,7 @@
   function foldOpen() { try { return localStorage.getItem("desk.atPlanOpen") === "1"; } catch (_e) { return false; } }
 
   /* 数字变了就闪一下，涨绿跌红 */
-  var shown = {};
+  var before = {};
   function flash(el, was, value) {
     if (was === value) return;
     el.classList.remove("is-tick-up", "is-tick-down"); void el.offsetWidth;
@@ -330,8 +330,8 @@
       var value = netOf(p), pay = root.AutoTradeRun.back(p), html = netHtml(p);
       if ($("at-net").innerHTML !== html) $("at-net").innerHTML = html;
       $("at-back").innerHTML = pay == null ? "" : '<span class="' + U.pnlCls(pay) + '">' + U.pct(pay) + "</span>";
-      if (shown.id === p.plan_id && shown.net != null && value != null) flash($("at-net"), shown.net, value);
-      shown = { id: p.plan_id, net: value };
+      if (before.id === p.plan_id && before.net != null && value != null) flash($("at-net"), before.net, value);
+      before = { id: p.plan_id, net: value };
     }
     if (!$("at-chart") || !p.shares) return;
     if (p.state !== "已结束" && p.symbol !== "MNQ" && root.DeskChart) return stockChart($("at-chart"), p, last);

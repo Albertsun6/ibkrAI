@@ -361,3 +361,12 @@ def test_confirm_lists_what_the_order_program_places(plan, strategy):
     page = js("M.levels(D.p)", p=p)
     assert sorted((x.get("side") or (1 if x["kind"] == "buy" else -1), x["p"], x["qty"]) for x in page if x["kind"] in ("buy", "sell") or x.get("side")) == real
     assert len(real) == (6 if strategy == "1" or plan["high"] == 150.4 else 10)
+
+def test_no_variable_takes_a_functions_name():
+    """同一层里变量和函数重名，函数会被盖掉：自动交易列表就这样空过一次，node --check 查不出来。"""
+    import re
+
+    for js in sorted(JS.parent.glob("*.js")):
+        text = js.read_text(encoding="utf-8")
+        names = set(re.findall(r"^  function (\w+)\(", text, re.M)) & set(re.findall(r"^  (?:var|let|const) (\w+)\b", text, re.M))
+        assert not names, f"{js.name}：{names}"
