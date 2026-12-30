@@ -27,7 +27,10 @@
   function fail(res) { state.note = { bad: true, text: (res && res.error) || "没有成功，请重试。" }; return false; }
   function isOn(name) { return state.data.features.some(function (f) { return f.name === name && f.on; }); }
   /* 关着的功能用不到的步骤不出现：不分账就不问人员，AI 和语音都不用就不问密钥，新闻关着就不问新闻源。 */
+  /* 从旧电脑导入过来的：别的都带来了，只剩登录 Gateway。 */
+  function moved() { return state.first && state.data.moved; }
   function steps() {
+    if (moved()) return [STEPS[1]];
     return STEPS.filter(function (s) {
       return s[0] === "people" ? isOn("owners") : s[0] === "ai" ? isOn("ai") || isOn("voice") : s[0] === "news" ? isOn("news") : true;
     });
@@ -92,6 +95,16 @@
     var h = el().querySelector("h3");
     if (h) h.focus();
     if (state.first) api("/api/setup/progress", "PUT", { step: step });
+    if (moved()) enterWhenConnected();
+  }
+
+  /* 导入过来的：Gateway 一连上就进面板，不用再点。 */
+  function enterWhenConnected() {
+    if (el().hidden) return;
+    api("/api/setup").then(function (d) {
+      if (d.ok && d.connected && !d.restart_needed && !state.busy) return run(function () { return finish(false); });
+      setTimeout(enterWhenConnected, 3000);
+    });
   }
 
   /* ---------- 每一步的内容 ---------- */
@@ -144,49 +157,44 @@
 
   var VIEWS = {
     welcome: function () {
-      return head("欢迎使用合天", "接下来几步把面板配成你自己的。每一步都能跳过，以后在左下角「设置 → 首次配置向导」里随时再改。") +
-        "<p>先在这台电脑上打开 IB Gateway 并登录。用实盘还是模拟盘，看你登录的是哪个账户，合天会自动认出来。还没装也可以先跳过。</p>" +
-        (state.data.can_import ? '<div class="sw-src"><p><strong>从旧电脑搬过来</strong></p><p>旧电脑的合天里点「设置 → 导出」，把文件拷过来。账本、设置和密钥都会带上，不用重新填。</p>' +
-          root.HetianTransfer.fieldsHtml("import") + '<div class="sw-row"><button type="button" class="sw-btn" data-sw="import">导入</button></div></div>' : "") +
-        note("合天能下单。每一笔都要你本人确认才会发出去，AI 和语音只能帮你填好，不能替你确认。");
+      if (!state.data.can_import) return head("欢迎使用合天", "每一步都能跳过，以后在「设置」里再改。");
+      return head("搬到这台电脑", "旧电脑上点「设置 → 导出」，把文件拷过来。") + root.HetianTransfer.fieldsHtml("import");
     },
     gateway: function () {
       var L = state.data.locked, p = state.probe;
-      return head("连接 IB Gateway", "合天通过这台电脑上的 IB Gateway（或 TWS）读取账户。请先打开它并登录。") + lockNote(["terminal", "host", "port", "client_id"]) +
+      return head("登录 IB Gateway", moved() ? "打开它并登录，连上后自动进入合天。" : "打开它并登录，再点「测试连接」。") + lockNote(["terminal", "host", "port", "client_id"]) +
+        (moved() ? "<details><summary>连不上？改端口</summary>" : "") +
         '<div class="sw-grid"><label class="sw-field"><span>用的是哪个程序</span><select class="sw-in" data-f="terminal"' + (L.terminal ? " disabled" : "") + '><option value="ibgateway">IB Gateway</option><option value="tws"' +
         (state.form.terminal === "tws" ? " selected" : "") + ">TWS</option></select></label>" +
         field("地址（只能是本机）", "host", "", L.host) + field("端口", "port", 'inputmode="numeric"', L.port) + field("client id", "client_id", 'inputmode="numeric"', L.client_id) + "</div>" +
-        "<p>端口要和 Gateway 里 API 设置的 Socket port 一样。没改过的话，" + (state.form.terminal === "tws" ? "TWS 登录实盘是 7496，模拟盘是 7497" : "Gateway 登录实盘是 4001，模拟盘是 4002") + "。client id 是给合天的编号，一般不用改。</p>" +
+        "<p>默认端口：" + (state.form.terminal === "tws" ? "实盘 7496，模拟盘 7497" : "实盘 4001，模拟盘 4002") + "。</p>" + (moved() ? "</details>" : "") +
         '<div class="sw-row"><button type="button" class="sw-btn" data-sw="probe"' + (state.busy ? " disabled" : "") + ">" + (state.busy ? "正在测试…" : "测试连接") + "</button></div>" +
-        '<div role="status">' + (p ? note("<strong>" + esc(p.title) + "</strong>" + esc(p.hint || ""), p.passed ? "is-ok" : "is-bad") + (p.passed && p.account ? accountCard() : "") : "") + "</div>" +
-        (state.data.follow ? "<p>实盘和模拟盘分开记账，不会混。以后换账户登录 Gateway，面板会自动重启一次，换到对应的账本。</p>" : "");
+        '<div role="status">' + (p ? note("<strong>" + esc(p.title) + "</strong>" + esc(p.hint || ""), p.passed ? "is-ok" : "is-bad") + (p.passed && p.account ? accountCard() : "") : "") + "</div>";
     },
     trading: function () {
       var row = function (on, text, extra, here) { return "<div" + (here ? ' class="is-here"' : "") + '><i aria-hidden="true">' + (on ? "✓" : "") + "</i>" + text + "<em>" + extra + "</em></div>"; };
-      return head("能不能下单，看 Gateway", "合天里没有下单开关。Gateway 勾着 Read-Only API（只读）时，任何订单都发不出去；取消勾选就能下单。") + accountCard() +
+      return head("能不能下单，看 Gateway", "Gateway 勾着 Read-Only API 就只能看，取消勾选才能下单。") + accountCard() +
         (!state.data.trading_enabled ? note("启动时的设置把下单关掉了（环境变量 IBKR_ENGINE_TRADING_ENABLED）。不管 Gateway 怎么设，现在都不能下单。", "is-bad") : "") +
         '<ol class="sw-steps"><li>在 ' + (state.form.terminal === "tws" ? "TWS 里打开 File → Global Configuration → API → Settings" : "IB Gateway 里打开 Configure → Settings → API → Settings") + "。</li><li>取消勾选 Read-Only API。</li><li>点 Apply，再点 OK。</li></ol>" +
         '<figure class="sw-shot" role="img" aria-label="示意图：API 设置里 Read-Only API 那一项不要打勾"><figcaption>示意图：API → Settings</figcaption>' +
         row(false, "Read-Only API", "这一项不要打勾", true) + row(true, "Allow connections from localhost only", "保持打勾") + "</figure>" +
         (state.data.readonly_confirmed
           ? note("<strong>Gateway 现在是只读</strong>上一次操作被 Gateway 以只读为由退回了。取消勾选后，要重启一次面板才会重新检查。", "is-bad")
-          : note("<strong>合天没法提前查到这一项</strong>Gateway 不会主动告诉合天有没有勾只读，只有订单被退回时才知道。请自己看一眼。")) +
-        "<p>不想下单，就一直勾着它，看持仓和盈亏不受影响。</p>";
+          : "");
     },
     timezone: function () {
       return head("你在哪个时区？", "顶栏会显示美东时间和你的本地时间。") + lockNote(["timezone"]) +
         '<label class="sw-field"><span>本地时区</span><select class="sw-in" data-f="timezone"' + (state.data.locked.timezone ? " disabled" : "") + ">" +
         tzNames().map(function (n) {
           return '<option value="' + esc(n) + '"' + (n === state.form.timezone ? " selected" : "") + ">" + esc(n) + (n === state.data.system_timezone ? "（本机）" : "") + "</option>";
-        }).join("") + "</select></label>" + note("这个时区现在是 " + esc(tzTime(state.form.timezone))) +
-        "<p>成交记录、报告里标着「香港」的时间列暂时不跟着变。</p>";
+        }).join("") + "</select></label>" + note("这个时区现在是 " + esc(tzTime(state.form.timezone)));
     },
     features: function () {
-      return head("要用哪些功能？", "不用的先关着，以后在「设置 → 功能」里随时打开。持仓、挂单、报告、记账和手动下单一直都在。") +
+      return head("要用哪些功能？", "不用的先关着，以后随时能开。") +
         root.FeatureSettings.listHtml(state.data.features);
     },
     people: function () {
-      return head("人员与分账", "只有你自己用，直接下一步。和别人合用一个账户时，在这里加人，就能分开算各自的盈亏。" + (state.data.follow ? "实盘和模拟盘各有一份名单，换账本后要各自加。" : "")) +
+      return head("人员与分账", "只有你自己用，直接下一步。") +
         state.people.map(function (p) {
           return '<div class="sw-row"><input class="sw-in" data-person="' + esc(p.id) + '" aria-label="名称" value="' + esc(p.name) + '"><button type="button" class="sw-btn" data-sw="rename" data-id="' + esc(p.id) + '">改名</button><span class="sw-tag">' + (p.id === state.owner ? "默认" : "") + "</span></div>";
         }).join("") +
@@ -196,8 +204,8 @@
         }).join("") + "</select></label>" : "");
     },
     flex: function () {
-      var intro = head("IBKR 对账单（可选）", "填了 Flex 令牌和查询编号，合天会每天自动取官方对账单，补齐历史成交和盈亏。");
-      if (state.data.mode !== "live") return intro + note("只有实盘有对账单。现在打开的是模拟盘账本，这一步直接跳过。以后用实盘账户登录 Gateway，再从设置里回来填。");
+      var intro = head("IBKR 对账单（可选）", "填了就每天自动补齐历史成交和盈亏。");
+      if (state.data.mode !== "live") return intro + note("只有实盘有对账单。以后登录实盘，再从设置里填。");
       var f = state.data.flex;
       return intro + "<p>在 IBKR 网站的 Performance &amp; Reports → Flex Queries 里创建查询、打开 Flex Web Service，就能拿到令牌和编号。</p>" +
         note("令牌：" + secretText("flex-token")) + secretInput("flex-token", "Flex 令牌") +
@@ -205,25 +213,23 @@
         '<label class="sw-field"><span>成交确认查询编号（可空）</span><input class="sw-in" data-flex="trade_confirm_query_id" inputmode="numeric" autocomplete="off" value="' + esc(f.trade_confirm_query_id) + '"></label></div>';
     },
     ai: function () {
-      return head("AI 密钥（可选）", "AI 助手、语音和新闻翻译用的是 Google Gemini。不填也能用面板的其他功能。") +
+      return head("AI 密钥（可选）", "AI 助手、语音和新闻翻译要用。") +
         '<p>在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 登录后可以创建密钥。</p>' +
-        note("Gemini 密钥：" + secretText("gemini-api-key")) + secretInput("gemini-api-key", "Gemini 密钥") +
-        "<p>密钥只存进这台 Mac 的钥匙串，不写进文件，页面上也不会再显示。</p>";
+        note("Gemini 密钥：" + secretText("gemini-api-key")) + secretInput("gemini-api-key", "Gemini 密钥");
     },
     news: function () {
-      return head("更多新闻源（可选）", "不填也有新闻：合天自带多家免费来源。在下面哪家有账号，就填哪家的密钥，新闻会更多。") +
+      return head("更多新闻源（可选）", "不填也有新闻。有账号的填上，新闻更多。") +
         (state.data.secret_problem ? note(esc(state.data.secret_problem), "is-bad") : "") +
         NEWS.map(function (n) {
           return '<div class="sw-src"><p><a href="' + n[1] + '" target="_blank" rel="noopener noreferrer">' + n[0] + "</a><em>" + newsText(n) + "</em></p>" +
             (state.data.secret_problem ? "" : '<div class="sw-grid">' + n[2].map(function (k) { return secretInput(k[0], n[0].split("（")[0] + " " + k[1]); }).join("") + "</div>") + "</div>";
-        }).join("") + "<p>保存后，下次更新新闻时就会用上，不用重启。密钥只存进这台 Mac 的钥匙串。</p>";
+        }).join("");
     },
     push: function () {
-      return head("消息推送（可选）", "有成交、断线、保证金偏低、期权快到期时，合天会把消息发到你填的地址。不填就只在面板里提醒。") +
+      return head("消息推送（可选）", "成交、断线这类提醒，也发到你填的地址。") +
         note("推送地址：" + secretText("webhook-url")) + secretInput("webhook-url", "推送地址（https:// 开头）") +
         (state.data.secrets["webhook-url"].source === "env" || state.data.secret_problem ? "" : secretInput("webhook-secret", "签名密钥（可空，用来确认消息是合天发的）")) +
-        note("<strong>填之前先看这两点</strong>消息里有成交的股票、数量和价格，保证金提醒里还有账户净值，请只填你自己的地址。消息是 JSON 格式，要由你自己的自动化服务接收，不能直接当手机通知用。") +
-        "<p>地址和密钥只存进这台 Mac 的钥匙串，重启面板后开始推送。</p>";
+        note("消息里有成交明细和账户净值，只填你自己的地址。内容是 JSON，不能直接当手机通知用。");
     },
     finish: function () {
       var s = state.data.settings;
@@ -247,6 +253,8 @@
 
   function footer() {
     var btn = function (act, label, cls) { return '<button type="button" class="sw-btn ' + (cls || "") + '" data-sw="' + act + '"' + (state.busy ? " disabled" : "") + ">" + label + "</button>"; };
+    if (state.at === "welcome" && state.data.can_import) return btn("next", "没有备份，全新开始", "is-text") + '<span class="sw-sp"></span>' + btn("import", "导入", "is-primary");
+    if (moved()) return btn("later", "稍后再登录", "is-text") + '<span class="sw-sp"></span>' + btn("enter", "进入合天", "is-primary");
     if (state.at === "welcome") return btn("skip-all", "全部跳过，直接进面板", "is-text") + '<span class="sw-sp"></span>' + btn("next", "开始配置", "is-primary");
     var html = btn("back", "上一步") + btn("later", state.first ? "稍后再配" : "关闭", "is-text") + '<span class="sw-sp"></span>';
     if (state.at !== "finish") return (state.at === "gateway" && !state.first ? html.replace(/^<button.*?<\/button>/, "") : html) + btn("skip", "跳过这步", "is-text") + btn("next", "下一步", "is-primary");
@@ -254,10 +262,11 @@
   }
 
   function paint() {
+    var one = moved() || (state.at === "welcome" && state.data.can_import);  // 只有一屏，不要左边的步骤栏
     var at = index(), box = el().querySelector(".sw-body"), top = box ? box.scrollTop : 0;
-    el().innerHTML = '<div class="sw-mask' + (state.first ? "" : " is-over") + '"><div class="sw-card" role="dialog" aria-modal="true" aria-label="首次配置向导"><div class="sw-side"><h2>配置合天</h2><ol>' +
-      steps().map(function (s, i) { return '<li class="' + (i === at ? "is-on" : i < at ? "is-done" : "") + '"' + (i === at ? ' aria-current="step"' : "") + ">" + (i + 1) + ". " + s[1] + "</li>"; }).join("") +
-      '</ol></div><div class="sw-main"><div class="sw-body">' + VIEWS[state.at]() +
+    el().innerHTML = '<div class="sw-mask' + (state.first ? "" : " is-over") + '"><div class="sw-card' + (one ? " is-one" : "") + '" role="dialog" aria-modal="true" aria-label="首次配置向导">' + (one ? "" : '<div class="sw-side"><h2>配置合天</h2><ol>' +
+      steps().map(function (s, i) { return '<li class="' + (i === at ? "is-on" : i < at ? "is-done" : "") + '"' + (i === at ? ' aria-current="step"' : "") + ">" + (i + 1) + ". " + s[1] + "</li>"; }).join("") + "</ol></div>") +
+      '<div class="sw-main"><div class="sw-body">' + VIEWS[state.at]() +
       '<div role="alert">' + (state.note ? note(esc(state.note.text), state.note.bad ? "is-bad" : "is-ok") : "") + "</div></div>" +
       '<div class="sw-foot">' + footer() + "</div></div></div></div>";
     if (box) el().querySelector(".sw-body").scrollTop = top;
@@ -394,6 +403,9 @@
     later: close,
     reopen: function () { open(state.first); },
     "skip-all": function () { run(function () { return finish(false); }); },
+    enter: function () {
+      run(function () { return Promise.resolve(SAVES.gateway()).then(function (ok) { return ok && finish(needRestart()); }); });
+    },
     done: function () { run(function () { return finish(false); }); },
     restart: function () { run(function () { return finish(true); }); },
     probe: function () { run(probe); },

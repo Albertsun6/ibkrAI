@@ -95,7 +95,7 @@ def _ready_to_move(staged: Path, root: Path, cfg: Any) -> None:
     home.mkdir(exist_ok=True)
     mark = read_json_safe(home / LAYOUT_FILE, {})
     old = mark.get("setup") or {}
-    atomic_write_json(home / LAYOUT_FILE, {**mark, "setup": {"status": "pending", "step": "gateway", "account": old.get("account") or cfg.account_mode}})
+    atomic_write_json(home / LAYOUT_FILE, {**mark, "setup": {"status": "pending", "step": "gateway", "moved": True, "account": old.get("account") or cfg.account_mode}})
 
     settings = dict(read_user_settings(root))
     account = {k: v for k, v in (settings.get("account") or {}).items() if k != "mode"}  # 不写死，登录什么账户就是什么

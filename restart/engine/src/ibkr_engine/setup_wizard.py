@@ -120,6 +120,7 @@ def setup_status(engine: Any) -> dict[str, Any]:
     return {
         "ok": True,
         "pending": state.get("status") == "pending",
+        "moved": state.get("moved") is True,
         "step": state.get("step") if state.get("step") in STEPS else STEPS[0],
         "settings": {
             "terminal": saved.ib_terminal,

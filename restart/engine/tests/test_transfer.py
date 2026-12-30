@@ -62,7 +62,7 @@ def test_whole_trip_to_a_new_mac(old_mac, tmp_path: Path, monkeypatch: pytest.Mo
     cfg = load_config(data_dir=layout.data, load_dotenv=False)
     assert (cfg.follow_account, cfg.account_mode, cfg.ib_port, cfg.ib_client_id, cfg.flex_query_id) == (True, "live", 4001, 33, "111111")
     assert cfg.cushion_red == 0.07 and "mode" not in read_user_settings(layout.data)["account"]
-    assert setup_state(layout.data) == {"status": "pending", "step": "gateway", "account": "live"}
+    assert setup_state(layout.data) == {"status": "pending", "step": "gateway", "moved": True, "account": "live"}
     meta = dict(sqlite3.connect(layout.data / "engine.db").execute("SELECT key, value FROM engine_meta"))
     assert (meta["account.kind"], meta["flex.trade_confirm_query_id"], meta["test.note"]) == ("live", "222222", "虚构")
 
