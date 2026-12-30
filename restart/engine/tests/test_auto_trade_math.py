@@ -271,9 +271,10 @@ def test_position_is_one_block_with_a_total():
     if not node:
         pytest.skip("本机没有 node")
     sets = [{"long": True, "qty": "80股", "avg": "100.20", "net": 40, "pct": 0.5, "rows": [{"qty": "40股", "price": p, "net": 20, "pct": 0.5, "at": "10:00"} for p in ("100.00", "100.40")]}]
+    sets.append({**sets[0], "long": False, "qty": "30股", "rows": []})
     code = f"globalThis.DeskUI = {{ esc: String, pnlCls: () => '' }}; require({json.dumps(str(JS.with_name('desk-ui-plan.js')))}); console.log(DeskUI.lotSets({json.dumps(sets)}))"
     out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
-    assert out.count("多 ") == 1 and "80股" in out and out.count("40股") == 2 and "做多" not in out
+    assert "<b>80股" in out and "<b>−30股" in out and out.count("40股") == 2 and "多" not in out and "空" not in out  # 卖空写负数
 
 
 def test_money_put_in_is_the_most_held_at_once():

@@ -196,7 +196,7 @@
   function lotSets(sets) {
     var gain = function (v, p) { v = Math.round(v); return '<b class="' + U.pnlCls(v) + '">' + (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US") + "</b><small>" + (p == null ? "" : pct(p)) + "</small>"; };
     return '<div class="dui-lot-sets num">' + sets.map(function (g) {
-      return '<div><div class="is-head"><b>' + (g.long ? "多 " : "空 ") + esc(g.qty) + '</b><span class="dui-muted">均价 ' + esc(g.avg) + "</span><span>" + gain(g.net, g.pct) + "</span></div>" + g.rows.map(function (r) {
+      return '<div><div class="is-head"><b>' + (g.long ? "" : "−") + esc(g.qty) + '</b><span class="dui-muted">均价 ' + esc(g.avg) + "</span><span>" + gain(g.net, g.pct) + "</span></div>" + g.rows.map(function (r) {
         return "<span>" + esc(r.qty) + "</span><b>" + esc(r.price) + "</b><span>" + gain(r.net, r.pct) + "</span><small>" + esc(r.at) + "</small>";
       }).join("") + "</div>";
     }).join("") + "</div>";

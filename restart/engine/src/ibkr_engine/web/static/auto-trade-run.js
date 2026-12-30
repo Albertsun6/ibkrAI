@@ -80,8 +80,7 @@
   function back(p) { var paid = spent(p); return paid ? net(p) / paid * 100 : null; }
   function figures(p) {
     var r = p.run, s = status(p);
-    var dl = !r || !r.count && !r.pos ? "" : "<dl><dt>持仓</dt><dd>" + (r.pos ? (r.pos > 0 ? "多 " : "空 ") + count(r.pos) : "0") + "</dd>" + (r.pos ? "<dt>均价</dt><dd>" + ctx.money(r.avg) + "</dd>" : "") + "</dl>" +
-      '<dl><dt data-tip="已经平掉的赚亏，减去到现在付的手续费">已平</dt><dd class="' + root.DeskUI.pnlCls(r.realized) + '">' + ctx.signed(r.realized) + "</dd>" +
+    var dl = !r || !r.count && !r.pos ? "" : '<dl><dt data-tip="已经平掉的赚亏，减去到现在付的手续费">已平</dt><dd class="' + root.DeskUI.pnlCls(r.realized) + '">' + ctx.signed(r.realized) + "</dd>" +
       (r.pos ? '<dt>浮动</dt><dd class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + '</dd></dl><dl><dt data-tip="现在这些打到止损再赚亏多少">止损时</dt><dd class="' + root.DeskUI.pnlCls(r.at_stop) + '">' + ctx.signed(r.at_stop) + "</dd>" : "") + "</dl>";
     var paid = spent(p);
     if (paid) dl += '<dl><dt data-tip="同时最多占用了多少钱，平掉再买的不重复算">投入</dt><dd>' + count(Math.round(paid)) + '</dd></dl>';
