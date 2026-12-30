@@ -290,7 +290,7 @@
         (p.state === "待开" ? U.button({ label: "修改", attr: 'data-at-edit="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' }) + deleteButton(p) : "") +
         '<span class="dui-acts" id="at-run-btns"></span><span class="dui-countdown" id="at-left"></span></div>',
         '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + '</span><span class="dui-muted">AT' + p.num + '</span><dl class="dui-facts" data-tip="预测的最低 ~ 最高"><dd>' + money(p.low) + " ~ " + money(p.high) + '</dd></dl><dl class="dui-facts" id="at-gap"></dl>' + (p.live ? '<div class="dui-facts" id="at-run"></div>' : "")]) + "</div>" +
-      '<div class="dui-split is-fill"><div class="dui-detail-box"><div id="at-chart"></div></div>' +
+      '<div class="dui-split is-fill"><div class="dui-detail-box"><div id="at-chart"></div></div><div class="dsplit" id="at-split" title="左右拖动调宽，双击复位"><i></i></div>' +
         (p.live ? '<div class="dui-detail-box" id="at-trades"></div>' : tradesHtml(U, p)) + "</div>" +
       '<div class="dui-detail-box is-line">' + U.foldButton(open, 'data-at-fold="1"', true) +
         '<button type="button" class="dui-meta" data-at-copy="' + esc(p.plan_id) + '" data-ai-exempt="pure-visual" data-tip="照这条再建一条，可以改了再提交">复制</button>' +
@@ -300,6 +300,18 @@
         return '<button type="button" class="dui-btn' + (x === p ? " is-on" : "") + '" data-at-row="' + esc(x.plan_id) + '" data-ai-exempt="route-nav">AT' + x.num + " " + esc(strategyName(x.strategy)) + "&nbsp; " + netHtml(x) + "</button>";
       }).join("") + "</div>" : "") +
       (editsHtml(p) ? '<div class="dui-detail-box">' + editsHtml(p) + "</div>" : ""));
+  }
+  /* 图和挂单之间能左右拖，宽度记在这台电脑上 */
+  function sideWidth(w) { document.documentElement.style.setProperty("--at-side", w + "px"); }
+  function bindSplit() {
+    var grip = $("at-split"), side = grip && grip.nextElementSibling, wide = 0;
+    if (!side) return;
+    side.id = side.id || "at-side";
+    try { wide = Number(localStorage.getItem("desk.atSideW")); } catch (_e) {}
+    if (wide) sideWidth(wide);
+    root.DeskDetail.bindDetailGrip(grip, side.id, 380, 410, function (w) { wide = w; $(side.id).style.width = ""; sideWidth(w); tick(); }, function () {
+      try { if (wide) localStorage.setItem("desk.atSideW", String(wide)); } catch (_e) {}
+    });
   }
   function foldOpen() { try { return localStorage.getItem("desk.atPlanOpen") === "1"; } catch (_e) { return false; } }
 
@@ -418,6 +430,7 @@
       main.innerHTML = detailHtml(U, id);
       var p = planOf(id);
       if (p && p.state !== "已结束") chartOf(p.symbol);
+      bindSplit();
     } else {
       var typing = document.activeElement && document.activeElement.id === "at-find";
       main.innerHTML = headHtml(U) + '<div id="at-table"></div>';

@@ -123,7 +123,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 }
 /* 监控页 */
 .dui-pin { position: sticky; top: 0; z-index: 20; }
-.dui-split { display: grid; grid-template-columns: minmax(0, 1fr) 410px; gap: 8px; }
+.dui-split { display: grid; grid-template-columns: minmax(0, 1fr) 8px min(var(--at-side, 410px), calc(100% - 388px)); }
+.dui-split > .dsplit { margin: 0; }
 .dui-lg .dui-detail-box { min-width: 0; }
 .dui-detail-box.is-line { flex-direction: row; flex-wrap: wrap; align-items: center; }
 .dui-btn.is-on { border-color: var(--c-brand); }
@@ -219,7 +220,8 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
   .dui-plan > .dui-rows { flex: auto; min-width: 0; }
   .dui-plan-chart:empty { display: none; }
   .dui-plan-chart .dui-levels { max-width: 460px; margin: 0 auto; }
-  .dui-split { grid-template-columns: minmax(0, 1fr); }
+  .dui-split { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .dui-split > .dsplit { display: none; }
   .dui-split.is-fill { flex: none; grid-template-rows: none; }
   #at-chart { flex: none; height: 460px; }
   .dui-top-row:has(> .dui-facts) { flex-wrap: wrap; }

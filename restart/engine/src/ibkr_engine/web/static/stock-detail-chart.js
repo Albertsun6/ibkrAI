@@ -295,14 +295,10 @@
       return Math.ceil(String(text).length * 7.4) + 18;
     }
     var rightPillTxt = (outTop ? "↑ " : (outBot ? "↓ " : "")) + money(lastPx !== null ? lastPx : hi);
-    var padL = compact ? 6 : 10;
-    var padR = (box && typeof box.lockedPadR === "number" && isFinite(box.lockedPadR) && box.lockedPadR >= 48)
-      ? Math.round(box.lockedPadR)
-      : (compact ? 58 : Math.max(72, axisBox(rightPillTxt)));
-    padR = Math.min(padR, 112);
-    if (W - padL - padR < 140) {
-      padR = Math.max(48, Math.min(padR, W - padL - 140));
-    }
+    var pctBase = !compact && W >= 440 && box && num(box.pctBase) > 0 ? num(box.pctBase) : null;  // 左边那列：比昨收涨跌多少
+    var padL = compact ? 6 : pctBase ? 70 : 10;
+    var padR = Math.min(112, box && box.lockedPadR >= 48 ? Math.round(box.lockedPadR) : compact ? 58 : Math.max(72, axisBox(rightPillTxt)));
+    if (W - padL - padR < 140) padR = Math.max(48, Math.min(padR, W - padL - 140));
     var plotL = padL;
     var plotW = Math.max(40, W - padL - padR);
     var plotR = plotL + plotW;
@@ -392,6 +388,8 @@
       });
       return d ? '<path class="' + keyClass(key) + '" d="' + d + '"/>' : "";
     }
+    var OVERLAY = { ma: ["ma5", "ma10", "ma20", "ma60"], ema: ["ema12", "ema26"], boll: ["boll_up", "boll_mid", "boll_dn"] };
+    function pushOverlay() { (OVERLAY[overlay] || []).forEach(function (k) { parts.push(pathOf(k, yPrice)); }); }
     function keyClass(key) {
       var map = {
         avg: "sd-avg",
@@ -422,6 +420,9 @@
     var yTicks = compact ? 2 : (PH < 110 ? 2 : (isLineLike ? Math.max(6, Math.min(14, Math.round(PH / 38))) : Math.max(4, Math.min(8, Math.round(PH / 64)))));
     var logLo = useLog ? Math.log(lo) : 0;
     var logHi = useLog ? Math.log(hi) : 0;
+    var yZero = pctBase && pctBase > lo && pctBase < hi ? yPrice(pctBase) : null;
+    if (yZero !== null && baseStyle !== "line") parts.push('<line class="sd-prev" x1="' + plotL + '" x2="' + plotR + '" y1="' + yZero.toFixed(1) + '" y2="' + yZero.toFixed(1) + '"/>');
+    if (yZero !== null && (yLastShown === null || Math.abs(yZero - yLastShown) >= 18)) pctTick(parts, plotL, yZero, pctBase, pctBase, null);
     for (var t = 0; t <= yTicks; t++) {
       var pv = useLog ? Math.exp(logLo + ((logHi - logLo) * t) / yTicks) : (lo + ((hi - lo) * t) / yTicks);
       var yy = yPrice(pv);
@@ -433,6 +434,7 @@
       parts.push(
         '<text class="sd-axis" data-y="' + yy.toFixed(1) + '" text-anchor="start" x="' + (plotR + 6).toFixed(1) + '" y="' + (yy + 4).toFixed(1) + '">' + esc(money(pv)) + "</text>"
       );
+      if (pctBase) pctTick(parts, plotL, yy, pv, pctBase, yZero);
     }
     var labelPx = isLineLike ? 78 : 64;
     var labelEvery = Math.max(1, Math.ceil((n * labelPx) / Math.max(plotW, 1)));
@@ -606,11 +608,7 @@
       }
       if (d) parts.push('<path class="sd-price sd-price-lb ' + (upLine ? "sd-price-up" : "sd-price-down") + '" d="' + d + '"/>');
       parts.push('<g clip-path="url(#sd-pclip)">' + pathOf("avg", yPrice));
-      if (baseStyle !== "line") {
-        if (overlay === "ma") ["ma5", "ma10", "ma20", "ma60"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
-        else if (overlay === "ema") ["ema12", "ema26"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
-        else if (overlay === "boll") ["boll_up", "boll_mid", "boll_dn"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
-      }
+      if (baseStyle !== "line") pushOverlay();
       parts.push("</g>");
     } else {
       bars.forEach(function (b, i) {
@@ -643,33 +641,26 @@
             '" height="' + Math.max(style === "hollow" && up ? 1.5 : 1, bot - top).toFixed(1) + '"/>'
         );
       });
-      if (overlay === "ma") ["ma5", "ma10", "ma20", "ma60"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
-      else if (overlay === "ema") ["ema12", "ema26"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
-      else if (overlay === "boll") ["boll_up", "boll_mid", "boll_dn"].forEach(function (k) { parts.push(pathOf(k, yPrice)); });
+      pushOverlay();
     }
+    var refTags = [], pills = [];  // pills：已放的标签
     if (!compact && box && Array.isArray(box.refLines) && box.refLines.length) {
-      var trdSvg = typeof window !== "undefined" ? window.DeskChartTrading : null, pills = [];  // pills：已放的标签
-      var ordSvgCtx = { lo: lo, hi: hi, plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, yPrice: yPrice, dragOrd: box.draggingOrder || null };
       box.refLines.forEach(function (ref) {
         if (!ref) return;
-        if (ref.isOrder && box.hasOrderOverlay && trdSvg && trdSvg.renderOrderLineSvg) {
-          trdSvg.renderOrderLineSvg(parts, ref, ordSvgCtx);
-          return;
-        }
         var rp = num(ref.price), ry = rp === null || rp < lo || rp > hi ? NaN : yPrice(rp);
         if (!isFinite(ry) || ry < topInset || ry > PH - botInset) return;
         var kind = ref.kind === "buy" ? "buy" : ref.kind === "sell" ? "sell" : ref.kind === "alert" ? "alert" : ref.kind === "stop" ? "stop" : "cost";
+        if (ref.ghost) { parts.push('<line class="sd-ref sd-ref-' + kind + ' is-ghost" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>'); return; }
         var lbl = String(ref.label || money(rp));
         var lw = Math.ceil(lbl.length * 6.8 + (lbl.match(/[^\x00-\xff]/g) || []).length * 6) + 12;
         var pillX = kind === "cost" ? (plotL + 6) : Math.max(plotL + 2, plotR - lw - 4);
         var pillY = Math.max(topInset + 1, Math.min(PH - botInset - 17, ry - 8));
         if (kind !== "cost") pills.forEach(function (q) { if (Math.abs(q.y - pillY) < 17 && pillX + lw > q.x) pillX = q.x - lw - 4; });  // 挨得近就往左让
         pills.push({ x: pillX, y: pillY });
-        parts.push(
-          '<line class="sd-ref sd-ref-' + kind + '" data-ref-label="' + esc(lbl) + '" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>' +
+        parts.push('<line class="sd-ref sd-ref-' + kind + (ref.wait ? " is-wait" : "") + '" data-ref-label="' + esc(lbl) + '" x1="' + plotL.toFixed(1) + '" x2="' + plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>');
+        refTags.push('<g' + (ref.ordKey ? ' class="sd-ref-tag' + (ref.canAmend ? " is-amendable" : "") + (ref.on ? " is-on" : "") + '" data-ord-key="' + esc(ref.ordKey) + '"' : "") + '>' +
           '<rect class="sd-ref-pill sd-ref-pill-' + kind + '" x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="' + lw + '" height="16" rx="4"/>' +
-          '<text class="sd-ref-t sd-ref-t-' + kind + '" text-anchor="middle" dominant-baseline="middle" x="' + (pillX + lw / 2).toFixed(1) + '" y="' + (pillY + 8).toFixed(1) + '">' + esc(lbl) + "</text>"
-        );
+          '<text class="sd-ref-t sd-ref-t-' + kind + '" text-anchor="middle" dominant-baseline="middle" x="' + (pillX + lw / 2).toFixed(1) + '" y="' + (pillY + 8).toFixed(1) + '">' + esc(lbl) + "</text></g>");
       });
     }
     if (!compact && box && Array.isArray(box.drawings) && box.drawings.length) {
@@ -745,11 +736,12 @@
       markExtreme(parts, bars, xAt, yPrice, isLineLike ? "close" : "low", false, plotL, plotR, PH, topInset, prevLabelY);
     }
     var lastTagHtml = pushLastPrice(parts, lastPx, dotIdx, yLast, outTop, outBot, topInset, botInset, showPct, liveBase, plotL, plotR, xAt, PH, W, {
-      compact: compact, tailInView: tailInView, barLastPx: barLastPx, barLast: barLast, liveLabel: liveLabel, liveSession: liveSession
+      compact: compact, tailInView: tailInView, barLastPx: barLastPx, barLast: barLast, liveLabel: liveLabel, liveSession: liveSession, pctBase: pctBase
     });
     parts.push('<line class="sd-cross" id="sd-cross" x1="' + plotL + '" x2="' + plotL + '" y1="0" y2="' + (subTop + SH) + '" visibility="hidden"/>');
     parts.push('<line class="sd-cross sd-cross-y" id="sd-cross-y" x1="' + plotL + '" x2="' + plotR + '" y1="0" y2="0" visibility="hidden"/>');
     parts.push('<rect class="sd-hit" id="sd-hit" x="' + plotL + '" y="0" width="' + plotW + '" height="' + (subTop + SH) + '"/>');
+    parts = parts.concat(refTags);  // 标签放在鼠标层上面，才点得到
     if (lastTagHtml) parts.push(lastTagHtml);
     if (chart && chart.stale_until) parts.push(staleTag(chart, plotL, plotR, PH - botInset));
     if (!compact && box && Array.isArray(box.barFills) && box.barFills.length && typeof window !== "undefined" && window.DeskChartTrading && window.DeskChartTrading.renderBarFillsSvg) {
@@ -759,7 +751,7 @@
     return (
       '<svg class="sd-chart" id="sd-chart" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="' +
       esc((box && box.symbol) || _ctx.symbol || "") + " " + aria + '" data-w="' + W + '" data-h="' + H + '" data-step="' + step + '" data-plotl="' + plotL + '" data-plotw="' + plotW + '" data-padl="' + padL + '" data-padr="' + padR + '" data-plotr="' + plotR + '" data-i0="' + i0 + '" data-count="' + n + '" data-n="' + n + '" data-slots="' + slots +
-      '" data-ph="' + PH + '" data-top-inset="' + topInset + '" data-bot-inset="' + botInset + '" data-sub-top="' + subTop + '" data-sh="' + SH + '" data-sub="' + esc(sub) + '" data-lo="' + lo + '" data-hi="' + hi + '" data-log="' + (useLog ? "1" : "0") + '" data-base="' + (base !== null ? base : "") + '">' + parts.join("") + "</svg>"
+      '" data-ph="' + PH + '" data-top-inset="' + topInset + '" data-bot-inset="' + botInset + '" data-sub-top="' + subTop + '" data-sh="' + SH + '" data-sub="' + esc(sub) + '" data-lo="' + lo + '" data-hi="' + hi + '" data-log="' + (useLog ? "1" : "0") + '" data-base="' + (base !== null ? base : "") + '" data-pct="' + (pctBase || "") + '">' + parts.join("") + "</svg>"
     );
   }
 
@@ -815,6 +807,7 @@
     }
     var prefix = outTop ? "↑ " : (outBot ? "↓ " : "");
     parts.push(lastPill(plotR + 4, yPill, prefix + money(lastPx), "right", svgW));
+    if (m.pctBase) parts.push(lastPill(plotL - 4, yPill, pctOf(lastPx, m.pctBase), "left", svgW));
     return tagHtml;
   }
 
@@ -827,6 +820,13 @@
     return '<g class="sd-last-tag sd-stale-tag" data-tip="' + esc(tip) + '"><title>' + esc(tip) + "</title>" +
       '<rect class="sd-last-tag-bg" x="' + (plotL + 6).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w + '" height="20" rx="4"/>' +
       '<text class="sd-last-tag-t" text-anchor="middle" dominant-baseline="middle" x="' + (plotL + 6 + w / 2).toFixed(1) + '" y="' + (y + 10).toFixed(1) + '">' + esc(label) + "</text></g>";
+  }
+
+  function pctOf(price, base) { var p = (price / base - 1) * 100, t = p.toFixed(2); return (Number(t) > 0 ? "+" : "") + (Number(t) === 0 ? "0.00" : t) + "%"; }
+  function pctTick(parts, plotL, y, price, base, yZero) {
+    if (yZero !== null && Math.abs(y - yZero) < 15) return;  // 给 0.00% 让位
+    var t = pctOf(price, base);
+    parts.push('<text class="sd-axis sd-pct' + (t === "0.00%" ? "" : t.charAt(0) === "+" ? " is-up" : " is-down") + '" data-y="' + y.toFixed(1) + '" text-anchor="end" x="' + (plotL - 6) + '" y="' + (y + 4).toFixed(1) + '">' + t + "</text>");
   }
 
   function lastPill(edge, y, label, side, svgW) {

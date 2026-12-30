@@ -2049,6 +2049,10 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .xhair-y { position: absolute; height: 0; border-top: 1px dashed var(--c-text-2); pointer-events: none; z-index: 4; opacity: .75; }
 .xhair-px, .xhair-pct, .xhair-tm { position: absolute; padding: 1px 6px; border-radius: var(--r-sm); background: var(--c-text); color: var(--c-bg); font-size: var(--fs-detail); font-weight: var(--fw-medium); line-height: 1.4; pointer-events: none; z-index: 5; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .xhair-px { left: auto; right: auto; box-sizing: border-box; text-align: center; height: 22px; line-height: 18px; padding: 2px 6px; z-index: 22; transform: translateY(-50%); }
+.xhair-pct { left: 2px; box-sizing: border-box; text-align: center; height: 22px; line-height: 18px; padding: 2px 4px; transform: translateY(-50%); }
+.xhair-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border: 2px solid var(--c-bg); border-radius: 50%; background: var(--c-text); box-sizing: border-box; pointer-events: none; z-index: 5; }
+.xhair-at { position: absolute; padding: 1px 6px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-bg); color: var(--c-text); font-size: var(--fs-detail); font-weight: var(--fw-medium); line-height: 1.4; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 5; white-space: nowrap; transform: translate(9px, -130%); }
+.xhair-at.is-left { transform: translate(calc(-100% - 9px), -130%); }
 .xhair-tm { bottom: 2px; transform: translateX(-50%); }
 .pbar-zoom { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding-left: 8px; }
 .desk-app .pd.pz { padding: 0 8px; color: var(--c-text-2); }
@@ -3681,7 +3685,7 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
 .scr-vseg { margin-left: 6px; }
 #page-news #news-q { width: 160px; }
 
-/* 个股主图：二维动图自动纵轴按钮、独立交互式挂单胶囊、远端挂单边缘浮标、十字线 [+] 与纯白高对比成交卡片 */
+/* 个股主图：二维动图自动纵轴按钮、点中挂单后的小卡、远端挂单边缘浮标、十字线 [+] 与纯白高对比成交卡片 */
 .c-ord-layer {
   position: absolute;
   inset: 0;
@@ -3689,42 +3693,23 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
   z-index: 15;
   overflow: hidden;
 }
-.c-ord-pill {
+.c-ord-card {
   position: absolute;
-  transform: translate(-50%, -50%);
   display: inline-flex;
   align-items: center;
+  height: 28px;
+  border: 1px solid var(--c-line);
   border-radius: var(--r-sm);
-  color: #ffffff;
+  background: var(--c-bg);
+  color: var(--c-text);
   font-size: var(--fs-detail);
-  font-weight: var(--fw-semibold);
-  font-variant-numeric: tabular-nums;
   box-shadow: 0 2px 6px rgba(7, 10, 19, 0.16);
   pointer-events: auto;
-  user-select: none;
   white-space: nowrap;
 }
-.c-ord-pill.is-sell { background: #cc1f1a; }
-.c-ord-pill.is-buy { background: #008f85; }
-.c-ord-pill.is-amendable { cursor: ns-resize; }
-.c-ord-pill.is-ro { cursor: default; opacity: .92; }
-.c-ord-pill:hover { box-shadow: 0 3px 10px rgba(7, 10, 19, 0.24); }
-.c-ord-body { padding: 2px 9px; display: inline-flex; align-items: center; gap: 6px; line-height: 1.4; }
-.c-ord-prog { opacity: .9; font-weight: var(--fw-regular); }
-.c-ord-arrow { padding: 0 5px; border-radius: var(--r-xs); background: rgba(255, 255, 255, .22); }
-.c-ord-x {
-  appearance: none;
-  border: 0;
-  border-left: 1px solid rgba(255, 255, 255, .28);
-  background: transparent;
-  color: #ffffff;
-  font-size: var(--fs-detail);
-  line-height: 1.4;
-  padding: 2px 7px;
-  cursor: pointer;
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
-}
-.c-ord-x:hover { background: rgba(0, 0, 0, .22); }
+.c-ord-card span { padding: 0 9px; }
+.c-ord-card button { appearance: none; height: 100%; padding: 0 10px; border: 0; border-left: 1px solid var(--c-line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.c-ord-card button:hover { background: var(--c-muted); }
 
 .c-edge-bar {
   position: absolute;
