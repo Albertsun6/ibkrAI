@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`236` 个业务模块（共 `106516` 行） · 前端静态 JS：`87` 个文件（共 `55805` 行）
+- 后端 Python：`236` 个业务模块（共 `106519` 行） · 前端静态 JS：`87` 个文件（共 `55805` 行）
 - HTTP/WS 路由：`181` 条 · SQLite 表：`36` 张 · 自动化测试：`214` 个文件 · 架构 ADR：`43` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -97,7 +97,7 @@
 - `restart/engine/src/ibkr_engine/notify.py` (82L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
 - `restart/engine/src/ibkr_engine/owner_change.py` (227L) — 归属修改的影响预览、改前记录与撤销（ADR-0036 补充）：预览只在内存账本副本上试算，绝不写真账本。
 - `restart/engine/src/ibkr_engine/owner_defaults.py` (72L) — 归属的默认值。新库只有「我」一个人；拆分前建的库继续用当年的两人默认（ADR-0037）。
-- `restart/engine/src/ibkr_engine/packaged/archive.py` (245L) — 安装版的备份：整个数据目录打成一个 zip，拷到哪台电脑都能恢复。
+- `restart/engine/src/ibkr_engine/packaged/archive.py` (248L) — 安装版的备份：整个数据目录打成一个 zip，拷到哪台电脑都能恢复。
 - `restart/engine/src/ibkr_engine/packaged/boot.py` (244L) — 安装版的启动入口：run.sh 总是用「当前版本」的 Python 调它。
 - `restart/engine/src/ibkr_engine/packaged/installer.py` (153L) — 安装的后半段：install.sh 把程序解开并核对好以后，用新版本自己的 Python 调它。
 - `restart/engine/src/ibkr_engine/packaged/release.py` (123L) — 找新版本、下载、核对、解开。更新地址可配置，不依赖 git，也不写死任何仓库。

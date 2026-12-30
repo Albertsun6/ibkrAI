@@ -18,6 +18,7 @@ import sqlite3
 import tempfile
 from typing import Any, BinaryIO, Iterable
 import zipfile
+import zlib
 
 from ibkr_engine import __version__
 from ibkr_engine.backup import is_forbidden_backup_file
@@ -188,7 +189,9 @@ def _extract(archive: Path, dest: Path) -> dict[str, Any]:
                     shutil.copyfileobj(src, out)
                 if _sha(target) != meta["sha256"]:
                     raise PackagedError("备份文件已经损坏，没有恢复。")
-    except (zipfile.BadZipFile, EOFError, OSError, KeyError, TypeError, ValueError) as exc:
+    except PackagedError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, KeyError, TypeError, ValueError) as exc:
         raise PackagedError("备份文件打不开或已经损坏，没有恢复。") from exc
     return manifest
 
