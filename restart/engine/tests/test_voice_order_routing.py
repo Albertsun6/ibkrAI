@@ -28,7 +28,7 @@ def say(engine, fake):
 
 
 @pytest.mark.parametrize("text", ["苹果涨到255就卖20股", "跌到136买50股，跌破133止损", "把苹果全部卖掉，限价250", "用两万块钱买苹果，按现价",
-                                  "苹果加仓10股，比现价低一块钱挂", "撤掉苹果的卖单", "给我手里的苹果挂个止损，135"])
+                                  "苹果加仓10股，比现价低一块钱挂", "撤掉苹果的卖单", "看看我的挂单", "给我手里的苹果挂个止损，135"])
 def test_needs_lookup_or_math_goes_to_model(say, text):
     r = say(text)
     assert r["status"] == "escalate_cloud" and r["utterance"] == text, r
