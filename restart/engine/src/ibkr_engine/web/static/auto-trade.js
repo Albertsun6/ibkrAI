@@ -262,12 +262,12 @@
     var real = r.low == null ? "" : U.kvCard("实际", [
       ["最低", money(r.low) + ' <span class="dui-muted">差 ' + money(Math.abs(p.low - r.low)) + "</span>"],
       ["最高", money(r.high) + ' <span class="dui-muted">差 ' + money(Math.abs(p.high - r.high)) + "</span>"]]);
-    return '<div class="dui-pin">' + U.topPanel([back + '<strong class="dui-code">' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
+    return '<div class="dui-pin">' + U.topPanel([back + '<span class="dui-hero" id="at-net" data-tip="盈亏，手续费已经减掉">' + netHtml(p) + '</span><span class="dui-pct" id="at-back" data-tip="盈亏 ÷ 投入"></span><strong class="dui-code">' + esc(p.symbol) + '</strong><span class="dui-muted">' + esc(nameOf(p.symbol) + (p.contract ? " " + p.contract : "")) + "</span>" +
         (ended ? "" : '<span class="dui-figure" id="at-last">--</span><span class="dui-pct" id="at-pct" data-tip="和昨天收盘比">--</span>') +
-        '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + '</span><span class="dui-muted">AT' + p.num + '</span><div class="dui-spacer">' +
+        '<div class="dui-spacer">' +
         (p.state === "待开" ? U.button({ label: "修改", attr: 'data-at-edit="' + esc(p.plan_id) + '" data-ai-exempt="destructive"' }) + deleteButton(p) : "") +
         '<span class="dui-acts" id="at-run-btns"></span><span class="dui-countdown" id="at-left"></span></div>',
-        '<dl class="dui-facts"><dt>盈亏</dt><dd id="at-net">' + netHtml(p) + '</dd></dl><dl class="dui-facts" id="at-gap"></dl>' + (p.live ? '<div class="dui-facts" id="at-run"></div>' : "")]) + "</div>" +
+        '<span class="dui-kind ' + look(p) + '">' + kindName(p) + "</span><span>" + esc(strategyName(p.strategy)) + '</span><span class="dui-muted">AT' + p.num + '</span><dl class="dui-facts" data-tip="预测的最低 ~ 最高"><dd>' + money(p.low) + " ~ " + money(p.high) + '</dd></dl><dl class="dui-facts" id="at-gap"></dl>' + (p.live ? '<div class="dui-facts" id="at-run"></div>' : "")]) + "</div>" +
       '<div class="dui-split is-fill"><div class="dui-detail-box"><div id="at-chart"></div></div>' +
         (p.live ? '<div class="dui-detail-box" id="at-trades"></div>' : tradesHtml(U, p)) + "</div>" +
       '<div class="dui-detail-box is-line">' + U.foldButton(open, 'data-at-fold="1"', true) +
@@ -280,6 +280,14 @@
       (editsHtml(p) ? '<div class="dui-detail-box">' + editsHtml(p) + "</div>" : ""));
   }
   function foldOpen() { try { return localStorage.getItem("desk.atPlanOpen") === "1"; } catch (_e) { return false; } }
+
+  /* 数字变了就闪一下，涨绿跌红 */
+  var shown = {};
+  function flash(el, was, value) {
+    if (was === value) return;
+    el.classList.remove("is-tick-up", "is-tick-down"); void el.offsetWidth;
+    el.classList.add(value > was ? "is-tick-up" : "is-tick-down");
+  }
 
   /* 每秒和每次来行情时只改会变的那几处，不重画整页 */
   function tick() {
@@ -296,7 +304,7 @@
           td.innerHTML = td._html = html;
           if (k === "last") {
             td._num = value;
-            if (was && value && was !== value) { td.classList.remove("is-tick-up", "is-tick-down"); void td.offsetWidth; td.classList.add(value > was ? "is-tick-up" : "is-tick-down"); }
+            if (was && value) flash(td, was, value);
           }
         });
       });
@@ -319,12 +327,16 @@
     }
     if (p.live) {
       root.AutoTradeRun.tick(p);
-      $("at-net").innerHTML = netHtml(p);
+      var value = netOf(p), pay = root.AutoTradeRun.back(p), html = netHtml(p);
+      if ($("at-net").innerHTML !== html) $("at-net").innerHTML = html;
+      $("at-back").innerHTML = pay == null ? "" : '<span class="' + U.pnlCls(pay) + '">' + U.pct(pay) + "</span>";
+      if (shown.id === p.plan_id && shown.net != null && value != null) flash($("at-net"), shown.net, value);
+      shown = { id: p.plan_id, net: value };
     }
     if (!$("at-chart") || !p.shares) return;
     if (p.state !== "已结束" && p.symbol !== "MNQ" && root.DeskChart) return stockChart($("at-chart"), p, last);
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
-    var html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: Math.max(350, $("at-chart").clientHeight - 4), levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
+    html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: Math.max(350, $("at-chart").clientHeight - 4), levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
   }
 
