@@ -400,6 +400,7 @@ class IbapiOrdersExecsMixin:
         if bool(getattr(order, "whatIf", False)):
             self._store_what_if(int(order_id), order_state)
             return
+        self.note_seen_order_id(order_id)
         incoming = self._build_observed_order(order_id, contract, order, order_state, completed=False)
         with self._lock:
             in_snapshot = self._orders_snapshot is not None
@@ -488,6 +489,7 @@ class IbapiOrdersExecsMixin:
         why_held: str = "",
         parent_id: int = 0,
     ) -> None:
+        self.note_seen_order_id(order_id)
         incoming = ObservedOrder(
             ib_order_id=int(order_id or 0),
             symbol="",

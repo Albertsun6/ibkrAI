@@ -195,6 +195,9 @@ class Gateway(EWrapper):
         if first and not self.missing:
             self.t.on_synced()
 
+    def fresh_id(self) -> None:
+        self.client.reqIds(-1)
+
     def place(self, o: Any, r: Any, transmit: bool = True) -> None:
         c = Contract()
         c.conId, c.symbol, c.secType, c.currency = r.con_id, r.plan["symbol"].replace(".", " "), r.sec_type, "USD"
@@ -234,8 +237,8 @@ class Gateway(EWrapper):
         self.client.accounts = [a.strip().upper() for a in accountsList.split(",") if a.strip()]
 
     def nextValidId(self, orderId: int) -> None:  # noqa: N802, N803
-        if not self.up:
-            self._put(self._hello, orderId)
+        self._put(self.t.on_next_id if self.up else self._hello, orderId)
+
 
     def connectionClosed(self) -> None:  # noqa: N802
         self._put(self._closed)
@@ -284,6 +287,7 @@ class Gateway(EWrapper):
                   int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
 
     def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
+        self.t.next_id = max(self.t.next_id, oid + 1 if oid < self.t.next_id + 10_000 else 0)  # 手动下的单用过的号，新单号要比它大
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
             self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why))

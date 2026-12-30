@@ -367,7 +367,7 @@ class Runner:
 
     # ---------- 对着目标补差 ----------
     def sync(self, t: Any) -> None:
-        if not self.running or self.rules is None or not t.ready:
+        if not self.running or self.rules is None or not t.ready or t.now() < t.renumber_until:
             return
         r = self.rules
         for what in list(r.asked):

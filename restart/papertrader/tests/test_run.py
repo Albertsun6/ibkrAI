@@ -1163,3 +1163,37 @@ def test_real_mismatch_is_remembered_across_a_quick_reconnect(rig):
     rig.gw.pump(0)
     rig.wait(20, 100.6)
     assert rig.ib.pos == 0
+
+
+def test_ids_used_by_hand_orders_are_skipped(rig):
+    """手动单用了更大的号，自己的新单号要跟上，不然盈透报重复。"""
+    rig.go()
+    n = rig.t.next_id
+    rig.gw._open_order(n + 50, 0, 999, 1, 1, 0.0, 1.0, "Submitted", "", "")
+    assert rig.t.next_id == n + 51
+    rig.gw.nextValidId(n + 90)
+    rig.gw.pump(0)
+    assert rig.t.next_id == n + 90
+
+
+@pytest.mark.parametrize("when", ["start", "running", "stuck"])
+def test_id_used_by_a_hand_order_is_replaced_without_pausing(rig, when):
+    """手动下单用掉了后面的号：换号重发，不停开仓、不多挂；一直撞才停下来等人。"""
+    if when == "running":
+        rig.go()
+        rig.wait(10, 102.0)
+    rig.ib.taken = 10**6 if when == "stuck" else rig.t.next_id + 40
+    if when == "stuck":
+        rig.ib.fresh = 5
+    if when != "running":
+        rig.go()
+        rig.wait(90, 102.0)
+        if when == "stuck":
+            assert "Duplicate" in rig.r.holds["trouble"] and not rig.live("entry")
+            assert len(rig.ib.sent) < 200
+            return
+    else:
+        rig.wait(30, 100.4)  # 成交一档，之后要补挂和护住的都用新号
+    rig.wait(30, 101.6)
+    assert not rig.r.holds and len(rig.live("entry")) + (rig.ib.pos != 0) == 6
+    assert rig.covered() == abs(rig.ib.pos)
