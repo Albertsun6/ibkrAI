@@ -30,6 +30,7 @@ CLIENT_ID = 76
 PAD = 900  # 开始前、截止后各多留 15 分钟
 LEAD = 60  # 前面再多存 60 根，图一开头就有均线
 STEPS = {"intraday": 60, "1min": 60, "5min": 300, "15min": 900}  # 能看的周期 → 一根几秒
+LOST = (326, 502, 504, 1100)  # 没连上，这一轮不用再问别的计划
 LIVE_KEY = spec_for("1min").key(0)  # 看盘那边 1 分钟线的键
 
 
@@ -123,11 +124,14 @@ class BarKeeper:
         due = now.timestamp() - PAD - simulate.SETTLE
         return [
             p for p in latest(conn)
-            if p["symbol"] != "MNQ" and p["end_ts"] <= due and self._tries.get(p["plan_id"], 0) < simulate.TRIES and not _file(self.data_dir, p["plan_id"]).exists()
+            if p["symbol"] != "MNQ" and p["shares"] and p["end_ts"] <= due and self._tries.get(p["plan_id"], 0) < simulate.TRIES and not _file(self.data_dir, p["plan_id"]).exists()
         ]  # fmt: skip
 
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
     def kick(self, conn: Any, now: datetime) -> bool:
-        if time.monotonic() < self._next or (self._thread is not None and self._thread.is_alive()):
+        if time.monotonic() < self._next or self.running():
             return False
         todo = self.pending(conn, now)
         if not todo:
@@ -155,9 +159,11 @@ class BarKeeper:
         try:
             got = client.history(simulate._contract(plan), datetime.fromtimestamp(plan["end_ts"] + PAD, UTC), "3 D", "1 min", rth=False)
         except HistoryError as exc:
-            if exc.code not in (162, 200):
+            if exc.code in LOST:
                 raise
             log.warning("AT%s 的 K 线没取到：%s", plan["num"], exc)
+            if not (exc.code == 200 or (exc.code == 162 and "no data" in str(exc).lower())):
+                return False  # 超时、请求太密之类，不算次数，也不挡后面的计划
             got = []
         bars = _cut([list(b[:7]) for b in got], plan)
         tries = self._tries[plan["plan_id"]] = self._tries.get(plan["plan_id"], 0) + 1

@@ -72,15 +72,31 @@ def test_newest_plan_goes_first_and_old_ones_are_still_filled_in(tmp_path, conn,
 
 def test_no_data_gives_up_after_three_tries_but_a_lost_connection_does_not_count(tmp_path, conn, monkeypatch):
     add(conn)
-    keep = keeper(tmp_path, monkeypatch, Client(HistoryError(1, "没连上")))
-    for _ in range(5):
-        keep.run(keep.pending(conn, at(KEEP)))
-    assert keep.pending(conn, at(KEEP))
-    assert keep.kick(conn, at(KEEP)) is False  # 刚失败过，先歇着
-    keep = keeper(tmp_path, monkeypatch, Client(HistoryError(162, "没有数据")))
+    keep = keeper(tmp_path, monkeypatch, Client())
+    for lost in (HistoryError(502, "没连上"), HistoryError(-1, "超时"), HistoryError(162, "TWS session is connected from a different IP address")):
+        monkeypatch.setattr(plan_bars, "HistoryClient", lambda *a, lost=lost: Client(lost))
+        for _ in range(simulate.TRIES + 1):
+            keep.run(keep.pending(conn, at(KEEP)))
+        assert keep.pending(conn, at(KEEP)), lost
+        assert keep.kick(conn, at(KEEP)) is False  # 刚失败过，先歇着
+    keep = keeper(tmp_path, monkeypatch, Client(HistoryError(162, "query returned no data")))
     for _ in range(simulate.TRIES):
         keep.run(keep.pending(conn, at(KEEP)))
     assert keep.pending(conn, at(KEEP)) == [] and plan_bars.saved(tmp_path, "p1") is None
+
+
+def test_one_bad_plan_does_not_block_the_older_ones(tmp_path, conn, monkeypatch):
+    class Bad(Client):
+        def history(self, contract, end, *a, **k):
+            if end.timestamp() > END:
+                raise HistoryError(-1, "超时")
+            return super().history(contract, end, *a, **k)
+
+    add(conn, "good", 1, start=START - 86400, end=END - 86400)
+    add(conn, "bad", 2)
+    keep = keeper(tmp_path, monkeypatch, Bad())
+    keep.run(keep.pending(conn, at(KEEP)))
+    assert [p["plan_id"] for p in keep.pending(conn, at(KEEP))] == ["bad"]
 
 
 def test_bars_that_stop_short_are_not_kept_until_the_last_try(tmp_path, conn, monkeypatch):

@@ -1281,8 +1281,9 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         if getattr(self.broker, "queue_daily_bars", None) is None or not features.on("grid"):
             return
         try:
-            self.auto_trade_sim.kick(self.store.conn, self.clock.now_utc())
-            if not self.auto_trade_sim.running():  # 两边不同时取，少占历史数据额度
+            if not self.auto_trade_bars.running():  # 两边不同时取，少占历史数据额度
+                self.auto_trade_sim.kick(self.store.conn, self.clock.now_utc())
+            if not self.auto_trade_sim.running():
                 self.auto_trade_bars.kick(self.store.conn, self.clock.now_utc())
         except Exception:
             log.exception("自动交易模拟没启动")
