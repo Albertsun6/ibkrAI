@@ -513,6 +513,241 @@ def test_error_long_after_is_a_new_one(rig):
     assert "margin" in rig.r.holds["trouble"]
 
 
+# ---------- 第二轮评审 ----------
+def status_first(rig, price, cap):
+    """成交了一部分：状态先到，成交明细压在手里还给测试。"""
+    rig.ib.slow, rig.ib.cap = True, cap
+    rig.ib.trade(price)
+    late, rig.ib.late, rig.ib.slow, rig.ib.cap = rig.ib.late, [], False, 0
+    for name, args in late:
+        if name in ("orderStatus", "openOrder"):
+            getattr(rig.gw, name)(*args)
+    return [m for m in late if m[0] not in ("orderStatus", "openOrder")]
+
+
+def beat(rig, sec=1.0):
+    """盈透每条回话要过一拍才到，两边谁也不等谁。"""
+    rig.ib.slow = True
+    rig.t.tick()
+    rig.t.flush()
+    rig.gw.pump(0)
+    rig.ib.now += sec
+    rig.ib.slow = False
+    rig.ib.deliver()
+
+
+@pytest.mark.parametrize("no", [None, (201, "no"), (105, "x"), (2102, "w")])
+@pytest.mark.parametrize("cap", [40, 60])
+def test_clock_fills_in_pieces_at_the_deadline(rig, cap, no):
+    """到点单分几次成交，状态比明细先到：它正在成交就不去改它，更不能另发平仓单平成反方向。"""
+    hold_100(rig)
+    assert edit(rig, end_ts=SOON) == ""
+    rig.wait(SOON - 5 - rig.ts, 101.0)
+    if no:
+        rig.ib.refuse_change["clock"] = no
+    sent, rig.ib.cap = len(rig.ib.sent), cap
+    for _ in range(10):
+        rig.bar(101.0)
+        assert rig.ib.pos >= 0
+    assert rig.ib.pos == 0 and "clock" not in kinds(rig, sent)
+
+
+def test_clock_is_left_alone_once_it_is_due(rig):
+    """到点以后，数量看着偏大也不改：盈透正在成交它。"""
+    hold_100(rig)
+    assert edit(rig, end_ts=SOON) == ""
+    rig.wait(SOON - 5 - rig.ts, 101.0)
+    sent, rig.ib.cap = len(rig.ib.sent), 0
+    rig.ib.now = SOON + 1.0
+    x = next(x for x in rig.ib.active() if x.gat and x.side < 0)
+    x.qty += 5
+    rig.ib._open(x)
+    rig.gw.pump(0)
+    rig.t.tick()
+    rig.t.flush()
+    assert "clock" not in kinds(rig, sent)
+
+
+def test_profit_reported_before_its_details(rig):
+    """止盈成交 40 股、明细晚到：到点单不能在 60 和 100 之间来回改。"""
+    hold_100(rig)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.wait(60, 101.0)
+    clock, sent = next(x.oid for x in rig.ib.active() if x.gat and x.side < 0), len(rig.ib.sent)
+    late = status_first(rig, 103.6, 40)
+    for _ in range(30):
+        beat(rig, 0.1)
+    assert {int(r.order.totalQuantity) for r in rig.ib.sent[sent:] if r.orderId == clock} <= {60} and len(rig.ib.sent) - sent < 6
+    for name, args in late:
+        getattr(rig.gw, name)(*args)
+    rig.wait(20, 101.0)
+    x = rig.ib.book[clock]
+    assert x.state == "live" and x.qty - x.filled == 60 == rig.covered() == rig.r.pos["b0"]
+
+
+def test_new_clock_leaves_out_shares_on_the_way(rig):
+    """换新的到点单时，止盈已经成交 40 股、明细还没到：新的只挂 60 股。"""
+    hold_100(rig)
+    rig.ib.refuse_change["clock"] = (201, "no")
+    status_first(rig, 103.6, 40)
+    old = next(x.oid for x in rig.ib.active() if x.gat and x.side < 0)
+    assert edit(rig, end_ts=LATE) == ""
+    for _ in range(12):
+        beat(rig)
+    x = next(x for x in rig.ib.active() if x.gat and x.side < 0)
+    assert x.oid != old and x.gat == STAMP[LATE] and x.qty - x.filled == 60
+
+
+def test_too_big_clock_shrinks_while_filling_every_second(rig):
+    """止盈每秒成交一股、一直不停：偏大的到点单照样要改小。"""
+    hold_100(rig)
+    clock = next(x for x in rig.ib.active() if x.gat and x.side < 0)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.wait(20, 101.0)
+    rig.ib.cap, low = 1, 9
+    for i in range(20):
+        if i == 3:
+            rig.ib.book[clock.oid].qty += 5  # 盈透那边比手里多出 5 股
+        rig.ib.trade(103.6)
+        rig.gw.pump(0)
+        rig.ib.now += 1
+        rig.t.tick()
+        rig.t.flush()
+        rig.gw.pump(0)
+        x = rig.ib.book[clock.oid]
+        low = min(low, x.qty - x.filled - rig.r.pos["b0"]) if i > 5 else 9
+    assert low == 0 < rig.r.pos["b0"]
+
+
+@pytest.mark.parametrize("first", ["stop", "clock"])
+def test_stop_comes_back_when_a_cancel_is_never_answered(rig, first):
+    """撤单一直没回音时，止损不能一直等它；也不能用还有单正在撤的旧组名补。"""
+    hold_100(rig)
+    rig.ib.refuse_change["clock"], rig.ib.hang_cancel = (201, "no"), True
+    old = {x.ref.rsplit("-", 1)[1]: x for x in rig.ib.active() if x.side < 0}
+    assert edit(rig, end_ts=LATE) == ""
+    rig.settle()
+    rig.ib.kill(old["guard"])
+    rig.gw.pump(0)
+    if first == "clock":
+        rig.t.flush()
+        rig.ib.kill(old["clock"])
+    sent = len(rig.ib.sent)
+    rig.wait(10, 101.0)
+    assert rig.covered() == 100 == rig.ib.pos and not rig.r.job and not rig.r.holds
+    assert not [r for r in rig.ib.sent[sent:] if r.order.ocaGroup and r.order.ocaGroup == old["take"].oca]
+
+
+def test_waits_a_moment_before_reusing_the_group(rig):
+    """旧到点单撤掉的消息先到，同组的过一会才跟着没：这几秒不往旧组里补单，补了会被拒。"""
+    hold_100(rig)
+    rig.ib.refuse_change["clock"], rig.ib.hang_cancel = (201, "no"), True
+    old = {x.ref.rsplit("-", 1)[1]: x for x in rig.ib.active() if x.side < 0}
+    assert edit(rig, end_ts=LATE) == ""
+    rig.settle()
+    sent = len(rig.ib.sent)
+    rig.ib.kill(old["clock"])
+    rig.settle()
+    assert not kinds(rig, sent)
+    rig.ib.spent.add(old["take"].oca)
+    rig.ib.kill(old["take"])
+    rig.ib.kill(old["guard"])
+    rig.ib.hang_cancel = False
+    rig.wait(10, 101.0)
+    assert rig.covered() == 100 == rig.ib.pos and {x.gat for x in rig.ib.active() if x.gat} == {STAMP[LATE]} and not rig.r.holds
+
+
+def test_still_processing_only_tries_once_more(tmp_path):
+    """每次都先说改好了、又说 2102 没改：同一个截止只多试一次，再不行就换新的。"""
+    rig = Rig(Store(tmp_path))
+    hold_100(rig)
+    old = next(x for x in rig.ib.active() if x.gat and x.side < 0).oid
+    sent = len(rig.ib.sent)
+    assert edit(rig, end_ts=LATE) == ""
+    for _ in range(6):
+        rig.settle()
+        x = rig.ib.book[old]
+        if x.state == "live" and x.gat == STAMP[LATE]:
+            x.gat = STAMP[OLD]
+            rig.gw.error(old, 0, 2102, "still being processed", "")
+        rig.bar(101.0)
+    rig.wait(10, 101.0)
+    assert len([r for r in rig.ib.sent[sent:] if r.orderId == old]) == 2 and rig.ib.book[old].state == "dead"
+    assert {x.gat for x in rig.ib.active() if x.gat} == {STAMP[LATE]} and rig.covered() == 100 and not rig.r.holds
+
+
+def test_quantity_refused_later_is_not_about_the_time(rig):
+    """截止早改好了，后来改数量被拒：是真的被拒，照旧停开新仓。"""
+    hold_100(rig)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.settle()
+    clock = next(x.oid for x in rig.ib.active() if x.gat and x.side < 0)
+    rig.ib.now += 6
+    rig.ib.refuse_change["clock"] = (201, "margin")
+    rig.t.change(rig.t.orders[clock], qty=90)
+    rig.t.flush()
+    rig.gw.pump(0)
+    assert "margin" in rig.r.holds["trouble"] and rig.ib.book[clock].state == "live"
+
+
+def test_grace_starts_when_it_is_confirmed(tmp_path):
+    """确认晚到 8 秒，再过 3 秒又说没改成：还在观察期里，换新的，不停开新仓。"""
+    rig = Rig(Store(tmp_path))
+    rig.go()
+    rig.ib.deaf = {"clock"}
+    assert edit(rig, end_ts=LATE) == ""
+    rig.t.flush()
+    rig.ib.now += 8
+    rig.ib.deaf = set()
+    x = rig.live("clock")[0]
+    x.gat = STAMP[LATE]
+    rig.ib._open(x)
+    rig.gw.pump(0)
+    rig.ib.now += 3
+    rig.gw.error(x.oid, 0, 201, "no", "")
+    rig.gw.pump(0)
+    assert rig.t.orders[x.oid].stuck and not rig.r.holds
+
+
+@pytest.mark.parametrize("why", ["", "margin"])
+def test_refusal_just_before_the_old_deadline(tmp_path, why):
+    """旧截止前 3 秒进场单没了：没原因算到点作废，盈透说了是保证金不够就要停下来提醒。"""
+    rig = real(tmp_path)
+    rig.go()
+    rig.wait(OLD - 60 - rig.ts, 102.0)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.t.flush()  # 到点单先改
+    for f in rig.t.feeds.values():
+        f.bar_at = 0.0  # 行情没了，进场单先不改
+    rig.gw.pump(0)
+    e = rig.live("entry")[0]
+    rig.ib.now = OLD - 3.0
+    rig.t.tick()
+    rig.t.flush()
+    o = rig.t.orders[e.oid]
+    assert o.until == OLD and not o.ending and e.state == "live"
+    rig.gw.orderStatus(e.oid, "Cancelled", 0, 100, 0.0, 0, 0, 0.0, 0, "", 0.0) if not why else rig.gw.error(e.oid, 0, 202, f"Order Canceled - reason:{why}", "")
+    rig.gw.pump(0)
+    assert ("margin" in rig.r.holds.get("trouble", "")) == bool(why)
+
+
+def test_old_time_then_no_time(rig):
+    """先回报的是旧时间，后来的回报读不出时间：不能当改好了。"""
+    hold_100(rig)
+    rig.ib.deaf = {"clock"}
+    old = next(x for x in rig.ib.active() if x.gat and x.side < 0)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.t.flush()
+    rig.ib._open(old)
+    rig.gw.pump(0)
+    rig.ib.zone = "none"
+    rig.ib.now += 7
+    rig.ib._open(old)
+    rig.gw.pump(0)
+    rig.wait(20, 101.0)
+    assert old.state == "dead" and {x.gat for x in rig.ib.active() if x.gat} == {STAMP[LATE]} and rig.covered() == 100
+
+
 def test_second_edit_refused_goes_back_to_the_first(rig):
     """连改两次、第二次被拒：退回的是第一次的时间，不是最早的。"""
     rig.go()

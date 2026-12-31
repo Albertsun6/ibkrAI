@@ -184,6 +184,8 @@ class Trader:
         for k, v in new.items():
             setattr(o, k, int(v) if k == "qty" else v)
         o.changed = o.amended = self.now()
+        if new.keys() & {"until", "after"}:
+            o.timed = self.now()
         self.outbox.append(("place", o))
 
     def cancel(self, o: Order) -> None:
@@ -250,7 +252,7 @@ class Trader:
         log.warning("%s 截止没改成：%s", o.ref, why)
         self.store.log(o.oid, "not_moved", {"ref": o.ref, "end": o.until or o.after, "why": why, "final": final})
         self._undo(o)
-        o.refused, o.stuck, o.rev = False, final, -1
+        o.refused, o.stuck, o.rev = False, self.now() if final else 0.0, -1
         if o.parent:
             self.orders[o.parent].rev = -1  # 整组重新看一遍
 
@@ -316,8 +318,8 @@ class Trader:
             if qty and not o.ending and self.now() - o.changed > 1:
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
             self._heard(o, end)
-            blind = o.after and not end and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
-            if qty and o.before is not None and self.now() - o.amended > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
+            blind = o.after and not end and not o.seen and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
+            if qty and o.before is not None and self.now() - (o.timed if o.retimed else o.amended) > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
                 o.before = None  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
         elif status in GONE_STATES and o.state != "dead":
             self._dead(o, o.why)
@@ -330,7 +332,7 @@ class Trader:
             return
         o.seen = end
         if was and not o.moving:  # 刚确认，观察期从这时算
-            o.amended, o.again = self.now(), 0.0
+            o.timed = self.now()
         elif sure and end != (o.until or o.after):  # 确认过又变回去了
             self._not_moved(o, "盈透那边的时间又变了")
 
@@ -340,7 +342,7 @@ class Trader:
             return
         self.store.log(oid, "error", {"ref": o.ref, "perm": o.perm, "code": code, "text": text})
         why = f"{code} {text}"[:120]
-        if o.retimed and not o.moving and self.now() - o.amended > 5:
+        if o.retimed and not o.moving and self.now() - o.timed > 5:
             o.before = None  # 截止早改好了，这个错和它无关
         if code == 202 and o.kind == "entry" and not o.ending and text.partition("reason:")[2].strip():
             o.why = o.why or why
@@ -352,7 +354,8 @@ class Trader:
         elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
             log.info("%s 改不了或撤不了 %s %s", o.ref, code, text)
         elif o.retimed and o.state == "live" and (code == 2102 or code not in (399, 404) and not 2100 <= code < 2200):
-            again, o.again = code == 2102 and not o.again, self.now() + 2
+            end = o.until or o.after
+            again, o.tried, o.again = code == 2102 and o.tried != end, end, self.now() + 2
             self._not_moved(o, why, not again)
             self.runners[o.plan_id].sync(self)
         elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
