@@ -163,6 +163,13 @@ def test_zero_rules_never_send_what_was_not_recorded(gw):
         assert rules.place_error(oid, None, None) and rules.cancel_error(oid)
 
 
+@pytest.mark.parametrize(("flag", "ok"), [(False, True), (True, False), (None, False)])
+def test_zero_rules_refuse_a_trial_flag(gw, flag, ok):
+    rules = M.ZeroRules("模拟盘", gw.port, "paper")
+    rules.now = 5
+    assert bool(rules.place_error(5, None, type("O", (), {"whatIf": flag}))) is not ok
+
+
 def test_chinese_gateway_echo_is_cleaned_before_resending(rig, gw):
     """中文网关把没填的字段回成中文，原样发回会被 10363 拒。条件、止损、组别这些要留着。"""
     perm = hand(gw, 5, tif="GTC", ocaGroup="g", ocaType=1, orderRef="keep-me", account="DU0000000", orderType="STP LMT", auxPrice=1.1)

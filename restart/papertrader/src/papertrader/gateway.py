@@ -337,12 +337,14 @@ class Gateway(EWrapper):
             log.info("盈透 %s %s %s", rid, code, text)
 
     def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
+        if getattr(order, "whatIf", False):  # 只是有人在问保证金，不是挂单
+            return self._put(self.t.saw_id, int(orderId))
         self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
                   int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""),
                   str(order.goodTillDate or ""), str(order.goodAfterTime or ""))  # fmt: skip
 
     def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str, gtd: str = "", gat: str = "") -> None:
-        self.t.next_id = max(self.t.next_id, oid + 1 if oid < self.t.next_id + 10_000 else 0)  # 手动下的单用过的号，新单号要比它大
+        self.t.saw_id(oid)
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
             if status not in ("Cancelled", "ApiCancelled", "Filled"):

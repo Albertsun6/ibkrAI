@@ -24,7 +24,7 @@ from ibkr_engine.grid.paper import IDLE, TAKEN, Live, Paper, leftovers, read_acc
 
 SRC = Path(__file__).resolve().parents[1] / "src/ibkr_engine"
 START = datetime(2026, 12, 29, 14, 0, tzinfo=UTC)  # 周二美东 9:00
-PAPER = NS(is_paper=True, ib_port=4002)
+PAPER = NS(is_paper=True, ib_port=4002, ib_client_id=31)
 
 
 def item(symbol="ABCD", start=START, minutes=120, **more):
@@ -87,7 +87,7 @@ def test_closed_hours_are_told_in_hong_kong_time(start, why):
     assert session_error({"symbol": "ABCD", "start_ts": ts, "end_ts": ts + 150 * 60}) == why
 
 
-@pytest.mark.parametrize("cfg", [NS(is_paper=False, ib_port=4002), NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4001), NS(is_paper=True, ib_port=7496)])
+@pytest.mark.parametrize("cfg", [NS(is_paper=False, ib_port=4002, ib_client_id=31), NS(is_paper=True, ib_port=4001, ib_client_id=31), NS(is_paper=False, ib_port=4001, ib_client_id=31), NS(is_paper=True, ib_port=7496, ib_client_id=31)])
 def test_never_starts_off_paper(tmp_path, monkeypatch, cfg):
     monkeypatch.setattr("ibkr_engine.grid.paper.subprocess.Popen", lambda *a, **k: pytest.fail("启动了"))
     assert not Paper.ready(cfg)
@@ -107,7 +107,7 @@ for _ in range(30):
 def test_start_hands_over_no_secrets(tmp_path, monkeypatch):
     monkeypatch.setenv("SOME_API_KEY", "x")
     p = Paper(tmp_path)
-    assert p.command(PAPER)[1:] == ["-m", "papertrader", "--data-dir", str(tmp_path), "--port", "4002"]
+    assert p.command(PAPER)[1:] == ["-m", "papertrader", "--data-dir", str(tmp_path), "--port", "4002", "--desk", "31"]
     monkeypatch.setattr(p, "command", lambda cfg: [sys.executable, "-c", FAKE, str(tmp_path)])
     p.start(PAPER)
     try:
@@ -229,7 +229,7 @@ def test_real_command_loads_and_refuses_a_live_port(tmp_path, monkeypatch):
     """用真的启动命令和环境跑一次：代码都加载得到，端口不对就退出，不连任何网关。"""
     p = Paper(tmp_path)
     real = Paper.command
-    monkeypatch.setattr(p, "command", lambda cfg: real(p, NS(ib_port=1)))
+    monkeypatch.setattr(p, "command", lambda cfg: real(p, NS(ib_port=1, ib_client_id=31)))
     with pytest.raises(PlanError):
         p.start(PAPER)
     assert p.proc.returncode == 2, (p.folder / "paper.log").read_text()
@@ -254,7 +254,7 @@ def test_buttons_need_csrf(web, name):
 
 def test_live_engine_refuses_over_http(engine, web, monkeypatch):
     client, headers = web
-    monkeypatch.setattr(engine.auto_trade_paper, "ready", lambda cfg: Paper.ready(NS(is_paper=False, ib_port=4001)))
+    monkeypatch.setattr(engine.auto_trade_paper, "ready", lambda cfg: Paper.ready(NS(is_paper=False, ib_port=4001, ib_client_id=31)))
     assert client.get("/api/auto-trade/plans").json()["paper"]["ready"] is False
     priced(engine, monkeypatch)
     res = client.post("/api/auto-trade/plans", json={**item(start=engine.clock.now_utc()), "now": True}, headers=headers)
@@ -268,7 +268,7 @@ def test_bad_commands_are_refused(web, monkeypatch, engine, body):
 
 
 # ---------- 实盘（ADR-0042） ----------
-REAL = NS(is_paper=False, ib_port=4001)
+REAL = NS(is_paper=False, ib_port=4001, ib_client_id=31)
 
 
 @pytest.fixture
@@ -291,7 +291,7 @@ def test_live_can_be_switched_off(tmp_path, monkeypatch):
         Live(tmp_path).set_account(REAL, ["U00000000"])
 
 
-@pytest.mark.parametrize("cfg", [NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4002), NS(is_paper=False, ib_port=7497), PAPER])
+@pytest.mark.parametrize("cfg", [NS(is_paper=True, ib_port=4001, ib_client_id=31), NS(is_paper=False, ib_port=4002, ib_client_id=31), NS(is_paper=False, ib_port=7497, ib_client_id=31), PAPER])
 def test_live_never_starts_off_the_live_account(one, opened, started, cfg):
     p, plan = one
     p.approve(plan)
@@ -417,6 +417,7 @@ def test_live_over_http(engine, web, monkeypatch, opened, started):
     page = lambda: client.get("/api/auto-trade/plans").json()  # noqa: E731
     logged = []
     monkeypatch.setattr(engine.broker._inner, "managed_accounts", lambda: logged)
+    monkeypatch.setattr("ibkr_engine.web.routes_auto_trade.check_sides", lambda rt, raw: {"ok": True, "state": "ok", "text": "", "notes": []})  # 保证金另测
     assert send(book="live").status_code == 400 and not page()["plans"]
     logged.append("U00000000")
     for old in ({"book": "paper"}, {}):  # 页面是连模拟盘时打开的，或升级前的旧页面

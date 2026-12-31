@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from ibkr_engine.grid import paper as switch
-from papertrader import guard, live
+from ibkr_engine.orderd.place import Place
+from papertrader import afford, guard, live
 from papertrader.gateway import LOST, Gateway
 from papertrader.runner import LATE
 from papertrader.store import COMMAND_TTL, Store
@@ -170,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data-dir", type=Path, required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--live", action="store_true")
+    ap.add_argument("--desk", type=int, default=0, help="手动下单程序的编号，开始前请它代问保证金；没给就问不到，不会开始")
     args = ap.parse_args(argv)
     if not args.live and args.port not in guard.PAPER_PORTS:
         print(f"{args.port} 不是模拟盘端口，不启动", file=sys.stderr)
@@ -200,6 +202,8 @@ def main(argv: list[str] | None = None) -> int:
         trader.feeds.setdefault(r.plan["symbol"], type(trader).feed_for(r))
     gw = trader.gw = Gateway(trader, args.port)
     app = App(store, trader, gw)
+    if args.desk:
+        trader.afford.ask = afford.asker(Place.of(args.data_dir, args.port, args.desk, name))
     signal.signal(signal.SIGTERM, lambda *_: setattr(app, "quit", True))
     signal.signal(signal.SIGINT, lambda *_: setattr(app, "quit", True))
     try:

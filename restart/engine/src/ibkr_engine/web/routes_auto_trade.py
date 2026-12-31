@@ -43,6 +43,12 @@ def register_auto_trade_routes(
         """现在连着哪边，就管哪边的下单程序。"""
         return engine.auto_trade_paper if engine.cfg.is_paper else engine.auto_trade_live
 
+    def must_afford(plan: dict[str, Any]) -> None:
+        """不够、没问到都不让往下走。"""
+        got = check_sides(engine, plan)
+        if got.get("state") != "ok":
+            raise auto_trade.PlanError("，".join([got["text"], *got["notes"]]))
+
     def paper_view() -> tuple[dict[str, Any], dict[str, Any]]:
         paper, real = program(), not engine.cfg.is_paper
         status = paper.status()
@@ -119,7 +125,10 @@ def register_auto_trade_routes(
             real = bool(body.get("live")) and ok and not paper
             if real:
                 engine.auto_trade_live.set_account(engine.cfg, engine.broker.managed_accounts())
-            pid = auto_trade.save(conn, data_dir, now, body, actor_of(request), ok and paper, ok and not paper, auto_trade.settings(engine.store)["lead"], True)
+            plan = auto_trade.prepare(conn, data_dir, now, body, ok and paper, ok and not paper, auto_trade.settings(engine.store)["lead"], True)
+            if plan["live"]:  # 不信页面说的，存之前自己再问一次
+                must_afford(plan)
+            pid = auto_trade.store(conn, engine.clock.now_utc(), plan, actor_of(request))
             plans = auto_trade.latest(conn)
             if real:
                 engine.auto_trade_live.approve(next(p for p in plans if p["plan_id"] == pid), actor_of(request))
@@ -130,14 +139,14 @@ def register_auto_trade_routes(
 
     @app.post("/api/auto-trade/check")
     async def api_auto_trade_check(request: Request):
-        """确认框开着时问盈透：这个账户能不能买、能不能卖。用试算，不发单。"""
+        """确认框开着时问盈透：整条计划的保证金够不够。用试算，不发单。"""
         denied = guard_panel_write(request, engine, deny_panel_api, csrf_err_key="error")
         if denied is not None:
             return denied
         body, bad = await require_json_dict(request)
         if bad is not None:
             return bad
-        return await asyncio.to_thread(check_sides, engine, body, actor=actor_of(request))
+        return await asyncio.to_thread(check_sides, engine, body)
 
     @app.post("/api/auto-trade/plans/cancel")
     async def api_auto_trade_cancel(request: Request):

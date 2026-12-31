@@ -188,7 +188,7 @@ class Paper:
         raise PlanError("启动了但没有反应，请看 auto_trade/" + self.name + ".log")
 
     def command(self, cfg: Any) -> list[str]:
-        return [sys.executable, "-m", "papertrader", "--data-dir", str(self.folder.parent), "--port", str(int(cfg.ib_port))]
+        return [sys.executable, "-m", "papertrader", "--data-dir", str(self.folder.parent), "--port", str(int(cfg.ib_port)), "--desk", str(int(cfg.ib_client_id))]
 
     def ask(self, action: str, plan_id: str = "", price: float = 0.0, token: str = "", actor: str = "") -> None:
         """记一条指令，等它回话。没照办就把原因抛给用户看。"""

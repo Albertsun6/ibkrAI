@@ -20,6 +20,7 @@ from ibapi.client import EClient
 from ibapi.message import OUT
 from ibapi.protobuf import CancelOrderRequest_pb2, ExecutionRequest_pb2, PlaceOrderRequest_pb2, PositionsMultiRequest_pb2
 
+from ibkr_engine.orderd.ask import Answer
 from ibkr_engine.us_session import session_status
 from papertrader import guard
 from papertrader.gateway import Gateway
@@ -325,6 +326,7 @@ class Rig:
         for r in self.t.runners.values():
             self.t.feeds.setdefault(r.plan["symbol"], Trader.feed_for(r))
         self.gw = self.t.gw = Gateway(self.t, port)
+        self.t.afford.spawn, self.t.afford.ask = lambda go: go(), lambda r, accounts: Answer("ok")  # 默认当场答够，保证金另测
         self.ib.gw = self.gw
         self.connect()
         for p in plans if plans is not None else [plan()]:

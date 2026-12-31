@@ -104,7 +104,7 @@
 
 ### 5.1 提交与拉起
 - **前端入口**：`restart/engine/src/ibkr_engine/web/static/auto-trade.js`（列表、监控页）、`restart/engine/src/ibkr_engine/web/static/auto-trade-form.js`（新建与确认框）、`restart/engine/src/ibkr_engine/web/static/auto-trade-run.js`（监控页内容与修改）、`restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js`（个股右栏）
-- **路由**：`GET /api/auto-trade/plans`、`POST /api/auto-trade/plans`、`POST /api/auto-trade/check`（确认框里用试算问盈透能不能买卖，不发单，见 `restart/engine/src/ibkr_engine/trading/side_check.py::check_sides`）、`POST /api/auto-trade/plans/cancel`、`POST /api/auto-trade/paper/act` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`
+- **路由**：`GET /api/auto-trade/plans`、`POST /api/auto-trade/plans`、`POST /api/auto-trade/check`（确认框里用试算问盈透整条计划的保证金够不够，不发单，见 `restart/engine/src/ibkr_engine/trading/side_check.py::check_sides`；提交时服务器自己再问一次）、`POST /api/auto-trade/plans/cancel`、`POST /api/auto-trade/paper/act` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`
 - **确认与拉起**：`restart/engine/src/ibkr_engine/grid/paper.py::Live.approve` 记下确认过的那份；`restart/engine/src/ibkr_engine/runtime.py::Engine._wake_auto_trade` 每次心跳调 `restart/engine/src/ibkr_engine/grid/paper.py::Paper.wake`，快到点或有做到一半的就启动下单程序
 
 ### 5.1.1 已截止的图
@@ -114,6 +114,7 @@
 
 ### 5.2 下单程序（单独进程）
 - `restart/papertrader/src/papertrader/__main__.py`（`App.once`） -> `restart/papertrader/src/papertrader/trader.py`（`Trader.tick`） -> `restart/papertrader/src/papertrader/runner.py`（`Runner.sync`）（把计划要的单和手里有的单对齐，挂单规则来自 `restart/autotrade`） -> `restart/papertrader/src/papertrader/gateway.py`（`Gateway.place`）
+- 到点开始前：`restart/papertrader/src/papertrader/afford.py`（`Gate.check`） 请手动下单程序代问保证金（`restart/engine/src/ibkr_engine/orderd/ask.py`（`ask`）），够了才开始；几条同时到点一条一条来。
 - 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管；`restart/papertrader/src/papertrader/back.py`（`check`） 查一遍成交、持仓、止损，存一条提醒给合天。
 - 留仓：`restart/papertrader/src/papertrader/keep.py`（`step` 只撤单，`proved` 核对完才结束），重新查一轮在 `restart/papertrader/src/papertrader/gateway.py`（`Gateway.prove`）。
 

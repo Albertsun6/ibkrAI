@@ -59,6 +59,8 @@ class Gw:
         self.cut_after = 0                           # 收到第几张下单后断线
         self.reject: dict[int, tuple[int, str]] = {} # 第几张下单 → 报错
         self.places = 0
+        self.trial: Any = None                       # 试算怎么答：收到请求 → {need, have, error, error_first}；返回 None 就不吭声
+        self.asked: list[Any] = []                   # 收到的试算
         self.s = socket.create_server(("127.0.0.1", 0))
         self.port = self.s.getsockname()[1]
         threading.Thread(target=self._accept, daemon=True).start()
@@ -186,6 +188,9 @@ class Gw:
             self.error(cid, r.orderId, *self.reject[self.places])
             return
         if r.order.whatIf:
+            self.asked.append(r)
+            if self.trial is not None:
+                return self._answer(cid, r, self.trial(r))
             m = OpenOrder_pb2.OpenOrder(orderId=r.orderId)
             m.contract.CopyFrom(r.contract)
             m.order.CopyFrom(r.order)
@@ -208,6 +213,23 @@ class Gw:
         if not self.quiet and self.state[key] == "Submitted":
             time.sleep(self.slow)
             self._open(cid, key)
+
+    def _answer(self, cid: int, r: Any, a: dict[str, Any] | None) -> None:
+        """照真盈透的顺序答试算：先给数字，紧接着才说不让做。error_first 是反过来。"""
+        if a is None:
+            return
+        m = OpenOrder_pb2.OpenOrder(orderId=r.orderId)
+        m.contract.CopyFrom(r.contract)
+        m.order.CopyFrom(r.order)
+        m.order.clientId, m.orderState.status = cid, "PreSubmitted"
+        for name, value in (("initMarginAfter", a.get("need")), ("equityWithLoanAfter", a.get("have")), ("marginCurrency", a.get("unit"))):
+            if value is not None:
+                setattr(m.orderState, name, value)
+        steps = [lambda: self.say(cid, IN.OPEN_ORDER, m)] if a.get("need") is not None or a.get("have") is not None else []
+        if a.get("error"):
+            steps.insert(0 if a.get("error_first") else len(steps), lambda: self.error(cid, r.orderId, *a["error"]))
+        for step in steps:
+            step()
 
     def by_hand(self, oid: int, req: Any) -> int:
         """用户在盈透软件里手动挂一张，归 0 号。返回永久编号。"""

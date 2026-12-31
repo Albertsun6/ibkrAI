@@ -13,6 +13,7 @@ from typing import Any
 from ibkr_engine.grid.auto_trade import halted, session_error
 from ibkr_engine.grid.paper import IDLE
 from papertrader import back, guard, keep
+from papertrader.afford import Gate
 from papertrader.pnl import summary
 from papertrader.runner import EDITABLE, GIVE_UP, LATE, NAMES, TRIES, Fill, Order, Runner, cross_price
 
@@ -101,6 +102,8 @@ class Trader:
         self.stops: dict[int, int] = {}                 # 这次连上后盈透报过还活着的单 → 一共几股
         self.listing: dict[int, int] = {}               # 正在要的这一份挂单里的
         self.minds: list[str] = []                      # 实盘：现在管着哪几条
+        self.epoch = 0                                  # 第几次连上，断线前问来的不能再用
+        self.afford = Gate(self)
         self.latest: Callable[[dict[str, Any]], dict[str, Any] | None] = lambda p: p  # 这条计划现在的样子，没了就是 None，App 接上
 
     # ---------- 给 Runner 和 guard 用的 ----------
@@ -297,6 +300,10 @@ class Trader:
     def on_next_id(self, next_id: int) -> None:
         self.next_id, self.renumber_until = max(self.next_id, next_id), 0.0
 
+    def saw_id(self, oid: int) -> None:
+        """别的程序用过的单号，新单号要比它大。高出太多的当坏数。"""
+        self.next_id = max(self.next_id, oid + 1 if oid < self.next_id + 10_000 else 0)
+
     def _unsent_group(self, o: Order) -> None:
         self._unsent(self.orders[o.parent] if o.parent else o)
         if o.parent:  # 进场单已经交过去、还没放行，撤掉
@@ -310,7 +317,7 @@ class Trader:
     # ---------- 盈透来的消息 ----------
     def on_connected(self, next_id: int) -> None:
         back.returned(self)
-        self.connected, self.synced, self.error = True, False, ""
+        self.connected, self.synced, self.error, self.epoch = True, False, "", self.epoch + 1
         log.info("连上了 Gateway")
         for r in self.runners.values():
             if r.kept:
@@ -616,12 +623,18 @@ class Trader:
             r.plan = row
             if row["start_ts"] > now:
                 return
-        error = "已取消" if row is None else "过了开始时间，没有启动" if now > r.plan["start_ts"] + LATE else self.start_error(r)
+        late = now > self.afford.until(r)
+        error = "已取消" if row is None else self.afford.unasked(r) or "过了开始时间，没有启动" if late else self.start_error(r)
         if error == "开始时没连上 Gateway" and now <= r.plan["start_ts"] + LATE:
             return
         if error:
             r.state, r.note = "没跑", error
             return
+        short = self.afford.check(r)  # 上面都过了才问；回话来了会再走一遍上面，所以看到的都是现在的样子
+        if short is None:
+            return
+        if short:
+            return self.afford.refuse(r, short)
         r.begin(self, minutes, price)
 
     def _cushion(self) -> float:
@@ -634,11 +647,12 @@ class Trader:
     def tick(self) -> None:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
+        self.afford.tick()
         for r in self.runners.values():
             if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and same_contract(row, r.plan):
                 r.plan = row  # 断线时推迟过的，不算过了时间
-            if r.state == "待开" and now > r.plan["start_ts"] + LATE:
-                r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
+            if r.state == "待开" and now > self.afford.until(r):
+                r.state, r.note = "没跑", self.afford.unasked(r) or self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:
                 continue
             if self.ready:
@@ -762,7 +776,7 @@ class Trader:
             key = (o.trigger or o.price, o.side, kind)
             orders[key] = orders.get(key, 0) + o.left
             nos.setdefault(key, o.oid)
-        doing = ""
+        doing = "正在算保证金" if r.state == "待开" and self.afford.unasked(r) else ""
         if r.job:
             doing = "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
         elif "user" in r.holds:
