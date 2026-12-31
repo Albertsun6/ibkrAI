@@ -104,7 +104,7 @@ class Gate:
         return q
 
     def refuse(self, r: Any, why: str) -> None:
-        """钱不够，这条不开始，右上角提醒。"""
+        """钱不够、或一直没问到，这条不开始，右上角提醒。"""
         r.state, r.note = "没跑", why
         with self.t.store.together():
             self.t.store.save(self.t)

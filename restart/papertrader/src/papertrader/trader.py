@@ -627,6 +627,8 @@ class Trader:
         error = "已取消" if row is None else self.afford.unasked(r) or "过了开始时间，没有启动" if late else self.start_error(r)
         if error == "开始时没连上 Gateway" and now <= r.plan["start_ts"] + LATE:
             return
+        if error and error == self.afford.unasked(r):
+            return self.afford.refuse(r, error)
         if error:
             r.state, r.note = "没跑", error
             return
@@ -651,8 +653,10 @@ class Trader:
         for r in self.runners.values():
             if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and same_contract(row, r.plan):
                 r.plan = row  # 断线时推迟过的，不算过了时间
-            if r.state == "待开" and now > self.afford.until(r):
-                r.state, r.note = "没跑", self.afford.unasked(r) or self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
+            if r.state == "待开" and now > self.afford.until(r) and (why := self.afford.unasked(r)):
+                self.afford.refuse(r, why)
+            elif r.state == "待开" and now > self.afford.until(r):
+                r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:
                 continue
             if self.ready:

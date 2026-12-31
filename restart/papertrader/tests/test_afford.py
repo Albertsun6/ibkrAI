@@ -98,6 +98,7 @@ def test_unknown_asks_again_then_gives_up_after_two_minutes(tmp_path):
     assert rig.r.state == "待开" and 20 <= len(a.plans) <= 41
     rig.wait(5, 102.0)
     assert silent(rig) and (rig.r.state, rig.r.note) == ("没跑", UNASKED)
+    assert told(rig) == [(1, 1, "AT1 没跑：" + UNASKED)]  # 右上角提醒，只说一次
 
 
 def test_unknown_then_enough_starts(tmp_path):
@@ -115,6 +116,7 @@ def test_no_answer_at_all_gives_up(tmp_path):
     rig.go()
     rig.wait(125, 102.0)
     assert silent(rig) and (rig.r.state, rig.r.note) == ("没跑", UNASKED)
+    assert told(rig) == [(1, 1, "AT1 没跑：" + UNASKED)]  # 右上角提醒，只说一次
     a.reply(OK)  # 过了时间才回话
     rig.wait(10, 102.0)
     assert silent(rig) and rig.r.state == "没跑"
@@ -147,6 +149,7 @@ def test_gives_up_before_the_end(tmp_path):
     rig.go()
     rig.wait(60, 102.0)
     assert silent(rig) and (rig.r.state, rig.r.note) == ("没跑", UNASKED)
+    assert told(rig) == [(1, 1, "AT1 没跑：" + UNASKED)]  # 右上角提醒，只说一次
 
 
 # ---------- 等的时候变了 ----------
@@ -233,6 +236,17 @@ def test_quotes_gone_while_waiting(tmp_path):
     rig.ts, rig.ib.now = rig.ts + 45, rig.ib.now + 15
     rig.bar(102.0)
     assert silent(rig) and len(a.box) == 1
+
+
+def test_gave_up_with_the_line_down_is_told_too(tmp_path):
+    """在问的时候断线，一直没好：过了两分钟也要提醒，只说一次。"""
+    rig, a = rigged(tmp_path)
+    rig.go()
+    rig.drop()
+    rig.ib.now += 130
+    for _ in range(3):
+        rig.t.tick()
+    assert (rig.r.state, rig.r.note) == ("没跑", UNASKED) and told(rig) == [(1, 1, "AT1 没跑：" + UNASKED)]
 
 
 def test_restart_asks_again(tmp_path):
