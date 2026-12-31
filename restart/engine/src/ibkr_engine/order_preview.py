@@ -678,6 +678,8 @@ def csrf_headers_error(
     clean_body = str(body_token or "").strip() if (allow_body_token or bool(body_token)) else ""
     host = str(request.headers.get("host") or request.url.netloc or "").strip().lower()
     req_scheme = str(getattr(request.url, "scheme", "") or "").strip().lower()
+    if str(request.headers.get("x-forwarded-proto") or "").strip().lower() == "https":
+        req_scheme = "https"  # tailscale serve 对外是 https，转到这里是 http；别的网站带不了这个头
 
     if sec_site and sec_site not in {"same-origin", "none"}:
         return _err("禁止跨站请求下单接口", 403)
