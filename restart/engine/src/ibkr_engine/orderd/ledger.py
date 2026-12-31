@@ -201,6 +201,32 @@ class Ledger:
     def unsure(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT l.*, c.kind, c.n FROM legs l JOIN commands c USING(cmd_id) WHERE l.state=? ORDER BY c.n, l.idx", (UNSURE,)).fetchall()
 
+    def handled(self, cmd_id: str, idx: int) -> bool:
+        """本人去盈透核对过，说这张已经处理好了。之后真来了成交，还是以成交为准。"""
+        now = self.clock()
+        return bool(self.db.execute(
+            "UPDATE legs SET state=?, note='本人核对后标成已处理', updated_at=? WHERE cmd_id=? AND idx=? AND state=?", (CANCELLED, now, cmd_id, idx, UNSURE)
+        ).rowcount)  # fmt: skip
+
+    def prune(self, days: int = 30) -> None:
+        """清掉早就到头的。还挂着的、说不清的、单号最大的那张都留着。"""
+        old = self.clock() - days * 86400
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self.db.execute("DELETE FROM events WHERE at<?", (old,))
+            gone = (
+                "SELECT c.cmd_id FROM commands c WHERE c.updated_at<? AND c.state NOT IN (?, ?) AND NOT EXISTS (SELECT 1 FROM legs l WHERE l.cmd_id=c.cmd_id"
+                " AND (l.state NOT IN (?, ?, ?, ?) OR l.updated_at>=? OR l.order_id=(SELECT max(order_id) FROM legs x WHERE x.client_id=l.client_id)))"
+            )
+            args = (old, WAITING, TAKEN, FILLED, CANCELLED, REJECTED, NOT_SENT, old)
+            rows = [r[0] for r in self.db.execute(gone, args).fetchall()]
+            self.db.executemany("DELETE FROM legs WHERE cmd_id=?", [(x,) for x in rows])
+            self.db.executemany("DELETE FROM commands WHERE cmd_id=?", [(x,) for x in rows])
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
     def surely_not_sent(self, cmd_id: str) -> bool:
         """唯一能说「没发」的地方。还等着的不算，先作废再问。"""
         cmd = self.command(cmd_id)

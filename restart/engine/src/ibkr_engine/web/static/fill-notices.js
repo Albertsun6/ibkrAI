@@ -388,7 +388,9 @@
           extraBadges +
           "</span></div>" +
           line(n, { compact: false }) +
-          '<p class="fill-notices-item-actions"><button type="button" class="btn" data-notice-read="' +
+          '<p class="fill-notices-item-actions">' +
+          (global.DeskUI && String(n.id).indexOf("alarm:order-desk:unsure:") === 0 ? '<button type="button" class="btn" data-unsure-open="1">处理</button>' : "") +
+          '<button type="button" class="btn" data-notice-read="' +
           esc(n.id) +
           '">已读</button><button type="button" class="btn" data-notice-dismiss="' +
           esc(n.id) +
@@ -711,6 +713,43 @@
     renderBubbles(byId);
   }
 
+  /* 说不清发没发的单：直接撤，或者去盈透核对过后标成已处理 */
+  function openUnsure() {
+    var U = global.DeskUI, api = global.DeskCore.apiJson, no = 'data-unsure-close="1" data-ai-exempt="pure-visual"';
+    var el = document.createElement("div"), rows = [];
+    function close() { el.remove(); global.DeskCore.popEsc("order-unsure"); }
+    function load() {
+      api("/api/order-desk/unsure").then(function (r) {
+        if (!r.ok) global.DeskCore.toast(r.message || r.error, "warn");
+        rows = r.rows || [];
+        if (!rows.length) return close();
+        el.innerHTML = U.modal({ title: "说不清的单", maskAttr: 'data-unsure-mask="1"', closeAttr: no,
+          bodyHtml: "<p>先去盈透里看看有没有这张单。</p>" + rows.map(function (x, i) {
+            return "<p>" + (i + 1) + ". " + esc((x.side === "SELL" ? "卖 " : "买 ") + x.symbol + " " + x.qty + " 股 @ " + x.price + "（#" + x.order_id + "）") + " " +
+              U.button({ label: "撤单", attr: 'data-unsure="cancel" data-i="' + i + '" data-ai-exempt="destructive"' }) + " " +
+              U.button({ label: "已处理", attr: 'data-unsure="done" data-i="' + i + '" data-ai-exempt="destructive"' }) + "</p>";
+          }).join("") });
+      });
+    }
+    el.addEventListener("click", function (ev) {
+      if (ev.target.hasAttribute("data-unsure-mask") || ev.target.closest("[data-unsure-close]")) return close();
+      var b = ev.target.closest("[data-unsure]");
+      if (!b) return;
+      var x = rows[Number(b.getAttribute("data-i"))], how = b.getAttribute("data-unsure");
+      U.confirm({ title: how === "cancel" ? "撤单" : "已处理", okLabel: "确认", warn: true,
+        bodyHtml: "<p>" + esc(x.symbol + " #" + x.order_id) + (how === "cancel" ? "，按单号直接撤。" : "，盈透里已经核对过。之后不再提醒。") + "</p>",
+        onOk: function () {
+          api("/api/order-desk/unsure", { method: "POST", json: { cmd_id: x.cmd_id, idx: x.idx, how: how } }).then(function (r) {
+            global.DeskCore.toast(r.message || r.error, r.ok ? "ok" : "warn");
+            load();
+          });
+        } });
+    });
+    document.body.appendChild(el);
+    global.DeskCore.pushEsc("order-unsure", close);
+    load();
+  }
+
   function post(path, id) {
     var fetchFn = global.fetch;
     if (!fetchFn) return;
@@ -759,6 +798,7 @@
         post("/api/fill-notices/read");
         return;
       }
+      if (target.closest("[data-unsure-open]")) return openUnsure();
       var oneRead = target.closest("[data-notice-read]");
       if (oneRead) {
         post("/api/fill-notices/read", oneRead.getAttribute("data-notice-read"));

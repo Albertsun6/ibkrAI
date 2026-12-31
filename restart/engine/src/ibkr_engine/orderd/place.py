@@ -46,10 +46,14 @@ class Place:
         return self.folder / f"next_id_{self.port}"
 
 
+# 下单程序还直接用到的别处代码，改了它们也要换新
+ALSO = ("account_ledger.py", "atomic_json.py", "ib/readonly.py", "trading/order_ack.py", "trading/order_checks.py")
+
+
 def fingerprint() -> str:
     """磁盘上这份下单程序的指纹。被换掉、被删掉都会变。"""
     h = hashlib.sha256()
-    for path in sorted(HERE.glob("*.py")):
+    for path in [*sorted(HERE.glob("*.py")), *(HERE.parent / x for x in ALSO)]:
         h.update(path.name.encode() + b"\0" + path.read_bytes())
     return h.hexdigest()[:16]
 

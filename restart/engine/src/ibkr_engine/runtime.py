@@ -245,6 +245,12 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         except Exception:
             log.exception("下单程序没接上，先不能下单")
 
+    def desk_healthy(self) -> bool:
+        """升级算不算成功：下单程序也要是新的这份，而且在跑。"""
+        from ibkr_engine import order_desk
+
+        return self.order_desk.keeper.healthy() if self.order_desk is not None else not order_desk.wanted(self.cfg, self.broker)
+
     def _start_news_monitor(self) -> None:
         from ibkr_engine import features
 

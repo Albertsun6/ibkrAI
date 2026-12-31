@@ -124,6 +124,7 @@ class Server:
     # ---------- 主循环 ----------
     def run(self) -> None:
         self.ledger.recover()
+        self.ledger.prune()
         threading.Thread(target=self._listen, daemon=True, name="orderd-bell").start()
         try:
             while not (self.leaving and not self.waiting and not self.zero):

@@ -523,6 +523,7 @@ class EngineSnapshotMixin:
                 "api_health": st.api_health,
                 "values_trustworthy": bool(st.account_ready),
                 "client_id": self.cfg.ib_client_id,
+                "view_client_id": self.cfg.ib_view_client_id,
                 "master_client_id": self.cfg.master_client_id,
                 "severity_level": level,
                 "grokbot": panel_grokbot_status(

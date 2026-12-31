@@ -386,7 +386,7 @@
       <p class="muted small" id="pacing-summary">
         近 1 秒 {{ stats.msgs_last_second or 0 }} / {{ stats.per_sec_budget or 40 }}
         · 近 1 分钟 {{ stats.msgs_last_minute or 0 }} / {{ stats.per_min_budget or 120 }}
-        · clientId {{ status.client_id if status.client_id is defined else cfg.ib_client_id }}
+        · clientId {{ cfg.ib_view_client_id }}（看） {{ cfg.ib_client_id }}（下单）
         · Master API {{ status.master_client_id if status.master_client_id is defined else cfg.master_client_id }}
       </p>
       <div class="table-wrap">

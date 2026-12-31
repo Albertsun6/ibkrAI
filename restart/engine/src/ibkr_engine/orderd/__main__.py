@@ -38,15 +38,16 @@ def main(argv: list[str] | None = None) -> int:
         except BlockingIOError:
             log.warning("已经有一个在跑")
             return ALREADY
-        mine = fingerprint()
+        mine, book = fingerprint(), Ledger(place.ledger)
+        inode = place.ledger.stat().st_ino
 
         def current() -> bool:
-            try:
-                return fingerprint() == mine and installed_here()
+            try:  # 从备份恢复会把账本整个换掉，手里还开着旧的那份就不能再用
+                return fingerprint() == mine and installed_here() and place.ledger.stat().st_ino == inode
             except (OSError, RuntimeError):  # 正在换文件，或已经被删了
                 return False
 
-        srv = Server(Ledger(place.ledger), OrderIds(place.ids), ManualRules(KIND_ZH[a.kind], a.port, a.client_id, a.kind), a.port, place.status, current, mine)
+        srv = Server(book, OrderIds(place.ids), ManualRules(KIND_ZH[a.kind], a.port, a.client_id, a.kind), a.port, place.status, current, mine)
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: srv.stop())
         log.info("启动 端口=%s 编号=%s", a.port, a.client_id)

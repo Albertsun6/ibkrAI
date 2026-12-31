@@ -282,3 +282,64 @@ def test_wrong_port_or_number_never_connects():
     for host, port, cid in (("127.0.0.1", 2, 61), ("127.0.0.1", 1, 62), ("example.com", 1, 61)):
         with pytest.raises(wire.NotSent):
             client.connect(host, port, cid)
+
+
+def test_prune_keeps_what_still_matters(tmp_path):
+    now = [0.0]
+    led = Ledger(tmp_path / "o.db", clock=lambda: now[0])
+    for i, end in enumerate([L.FILLED, L.ACKED, L.UNSURE, L.CANCELLED, L.FILLED]):
+        led.put(f"c{i}", "d", "place", {}, 10)
+        led.claim()
+        led.sending(f"c{i}", 0, 71, 10 + i)
+        led.leg(f"c{i}", 0, end)
+        led.finish(f"c{i}")
+        led.tell("status", {}, order_id=10 + i)
+    now[0] = 40 * 86400.0
+    led.prune()
+    left = [r["cmd_id"] for r in led.db.execute("SELECT cmd_id FROM commands ORDER BY n")]
+    assert left == ["c1", "c2", "c4"] and led.events_after(0) == [] and led.max_order_id(71) == 14  # 还挂着的、说不清的、单号最大的
+
+
+def test_fingerprint_covers_everything_it_imports():
+    """下单程序直接引用的合天代码都要算进指纹，不然改了它，跑着的还是旧的。"""
+    import ast
+
+    from ibkr_engine.orderd import place
+
+    used = set()
+    for path in place.HERE.glob("*.py"):
+        if path.name in {"client.py", "keeper.py"}:  # 合天这边用的
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom):
+                names = [f"{node.module}.{a.name}" for a in node.names] if node.module == "ibkr_engine" else [node.module or ""]
+            used |= {n.removeprefix("ibkr_engine.").replace(".", "/") for n in names if n.startswith("ibkr_engine.") and "orderd" not in n}
+    # 总锁两边都装；packaged 只用来看现在该用哪个版本
+    assert used <= {*(x.removesuffix(".py") for x in place.ALSO), "ib/safe_client", "packaged"}
+
+
+def test_quits_when_the_book_is_swapped(tmp_path, monkeypatch):
+    """从备份恢复会换掉账本文件，手里那份就不能再写了。"""
+    from ibkr_engine.orderd import __main__ as main
+    from ibkr_engine.orderd.place import Place
+
+    seen, book = [], Place.of(tmp_path, 4002, 72).ledger
+
+    class Fake:
+        def __init__(self, *a):
+            self.current = a[5]
+
+        def run(self):
+            seen.append(self.current())
+            book.with_suffix(".new").write_bytes(book.read_bytes())
+            book.with_suffix(".new").replace(book)
+            seen.append(self.current())
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(main, "Server", Fake)
+    monkeypatch.setattr(main.signal, "signal", lambda *a: None)
+    main.main(["--data-dir", str(tmp_path), "--port", "4002", "--client-id", "72", "--kind", "paper"])
+    assert seen == [True, False]

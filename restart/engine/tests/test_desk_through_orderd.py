@@ -399,3 +399,95 @@ def test_cut_in_the_middle_of_a_group(desk):
     assert not out["ok"], out
     assert desk.gw.live(ME) == [] and len(desk.sent()) == 2
     assert desk.at(d).state != DraftState.PENDING_CONFIRM or not handover.waiting_for_ids(desk.at(d))
+
+
+# ---------- 说不清的单，本人来收尾 ----------
+@pytest.fixture
+def foggy(desk):
+    """单其实到了盈透，只是没回话。"""
+    desk.gw.quiet = True
+    d = desk.draft()
+    desk.go(d)
+    for cmd in list(desk.srv.waiting):  # 不干等那 10 秒
+        desk.srv.waiting[cmd] = 0.0
+    assert until(lambda: desk.eng.order_desk.unsure())
+    return d, desk.eng.order_desk.unsure()[0]
+
+
+def test_unsure_is_shown_and_can_be_cancelled_by_number(desk, foggy):
+    d, row = foggy
+    assert (row["symbol"], row["side"], row["qty"], row["price"]) == ("NVDA", "BUY", 5, 100)
+    assert any("说不清" in a["message"] and "NVDA" in a["message"] for a in desk.eng.order_desk.alarms())
+    desk.gw.quiet = False
+    out = desk.eng.order_desk.clear_unsure(row["cmd_id"], row["idx"], "cancel", "panel")
+    assert out["ok"], out
+    assert desk.sent(CANCEL) == [row["order_id"]] and until(lambda: not desk.eng.order_desk.unsure())
+    assert until(lambda: desk.eng._observe() or desk.at(d).state == DraftState.CANCELLED)
+
+
+def test_owner_says_it_is_dealt_with(desk, foggy):
+    d, row = foggy
+    assert desk.eng.order_desk.clear_unsure(row["cmd_id"], row["idx"], "done", "panel")["ok"]
+    assert desk.eng.order_desk.unsure() == [] and desk.at(d).state == DraftState.CANCELLED and desk.sent(CANCEL) == []
+
+
+def test_backup_keeps_the_order_book_and_never_overwrites(desk, tmp_path):
+    from ibkr_engine.backup import create_backup, restore_backup
+
+    desk.go(desk.draft())
+    create_backup(desk.cfg.data_dir, backup_root=tmp_path / "bk", tag="t")
+    snap = next((tmp_path / "bk").glob("*-t-*"))
+    rel = f"orderd/{desk.eng.order_client.path.name}"
+    book = L.Ledger(snap / rel)
+    assert book.max_order_id(ME) == desk.sent()[0]
+    book.close()
+    fresh, busy = tmp_path / "a", tmp_path / "b"
+    (busy / "orderd").mkdir(parents=True)
+    (busy / rel).write_bytes(b"newer")
+    for to in (fresh, busy):
+        restore_backup(snap, to, force=True)
+    assert (fresh / rel).stat().st_size > 1000 and (busy / rel).read_bytes() == b"newer"
+
+
+def test_marked_dealt_with_but_it_was_alive(desk, foggy):
+    """标成已处理，其实还挂着，后来成交了：不报错、挂单里看得到、成交以盈透为准。"""
+    d, row = foggy
+    assert desk.eng.order_desk.clear_unsure(row["cmd_id"], row["idx"], "done", "panel")["ok"]
+    desk.gw.quiet = False
+    assert desk.eng.order_desk.fresh()
+    desk.eng._observe()
+    assert [(o.client_id, o.ib_order_id) for o in desk.eng.broker.open_orders()] == [(ME, row["order_id"])]
+    desk.gw.finish((ME, row["order_id"]), "Filled")
+    assert desk.eng.order_desk.fresh()
+    desk.eng._observe()
+    assert not desk.eng.broker.open_orders()
+    assert [r["state"] for r in desk.eng.order_client.ledger.legs(row["cmd_id"])] == [L.FILLED]
+
+
+def test_unsure_routes(desk, foggy):
+    from fastapi.testclient import TestClient
+
+    from ibkr_engine.order_preview import panel_csrf_token
+    from ibkr_engine.web.app import create_app
+
+    _, row = foggy
+    c, url = TestClient(create_app(desk.eng)), "/api/order-desk/unsure"
+    ask = {"cmd_id": row["cmd_id"], "idx": row["idx"], "how": "done"}
+    assert c.get(url).json()["rows"][0]["order_id"] == row["order_id"]
+    assert c.post(url, json=ask).status_code == 403
+    c.headers["X-CSRF-Token"] = panel_csrf_token(desk.eng)
+    assert c.post(url, json=ask, headers={"Origin": "https://evil.test"}).status_code == 403
+    for bad in ({"idx": None}, {"idx": "0"}, {"how": "x"}, {"how": []}):
+        assert c.post(url, json={**ask, **bad}).status_code == 400
+    assert desk.eng.order_desk.unsure()
+    assert c.post(url, json=ask).json()["ok"] and c.get(url).json()["rows"] == []
+
+
+def test_upgrade_waits_for_the_new_order_program(desk, monkeypatch):
+    k = desk.eng.order_desk.keeper
+    monkeypatch.setattr(k, "status", lambda: {"running": True, "code": "old"})
+    assert not desk.eng.desk_healthy()
+    monkeypatch.setattr(k, "status", lambda: {"running": True, "code": K.fingerprint()})
+    assert desk.eng.desk_healthy()
+    monkeypatch.setattr(k, "status", lambda: {"running": False, "code": K.fingerprint()})
+    assert not desk.eng.desk_healthy()

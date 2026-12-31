@@ -15,7 +15,8 @@ from typing import Any
 from ibkr_engine.db import transaction
 from ibkr_engine.models import ObservedOrder
 from ibkr_engine.orderd import ledger as L
-from ibkr_engine.orderd.client import OrderClient
+from ibkr_engine.orderd.client import OrderClient, new_command_id
+from ibkr_engine.orderd.codec import unpack
 from ibkr_engine.orderd.keeper import Keeper
 from ibkr_engine.orderd.place import PORTS
 from ibkr_engine.trading import handover
@@ -132,13 +133,49 @@ class OrderDesk:
                 time.sleep(0.01)
             if not b.is_connected():
                 return False
-            orders, execs = b.orders_snapshot_seq(), b.executions_seq()
-            b.reconcile(force=True, bypass_dedup=True)
+            orders, execs, again = b.orders_snapshot_seq(), b.executions_seq(), 0.0
             while b.orders_snapshot_seq() <= orders or b.executions_seq() <= execs:
-                if time.monotonic() >= end:
+                now = time.monotonic()
+                if now >= end:
                     return False
+                if now >= again and not b.orders_pulling():  # 一秒里问得太多会被限速挡下，过一会儿补问
+                    b.reconcile(force=True, bypass_dedup=True)
+                    again = now + 0.6
                 time.sleep(0.01)
             return True
+
+    # ---------- 说不清的单 ----------
+    def unsure(self) -> list[dict[str, Any]]:
+        out = []
+        for x in self.client.ledger.unsure():
+            if x["kind"] != "place":
+                continue
+            leg = json.loads(self.client.ledger.command(x["cmd_id"])["body"])["legs"][x["idx"]]
+            c, o = unpack(leg["contract"]), unpack(leg["order"])
+            out.append({
+                "cmd_id": x["cmd_id"], "idx": x["idx"], "order_id": x["order_id"], "draft_id": x["order_ref"], "symbol": c.localSymbol or c.symbol, "side": o.action,
+                "qty": float(o.totalQuantity), "price": o.auxPrice if o.orderType.startswith("STP") else o.lmtPrice, "note": x["note"],
+            })  # fmt: skip
+        return out
+
+    def clear_unsure(self, cmd_id: str, idx: int, how: str, actor: str) -> dict[str, Any]:
+        """本人点的。cancel 按账上的单号直接撤，不管挂单里看不看得到；done 是他在盈透核对过了。"""
+        row = next((x for x in self.unsure() if (x["cmd_id"], x["idx"]) == (cmd_id, idx)), None)
+        if row is None:
+            return {"ok": True, "message": "这张已经清楚了"}
+        if how == "done":
+            self.client.ledger.handled(cmd_id, idx)
+            self.settle()
+            out = {"ok": True, "message": "已标成处理过"}
+        else:
+            if why := self.client.guard_error(self.engine.cfg.account_mode):
+                return {"ok": False, "message": why}
+            got = self.client.cancel(new_command_id(), row["draft_id"], [row["order_id"]])
+            ack = {} if got.sure_unsent else self.client.wait_order_ack(row["order_id"]) or {}
+            ok = bool(ack.get("ack_cancel_ok"))
+            out = {"ok": ok, "message": "已撤" if ok else got.note or str(ack.get("ack_cancel_fail") or "") or "盈透没回话，请在盈透里核对"}
+        self.store.audit(actor, "order_unsure", detail=f"{how}:#{row['order_id']}:{out['message']}")
+        return out
 
     # ---------- 平仓做到一半 ----------
     def flatten_begin(self, symbol: str, con_id: int) -> None:
@@ -164,8 +201,8 @@ class OrderDesk:
         got = self.client.status()
         if not got["ready"] and time.monotonic() - self.well_at > QUIET_SEC and self.broker.is_connected():
             out.append(("down", f"现在不能下单、改单、撤单：{got['why']}"))
-        if unsure := [x for x in self.client.ledger.unsure() if x["kind"] == "place"]:
-            out.append(("unsure", f"{len(unsure)} 张单发没发出去说不清，请在盈透里核对：{'、'.join('#' + str(x['order_id']) for x in unsure[:5])}"))
+        if unsure := self.unsure():
+            out.append(("unsure", f"{len(unsure)} 张单发没发出去说不清，请在盈透里核对：{'、'.join(x['symbol'] + ' #' + str(x['order_id']) for x in unsure[:5])}"))
         if symbol := self._half_flat():
             out.append(("flatten", f"{symbol} 平仓停在一半：挂单撤了，仓还没平"))
         return [{"key": ALARM_PREFIX + key, "message": text, "code": 0, "kind": "severe"} for key, text in out]
