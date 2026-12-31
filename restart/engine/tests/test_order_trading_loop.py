@@ -362,7 +362,7 @@ def test_amend_and_cancel_ack_verification_and_rollback(cfg, store, clock):
     broker._on_order_status(3001, "Submitted", 0, 10, perm_id=31, client_id=71)
     # 注入与期望值 195.00 不同的 limit_price 观察
     broker.expect_order_ack(3002, "amend")
-    broker._note_order_ack_status(3002, status="Submitted", limit_price=194.50, qty=10)
+    broker._note_order_ack_status(3002, client_id=0, status="Submitted", limit_price=194.50, qty=10)
     res_am_warn = finalize_amend_ack(
         broker,
         store,

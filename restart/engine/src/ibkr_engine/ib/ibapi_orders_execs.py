@@ -317,7 +317,7 @@ class IbapiOrdersExecsMixin:
         obs = None
         with self._lock:
             for key, rec in list(self._orders.items()):
-                if int(rec.ib_order_id or 0) == oid:
+                if int(rec.ib_order_id or 0) == oid and int(rec.client_id or 0) in (0, int(self.cfg.ib_client_id)):
                     merged = replace(rec, reject_reason=reason)
                     self._orders[key] = merged
                     updated = (rec, merged)
@@ -420,10 +420,11 @@ class IbapiOrdersExecsMixin:
             merged.status,
         )
         warn = str(getattr(order_state, "warningText", "") or "").strip()
-        if warn and int(order_id or 0) > 0:
+        if warn and int(order_id or 0) > 0 and int(merged.client_id or 0) in (0, int(self.cfg.ib_client_id)):
             self.note_order_message(int(order_id), warn)
         self._note_order_ack_status(
             int(order_id or 0),
+            client_id=int(merged.client_id or 0),
             status=merged.status,
             limit_price=merged.limit_price,
             aux_price=merged.aux_price,
@@ -526,6 +527,7 @@ class IbapiOrdersExecsMixin:
         )
         self._note_order_ack_status(
             int(order_id or 0),
+            client_id=int(merged.client_id or 0),
             status=merged.status,
             limit_price=merged.limit_price,
             aux_price=merged.aux_price,

@@ -124,6 +124,41 @@ def test_linked_cancel_counts_only_when_really_cancelled(cfg, store, second, ok)
         assert out["cancelled"] == [501]
 
 
+def _listed(b, oid, client, perm, status, warning=""):
+    b._on_open_order(
+        oid, NS(symbol="AAPL", conId=265598, secType="STK"),
+        NS(action="SELL", totalQuantity=100, lmtPrice=200, orderRef="d", whatIf=False, account="", permId=perm, clientId=client, ocaGroup="", orderType="LMT"),
+        NS(warningText=warning, status=status),
+    )
+
+
+def test_same_number_from_auto_trade_is_not_ours(cfg, store):
+    """自动交易的 501 号撤了，我们的 501 号还挂着：平仓前照样要撤我们这张。"""
+    cfg = replace(cfg, trading_enabled=True)
+    s = _Linked()
+    b = _broker(cfg, s)
+    s.broker = b
+    _listed(b, 501, 71, 9501, "Submitted")
+    _listed(b, 501, 77, 8501, "Cancelled")
+    out = execute_panel_bind_cancel(store, cfg, b, book=b, draft_id="flatten:AAPL", actor="panel", target_con_id=265598,
+                                    engine_targets=[(501, "d")], manual_perm_ids=[])
+    assert out["ok"], out
+    assert ("cancelOrder", (501,)) in s.calls
+
+
+def test_answer_for_auto_trade_order_does_not_count_as_ours(cfg):
+    b = _broker(cfg, RecordingSession())
+    b.expect_order_ack(501, "place")
+    _listed(b, 501, 77, 8501, "Submitted", warning="别人的警告")
+    b._on_order_status(501, "Submitted", 0, 100, perm_id=8501, client_id=77)
+    ack = b.wait_order_ack(501, timeout=0.05)
+    assert not ack or not ack.get("status_received", ack.get("accepted")), ack
+    assert 501 not in b.order_warnings()
+    _listed(b, 501, 71, 9501, "Submitted")
+    b._attach_order_reject(501, "拒了")
+    assert {o.client_id: o.reject_reason for o in b.open_orders()} == {71: "拒了", 77: ""}
+
+
 @pytest.mark.parametrize("held,want", [(3.9862, 3.0), (3.5761, 3.0), (5.0, 5.0), (-2.7, 2.0)])
 def test_fraction_rounds_down(held, want):
     for intent in ("flatten", "close"):

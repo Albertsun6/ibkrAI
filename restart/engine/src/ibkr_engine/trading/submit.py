@@ -1842,7 +1842,7 @@ def execute_panel_bind_cancel(
             return {"ok": False, "message": str(exc)}
         wait_fn = getattr(broker, "wait_order_ack", None)
         for oid, ref_did in engine_targets:
-            if order_gone_cancelled(chk_book, int(oid)):
+            if order_gone_cancelled(chk_book, int(oid), int(cfg.ib_client_id)):
                 # 二选一单撤了一张，盈透会把同组另一张也撤掉，不用再撤。
                 cancelled.append(int(oid))
                 if hasattr(chk_book, "drop_open_order"):
@@ -1860,7 +1860,7 @@ def execute_panel_bind_cancel(
                 if ack.get("ack_cancel_fail") or not ack.get("ack_cancel_ok"):
                     ack_fail = str(ack.get("ack_cancel_fail") or "").strip()
                     # 「撤不了」也可能是因为它刚被连带撤掉。以盈透报的最新状态为准，状态稍晚到就等一下。
-                    if wait_cancelled(chk_book, int(oid)):
+                    if wait_cancelled(chk_book, int(oid), int(cfg.ib_client_id)):
                         ack_fail = ""
                         ack = {"ack_cancel_ok": True}
                 if not ack.get("ack_cancel_ok") or ack.get("ack_cancel_fail"):
