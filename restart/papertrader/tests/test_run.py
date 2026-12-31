@@ -510,10 +510,40 @@ def test_reason_inside_a_cancel_message_is_kept(rig):
     assert "Not enough shares to short" in rig.r.holds["trouble"]
 
 
-def test_no_reason_is_said_plainly(rig):
+# 2026-12-31 实盘原话，金额是编的。同一句话，盈透有时用 202 说，有时用 201 说
+ZH = ("委托单被取消 - 原因：:我们无法接受您的委托单。如执行这项委托单，您的可用资金将不足以应对账户保证金要求的变动。"
+      "要获得想要的持仓，您可用于贷款的资产净值[50010.71 USD]必须大于新的总初始保证金[50203.97 USD]。")
+EN = ("Order Canceled - reason:YOUR ORDER IS NOT ACCEPTED. IN ORDER TO OBTAIN THE DESIRED POSITION YOUR EQUITY WITH LOAN VALUE "
+      "[50010.71 USD] MUST EXCEED THE INITIAL MARGIN [50203.97 USD]")
+
+
+@pytest.mark.parametrize("text", [ZH, EN])
+@pytest.mark.parametrize("code", [201, 202])
+@pytest.mark.parametrize("reason_first", [True, False])
+def test_short_of_margin_says_how_much(rig, text, code, reason_first):
+    rig.go()
+    steps = [lambda: rejected(rig, 1, code, text), lambda: gone(rig, 1, "Cancelled")]
+    for step in steps if reason_first else steps[::-1]:
+        step()
+        rig.gw.pump(0)
+    assert rig.r.holds["trouble"].endswith("保证金不够，差 193 美元（要 50,204，有 50,011）")
+    rig.wait(10, 102.0)
+    assert not rig.live("entry")
+
+
+def test_other_chinese_reason_is_kept(rig):
     rig.go()
     gone(rig, 1, "Cancelled")
-    rejected(rig, 1, 202, "Order Canceled - reason:")
+    rejected(rig, 1, 202, "委托单被取消 - 原因：:没有足够的股票可供卖空")
+    rig.gw.pump(0)
+    assert "没有足够的股票可供卖空" in rig.r.holds["trouble"]
+
+
+@pytest.mark.parametrize("empty", ["Order Canceled - reason:", "委托单被取消 - 原因：", "委托单被取消 - 原因：:"])
+def test_no_reason_is_said_plainly(rig, empty):
+    rig.go()
+    gone(rig, 1, "Cancelled")
+    rejected(rig, 1, 202, empty)
     rejected(rig, 1, 10148, "cannot be cancelled")
     rig.gw.pump(0)
     assert rig.r.holds["trouble"] == "进场单被撤了，盈透没给原因"
