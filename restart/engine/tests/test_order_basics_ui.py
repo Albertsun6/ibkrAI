@@ -138,3 +138,21 @@ def test_dragged_stop_opens_with_the_gap_kept(tmp_path):
 def test_amend_leaves_the_limit_when_told_otherwise(tmp_path):
     assert amend(tmp_path, act='type(q("#omAmendLmt"), 94); type(stop(), 95); say(lmt());') == 94
     assert amend(tmp_path, kind="LIT", act="type(stop(), 95); say(lmt());") == 97.5
+
+
+ORDER = {
+    "symbol": "NVDA", "side": "SELL", "qty": 1, "order_type": "STP LMT", "limit_price": 2.0, "stop_price": 2.1, "sec_type": "OPT", "expiry": "20270115",
+    "strike": 200.0, "right": "P", "can_act": True, "draft_id": "d1", "ib_order_id": 7, "draft_state": "SUBMITTED",
+}
+
+
+def test_list_buttons_carry_the_contract_and_trigger():
+    """挂单列表的按钮带不全，弹框就写不全、限价也跟不了。两份写法都要有。"""
+    from ibkr_engine.web.pages.lists import _order_actions
+
+    html = _order_actions(ORDER)
+    for want in ('data-stop-price="2.1"', 'data-sec-type="OPT"', 'data-expiry="20270115"', 'data-strike="200.0"', 'data-right="P"'):
+        assert html.count(want) == 2
+    js = (STATIC / "list-table.js").read_text(encoding="utf-8")
+    part = js[js.index("function orderActionsHtml") :][:1800]
+    assert all(f'data-{x}="' in part for x in ("stop-price", "sec-type", "expiry", "strike", "right"))

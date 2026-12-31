@@ -517,6 +517,20 @@ def test_cut_in_the_middle_of_a_group(desk, lump):
     assert desk.at(d).state != DraftState.PENDING_CONFIRM or not handover.waiting_for_ids(desk.at(d))
 
 
+def test_amend_stop_is_not_sent_when_rounding_eats_the_gap(desk):
+    d = desk.draft(bracket=True, legs=LEGS)
+    assert desk.go(d)["ok"]
+    stop = desk.sent()[-1]
+
+    def amend(limit):
+        cred = _panel_cred(desk.store, desk.at(d), desk.clock, action="amend", limit_price=limit, stop_price=96.0, order_id=str(stop))
+        return desk.eng.confirm_amend(d.id, cred, limit, stop_price=96.0)
+
+    out = amend(95.996)
+    assert not out["ok"] and "没有缓冲" in out["message"] and len(desk.sent()) == 3
+    assert amend(91.0)["ok"] and (desk.gw.book[ME, stop].order.lmtPrice, desk.gw.book[ME, stop].order.auxPrice) == (91.0, 96.0)
+
+
 def test_amend_into_a_dead_line_is_not_a_yes(desk):
     d = desk.draft()
     oid = desk.go(d)["order_id"]

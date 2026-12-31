@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ibkr_engine.account_ledger import SHARED_USER_MARK
+from ibkr_engine.atomic_json import atomic_write_json
 
 HERE = Path(__file__).resolve().parent
 
@@ -55,11 +56,11 @@ class Place:
 
     def ask_for(self, kind: str) -> None:
         self.kind_file.parent.mkdir(parents=True, exist_ok=True)
-        self.kind_file.write_text(kind, encoding="utf-8")
+        atomic_write_json(self.kind_file, kind)
 
     def asked_for(self, kind: str) -> bool:
         try:
-            return self.kind_file.read_text(encoding="utf-8") in ("", kind)  # 空的是正在写
+            return self.kind_file.read_text(encoding="utf-8").strip() == f'"{kind}"'
         except FileNotFoundError:
             return True
 

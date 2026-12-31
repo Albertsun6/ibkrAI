@@ -33,7 +33,7 @@ from ibkr_engine.trading.order_checks import (
     TRANSITIONAL_ORDER_STATUS,
     book_orders_strict,
     bracket_cancel_plan,
-    order_identity_key,
+    gap_lost, order_identity_key,
     parent_already_filled,
     preview_price_deviation_reason,
     prove_engine_order_draft,
@@ -1134,6 +1134,8 @@ def create_order_action_preview(
                     return _err("invalid_stop_price", stop_err or "止损触发价无效")
             if new_stop_q is None or new_stop_q <= 0:
                 return _err("missing_stop_price", "STP LMT 改价必须保留或指定大于 0 的触发价")
+            if lost := gap_lost(raw_new_limit, raw_new_stop if raw_new_stop not in (None, "") else old_stop_q, new_limit_q, new_stop_q):
+                return _err("gap_lost", lost)
 
         same_limit = old_limit_q is not None and abs(new_limit_q - old_limit_q) < 1e-9
         same_stop = target_otype != "STP LMT" or (old_stop_q is not None and new_stop_q is not None and abs(new_stop_q - old_stop_q) < 1e-9)

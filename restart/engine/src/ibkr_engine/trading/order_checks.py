@@ -266,6 +266,13 @@ def quantize_order_price(
     return round_stock_limit(num), ""
 
 
+def gap_lost(limit: Any, stop: Any, q_limit: float | None, q_stop: float | None) -> str:
+    """填的限价和触发价有差距，取整后却一样了（期权换档时会这样）：不悄悄发出去。"""
+    if q_limit is None or q_stop is None or abs(q_limit - q_stop) > 1e-9 or abs(float(limit) - float(stop)) < 1e-9:
+        return ""
+    return f"按最小报价单位取整后，限价和触发价都是 {q_stop:g}，没有缓冲了。请把限价再放远一点"
+
+
 def quantize_live_price(
     val: Any,
     *,

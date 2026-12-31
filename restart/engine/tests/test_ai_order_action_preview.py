@@ -615,6 +615,19 @@ def test_moving_only_the_trigger_keeps_the_gap(engine, fake, side, stop, limit, 
     assert (got["sheet"]["after"]["stop_price"], got["sheet"]["after"]["limit_price"]) == (to, want)
 
 
+def test_option_rounding_does_not_eat_the_gap(engine, fake):
+    """期权跨过 3 块，最小报价单位变大，3.04 会取整成 3.05，和触发价一样：说清楚，不悄悄发。"""
+    from ibkr_engine.trading.manual_amend import _validate_and_quantize as manual
+
+    _arm(engine, fake, enabled=True)
+    _make_single_order(engine, fake, draft_id="d_tick", ib_order_id=732, perm_id=5232, side="SELL", qty=1, order_type="STP LMT", limit_price=2.98, stop_price=2.99, sec_type="OPT",
+                       extra_overrides={"expiry": "20261218", "strike": 190.0, "right": "C", "multiplier": 100, "penny_pilot": True, "min_tick": 0.01, "quote": {"last": 4.0}})
+    assert engine.order_action_preview({"op": "amend", "ib_order_id": 732, "stop_price": 3.05})["code"] == "gap_lost"
+    assert engine.order_action_preview({"op": "amend", "ib_order_id": 732, "stop_price": 2.95})["sheet"]["after"]["limit_price"] == 2.94
+    kw = {"order_type": "STP LMT", "side": "SELL", "sec_type": "OPT", "stop_price": 3.05}
+    assert "没有缓冲" in manual(limit_price=3.04, **kw)[2] and manual(limit_price=3.0, **kw)[2] == "" == manual(limit_price=3.05, **kw)[2]
+
+
 def test_option_tick_stplmt_crossing_upgrade_and_outbound_parity(engine, fake, monkeypatch):
     tnow = [2000.0]
     monkeypatch.setattr(oap.time, "monotonic", lambda: tnow[0])
