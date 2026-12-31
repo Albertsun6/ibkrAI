@@ -222,6 +222,8 @@ class Gateway(EWrapper):
         c.conId, c.exchange = con_id, "CME" if sec_type == "FUT" else "SMART"
         ids = [self._next(k, symbol) for k in ("quote", "bars", "minutes")]
         self.watching[symbol] = ids
+        if symbol in self.t.feeds:
+            self.t.feeds[symbol].past = False  # 分钟线重新要，到之前手里的是旧的
         self.client.reqMktData(ids[0], c, "", False, False, [])
         self.client.reqRealTimeBars(ids[1], c, 5, "TRADES", False, [])
         self.client.reqHistoricalData(ids[2], c, "", "2 D", "1 min", "TRADES", 0, 2, False, [])

@@ -180,10 +180,10 @@ def session_error(plan: dict[str, Any]) -> str:
             hour, day = local.hour, local.weekday()
             if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
                 return "这段时间里 MNQ 会停盘"
-        elif s["kind"] == "early":
-            a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
-            return f"香港时间 {a:%H:%M}–{b:%H:%M} 不开放"
         elif s["closed"] or s["ats_only"]:
+            if s["kind"] == "early":
+                a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
+                return f"香港时间 {a:%H:%M}–{b:%H:%M} 不开放"
             return "周末、休市日、提前收盘后不开放"
     return ""
 

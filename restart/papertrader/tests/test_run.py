@@ -231,6 +231,22 @@ def test_one_way_strategy_waits_for_the_minutes_before(tmp_path):
         assert not [x for x in entries(rig) if x[0] == "SELL" and x[1] in SELLS] and bool(rig.ib.sent) is comes
 
 
+def test_second_plan_on_the_same_stock_waits_for_new_minutes(tmp_path):
+    """上一条做完退订了，同一只再来一条：上次留下的分钟线是旧的，要等新的到。"""
+    rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
+    rig.gw.client.reqMktData = rig.gw.client.reqRealTimeBars = rig.gw.client.reqHistoricalData = lambda *a: None
+    rig.gw.watch("ABCD", 77, "STK")
+    assert not rig.t.feeds["ABCD"].past
+    rig.t.on_minutes("ABCD", [])
+    rig.gw.watch("ABCD", 77, "STK")  # 已经订着的不重新要，标记也不动
+    assert rig.t.feeds["ABCD"].past
+    rig.gw.client.cancelMktData = rig.gw.client.cancelRealTimeBars = lambda *a: None
+    rig.gw.unwatch("ABCD")
+    rig.gw.watch("ABCD", 77, "STK")
+    rig.go(103.9)
+    assert rig.r.state == "待开" and not rig.ib.sent
+
+
 def test_one_way_strategy_uses_the_latest_minute_when_it_starts_late(tmp_path):
     """等前面的行情时又走完了一分钟，趋势刚好在这一分钟成形：按现在的看，不按提交那一刻的。"""
     rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
