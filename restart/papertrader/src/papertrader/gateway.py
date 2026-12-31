@@ -63,6 +63,12 @@ def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
     return x
 
 
+def _end(text: str) -> int:
+    """盈透回报的截止时间。没写时区的不猜，算读不出来。"""
+    at = parse_ib_time(text) if "-" in text or len(text.split()) > 2 else None
+    return int(at.timestamp()) if at else 0
+
+
 def _set(v: Any) -> float:
     """没填的价格，盈透给的是一个极大的数。"""
     return float(v) if abs(float(v)) < 1e100 else 0.0
@@ -86,12 +92,18 @@ class Gateway(EWrapper):
         self.req = 1000
         self.asking: dict[int, tuple[str, Any]] = {}
         self.missing: set[str] = set()
-        self.listed = False     # 挂单给全了，等成交明细也到齐再对账
-        self.listed_at = 0.0
-        self.busy = self.again = False  # 正在等一份挂单；等的时候又有人要
+        self.phase = ""         # 正在查的这一轮等什么：orders 挂单、execs 成交、held 持仓；空的是没在查
+        self.rid = 0            # 等的那份成交、持仓的编号
+        self.since = 0.0        # 这一步从什么时候开始等
+        self.listed_at = 0.0    # 这一轮的挂单是什么时候要的
+        self.again = self.torn = False  # 查完再查一轮；挂单给到一半断过线，这份不能用
         self.asked = 0.0
         self.summary = 0
         self.mine: set[int] = set()
+        self.alive_ids: set[int] = set()  # 上面那些里真的还挂着的
+        self.turn = self.round = 0  # 留仓要到第几次；正在查的这一轮从第几次开始
+        self.proved = 0         # 已经查完到第几次
+        self.held: dict[int, int] = {}  # 这一轮问来的持仓
         self.others: dict[int, dict[str, Any]] = {}
         self.found: dict[int, list[Any]] = {}
         self.rows: dict[int, list[list[float]]] = {}
@@ -118,10 +130,15 @@ class Gateway(EWrapper):
         self.client = guard.GuardedClient(self, self.t, self.t.venue)
         self.up, self.watching, self.asking = False, {}, {}
         self.missing, self.hello = set(SYNC), time.monotonic()
-        self.busy = self.again = False
+        self.fresh()
         self.client.connect(guard.HOST, self.port, self.t.venue.client_id)
         if self.client.isConnected():
             threading.Thread(target=self.client.run, name="ib-reader", daemon=True).start()
+
+    def fresh(self) -> None:
+        """新连接：上一条连接没查完的都不算。"""
+        self.phase, self.rid, self.again, self.torn = "", 0, False, False
+        self.proved = self.turn  # 断线前要的不算，Runner 会重新要
 
     def alive(self) -> bool:
         return self.client.isConnected()
@@ -159,41 +176,72 @@ class Gateway(EWrapper):
         self.summary = self._next("account")
         c.reqAccountSummary(self.summary, "All", TAGS)
         c.reqPositions()
-        self.refresh()
+        if self.phase == "orders":  # 断线前要的那份可能缺了一截，等它给全了丢掉再问
+            self.again = self.torn = True
+        else:
+            self._round()
 
-    def refresh(self) -> None:
-        """要一份全部挂单。只看，不绑定别人的单。
+    def refresh(self, later: bool = False) -> None:
+        """查一轮：全部挂单，再是成交明细。只看，不绑定别人的单。
 
-        回话不带编号，所以一次只问一份：上一份还没给全又要，就等它给全了丢掉、再问一份。
-        不然上一份的「给全了」会配上刚清空的名单，把活着的单全当成没了。
+        挂单的回话不带编号，所以一轮查完才查下一轮，不然上一份的「给全了」会配上刚清空的名单，把活着的单全当成没了。
+        正在查就不再要；later 是要在此刻以后重新查的，查完这一轮接着查。
         """
-        if self.busy and self.t.now() - self.listed_at < LOST:
+        if not self.phase:
+            self._round()
+        elif later:
             self.again = True
-            return
-        self.busy, self.again = True, False
-        self.mine, self.others, self.listed, self.listed_at = set(), {}, False, self.t.now()
+
+    def _round(self) -> None:
+        self.again = self.torn = False
+        self._wait("orders")
+        self.round, self.listed_at = self.turn, self.since
+        self.mine, self.alive_ids, self.others, self.held = set(), set(), {}, {}
         self.client.reqAllOpenOrders()
 
-    def _done(self, what: str) -> None:
-        if not self.up:  # 上一条连接晚到的
+    def _wait(self, phase: str) -> int:
+        """开始等这一步。挂单以外的都带编号，以前那份晚到的不算。"""
+        self.phase, self.since = phase, self.t.now()
+        self.rid = self._next(phase) if phase in ("execs", "held") else 0
+        return self.rid
+
+    def prove(self) -> int:
+        """留仓撤完后，从现在起重新查一轮挂单、成交、持仓，给全了叫 Trader.on_proof。返回这是第几次。"""
+        self.turn += 1
+        self.refresh(later=True)
+        return self.turn
+
+    def stalled(self) -> bool:
+        """有一步一直没给全。同一条连接上再问，会和旧的回话混在一起，要断开重来。"""
+        return bool(self.phase) and self.t.now() - self.since > LOST
+
+    def _done(self, what: str, rid: int = 0) -> None:
+        if not self.up or what in ("orders", "execs", "held") and (what != self.phase or rid != self.rid):  # 上一条连接、上一份晚到的
             return
-        if what == "orders":
-            self.busy = False
-            if self.again:
-                return self.refresh()
+        if what == "orders" and self.torn:
+            return self._round()
         first = what in self.missing
         self.missing.discard(what)
         if what == "orders":  # 刚成交的单已经不在挂单里。再要一份成交，看过了才对账，不然会当成被撤、重复平仓
-            self.listed = True
             self.missing.add("execs")
             f = ExecutionFilter()
             f.clientId = self.t.venue.client_id
-            self.client.reqExecutions(self._next("execs"), f)
-        elif what == "execs" and self.listed:
-            self.listed = False
+            self.client.reqExecutions(self._wait("execs"), f)
+        elif what == "execs":
             self.t.on_snapshot(self.mine, self.others, self.listed_at)
+            if self.round > self.proved:
+                self.client.reqPositionsMulti(self._wait("held"), self.client.accounts[0], "")
+            else:
+                self._wait("")
+        elif what == "held":
+            self.client.cancelPositionsMulti(rid)
+            self._wait("")
+            self.proved = self.round
+            self.t.on_proof(self.round, self.alive_ids, self.held)
         if first and not self.missing:
             self.t.on_synced()
+        if not self.phase and self.again:
+            self._round()
 
     def fresh_id(self) -> None:
         self.client.reqIds(-1)
@@ -204,7 +252,7 @@ class Gateway(EWrapper):
         c.exchange = "CME" if r.sec_type == "FUT" else "SMART"
         account = self.client.accounts[0] if self.client.accounts else ""
         x = order_of(o, account, transmit)
-        self.t.store.log(o.oid, "place", {"ref": o.ref, "side": x.action, "qty": o.qty, "type": o.type, "price": o.price, "trigger": o.trigger, "filled": o.filled})
+        self.t.store.log(o.oid, "place", {"ref": o.ref, "side": x.action, "qty": o.qty, "type": o.type, "price": o.price, "trigger": o.trigger, "filled": o.filled, "end": o.until or o.after})
         self.client.placeOrder(o.oid, c, x)
 
     def cancel(self, o: Any) -> None:
@@ -275,6 +323,8 @@ class Gateway(EWrapper):
             what, key = self.asking[rid]
             if what == "contract":
                 key(0, "", 0.0, f"找不到这只：{text}"[:120])
+            elif what in ("execs", "held"):
+                log.warning("核对时盈透报错 %s %s", code, text)
             elif what in ("quote", "bars", "minutes") and not 2100 <= code < 2200 and key in self.t.feeds:
                 self.t.feeds[key].error = f"行情：{code} {text}"[:120]
                 log.warning("%s 行情 %s %s", key, code, text)
@@ -285,13 +335,22 @@ class Gateway(EWrapper):
 
     def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
         self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
-                  int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
+                  int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""),
+                  str(order.goodTillDate or ""), str(order.goodAfterTime or ""))  # fmt: skip
 
-    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
+    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str, gtd: str = "", gat: str = "") -> None:
         self.t.next_id = max(self.t.next_id, oid + 1 if oid < self.t.next_id + 10_000 else 0)  # 手动下的单用过的号，新单号要比它大
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
-            self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why))
+            if status not in ("Cancelled", "ApiCancelled", "Filled"):
+                self.alive_ids.add(oid)
+            if self.t.odd(oid, perm, con_id):
+                return
+            o = self.t.orders[oid]
+            text = gat if o.after else gtd
+            if o.moving:  # 改过截止的，盈透回的原话留一份
+                self.t.store.log(oid, "end", {"ref": o.ref, "want": o.until or o.after, "got": text, "status": status})
+            self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why), _end(text))
         elif status not in ("Cancelled", "ApiCancelled", "Filled", "Inactive"):
             self.others[perm or -oid] = {"con_id": con_id, "client": client}
 
@@ -300,19 +359,25 @@ class Gateway(EWrapper):
 
     def orderStatus(self, orderId, status, filled, remaining, avgFillPrice, permId, parentId, lastFillPrice, clientId, whyHeld, mktCapPrice) -> None:  # noqa: N802, N803
         if clientId == self.t.venue.client_id:
-            self._put(self._status, int(orderId), str(status), int(filled), int(permId))
+            self._put(self._status, int(orderId), str(status), int(filled), int(permId), int(remaining))
 
-    def _status(self, oid: int, status: str, filled: int, perm: int) -> None:
-        self.t.on_order(oid, status, filled, perm=perm)
+    def _status(self, oid: int, status: str, filled: int, perm: int, left: int) -> None:
+        if oid not in self.t.orders or not self.t.odd(oid, perm):
+            self.t.on_order(oid, status, filled, perm=perm, total=filled + left)
 
     def execDetails(self, reqId, contract, execution) -> None:  # noqa: N802, N803
         e = execution
         if int(e.clientId) == self.t.venue.client_id:
             side = 1 if str(e.side).upper() in ("BOT", "BUY") else -1
-            self._put(self.t.on_exec, int(e.orderId), str(e.execId), side, int(e.shares), float(e.price), exec_ts(e.time))
+            self._put(self._exec, int(e.permId or 0), int(contract.conId), int(e.orderId), str(e.execId), side, int(e.shares), float(e.price), exec_ts(e.time))
+
+    def _exec(self, perm: int, con_id: int, oid: int, *more: Any) -> None:
+        if oid in self.t.orders and self.t.odd(oid, perm, con_id):
+            return self.t.runners[self.t.orders[oid].plan_id].trouble("有一笔成交和盈透对不上，没记账，请核对")
+        self.t.on_exec(oid, *more)
 
     def execDetailsEnd(self, reqId) -> None:  # noqa: N802, N803
-        self._put(self._done, "execs")
+        self._put(self._done, "execs", int(reqId))
 
     def commissionAndFeesReport(self, report) -> None:  # noqa: N802, N803
         fee = float(report.commissionAndFees)
@@ -325,6 +390,16 @@ class Gateway(EWrapper):
     def positionEnd(self) -> None:  # noqa: N802
         self._put(self.t.on_positions)
         self._put(self._done, "positions")
+
+    def positionMulti(self, reqId, account, modelCode, contract, pos, avgCost) -> None:  # noqa: N802, N803
+        self._put(self._held, int(reqId), int(contract.conId), int(pos))
+
+    def _held(self, rid: int, con_id: int, qty: int) -> None:
+        if self.phase == "held" and rid == self.rid:
+            self.held[con_id] = qty
+
+    def positionMultiEnd(self, reqId) -> None:  # noqa: N802, N803
+        self._put(self._done, "held", int(reqId))
 
     def accountSummary(self, reqId, account, tag, value, currency) -> None:  # noqa: N802, N803
         try:

@@ -8,6 +8,8 @@ import os
 import pickle
 import sqlite3
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +52,7 @@ class Store:
             code, t.runners, t.orders, t.seen, t.next_id = pickle.loads(row[0])  # noqa: S301  自己写的本机文件
             if code != CODE:
                 for r in t.runners.values():
-                    if r.running:
+                    if r.running and not r.kept:
                         r.trouble("程序更新过，核对后再恢复")
 
     def log(self, oid: int, what: str, body: dict[str, Any]) -> None:
@@ -69,6 +71,17 @@ class Store:
 
     def commands(self) -> list[tuple]:
         return self.conn.execute("SELECT id, at, plan_id, action, price, token FROM commands WHERE reply IS NULL ORDER BY id").fetchall()
+
+    @contextmanager
+    def together(self) -> Iterator[None]:
+        """里面写的几样要么都落盘，要么都没有。"""
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+        self.conn.execute("COMMIT")
 
     def claim(self, cid: int) -> bool:
         """接下这条指令。页面等不及已经作废的就接不到，两边不会一个说没改、一个改了。"""

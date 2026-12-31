@@ -1,4 +1,4 @@
-/* 自动交易真下单的部分（模拟盘，或实盘）：监控页上的真实挂单、成交、持仓，以及「停止」「平仓」。到时间自动开始，不用启动（ADR-0043）。
+/* 自动交易真下单的部分（模拟盘，或实盘）：监控页上的真实挂单、成交、持仓，以及「停止」「留仓」「平仓」。到时间自动开始，不用启动（ADR-0043）。
    发单由单独的程序做（ADR-0041；实盘 ADR-0042，提交时逐条确认，用蓝色），这里只传话、只显示它报来的数。AI 和语音不能点这里的按钮。 */
 (function (root) {
   "use strict";
@@ -47,7 +47,7 @@
   }
   /* 成交从哪来：真下单的只认真成交，不拿推演的顶 */
   function source(p) { return p.run || (p.live ? {} : p.result) || {}; }
-  function net(p) { return p.run && p.run.state !== "没跑" && p.run.state !== "待开" ? p.run.realized + p.run.floating : null; }
+  function net(p) { return p.run && !p.run.unpriced && p.run.state !== "没跑" && p.run.state !== "待开" ? p.run.realized + p.run.floating : null; }
 
   /* ---------- 状态和按钮 ---------- */
   /* 一句话说清现在什么情况。warn 的要让人看见 */
@@ -58,7 +58,7 @@
         (left.orders ? '<a href="#orders" data-ai-exempt="route-nav">挂单 ' + left.orders + "</a>" : "") + "，不清零到点不会做" };
     }
     if (r && r.state === "没跑") return { warn: true, html: "没做：" + esc(r.note) };
-    if (r && r.state === "已结束") return { html: "已收工" + (r.note ? "：" + esc(r.note) : "") };
+    if (r && r.state === "已结束") return { warn: !!r.kept && /请核对|没留住|反了方向/.test(r.note), html: "已收工" + (r.note ? "：" + esc(r.note) : "") };
     if (r && r.state === "运行") {
       if (!on) return { warn: true, html: "程序停了，正在自动重开，" + esc(r.left || "止损还在盈透") + (paper().error ? "。" + esc(paper().error) : "") };
       return { warn: !!(r.why || r.doing || r.note), html: esc([r.doing || "进行中", r.why, r.note].filter(Boolean).join("：")) };
@@ -77,10 +77,11 @@
   function buttons(p) {
     var U = root.DeskUI, id = esc(p.plan_id);
     if (p.state === "已结束") return "";
-    var on = active(p), closing = on && /^(平仓中|撤单中)/.test(p.run.doing), off = on ? "" : " disabled", early = starting(p), late = ctx.now() >= p.end_ts - 30;  // 没开始也摆出来，灰的
-    return (closing ? "" : U.button({ label: on && p.run.held ? "恢复" : "停止", cls: on && p.run.held ? "" : "is-danger", attr: 'data-atr-hold="' + id + '"' + (early ? "" : off) + ATTR, tip: early ? "还没下单，这条直接取消" : !on ? "开始后能用" : p.run.held ? "重新挂进场单" : "不再挂新单，手里的照常等止盈止损" })) +
-      (closing ? "" : U.button({ label: "修改", attr: 'data-atr-edit="' + id + '"' + (late ? " disabled" : off) + ATTR, tip: late ? "到截止时间了，不能再改" : on ? "改价位、股数、截止，在盈透原来的单上改" : "开始后能用" })) +
-      U.button({ label: "平仓", primary: true, attr: 'data-atr-flat="' + id + '"' + off + ATTR, tip: on ? "停止，撤掉全部挂单，手里的全部平掉" : "开始后能用" });
+    var on = active(p) && !p.run.kept, closing = on && /^(平仓中|撤单中)/.test(p.run.doing), off = on ? "" : " disabled", early = starting(p), late = ctx.now() >= p.end_ts - 30, wait = p.run && p.run.kept ? "正在留仓" : "开始后能用";  // 没开始也摆出来，灰的
+    return (closing ? "" : U.button({ label: on && p.run.held ? "恢复" : "停止", cls: on && p.run.held ? "" : "is-danger", attr: 'data-atr-hold="' + id + '"' + (early ? "" : off) + ATTR, tip: early ? "还没下单，这条直接取消" : !on ? wait : p.run.held ? "重新挂进场单" : "不再挂新单，手里的照常等止盈止损" })) +
+      (closing ? "" : U.button({ label: "修改", attr: 'data-atr-edit="' + id + '"' + (late ? " disabled" : off) + ATTR, tip: late ? "到截止时间了，不能再改" : on ? "改价位、股数、截止，在盈透原来的单上改" : wait })) +
+      U.button({ label: "留仓", attr: 'data-atr-keep="' + id + '"' + (late || closing || !paper().connected ? " disabled" : off) + ATTR, tip: late ? "到截止时间了，来不及留仓" : on ? "撤掉全部挂单，止损也撤，手里的留着" : wait }) +
+      U.button({ label: "平仓", primary: true, attr: 'data-atr-flat="' + id + '"' + off + ATTR, tip: on ? "停止，撤掉全部挂单，手里的全部平掉" : wait });
   }
   /* 投入：同时最多占用了多少钱。平掉再买的不重复算；期货只押保证金，不算 */
   function spent(p) {
@@ -97,7 +98,7 @@
   function figures(p) {
     var r = p.run, s = status(p);
     var dl = !r || !r.count && !r.pos ? "" : '<dl><dt data-tip="一进一出平掉算一次">次数</dt><dd>' + times(p) + '</dd></dl><dl><dt data-tip="已经平掉的赚亏，减去到现在付的手续费">已平</dt><dd class="' + root.DeskUI.pnlCls(r.realized) + '">' + ctx.signed(r.realized) + "</dd>" +
-      (r.pos ? '<dt>浮动</dt><dd class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + '</dd></dl><dl><dt data-tip="现在这些打到止损再赚亏多少">止损时</dt><dd class="' + root.DeskUI.pnlCls(r.at_stop) + '">' + ctx.signed(r.at_stop) + "</dd>" : "") + "</dl>";
+      (r.kept ? (r.pos ? '<dt>浮动</dt><dd class="' + (r.unpriced ? "" : root.DeskUI.pnlCls(r.floating)) + '">' + (r.unpriced ? "待核对" : ctx.signed(r.floating)) + "</dd>" : "") : r.pos ? '<dt>浮动</dt><dd class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + '</dd></dl><dl><dt data-tip="现在这些打到止损再赚亏多少">止损时</dt><dd class="' + root.DeskUI.pnlCls(r.at_stop) + '">' + ctx.signed(r.at_stop) + "</dd>" : "") + "</dl>";
     var paid = spent(p);
     if (paid) dl += '<dl><dt data-tip="同时最多占用了多少钱，平掉再买的不重复算">投入</dt><dd>' + count(Math.round(paid)) + '</dd></dl>';
     return dl + '<div class="' + (s.warn ? "dui-warn-text" : "dui-muted") + '" aria-live="polite">' + s.html + "</div>";
@@ -106,6 +107,7 @@
   function levels(p) {
     var TAG = { stop: "止损", take: "止盈", close: "平仓" };
     if (!p.run || p.run.state !== "运行") return null;
+    if (p.run.kept && !p.run.orders.length) return [];
     if (!p.run.orders.length) return root.AutoTradeMath.levels(p).map(function (l) { return { p: l.p, kind: l.kind, qty: 0, tag: "没挂" }; });
     var drawn = {}, stops = [];
     p.run.orders.forEach(function (o) { if (o.kind === "stop") drawn[o.price] = true; });
@@ -170,8 +172,8 @@
       var mine = lots.filter(function (l) { return l.side === side; }), sum = function (f) { return mine.reduce(function (a, l) { return a + f(l); }, 0); };
       var qty = sum(function (l) { return l.qty; }), avg = sum(function (l) { return l.qty * l.open; }) / qty;
       var gain = function (open) { return last ? side * (last / open - 1) * 100 : null; };
-      return { long: side > 0, qty: count(qty) + unit, avg: ctx.money(avg), net: sum(function (l) { return l.net; }), pct: gain(avg), rows: mine.map(function (l) {
-        return { price: ctx.money(l.open), qty: count(l.qty) + unit, net: l.net, pct: gain(l.open), at: ctx.clock(l.open_ts, true) };
+      return { long: side > 0, qty: count(qty) + unit, avg: ctx.money(avg), net: last === null ? null : sum(function (l) { return l.net; }), pct: gain(avg), rows: mine.map(function (l) {
+        return { price: ctx.money(l.open), qty: count(l.qty) + unit, net: last === null ? null : l.net, pct: gain(l.open), at: ctx.clock(l.open_ts, true) };
       }) };
     }).filter(function (g) { return g.rows.length; }));
   }
@@ -187,7 +189,7 @@
       });
       return part("预挂", orders.length, rows, "没有");
     }
-    return part("挂单", orders.length, rows, "没有") + (lots.length ? "<div><b>持仓</b>" + holding(lots, r.last, unit) + "</div>" : part("持仓", 0, null, "没有")) + part("已平", done.length, function () {
+    return part("挂单", orders.length, rows, "没有") + (lots.length ? "<div><b>持仓</b>" + holding(lots, r.unpriced ? null : r.last, unit) + "</div>" : part("持仓", 0, null, "没有")) + part("已平", done.length, function () {
       return U.tradePairs(done.map(function (t, i) {
         return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: unit, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true), attr: pickAttr(i) };
       }).reverse());
@@ -249,7 +251,7 @@
         var body = { plan_id: id, action: action, price: price ? asking.limit : 0 };
         asking = null;
         post("act", body).then(function (res) {
-          ctx.toast(res.ok ? { hold: "已停止", resume: "已恢复" }[action] || "正在平仓" : res.error || res.message || "没办成", res.ok ? "info" : "error");
+          ctx.toast(res.ok ? { hold: "已停止", resume: "已恢复", keep: "正在留仓" }[action] || "正在平仓" : res.error || res.message || "没办成", res.ok ? "info" : "error");
           if (res.ok && action === "hold") ctx.reload().then(function () { if (!planOf(id) && root.location.hash.indexOf(id) > 0) root.location.hash = "#auto-trade"; });  // 还没接手的那条直接撤掉，回列表
           poll();
         });
@@ -285,13 +287,14 @@
   }
   function card(p, note) {
     if (!active(p)) return ctx.planCard(p, "<span>" + note + "</span>");
-    var r = p.run, flat = asking.action === "flat", gone = r.orders.filter(function (o) { return flat || o.kind === "entry"; });
+    var r = p.run, flat = asking.action === "flat", kept = asking.action === "keep", gone = r.orders.filter(function (o) { return flat || kept || o.kind === "entry"; });
     if (flat && r.pos) note = "平掉 <b>" + (r.pos > 0 ? "卖出 " : "买回 ") + count(r.pos) + " " + ctx.unit(p) + "</b>";
+    if (kept && r.pos) note = "挂单全撤，止损也撤，<b>" + count(r.pos) + " " + ctx.unit(p) + "留着</b>";
     return root.DeskUI.heroCard({
       badge: r.pos ? (r.pos > 0 ? "多 " : "空 ") + count(r.pos) : "没有持仓", symbol: p.symbol, amount: r.last ? ctx.money(r.last) : "--", note: "现价",
       subHtml: r.pos ? "均价 " + ctx.money(r.avg) : "挂单 " + r.orders.length,
       footHtml: "<span>" + note + "</span>" + (r.pos ? '<span>浮动 <b class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + "</b></span>" : "")
-    }) + (asking.action === "resume" ? "" : '<div class="dui-sub"><b>撤单 <span class="dui-muted">' + gone.length + "</span></b>" + (gone.length ? orderList(p, gone) : "") + "</div>");
+    }) + (kept ? '<div class="dui-sub dui-muted">以撤完为准，撤完前到点单、止损先成交，照样平</div>' : "") + (asking.action === "resume" ? "" : '<div class="dui-sub"><b>撤单 <span class="dui-muted">' + gone.length + "</span></b>" + (gone.length ? orderList(p, gone) : "") + "</div>");
   }
   /* ---------- 盘中修改 ----------
      能改价位、止损、截止、股数；标的、策略、开始不能改；带网格的只能改截止。容差和止损默认跟着高低点按原来的比例走，自己填过止损就用填的 */
@@ -402,11 +405,13 @@
     else ask(id, "停止", "hold", r.pos ? "不再开仓，手里的等止盈止损" : "没有持仓，撤完就结束", true);
   }
   function askFlat(id) { ask(id, "平仓", "flat", "没有持仓，撤完就结束", true); }
+  function askKeep(id) { ask(id, "留仓", "keep", "没有持仓，撤完就结束", true); }
   function onClick(ev) {
     var hit = function (name) { var el = ev.target.closest("[data-atr-" + name + "]"); return el ? el.getAttribute("data-atr-" + name) : null; }, id;
     if ((id = hit("by"))) by(id === "1");
     else if ((id = hit("fill"))) by(true, id);
     else if ((id = hit("flat"))) askFlat(id);
+    else if ((id = hit("keep"))) askKeep(id);
     else if ((id = hit("hold"))) askHold(id);
     else if ((id = hit("edit"))) askEdit(id);
     else return false;

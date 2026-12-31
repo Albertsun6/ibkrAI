@@ -4,6 +4,7 @@
 另外几张减多少；止损限价单到价后变成限价单；到点平仓单到时间才按市价成交。盈透真实行为和文档不一致的地方，这里测不出来。
 2026-12-29 在模拟盘看到并照做：附带单的组名会被盈透换成它自己的，改单时报旧组名就拒绝（10326）；主单成交一部分时，
 附带单报出来的数量先跟着变小，整张成交后晚一步才报回整数。
+改截止时间那部分（原单上改 goodTillDate、goodAfterTime，回报里带不带、什么写法，到时间作废）全是假设，没在真盈透上核实。
 """
 
 from __future__ import annotations
@@ -13,10 +14,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace as NS
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from ibapi.client import EClient
 from ibapi.message import OUT
-from ibapi.protobuf import CancelOrderRequest_pb2, PlaceOrderRequest_pb2
+from ibapi.protobuf import CancelOrderRequest_pb2, ExecutionRequest_pb2, PlaceOrderRequest_pb2, PositionsMultiRequest_pb2
 
 from ibkr_engine.us_session import session_status
 from papertrader import guard
@@ -60,12 +62,24 @@ class FakeIB:
         self.pos = 0
         self.price = 102.0
         self.execs: list[tuple] = []
+        self.asked_execs = 1                # 最近一次问成交的编号
         self.mute = False                   # 网断了：盈透照常撮合，程序收不到
         self.hang_cancel = self.lag_pos = self.slow = False
         self.late: list[tuple] = []
         self.swallow = False                # Gateway 收了单却不吭声
         self.held_back: list[Any] = []
         self.reject: dict[str, tuple[int, str]] = {}   # 单子种类 → 拒单
+        self.refuse_change: dict[str, tuple[int, str]] = {}  # 只拒修改，不拒新单
+        self.deaf: set[str] = set()         # 收了修改，不改也不吭声
+        self.zone = "utc"                   # 回报里的时间怎么写：utc 横线 / us 带时区 / bare 没时区 / none 没有
+        self.oca_all = False                # 撤一张，同组的全撤，这个组名也不能再用；"止损先"：止损的回报先到
+        self.spent: set[str] = set()
+        self.cancels: list[int] = []        # 收到的撤单
+        self.hang: set[str] = set()         # 这几种撤单不回话，单子还活着
+        self.unknown: set[str] = set()      # 这几种撤单回「找不到这张单」，其实还活着
+        self.missed: set[str] = set()       # 成交明细里漏掉的成交编号
+        self.says: dict[int, str] = {}      # 挂单列表里把这张单报成什么状态
+        self.perm: dict[int, int] = {}      # 永久编号和我们记的不一样的
         self.taken = self.fresh = 0         # 别的程序用到的号；问新号时答什么（0 = 照实答）
         self.answers = False                # 连上那一次由 answer_all 一起给，之后随问随答
         self.gw: Gateway | None = None
@@ -88,19 +102,31 @@ class FakeIB:
         elif mid == CANCEL:
             r = CancelOrderRequest_pb2.CancelOrderRequest()
             r.ParseFromString(body)
+            self.cancels.append(r.orderId)
             self._cancel(r.orderId)
         elif mid == int(OUT.REQ_IDS):
             self.say("nextValidId", self.fresh or max(self.taken, *self.book, 0) + 1)
         elif mid == int(OUT.REQ_ALL_OPEN_ORDERS):
             self.snapshot()
-        elif mid == int(OUT.REQ_EXECUTIONS) and self.answers:
-            for e in self.execs:
-                self._exec(e)
-            self.say("execDetailsEnd", 1)
+        elif mid == int(OUT.REQ_EXECUTIONS):
+            q = ExecutionRequest_pb2.ExecutionRequest()
+            q.ParseFromString(body)
+            self.asked_execs = q.reqId
+            if self.answers:
+                for e in self.execs:
+                    if e[1] not in self.missed:
+                        self._exec(e)
+                self.say("execDetailsEnd", q.reqId)
         elif mid == int(OUT.REQ_POSITIONS) and self.answers:
             if self.pos:
                 self.positions()
             self.say("positionEnd")
+        elif mid == int(OUT.REQ_POSITIONS_MULTI) and self.answers:  # 假设：和 reqPositions 一样只报手里有的
+            q = PositionsMultiRequest_pb2.PositionsMultiRequest()
+            q.ParseFromString(body)
+            if self.pos:
+                self.say("positionMulti", q.reqId, q.account, "", NS(conId=77), self.pos, 0.0)
+            self.say("positionMultiEnd", q.reqId)
         elif mid == int(OUT.REQ_ACCOUNT_SUMMARY) and self.answers:
             self.say("accountSummaryEnd", 1)
 
@@ -130,7 +156,13 @@ class FakeIB:
             return self.say("error", x.oid, 0, code, text, "")
         if x.parent and x.parent not in self.book:
             return self.say("error", x.oid, 0, 10006, "Missing parent order.", "")
+        if x.oca in self.spent:
+            return self.say("error", x.oid, 0, 201, "Order rejected - reason:OCA group is already filled", "")
         if old is not None:
+            if old.state not in ("dead", "filled") and kind in self.deaf:
+                return None
+            if old.state not in ("dead", "filled") and kind in self.refuse_change:
+                return self.say("error", x.oid, 0, *self.refuse_change[kind], "")
             if old.state in ("dead", "filled"):
                 return self.say("error", x.oid, 0, 104, "Cannot modify a filled order", "")
             if x.oca != old.oca:
@@ -157,8 +189,16 @@ class FakeIB:
         x = self.book.get(oid)
         if x is None or x.state in ("dead", "filled"):
             return self.say("error", oid, 0, 10148, "OrderId that needs to be cancelled cannot be cancelled", "")
-        if not self.hang_cancel:
+        kind = x.ref.rsplit("-", 1)[-1]
+        if kind in self.unknown:
+            return self.say("error", oid, 0, 10147, "OrderId that needs to be cancelled is not found.", "")
+        if not self.hang_cancel and kind not in self.hang:
             self.kill(x)
+            if self.oca_all and x.oca and (not x.parent or self.book[x.parent].state == "filled"):
+                self.spent.add(x.oca)
+                for y in sorted(self.book.values(), key=lambda y: -y.oid if self.oca_all == "止损先" else y.oid):
+                    if y.oca == x.oca and y.state == "live":
+                        self.kill(y)
 
     def kill(self, x: NS, code: int = 202) -> None:
         x.state = "dead"
@@ -169,10 +209,16 @@ class FakeIB:
                 self.kill(y)
 
     def _open(self, x: NS, qty: int = 0) -> None:
-        s = "Submitted" if not x.trigger else "PreSubmitted"
-        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=9000 + x.oid, totalQuantity=Decimal(qty or x.qty),
-                 ocaGroup=x.oca, auxPrice=x.trigger, lmtPrice=x.price), NS(status=s, rejectReason=""))  # fmt: skip
+        s = self.says.get(x.oid) or ("Submitted" if not x.trigger else "PreSubmitted")
+        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=self.perm.get(x.oid, 9000 + x.oid), totalQuantity=Decimal(qty or x.qty),
+                 ocaGroup=x.oca, auxPrice=x.trigger, lmtPrice=x.price, goodTillDate=self.said(x.gtd), goodAfterTime=self.said(x.gat)), NS(status=s, rejectReason=""))  # fmt: skip
         self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, self.gw.t.venue.client_id, "", 0.0)
+
+    def said(self, text: str) -> str:
+        if not text or self.zone in ("utc", "none"):
+            return text if self.zone == "utc" else ""
+        at = datetime.strptime(text, "%Y%m%d-%H:%M:%S").replace(tzinfo=UTC).astimezone(ZoneInfo("America/New_York"))
+        return at.strftime("%Y%m%d %H:%M:%S") + (" US/Eastern" if self.zone == "us" else "")
 
     # ---------- 撮合 ----------
     def active(self) -> list[NS]:
@@ -180,6 +226,9 @@ class FakeIB:
 
     def trade(self, price: float) -> None:
         self.price = price
+        for x in list(self.book.values()):  # 过了 goodTillDate 就作废，那一秒里还能成交
+            if x.state == "live" and x.gtd and datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") > x.gtd:
+                self.kill(x)
         s = session_status(datetime.fromtimestamp(self.now, UTC))  # 停盘不撮合；市价单盘外不成交
         if s["closed"] or s["ats_only"]:
             return
@@ -229,7 +278,7 @@ class FakeIB:
 
     def _exec(self, e: tuple) -> None:
         oid, eid, side, q, price, at = e
-        self.say("execDetails", -1, None, NS(clientId=self.gw.t.venue.client_id, orderId=oid, execId=eid, side=side, shares=Decimal(q), price=price, time=at))
+        self.say("execDetails", -1, NS(conId=77), NS(clientId=self.gw.t.venue.client_id, permId=self.perm.get(oid, 9000 + oid), orderId=oid, execId=eid, side=side, shares=Decimal(q), price=price, time=at))
         self.say("commissionAndFeesReport", NS(execId=eid, commissionAndFees=1.0))
 
     def positions(self) -> None:
@@ -247,7 +296,7 @@ class FakeIB:
         self.say("positionEnd")
         for e in self.execs:
             self._exec(e)
-        self.say("execDetailsEnd", 1)
+        self.say("execDetailsEnd", self.asked_execs)
         self.snapshot()
 
     excess = 90000
@@ -287,6 +336,7 @@ class Rig:
         c = self.gw.client = guard.GuardedClient(self.gw, self.t, self.t.venue)
         c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, self.t.venue.client_id, 222
         c.setConnState(EClient.CONNECTED)
+        self.gw.fresh()
         self.gw.up, self.gw.missing = False, {"positions", "account", "execs", "orders"}
         self.ib.mute = self.ib.answers = False
         self.gw.managedAccounts(self.ib.accounts)
@@ -320,6 +370,9 @@ class Rig:
         if self.t.ready and self.ib.now - self.asked >= 20:  # 和 __main__.App 一样定时要一份全部挂单
             self.asked = self.ib.now
             self.gw.refresh()
+        if self.gw.stalled():  # 也和 App 一样：一直没给全，断开重来
+            self.drop()
+            self.connect()
         for _ in range(4):
             self.t.tick()
             self.t.flush()

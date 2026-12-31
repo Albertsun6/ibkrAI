@@ -11,7 +11,7 @@ from typing import Any
 
 from ibkr_engine.grid.auto_trade import halted, session_error
 from ibkr_engine.grid.paper import IDLE
-from papertrader import guard
+from papertrader import guard, keep
 from papertrader.pnl import summary
 from papertrader.runner import EDITABLE, GIVE_UP, LATE, NAMES, TRIES, Fill, Order, Runner, cross_price
 
@@ -21,6 +21,7 @@ STALE = 15          # 行情多久没动静算过期
 CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
 GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
+TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
 
@@ -175,12 +176,16 @@ class Trader:
         if o.ending or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
         if was := {k: getattr(o, k) for k in new if k != "qty"}:  # 数量以盈透报回来的为准
-            o.before = {**was, **(o.before or {})}
+            o.before = {**was, **(o.before or {}), **{k: v for k, v in was.items() if k in ("until", "after")}}  # 时间是确认过一次才改下一次的
+            if o.retimed and new.keys() & {"until", "after"}:
+                o.seen = 0
         elif o.before is None:
             o.before = {}
         for k, v in new.items():
             setattr(o, k, int(v) if k == "qty" else v)
         o.changed = o.amended = self.now()
+        if new.keys() & {"until", "after"}:
+            o.timed = self.now()
         self.outbox.append(("place", o))
 
     def cancel(self, o: Order) -> None:
@@ -214,7 +219,12 @@ class Trader:
             self.store.save(self)
             for what, o in box:
                 r = self.runners[o.plan_id]
-                if what == "place" and o.kind == "entry" and (r.holds or r.job or self.frozen(r)):  # 排队时刚好停了开仓
+                if what == "cancel" and r.kept and o.alien:
+                    continue
+                if what == "place" and r.kept:
+                    keep.drop(self, o)
+                    continue
+                if what == "place" and o.kind == "entry" and o.state == "new" and (r.holds or r.job or self.frozen(r)):  # 排队时刚好停了开仓
                     self._unsent(o)
                     continue
                 try:
@@ -227,9 +237,13 @@ class Trader:
                     if what == "place" and o.state == "new":
                         self._unsent_group(o)
                         r.hold_off(self, o)
+                    elif what == "place" and o.retimed:
+                        self._not_moved(o, str(exc), self.gw.alive())  # 刚断线的不算被拒，连上再改
+                        continue
                     elif what == "place":
                         self._undo(o)
-                    r.trouble(str(exc))
+                    if not r.kept:  # 留仓只有撤单，断线时没撤成，连上接着撤
+                        r.trouble(str(exc))
         self.store.save(self)
 
     @staticmethod
@@ -238,6 +252,15 @@ class Trader:
         for k, v in (o.before or {}).items():
             setattr(o, k, v)
         o.before, o.refused = None, True
+
+    def _not_moved(self, o: Order, why: str, final: bool = True) -> None:
+        """截止时间没改成，盈透那边还是旧的。final：不再试，由 Runner 撤掉换新的，不用停开新仓。"""
+        log.warning("%s 截止没改成：%s", o.ref, why)
+        self.store.log(o.oid, "not_moved", {"ref": o.ref, "end": o.until or o.after, "why": why, "final": final})
+        self._undo(o)
+        o.refused, o.stuck, o.rev = False, self.now() if final else 0.0, -1
+        if o.parent:
+            self.orders[o.parent].rev = -1  # 整组重新看一遍
 
     def _renumber(self) -> bool:
         """问盈透要新号。一分钟里换了好几次还撞，就不是这个原因，照被拒处理。"""
@@ -268,6 +291,9 @@ class Trader:
     def on_connected(self, next_id: int) -> None:
         self.connected, self.synced, self.error = True, False, ""
         log.info("连上了 Gateway")
+        for r in self.runners.values():
+            if r.kept:
+                r.kept["turn"] = 0  # 上一条连接、上次运行查的不算
         self.next_id = max(self.next_id, next_id)
 
     def on_disconnected(self, why: str = "") -> None:
@@ -278,21 +304,27 @@ class Trader:
         for f in self.feeds.values():
             f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
 
-    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "") -> None:
+    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "", end: int = 0, total: int = 0) -> None:
         o = self.orders.get(oid)
         if o is None:
             return
-        o.perm, o.why = perm or o.perm, o.why or why
+        o.perm, o.why = o.perm or perm, o.why or why  # 永久编号认第一次的，对不上的见 odd
         if status != o.status:
             o.status = status
             gone = {"by": "合天" if o.ending else "盈透或别处", "why": o.why} if status in GONE_STATES else {}
             self.store.log(oid, "status", {"ref": o.ref, "perm": o.perm, "status": status, "filled": filled, **gone})
         o.ib_filled = max(o.ib_filled, filled)
         o.group = group or o.group
-        if status in ("PreSubmitted", "Submitted") and o.state == "dead" and o.lost:  # 没回音的单又冒出来了
+        r = self.runners[o.plan_id]
+        if r.kept:
+            o.qty = max(o.qty, qty, total)  # 账上的数可能比盈透小（刚改小被拒、部分成交时报小的），按小的算会当成做完、漏撤
+        if status in (("PreSubmitted", "Submitted", "PendingSubmit", "PendingCancel") if r.kept else ("PreSubmitted", "Submitted")) and o.state == "dead" and (o.lost or r.kept) and o.filled < o.qty:  # 没回音的单又冒出来了
             log.warning("%s 晚到了", o.ref)
-            o.state, o.lost, o.ending = "live", False, False
-            if not o.parent:  # 附带的留给 _protect 决定留不留
+            o.state, o.lost, o.ending = "live", False, bool(r.kept) and o.ending
+            if r.kept:
+                if not r.running:
+                    keep.back(r)
+            elif not o.parent:  # 附带的留给 _protect 决定留不留
                 self.cancel(o)
         elif status in ("PreSubmitted", "Submitted") and o.state != "dead":
             if o.state == "new":
@@ -300,11 +332,24 @@ class Trader:
             o.state = "live"
             if qty and not o.ending and self.now() - o.changed > 1:
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
-            if qty and o.before is not None and self.now() - o.amended > 5 and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6):
+            self._heard(o, end)
+            blind = o.after and not end and not o.seen and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
+            if qty and o.before is not None and self.now() - (o.timed if o.retimed else o.amended) > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
                 o.before = None  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
         elif status in GONE_STATES and o.state != "dead":
             self._dead(o, o.why)
         self.runners[o.plan_id].sync(self)
+
+    def _heard(self, o: Order, end: int) -> None:
+        """盈透回报的截止时间，只管我们改过的单。"""
+        was, sure = o.moving, bool(o.seen) and not o.moving and o.seen == (o.until or o.after)
+        if not end or not (o.retimed or o.seen):
+            return
+        o.seen = end
+        if was and not o.moving:  # 刚确认，观察期从这时算
+            o.timed = self.now()
+        elif sure and end != (o.until or o.after):  # 确认过又变回去了
+            self._not_moved(o, "盈透那边的时间又变了")
 
     def on_error(self, oid: int, code: int, text: str) -> None:
         o = self.orders.get(oid)
@@ -312,15 +357,24 @@ class Trader:
             return
         self.store.log(oid, "error", {"ref": o.ref, "perm": o.perm, "code": code, "text": text})
         why = f"{code} {text}"[:120]
+        if o.retimed and not o.moving and self.now() - o.timed > 5:
+            o.before = None  # 截止早改好了，这个错和它无关
         if code == 202 and o.kind == "entry" and not o.ending and text.partition("reason:")[2].strip():
             o.why = o.why or why
         if o.done:
             if o.state == "dead" and not o.ending and code not in QUIET and not 2100 <= code < 2200 or code == 202 and o.why == why:
                 self._late_why(o, why)
+        elif code in (10147, 135) and self.runners[o.plan_id].kept:  # 留仓时不当它没了，看过挂单列表才算
+            self.gw.refresh(later=True)
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
             self._dead(o, o.why)
         elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
             log.info("%s 改不了或撤不了 %s %s", o.ref, code, text)
+        elif o.retimed and o.state == "live" and (code == 2102 or code not in (399, 404) and not 2100 <= code < 2200):
+            end = o.until or o.after
+            again, o.tried, o.again = code == 2102 and o.tried != end, end, self.now() + 2
+            self._not_moved(o, why, not again)
+            self.runners[o.plan_id].sync(self)
         elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
             log.info("%s 提示 %s %s", o.ref, code, text)
         elif code == 103 and o.state == "new" and self._renumber():  # 单号被手动下的单用过了，这张没进去，换号重发
@@ -354,6 +408,8 @@ class Trader:
 
     def _dead(self, o: Order, why: str) -> None:
         mine, o.state = o.ending, "dead"
+        if o.stuck:
+            o.again = self.now() + TEAR_WAIT
         if not mine and (why or o.kind == "entry"):
             log.warning("%s 没了：%s", o.ref, why or "盈透没给原因")
         r = self.runners[o.plan_id]
@@ -397,6 +453,8 @@ class Trader:
         """盈透那边在 at 这一刻的全部挂单。自己账上有、那边没有的，算结束。"""
         self.others, at = others, at or self.now()
         for o in list(self.orders.values()):
+            if o.alien and o.perm in others and self.runners[o.plan_id].kept:  # 换了单号，还挂着
+                continue
             if not o.done and o.state != "dead" and o.oid not in mine and at - o.changed > 5:
                 o.lost = o.state == "new"
                 if o.lost:
@@ -409,6 +467,16 @@ class Trader:
                 for r in self.runners.values():
                     if r.running and r.con_id == x["con_id"]:
                         r.trouble("盈透那边有一张没记过账的单，请核对")
+
+    def odd(self, oid: int, perm: int, con_id: int = 0) -> bool:
+        """单号对得上、永久编号或合约对不上的：留仓时不碰它。"""
+        o = self.orders[oid]
+        if perm and o.perm and perm != o.perm or con_id and con_id != o.con_id:
+            o.alien = True
+        return o.alien and bool(self.runners[o.plan_id].kept)
+
+    def on_proof(self, turn: int, alive: set[int], held: dict[int, int]) -> None:
+        keep.proved(self, turn, alive, held)
 
     def on_synced(self) -> None:
         """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
@@ -545,6 +613,9 @@ class Trader:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:
                 continue
+            if r.kept:
+                r.sync(self)
+                continue
             why = self.feed_error(r.plan["symbol"]) if self.ready else "断线"
             if why and not self.venue.keeps:
                 r.holds["feed"] = why
@@ -577,7 +648,13 @@ class Trader:
             return ""
         if r is None or not r.running:
             return IDLE
-        if action == "hold":
+        if r.kept:
+            return "已经留仓了"
+        if action == "keep":
+            if error := keep.refuse(self, r):
+                return error
+            keep.accept(self, r)
+        elif action == "hold":
             r.holds["user"] = "已停止"
         elif action == "resume":
             if r.job:
@@ -623,6 +700,8 @@ class Trader:
 
     def _left(self, r: Runner) -> str:
         """收工时手里还剩多少、止损还在不在。没剩、或还没到收工就是空的。"""
+        if r.kept:
+            return "留仓" + keep.left(self, r) if r.running else ""
         if not r.running or not (r.job and r.job.what == "all" or self.now() >= r.plan["end_ts"]):
             return ""
         n = self.closable(r, r.net) if self.ready else abs(r.net)
@@ -640,7 +719,7 @@ class Trader:
         nos: dict[tuple, int] = {}
         guards = {o.parent: o.trigger for o in r.open(self) if o.kind == "guard"}
         for o in r.open(self):
-            if o.ending or o.kind == "clock" or (o.parent and not self.orders[o.parent].filled):
+            if o.ending and not r.kept or o.kind == "clock" or (o.parent and not self.orders[o.parent].filled):
                 continue
             kind = {"guard": "stop", "solo": "stop"}.get(o.kind, o.kind)
             key = (o.trigger or o.price, o.side, kind)
@@ -663,12 +742,18 @@ class Trader:
         note = GIVE_UP if stuck else r.note
         if halt and (odd := r.holds.get("trouble", "")) and odd != note:
             halt += f"，{odd}"
+        end, last = (r.kept or {}).get("done"), f.last
+        if r.kept:
+            doing, halt, last = "留仓中", keep.alarm(self, r), end["price"] if end else last
+            alone, note = r.holds.get("trouble", ""), keep.result(r) if end else keep.left(self, r)
+            note = "" if note in halt else note  # 提醒里写过的不再写一遍
         return {
+            "kept": bool(r.kept), "unpriced": bool(end and r.net and not last),
             "num": r.plan["num"], "left": left, "halt": halt, "stuck": stuck,
             "state": r.state, "doing": doing, "why": halt or alone, "note": note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
-            "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
+            "last": last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
             "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
-            **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),
+            **summary(r.fills, last, 2 if r.sec_type == "FUT" else 1, r.plan),
         }  # fmt: skip
 
 

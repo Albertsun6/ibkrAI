@@ -196,7 +196,7 @@
 
   /* 手里的仓位：同方向合成一块，头一行是总数、均价、总赚亏，下面一笔一行。sets: [{long, qty, avg, net, pct, rows: [{price, qty, net, pct, at}]}] */
   function lotSets(sets) {
-    var gain = function (v, p) { v = Math.round(v); return '<b class="' + U.pnlCls(v) + '">' + (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US") + "</b><small>" + (p == null ? "" : pct(p)) + "</small>"; };
+    var gain = function (v, p) { if (v == null) return "<b>—</b>"; v = Math.round(v); return '<b class="' + U.pnlCls(v) + '">' + (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US") + "</b><small>" + (p == null ? "" : pct(p)) + "</small>"; };
     return '<div class="dui-lot-sets num">' + sets.map(function (g) {
       return '<div><div class="is-head"><b>' + (g.long ? "" : "−") + esc(g.qty) + '</b><span class="dui-muted">均价 ' + esc(g.avg) + "</span><span>" + gain(g.net, g.pct) + "</span></div>" + g.rows.map(function (r) {
         return "<span>" + esc(r.qty) + "</span><b>" + esc(r.price) + "</b><span>" + gain(r.net, r.pct) + "</span><small>" + esc(r.at) + "</small>";

@@ -209,3 +209,45 @@ def test_new_price_does_not_wake_the_button_while_submitting():
       dialog.onOk(); await wait(); await ctx.pull("ABCD"); out.busy = el("at-save").disabled;
       answer({ ok: false, error: "没存上" }); await wait(); await ctx.pull("ABCD"); out.after = el("at-save").disabled""")
     assert out == {"busy": True, "after": False}
+
+
+ORDERS = """[{ price: 98, side: -1, kind: "stop", qty: 100, no: 3, stop: 0 }, { price: 100, side: 1, kind: "entry", qty: 100, no: 9, stop: 98 }]"""
+
+
+def test_keep_button_and_its_box():
+    """留仓排在平仓左边；确认框写清多空、股数、止损也撤、以撤完为准；点确认才发。"""
+    out = stage("""
+      const press = () => w.AutoTradeRun.onClick({ target: el("x") });
+      await open({}, { orders: ORDERS }); out.buttons = el("at-run-btns").innerHTML;
+      const see = async (r) => { dialog = null; await open({}, { orders: ORDERS, ...r }); el("x").closest = (s) => s === "[data-atr-keep]" ? { getAttribute: () => "p1", hasAttribute: () => true, disabled: false } : null;
+        press(); return dialog && (dialog.title + dialog.bodyHtml).replace(/<[^>]+>/g, ""); };
+      out.long = await see({}); out.short = await see({ pos: -100 }); out.none = await see({ pos: 0, lots: [] });
+      out.before = calls.filter((u) => u.includes("paper/act")).length;
+      const was = routes["/api/auto-trade/paper"]; routes["/api/auto-trade/paper"] = (u, o) => { if (!u.endsWith("act")) return was(); out.sent = o.json; return { ok: true }; }; await dialog.onOk(); await wait(); out.toast = toasts.pop()""".replace("ORDERS", ORDERS))
+    b = out["buttons"]
+    assert b.index("data-atr-hold") < b.index("data-atr-edit") < b.index("data-atr-keep") < b.index("data-atr-flat")
+    assert "止损也撤" in out["long"] and "100 股留着" in out["long"] and "以撤完为准" in out["long"] and "照样平" in out["long"]
+    assert "空" in out["short"] and "没有持仓，撤完就结束" in out["none"]
+    assert out["before"] == 0 and out["sent"]["action"] == "keep" and out["toast"][0] == "正在留仓"
+
+
+def test_keep_is_grey_when_it_cannot_be_done():
+    out = stage("""
+      const off = async (p, r, prog) => { await open(p, r, prog); return /data-atr-keep="p1" disabled/.test(el("at-run-btns").innerHTML); };
+      out.ok = await off({}, {}); out.late = await off({ end_ts: now + 20 }, {}); out.down = await off({}, {}, { connected: false });
+      out.closing = await off({}, { doing: "平仓中" }); await off({ state: "已结束" }, { state: "已结束" }); out.over = !/data-atr-keep="p1" data-ai/.test(el("at-run-btns").innerHTML)""")
+    assert out == {"ok": False, "late": True, "down": True, "closing": True, "over": True}
+
+
+def test_while_keeping_and_after():
+    """留仓中四个按钮都灰，写还有几张；结束后写留了多少；那一刻没现价写待核对，不写 0。"""
+    out = stage("""
+      await open({}, { kept: true, unpriced: false, doing: "留仓中", note: "还有 3 张没撤掉，到点单 1 张" });
+      out.buttons = el("at-run-btns").innerHTML; out.run = text("at-run");
+      await open({ state: "已结束", end_ts: now - 60 }, { state: "已结束", kept: true, unpriced: false, note: "留仓 100 股" }); out.done = text("at-run");
+      await open({ state: "已结束", end_ts: now - 60 }, { state: "已结束", kept: true, unpriced: true, floating: 0, note: "留仓 100 股" }); out.unpriced = text("at-run"); out.net = text("at-net"); out.lots = Object.keys(els).map(text).filter((t) => t.includes("均价")).join(" ")""")
+    assert out["buttons"].count(" disabled") == 4
+    assert "还有 3 张没撤掉" in out["run"] and "止损时" not in out["run"]
+    assert "留仓 100 股" in out["done"] and "+60" in out["done"].replace(" ", "")
+    assert "待核对" in out["unpriced"] and "0" not in out["net"]
+    assert "—" in out["lots"] and "+60" not in out["lots"]

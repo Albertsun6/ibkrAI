@@ -239,11 +239,11 @@ def test_list_lost_in_a_break_does_not_blind_it_for_a_minute(world, monkeypatch)
     conn, rig, app, turn = world
     shut = []
     monkeypatch.setattr(rig.gw, "close", lambda: shut.append(1))
-    rig.gw.busy, rig.gw.listed_at = True, rig.ib.now  # 断的时候正等着一份
+    rig.gw.phase, rig.gw.since = "orders", rig.ib.now  # 断的时候正等着一份
     rig.gw.error(-1, 1100, "lost")
     rig.gw.error(-1, 1102, "restored")
     rig.gw.pump(0)
-    assert not rig.t.synced and rig.gw.again
+    assert not rig.t.synced and rig.gw.torn
     rig.gw.asked -= 11
     turn()
     assert shut and not rig.t.connected
@@ -253,8 +253,8 @@ def test_leftovers_after_a_reset_do_nothing(world):
     """断开重来的那一圈，排着的「给全了」不再当真，不然会往断了的连接上发单。"""
     conn, rig, app, turn = world
     rig.gw.missing, rig.t.synced = {"execs"}, False
-    rig.gw.listed, rig.gw.asked = True, time.monotonic() - 70
-    rig.gw.execDetailsEnd(1)
+    rig.gw.phase, rig.gw.asked = "execs", time.monotonic() - 70
+    rig.gw.execDetailsEnd(rig.ib.asked_execs)
     app.next_connect = time.monotonic() + 60
     turn()
     assert not rig.t.ready

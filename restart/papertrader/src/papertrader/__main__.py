@@ -79,6 +79,9 @@ class App:
 
     def commands(self) -> None:
         for cid, at, plan_id, action, price, token in self.store.commands():
+            if action == "keep":
+                self._keep(cid, at, plan_id)
+                continue
             if not self.store.claim(cid):
                 continue
             if self.t.now() - at > COMMAND_TTL:
@@ -89,6 +92,27 @@ class App:
             self.t.flush()
             self.store.save(self.t)  # 先落盘再回话：回了「办了」就算马上被杀，重启后也是办了的样子
             self.store.reply(cid, said)
+
+    def _keep(self, cid: int, at: float, plan_id: str) -> None:
+        """留仓：接指令、记标记、回话一起落盘，然后才撤单。中间被杀，要么已经算数，要么重启后接着办。"""
+        late = self.t.now() - at > COMMAND_TTL
+        if not self.t.ready and not late:  # 刚重启还没核对完。页面等不及会自己作废，不会过一会儿又做
+            return
+        r = self.t.runners.get(plan_id)
+        was = r and r.kept
+        try:
+            with self.store.together():
+                if not self.store.claim(cid):
+                    return
+                log.info("指令 %s keep", plan_id)
+                said = "等太久了，没有执行" if late else self.t.command(plan_id, "keep")
+                self.store.save(self.t)
+                self.store.reply(cid, said)
+        except BaseException:  # 没存成就是没留仓，页面别写成在留仓
+            if r:
+                r.kept = was
+            raise
+        self.t.flush()
 
     def _reset(self, now: float) -> None:
         self.gw.close()
@@ -105,9 +129,11 @@ class App:
             self.gw.connect()
         elif self.gw.alive() and not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
             self._reset(now)
-        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.again else LOST):  # 要的一直没给全
+        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.torn else LOST):  # 要的一直没给全
             self._reset(now)
         self.gw.pump(wait)
+        if self.gw.alive() and self.gw.up and self.t.connected and self.gw.stalled():  # 先看排着的回话，电脑睡醒时不算卡住
+            self._reset(now)
         if self.gw.fatal:
             self.quit, self.t.error = True, self.gw.fatal
         self.commands()
