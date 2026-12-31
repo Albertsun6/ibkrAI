@@ -11,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from ibapi.const import UNSET_INTEGER
+
 from ibkr_engine.account_cards import ACCOUNT_NUMBER_TAGS, ACCOUNT_TEXT_TAGS
 from ibkr_engine.constants import (
     ACCOUNT_SUMMARY_HARD_CAP,
@@ -50,6 +52,7 @@ from ibkr_engine.ib.detail_feed import ib_symbol
 from ibkr_engine.ib_time import parse_ib_time
 from ibkr_engine.personal import system_timezone_name
 from ibkr_engine.models import (
+    AUTO_TRADE_CLIENT_IDS,
     AccountPnL,
     ObservedExecution,
     ObservedOrder,
@@ -316,13 +319,13 @@ class IbapiOrdersExecsMixin:
         updated: tuple[ObservedOrder, ObservedOrder] | None = None
         obs = None
         with self._lock:
-            for key, rec in list(self._orders.items()):
-                if int(rec.ib_order_id or 0) == oid:
-                    merged = replace(rec, reject_reason=reason)
-                    self._orders[key] = merged
-                    updated = (rec, merged)
-                    obs = self._order_observer
-                    break
+            mine = [(key, rec) for key, rec in self._orders.items() if int(rec.ib_order_id or 0) == oid and int(rec.client_id or 0) in (0, int(self.cfg.ib_client_id))]
+            if mine:
+                key, rec = max(mine, key=lambda kv: int(kv[1].client_id or 0))  # 编号对得上的先认，0 是还没到
+                merged = replace(rec, reject_reason=reason)
+                self._orders[key] = merged
+                updated = (rec, merged)
+                obs = self._order_observer
         if updated is not None and callable(obs):
             try:
                 obs("delta", updated[0], updated[1], False)
@@ -398,7 +401,8 @@ class IbapiOrdersExecsMixin:
 
     def _on_open_order(self, order_id: int, contract: Any, order: Any, order_state: Any) -> None:
         if bool(getattr(order, "whatIf", False)):
-            self._store_what_if(int(order_id), order_state)
+            if int(getattr(order, "clientId", 0) or 0) not in AUTO_TRADE_CLIENT_IDS:
+                self._store_what_if(int(order_id), order_state)
             return
         self.note_seen_order_id(order_id)
         incoming = self._build_observed_order(order_id, contract, order, order_state, completed=False)
@@ -420,10 +424,11 @@ class IbapiOrdersExecsMixin:
             merged.status,
         )
         warn = str(getattr(order_state, "warningText", "") or "").strip()
-        if warn and int(order_id or 0) > 0:
+        if warn and int(order_id or 0) > 0 and int(merged.client_id or 0) in (0, int(self.cfg.ib_client_id)):
             self.note_order_message(int(order_id), warn)
         self._note_order_ack_status(
             int(order_id or 0),
+            client_id=int(merged.client_id or 0),
             status=merged.status,
             limit_price=merged.limit_price,
             aux_price=merged.aux_price,
@@ -500,7 +505,7 @@ class IbapiOrdersExecsMixin:
             limit_price=None,
             status=status or "",
             perm_id=int(perm_id or 0),
-            client_id=int(client_id or 0),
+            client_id=0 if client_id == UNSET_INTEGER else int(client_id or 0),  # 盈透没带编号，留着已知的
             avg_fill_price=avg_fill_price if (avg_fill_price is not None and avg_fill_price > 0) else None,
             last_fill_price=last_fill_price if (last_fill_price is not None and last_fill_price > 0) else None,
             why_held=str(why_held or "").strip(),
@@ -526,6 +531,7 @@ class IbapiOrdersExecsMixin:
         )
         self._note_order_ack_status(
             int(order_id or 0),
+            client_id=int(merged.client_id or 0),
             status=merged.status,
             limit_price=merged.limit_price,
             aux_price=merged.aux_price,
