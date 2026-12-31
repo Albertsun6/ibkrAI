@@ -31,7 +31,7 @@ from ibkr_engine.trading.order_checks import (
     build_policy_spec as _policy_spec, credential_error as _credential_error,
     deviation_reason, manual_order_reject as _manual_order_reject,
     no_live_quote_note as _no_live_quote_note, parent_already_filled, quantize_order_price, still_working,
-    submit_log_params as _params, negotiate_early_fields as _negotiate_early_fields, verify_amend_outbound_parity, verify_bound_manual_order_terms,
+    submit_log_params as _params, negotiate_early_fields as _negotiate_early_fields, ready_to_resend, verify_amend_outbound_parity, verify_bound_manual_order_terms,
 )
 from ibkr_engine.trading.reconcile import (
     clear_unsent_bracket_record, mark_pending_op_reconcile,
@@ -1912,7 +1912,7 @@ def execute_panel_bind_amend(store: EngineStore, cfg, broker: Any, *, book: Any 
                 apply_fake_manual_amend(sess, int(perm_id), limit_price, stop_price, qty=qty)
             else:
                 ib_ord = sess["order"]
-                term_err = verify_bound_manual_order_terms(sess["contract"], ib_ord, perm_id=int(perm_id), target_con_id=int(target_con_id or 0), qty=qty, expected_terms=expected_terms)
+                term_err = verify_bound_manual_order_terms(sess["contract"], ib_ord, perm_id=int(perm_id), target_con_id=int(target_con_id or 0), qty=qty, expected_terms=expected_terms) or ready_to_resend(sess["contract"], ib_ord)
                 if term_err:
                     return {"ok": False, "message": term_err}
                 for attr in ("eTradeOnly", "firmQuoteOnly"):
