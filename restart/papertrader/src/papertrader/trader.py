@@ -250,7 +250,9 @@ class Trader:
         log.warning("%s 截止没改成：%s", o.ref, why)
         self.store.log(o.oid, "not_moved", {"ref": o.ref, "end": o.until or o.after, "why": why, "final": final})
         self._undo(o)
-        o.refused, o.stuck = False, final
+        o.refused, o.stuck, o.rev = False, final, -1
+        if o.parent:
+            self.orders[o.parent].rev = -1  # 整组重新看一遍
 
     def _renumber(self) -> bool:
         """问盈透要新号。一分钟里换了好几次还撞，就不是这个原因，照被拒处理。"""
@@ -313,9 +315,7 @@ class Trader:
             o.state = "live"
             if qty and not o.ending and self.now() - o.changed > 1:
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
-            o.seen = end or o.seen
-            if o.retimed and not o.moving:
-                o.again = 0.0
+            self._heard(o, end)
             blind = o.after and not end and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
             if qty and o.before is not None and self.now() - o.amended > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
                 o.before = None  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
@@ -323,12 +323,25 @@ class Trader:
             self._dead(o, o.why)
         self.runners[o.plan_id].sync(self)
 
+    def _heard(self, o: Order, end: int) -> None:
+        """盈透回报的截止时间，只管我们改过的单。"""
+        was, sure = o.moving, bool(o.seen) and not o.moving and o.seen == (o.until or o.after)
+        if not end or not (o.retimed or o.seen):
+            return
+        o.seen = end
+        if was and not o.moving:  # 刚确认，观察期从这时算
+            o.amended, o.again = self.now(), 0.0
+        elif sure and end != (o.until or o.after):  # 确认过又变回去了
+            self._not_moved(o, "盈透那边的时间又变了")
+
     def on_error(self, oid: int, code: int, text: str) -> None:
         o = self.orders.get(oid)
         if o is None:
             return
         self.store.log(oid, "error", {"ref": o.ref, "perm": o.perm, "code": code, "text": text})
         why = f"{code} {text}"[:120]
+        if o.retimed and not o.moving and self.now() - o.amended > 5:
+            o.before = None  # 截止早改好了，这个错和它无关
         if code == 202 and o.kind == "entry" and not o.ending and text.partition("reason:")[2].strip():
             o.why = o.why or why
         if o.done:

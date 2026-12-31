@@ -71,7 +71,7 @@ class FakeIB:
         self.refuse_change: dict[str, tuple[int, str]] = {}  # 只拒修改，不拒新单
         self.deaf: set[str] = set()         # 收了修改，不改也不吭声
         self.zone = "utc"                   # 回报里的时间怎么写：utc 横线 / us 带时区 / bare 没时区 / none 没有
-        self.oca_all = False                # 撤一张，同组的全撤，这个组名也不能再用
+        self.oca_all = False                # 撤一张，同组的全撤，这个组名也不能再用；"止损先"：止损的回报先到
         self.spent: set[str] = set()
         self.taken = self.fresh = 0         # 别的程序用到的号；问新号时答什么（0 = 照实答）
         self.answers = False                # 连上那一次由 answer_all 一起给，之后随问随答
@@ -174,7 +174,7 @@ class FakeIB:
             self.kill(x)
             if self.oca_all and x.oca and (not x.parent or self.book[x.parent].state == "filled"):
                 self.spent.add(x.oca)
-                for y in list(self.book.values()):
+                for y in sorted(self.book.values(), key=lambda y: -y.oid if self.oca_all == "止损先" else y.oid):
                     if y.oca == x.oca and y.state == "live":
                         self.kill(y)
 

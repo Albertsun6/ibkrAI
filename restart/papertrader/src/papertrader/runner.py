@@ -510,9 +510,14 @@ class Runner:
             t.store.log(o.oid, "not_moved", {"ref": o.ref, "end": end, "why": "没等到确认"})
         return o.stuck
 
-    def _shifting(self, t: Any, e: Order) -> bool:
-        """这张没成交的进场单，截止正在改、还没改完。"""
-        return e.until != self.plan["end_ts"] or any(x.stuck or x.retimed for x in self.mine(t) if e.oid in (x.oid, x.parent))
+    def _expected(self, t: Any, e: Order) -> bool:
+        """这组没成交的没了是意料之中：没改成、正要撤掉重挂；或者没来得及改，到了盈透那边的旧截止。别的都算意外。"""
+        due = e.before["until"] if e.moving else e.until
+        return due < self.plan["end_ts"] and t.now() >= due - 5 or any(x.stuck for x in self.mine(t) if e.oid in (x.oid, x.parent))
+
+    def _torn(self, t: Any, oca: str) -> bool:
+        """这组里没改成的到点单正在撤、或刚撤掉几秒，盈透可能把同组的一起撤了。"""
+        return any(x.stuck and x.oca == oca and (not x.done or t.now() < x.again) for x in self.mine(t))
 
     def _new_terms(self, o: Order, stop: float, goal: float) -> dict[str, Any]:
         """止盈、止损、到点平仓要改成什么；一样就是空的。"""
@@ -583,9 +588,11 @@ class Runner:
             sizes[oca] = min(room, max(0, max(x.size for x in xs) - sum(x.filled for x in xs)))
             room -= sizes[oca]
         room -= sum(o.filled for o in partial) + sum(leaving.values())  # 旧的撤掉之前不配新的，免得两张都成交；这几股先由单独的止损护着
+        hushed = 0  # 这几股的止损刚被连带撤掉，等同组的都没了马上整组重配；先补一张单独的，会有一瞬间两份止损，一起成交就反了
         stops = [o for o in work if o.kind == "solo" or TRIO[o.kind] == "stop"]
         for oca, q in sizes.items():
             have = {TRIO[o.kind]: o for o in work if o.oca == oca}
+            sure = max(x.size for x in groups[oca]) - sum(max(x.filled, x.ib_filled) for x in groups[oca])  # 盈透说成交了、明细还没到的也扣掉
             for o in have.values():
                 near = [x for x in groups[oca] if x is not o and x.filled] + ([t.orders[o.parent]] if o.parent else [])
                 echo = any(now - x.changed < ECHO for x in near)
@@ -594,14 +601,21 @@ class Runner:
                 elif o.moving and now - o.amended <= MOVE_WAIT:
                     continue
                 elif o.kind == "clock" and o.after != self.plan["end_ts"]:  # 不等 echo：止盈一直零碎成交时，会拖到旧的截止
-                    self._retime(t, o, qty=o.filled + q)
+                    if (n := min(o.left, q, sure)) > 0:  # 数量只许往小改，改大了到点会平过头
+                        self._retime(t, o, qty=o.filled + n)
+                elif o.kind == "clock" and o.seen and 0 < min(q, sure) < o.left and all(now - x.changed > 2 for x in near):  # 改时间时正好有成交在路上，数量会偏大，看出来就改小，也不等 echo
+                    t.change(o, qty=o.filled + min(q, sure))
                 elif not echo and o.state == "live" and not o.ending:
                     new_terms = {}
                     if o.rev != self.rev:  # 盘中改过计划，在原单上改
                         new_terms, o.rev = self._new_terms(o, stop, goal), self.rev
                     if o.left != q or new_terms:
                         t.change(o, qty=o.filled + q, **new_terms)
-            torn = any(x.stuck and (not x.done or now < x.again) for x in groups[oca])  # 刚撤了没改成的到点单，看清同组的还在不在再补；止损先没了的由下面单独补
+            torn = self._torn(t, oca)
+            if torn and "stop" not in have:
+                hushed += q
+                for o in have.values():
+                    t.cancel(o)
             if q and not wait and not torn:
                 new = self._trio(t, key, s, q, stop, goal, oca=oca, skip=have)
                 for o in new:
@@ -617,7 +631,7 @@ class Runner:
             if o.kind == "solo" and o.state == "live" and o.rev != self.rev:
                 o.rev = self.rev
                 t.change(o, **self._new_terms(o, stop, goal))
-        short, trigger, most = abs(held) - sum(o.left for o in good), self._r(stop), t.max_qty(self)
+        short, trigger, most = abs(held) - sum(o.left for o in good) - hushed, self._r(stop), t.max_qty(self)
         while short > 0 and not wait:
             o = t.new(self, "solo", key, -s, min(short, most), self._slack(-s, trigger), trigger=trigger)
             t.send(o)
@@ -772,10 +786,10 @@ class Runner:
         """不是我们撤的，盈透那边却没了（拒单、过期、被别人撤）。"""
         now = t.now()
         e = o if o.kind == "entry" else t.orders.get(o.parent)
-        if e and not e.filled and self._shifting(t, e):  # 截止没改完就没了（旧的截止到了、改坏了）：这一组重新挂，不算意外
+        if e and not e.filled and self._expected(t, e):  # 这一组重新挂，不停开新仓
             if o is not e:
                 e.stuck = True
-            elif w := self.rules.wants.get(o.want):
+            elif (w := self.rules.wants.get(o.want)) and not any(x.want == o.want and x.kind == "entry" for x in self.open(t)):  # 原因晚到时，新的可能已经挂上了
                 w.parked = True
             return self.sync(t)
         if why and self.holds.get("trouble") == GONE and (o.kind == "entry" or o.parent and not t.orders[o.parent].filled):  # 原因晚到一步，补上
@@ -790,7 +804,7 @@ class Runner:
             elif not e.ending and not e.done and now < self.plan["end_ts"] - 5:  # 没给原因也一样；进场单自己也没了的，原因随后补上
                 self.trouble(GONE)
         elif why or not (o.parent and t.orders[o.parent].ending and t.orders[o.parent].left):  # 进场单是我们撤的，附带的跟着没了是正常的
-            if not why and any(x.stuck and x.oca == o.oca for x in self.mine(t)):  # 撤没改成的到点单时，盈透把同组的一起撤了
+            if not why and self._torn(t, o.oca):  # 撤没改成的到点单时，盈透把同组的一起撤了
                 return self.sync(t)
             self.lost = [x for x in self.lost if now - x < 60] + [now]
             if why:  # 同一组的另一张成交后，这张自动撤掉是正常的，没有原因
