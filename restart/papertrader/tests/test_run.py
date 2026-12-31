@@ -116,7 +116,7 @@ def test_start_filled_in_part_is_covered_level_by_level(rig, price, passed, cap)
     rig.wait(60, price)
     rig.ib.cap = 10**9
     rig.wait(60, price)
-    assert all(have >= abs(pos) for one in seen for pos, have in one.values())
+    assert seen and all(have == abs(pos) for one in seen for pos, have in one.values())  # 不少也不多
     assert rig.by_book() == {k: (100 * side, 100) for k in books}
     assert not rig.live("solo") and not rig.r.holds and entries(rig) == all_six()
 
@@ -211,6 +211,24 @@ def test_one_way_strategy_decides_before_placing(tmp_path, trend, short):
     at_first = [x for x in entries(rig) if x[1] in SELLS + BUYS]
     assert at_first == sorted([("SELL", x, short) for x in SELLS if short] + [("BUY", x, 140) for x in BUYS])
     assert rig.by_book() == ({k: (-short, short) for k in ("s0", "s1")} if short else {})
+
+
+def test_one_way_strategy_waits_for_the_minutes_before(tmp_path):
+    """前面的分钟线比实时行情晚到：先不挂，到了再看趋势；一直不来就不做。"""
+    rows = [[T0 - 60 * (31 - k), c, c + 0.01, c - 0.01, c, 9000, 101.0] for k in range(30) for c in [102.0 + 0.05 * k - (0.1 if k == 15 else 0)]]
+    for comes in (True, False):
+        d = tmp_path / str(comes)
+        d.mkdir()
+        rig = Rig(Store(d), plans=[plan(strategy="3", shares=600)])
+        rig.t.feeds["ABCD"].past, rig.ib.instant = False, True
+        rig.go(103.9)
+        rig.wait(10, 103.9)
+        assert rig.r.state == "待开" and not rig.ib.sent
+        if comes:
+            rig.t.on_minutes("ABCD", rows)
+        rig.wait(120, 103.9)
+        assert rig.r.state == ("运行" if comes else "没跑")
+        assert not [x for x in entries(rig) if x[0] == "SELL" and x[1] in SELLS] and bool(rig.ib.sent) is comes
 
 
 def test_passed_levels_come_back_even_after_other_side_fills(rig):

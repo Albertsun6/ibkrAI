@@ -14,6 +14,7 @@ import pytest
 from autotrade.referee import settle
 from autotrade.rules import Rules, box_grid
 from autotrade.runner import Market
+from autotrade.signals import per_minute
 from autotrade.simulate import run_job, simulate
 from autotrade.spec import MNQ, SPCX, Plan, Session, lots, spec_for
 from autotrade.strategy import TwoEnds
@@ -153,6 +154,16 @@ def test_one_way_strategy_decides_before_placing(signals, short):
     assert sorted(Paper(154.2, 3, 600, sig).calls) == sorted(ends(140, short))
     r = play(session([(0, 154.2), (120, 154.2)]), version=3, shares=600, sig=sig)
     assert [t["qty"] for t in r["trades"] if not t["grid"]] == [2 * short] * bool(short)
+
+
+@pytest.mark.parametrize("late", [0, 17])
+def test_trend_at_the_start_is_known_between_minutes(late):
+    """提交就开始，多半不是整分钟：用已经走完的那些分钟看趋势，正在走的那一分钟不能偷看。"""
+    up = [102 + 0.05 * k - (0.1 if k == 15 else 0) for k in range(30)]
+    m = np.array([[T0 - 60 * (30 - k), c, c + 0.01, c - 0.01, c, 9000, 101.0] for k, c in enumerate(up)] + [[T0 + 60 * k, 90, 91, 80, 85, 9000, 85.0] for k in range(5)])
+    start = T0 + late
+    s = Session(start, T0 + 300, 60, m[30:, :6], m[m[:, 0] < start], m[m[:, 0] >= start])
+    assert per_minute(s)[start][1:] == (1, 1)
 
 
 def test_half_of_one_share_is_still_one():

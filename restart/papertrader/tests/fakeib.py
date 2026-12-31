@@ -276,7 +276,7 @@ class Rig:
             if p["plan_id"] not in self.t.runners:
                 self.t.add(p, 77, "STK", 0.01)
         for f in self.t.feeds.values():
-            f.kind = 1
+            f.kind, f.past = 1, True
 
     def connect(self) -> None:
         c = self.gw.client = guard.GuardedClient(self.gw, self.t, self.t.venue)
@@ -341,15 +341,16 @@ class Rig:
         return sum(x.qty - x.filled for x in self.ib.active() if x.trigger and x.side * self.ib.pos < 0)
 
     def by_book(self) -> dict[str, tuple[int, int]]:
-        """按盈透那边的成交和单子，一档一档数：手里几股、真能生效的止损几股。"""
+        """按盈透那边的成交和单子，一档一档数：手里几股、真能生效的止损几股。手里没有却留着止损的也列出来。"""
         out: dict[str, list[int]] = {}
         for oid, _, side, q, *_ in self.ib.execs:
             out.setdefault(self.t.orders[oid].book, [0, 0])[0] += q if side == "BOT" else -q
         for x in self.ib.active():
             key = self.t.orders[x.oid].book
-            if x.trigger and x.side * out.get(key, [0])[0] < 0:
-                out[key][1] += x.qty - x.filled
-        return {k: (v[0], v[1]) for k, v in out.items() if v[0]}
+            if x.trigger:
+                have = out.setdefault(key, [0, 0])
+                have[1] += (x.qty - x.filled) * (1 if x.side * have[0] <= 0 else -1)  # 方向反了的算负数
+        return {k: (v[0], v[1]) for k, v in out.items() if v[0] or v[1]}
 
 
 __all__ = ["CANCEL", "PLACE", "T0", "FakeIB", "Feed", "Rig", "plan"]
