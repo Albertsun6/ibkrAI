@@ -101,9 +101,9 @@ class Ears(EWrapper):
 
 
 class Server:
-    def __init__(self, ledger: L.Ledger, ids: OrderIds, rules: ManualRules, port: int, status_path: Path, current: Callable[[], bool] = lambda: True) -> None:
+    def __init__(self, ledger: L.Ledger, ids: OrderIds, rules: ManualRules, port: int, status_path: Path, current: Callable[[], bool] = lambda: True, code: str = "") -> None:
         self.ledger, self.ids, self.rules, self.port, self.status_path, self.current = ledger, ids, rules, port, Path(status_path), current
-        self.cid = rules.client_id
+        self.cid, self.code = rules.client_id, code
         self.box: queue.Queue = queue.Queue()
         self.bell = Bell(ledger.path, "orderd", "engine")
         self.client: wire.WireClient | None = None
@@ -129,6 +129,7 @@ class Server:
             self._drop()
             self.why = "已退出"
             self._status(True)
+            self.bell.close()
 
     def step(self, wait: float) -> None:
         now = time.monotonic()
@@ -168,18 +169,22 @@ class Server:
 
     # ---------- 连接 ----------
     def _connect(self) -> None:
-        self.client = wire.WireClient(Ears(self.box), self.rules)
+        self.client = client = wire.WireClient(Ears(self.box), self.rules)
         self.up = self.ready = False
         self.next_id = 0
         self.sync_by = time.monotonic() + SYNC_SEC
-        try:
-            self.client.connect(wire.HOST, self.port, self.cid)
-        except OSError as exc:
-            log.warning("连不上盈透：%s", exc)
-        if not self.client.isConnected():
-            self._drop("没连上 IB Gateway")
-            return
-        threading.Thread(target=self.client.run, daemon=True, name="orderd-ib").start()
+
+        def go() -> None:  # 网关没登录完时会连得上、不吭声，放旁边等，主循环不能跟着停
+            try:
+                client.connect(wire.HOST, self.port, self.cid)
+                if client.isConnected():
+                    client.run()
+                    return
+            except Exception as exc:  # noqa: BLE001  连不上的样子很多，都当没连上
+                log.warning("连不上盈透：%s", exc)
+            client.wrapper.box.put(("closed",))
+
+        threading.Thread(target=go, daemon=True, name="orderd-ib").start()
 
     def _drop(self, why: str = "") -> None:
         client, self.client = self.client, None
@@ -193,7 +198,7 @@ class Server:
             self._give_up(cmd_id, "连接断了")
 
     def _on_closed(self) -> None:
-        self._drop("和 IB Gateway 的连接断了")
+        self._drop("和 IB Gateway 的连接断了" if self.up else "" if "占着" in self.why else "没连上 IB Gateway")
 
     def _on_next_id(self, oid: int) -> None:
         self.next_id = max(self.next_id, int(oid))
@@ -493,7 +498,7 @@ class Server:
         version = self.client.serverVersion() if self.client is not None and self.ready else 0
         atomic_write_json(self.status_path, {
             "at": time.time(), "ready": self.ready, "why": self.why, "kind": self.rules.kind if self.ready else "",
-            "client_id": self.cid, "port": self.port, "server_version": version or 0,
+            "client_id": self.cid, "port": self.port, "server_version": version or 0, "code": self.code, "stopped": self.why == "已退出",
         })  # fmt: skip
 
 

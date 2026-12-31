@@ -42,6 +42,16 @@ def new_command_id() -> str:
     return uuid.uuid4().hex
 
 
+def read_status(path: Path) -> dict[str, Any]:
+    try:
+        got = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        got = {}
+    if got.get("stopped", not got) or not -5 < time.time() - float(got.get("at") or 0) < FRESH_SEC:
+        return {"running": False, "ready": False, "why": "下单程序没在运行", "kind": "", "server_version": 0, "code": ""}
+    return {**got, "running": True}
+
+
 class _Acks(IbapiWhatIfContractsMixin):
     def __init__(self, client_id: int) -> None:
         self._lock = threading.RLock()
@@ -73,13 +83,7 @@ class OrderClient:
 
     # ---------- 它在不在 ----------
     def status(self) -> dict[str, Any]:
-        try:
-            got = json.loads(self.status_path.read_text())
-        except (OSError, ValueError):
-            got = {}
-        if not got or not -5 < time.time() - float(got.get("at") or 0) < FRESH_SEC:
-            return {"ready": False, "why": "下单程序没在运行", "kind": "", "server_version": 0}
-        return got
+        return read_status(self.status_path)
 
     # ---------- 交出去 ----------
     def place(self, cmd_id: str, draft_id: str, legs: list[tuple[Any, Any, int | None]], *, whatif: bool = False) -> Handed:
