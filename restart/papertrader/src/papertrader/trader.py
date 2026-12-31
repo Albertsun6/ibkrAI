@@ -11,7 +11,7 @@ from typing import Any
 
 from ibkr_engine.grid.auto_trade import halted, session_error
 from ibkr_engine.grid.paper import IDLE
-from papertrader import guard, keep
+from papertrader import back, guard, keep
 from papertrader.pnl import summary
 from papertrader.runner import EDITABLE, GIVE_UP, LATE, NAMES, TRIES, Fill, Order, Runner, cross_price
 
@@ -84,6 +84,10 @@ class Trader:
         self.error = ""
         self.outbox: list[tuple[str, Order]] = []
         self.off_since: dict[str, float] = {}
+        self.heard = 0.0                                # 最近一次收到盈透的消息
+        self.gap = (0.0, 0.0)                           # 最近一次很久没消息：从什么时候到什么时候
+        self.stops: dict[int, int] = {}                 # 这次连上后盈透报过还活着的单 → 一共几股
+        self.listing: dict[int, int] = {}               # 正在要的这一份挂单里的
         self.minds: list[str] = []                      # 实盘：现在管着哪几条
         self.latest: Callable[[dict[str, Any]], dict[str, Any] | None] = lambda p: p  # 这条计划现在的样子，没了就是 None，App 接上
 
@@ -289,6 +293,7 @@ class Trader:
 
     # ---------- 盈透来的消息 ----------
     def on_connected(self, next_id: int) -> None:
+        back.returned(self)
         self.connected, self.synced, self.error = True, False, ""
         log.info("连上了 Gateway")
         for r in self.runners.values():
@@ -296,7 +301,9 @@ class Trader:
                 r.kept["turn"] = 0  # 上一条连接、上次运行查的不算
         self.next_id = max(self.next_id, next_id)
 
-    def on_disconnected(self, why: str = "") -> None:
+    def on_disconnected(self, why: str = "", own: bool = False) -> None:
+        """own：对账卡住，自己断开重来的。"""
+        back.broke(self, own)
         if self.connected:
             log.warning("断线：%s", why or "和 Gateway 断开了")
         self.connected = self.synced = False
@@ -327,6 +334,7 @@ class Trader:
             elif not o.parent:  # 附带的留给 _protect 决定留不留
                 self.cancel(o)
         elif status in ("PreSubmitted", "Submitted") and o.state != "dead":
+            back.reported(self, o, qty or total)
             if o.state == "new":
                 log.info("%s 盈透收下了 %s", o.ref, status)
             o.state = "live"
@@ -451,7 +459,7 @@ class Trader:
 
     def on_snapshot(self, mine: set[int], others: dict[int, dict[str, Any]], at: float = 0.0) -> None:
         """盈透那边在 at 这一刻的全部挂单。自己账上有、那边没有的，算结束。"""
-        self.others, at = others, at or self.now()
+        self.others, at, self.stops = others, at or self.now(), dict(self.listing)
         for o in list(self.orders.values()):
             if o.alien and o.perm in others and self.runners[o.plan_id].kept:  # 换了单号，还挂着
                 continue
@@ -481,6 +489,8 @@ class Trader:
     def on_synced(self) -> None:
         """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
         fresh, self.synced = not self.synced, True
+        if fresh:
+            back.synced(self)
         for r in self.runners.values():
             just = any(abs(self.now() - f.ts) < OFF_WAIT for f in r.fills)  # 同步这几秒里刚成交的，持仓可能晚一步到
             if fresh and not just and self.held.get(r.con_id, 0) != r.net:
@@ -613,6 +623,8 @@ class Trader:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:
                 continue
+            if self.ready:
+                r.heard = self.heard
             if r.kept:
                 r.sync(self)
                 continue
@@ -631,6 +643,12 @@ class Trader:
                 elif cushion < CUSHION_STOP:
                     r.trouble("保证金余量低于 10%")
             r.beat(self)
+        try:
+            back.check(self)
+        except Exception:  # noqa: BLE001  只是提醒，出错不能连累管单子
+            log.exception("恢复后的检查出错")
+            for r in self.runners.values():
+                r.away = None
 
     def _compare(self, r: Runner) -> None:
         pid = r.plan["plan_id"]

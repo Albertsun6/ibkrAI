@@ -114,7 +114,7 @@
 
 ### 5.2 下单程序（单独进程）
 - `restart/papertrader/src/papertrader/__main__.py`（`App.once`） -> `restart/papertrader/src/papertrader/trader.py`（`Trader.tick`） -> `restart/papertrader/src/papertrader/runner.py`（`Runner.sync`）（把计划要的单和手里有的单对齐，挂单规则来自 `restart/autotrade`） -> `restart/papertrader/src/papertrader/gateway.py`（`Gateway.place`）
-- 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管。
+- 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管；`restart/papertrader/src/papertrader/back.py`（`check`） 查一遍成交、持仓、止损，存一条提醒给合天。
 - 留仓：`restart/papertrader/src/papertrader/keep.py`（`step` 只撤单，`proved` 核对完才结束），重新查一轮在 `restart/papertrader/src/papertrader/gateway.py`（`Gateway.prove`）。
 
 ### 5.3 终态安全边界

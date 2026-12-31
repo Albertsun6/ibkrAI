@@ -107,6 +107,15 @@ class Paper:
         what = "自动交易程序停了，正在自动重开，" + (left or "已挂的止损还在盈透") if half else "自动交易程序没启动成，在重试"
         return [{"key": f"auto-trade:{self.name}", "code": 0, "kind": "severe", "message": what + (f"。{status['error']}" if status["error"] else "")}]
 
+    def told(self) -> list[dict[str, Any]]:
+        """断线恢复后查出来的，每条只弹一次，用户关掉才消失。程序停着也读得到。"""
+        try:
+            with closing(sqlite3.connect(f"file:{self.folder / self.name}.db?mode=ro", uri=True, timeout=1)) as conn:
+                rows = conn.execute("SELECT id, at, num, bad, body FROM told ORDER BY id DESC LIMIT 100").fetchall()
+        except sqlite3.OperationalError:  # 还没跑过，或者是旧版的库
+            return []
+        return [{"key": f"auto-back:{self.name}:{num}:{int(at)}:{i}", "code": 0, "kind": "severe" if bad else "hint", "message": f"自动交易 {body}"} for i, at, num, bad, body in rows]
+
     def wants(self, plan: dict[str, Any]) -> bool:
         """这条归不归它做。"""
         return bool(plan["live"])

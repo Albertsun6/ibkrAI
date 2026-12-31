@@ -553,6 +553,41 @@ def test_each_leftover_is_told_even_after_the_last_notice_was_closed(engine):
     assert shown() == []
 
 
+def test_back_online_notice_stays_until_closed(engine):
+    """断线恢复后的提醒：程序停着、合天晚开也读得到；每条只弹一次，关掉的不再弹，没关的不自动收回。"""
+    p = engine.auto_trade_paper
+    p.folder.mkdir(parents=True, exist_ok=True)
+    assert p.told() == []  # 还没跑过
+    db = sqlite3.connect(p.folder / "paper.db")
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("CREATE TABLE book (id INTEGER)")
+    db.commit()
+    assert p.told() == []  # 旧版的库
+    db.execute("CREATE TABLE told (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, num INTEGER NOT NULL, bad INTEGER NOT NULL, body TEXT NOT NULL)")
+    db.executemany("INSERT INTO told (at, num, bad, body) VALUES (?,?,?,?)", [(100.5, 7, 0, "AT7 断线 32 分钟，已恢复，没有成交"), (100.5, 8, 1, "AT8 断线 32 分钟，已恢复，持仓对不上")])
+    db.commit()
+    db.close()  # 程序退出，日志文件也没了
+    assert not (p.folder / "paper.db-wal").exists()
+
+    def shown():
+        engine._snapshot_cache = None
+        engine.snapshot()
+        return {v["text"]: v for v in engine.fill_notice_payload()["notices"] if "auto-back" in v["id"]}
+
+    first = shown()
+    assert set(first) == {"自动交易 AT8 断线 32 分钟，已恢复，持仓对不上", "自动交易 AT7 断线 32 分钟，已恢复，没有成交"}
+    ok, bad = (next(v for k, v in first.items() if n in k) for n in ("AT7", "AT8"))
+    assert ok["hint"] and not ok["severe"] and bad["severe"]
+    engine.clear_message(ok["id"])
+    (p.folder / "paper_status.json").write_text(json.dumps({"at": time.time(), "stopped": False, "plans": {}}))
+    for _ in range(3):
+        assert len(shown()) == 1
+    (p.folder / "paper.db").unlink()  # 库没了，没关的还在，关掉的不回来
+    assert len(shown()) == 1
+    engine.clear_message(bad["id"])
+    assert shown() == {}
+
+
 def test_edit_over_http(engine, web, monkeypatch):
     client, headers = web
     now = engine.clock.now_utc()

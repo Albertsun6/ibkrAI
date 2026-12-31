@@ -280,6 +280,7 @@ class EngineSnapshotMixin:
             program = getattr(self, "auto_trade_paper" if self.cfg.is_paper else "auto_trade_live", None)
             if program is not None:
                 active.extend(program.alarms())
+                self.store.keep_alarm_notices(program.told())
             if self.order_desk is not None:
                 active.extend(self.order_desk.alarms())
             active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict) and item.get("key")}
