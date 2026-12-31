@@ -25,8 +25,7 @@ STEADY_SEC = 60
 class Keeper:
     def __init__(self, data_dir: Path | str, port: int, client_id: int, kind: str) -> None:
         self.data_dir, self.kind = Path(data_dir), kind
-        self.place = Place.of(data_dir, port, client_id)
-        self.place.ask_for(kind)
+        self.place = Place.of(data_dir, port, client_id, kind)
         self.proc: subprocess.Popen | None = None
         self.fails = 0
         self.next = self.began = 0.0
@@ -51,6 +50,7 @@ class Keeper:
             return  # 刚拉起来，还没写状态
         if now < self.next:
             return
+        self.place.ask()  # 每次拉起前都写，被别处改掉也能自己恢复
         self.began, self.next = now, now + min(300, 15 * 2**self.fails)
         self.fails = min(self.fails + 1, 5)
         try:

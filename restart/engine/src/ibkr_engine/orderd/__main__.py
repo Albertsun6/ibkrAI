@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("ibapi").setLevel(logging.WARNING)  # 它会把每条报文原文写进日志，里面有账号
-    place = Place.of(a.data_dir, a.port, a.client_id)
+    place = Place.of(a.data_dir, a.port, a.client_id, a.kind)
     place.folder.mkdir(parents=True, exist_ok=True)
     with open(place.lock, "w") as lock:
         try:
@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
 
         def current() -> bool:
             try:  # 从备份恢复会把账本整个换掉，手里还开着旧的那份就不能再用
-                return place.asked_for(a.kind) and fingerprint() == mine and installed_here() and place.ledger.stat().st_ino == inode
+                return place.asked() and fingerprint() == mine and installed_here() and place.ledger.stat().st_ino == inode
             except (OSError, RuntimeError):  # 正在换文件，或已经被删了
                 return False
 

@@ -14,7 +14,7 @@ from typing import Any
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.prompts import msg as _pmsg
-from ibkr_engine.order_policy import round_option_limit, round_stock_limit, round_to_tick
+from ibkr_engine.order_policy import gap_lost, round_option_limit, round_stock_limit, round_to_tick
 from ibkr_engine.order_ticket import tick_from_increments
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.trading.bracket import (
@@ -264,13 +264,6 @@ def quantize_order_price(
             return round_to_tick(num, float(min_tick)), ""
         return round_option_limit(num, penny_pilot=bool(penny_pilot)), ""
     return round_stock_limit(num), ""
-
-
-def gap_lost(limit: Any, stop: Any, q_limit: float | None, q_stop: float | None) -> str:
-    """填的限价和触发价有差距，取整后却一样了（期权换档时会这样）：不悄悄发出去。"""
-    if q_limit is None or q_stop is None or abs(q_limit - q_stop) > 1e-9 or abs(float(limit) - float(stop)) < 1e-9:
-        return ""
-    return f"按最小报价单位取整后，限价和触发价都是 {q_stop:g}，没有缓冲了。请把限价再放远一点"
 
 
 def quantize_live_price(

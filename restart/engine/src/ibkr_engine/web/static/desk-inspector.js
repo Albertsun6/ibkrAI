@@ -968,11 +968,16 @@
     var s0 = Number(o.stopPrice), l0 = Number(o.limitPrice);
     if (!stopEl || !lmtEl || String(o.orderType || "").toUpperCase() !== "STP LMT" || !(s0 > 0) || !(l0 > 0)) return;
     if (o.nextLimitPrice != null && o.nextLimitPrice !== "") return;
-    var auto = lmtEl.value;
+    var auto = lmtEl.value, edited = false, gap = l0 - s0;
     function follow() {
       var stop = parseFloat(stopEl.value);
-      if (stop > 0 && lmtEl.value === auto) lmtEl.value = auto = String(Math.max(0.01, Math.round((l0 + stop - s0) * 10000) / 10000));
+      if (!(stop > 0) || edited) return;
+      var next = Math.max(0.01, Math.round((stop + gap) * 10000) / 10000);
+      // 期权 3 块以上最少跳 5 分：往远离触发价的一边取整，缓冲只多不少
+      if (String(o.secType || "").toUpperCase() === "OPT" && next >= 3 && gap) next = Math.round((gap < 0 ? Math.floor(next / 0.05 + 1e-6) : Math.ceil(next / 0.05 - 1e-6)) * 5) / 100;
+      lmtEl.value = auto = String(next);
     }
+    lmtEl.addEventListener("input", function () { if (lmtEl.value !== auto) edited = true; });
     stopEl.addEventListener("input", follow);
     follow();  // 图上拖过来的，一打开触发价就是新的
   }

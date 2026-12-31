@@ -135,8 +135,15 @@ def test_dragged_stop_opens_with_the_gap_kept(tmp_path):
     assert amend(tmp_path, ", nextStopPrice: 96", act="type(stop(), 95); say(lmt());") == 94.5
 
 
+def test_amend_option_gap_never_shrinks(tmp_path):
+    for side, limit, trigger, want in (("SELL", 2.92, 3.10, 3.0), ("BUY", 3.06, 3.10, 3.2), ("SELL", 2.92, 2.80, 2.73)):
+        row = f'{{ draftId: "d1", orderId: "7", symbol: "NVDA", secType: "OPT", side: "{side}", qty: 1, orderType: "STP LMT", limitPrice: {limit}, stopPrice: 2.99 }}'
+        assert run(tmp_path, f"{AMEND} global.OrderModal.openAmend({row}); type(stop(), {trigger}); say(lmt());") == want
+
+
 def test_amend_leaves_the_limit_when_told_otherwise(tmp_path):
     assert amend(tmp_path, act='type(q("#omAmendLmt"), 94); type(stop(), 95); say(lmt());') == 94
+    assert amend(tmp_path, act='type(q("#omAmendLmt"), 96); type(q("#omAmendLmt"), 97.5); type(stop(), 99); say(lmt());') == 97.5
     assert amend(tmp_path, kind="LIT", act="type(stop(), 95); say(lmt());") == 97.5
 
 

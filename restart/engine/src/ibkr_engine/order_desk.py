@@ -57,7 +57,7 @@ class OrderDesk:
         self.want, self.closing = threading.Event(), False
         self.pull_lock = threading.Lock()
         self.well_at = time.monotonic()
-        self.seen_key = f"order_desk.seen.{place.port}.{self.cid}"
+        self.seen_key = f"order_desk.seen.{place.tag.replace('_', '.')}"
         with_ledger = L.Ledger(place.ledger)
         self.born = with_ledger.born()
         with_ledger.close()

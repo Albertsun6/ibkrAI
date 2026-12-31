@@ -35,9 +35,10 @@ class Box:
     def __init__(self, tmp, port):
         self.src, self.port = tmp / "src", port
         shutil.copytree(SRC / "ibkr_engine", self.src / "ibkr_engine", ignore=shutil.ignore_patterns("web", "__pycache__", "fixtures"))
-        self.data, self.place, self.procs = tmp / "data", P.Place.of(tmp / "data", port, 71), []
+        self.data, self.place, self.procs = tmp / "data", P.Place.of(tmp / "data", port, 71, "paper"), []
 
     def start(self, kind="paper"):
+        self.place = P.Place.of(self.data, self.port, 71, kind)
         p = subprocess.Popen([sys.executable, "-m", "ibkr_engine.orderd", "--data-dir", str(self.data), "--port", str(self.port), "--client-id", "71", "--kind", kind],
                              env={**os.environ, "PYTHONPATH": str(self.src)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.procs.append(p)
@@ -177,6 +178,34 @@ def test_keeper_restarts_it(tmp_path, gw, monkeypatch):
         k.next = 0
         assert wait(lambda: k.tick() or (k.proc.pid != first and k.status()["ready"]))
         assert k.fails == 2  # 连着起不来就越隔越久
+    finally:
+        k.proc.kill()
+        k.proc.wait()
+
+
+def test_each_kind_keeps_its_own_book(tmp_path):
+    """同一个端口先后登录两种账户：指令和没收尾的单都不能串。默认端口的老文件名不变。"""
+    paper, live = (P.Place.of(tmp_path, 5000, 71, k) for k in ("paper", "live"))
+    paper.folder.mkdir()
+    L.Ledger(paper.ledger).put("c1", "d1", "wipe", {}, 30)
+    assert L.Ledger(live.ledger).claim() is None and paper.lock != live.lock and paper.status != live.status
+    assert paper.ids == live.ids and paper.kind_file == live.kind_file
+    assert P.Place.of(tmp_path, 4001, 71, "live").ledger.name == "orders_4001_71.db" != P.Place.of(tmp_path, 4001, 71, "paper").ledger.name
+    assert P.Place.of(tmp_path, 4002, 72, "paper").ledger.name == "orders_4002_72.db"
+
+
+def test_comes_back_after_the_mark_is_overwritten(tmp_path, gw, monkeypatch):
+    """第二个合天以另一种模式启动、改了标记又退出：自己能恢复。"""
+    box = Box(tmp_path, gw.port)
+    monkeypatch.setattr(K, "ENGINE_ROOT", tmp_path)
+    k = K.Keeper(box.data, gw.port, 71, "paper")
+    try:
+        assert wait(lambda: k.tick() or k.status()["ready"])
+        first = k.proc
+        P.Place.of(box.data, gw.port, 71, "live").ask()
+        assert first.wait(10) == 0
+        k.next = 0
+        assert wait(lambda: k.tick() or (k.proc is not first and k.status()["ready"]))
     finally:
         k.proc.kill()
         k.proc.wait()

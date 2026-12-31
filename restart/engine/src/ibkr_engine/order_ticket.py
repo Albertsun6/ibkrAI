@@ -15,7 +15,7 @@ from typing import Any, Callable
 from ibkr_engine.chat.checks import bracket_side_error, marketable_note, stop_side_error
 from ibkr_engine.clock import ET
 from ibkr_engine.order_algo import describe_algo_sheet_rows, normalize_ticket_algo
-from ibkr_engine.order_policy import GAP_WARNING_ZH, apply_order_policy, opg_ticket_warnings, option_tick, round_option_limit, round_stock_limit, round_to_tick, validate_opg_ticket
+from ibkr_engine.order_policy import GAP_WARNING_ZH, apply_order_policy, gap_lost, opg_ticket_warnings, option_tick, round_option_limit, round_stock_limit, round_to_tick, validate_opg_ticket
 from ibkr_engine.position_protection import _get, waiting_for_parent
 from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.share_qty import FRACTION_ONLY, whole_shares
@@ -1008,8 +1008,9 @@ def prepare_ticket(
                     return None, "止损触发价要大于 0"
                 sl_limit_eff = sl_lmt_raw if (sl_lmt_raw is not None and sl_lmt_raw > 0) else sl_raw
                 sl_order_type = "STP LMT"
-                sl_px = _round_px(float(sl_raw), market)
-                sl_lmt = _round_px(float(sl_limit_eff), market)
+                sl_px, sl_lmt = _round_px(float(sl_raw), market), _round_px(float(sl_limit_eff), market)
+                if lost := gap_lost(sl_limit_eff, sl_raw, sl_lmt, sl_px):
+                    return None, lost
                 if side == "SELL":
                     if ref > 0 and sl_px >= ref:
                         return None, f"多头止损触发价（{sl_px:.2f}）应低于现价（{ref:.2f}）"
@@ -1336,8 +1337,9 @@ def prepare_ticket(
                 if sl_limit is None or sl_limit <= 0:
                     sl_limit = sl
                 sl_order_type = "STP LMT"
-                sl_px = _round_px(float(sl), market)
-                sl_lmt = _round_px(float(sl_limit), market)
+                sl_px, sl_lmt = _round_px(float(sl), market), _round_px(float(sl_limit), market)
+                if lost := gap_lost(sl_limit, sl, sl_lmt, sl_px):
+                    return None, lost
 
         if has_any_cond and sec_type == "OPT":
             entry_und = next((c for c in norm_conds if c.get("k") == "px" and c.get("is_underlying")), None)

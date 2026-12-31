@@ -52,7 +52,7 @@ class Desk:
         self.srv = self.eng = None
 
     def boot(self):
-        place = Place.of(self.cfg.data_dir, self.gw.port, ME)
+        place = Place.of(self.cfg.data_dir, self.gw.port, ME, "paper")
         self.srv = S.Server(L.Ledger(place.ledger), OrderIds(place.ids), S.ManualRules("模拟盘", self.gw.port, ME, "paper"), self.gw.port, place.status)
         self.thread = threading.Thread(target=self.srv.run, daemon=True)
         self.thread.start()
@@ -596,6 +596,7 @@ def test_backup_keeps_the_order_book_and_never_overwrites(desk, tmp_path):
     create_backup(desk.cfg.data_dir, backup_root=tmp_path / "bk", tag="t")
     snap = next((tmp_path / "bk").glob("*-t-*"))
     rel = f"orderd/{desk.eng.order_client.path.name}"
+    assert rel.endswith("_paper.db")  # 不是默认端口，文件名带账户种类，备份也要认得
     book = L.Ledger(snap / rel)
     assert book.max_order_id(ME) == desk.sent()[0]
     book.close()

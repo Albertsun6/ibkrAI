@@ -22,7 +22,7 @@ from ibkr_engine.chat.checks import stop_side_error
 from ibkr_engine.company_names import contract_label
 from ibkr_engine.constants import DraftState
 from ibkr_engine.models import effective_quote_price, is_manual_order
-from ibkr_engine.order_policy import vwra_block_reason
+from ibkr_engine.order_policy import follow_limit, gap_lost, vwra_block_reason
 from ibkr_engine.order_ticket import clean_symbol, owner_confirmation_error
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.trading.bracket import extra_leg, read_record, record_from_draft
@@ -33,7 +33,7 @@ from ibkr_engine.trading.order_checks import (
     TRANSITIONAL_ORDER_STATUS,
     book_orders_strict,
     bracket_cancel_plan,
-    gap_lost, order_identity_key,
+    order_identity_key,
     parent_already_filled,
     preview_price_deviation_reason,
     prove_engine_order_draft,
@@ -1103,10 +1103,8 @@ def create_order_action_preview(
 
         raw_new_limit = params.get("new_limit_price") if params.get("new_limit_price") not in (None, "") else params.get("limit_price")
         if raw_new_limit in (None, "") and target_otype == "STP LMT" and params.get("stop_price") not in (None, "") and old_limit_q:
-            raw_new_limit = old_limit_q
-            asked, _ = quantize_order_price(params["stop_price"], sec_type=sec_type, min_tick=min_tick, penny_pilot=penny_cfg, tick_increments=tick_inc)
-            if asked and old_stop_q:  # 只说了触发价：限价跟着走，两个价的差距不变
-                raw_new_limit = max(0.01, round(old_limit_q + asked - old_stop_q, 4))
+            to_tick = lambda px: quantize_order_price(px, sec_type=sec_type, min_tick=min_tick, penny_pilot=penny_cfg, tick_increments=tick_inc)  # noqa: E731
+            raw_new_limit = follow_limit(old_limit_q, old_stop_q, params["stop_price"], to_tick)
         new_limit_q, lmt_err = quantize_order_price(
             raw_new_limit,
             sec_type=sec_type,

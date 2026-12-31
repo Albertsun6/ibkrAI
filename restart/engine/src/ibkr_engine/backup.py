@@ -70,7 +70,7 @@ DATA_CONFIG_WHITELIST = (
 AUTO_TRADE_WHITELIST = ("live.db", "paper.db")
 
 # 手动单的账本（<数据目录>/orderd/orders_<端口>_<编号>.db）。同样不盖目标已有的；恢复出来的指令早就过期，不会再发。
-_ORDERD_BOOK = re.compile(r"^orders_\d+_\d+\.db$")
+_ORDERD_BOOK = re.compile(r"^orders_\d+_\d+(_paper|_live)?\.db$")
 
 UPDATER_STATE_REL = "data_files/auto_update.json"
 
