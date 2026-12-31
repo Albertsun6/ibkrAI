@@ -745,7 +745,7 @@
     if (lastTagHtml) parts.push(lastTagHtml);
     if (chart && chart.stale_until) parts.push(staleTag(chart, plotL, plotR, PH - botInset));
     if (!compact && box && Array.isArray(box.barFills) && box.barFills.length && typeof window !== "undefined" && window.DeskChartTrading && window.DeskChartTrading.renderBarFillsSvg) {
-      window.DeskChartTrading.renderBarFillsSvg(parts, box.barFills, bars, { plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, xAt: xAt, yPrice: yPrice });
+      window.DeskChartTrading.renderBarFillsSvg(parts, box.barFills, bars, { plotL: plotL, plotR: plotR, topInset: topInset, botInset: botInset, PH: PH, xAt: xAt, yPrice: yPrice, pick: box.pickLink });
     }
     var aria = isLineLike ? "分时走势图" : "K 线走势图";
     return (

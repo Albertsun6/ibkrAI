@@ -102,6 +102,11 @@
 - **路由**：`GET /api/auto-trade/plans`、`POST /api/auto-trade/plans`、`POST /api/auto-trade/check`（确认框里用试算问盈透能不能买卖，不发单，见 `restart/engine/src/ibkr_engine/trading/side_check.py::check_sides`）、`POST /api/auto-trade/plans/cancel`、`POST /api/auto-trade/paper/act` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`
 - **确认与拉起**：`restart/engine/src/ibkr_engine/grid/paper.py::Live.approve` 记下确认过的那份；`restart/engine/src/ibkr_engine/runtime.py::Engine._wake_auto_trade` 每次心跳调 `restart/engine/src/ibkr_engine/grid/paper.py::Paper.wake`，快到点或有做到一半的就启动下单程序
 
+### 5.1.1 已截止的图
+- **路由**：`GET /api/auto-trade/bars` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`，有存档读存档，没有就用看盘那边现有的 1 分钟线
+- **存档**：`restart/engine/src/ibkr_engine/runtime.py::Engine._run_auto_trade_sim` 每次心跳调 `restart/engine/src/ibkr_engine/grid/plan_bars.py::BarKeeper.kick`，截止后约 18 分钟取一次，存到 `<数据目录>/auto_trade_bars/`；只读历史行情
+- **画图**：`restart/engine/src/ibkr_engine/web/static/auto-trade.js`（`stockChart`） -> `restart/engine/src/ibkr_engine/web/static/desk-chart.js`（`drawChart`） -> `restart/engine/src/ibkr_engine/web/static/desk-chart-pnl.js`（起止线、盈亏曲线）
+
 ### 5.2 下单程序（单独进程）
 - `restart/papertrader/src/papertrader/__main__.py`（`App.once`） -> `restart/papertrader/src/papertrader/trader.py`（`Trader.tick`） -> `restart/papertrader/src/papertrader/runner.py`（`Runner.sync`）（把计划要的单和手里有的单对齐，挂单规则来自 `restart/autotrade`） -> `restart/papertrader/src/papertrader/gateway.py`（`Gateway.place`）
 - 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管。
