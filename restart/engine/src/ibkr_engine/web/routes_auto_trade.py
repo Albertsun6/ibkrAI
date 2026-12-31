@@ -13,7 +13,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from ibkr_engine.grid import auto_trade, simulate
+from ibkr_engine.grid import auto_trade, plan_bars, simulate
 from ibkr_engine.grid.paper import ACTIONS, leftovers
 from ibkr_engine.trading.side_check import check_sides
 from ibkr_engine.web.http_helpers import guard_panel_write, require_json_dict
@@ -77,6 +77,20 @@ def register_auto_trade_routes(
                 if p["state"] == "待开":
                     p["left"] = leftovers(engine.broker, p["symbol"])
         return JSONResponse({"ok": True, **data}, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/auto-trade/bars")
+    def api_auto_trade_bars(request: Request, plan_id: str = "", view: str = "1min"):
+        """已截止计划那一段的 K 线：存过就用存的，还没存就用看盘那边现有的，都没有 chart 是空的。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        plan = next((p for p in auto_trade.latest(engine.store.conn) if p["plan_id"] == plan_id), None)
+        if plan is None or plan["symbol"] == "MNQ" or view not in plan_bars.STEPS:
+            return JSONResponse({"ok": False, "error": "没有这条计划的 K 线"}, status_code=404)
+        kept = plan_bars.saved(engine.cfg.data_dir, plan_id)
+        got = kept or plan_bars.recent(engine.cfg.data_dir, engine.broker.detail_state(plan["symbol"]), plan)
+        chart = plan_bars.chart(got, plan, view) if got else None
+        return JSONResponse({"ok": True, "saved": bool(kept), "chart": chart}, headers={"Cache-Control": "no-store"})
 
     async def write(request: Request, action: Callable[[dict[str, Any]], Any]):
         denied = guard_panel_write(request, engine, deny_panel_api, csrf_err_key="error")

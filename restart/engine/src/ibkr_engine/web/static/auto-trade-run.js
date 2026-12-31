@@ -33,18 +33,20 @@
     r.floating = b.floating + r.pos * d;
     (r.lots || []).forEach(function (l, i) { l.net = b.nets[i] + l.side * l.qty * d; });
   }
-  /* 图上的买卖箭头：这条计划自己成交的。做完的一进一出 link 相同，图上连一条线 */
+  /* 图上的买卖箭头：这条计划自己成交的，推演的用算出来的。做完的一进一出 link 相同，图上连一条线 */
   function fills(p) {
-    var r = p.run || {}, out = [], add = function (id, link, side, qty, price, ts) {
-      out.push({ exec_id: id, link: link, symbol: p.symbol, side: side > 0 ? "BUY" : "SELL", qty: qty, price: price, time: new Date(ts * 1000).toISOString() });
+    var r = source(p), out = [], add = function (id, link, side, qty, price, ts, net) {
+      out.push({ exec_id: id, link: link, symbol: p.symbol, side: side > 0 ? "BUY" : "SELL", qty: qty, price: price, net: net, time: new Date(ts * 1000).toISOString() });
     };
     (r.trades || []).forEach(function (t, i) {
-      add("t" + i + "a", i, t.side, t.qty, t.open, t.open_ts);
-      add("t" + i + "b", i, -t.side, t.qty, t.close, t.close_ts);
+      add("t" + i + "a", i, t.side, t.qty, t.open, t.open_ts, t.net);
+      add("t" + i + "b", i, -t.side, t.qty, t.close, t.close_ts, t.net);
     });
     (r.lots || []).forEach(function (l, i) { add("l" + i, null, l.side, l.qty, l.open, l.open_ts); });
     return out;
   }
+  /* 成交从哪来：真下单的只认真成交，不拿推演的顶 */
+  function source(p) { return p.run || (p.live ? {} : p.result) || {}; }
   function net(p) { return p.run && p.run.state !== "没跑" && p.run.state !== "待开" ? p.run.realized + p.run.floating : null; }
 
   /* ---------- 状态和按钮 ---------- */
@@ -187,11 +189,13 @@
     }
     return part("挂单", orders.length, rows, "没有") + (lots.length ? "<div><b>持仓</b>" + holding(lots, r.last, unit) + "</div>" : part("持仓", 0, null, "没有")) + part("已平", done.length, function () {
       return U.tradePairs(done.map(function (t, i) {
-        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: unit, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true) };
+        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: unit, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true), attr: pickAttr(i) };
       }).reverse());
     }, "没有");
   }
 
+  /* 「已平」里的第几笔，和图上连线的 link 同一个数 */
+  function pickAttr(i) { return 'data-at-trade="' + i + '" data-ai-exempt="pure-visual"'; }
   function put(id, html) { var el = $(id); if (el && el._html !== html) el.innerHTML = el._html = html; }
   function tick(p) {
     if (!p || !p.live) return;
@@ -397,7 +401,7 @@
     return true;
   }
 
-  root.AutoTradeRun = { times: times, fills: fills, reprice: reprice, stopped: stopped, spent: spent, back: back,
+  root.AutoTradeRun = { times: times, fills: fills, source: source, pickAttr: pickAttr, reprice: reprice, stopped: stopped, spent: spent, back: back,
     init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };
