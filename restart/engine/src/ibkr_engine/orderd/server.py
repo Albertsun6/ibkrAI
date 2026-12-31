@@ -125,6 +125,7 @@ class Server:
         self.sync_by = self.retry_at = self.told_at = self.looked_at = 0.0
         self.waiting: dict[str, float] = {}       # 发出去还在等回话的指令 → 等到几时
         self.want: dict[tuple[str, int], tuple] = {}  # 改单要改成什么
+        self.trials: dict[int, str] = {}          # 这次连接上问出去的试算：单号 → 指令。断线就清空，断线前的回话不再认
         self.cleaning: set[int] = set()           # 没放行的主单，正在清掉
         self.last: dict[tuple, tuple] = {}        # 每张单上次说的，一样的不重复转告
         self.execs: set[str] = set()
@@ -207,6 +208,7 @@ class Server:
         if client is not None:
             client.wrapper.box = queue.Queue()  # 旧连接晚到的话不再听
             client.disconnect()
+        self.trials.clear()
         for cmd_id in list(self.waiting):
             self._give_up(cmd_id, "连接断了")
 
@@ -359,6 +361,8 @@ class Server:
             return False
         self.ledger.sending(cmd_id, idx, self.cid, oid, ref)
         self.rules.now, self.rules.trial = oid, trial
+        if trial:
+            self.trials[oid] = cmd_id
         try:
             go()
         except wire.NotSent as exc:
@@ -404,13 +408,15 @@ class Server:
     def _on_open(self, oid: int, order: Any, state: Any) -> None:
         cid, perm = int(order.clientId or 0), int(order.permId or 0)
         if getattr(order, "whatIf", False):
+            if cid != self.cid or int(oid) not in self.trials:  # 别的程序问的、断线前问的，都不是这次的回话
+                return
             said, legs = {k: v for k, v in vars(state).items() if isinstance(v, str | int | float)}, self.ledger.open_legs(self.cid, int(oid))
             for leg in legs:
                 if leg["kind"] == "whatif":
                     self._tell("whatif", said, leg["cmd_id"], self.cid, int(oid), perm)
                     self._mark(leg, L.ACKED)
-            if not legs and (cmd := self.ledger.command(self.ledger.latest(self.cid, int(oid))[0])) is not None and cmd["kind"] == "whatif":
-                self._tell("whatif_late", said, cmd["cmd_id"], self.cid, int(oid), perm)  # 先说不让做、后给数字：手动单照旧算被拒，只有 ask.py 要看这些数
+            if not legs:
+                self._tell("whatif_late", said, self.trials[int(oid)], self.cid, int(oid), perm)  # 先说不让做、后给数字：手动单照旧算被拒，只有 ask.py 要看这些数
             return
         self._saw(cid, int(oid))
         lmt, aux, qty = _terms(order)

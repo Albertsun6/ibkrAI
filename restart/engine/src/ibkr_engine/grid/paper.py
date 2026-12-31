@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -36,7 +37,7 @@ CONFIRMED = "CREATE TABLE IF NOT EXISTS confirmed (plan_id TEXT PRIMARY KEY, mar
 ACCOUNT = "live_account"  # 用户自己设的实盘账号，只在本机数据目录里
 LOG_MAX = 5_000_000
 FRESH = 10  # 状态多少秒没更新算没在跑
-EARLY, LATE = 900, 60  # 开始前多久拉起来；过了开始时间多久就不再为它拉
+EARLY, LATE = 900, 120  # 开始前多久拉起来；过了开始时间多久就不再为它拉，和 papertrader/runner.py 的 LATE 一样
 IDLE = "这条没在跑"  # 下单程序对不归它管、或已经收工的那条的回话，和 papertrader/trader.py 一样
 TAKEN = "处理中"  # 下单程序接下了指令、还没办完
 ACTIONS = ("hold", "resume", "flat", "keep")
@@ -62,6 +63,12 @@ def write_account(data_dir: Path | str, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         f.write(account)
+
+
+def code() -> str:
+    """硬盘上下单程序的代码指纹，算法和 papertrader/store.py 的 CODE 一样。"""
+    files = [*sorted((HOME / "papertrader").glob("*.py")), *(RULES / "autotrade" / f"{m}.py" for m in ("rules", "signals", "spec"))]
+    return hashlib.sha256(b"".join(p.read_bytes() for p in files)).hexdigest()
 
 
 class Paper:
@@ -90,6 +97,11 @@ class Paper:
         if self.proc is not None:
             self.proc.poll()  # 收掉已经退出的子进程
         return {"running": running, "connected": running and bool(raw.get("connected")), "error": "" if running else str(raw.get("error") or self.trouble), "plans": raw.get("plans") or {}, "code": str(raw.get("code") or ""), "minds": raw.get("minds") or []}
+
+    def outdated(self) -> bool:
+        """在跑的下单程序是不是更新前的老版。老版开始前不问保证金。"""
+        now = self.status()
+        return now["running"] and now["code"] != code()
 
     def alarms(self) -> list[dict[str, Any]]:
         """有计划没做完程序却停了、拉不起来、或者停盘了还没平完：放进右上角的提醒。"""
@@ -210,17 +222,17 @@ class Paper:
                     raise PlanError("下单程序没有回话，没有改" if action == "edit" else "下单程序没有回话，没有照办，再点一次")
         raise Unsure("下单程序没有回话，请看盈透软件里有没有照办")
 
-    def edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str = "") -> None:
-        """盘中改计划。下单程序照办了才由 record 存下来。"""
+    def edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str = "", held: int | None = None) -> None:
+        """盘中改计划。下单程序照办了才由 record 存下来。held 是问保证金时手里有多少，照办前变了就不改。"""
         if not self._editing.acquire(blocking=False):
             raise PlanError("上一次修改还没做完，过几秒再改")
         try:
-            self._edit(old, new, record, actor)
+            self._edit(old, new, record, actor, held)
         finally:
             self._editing.release()
 
-    def _edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str) -> None:
-        self.ask("edit", new["plan_id"], token=json.dumps({k: new[k] for k in CHANGEABLE}), actor=actor)
+    def _edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str, held: int | None) -> None:
+        self.ask("edit", new["plan_id"], token=json.dumps({k: new[k] for k in CHANGEABLE} | ({} if held is None else {"held": held})), actor=actor)
         record()
 
 
@@ -277,11 +289,11 @@ class Live(Paper):
                 raise PlanError("还有另一个账户的计划在跑，结束后再提交")
             write_account(data_dir, account)
 
-    def _edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str) -> None:
+    def _edit(self, old: dict[str, Any], new: dict[str, Any], record: Any, actor: str, held: int | None) -> None:
         was = self.marks(new["plan_id"])
         self.approve(new, actor, old, was)  # 改的那几秒改前改后都算确认过的，中途断了也接得上。上次说不准改没改成的那份也留着
         try:
-            super()._edit(old, new, record, actor)
+            super()._edit(old, new, record, actor, held)
         except Unsure:  # 说不准改了没有：两份都留着算确认过的，改没改都接得上
             raise
         except PlanError:

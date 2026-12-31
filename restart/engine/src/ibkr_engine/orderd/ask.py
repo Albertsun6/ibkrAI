@@ -26,7 +26,8 @@ from ibkr_engine.orderd.place import Place
 from ibkr_engine.trading.order_ack import classify_order_error
 
 WAIT = 10.0     # 一次最多等多久
-WHY_WAIT = 0.5  # 数字到了，再等一下盈透后一句话，好写提醒；反过来先说不让做的，也等这么久看有没有数字
+WHY_WAIT = 0.5  # 数字到了，再等一下盈透后一句话，好写提醒
+LATE_WAIT = 3.0 # 先说了不让做、或数字没给全，再等这么久看补不补齐
 ASKED = "没问到盈透"
 
 
@@ -47,8 +48,8 @@ class _Side:
     have: Decimal | None = None
     unit: str = ""
     why: str = ""
-    numbers_at: float = 0.0
-    why_at: float = 0.0
+    numbers_at: float = 0.0  # 两个数给全的时候
+    part_at: float = 0.0     # 有话回来、但数还没给全的时候
     over: bool = False
 
     @property
@@ -145,12 +146,15 @@ def _look(led: L.Ledger, s: _Side, since: int) -> str:
         s.order_id = max(s.order_id, int(e["order_id"]))
         if e["kind"] in ("whatif", "whatif_late") and not s.numbers_at:
             need, have = _money(body.get("initMarginAfter")), _money(body.get("equityWithLoanAfter"))
-            s.need, s.have, s.unit, s.numbers_at = need if need is not None and need > 0 else None, have, str(body.get("marginCurrency") or ""), now
+            if need is None or need <= 0 or have is None:
+                s.part_at = s.part_at or now
+            else:
+                s.need, s.have, s.unit, s.numbers_at = need, have, str(body.get("marginCurrency") or ""), now
         elif e["kind"] == "error" and not s.why and classify_order_error(int(body["code"]), str(body["text"]), action="whatif") == "reject":
-            s.why, s.why_at = f"{body['code']} {body['text']}".strip(), now
-    if s.numbers_at and s.why or max(s.numbers_at, s.why_at) and now - max(s.numbers_at, s.why_at) >= WHY_WAIT:
+            s.why, s.part_at = f"{body['code']} {body['text']}".strip(), s.part_at or now
+    if s.numbers_at and (s.why or now - s.numbers_at >= WHY_WAIT) or s.part_at and not s.numbers_at and now - s.part_at >= LATE_WAIT:
         s.over = True
-    elif not s.numbers_at and not s.why and cmd is not None and cmd["state"] not in (L.WAITING, L.TAKEN):
+    elif not s.numbers_at and not s.part_at and cmd is not None and cmd["state"] not in (L.WAITING, L.TAKEN):
         s.over = True
         return str(cmd["note"] or next((x["note"] for x in led.legs(s.cmd_id) if x["note"]), "")) or "没发出去"
     return ""

@@ -16,7 +16,7 @@ from test_auto_trade_paper import item, priced
 from test_margin_ask import NO_SHORT, OK, SHORT, Desk, sides
 
 from ibkr_engine.clock import FrozenClock
-from ibkr_engine.grid import auto_trade
+from ibkr_engine.grid import auto_trade, paper
 from ibkr_engine.grid.auto_trade import latest
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.orderd.ask import ask
@@ -227,7 +227,7 @@ def running(world, monkeypatch):
     pid = auto_trade.save(engine.store.conn, engine.cfg.data_dir, now - timedelta(hours=1), base, paper=True)
     sent, plans = [], {}
     monkeypatch.setattr(engine.auto_trade_paper, "ask", lambda *a, **k: sent.append(json.loads(k["token"])))
-    monkeypatch.setattr(engine.auto_trade_paper, "status", lambda: {"running": True, "connected": True, "error": "", "at": 0, "plans": plans})
+    monkeypatch.setattr(engine.auto_trade_paper, "status", lambda: {"running": True, "connected": True, "error": "", "code": paper.code(), "plans": plans})
     client, old = TestClient(create_app(engine)), latest(engine.store.conn)[0]
 
     def change(**over):
@@ -273,3 +273,29 @@ def test_what_is_already_held_is_not_asked_twice(running, pos, asked):
     desk.gw.trial = lambda r: OK
     assert change(shares=600).status_code == 200
     assert {r.order.action: int(r.order.totalQuantity) for r in desk.gw.asked} == asked
+
+
+def test_compared_with_what_is_really_running(running):
+    """上次减股数，下单程序照办了、合天没记上：再加回来也算加，要问。"""
+    engine, desk, old, sent, change, _ = running
+    really = {k: old[k] for k in auto_trade.CHANGEABLE} | {"shares": old["shares"] // 2}
+    engine.auto_trade_paper.status()["plans"][old["plan_id"]] = {"state": "运行", "pos": 0, "plan": really}
+    desk.gw.trial = lambda r: SHORT
+    res = change(shares=old["shares"] - 30)
+    assert res.status_code == 400 and SAID in res.json()["error"] and not sent
+
+
+def test_the_old_program_is_not_given_new_work(running, monkeypatch):
+    engine, desk, old, sent, change, _ = running
+    desk.gw.trial = lambda r: OK
+    monkeypatch.setattr(engine.auto_trade_paper, "outdated", lambda: True)
+    res = change(shares=old["shares"] * 2)
+    assert res.status_code == 400 and "刚更新" in res.json()["error"] and not sent and not desk.gw.asked
+
+
+def test_held_goes_along_with_the_change(running):
+    engine, desk, old, sent, change, held = running
+    held(30)
+    desk.gw.trial = lambda r: OK
+    assert change(shares=old["shares"] * 2).status_code == 200 and sent[0]["held"] == 30
+    assert change(shares=old["shares"] // 2).status_code in (200, 400) and "held" not in sent[-1]

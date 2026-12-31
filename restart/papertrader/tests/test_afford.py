@@ -292,20 +292,65 @@ def test_second_waits_until_the_first_is_all_taken(tmp_path):
     assert len(a.box) == 1
 
 
-@pytest.mark.parametrize("say", [SHORT, UNKNOWN])
-def test_second_goes_on_when_the_first_cannot(tmp_path, say):
+def test_second_goes_on_when_the_first_cannot(tmp_path):
     rig, a = rigged(tmp_path)
     two = second(rig, start_ts=T0 + 60)
     rig.go()
-    a.reply(say)
-    if say is UNKNOWN:  # 没问到的那条最多占两分钟，后一条还有时间
-        rig.wait(60, 102.0)
-        assert two.state == "待开" and not any(p["plan_id"] == Q for p in a.plans)
-        rig.wait(65, 102.0)
-    else:
-        rig.wait(60, 102.0)
+    a.reply(SHORT)
+    rig.wait(60, 102.0)
     a.reply(OK, -1)
     assert rig.r.state == "没跑" and two.state == "运行"
+
+
+def test_one_that_gets_no_answer_does_not_drag_the_other_down(tmp_path):
+    """同一秒开始，前一条一直没问到：后一条照样轮得到，前一条过几秒还会再问。"""
+    rig, a = rigged(tmp_path)
+    two = second(rig)
+    rig.t.afford.spawn, a.say = (lambda go: go()), lambda r: UNKNOWN if r.plan["plan_id"] != Q else OK
+    rig.go()
+    rig.wait(20, 102.0)
+    assert two.state == "运行" and rig.r.state == "待开"
+    assert sum(p["plan_id"] != Q for p in a.plans) > 1
+    rig.settle()
+    a.say = OK
+    rig.wait(10, 102.0)
+    assert rig.r.state == "运行"
+
+
+def test_a_replaced_order_counts_only_when_the_new_one_is_taken(tmp_path):
+    """前一条撤了重挂：旧单收下过不算，要等新单收下，才问后一条。"""
+    rig, a = rigged(tmp_path)
+    second(rig, start_ts=T0 + 60)
+    rig.go()
+    a.reply(OK)
+    rig.wait(50, 102.0)
+    rig.ib.swallow = True
+    for o in [o for o in rig.r.open(rig.t) if o.kind == "entry"]:
+        rig.t.cancel(o)
+        o.state, o.ending = "dead", False
+    rig.wait(10, 102.0)
+    assert not a.box and not rig.r.holds and any(o.state == "new" for o in rig.r.open(rig.t))
+    rig.ib.swallow = False
+    back, rig.ib.held_back = rig.ib.held_back, []
+    for x in back:
+        rig.ib._place(x)
+    rig.gw.pump(0)
+    rig.settle()
+    assert len(a.box) == 1
+
+
+def test_a_side_that_will_not_be_hung_again_is_not_waited_for(tmp_path):
+    """前一条打过止损、那一头本来就不再挂：后一条不用等它。"""
+    rig, a = rigged(tmp_path)
+    rig.go()
+    a.reply(OK)
+    rig.settle()
+    for o in [o for o in rig.r.open(rig.t) if o.kind == "entry" and o.side > 0]:
+        rig.t.cancel(o)
+    rig.r.rules.off[1] = True
+    rig.settle()
+    assert len(rig.live("entry")) == 3 and any(w.role[0] == "E" and w.side > 0 and not w.is_closed for w in rig.r.rules.wants.values())
+    assert rig.t.afford._settled(rig.r)
 
 
 def test_others_keep_trading_while_one_waits(tmp_path):

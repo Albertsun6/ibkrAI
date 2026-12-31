@@ -56,7 +56,7 @@ class App:
                 t.orders = {k: v for k, v in t.orders.items() if k not in gone}
                 t.seen = {k: v for k, v in t.seen.items() if v[0] not in gone}
         for pid, p in rows.items():
-            if pid in t.runners or pid in self.asked or not p["start_ts"] - EARLY <= now <= p["start_ts"] + 60:
+            if pid in t.runners or pid in self.asked or not p["start_ts"] - EARLY <= now <= p["start_ts"] + LATE:
                 continue
             self.asked.add(pid)
             self.gw.resolve(p, lambda con_id, kind, tick, error, p=p: self._add(p, con_id, kind, tick, error))

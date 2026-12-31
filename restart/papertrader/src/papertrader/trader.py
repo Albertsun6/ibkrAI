@@ -722,8 +722,11 @@ class Trader:
                     o.refused, o.rev = False, -1
         elif action == "edit":
             new = json.loads(token)  # 合天已经查过填得对不对
+            held = new.pop("held", None)
             if set(new) != EDITABLE:
                 return "指令不对"
+            if held is not None and r.net != held:  # 问保证金的时候又成交了，问的数不对了
+                return "刚有成交，保证金要重新算，请再改一次"
             plan = {**r.plan, **new}
             if error := self.venue.plan_error(plan) or session_error(plan) or r.edit(self, plan):
                 return error
@@ -801,7 +804,7 @@ class Trader:
         return {
             "kept": bool(r.kept), "unpriced": bool(end and r.net and not last),
             "num": r.plan["num"], "left": left, "halt": halt, "stuck": stuck,
-            "state": r.state, "doing": doing, "why": halt or alone, "note": note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
+            "state": r.state, "doing": doing, "why": halt or alone, "note": note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True, "plan": {k: r.plan[k] for k in EDITABLE},
             "last": last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
             "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
             **summary(r.fills, last, 2 if r.sec_type == "FUT" else 1, r.plan),

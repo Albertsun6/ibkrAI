@@ -69,6 +69,16 @@ def test_far_or_late_plans_are_not_picked_up(world):
     assert not rig.t.runners
 
 
+@pytest.mark.parametrize(("late", "taken"), [(120, True), (121, False)])
+def test_restarted_within_the_two_minutes_still_picks_it_up(world, late, taken):
+    """等保证金的那两分钟里程序断过、又拉起来：还接着办。"""
+    conn, rig, app, turn = world
+    rig.ib.now = float(T0)
+    put(conn, start_ts=T0 - late, end_ts=T0 + 7200)
+    turn()
+    assert bool(rig.t.runners) is taken
+
+
 def test_commands(world):
     conn, rig, app, turn = world
     put(conn)

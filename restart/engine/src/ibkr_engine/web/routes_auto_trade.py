@@ -45,6 +45,8 @@ def register_auto_trade_routes(
 
     def must_afford(plan: dict[str, Any], held: int = 0) -> None:
         """不够、没问到都不让往下走。"""
+        if program().outdated():
+            raise auto_trade.PlanError("自动交易刚更新，等在跑的做完、过几分钟再提交")
         got = check_sides(engine, plan, held)
         if got.get("state") != "ok":
             raise auto_trade.PlanError("，".join([got["text"], *got["notes"]]))
@@ -162,10 +164,11 @@ def register_auto_trade_routes(
             if action == "edit":
                 conn, now, actor = engine.store.conn, engine.clock.now_utc(), actor_of(request)
                 old, new = auto_trade.edited(conn, now, body, not engine.cfg.is_paper, auto_trade.settings(engine.store)["lead"], True)
-                if auto_trade.costs_more(old, new):  # 挂着没成交的单盈透算没算进占用还没查实，按没算来问，宁可多拦
-                    run = program().status()["plans"].get(new["plan_id"]) or {}
-                    must_afford(new, int(run.get("pos") or 0))
-                return program().edit(old, new, lambda: auto_trade.record(conn, now, new, actor), actor)
+                run, held = program().status()["plans"].get(new["plan_id"]) or {}, None
+                if auto_trade.costs_more(run.get("plan") or old, new):  # 和正在跑的那份比：上次可能改成了没存下。挂着没成交的单盈透算没算进占用还没查实，按没算来问，宁可多拦
+                    held = int(run.get("pos") or 0)
+                    must_afford(new, held)
+                return program().edit(old, new, lambda: auto_trade.record(conn, now, new, actor), actor, held)
             if action not in ACTIONS or type(price) not in (int, float) or not 0 <= price < 1e7:
                 raise auto_trade.PlanError("指令不对")
             if action == "hold":

@@ -2,6 +2,7 @@
 
 - 问在另一条线里，主循环不等它，别的计划的成交、止损、平仓照常办。这个程序自己不发试算。
 - 一次只办一条：前一条的进场单盈透都收下了、或者它没跑成，才问下一条，免得两条都以为钱够。
+  没问到的那条一张单都没发，先让后面的问，过几秒再轮到它。
 - 回话只认问的那一份：计划改过、断过线、换了账户或合约，都重新问。只记在内存里，重启也重新问。
 """
 
@@ -22,7 +23,6 @@ LATE = 120          # 过了开始时间多久就不再启动，和 runner.LATE 
 AGAIN = 3           # 没问到，隔几秒再问
 FRESH = 10          # 回话放了这么久还没用上，就重新问
 LEAST = 5           # 离截止、停盘只剩这么久就不再等
-SETTLE = 180        # 开始后这么久还没挂齐的，不再让后面的等
 UNASKED = "没问到保证金够不够"
 
 
@@ -52,9 +52,9 @@ class Gate:
         self.t = t
         self.ask: Callable[[Any, list[str]], Answer] = lambda r, accounts: Answer("unknown")  # App 接上
         self.spawn = _thread    # 测试里换成当场办
-        self.turn = ""          # 轮到哪条
+        self.turn = ""          # 正在问哪条
         self.q: Question | None = None
-        self.again_at = 0.0
+        self.again: dict[str, float] = {}  # 没问到的，几时再问
         self.tried: set[str] = set()  # 到了该问的时候、还没开始的
 
     def check(self, r: Any) -> str | None:
@@ -64,10 +64,10 @@ class Gate:
         if self._others_turn(r):
             return None
         if self.turn != pid:
-            self.turn, self.q, self.again_at = pid, None, 0.0
+            self.turn, self.q = pid, None
         key = (mark(r.plan), r.con_id, self.t.epoch, tuple(self.t.gw.client.accounts))
         if self.q is None or self.q.key != key or self.q.answer is not None and now - self.q.at > FRESH:
-            if now < self.again_at:
+            if now < self.again.get(pid, 0.0):
                 return None
             self.q = self._put(key, r)
         if self.q.answer is None:
@@ -80,7 +80,7 @@ class Gate:
             return ""
         if got.state == "short":
             return got.text
-        self.again_at = now + AGAIN
+        self.again[pid] = now + AGAIN
         return None
 
     def _put(self, key: tuple, r: Any) -> Question:
@@ -130,16 +130,16 @@ class Gate:
         for x in t.runners.values():
             if x is r:
                 continue
-            if x.running and now - x.plan["start_ts"] < SETTLE and not self._settled(x):
+            if x.running and not self._settled(x):
                 return True
-            if x.state == "待开" and x.plan["plan_id"] == self.turn and x.plan["start_ts"] <= now and not t.feed_error(x.plan["symbol"]):
+            if x.state == "待开" and x.plan["plan_id"] == self.turn and self.q and x.plan["start_ts"] <= now and not t.feed_error(x.plan["symbol"]):
                 return True
         return False
 
     def _settled(self, x: Any) -> bool:
-        """这条要挂的进场单，盈透都收下了；停了开仓的，进场单都撤完了。"""
+        """这条要挂的进场单，盈透都收下了；停了开仓的，进场单都撤完了。撤了重挂的只看新的那张；眼下本来就不挂的不用等。"""
         mine = [o for o in x.mine(self.t) if o.kind == "entry"]
         if x.holds or x.job or x.kept or x.rules is None:
             return all(o.done for o in mine)
-        got = {o.want for o in mine if o.state != "new" and (o.status or o.filled)}
-        return all(w.is_closed or w.parked or w.client_order_id in got for w in x.rules.wants.values() if w.role[0] in ("E", "GE"))
+        got = {o.want for o in mine if not o.done and not o.ending and o.state != "new" and (o.status or o.filled)}
+        return all(w.is_closed or w.parked or w.client_order_id in got or x._resting(self.t, w) for w in x.rules.wants.values() if w.role[0] in ("E", "GE"))

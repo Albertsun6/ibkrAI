@@ -362,7 +362,7 @@ def test_account_is_the_one_logged_in(one, monkeypatch, opened):
         p.set_account(REAL, ["U002"])
 
 
-@pytest.mark.parametrize("ago, ok", [(-901, False), (-900, True), (0, True), (60, True), (61, False)])
+@pytest.mark.parametrize("ago, ok", [(-901, False), (-900, True), (0, True), (120, True), (121, False)])
 def test_wakes_only_around_the_start(tmp_path, started, ago, ok):
     plan = {"plan_id": "p", "live": 1, "start_ts": 10_000}
     assert Paper(tmp_path).wake(PAPER, [plan], 10_000 + ago) is ok and bool(started) is ok

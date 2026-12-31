@@ -284,6 +284,32 @@ def test_refused_on_the_way(tmp_path, monkeypatch):
     assert page.wants(old) and not page.wants(new) and latest(conn)[0]["shares"] == 300
 
 
+def test_a_fill_while_asking_calls_the_edit_off(tmp_path, monkeypatch):
+    """问保证金时手里没有，照办前成交了：问的数不对了，不改，原来的不动。"""
+    conn, page, rig, p, body = on_page(tmp_path)
+    rig.bar(100.4)
+    rig.wait(20, 101.0)
+    assert rig.r.net
+    was = dict(rig.r.plan)
+    old, new = auto_trade.edited(conn, at(T0 + 60), {**body, "plan_id": p["plan_id"], "shares": 600}, True)
+    monkeypatch.setattr(page, "edit", lambda o, n, record, held=0: type(page).edit(page, o, n, record, held=held))
+    with pytest.raises(PlanError, match="保证金要重新算"):
+        press(page, rig, old, new, lambda: pytest.fail("存了"), monkeypatch)
+    assert rig.r.plan == was and latest(conn)[0]["shares"] == 300 and page.wants(old) and not page.wants(new)
+    monkeypatch.setattr(page, "edit", lambda o, n, record: type(page).edit(page, o, n, record, held=rig.r.net))
+    press(page, rig, old, new, lambda: None, monkeypatch)
+    assert rig.r.plan["shares"] == 600
+
+
+def test_page_and_program_agree_on_the_version_and_the_wait():
+    from papertrader.runner import LATE
+    from papertrader.store import CODE
+
+    from ibkr_engine.grid import paper
+
+    assert paper.code() == CODE and paper.LATE == LATE
+
+
 def test_claimed_or_withdrawn_never_both(tmp_path):
     """页面作废的指令，程序接不到；程序接下的，页面作废不掉，也不会执行第二遍。"""
     store = Store(tmp_path, "live")

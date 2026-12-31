@@ -228,3 +228,51 @@ def test_the_auto_trade_program_asks_through_the_same_desk(desk, monkeypatch, sa
     got = afford.asker(desk.place)(type("R", (), {"plan": plan, "con_id": 77, "sec_type": "STK", "tick": 0.01}), ["DU0000000"])
     assert got.state == state and {(r.contract.conId, r.contract.secType) for r in desk.gw.asked} == {(77, "STK")}
     assert nothing_sent(desk.gw)
+
+
+# ---------- 回话认得准不准 ----------
+def test_someone_elses_answer_is_not_ours(desk):
+    """别的程序在问，单号碰巧一样，数字很好看：不是回给我们的。"""
+
+    def other(r):
+        r.order.clientId = 72
+        with desk.gw.lock:
+            desk.gw.conns[72] = desk.gw.conns[71]
+        desk.gw._answer(72, r, OK)
+
+    desk.gw.trial = other
+    assert desk.ask().state == "unknown" and len(desk.gw.asked) == 2
+
+
+def test_numbers_from_before_the_line_dropped_do_not_count(desk):
+    """断了以后，队里还排着断线前的数字，不算。"""
+    kept = []
+    real = desk.srv._on_open
+    desk.srv._on_open = lambda *a: kept.append(a)
+    desk.gw.trial = lambda r: OK
+    box = []
+    t = threading.Thread(target=lambda: box.append(desk.ask(wait=3)))
+    t.start()
+    end = time.monotonic() + 2
+    while len(kept) < 2 and time.monotonic() < end:
+        time.sleep(0.02)
+    assert len(kept) == 2
+    desk.srv._on_open = real
+    desk.srv.box.put(("closed",))
+    for a in kept:
+        desk.srv.box.put(("open", *a))
+    t.join(5)
+    assert box[0].state == "unknown"
+
+
+@pytest.mark.parametrize("first", [{"error": (201, ZH)}, {"need": 9000.0}])
+@pytest.mark.parametrize(("then", "state"), [(OK, "ok"), ({"need": 10500.0, "have": 10000.0}, "short")])
+def test_numbers_that_come_a_second_later_still_count(desk, first, then, state):
+    """先拒绝、或先给半份，过一秒才给全：按给全的算。"""
+
+    def say(r):
+        threading.Timer(1.0, desk.gw._answer, (71, r, then)).start()
+        return first
+
+    desk.gw.trial = say
+    assert desk.ask(wait=6).state == state and nothing_sent(desk.gw)
