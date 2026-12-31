@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from ibapi.client import EClient
 from ibapi.message import OUT
-from ibapi.protobuf import CancelOrderRequest_pb2, PlaceOrderRequest_pb2
+from ibapi.protobuf import CancelOrderRequest_pb2, ExecutionRequest_pb2, PlaceOrderRequest_pb2
 
 from ibkr_engine.us_session import session_status
 from papertrader import guard
@@ -73,6 +73,11 @@ class FakeIB:
         self.zone = "utc"                   # 回报里的时间怎么写：utc 横线 / us 带时区 / bare 没时区 / none 没有
         self.oca_all = False                # 撤一张，同组的全撤，这个组名也不能再用；"止损先"：止损的回报先到
         self.spent: set[str] = set()
+        self.cancels: list[int] = []        # 收到的撤单
+        self.hang: set[str] = set()         # 这几种撤单不回话，单子还活着
+        self.unknown: set[str] = set()      # 这几种撤单回「找不到这张单」，其实还活着
+        self.missed: set[str] = set()       # 成交明细里漏掉的成交编号
+        self.perm: dict[int, int] = {}      # 永久编号和我们记的不一样的
         self.taken = self.fresh = 0         # 别的程序用到的号；问新号时答什么（0 = 照实答）
         self.answers = False                # 连上那一次由 answer_all 一起给，之后随问随答
         self.gw: Gateway | None = None
@@ -95,6 +100,7 @@ class FakeIB:
         elif mid == CANCEL:
             r = CancelOrderRequest_pb2.CancelOrderRequest()
             r.ParseFromString(body)
+            self.cancels.append(r.orderId)
             self._cancel(r.orderId)
         elif mid == int(OUT.REQ_IDS):
             self.say("nextValidId", self.fresh or max(self.taken, *self.book, 0) + 1)
@@ -102,8 +108,11 @@ class FakeIB:
             self.snapshot()
         elif mid == int(OUT.REQ_EXECUTIONS) and self.answers:
             for e in self.execs:
-                self._exec(e)
-            self.say("execDetailsEnd", 1)
+                if e[1] not in self.missed:
+                    self._exec(e)
+            q = ExecutionRequest_pb2.ExecutionRequest()
+            q.ParseFromString(body)
+            self.say("execDetailsEnd", q.reqId)
         elif mid == int(OUT.REQ_POSITIONS) and self.answers:
             if self.pos:
                 self.positions()
@@ -170,7 +179,10 @@ class FakeIB:
         x = self.book.get(oid)
         if x is None or x.state in ("dead", "filled"):
             return self.say("error", oid, 0, 10148, "OrderId that needs to be cancelled cannot be cancelled", "")
-        if not self.hang_cancel:
+        kind = x.ref.rsplit("-", 1)[-1]
+        if kind in self.unknown:
+            return self.say("error", oid, 0, 10147, "OrderId that needs to be cancelled is not found.", "")
+        if not self.hang_cancel and kind not in self.hang:
             self.kill(x)
             if self.oca_all and x.oca and (not x.parent or self.book[x.parent].state == "filled"):
                 self.spent.add(x.oca)
@@ -188,7 +200,7 @@ class FakeIB:
 
     def _open(self, x: NS, qty: int = 0) -> None:
         s = "Submitted" if not x.trigger else "PreSubmitted"
-        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=9000 + x.oid, totalQuantity=Decimal(qty or x.qty),
+        self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=self.perm.get(x.oid, 9000 + x.oid), totalQuantity=Decimal(qty or x.qty),
                  ocaGroup=x.oca, auxPrice=x.trigger, lmtPrice=x.price, goodTillDate=self.said(x.gtd), goodAfterTime=self.said(x.gat)), NS(status=s, rejectReason=""))  # fmt: skip
         self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, self.gw.t.venue.client_id, "", 0.0)
 

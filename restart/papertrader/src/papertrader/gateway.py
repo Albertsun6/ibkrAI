@@ -98,6 +98,9 @@ class Gateway(EWrapper):
         self.asked = 0.0
         self.summary = 0
         self.mine: set[int] = set()
+        self.alive_ids: set[int] = set()  # 上面那些里真的还挂着的
+        self.turn, self.wanted = 0, False  # 留仓撤完后重新查的第几轮；这一轮还没查完
+        self.proof: dict[str, Any] | None = None  # 正在查的那一轮
         self.others: dict[int, dict[str, Any]] = {}
         self.found: dict[int, list[Any]] = {}
         self.rows: dict[int, list[list[float]]] = {}
@@ -125,6 +128,7 @@ class Gateway(EWrapper):
         self.up, self.watching, self.asking = False, {}, {}
         self.missing, self.hello = set(SYNC), time.monotonic()
         self.busy = self.again = False
+        self.wanted, self.proof = False, None
         self.client.connect(guard.HOST, self.port, self.t.venue.client_id)
         if self.client.isConnected():
             threading.Thread(target=self.client.run, name="ib-reader", daemon=True).start()
@@ -177,10 +181,18 @@ class Gateway(EWrapper):
             self.again = True
             return
         self.busy, self.again = True, False
+        self.alive_ids, self.proof = set(), None
         self.mine, self.others, self.listed, self.listed_at = set(), {}, False, self.t.now()
         self.client.reqAllOpenOrders()
 
-    def _done(self, what: str) -> None:
+    def prove(self) -> int:
+        """从现在起重新查一轮挂单、成交、持仓，给全了叫 Trader.on_proof。返回这是第几轮。
+        只认这一轮自己要的那份成交，上一轮晚到的「给全了」不算。"""
+        self.turn, self.wanted = self.turn + 1, True
+        self.refresh()
+        return self.turn
+
+    def _done(self, what: str, rid: int = 0) -> None:
         if not self.up:  # 上一条连接晚到的
             return
         if what == "orders":
@@ -194,10 +206,20 @@ class Gateway(EWrapper):
             self.missing.add("execs")
             f = ExecutionFilter()
             f.clientId = self.t.venue.client_id
-            self.client.reqExecutions(self._next("execs"), f)
+            rid = self._next("execs")
+            if self.wanted:
+                self.proof = {"turn": self.turn, "rid": rid, "alive": self.alive_ids, "held": None}
+            self.client.reqExecutions(rid, f)
         elif what == "execs" and self.listed:
             self.listed = False
             self.t.on_snapshot(self.mine, self.others, self.listed_at)
+        if what == "execs" and self.proof and self.proof["rid"] == rid and self.proof["held"] is None:
+            self.proof["held"] = {}
+            self.client.cancelPositions()
+            self.client.reqPositions()
+        elif what == "positions" and self.proof and self.proof["held"] is not None:
+            got, self.proof, self.wanted = self.proof, None, False
+            self.t.on_proof(got["turn"], got["alive"], got["held"])
         if first and not self.missing:
             self.t.on_synced()
 
@@ -298,6 +320,10 @@ class Gateway(EWrapper):
         self.t.next_id = max(self.t.next_id, oid + 1 if oid < self.t.next_id + 10_000 else 0)  # 手动下的单用过的号，新单号要比它大
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
+            if status not in ("Cancelled", "ApiCancelled", "Filled"):
+                self.alive_ids.add(oid)
+            if self.t.odd(oid, perm, con_id):
+                return
             o = self.t.orders[oid]
             text = gat if o.after else gtd
             if o.moving:  # 改过截止的，盈透回的原话留一份
@@ -314,7 +340,8 @@ class Gateway(EWrapper):
             self._put(self._status, int(orderId), str(status), int(filled), int(permId))
 
     def _status(self, oid: int, status: str, filled: int, perm: int) -> None:
-        self.t.on_order(oid, status, filled, perm=perm)
+        if oid not in self.t.orders or not self.t.odd(oid, perm):
+            self.t.on_order(oid, status, filled, perm=perm)
 
     def execDetails(self, reqId, contract, execution) -> None:  # noqa: N802, N803
         e = execution
@@ -323,7 +350,7 @@ class Gateway(EWrapper):
             self._put(self.t.on_exec, int(e.orderId), str(e.execId), side, int(e.shares), float(e.price), exec_ts(e.time))
 
     def execDetailsEnd(self, reqId) -> None:  # noqa: N802, N803
-        self._put(self._done, "execs")
+        self._put(self._done, "execs", int(reqId))
 
     def commissionAndFeesReport(self, report) -> None:  # noqa: N802, N803
         fee = float(report.commissionAndFees)
@@ -331,7 +358,12 @@ class Gateway(EWrapper):
             self._put(self.t.on_fee, str(report.execId), fee)
 
     def position(self, account, contract, position, avgCost) -> None:  # noqa: N803
-        self._put(self.t.on_position, int(contract.conId), int(position))
+        self._put(self._position, int(contract.conId), int(position))
+
+    def _position(self, con_id: int, qty: int) -> None:
+        if self.proof and self.proof["held"] is not None:
+            self.proof["held"][con_id] = qty
+        self.t.on_position(con_id, qty)
 
     def positionEnd(self) -> None:  # noqa: N802
         self._put(self.t.on_positions)

@@ -11,7 +11,7 @@ from typing import Any
 
 from ibkr_engine.grid.auto_trade import halted, session_error
 from ibkr_engine.grid.paper import IDLE
-from papertrader import guard
+from papertrader import guard, keep
 from papertrader.pnl import summary
 from papertrader.runner import EDITABLE, GIVE_UP, LATE, NAMES, TRIES, Fill, Order, Runner, cross_price
 
@@ -219,6 +219,9 @@ class Trader:
             self.store.save(self)
             for what, o in box:
                 r = self.runners[o.plan_id]
+                if what == "place" and r.kept:
+                    keep.drop(self, o)
+                    continue
                 if what == "place" and o.kind == "entry" and o.state == "new" and (r.holds or r.job or self.frozen(r)):  # 排队时刚好停了开仓
                     self._unsent(o)
                     continue
@@ -285,6 +288,9 @@ class Trader:
     def on_connected(self, next_id: int) -> None:
         self.connected, self.synced, self.error = True, False, ""
         log.info("连上了 Gateway")
+        for r in self.runners.values():
+            if r.kept:
+                r.kept["turn"] = 0  # 上一条连接、上次运行查的不算
         self.next_id = max(self.next_id, next_id)
 
     def on_disconnected(self, why: str = "") -> None:
@@ -306,10 +312,14 @@ class Trader:
             self.store.log(oid, "status", {"ref": o.ref, "perm": o.perm, "status": status, "filled": filled, **gone})
         o.ib_filled = max(o.ib_filled, filled)
         o.group = group or o.group
-        if status in ("PreSubmitted", "Submitted") and o.state == "dead" and o.lost:  # 没回音的单又冒出来了
+        r = self.runners[o.plan_id]
+        if status in ("PreSubmitted", "Submitted") and o.state == "dead" and (o.lost or r.kept) and o.filled < o.qty:  # 没回音的单又冒出来了
             log.warning("%s 晚到了", o.ref)
-            o.state, o.lost, o.ending = "live", False, False
-            if not o.parent:  # 附带的留给 _protect 决定留不留
+            o.state, o.lost, o.ending = "live", False, bool(r.kept) and o.ending
+            if r.kept:
+                if not r.running:
+                    keep.back(r)
+            elif not o.parent:  # 附带的留给 _protect 决定留不留
                 self.cancel(o)
         elif status in ("PreSubmitted", "Submitted") and o.state != "dead":
             if o.state == "new":
@@ -449,6 +459,17 @@ class Trader:
                     if r.running and r.con_id == x["con_id"]:
                         r.trouble("盈透那边有一张没记过账的单，请核对")
 
+    def odd(self, oid: int, perm: int, con_id: int = 0) -> bool:
+        """单号对得上、永久编号或合约对不上的：留仓时不碰它。"""
+        o = self.orders[oid]
+        if perm and o.perm and perm != o.perm or con_id and con_id != o.con_id:
+            o.alien = True
+        return o.alien and bool(self.runners[o.plan_id].kept)
+
+    def on_proof(self, turn: int, alive: set[int], held: dict[int, int]) -> None:
+        self.held.update((r.con_id, held.get(r.con_id, 0)) for r in self.runners.values())
+        keep.proved(self, turn, alive, held)
+
     def on_synced(self) -> None:
         """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
         fresh, self.synced = not self.synced, True
@@ -584,6 +605,9 @@ class Trader:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:
                 continue
+            if r.kept:
+                r.sync(self)
+                continue
             why = self.feed_error(r.plan["symbol"]) if self.ready else "断线"
             if why and not self.venue.keeps:
                 r.holds["feed"] = why
@@ -616,7 +640,13 @@ class Trader:
             return ""
         if r is None or not r.running:
             return IDLE
-        if action == "hold":
+        if r.kept:
+            return "已经留仓了"
+        if action == "keep":
+            if error := keep.refuse(self, r):
+                return error
+            keep.accept(self, r)
+        elif action == "hold":
             r.holds["user"] = "已停止"
         elif action == "resume":
             if r.job:
@@ -662,6 +692,8 @@ class Trader:
 
     def _left(self, r: Runner) -> str:
         """收工时手里还剩多少、止损还在不在。没剩、或还没到收工就是空的。"""
+        if r.kept:
+            return "留仓" + keep.left(self, r) if r.running else ""
         if not r.running or not (r.job and r.job.what == "all" or self.now() >= r.plan["end_ts"]):
             return ""
         n = self.closable(r, r.net) if self.ready else abs(r.net)
@@ -702,12 +734,17 @@ class Trader:
         note = GIVE_UP if stuck else r.note
         if halt and (odd := r.holds.get("trouble", "")) and odd != note:
             halt += f"，{odd}"
+        end, last = (r.kept or {}).get("done"), f.last
+        if r.kept:
+            doing, halt, last = "留仓中", keep.alarm(self, r), end["price"] if end else last
+            alone, note = r.holds.get("trouble", ""), keep.result(r) if end else keep.left(self, r)
         return {
+            "kept": bool(r.kept), "unpriced": bool(end and r.net and not last),
             "num": r.plan["num"], "left": left, "halt": halt, "stuck": stuck,
             "state": r.state, "doing": doing, "why": halt or alone, "note": note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
-            "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
+            "last": last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
             "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
-            **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),
+            **summary(r.fills, last, 2 if r.sec_type == "FUT" else 1, r.plan),
         }  # fmt: skip
 
 

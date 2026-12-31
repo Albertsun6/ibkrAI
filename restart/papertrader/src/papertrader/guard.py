@@ -131,6 +131,8 @@ class GuardedClient(EClient):
         po = self.ledger.orders.get(oid)
         if po is None:
             return "没记过账的单，不发"
+        if self.ledger.runners[po.plan_id].kept:
+            return "这条已经留仓，不再发单"
         side = {"BUY": 1, "SELL": -1}.get(order.action, 0)
         same = (
             order.account == self.accounts[0] and order.orderRef == po.ref and contract.conId == po.con_id and po.con_id > 0

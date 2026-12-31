@@ -1,0 +1,594 @@
+"""留仓：挂单全撤、股留着。看的是假盈透收到的报文和它那边剩下的单。
+
+「找不到这张单其实还活着」「撤单不回话」「重新要一份持仓」都是假盈透的假设，真盈透要在模拟盘验证。
+"""
+
+import json
+import time
+
+import pytest
+from fakeib import T0, FakeIB, Rig, plan
+from papertrader import guard, keep, live
+from papertrader.runner import EDITABLE
+from papertrader.store import Store
+from test_app import ask, put, world  # noqa: F401
+from test_live import ME
+
+from ibkr_engine.grid.auto_trade import mark
+
+PID, END = "p" * 32, T0 + 7200
+ALL = ("entry", "take", "guard", "clock", "stop", "solo")
+
+
+class Kept:
+    """点下留仓以后盯着：一张新单、改单都不许有，撤的只能是这条计划的。"""
+
+    def __init__(self, rig, say=""):
+        self.rig, self.n, self.c = rig, len(rig.ib.sent), len(rig.ib.cancels)
+        assert rig.t.command(PID, "keep") == say
+        rig.t.flush()
+
+    def ok(self, ib=None):
+        ib = ib or self.rig.ib
+        assert len(ib.sent) == self.n and set(ib.cancels[self.c:]) <= set(self.rig.t.orders)
+        return True
+
+
+@pytest.fixture
+def rig(tmp_path):
+    return Rig(Store(tmp_path))
+
+
+def real(tmp_path, ib=None):
+    """实盘那套规则。账号是编的。"""
+    return Rig(Store(tmp_path, "live"), ib or FakeIB(accounts=ME, port=4001), port=4001, venue=live.Live(ME, lambda: {PID: mark(plan())}))
+
+
+def view(rig):
+    return rig.t.view()["plans"][PID]
+
+
+def hold(rig, side=1):
+    rig.go()
+    rig.bar(100.4 if side > 0 else 103.6)
+    rig.wait(20, 101.0 if side > 0 else 103.0)
+    assert rig.ib.pos * side == rig.covered() >= 60
+    return rig.ib.pos
+
+
+def done(rig, n, note=""):
+    v = view(rig)
+    assert v["state"] == "已结束" and rig.ib.pos == n == v["pos"] and not rig.ib.active() and not [x for x in rig.ib.book.values() if x.state == "live"], v["note"]
+    assert not note or v["note"] == note, v["note"]
+    return True
+
+
+# ---------- 正常：1、2、3 ----------
+@pytest.mark.parametrize("strategy", ["1", "2"])
+@pytest.mark.parametrize("side", [1, -1, 0])
+@pytest.mark.parametrize("stop", [False, True])
+def test_everything_goes_and_the_shares_stay(tmp_path, side, strategy, stop):
+    rig = Rig(Store(tmp_path), plans=[plan(strategy=strategy)])
+    n = hold(rig, side) if side else rig.go() or 0
+    if stop and side:
+        rig.t.command(PID, "hold")
+        rig.settle()
+    k = Kept(rig)
+    rig.wait(15, 101.0)
+    assert k.ok() and done(rig, n, {1: f"留仓 {n} 股", -1: f"留仓 空 {-n} 股", 0: "挂单已撤，手里没股"}[side])
+    rig.wait(600, 97.0)  # 过了止损价、又回到挂单价，都不动
+    rig.wait(60, 100.4)
+    rig.ts = END - 10
+    rig.wait(120, 101.0)
+    assert k.ok() and rig.ib.pos == n
+
+
+def test_half_filled_entry_with_both_kinds_of_stop(rig):
+    """进场单成交 40 股，单独止损和附带止损都挂着：一次全撤，一张都不补。"""
+    rig.go()
+    rig.ib.cap, rig.ib.hang_cancel = 40, True
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.t.flush()
+    rig.gw.pump(0)
+    assert rig.ib.pos == 40 and rig.live("solo") and rig.live("guard")
+    alive = {x.oid for x in rig.ib.book.values() if x.state == "live"}
+    rig.ib.hang_cancel = False
+    rig.ib.now += 6
+    k = Kept(rig)
+    assert set(rig.ib.cancels[k.c:]) >= {o for o in alive if not rig.t.orders[o].parent or rig.t.orders[rig.t.orders[o].parent].filled}
+    rig.wait(15, 101.0)
+    assert k.ok() and done(rig, 40, "留仓 40 股")
+
+
+def test_cancels_go_out_all_at_once(rig):
+    """不等前一张的回话：每一张活着的单都马上收到撤单。"""
+    hold(rig)
+    alive = {x.oid for x in rig.ib.book.values() if x.state == "live"}
+    rig.ib.hang_cancel = True
+    k = Kept(rig)
+    assert set(rig.ib.cancels[k.c:]) == alive and view(rig)["note"].startswith(f"还有 {len(alive)} 张没撤掉")
+
+
+def test_other_plans_and_hand_orders_stay(rig):
+    hold(rig)
+    rig.t.others[555] = {"con_id": 77, "client": 0}
+    other = rig.t.add(plan(plan_id="q" * 32, num=2, symbol="WXYZ", start_ts=T0 + 90000), 78, "STK", 0.01)
+    rig.t.orders[900] = type(next(iter(rig.t.orders.values())))(900, "q" * 32, "entry", "b0", 1, 10, 5.0, "HTAT2-900-entry", 78, state="live")
+    k = Kept(rig)
+    rig.wait(15, 101.0)
+    assert k.ok() and 900 not in rig.ib.cancels and not other.kept and done(rig, 100)
+
+
+# ---------- 排着队没发的 ----------
+def test_queued_orders_and_changes_never_go_out(rig):
+    hold(rig)
+    b = next(o for o in rig.r.open(rig.t) if o.kind == "guard" and rig.t.orders[o.parent].filled)
+    price = b.trigger
+    rig.t.change(b, trigger=99.0, price=98.0)
+    new = rig.t.new(rig.r, "solo", "b0", -1, 100, 97.0, trigger=98.0)
+    rig.t.send(new)
+    k = Kept(rig)
+    assert k.ok() and new.done and new.oid not in rig.ib.cancels and b.trigger == price
+    rig.wait(15, 101.0)
+    assert done(rig, 100)
+
+
+@pytest.mark.parametrize("kind", ["close", "solo", "entry"])
+def test_nothing_gets_past_the_exit(rig, kind):
+    """以后谁忘了看留仓标记，把单排进队里：flush 拦一次；绕过 flush，guard 再拦一次。"""
+    hold(rig)
+    k = Kept(rig)
+    o = rig.t.new(rig.r, kind, "flat" if kind == "close" else "b0" if kind == "solo" else "b1", 1 if kind == "entry" else -1, 100, 100.0)
+    rig.t.send(o)
+    rig.t.flush()
+    assert k.ok() and o.done
+    x = rig.t.new(rig.r, kind, o.book, o.side, 100, 100.0)
+    with pytest.raises(guard.Refused, match="留仓"):
+        rig.gw.place(x, rig.r)
+    assert k.ok()
+
+
+def test_the_flush_stop_alone_is_enough(rig, monkeypatch):
+    hold(rig)
+    k = Kept(rig)
+    placed = []
+    monkeypatch.setattr(rig.gw, "place", lambda o, *a, **b: placed.append(o))
+    rig.t.send(rig.t.new(rig.r, "solo", "b0", -1, 100, 97.0, trigger=98.0))
+    o = next(o for o in rig.r.open(rig.t) if o.kind == "take" and o.state == "live")
+    o.ending = False
+    rig.t.change(o, price=105.0)
+    rig.t.flush()
+    assert not placed and k.ok()
+
+
+# ---------- 撤不掉：4、5 ----------
+@pytest.mark.parametrize("how", ["hang", "unknown"])
+@pytest.mark.parametrize("kind", ["entry", "take", "guard", "clock"])
+def test_one_kind_does_not_go(rig, kind, how):
+    """一种单不回话，或者说找不到、其实还在：不算结束，写出还剩几张，一直撤，能撤了才结束。"""
+    hold(rig)
+    getattr(rig.ib, how).add(kind)
+    k = Kept(rig)
+    rig.wait(60, 101.0)
+    left = [x for x in rig.ib.book.values() if x.state == "live"]
+    v = view(rig)
+    assert left and v["state"] == "运行" and v["doing"] == "留仓中" and k.ok()
+    if how == "hang":
+        assert v["note"].startswith(f"还有 {len(left)} 张没撤掉") and ("到点单" in v["note"]) == (kind == "clock")
+        assert max(rig.ib.cancels.count(x.oid) for x in left) > 5
+    getattr(rig.ib, how).clear()
+    rig.wait(30, 101.0)
+    assert k.ok() and done(rig, 100, "留仓 100 股")
+
+
+def test_fill_after_not_found(rig):
+    """说找不到的那张随后成交了：记下来，不平仓。"""
+    hold(rig)
+    rig.ib.unknown = {"take"}
+    k = Kept(rig)
+    rig.settle()
+    assert view(rig)["state"] == "运行"
+    rig.ib.trade(103.6)
+    rig.wait(20, 101.0)
+    assert k.ok() and done(rig, 0, "没留住，止盈成交 100 股")
+
+
+def test_not_done_until_a_fresh_look(rig):
+    """都说撤了，还要重新查一轮挂单、成交、持仓。"""
+    hold(rig)
+    rig.ib.answers = False  # 成交、持仓问了没回话
+    k = Kept(rig)
+    rig.wait(30, 101.0)
+    assert not rig.r.open(rig.t) and view(rig)["state"] == "运行" and view(rig)["note"] == "核对中"
+    rig.ib.answers = True
+    rig.wait(70, 101.0)
+    assert k.ok() and done(rig, 100)
+
+
+def test_an_old_answer_does_not_count(rig):
+    """上一轮成交晚到的「给全了」，不能当这一轮的。"""
+    hold(rig)
+    rig.ib.answers = False
+    Kept(rig)
+    rig.settle()
+    proof = dict(rig.gw.proof)
+    rig.gw.execDetailsEnd(proof["rid"] - 1)
+    rig.gw.positionEnd()
+    rig.gw.pump(0)
+    assert view(rig)["state"] == "运行" and rig.gw.proof["held"] is None
+    rig.gw.execDetailsEnd(proof["rid"])
+    rig.gw.pump(0)
+    assert view(rig)["state"] == "运行"
+    rig.gw.position("x", type("C", (), {"conId": 77}), 100, 0.0)
+    rig.gw.positionEnd()
+    rig.gw.pump(0)
+    assert view(rig)["state"] == "已结束"
+
+
+def test_missed_fill_turns_up_in_the_look(rig):
+    """撤单途中成交了，明细没推过来：查成交那一步补上，再查一轮才结束。"""
+    hold(rig)
+    rig.ib.hang = {"take"}
+    k = Kept(rig)
+    rig.ib.mute = True
+    rig.ib.cap = 40
+    rig.ib.trade(103.6)
+    rig.ib.mute, rig.ib.hang = False, set()
+    rig.wait(30, 101.0)
+    assert k.ok() and done(rig, 60, "留仓 60 股，止盈成交 40 股")
+
+
+def test_perm_does_not_match(rig):
+    """单号是我们的，永久编号对不上：不撤它，提醒；它没了才结束。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    rig.ib.perm[x.oid] = 4242
+    rig.gw.refresh()
+    rig.gw.pump(0)
+    k = Kept(rig)
+    rig.wait(30, 101.0)
+    v = view(rig)
+    assert x.oid not in rig.ib.cancels and v["state"] == "运行" and "1 张和盈透对不上" in v["note"] and "对不上" in v["halt"] and k.ok()
+    x.state = "dead"  # 用户自己处理掉了
+    rig.wait(60, 101.0)
+    assert k.ok() and done(rig, 100)
+
+
+def test_perm_mismatch_changes_nothing_without_keep(rig):
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    rig.ib.perm[x.oid] = 4242
+    rig.wait(60, 101.0)
+    assert not rig.r.holds and rig.t.command(PID, "flat") == ""
+    rig.wait(30, 101.0)
+    assert rig.ib.pos == 0 and rig.r.state == "已结束"
+
+
+# ---------- 途中、结束后成交：6、8 ----------
+def test_late_fill_after_it_is_over(rig):
+    hold(rig)
+    rig.ib.slow = True
+    rig.ib.cap = 20
+    rig.ib.trade(103.6)
+    late, rig.ib.late, rig.ib.slow = rig.ib.late, [], False
+    rig.ib.missed = {e[1] for e in rig.ib.execs[1:]}  # 止盈和卖出那一档各 20 股
+    for e in rig.ib.execs[1:]:
+        rig.ib.book[e[0]].filled = 0  # 撤单的回话里也没提成交了几股
+    k = Kept(rig)
+    rig.wait(20, 101.0)
+    assert view(rig)["state"] == "已结束" and view(rig)["pos"] == 100 and "盈透那边是 60 股" in view(rig)["note"]
+    was = view(rig)["realized"]
+    for name, args in late:
+        if name in ("execDetails", "commissionAndFeesReport"):
+            getattr(rig.gw, name)(*args)
+    rig.gw.pump(0)
+    rig.wait(60, 101.0)
+    v = view(rig)
+    assert k.ok() and done(rig, 60) and v["realized"] != was and "结束后又成交 40 股" in v["note"] and "盈透那边" not in v["note"]
+
+
+def test_order_shows_up_again_after_it_is_over(rig):
+    """结束以后盈透那边又冒出来一张活着的：接着撤，不重新开跑。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    k = Kept(rig)
+    rig.wait(15, 101.0)
+    assert view(rig)["state"] == "已结束"
+    x.state, x.qty, rig.ib.hang = "live", 100, {"take"}
+    rig.gw.refresh()
+    rig.gw.pump(0)
+    assert view(rig)["state"] == "运行" and view(rig)["note"] == "还有 1 张没撤掉"
+    rig.ib.hang = set()
+    rig.wait(30, 101.0)
+    assert k.ok() and x.state == "dead" and done(rig, 100)
+
+
+def test_clock_wins(rig):
+    """截止前点了留仓，到点单没撤掉、先成交了：写明被盈透平掉，不写留仓成功。"""
+    hold(rig)
+    rig.wait(END - 60 - rig.ts, 101.0)
+    rig.ib.hang_cancel = True
+    k = Kept(rig)
+    rig.wait(50, 101.0)
+    assert "可能" not in view(rig)["note"] and not view(rig)["halt"]
+    rig.ts = END - 5
+    rig.ib.cap = 0
+    rig.wait(10, 101.0)
+    assert "可能被盈透平掉" in view(rig)["note"] and "可能被盈透平掉" in view(rig)["halt"]
+    rig.ib.cap = 10**9
+    rig.wait(10, 101.0)
+    rig.ib.hang_cancel = False
+    rig.wait(40, 101.0)
+    assert k.ok() and done(rig, 0, "没留住，到点单成交 100 股，被盈透平掉")
+
+
+def test_turned_around(rig):
+    """两种止损都撤不掉、都成交了，反了方向：马上提醒，不自己买卖。"""
+    rig.go()
+    rig.ib.cap, rig.ib.hang_cancel = 40, True
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.t.flush()
+    rig.gw.pump(0)
+    k = Kept(rig)
+    rig.ib.cap = 1000
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.ib.hang_cancel, rig.ib.hang = False, {"guard", "solo"}
+    rig.wait(10, 100.6)
+    rig.wait(10, 97.9)
+    assert rig.ib.pos < 0 and "反了方向" in view(rig)["halt"]
+    rig.wait(30, 101.0)
+    assert k.ok() and rig.ib.pos < 0 and "反了方向" in view(rig)["note"] and view(rig)["state"] == "已结束"
+
+
+# ---------- 断线、跨截止、重启：7 ----------
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("live_", [False, True])
+def test_dropped_across_the_deadline(tmp_path, restart, live_):
+    a = real(tmp_path) if live_ else Rig(Store(tmp_path))
+    hold(a)
+    a.wait(END - 60 - a.ts, 101.0)
+    a.ib.hang_cancel = True
+    k = Kept(a)
+    a.store.save(a.t)
+    a.drop()
+    a.ib.hang_cancel = False
+    for x in a.live("clock"):
+        x.state = "dead"  # 到点单撤掉了，回话没收到
+    a.wait(120, 101.0)
+    b = a
+    if restart:
+        b = real(tmp_path, a.ib) if live_ else Rig(Store(tmp_path), a.ib)
+        b.ts, b.ib.now = a.ts, float(a.ts)
+    else:
+        a.connect()
+    b.wait(60, 101.0)
+    assert k.ok(b.ib) and done(b, 100, "留仓 100 股")
+
+
+@pytest.mark.parametrize("n", [0, 1, 7])
+def test_killed_halfway_through_the_cancels(tmp_path, n):
+    a = Rig(Store(tmp_path))
+    hold(a)
+    real_cancel = a.gw.cancel
+    left = [n]
+
+    def cancel(o):
+        if not left[0]:
+            raise KeyboardInterrupt
+        left[0] -= 1
+        real_cancel(o)
+
+    a.gw.cancel = cancel
+    sent = len(a.ib.sent)
+    with pytest.raises(KeyboardInterrupt):
+        assert a.t.command(PID, "keep") == ""
+        a.t.flush()
+    b = Rig(Store(tmp_path), a.ib)
+    b.ts, b.ib.now = a.ts, float(a.ts)
+    b.wait(30, 101.0)
+    assert len(b.ib.sent) == sent and done(b, 100)
+
+
+def test_upgraded_halfway(tmp_path, monkeypatch):
+    """程序换了版本再起来：不停在「核对后再恢复」，接着撤。"""
+    a = Rig(Store(tmp_path))
+    hold(a)
+    a.ib.hang_cancel = True
+    k = Kept(a)
+    a.store.save(a.t)
+    monkeypatch.setattr("papertrader.store.CODE", "new")
+    a.ib.hang_cancel = False
+    b = Rig(Store(tmp_path), a.ib)
+    b.ts, b.ib.now = a.ts, float(a.ts)
+    b.wait(30, 101.0)
+    assert k.ok(b.ib) and done(b, 100) and not b.r.holds
+
+
+@pytest.mark.parametrize("where", ["claim", "command", "save", "reply"])
+def test_killed_while_taking_the_order(world, monkeypatch, where):  # noqa: F811
+    """接指令到存账之间被杀：要么没接、重启后接着办，要么已经算数，不会接了又丢。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    hold(rig)
+    sent, reply = len(rig.ib.sent), ask(rig, "keep")
+    owner = rig.t if where == "command" else rig.store
+    real_one = getattr(owner, where)
+
+    def boom(*a, **b):
+        out = real_one(*a, **b)
+        if where != "save" or a[0].runners[PID].kept:
+            raise KeyboardInterrupt
+        return out
+
+    monkeypatch.setattr(owner, where, boom)
+    with pytest.raises(KeyboardInterrupt):
+        app.once(0)
+    assert reply() is None
+    rig.store.conn.close()
+    b = Rig(Store(rig.store.dir), rig.ib, plans=[])
+    b.ts, b.ib.now = rig.ts, float(rig.ts)
+    again = type(app)(b.store, b.t, b.gw)
+    again.next_plans = again.next_connect = time.monotonic() + 999
+    b.t.synced = False
+    again.commands()
+    assert b.store.commands()  # 还没核对完，先不接，也不说不行
+    b.t.synced = True
+    for _ in range(20):
+        again.once(0)
+        b.ib.now += 1
+    assert b.store.conn.execute("SELECT reply FROM commands").fetchall() == [("",)] and len(b.ib.sent) == sent and done(b, 100)
+
+
+def test_too_old_to_do(world):  # noqa: F811
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    rig.go()
+    reply = ask(rig, "keep", at=rig.ib.now - 100)
+    turn()
+    assert "没有执行" in reply() and not rig.r.kept
+
+
+def test_saved_before_the_first_cancel(rig):
+    hold(rig)
+    seen = []
+    real_cancel = rig.gw.cancel
+    rig.gw.cancel = lambda o: (seen.append(bool(Rig(Store(rig.store.dir), FakeIB()).r.kept)) if not seen else None, real_cancel(o))
+    rig.t.command(PID, "keep")
+    rig.t.flush()
+    assert seen == [True]
+
+
+# ---------- 什么时候不能点 ----------
+def test_when_it_is_refused(rig):
+    hold(rig)
+    rig.t.synced = False
+    assert "没连上" in rig.t.command(PID, "keep")
+    rig.t.synced = True
+    rig.ib.now = END - 30.0
+    assert "来不及" in rig.t.command(PID, "keep")
+    rig.ib.now = END - 31.0
+    rig.r.rules.asked.append("grid")
+    assert "正在平仓" in rig.t.command(PID, "keep")
+    rig.r.rules.asked.clear()
+    for what in ("all", "grid", "b"):
+        rig.r.job = None
+        rig.r.close(what)
+        assert "正在平仓" in rig.t.command(PID, "keep")
+    rig.r.job = None
+    assert not rig.r.kept and rig.t.command(PID, "keep") == ""
+
+
+@pytest.mark.parametrize("action", ["hold", "resume", "flat", "edit", "keep"])
+def test_no_way_back(rig, action):
+    hold(rig)
+    rig.ib.hang = {"take"}
+    k = Kept(rig)
+    token = json.dumps({**{x: rig.r.plan[x] for x in EDITABLE}, "end_ts": END + 600})
+    assert rig.t.command(PID, action, token=token) == "已经留仓了"
+    rig.wait(20, 101.0)
+    rig.ib.hang = set()
+    rig.wait(20, 101.0)
+    assert k.ok() and done(rig, 100) and rig.t.command(PID, action, token=token)
+
+
+def test_not_started_yet(rig):
+    assert rig.t.command(PID, "keep") and not rig.r.kept
+
+
+# ---------- 各处自动动作（评审第三节） ----------
+AUTO = {
+    "保证金不够": lambda rig: rig.t.account.update(ExcessLiquidity=1.0),
+    "行情停了": lambda rig: [setattr(f, "kind", 0) for f in rig.t.feeds.values()],
+    "规则要收网格": lambda rig: rig.r.rules.asked.append("grid"),
+    "有人叫它平仓": lambda rig: rig.r.close("all"),
+    "过了截止": lambda rig: rig.r.beat(rig.t),
+    "规则又活了": lambda rig: setattr(rig.r.rules, "active", True),
+    "持仓对不上": lambda rig: rig.t.held.update({77: 60}),
+    "单号撞了": lambda rig: rig.gw.error(max(rig.t.orders), 0, 103, "Duplicate order id", ""),
+    "没有止损太久": lambda rig: setattr(rig.r, "bare_since", 1.0),
+}
+
+
+@pytest.mark.parametrize("why", AUTO)
+@pytest.mark.parametrize("over", [False, True])
+def test_nothing_starts_by_itself(rig, why, over):
+    hold(rig)
+    rig.ib.hang_cancel = True
+    k = Kept(rig)
+    if over:
+        rig.ib.hang_cancel = False
+        rig.wait(15, 101.0)
+    AUTO[why](rig)
+    rig.wait(30, 97.5) if over else rig.wait(30, 101.0)
+    rig.wait(60, 100.4) if over else rig.wait(60, 101.0)
+    rig.ib.hang_cancel = False
+    rig.wait(40, 101.0)
+    assert k.ok() and done(rig, 100) and not rig.r.job
+
+
+# ---------- 结束以后：9、10 ----------
+def test_sold_some_by_hand(rig):
+    hold(rig)
+    rig.ib.pos = 40
+    rig.ib.positions()
+    rig.gw.pump(0)
+    k = Kept(rig)
+    rig.wait(15, 101.0)
+    assert k.ok() and view(rig)["state"] == "已结束" and view(rig)["note"] == "留仓 100 股，盈透那边是 40 股，请核对"
+
+
+def test_pnl_stays(rig):
+    hold(rig)
+    Kept(rig)
+    rig.wait(15, 101.0)
+    a = view(rig)
+    assert a["floating"] == 60.0 and a["last"] == 101.0 and not a["unpriced"]
+    rig.wait(30, 103.0)
+    rig.store.save(rig.t)
+    b = Rig(Store(rig.store.dir), rig.ib)
+    for v in (view(rig), view(b)):
+        assert (v["floating"], v["realized"], v["last"], v["lots"], v["note"]) == (60.0, a["realized"], 101.0, a["lots"], a["note"])
+    rig.gw.commissionAndFeesReport(type("R", (), {"execId": rig.r.fills[0].exec_id, "commissionAndFees": 3.0}))
+    rig.gw.pump(0)
+    assert view(rig)["realized"] == a["realized"] - 2.0 and view(rig)["floating"] == 60.0
+
+
+def test_no_price_when_it_ends(tmp_path):
+    rig = real(tmp_path)
+    hold(rig)
+    rig.ib.now += 20
+    k = Kept(rig)
+    for _ in range(4):
+        rig.settle()
+    v = view(rig)
+    assert v["state"] == "已结束" and v["unpriced"] and k.ok()
+    rig.wait(20, 103.0)
+    assert view(rig)["unpriced"] and view(rig)["floating"] == 0.0
+
+
+def test_next_plan_waits_for_a_flat_account(rig):
+    hold(rig)
+    Kept(rig)
+    rig.wait(15, 101.0)
+    r = rig.t.add(plan(plan_id="q" * 32, num=2, start_ts=rig.ts + 60), 77, "STK", 0.01)
+    assert "没清零" in rig.t.start_error(r)
+
+
+def test_old_books_have_no_mark(tmp_path):
+    a = Rig(Store(tmp_path))
+    hold(a)
+    del a.r.__dict__["kept"]
+    for o in a.t.orders.values():
+        del o.__dict__["alien"]
+    a.store.save(a.t)
+    b = Rig(Store(tmp_path), a.ib)
+    b.ts, b.ib.now = a.ts, float(a.ts)
+    b.wait(20, 101.0)
+    assert not b.r.kept and b.covered() == 100 and keep.refuse(b.t, b.r) == ""

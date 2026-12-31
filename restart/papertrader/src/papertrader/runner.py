@@ -28,6 +28,7 @@ from autotrade.spec import Plan, lots, spec_for
 from ibkr_engine.clock import UTC
 from ibkr_engine.grid.auto_trade import next_stop
 from ibkr_engine.us_session import session_status
+from papertrader import keep
 
 LATE = 120          # 过了开始时间多久就不再启动
 GIVE_UP = "平不掉，请用盈透软件平"
@@ -85,6 +86,7 @@ class Order:
     why: str = ""       # 盈透给的拒单原因
     seen: int = 0       # 盈透回报的截止时间，改截止以后重新等；读不出来是 0
     stuck: float = 0.0  # 改截止没改成、要撤掉，从什么时候起
+    alien: bool = False  # 单号是我们的，盈透那边的永久编号或合约却对不上
     again: float = 0.0  # 盈透说还在处理，到这个时间再改一次；撤掉以后，到这个时间再补
 
     @property
@@ -256,6 +258,7 @@ class Runner:
     rev: int = 0                    # 盘中改过几次
     lost: list[float] = field(default_factory=list)  # 没让撤却没了的保护单，太多就停
     only_end: bool = False          # 最近一次只改了截止时间
+    kept: dict[str, Any] | None = None  # 用户点了留仓，见 keep.py。永久有效
 
     # ---------- 基本数 ----------
     @property
@@ -333,7 +336,9 @@ class Runner:
                 w.got += f.qty
             if r is not None and r.active:
                 self._tell(o, w, f)
-        if self.state == "已结束" and self.net:  # 收工以后才到的成交
+        if self.kept:
+            keep.filled(self, f.qty)
+        elif self.state == "已结束" and self.net:  # 收工以后才到的成交
             self.state = "运行"
             self.trouble("收工后又成交，正在平掉")
             self.close("all")
@@ -377,7 +382,7 @@ class Runner:
 
     # ---------- 用户的动作 ----------
     def close(self, what: str, price: float = 0.0) -> None:
-        if self.job and self.job.what == "all" and what != "all":
+        if self.kept or self.job and self.job.what == "all" and what != "all":
             return
         self.job, self.bare_since = Job(what, price), 0.0
 
@@ -412,7 +417,9 @@ class Runner:
 
     # ---------- 对着目标补差 ----------
     def sync(self, t: Any) -> None:
-        if not self.running or self.rules is None or not t.ready or t.now() < t.renumber_until:
+        if self.kept and self.running and t.ready:
+            return keep.step(t, self)
+        if self.kept or not self.running or self.rules is None or not t.ready or t.now() < t.renumber_until:
             return
         r = self.rules
         for what in list(r.asked):
@@ -796,6 +803,8 @@ class Runner:
 
     def on_dead(self, t: Any, o: Order, why: str) -> None:
         """不是我们撤的，盈透那边却没了（拒单、过期、被别人撤）。"""
+        if self.kept:
+            return self.sync(t)
         now = t.now()
         e = o if o.kind == "entry" else t.orders.get(o.parent)
         if e and not e.filled and self._expected(t, e, why):  # 这一组重新挂，不停开新仓
