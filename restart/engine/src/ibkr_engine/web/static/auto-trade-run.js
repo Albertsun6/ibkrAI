@@ -302,7 +302,7 @@
     var box = function (name, value) { return U.input({ id: "ate-" + name, value: value, dataAttr: 'inputmode="decimal" autocomplete="off" data-atr-field="' + name + '"' + (p.strategy === "1" ? "" : ' disabled data-tip="带网格的盘中只能改截止"') }); };
     var row = function (a, av, b, bv) { return '<label for="ate-' + a[0] + '">' + a[1] + "</label>" + box(a[0], av) + '<div class="dui-side"><label for="ate-' + b[0] + '">' + b[1] + "</label>" + box(b[0], bv) + "</div>"; };
     var end = U.timeBox({ id: "ate-end", value: until(p.end_ts), attr: 'maxlength="8" data-atr-field="end"',
-      range: function () { var q = planOf(id); return [Math.max(ctx.now(), q.start_ts), q.start_ts + 86400, edited(q).plan.end_ts]; },
+      range: function () { return [Math.max(ctx.now(), p.start_ts), p.start_ts + 86400, (ending(p) || {}).end]; },
       onPick: function (ts) { $("ate-end").value = U.hm(ts); paintEdit("end"); } });
     asking.close = U.confirm({
       title: "修改 AT" + p.num, tag: [ctx.kindName(p), true], okLabel: "确认修改", cls: "dui-lg is-fit",
@@ -331,6 +331,15 @@
   }
   function until(ts) { return ctx.clock(ts, ts % 60 !== 0); }
   function nextDay(p, ts) { return new Date(ts * 1000).toDateString() !== new Date(p.start_ts * 1000).toDateString(); }
+  /* 框里的截止：{ end, stop（碰上停盘才有）}，没填对是 null */
+  function ending(p) {
+    var text = $("ate-end").value.trim(), t = root.DeskUI.parseTime(text).split(":"), d = new Date(p.start_ts * 1000);
+    if (text === until(p.end_ts)) return { end: p.end_ts };
+    if (!t[1]) return null;
+    d.setHours(+t[0], +t[1], 0, 0);
+    var end = d.getTime() / 1000;
+    return root.AutoTradeMath.cut(ctx.data(), p.symbol, p.start_ts, end <= p.start_ts ? end + 86400 : end, p.end_ts);
+  }
   /* 框里现在填的，和能不能改 */
   function edited(p) {
     var num = function (name) { return Number($("ate-" + name).value.replace(/,/g, "").trim() || NaN); }, r = p.run;
@@ -345,17 +354,10 @@
     ["stop_high", "stop_low"].forEach(function (k) { if (asking.own[k]) n[k] = num(k); });
     if (!(n.stop_high > n.high && n.stop_low < n.low)) return no("止损要在最高最低外面");
     if (r.pos > 0 && r.last <= n.stop_low || r.pos < 0 && r.last >= n.stop_high) return no("现价已经过了这个止损");
-    var text = $("ate-end").value.trim(), t = root.DeskUI.parseTime(text).split(":"), hit = null;
-    if (text !== until(p.end_ts)) {
-      if (!t[1]) return no("截止时间没填对");
-      var d = new Date(p.start_ts * 1000);
-      d.setHours(+t[0], +t[1], 0, 0);
-      n.end_ts = d.getTime() / 1000;
-      if (n.end_ts <= p.start_ts) n.end_ts += 86400;
-      hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, p.start_ts, n.end_ts, p.end_ts);
-      n.end_ts = hit.end;
-      n.stop = hit.stop;
-    }
+    var hit = ending(p);
+    if (!hit) return no("截止时间没填对");
+    n.end_ts = hit.end;
+    n.stop = hit.stop;
     if (n.end_ts < ctx.now() + 60) return no("截止要晚于现在");
     if (!(n.shares > 0) || n.shares % 3) return no("股数要是 3 的倍数");
     n.rows = changes(p, n);
@@ -382,10 +384,10 @@
   }
   /* 改高低点时，没自己填过的止损跟着变 */
   function paintEdit(name) {
-    var p = planOf(asking.id), r = p.run, U = root.DeskUI, got = edited(p), n = got.plan;
+    var p = planOf(asking.id), r = p.run, U = root.DeskUI, got = edited(p), n = got.plan, end = ending(p);
     if (name === "high" || name === "low") ["stop_high", "stop_low"].forEach(function (k) { if (!asking.own[k] && n[k] > 0) $("ate-" + k).value = ctx.money(n[k]); });
     put("ate-top", "<span><b>" + (r.last ? ctx.money(r.last) : "--") + "</b></span><span>持仓 <b>" + (r.pos < 0 ? "−" : "") + count(r.pos) + "</b></span><span>均价 <b>" + (r.pos ? ctx.money(r.avg) : "--") + "</b></span>");
-    put("ate-next", nextDay(p, n.end_ts) ? "+1" : "");
+    put("ate-next", end && nextDay(p, end.end) ? "+1" : "");
     var drawn = n.low > 0 && n.high > n.low && n.stop_low > 0 && n.stop_high > 0;
     put("ate-pic", drawn ? U.priceLevels({ id: "ate-form", width: 420, height: 392, levels: root.AutoTradeMath.levels(Object.assign({}, n, { shares: n.shares || 0 })), points: ctx.pointsOf(p.symbol), times: ctx.timesOf({ symbol: p.symbol }), last: r.last || null, label: "价位图" }) :
       '<svg class="dui-levels" viewBox="0 0 420 392" aria-hidden="true"></svg>');  // 没图也留着位置，弹框不跳

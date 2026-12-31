@@ -64,6 +64,14 @@ def test_typed_end_is_tidied_and_a_wrong_one_is_left_to_be_fixed():
     assert out["seen"] == ["04:17", "09:05", "25:00"]
 
 
+def test_end_hint_does_not_depend_on_the_other_boxes():
+    """最高还空着时改截止，「+1」和下拉里选中的也要跟着；没填对就不写。"""
+    out = stage(EDIT + """await start(); out.first = /id="ate-end"[^>]*value="([^"]*)"/.exec(dialog.bodyHtml)[1];
+      el("ate-high").value = ""; box.onPick(at(23, 30)); out.today = [el("ate-next").innerHTML, box.range()[2] === at(23, 30), dialog.check()];
+      box.onPick(at(1, 0, 1)); out.next = el("ate-next").innerHTML; el("ate-end").value = "25:00"; w.AutoTradeRun.poll(); await wait(); out.bad = el("ate-next").innerHTML""")
+    assert out == {"first": "02:30", "today": ["", True, "最高要大于最低"], "next": "+1", "bad": ""}
+
+
 def test_grid_plan_can_still_only_move_the_end():
     out = stage(EDIT + 'await start({ strategy: "2" }); out.html = dialog.bodyHtml; box.onPick(at(3, 0, 1)); el("ate-high").value = "110"; out.sent = await send(); out.end = at(3, 0, 1)')
     locked = [k for k in ("high", "low", "stop_high", "stop_low", "shares", "end") if " disabled" in out["html"].split(f'id="ate-{k}"')[1].split(">")[0]]
