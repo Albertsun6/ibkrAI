@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -91,9 +92,71 @@ def test_stop_stays_after_passing_the_middle():
 
 
 def test_no_more_buying_after_the_lower_stop():
-    # 开始在 150.2：151、150.5 已越过先等着，只挂 150。买到后打到止损，再涨回去、跌下来，那两档也不再挂
+    # 开始在 150.2：151、150.5 马上按现价买到，再买 150。打到止损后涨回去、跌下来，都不再挂
     r = play(session([(0, 150.2), (10, 149.9), (20, 148.9), (50, 152), (80, 149.2), (120, 149.2)]))
-    assert [(t["side"], t["qty"], t["open"]) for t in r["trades"]] == [(1, 100, 150.0)]
+    assert [(t["side"], t["qty"], t["open"]) for t in r["trades"]] == [(1, 200, 150.2), (1, 100, 150.0)]  # 同价的合成一笔
+
+
+SELLS, BUYS = [153.5, 154.0, 154.5], [151.0, 150.5, 150.0]
+
+
+class Paper(Rules):
+    """只记下规则要挂哪些单，不撮合。"""
+
+    def __init__(self, price, version=1, shares=300, sig=None):
+        self.calls = []
+        self.setup(SPCX, [dict(plan=plan(version, shares), start=T0, end=T0 + 7200, sig=sig or {})], version)
+        self.step(T0, True, price, price, price)
+
+    def do_limit(self, side, q, p, role):
+        self.calls.append((side, p, q))
+        return SimpleNamespace(is_closed=False, is_pending_cancel=False, client_order_id=len(self.calls), quantity=q)
+
+    def do_cancel(self, o):
+        self.calls.append("撤")
+
+    def do_resize(self, o, q):
+        self.calls.append("改")
+
+
+def ends(buy=100, sell=100):
+    return [(1, x, buy) for x in BUYS if buy] + [(-1, x, sell) for x in SELLS if sell]
+
+
+@pytest.mark.parametrize("price", [152, 153.5, 154.2, 154.5, 151, 150.2, 150])
+def test_start_inside_the_range_places_every_level(price):
+    r = Paper(price)
+    assert r.calls == ends()  # 等于最低、最高也算在里面
+    for p in (price, 155.0, 152.0, 149.5, 152.0):
+        r.step(T0 + 5, False, p, p, p)
+    assert r.calls == ends() and not r.waits
+
+
+@pytest.mark.parametrize(("price", "first"), [(154.51, ends(sell=0)), (149.99, ends(buy=0))])
+def test_start_outside_the_range_still_waits(price, first):
+    r = Paper(price)
+    assert r.calls == first
+    r.step(T0 + 5, False, 152.0, 152.0, 152.0)
+    assert sorted(r.calls) == sorted(ends())
+
+
+@pytest.mark.parametrize(("start", "passed"), [(153.5, 1), (154.2, 2), (154.5, 3)])
+def test_passed_levels_fill_at_once(start, passed):
+    r = play(session([(0, start), (120, start)]))
+    assert [(t["side"], t["qty"], t["open"]) for t in r["trades"]] == [(-1, 100 * passed, start)]  # 同价的合成一笔
+
+
+@pytest.mark.parametrize(("signals", "short"), [((0, 0), 140), ((1, 0), 70), ((1, 1), 0)])
+def test_one_way_strategy_decides_before_placing(signals, short):
+    """先看趋势再挂：减半直接挂一半，停手一张都不发。数和 papertrader 的测试一样。"""
+    sig = {T0: (None, *signals)}
+    assert sorted(Paper(154.2, 3, 600, sig).calls) == sorted(ends(140, short))
+    r = play(session([(0, 154.2), (120, 154.2)]), version=3, shares=600, sig=sig)
+    assert [t["qty"] for t in r["trades"] if not t["grid"]] == [2 * short] * bool(short)
+
+
+def test_half_of_one_share_is_still_one():
+    assert sorted(Paper(154.2, 3, 5, {T0: (None, 1, 0)}).calls) == sorted(ends(1, 1))  # 每档 1 股没法再减，照旧挂 1 股
 
 
 def test_gap_through_stop_fills_at_open():

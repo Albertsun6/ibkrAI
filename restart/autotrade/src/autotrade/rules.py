@@ -118,9 +118,9 @@ class Rules:
         self.beyond, self.block_grid = 0, False
         self.st = self.info[p.day] = dict(tp=0, stop=0, timed=0, boxes=0, cells=0.0, trend1=0, trend2=0)
         self.active = True
-        self.arm(B, price)
-        self.arm(S, price)
-        self.minute(r["start"], price, first=True)
+        self.minute(r["start"], price, first=True)      # 先看趋势：该停手、减半的，不能先挂出去
+        self.arm(B, price, first=True)
+        self.arm(S, price, first=True)
 
     def finish(self):
         self.do_cancel_all()
@@ -137,15 +137,17 @@ class Rules:
         self.active = False
 
     # ---------- 两头 ----------
-    def arm(self, side, price):
-        """挂一头的三档。价格已经越过的先记着，等它回到里面再挂，不然一挂就在离止损很近的地方成交。"""
+    def arm(self, side, price, first=False):
+        """挂一头的三档。开始那一刻现价在最低最高之间，就全部挂出去，越过的会马上成交（用户 2026-12-31 定）；
+        在外面，或者是后来补挂，越过的先记着，等价格回到里面再挂，不然一挂就在离止损很近的地方成交。"""
         if self.off[side]:
             return
-        q = int(self.base * self.frac[side])
+        now = first and self.p.L <= price <= self.p.H
+        q = int(self.base * self.frac[side]) or (self.base if first else 0)    # 每档只有 1 股时减不了半，照挂
         for i, x in enumerate(self.ent_px[side]):
             if self.E[side][i] is not None or q <= 0:
                 continue
-            if price <= x if side == B else price >= x:
+            if not now and (price <= x if side == B else price >= x):
                 self.waits = self.waits | {side}
             else:
                 self.E[side][i] = self.limit(side, q, x, ("E", side, i))

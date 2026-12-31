@@ -19,7 +19,7 @@ from ibkr_engine.clock import ET, UTC
 from ibkr_engine.db import transaction
 from ibkr_engine.grid.bars_store import session_close
 from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
-from ibkr_engine.us_session import is_us_equity_session, session_status
+from ibkr_engine.us_session import HKT, is_us_equity_session, session_status
 from ibkr_engine.watchlist_panel import parse_watch_symbol
 
 STRATEGIES = (
@@ -171,7 +171,7 @@ def _insert(conn: Any, now: datetime, actor: str, plan: dict[str, Any], cancelle
 
 
 def session_error(plan: dict[str, Any]) -> str:
-    """这段时间能不能真下单。股票不做 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
+    """这段时间能不能真下单。股票不做美东 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
     for ts in range(plan["start_ts"], plan["end_ts"] + 1, 300):
         at = datetime.fromtimestamp(min(ts, plan["end_ts"] - 1), UTC)
         s = session_status(at)
@@ -180,8 +180,11 @@ def session_error(plan: dict[str, Any]) -> str:
             hour, day = local.hour, local.weekday()
             if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
                 return "这段时间里 MNQ 会停盘"
+        elif s["kind"] == "early":
+            a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
+            return f"香港时间 {a:%H:%M}–{b:%H:%M} 不开放"
         elif s["closed"] or s["ats_only"]:
-            return "这段时间里有不开放的时段（美东 20:00–21:00、周末、休市日、提前收盘后）"
+            return "周末、休市日、提前收盘后不开放"
     return ""
 
 
