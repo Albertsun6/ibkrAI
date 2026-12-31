@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-from datetime import datetime, timedelta
+from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,7 @@ from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade, plan_bars, simulate
 from ibkr_engine.grid.bars_store import Bar
 from ibkr_engine.grid.download import HistoryError
+from ibkr_engine.runtime import Engine
 from ibkr_engine.web.app import create_app
 
 START = int(datetime(2026, 9, 10, 10, 2, tzinfo=ET).timestamp())
@@ -24,10 +26,10 @@ END = START + 3600
 KEEP = END + plan_bars.PAD + simulate.SETTLE  # 从这一刻起可以存
 
 
-def add(conn, pid="p1", num=1, symbol="ZZZZ", start=START, end=END):
+def add(conn, pid="p1", num=1, symbol="ZZZZ", start=START, end=END, shares=60):
     row = {
         "plan_id": pid, "num": num, "day": "2026-09-10", "symbol": symbol, "start_ts": start, "end_ts": end, "low": 39, "high": 41, "strategy": "1",
-        "live": 1, "shares": 60, "dev": 0.25, "stop_low": 38, "stop_high": 42, "own": 0, "cancelled": 0, "created_at": "2026-09-10T00:00:00+00:00", "actor": "",
+        "live": 1, "shares": shares, "dev": 0.25, "stop_low": 38, "stop_high": 42, "own": 0, "cancelled": 0, "created_at": "2026-09-10T00:00:00+00:00", "actor": "",
     }  # fmt: skip
     conn.execute(f"INSERT INTO grid_window_forecasts ({','.join(row)}) VALUES ({','.join('?' * len(row))})", tuple(row.values()))
     conn.commit()
@@ -52,11 +54,12 @@ def at(ts):
 def test_ended_plan_is_kept_once_with_a_quarter_hour_on_each_side(tmp_path, conn, monkeypatch):
     add(conn)
     add(conn, "fut", 2, symbol="MNQ")
+    add(conn, "none", 3, shares=0)
     client = Client()
     keep = keeper(tmp_path, monkeypatch, client)
     assert keep.pending(conn, at(KEEP - 1)) == []  # 后面 15 分钟还没走完
     todo = keep.pending(conn, at(KEEP))
-    assert [p["plan_id"] for p in todo] == ["p1"]  # MNQ 不存
+    assert [p["plan_id"] for p in todo] == ["p1"]  # MNQ、没填股数的不存
     keep.run(todo)
     assert client.closed and [a[2:] for a in client.asked] == [("3 D", "1 min", False)]
     ts = [b[0] for b in plan_bars.saved(tmp_path, "p1")["bars"]]
@@ -111,6 +114,18 @@ def test_bars_that_stop_short_are_not_kept_until_the_last_try(tmp_path, conn, mo
         keep.run(keep.pending(conn, at(KEEP)))
         got.append(plan_bars.saved(tmp_path, "p1") is not None)
     assert got == [False, False, True]
+
+
+@pytest.mark.parametrize("busy, started", [(None, ["sim", "bars"]), ("bars", ["bars"]), ("sim", ["sim"])])
+def test_simulation_and_bars_never_fetch_together(busy, started):
+    calls = []
+    job = lambda name: SimpleNamespace(running=lambda: busy == name, kick=lambda *a: calls.append(name))  # noqa: E731
+    engine = SimpleNamespace(
+        broker=SimpleNamespace(queue_daily_bars=1), store=SimpleNamespace(conn=None), clock=SimpleNamespace(now_utc=lambda: None),
+        auto_trade_sim=job("sim"), auto_trade_bars=job("bars"),
+    )  # fmt: skip
+    Engine._run_auto_trade_sim(engine)
+    assert calls == started
 
 
 def test_broken_file_reads_as_nothing(tmp_path):

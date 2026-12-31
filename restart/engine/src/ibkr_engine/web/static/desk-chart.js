@@ -1554,7 +1554,7 @@
 
   function ingestLiveQuote(symbol, q, sess, host) {  // host：不是个股页那张大图时，给出是哪张
     var el = host || $("big-chart");
-    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (!host && window._sTab && window._sTab !== "图表")) return false;
+    if (!el || el._past || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (!host && window._sTab && window._sTab !== "图表")) return false;
     var sym = normSym(symbol);
     if (!el._symbol || el._symbol !== sym) return false;
     lastSessionExt = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);

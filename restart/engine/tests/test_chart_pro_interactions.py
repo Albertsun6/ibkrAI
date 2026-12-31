@@ -1163,6 +1163,10 @@ if (big.innerHTML.indexOf("sd-last-line") < 0) fail("正常实盘未画蓝线");
 big._past = true;  // 已截止的计划：有实时价也不画
 global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: 101.5, prev_close: 100.0 }, { w: 960, h: 480 });
 if (big.innerHTML.indexOf("sd-last-line") >= 0) fail("已截止的图画了实时价");
+const pastBars = JSON.stringify(big._bars);
+global.DeskChart.ingestLiveQuote("CBRS", { symbol: "CBRS", last: 109.5, price_source: "session", quote_ts: 7250 }, { kind: "rth", closed: false, trade_date: "2026-12-04" });
+while (rafQueue.length) rafQueue.shift()();
+if (big.innerHTML.indexOf("sd-last-line") >= 0 || JSON.stringify(big._bars) !== pastBars || big._liveQuote) fail("已截止的图收了推来的现价");
 big._past = false;
 global.DeskChart.drawChart(big, cbrsBars, { view: "day", style: "line", live_price: 101.5, prev_close: 100.0 }, { w: 960, h: 480 });
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 7300, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "CBRS", last: null, price_source: "none" }] }, cbrsMirror);
