@@ -94,9 +94,6 @@ class Desk:
 @pytest.fixture
 def gw(monkeypatch):
     g = Gw(next_id=1000)
-    ports = {"paper": frozenset({g.port}), "live": frozenset()}
-    monkeypatch.setattr(order_desk, "PORTS", ports)
-    monkeypatch.setattr(K, "PORTS", ports)
     monkeypatch.setattr(K.Keeper, "tick", lambda self: None)
     monkeypatch.setattr(order_desk, "PULL_GAP_SEC", 0.02)
     yield g

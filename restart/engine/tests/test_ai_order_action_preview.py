@@ -604,6 +604,17 @@ def test_ai_act_secrets_isolation_dwell_csrf_idempotency_and_toctou(engine, fake
     assert len(gw.calls) == 1
 
 
+@pytest.mark.parametrize("side,stop,limit,to,want", [("SELL", 180.0, 179.0, 175.0, 174.0), ("SELL", 180.0, 179.0, 183.0, 182.0), ("BUY", 194.0, 195.0, 199.0, 200.0)])
+def test_moving_only_the_trigger_keeps_the_gap(engine, fake, side, stop, limit, to, want):
+    """只说「触发价改到多少」：限价跟着走，不会停在原处跑到触发价错的一边。"""
+    _arm(engine, fake, enabled=True)
+    fake.set_quotes([Quote("AAPL", 265598, last=190.0, bid=189.9, ask=190.1, ts=NOW)])
+    _make_single_order(engine, fake, draft_id="d_gap", ib_order_id=731, perm_id=5231, side=side, order_type="STP LMT", limit_price=limit, stop_price=stop)
+    got = engine.order_action_preview({"op": "amend", "ib_order_id": 731, "stop_price": to})
+    assert got["ok"], got
+    assert (got["sheet"]["after"]["stop_price"], got["sheet"]["after"]["limit_price"]) == (to, want)
+
+
 def test_option_tick_stplmt_crossing_upgrade_and_outbound_parity(engine, fake, monkeypatch):
     tnow = [2000.0]
     monkeypatch.setattr(oap.time, "monotonic", lambda: tnow[0])

@@ -459,10 +459,10 @@
     }
 
     function syncNumField(f, val) {
-      state[f] = f === "qty" ? Math.max(1, Math.round(val)) : val;
+      if (f === "slPx") optHelper().setSlPx(state, val);
+      else state[f] = f === "qty" ? Math.max(1, Math.round(val)) : val;
       if (f === "slLmt") state.slLmtTouched = true;
       if (f === "slPx" && !state.slLmtTouched) {
-        state.slLmt = state.slPx;
         const lmtIn = el.querySelector("input[data-f='slLmt']");
         if (lmtIn) lmtIn.value = f2(state.slLmt);
       }
@@ -758,9 +758,9 @@
           else state.qty = Math.max(1, state.qty + d);
         } else {
           const sz = activeStepSize(f, state[f]);
-          state[f] = Math.max(sz, r2((state[f] || 0) + d * sz));
+          const next = Math.max(sz, r2((state[f] || 0) + d * sz));
+          if (f === "slPx") optHelper().setSlPx(state, next); else state[f] = next;
           if (f === "slLmt") state.slLmtTouched = true;
-          if (f === "slPx" && !state.slLmtTouched) state.slLmt = state.slPx;
           if (f === "lmt") lmtTouched = true;
           if ((f === "lmt" || f === "stp") && state.maxActive && v7()) v7().recalcMaxFromPrice(state, refPrice());
         }
@@ -784,7 +784,7 @@
       } else if (k === "togglesllmt") state.slLmtEdit = !state.slLmtEdit;
       else if (k === "slbuf") {
         const sp = Number(state.slPx || 0), pct = Number(b.dataset.v || 0), buyCov = state.type === "OCA" ? !!(state.position && Number(state.position.qty) < 0) : state.side !== "buy";
-        if (sp > 0) { const sz = activeStepSize("slLmt", sp); state.slLmt = pct === 0 ? sp : Math.max(sz, r2(sp * (1 + (buyCov ? 1 : -1) * (pct / 100)))); state.slLmtTouched = true; }
+        if (sp > 0) { const sz = activeStepSize("slLmt", sp); state.slLmt = pct === 0 ? sp : Math.max(sz, r2(sp * (1 + (buyCov ? 1 : -1) * (pct / 100)))); state.slLmtTouched = false; }
       } else if (k === "adv") {
         if (state.type === "OCA") Object.assign(state, { type: "LMT", intent: closingDir() ? "close" : "open", tpslOpen: false, slLmtEdit: false, adv: true });
         else state.adv = !state.adv;

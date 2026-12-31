@@ -699,6 +699,10 @@
       window.OrderHub.cancelOrder({
         draftId: draftId, manual: isManual, permId: permId, orderId: oid, symbol: sym, side: side, qty: qty,
         orderType: otype || "LMT", limitPrice: px, onDone: after,
+        secType: btn.getAttribute("data-sec-type") || "STK",
+        expiry: btn.getAttribute("data-expiry") || "",
+        strike: btn.getAttribute("data-strike") || "",
+        right: btn.getAttribute("data-right") || "",
       });
     } else if (act === "amend-order") {
       window.OrderHub.amendOrder({

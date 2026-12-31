@@ -29,6 +29,15 @@
     return '<button type="button" class="dlg-close" ' + attrName + '="' + (val || "no") + '" aria-label="关闭" title="关闭">×</button>';
   }
 
+  // 弹框里写是哪张合约。期权要写全到期日、行权价和看涨看跌，光写代码分不清。
+  function _contractText(symbol, secType, expiry, strike, right) {
+    var sym = String(symbol || "--").toUpperCase();
+    if (String(secType || "").toUpperCase() !== "OPT") return sym;
+    var exp = String(expiry || "").replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+    var r = String(right || "").toUpperCase().charAt(0);
+    return [sym, exp, Number(strike) > 0 ? String(Number(strike)) : "", r === "C" ? "Call" : (r === "P" ? "Put" : "")].filter(Boolean).join(" ");
+  }
+
   function buildModalWhatIfHtml(w, trialOnly) {
     var st = w && w.margin_states;
     var warns = (w && Array.isArray(w.warnings) ? w.warnings : []).filter(Boolean);
@@ -70,10 +79,11 @@
     var dirCls = isBuy ? "dir-buy" : "dir-sell";
     var badgeText = sheet.direction_zh || (isOca ? "止盈止损" : (isBuy ? "买入" : "卖出"));
     var sym = String(sheet.symbol || "").toUpperCase();
-    var dispName = sheet.name && sheet.name !== sym ? sheet.name : "";
+    var isOpt = String(sheet.sec_type || "").toUpperCase() === "OPT";
+    var dispName = !isOpt && sheet.name && sheet.name !== sym ? sheet.name : "";
     var headerHtml = '<div class="otdh"><div class="dlg-hd-l">' +
       '<span class="dlg-badge ' + (isBuy ? "buy" : "sell") + '">' + esc(badgeText) + "</span>" +
-      '<span class="dlg-sym">' + esc(sym) + "</span>" +
+      '<span class="dlg-sym">' + esc(_contractText(sym, sheet.sec_type, sheet.expiry, sheet.strike, sheet.right)) + "</span>" +
       (dispName ? '<span class="dlg-name">' + esc(dispName) + "</span>" : "") +
       '</div><div class="dlg-hd-r">' + envBadge + _closeBtnHtml("data-m", "no") + "</div></div>";
 
@@ -137,7 +147,7 @@
     var qtyLocked = o.canAmendQty === false;
     var qtyDis = (isBlocked || qtyLocked) ? " disabled" : "";
     var srcTag = isManual ? ('<span class="ot-ord-src">TWS #' + esc(String(o.permId || "")) + "</span>") : (Number(o.orderId || 0) > 0 ? ('<span class="ot-ord-src">#' + esc(String(o.orderId)) + "</span>") : "");
-    var symText = String(o.symbol || "--") + (isOpt ? " " + [o.expiry, o.strike, o.right].filter(Boolean).join(" ") : "");
+    var symText = _contractText(o.symbol, o.secType, o.expiry, o.strike, o.right);
     var rawAmendTif = o.tif ? String(o.tif).trim().toUpperCase() : "";
     var amendTifZh = rawAmendTif ? ((root.DeskGlossary && typeof root.DeskGlossary.tif === "function") ? root.DeskGlossary.tif(rawAmendTif) : rawAmendTif) : "";
     var legRoleZh = o.legRole ? ({ parent: "主单", take_profit: "止盈", stop_loss: "止损", child: "子单" }[String(o.legRole)] || String(o.legRole)) : "";
@@ -203,7 +213,7 @@
     m.innerHTML =
       '<div class="otdlg dir-sell" role="dialog" aria-modal="true">' +
         '<div class="otdh"><div class="dlg-hd-l"><span>撤销委托</span>' + (idTag ? '<span class="dlg-name num">' + esc(idTag) + "</span>" : "") + '</div><div class="dlg-hd-r">' + env.closeBtn("data-mc", "no") + "</div></div>" +
-        '<div class="otdb">' + env.ticketCardHtml(isBuyC, sideQtyStr, options.symbol || "--", env.typeZh(options.orderType || "LMT"), cardRight, childHtml) +
+        '<div class="otdb">' + env.ticketCardHtml(isBuyC, sideQtyStr, _contractText(options.symbol, options.secType, options.expiry, options.strike, options.right), env.typeZh(options.orderType || "LMT"), cardRight, childHtml) +
           warnHtml + '<div id="omCancelErr" class="otack otack-err" style="display:none"></div></div>' +
         '<div class="otdf"><button type="button" class="otcancel" data-mc="no">取消</button><button type="button" class="otok tsell" data-mc="ok"' + (isBlocked ? " disabled" : "") + ">确认撤单</button></div>" +
       "</div>";
@@ -550,7 +560,7 @@
     m.innerHTML =
       '<div class="otdlg ' + (isBuy ? "dir-buy" : "dir-sell") + '" role="dialog" aria-modal="true">' +
         '<div class="otdh"><div class="dlg-hd-l"><span>' + esc(needOver ? "超过硬限制，需二次确认" : "确认策略待办下单") + '</span></div><div class="dlg-hd-r">' + env.closeBtn("data-mr", "no") + "</div></div>" +
-        '<div class="otdb">' + env.ticketCardHtml(isBuy, sideQtyStr, options.symbol || "--", typePxStr + " · " + String(options.tif || "DAY"), ruleRight, ruleFoot) +
+        '<div class="otdb">' + env.ticketCardHtml(isBuy, sideQtyStr, _contractText(options.symbol, options.secType, options.expiry, options.strike, options.right), typePxStr + " · " + String(options.tif || "DAY"), ruleRight, ruleFoot) +
           overHtml + warnHtml + '<div id="otRuleAck" class="otack" style="display:none"></div></div>' +
         '<div class="otdf"><button type="button" class="otcancel" data-mr="no">取消</button><button type="button" class="otok ' + (isBuy ? "tbuy" : "tsell") + '" data-mr="ok">' + (needOver ? "确认已知超限风险" : "确认提交") + "</button></div>" +
       "</div>";

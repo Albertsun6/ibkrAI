@@ -963,6 +963,20 @@
     return null;
   }
 
+  // 止损限价单改触发价，限价跟着走，两个价的差距不变；限价自己改过就不再动它。
+  function bindStopFollow(stopEl, lmtEl, o) {
+    var s0 = Number(o.stopPrice), l0 = Number(o.limitPrice);
+    if (!stopEl || !lmtEl || String(o.orderType || "").toUpperCase() !== "STP LMT" || !(s0 > 0) || !(l0 > 0)) return;
+    if (o.nextLimitPrice != null && o.nextLimitPrice !== "") return;
+    var auto = lmtEl.value;
+    function follow() {
+      var stop = parseFloat(stopEl.value);
+      if (stop > 0 && lmtEl.value === auto) lmtEl.value = auto = String(Math.max(0.01, Math.round((l0 + stop - s0) * 10000) / 10000));
+    }
+    stopEl.addEventListener("input", follow);
+    follow();  // 图上拖过来的，一打开触发价就是新的
+  }
+
   function bindAmendDiffAndSpread(modalEl, options) {
     if (!modalEl || !options) return;
     var box = modalEl.querySelector(".ot-amend-box");
@@ -1109,6 +1123,7 @@
     var lmtInput = modalEl.querySelector("#omAmendLmt");
     if (lmtInput) lmtInput.addEventListener("input", paintDiff);
     var stopInput = modalEl.querySelector("#omAmendStop");
+    bindStopFollow(stopInput, lmtInput, options);
     if (stopInput) stopInput.addEventListener("input", paintDiff);
     var qtyInput = modalEl.querySelector("#omAmendQty");
     if (qtyInput) qtyInput.addEventListener("input", paintDiff);

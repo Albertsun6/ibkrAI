@@ -1104,6 +1104,9 @@ def create_order_action_preview(
         raw_new_limit = params.get("new_limit_price") if params.get("new_limit_price") not in (None, "") else params.get("limit_price")
         if raw_new_limit in (None, "") and target_otype == "STP LMT" and params.get("stop_price") not in (None, "") and old_limit_q:
             raw_new_limit = old_limit_q
+            asked, _ = quantize_order_price(params["stop_price"], sec_type=sec_type, min_tick=min_tick, penny_pilot=penny_cfg, tick_increments=tick_inc)
+            if asked and old_stop_q:  # 只说了触发价：限价跟着走，两个价的差距不变
+                raw_new_limit = max(0.01, round(old_limit_q + asked - old_stop_q, 4))
         new_limit_q, lmt_err = quantize_order_price(
             raw_new_limit,
             sec_type=sec_type,

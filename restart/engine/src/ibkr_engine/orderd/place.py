@@ -6,8 +6,9 @@ import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
+from ibkr_engine.account_ledger import SHARED_USER_MARK
+
 HERE = Path(__file__).resolve().parent
-PORTS = {"paper": frozenset({4002, 7497}), "live": frozenset({4001, 7496})}
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,23 @@ class Place:
     def ids(self) -> Path:
         """手动和自动共用，只按端口分。"""
         return self.folder / f"next_id_{self.port}"
+
+    # 端口不分实盘模拟盘，同一个端口两种账户都可能登录过。合天写下现在要哪种，另一种的下单程序看到就让位。
+    @property
+    def kind_file(self) -> Path:
+        """两种账户的账本共用一份：换到另一个账本后，原来那个下单程序也看得到。"""
+        data = self.folder.parent
+        return (data.parent.parent if (data / SHARED_USER_MARK).is_file() else data) / "orderd" / f"kind_{self._tag}"
+
+    def ask_for(self, kind: str) -> None:
+        self.kind_file.parent.mkdir(parents=True, exist_ok=True)
+        self.kind_file.write_text(kind, encoding="utf-8")
+
+    def asked_for(self, kind: str) -> bool:
+        try:
+            return self.kind_file.read_text(encoding="utf-8") in ("", kind)  # 空的是正在写
+        except FileNotFoundError:
+            return True
 
 
 # 下单程序还直接用到的别处代码，改了它们也要换新

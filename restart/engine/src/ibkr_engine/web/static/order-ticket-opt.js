@@ -185,6 +185,18 @@
     state.slLmt = roundOptionPrice(lmtOff, step);
   }
 
+  // 改触发价时保护限价跟着走，两个价的差距不变。差距记着，逐字输入时经过的小数字冲不掉它。
+  function setSlPx(state, v) {
+    var px = Number(state.slPx || 0), lmt = Number(state.slLmt || px), g = state.slGap;
+    if (!g || g.px !== px || g.lmt !== lmt) g = { gap: px > 0 ? lmt - px : 0 };
+    state.slPx = v;
+    if (state.slLmtTouched) return;
+    var sz = stepSizeFor("slLmt", v, state), n = (v + g.gap) / sz;
+    var whole = g.gap < 0 ? Math.floor(n + 1e-6) : Math.ceil(n - 1e-6);
+    state.slLmt = Math.abs(g.gap) < 1e-6 ? v : roundOptionPrice(whole * sz, sz);
+    state.slGap = { gap: g.gap, px: v, lmt: state.slLmt };
+  }
+
   function extractLeg1Filled(snap, draftId, orderId, leg1Qty) {
     if (!snap || typeof snap !== "object") return 0;
     var maxOrd = 0;
@@ -607,6 +619,7 @@
     applyOptContextNonDestructive: applyOptContextNonDestructive,
     availCloseQty: availCloseQty,
     seedTpSl: seedTpSl,
+    setSlPx: setSlPx,
     extractLeg1Filled: extractLeg1Filled,
     rollBannerHtml: rollBannerHtml,
     childOutsideRthHtml: childOutsideRthHtml,
