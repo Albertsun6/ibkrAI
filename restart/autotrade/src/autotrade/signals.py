@@ -77,4 +77,7 @@ def per_minute(sess):
     """{分钟结束时刻: (箱子, 均价信号, 回调信号)}，含窗口开始那一刻。"""
     m = sess.pre.tolist() + sess.mins.tolist()
     vwap = vwaps(m)
-    return {int(m[i - 1][0]) + 60: at(m[max(0, i - 30) : i], vwap[max(0, i - 30) : i]) for i in range(max(1, len(sess.pre)), len(m) + 1)}
+    out = {int(m[i - 1][0]) + 60: at(m[max(0, i - 30) : i], vwap[max(0, i - 30) : i]) for i in range(max(1, len(sess.pre)), len(m) + 1)}
+    if n := sum(r[0] + 60 <= sess.start for r in m):  # 不是整分钟开始的，用开始前已经走完的，和真下单一样
+        out[sess.start] = at(m[max(0, n - 30) : n], vwap[max(0, n - 30) : n])
+    return out

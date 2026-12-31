@@ -58,7 +58,7 @@
     if (r && r.state === "没跑") return { warn: true, html: "没做：" + esc(r.note) };
     if (r && r.state === "已结束") return { html: "已收工" + (r.note ? "：" + esc(r.note) : "") };
     if (r && r.state === "运行") {
-      if (!on) return { warn: true, html: "程序停了，正在自动重开，止损还在盈透" + (paper().error ? "。" + esc(paper().error) : "") };
+      if (!on) return { warn: true, html: "程序停了，正在自动重开，" + esc(r.left || "止损还在盈透") + (paper().error ? "。" + esc(paper().error) : "") };
       return { warn: !!(r.why || r.doing || r.note), html: esc([r.doing || "进行中", r.why, r.note].filter(Boolean).join("：")) };
     }
     if (p.state === "已结束") return { warn: true, html: "没做：到点时程序没在跑" };
@@ -133,7 +133,7 @@
     var sets = [-1, 1].map(function (side) { return list.filter(function (o) { return paired(o) && o.side === side; }); }).filter(function (g) { return g.length; }).map(function (g) {
       var stops = g.map(function (o) { return ctx.money(o.stop); }).filter(function (v, i, all) { return all.indexOf(v) === i; });
       return {
-        buy: g[0].side > 0, qty: size(g.reduce(function (n, o) { return n + o.qty; }, 0)), foot: "止损 " + stops.join(" / ") + " · " + ctx.clock(p.end_ts) + " 平仓",
+        buy: g[0].side > 0, qty: size(g.reduce(function (n, o) { return n + o.qty; }, 0)), foot: "止损 " + stops.join(" / ") + " · " + ctx.clock(p.end_ts, p.end_ts % 60 !== 0) + " 平仓",
         rows: g.map(function (o) { return { no: o.tag, price: ctx.money(o.price), qty: size(o.qty), take: ctx.money(p.low + p.high - o.price) }; })
       };
     });
@@ -159,7 +159,7 @@
     };
     return pairs(0) + pairs(1) + pairs(2) + (stops.length ? U.orderRows(stops.map(function (o) {
       return { no: o.tag, buy: o.side > 0, what: o.kind === "stop" ? "止损" : "平仓", price: ctx.money(o.price), qty: o.qty, unit: ctx.unit(p) };
-    })) : "") + '<div class="dui-muted">止损 买 ' + ctx.money(p.stop_low) + " · 卖 " + ctx.money(p.stop_high) + " · " + ctx.clock(p.end_ts) + " 平仓</div>";
+    })) : "") + '<div class="dui-muted">止损 买 ' + ctx.money(p.stop_low) + " · 卖 " + ctx.money(p.stop_high) + " · " + ctx.clock(p.end_ts, p.end_ts % 60 !== 0) + " 平仓</div>";
   }
   /* 右边三块：现在挂着什么、手里拿着什么、做完的每一笔 */
   /* 手里的：多、空各一块，总数在上，一笔一行。现价左边已经有了，这里不写 */
@@ -301,7 +301,7 @@
       title: "修改 AT" + p.num, tag: [ctx.kindName(p), true], okLabel: "确认修改",
       bodyHtml: '<div id="ate-top"></div><div class="dui-sub"><div class="dui-rows is-four">' +
         pair(["high", "最高"], M(p.high), ["low", "最低"], M(p.low)) + pair(["stop_high", "上止损"], M(p.stop_high), ["stop_low", "下止损"], M(p.stop_low)) +
-        pair(["end", "截止"], ctx.clock(p.end_ts), ["shares", "股数"], p.shares) + '</div></div><div class="dui-sub" id="ate-diff"></div>',
+        pair(["end", "截止"], ctx.clock(p.end_ts, p.end_ts % 60 !== 0), ["shares", "股数"], p.shares) + '</div></div><div class="dui-sub" id="ate-diff"></div>',
       check: function () { var got = edited(planOf(id)); asking.plan = got.plan; return got.error; },  // 弹框关了就读不到框了，先存下
       onOk: function () {
         var got = asking.plan, body = { plan_id: id, action: "edit", low: got.low, high: got.high, dev: got.dev, stop_low: got.stop_low, stop_high: got.stop_high, end: got.end_ts, shares: got.shares };
@@ -334,18 +334,21 @@
     ["stop_high", "stop_low"].forEach(function (k) { if (asking.own[k]) n[k] = num(k); });
     if (!(n.stop_high > n.high && n.stop_low < n.low)) return no("止损要在最高最低外面");
     if (r.pos > 0 && r.last <= n.stop_low || r.pos < 0 && r.last >= n.stop_high) return no("现价已经过了这个止损");
-    var t = /^(\d{1,2})[:：]?(\d{2})$/.exec($("ate-end").value.trim());
-    if (!t || t[1] > 23 || t[2] > 59) return no("截止时间没填对");
-    if (ctx.clock(p.end_ts) !== ("0" + t[1]).slice(-2) + ":" + t[2]) {
+    var text = $("ate-end").value.trim(), t = /^(\d{1,2})[:：]?(\d{2})$/.exec(text), hit = null;
+    if (text !== ctx.clock(p.end_ts, p.end_ts % 60 !== 0)) {
+      if (!t || t[1] > 23 || t[2] > 59) return no("截止时间没填对");
       var d = new Date(p.start_ts * 1000);
       d.setHours(+t[1], +t[2], 0, 0);
       n.end_ts = d.getTime() / 1000;
       if (n.end_ts <= p.start_ts) n.end_ts += 86400;
+      hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, p.start_ts, n.end_ts, p.end_ts);
+      n.end_ts = hit.end;
+      n.stop = hit.stop;
     }
     if (n.end_ts < ctx.now() + 60) return no("截止要晚于现在");
     if (!(n.shares > 0) || n.shares % 3) return no("股数要是 3 的倍数");
     n.rows = changes(p, n);
-    return n.rows.length ? { plan: n, error: "" } : no("还没改");
+    return n.rows.length ? { plan: n, error: "" } : no(n.stop ? "停盘 " + ctx.clock(n.stop) + "，最晚就是 " + ctx.clock(n.end_ts, n.end_ts % 60 !== 0) : "还没改");
   }
   /* 盈透那边会动哪些单，改前改后 */
   function changes(p, n) {
@@ -363,7 +366,7 @@
     });
     if (sides[-1]) add({ name: "上止损", from: ctx.money(p.stop_high), to: ctx.money(n.stop_high) });
     if (sides[1]) add({ name: "下止损", from: ctx.money(p.stop_low), to: ctx.money(n.stop_low) });
-    add({ name: "到点平仓", from: ctx.clock(p.end_ts), to: ctx.clock(n.end_ts) });
+    add({ name: "到点平仓", from: ctx.clock(p.end_ts, p.end_ts % 60 !== 0), to: ctx.clock(n.end_ts, n.end_ts % 60 !== 0), note: n.stop ? "停盘 " + ctx.clock(n.stop) : "" });
     return out;
   }
   /* 改高低点时，没自己填过的止损跟着变 */

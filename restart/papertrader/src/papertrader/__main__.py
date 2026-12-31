@@ -64,6 +64,7 @@ class App:
             self.gw.watch(symbol, r.con_id, r.sec_type)
         for symbol in [s for s in self.gw.watching if s not in live]:
             self.gw.unwatch(symbol)
+            t.feeds[symbol].forget()
         self.idle = 0.0 if live or any(p["start_ts"] + LATE > now and pid not in t.runners for pid, p in rows.items()) else self.idle or now
         if self.idle and now - self.idle > LINGER:
             self.quit = True
@@ -180,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
             app.once()
     except Exception as exc:
         log.exception("出错停了")
-        store.publish({**trader.view(), "stopped": True, "error": f"下单程序出错停了（{exc}）。止损还在盈透，合天会再拉起来接着管"[:200]})
+        store.publish({**trader.view(), "stopped": True, "error": f"下单程序出错停了（{exc}）。合天会再拉起来接着管"[:200]})
         raise
     finally:
         gw.close()

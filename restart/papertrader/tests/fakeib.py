@@ -18,6 +18,7 @@ from ibapi.client import EClient
 from ibapi.message import OUT
 from ibapi.protobuf import CancelOrderRequest_pb2, PlaceOrderRequest_pb2
 
+from ibkr_engine.us_session import session_status
 from papertrader import guard
 from papertrader.gateway import Gateway
 from papertrader.trader import Feed, Trader
@@ -70,6 +71,7 @@ class FakeIB:
         self.gw: Gateway | None = None
         self.now = float(T0)
         self.cap = 10**9                    # 一次最多成交多少
+        self.instant = False                # 发出去就能成交的，一收下就按当时的价成交，不等下一个价
         self.grown: list[NS] = []           # 主单整张成交后，还没报回整数的附带单
 
     # ---------- 网络那头 ----------
@@ -108,9 +110,10 @@ class FakeIB:
         elif not self.mute:
             getattr(self.gw, name)(*args)
 
-    def deliver(self) -> None:
-        """迟到的消息一次送到。"""
+    def deliver(self, *first: str) -> None:
+        """迟到的消息一次送到。first：哪几种先到，同一种之间的先后不变。"""
         box, self.late = self.late, []
+        box.sort(key=lambda m: first.index(m[0]) if m[0] in first else len(first))
         for name, args in box:
             getattr(self.gw, name)(*args)
 
@@ -146,6 +149,9 @@ class FakeIB:
         for y in list(self.book.values()):
             if y.state == "live" and (y is x or x.parent and (y.oid == x.parent or y.parent == x.parent)):
                 self._open(y)
+        x = self.book.get(x.parent, x)
+        if self.instant and old is None and o.transmit and x.type == "LMT" and x.state == "live" and (x.price - self.price) * x.side >= -1e-9:
+            self.fill(x, min(self.cap, x.qty - x.filled), self.price)
 
     def _cancel(self, oid: int) -> None:
         x = self.book.get(oid)
@@ -174,6 +180,9 @@ class FakeIB:
 
     def trade(self, price: float) -> None:
         self.price = price
+        s = session_status(datetime.fromtimestamp(self.now, UTC))  # 停盘不撮合；市价单盘外不成交
+        if s["closed"] or s["ats_only"]:
+            return
         grown, self.grown = self.grown, []
         for x in grown:
             if x.state == "live":
@@ -182,7 +191,7 @@ class FakeIB:
             if x.state != "live":
                 continue
             if x.type == "MKT":
-                if datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") >= x.gat:
+                if s["kind"] == "rth" and datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") >= x.gat:
                     self.fill(x, min(self.cap, x.qty - x.filled), price)
                 continue
             if x.trigger and not x.hit:
@@ -254,12 +263,13 @@ class FakeIB:
 class Rig:
     """假盈透 + 真的 Gateway、guard、Trader。时间由测试拨。"""
 
-    def __init__(self, store: Any, ib: FakeIB | None = None, plans: list[dict] | None = None, port: int = 4002, venue: Any = guard.PAPER) -> None:
+    def __init__(self, store: Any, ib: FakeIB | None = None, plans: list[dict] | None = None, port: int = 4002, venue: Any = guard.PAPER, start: int = T0) -> None:
         self.ib = ib or FakeIB()
         self.store = store
         self.t = Trader(store, lambda: self.ib.now, venue)
         self.port, self.asked = port, 0.0
-        self.ts = T0 - 60
+        self.start = start
+        self.ts = start - 60
         self.ib.now = float(self.ts)
         store.load(self.t)
         for r in self.t.runners.values():
@@ -317,7 +327,7 @@ class Rig:
 
     def go(self, price: float = 102.0) -> None:
         """走到开始，挂出六档。"""
-        while self.ts < T0:
+        while self.ts < self.start:
             self.bar(price)
 
     def wait(self, sec: int, price: float) -> None:
@@ -334,6 +344,18 @@ class Rig:
     def covered(self) -> int:
         """盈透那边现在真能生效的止损一共多少股（二选一算止损那张）。"""
         return sum(x.qty - x.filled for x in self.ib.active() if x.trigger and x.side * self.ib.pos < 0)
+
+    def by_book(self) -> dict[str, tuple[int, int]]:
+        """按盈透那边的成交和单子，一档一档数：手里几股、真能生效的止损几股。手里没有却留着止损的也列出来。"""
+        out: dict[str, list[int]] = {}
+        for oid, _, side, q, *_ in self.ib.execs:
+            out.setdefault(self.t.orders[oid].book, [0, 0])[0] += q if side == "BOT" else -q
+        for x in self.ib.active():
+            key = self.t.orders[x.oid].book
+            if x.trigger:
+                have = out.setdefault(key, [0, 0])
+                have[1] += (x.qty - x.filled) * (1 if x.side * have[0] <= 0 else -1)  # 方向反了的算负数
+        return {k: (v[0], v[1]) for k, v in out.items() if v[0] or v[1]}
 
 
 __all__ = ["CANCEL", "PLACE", "T0", "FakeIB", "Feed", "Rig", "plan"]

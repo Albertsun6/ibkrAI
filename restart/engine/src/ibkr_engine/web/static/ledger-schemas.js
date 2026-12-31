@@ -107,7 +107,7 @@
         { k: "left", t: "剩余", w: 80, group: "时间", sort: function (r) { return r.state === "进行中" ? r.end_ts : 0; } },
         { k: "day", t: "日期", w: 72, group: "时间", sort: function (r) { return r.start_ts; } },
         { k: "start", t: "开始", w: 70, group: "时间", sort: function (r) { return r.start_ts; } },
-        { k: "end", t: "截止", w: 88, group: "时间", sort: function (r) { return r.end_ts; } },
+        { k: "end", t: "截止", w: 112, group: "时间", sort: function (r) { return r.end_ts; } },
         { k: "low", t: "最低", w: 84, group: "价格", sort: function (r) { return r.low; } },
         { k: "high", t: "最高", w: 84, group: "价格", sort: function (r) { return r.high; } },
         { k: "last", t: "现价", w: 84, group: "价格" },

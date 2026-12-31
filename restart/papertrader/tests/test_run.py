@@ -35,7 +35,7 @@ def test_places_both_sides_with_stops(rig):
     assert not any(x.account != "DU0000001" for x in rig.ib.book.values())
 
 
-@pytest.mark.parametrize("start", [103.9, 104.5, 107.0])  # 越过两档、越过三档、连止损都过了
+@pytest.mark.parametrize("start", [104.1, 104.5, 107.0])  # 开始时现价在最高价外面、连止损都过了
 def test_levels_already_passed_wait_until_price_comes_back(rig, start):
     rig.go(start)
     passed = [x for x in (103.6, 103.8, 104.0) if x <= start]
@@ -49,6 +49,210 @@ def test_levels_already_passed_wait_until_price_comes_back(rig, start):
     rig.wait(10, 103.7)
     assert rig.ib.pos == -100 == -rig.covered()
     assert "回来再挂" not in rig.t.view()["plans"]["p" * 32]["why"]
+
+
+SELLS, BUYS = [103.6, 103.8, 104.0], [100.4, 100.2, 100.0]
+START_AT = [(102.0, 0), (103.6, 1), (103.9, 2), (104.0, 3), (100.4, 1), (100.1, 2), (100.0, 3)]  # 现价、越过几档
+
+
+def entries(rig):
+    """发出去的进场单：（方向、价格、数量），发几次算几次。"""
+    return sorted((m.order.action, m.order.lmtPrice, int(Decimal(m.order.totalQuantity))) for m in rig.ib.sent if m.order.orderRef.endswith("entry"))
+
+
+def all_six(q=100):
+    return sorted([("SELL", x, q) for x in SELLS] + [("BUY", x, q) for x in BUYS])
+
+
+@pytest.mark.parametrize(("price", "passed"), START_AT)
+def test_start_inside_the_range_places_every_level(rig, price, passed):
+    """现价在最低最高之间，两头三档全挂，越过的马上按现价成交；每档成交的都有止损、止盈、到点平仓。"""
+    rig.ib.instant = True
+    rig.go(price)
+    assert entries(rig) == all_six()
+    side = 1 if price < 102 else -1
+    books = [f"{'b' if side > 0 else 's'}{i}" for i in range(passed)]
+    assert rig.by_book() == {k: (100 * side, 100) for k in books}
+    assert [e[4] for e in rig.ib.execs] == [price] * passed  # 不会比档位价差
+    works = {(rig.t.orders[x.oid].book, x.ref.rsplit("-", 1)[-1]): (x.trigger or x.price, x.qty) for x in rig.ib.active() if x.parent}
+    goal, stop = (BUYS, 106.0) if side < 0 else (SELLS, 98.0)
+    assert works == {(k, kind): (p, 100) for i, k in enumerate(books) for kind, p in (("take", goal[i]), ("guard", stop), ("clock", 0.0))}
+    rig.wait(60, price)
+    assert entries(rig) == all_six() and not rig.r.holds and rig.r.net == rig.ib.pos
+    assert "回来再挂" not in rig.t.view()["plans"]["p" * 32]["why"]
+
+
+@pytest.mark.parametrize("price", [103.9, 104.0])
+def test_running_out_after_the_start_never_places_twice(rig, price):
+    rig.ib.instant = True
+    rig.go(price)
+    for p in (104.6, 102.0, 104.6, 103.0):
+        rig.wait(20, p)
+    assert entries(rig) == all_six() and rig.by_book() == {k: (-100, 100) for k in ("s0", "s1", "s2")}
+
+
+def test_running_out_before_the_start_places_once_when_back(rig):
+    rig.ib.instant = True
+    rig.go(104.5)
+    rig.wait(30, 104.5)
+    assert entries(rig) == [x for x in all_six() if x[0] == "BUY"] and not rig.ib.pos
+    for p in (103.0, 104.6, 103.0):
+        rig.wait(20, p)
+    assert entries(rig) == all_six()
+
+
+@pytest.mark.parametrize("cap", [1, 40, 99])
+@pytest.mark.parametrize(("price", "passed"), [x for x in START_AT if x[1]])
+def test_start_filled_in_part_is_covered_level_by_level(rig, price, passed, cap):
+    rig.ib.instant, rig.ib.cap = True, cap
+    seen = []
+    trade = rig.ib.trade
+    while rig.ts < T0:
+        rig.bar(price)
+    side = 1 if price < 102 else -1
+    books = [f"{'b' if side > 0 else 's'}{i}" for i in range(passed)]
+    assert rig.by_book() == {k: (cap * side, cap) for k in books}  # 附带的还没生效，由单独的止损护着
+    rig.ib.trade = lambda p: (seen.append(rig.by_book()), trade(p))  # 之后每一步都查，一直到补满
+    rig.wait(60, price)
+    rig.ib.cap = 10**9
+    rig.wait(60, price)
+    assert seen and all(have == abs(pos) for one in seen for pos, have in one.values())  # 不少也不多
+    assert rig.by_book() == {k: (100 * side, 100) for k in books}
+    assert not rig.live("solo") and not rig.r.holds and len(rig.live("entry")) == 6 - passed
+
+
+FIRST = [("execDetails", "position"), ("orderStatus",), ("position", "orderStatus", "execDetails"), ("openOrder", "position")]
+
+
+@pytest.mark.parametrize("first", FIRST)
+@pytest.mark.parametrize("cap", [40, 10**9])
+@pytest.mark.parametrize("price", [103.9, 100.1])
+def test_start_fill_messages_in_any_order(rig, price, cap, first):
+    rig.ib.instant, rig.ib.cap, rig.ib.slow = True, cap, True
+    rig.go(price)
+    rig.ib.slow = False
+    rig.ib.deliver(*first)
+    rig.gw.pump(0)
+    rig.settle()
+    side, q = 1 if price < 102 else -1, min(cap, 100)
+    want = {f"{'b' if side > 0 else 's'}{i}": (q * side, q) for i in range(2)}
+    assert rig.by_book() == want and rig.r.net == rig.ib.pos == 2 * q * side
+    rig.ib.cap = 10**9
+    rig.wait(60, price)
+    assert rig.by_book() == {k: (100 * side, 100) for k in want} and not rig.r.holds and len(rig.live("entry")) == 4
+
+
+@pytest.mark.parametrize("price", [103.9, 100.1])
+def test_start_filled_then_offline(rig, price):
+    """刚成交就断线，程序一条回话都没收到：止损在盈透那边已经生效，连上后账对得上。"""
+    rig.ib.instant = rig.ib.slow = True
+    rig.go(price)
+    rig.drop()
+    rig.ib.slow, rig.ib.late = False, []
+    side = 1 if price < 102 else -1
+    want = {f"{'b' if side > 0 else 's'}{i}": (100 * side, 100) for i in range(2)}
+    assert rig.by_book() == want and rig.r.net == 0
+    rig.connect()
+    rig.wait(30, price)
+    assert rig.by_book() == want and rig.r.net == rig.ib.pos == 200 * side and not rig.r.holds
+    assert entries(rig) == all_six()
+
+
+@pytest.mark.parametrize("price", [103.9, 100.1])
+def test_start_filled_in_part_then_offline_is_covered_on_return(rig, price):
+    """只成交一部分就断线：附带的止损要整张成交才生效，单独的那张要等连上才补得出去。"""
+    rig.ib.instant, rig.ib.cap, rig.ib.slow = True, 40, True
+    rig.go(price)
+    rig.drop()
+    rig.ib.slow, rig.ib.late = False, []
+    side = 1 if price < 102 else -1
+    books = [f"{'b' if side > 0 else 's'}{i}" for i in range(2)]
+    assert rig.by_book() == {k: (40 * side, 0) for k in books}
+    rig.connect()
+    rig.settle()
+    assert rig.by_book() == {k: (40 * side, 40) for k in books}
+
+
+@pytest.mark.parametrize("cap", [40, 10**9])
+@pytest.mark.parametrize("price", [103.9, 100.1])
+def test_start_filled_but_stop_rejected(tmp_path, price, cap):
+    """附带的止损被拒、进场单却已经成交：另补一张；补的也被拒就平掉。"""
+    for again in (False, True):
+        d = tmp_path / str(again)
+        d.mkdir()
+        ib = FakeIB()
+        ib.instant, ib.cap = True, cap
+        ib.reject["guard"] = (201, "no")
+        if again:
+            ib.reject["solo"] = ib.reject["stop"] = (201, "no")
+        rig = Rig(Store(d), ib)
+        rig.go(price)
+        ib.cap = 10**9
+        rig.wait(10, price)
+        assert "止损单被拒" in rig.r.holds["trouble"] and not rig.live("entry")
+        if not again:
+            assert rig.by_book() and all(have == abs(pos) for pos, have in rig.by_book().values())
+        rig.wait(60, price)
+        if again:
+            assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"
+        else:
+            assert rig.by_book() and all(have == abs(pos) for pos, have in rig.by_book().values())
+
+
+@pytest.mark.parametrize(("trend", "short"), [(0, 140), (1, 70), (2, 0)])
+def test_one_way_strategy_decides_before_placing(tmp_path, trend, short):
+    """防单边：开始时已经一路往上，一个信号卖出那头只挂一半，两个就一张都不发，不能先发再撤。数和 autotrade 的测试一样。"""
+    rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
+    for k in range(30):
+        c = {0: 102.0, 1: 102.5}.get(trend, 102.0 + 0.05 * k - (0.1 if k == 15 else 0))
+        rig.t.feeds["ABCD"].minutes.append([T0 - 60 * (31 - k), c, c + 0.01, c - 0.01, c, 9000, 102.0 if trend < 2 else 101.0])
+    rig.ib.instant = True
+    rig.go(103.9)
+    at_first = [x for x in entries(rig) if x[1] in SELLS + BUYS]
+    assert at_first == sorted([("SELL", x, short) for x in SELLS if short] + [("BUY", x, 140) for x in BUYS])
+    assert rig.by_book() == ({k: (-short, short) for k in ("s0", "s1")} if short else {})
+
+
+def rising(n, end=T0):
+    """到 end 为止走完的 n 根分钟线，一路往上，满 30 根就是两个信号。"""
+    return [[end - 60 * (n - k), c, c + 0.01, c - 0.01, c, 9000, 101.0] for k in range(n) for c in [102.0 + 0.05 * k - (0.1 if k == 15 else 0)]]
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_one_way_strategy_never_waits_for_the_minutes_before(tmp_path, before):
+    """拿不到开始前的行情就照挂，不等；行情晚到了，下一个整分钟照常判断：没成交的撤掉，手里的止损还在。"""
+    rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
+    rig.ib.instant = True
+    if before:
+        rig.t.on_minutes("ABCD", rising(30))
+    rig.go(103.9)
+    ends = [x for x in entries(rig) if x[1] in SELLS + BUYS]
+    if before:
+        assert ends == [("BUY", x, 140) for x in sorted(BUYS)] and not rig.ib.execs
+        return
+    assert rig.r.state == "运行" and ends == all_six(140)
+    held = {"s0": (-140, 140), "s1": (-140, 140)}
+    assert rig.by_book() == held and 104.0 in [x.price for x in rig.live("entry")]
+    rig.t.on_minutes("ABCD", rising(30))
+    rig.wait(55, 103.9)
+    assert not rig.r.rules.off[-1]
+    rig.wait(65, 103.95)
+    assert rig.r.rules.off[-1] and not [x for x in rig.live("entry") if x.side < 0 and x.price in SELLS]
+    assert rig.by_book() == held and not rig.r.holds
+
+
+def test_one_way_strategy_uses_the_latest_minute_when_it_starts_late(tmp_path):
+    """开始时没连上，连上时又走完了一分钟，趋势刚好在这一分钟成形：按现在的看，不按提交那一刻的。"""
+    rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
+    rig.ib.instant, rig.t.synced = True, False
+    rig.t.on_minutes("ABCD", rising(30, T0 + 60))
+    rig.go(103.9)
+    rig.wait(60, 103.9)
+    assert rig.r.state == "待开" and not rig.ib.sent
+    rig.t.synced = True
+    rig.bar(103.9)
+    assert rig.r.state == "运行" and rig.r.rules.off[-1]
+    assert not [x for x in entries(rig) if x[0] == "SELL" and x[1] in SELLS]
 
 
 def test_passed_levels_come_back_even_after_other_side_fills(rig):
@@ -107,9 +311,11 @@ def test_everything_works_while_the_program_is_gone(rig):
     assert rig.ib.pos == 0 and not [x for x in rig.ib.active() if not x.ref.endswith("entry")]
 
 
-def test_half_filled_then_offline_never_reverses(rig):
-    """只买到一半时断线，剩下的后来成交、又涨到止盈价：最多卖掉手里的。"""
+@pytest.mark.parametrize("late", [False, True])
+def test_half_filled_then_offline_never_reverses(rig, late):
+    """只买到一半时断线，剩下的后来成交、又涨到止盈价：最多卖掉手里的。late：撤单还没撤成就断了。"""
     rig.go()
+    rig.ib.hang_cancel = late
     rig.ib.cap = 40
     rig.ib.trade(100.4)
     rig.gw.pump(0)
@@ -117,7 +323,7 @@ def test_half_filled_then_offline_never_reverses(rig):
     rig.drop()
     rig.ib.cap = 10**9
     rig.ib.trade(100.4)
-    assert rig.ib.pos == 100
+    assert rig.ib.pos == (100 if late else 40)
     rig.ib.trade(103.59)
     rig.ib.trade(103.6)
     entry = -100  # 卖出的 103.6 进场单也成交
@@ -361,11 +567,13 @@ def test_entry_is_pulled_when_an_attached_order_is_rejected(tmp_path, kind):
 
 
 def test_entry_filled_in_pieces_leaves_the_group_alone(rig):
-    """2026-12-29 模拟盘实况：进场单几笔才买齐，附带单的数量盈透自己会调回来，不能抢着去改。"""
+    """2026-12-29 模拟盘实况：进场单几笔才买齐，附带单的数量盈透自己会调回来，不能抢着去改。剩下的去撤，没撤成就买齐了。"""
     rig.go()
     rig.wait(5, 102.0)
-    rig.ib.cap = 60
-    rig.wait(10, 100.4)
+    rig.ib.cap, rig.ib.hang_cancel = 60, True
+    rig.wait(5, 100.4)
+    rig.ib.hang_cancel = False
+    rig.wait(5, 100.4)
     rig.ib.cap = 10**9
     rig.wait(10, 101.6)
     assert not rig.r.holds.get("trouble") and rig.ib.pos == 100
@@ -851,11 +1059,11 @@ def test_fill_that_is_reported_late_is_not_taken_for_a_missing_order(rig):
 def test_waits_for_old_attached_orders_before_new_ones(rig):
     """进场单成交一半被撤：它带的几张还没撤掉时不配新的止盈，只用单独的止损护着。"""
     rig.go()
-    rig.ib.cap = 40
+    rig.ib.cap, rig.ib.hang_cancel = 40, True
     rig.ib.trade(100.4)
     rig.gw.pump(0)
     entry = next(x for x in rig.live("entry") if x.filled)
-    rig.ib.cap, rig.ib.hang_cancel = 0, True
+    rig.ib.cap = 0
     rig.ib.kill(entry)
     rig.gw.pump(0)
     rig.wait(10, 100.6)
@@ -1000,7 +1208,7 @@ def test_oversize_close_is_pulled_even_while_cooling_down(rig):
     rig.ib.cap = 0
     rig.t.command("p" * 32, "flat", 101.5)
     rig.wait(5, 100.6)
-    rig.r.retry_at = rig.ib.now + 60
+    rig.r.job.retry_at = rig.ib.now + 60
     rig.t.off_since[rig.r.plan["plan_id"]] = rig.ib.now - 60
     rig.ib.pos = 60
     rig.ib.positions()

@@ -12,6 +12,7 @@ import json
 import math
 import uuid
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,7 @@ from ibkr_engine.clock import ET, UTC
 from ibkr_engine.db import transaction
 from ibkr_engine.grid.bars_store import session_close
 from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
-from ibkr_engine.us_session import is_us_equity_session, session_status
+from ibkr_engine.us_session import HKT, is_us_equity_session, session_status
 from ibkr_engine.watchlist_panel import parse_watch_symbol
 
 STRATEGIES = (
@@ -29,8 +30,8 @@ STRATEGIES = (
 )
 RESULTS = "auto_trade_results.json"
 SETTINGS_KEY = "auto_trade_settings"
-# tol 容差，占区间的百分比；stop 止损算法；ratio 固定止损的盈亏比；floor 旧设置，已不用
-DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 3.0, "floor": 2.0}
+# tol 容差，占区间的百分比；stop 止损算法；ratio 固定止损的盈亏比；floor 旧设置，已不用；lead 停盘前几秒开始平仓
+DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 3.0, "floor": 2.0, "lead": 30}
 FIELDS = (
     "plan_id", "num", "day", "symbol", "contract", "start_ts", "end_ts", "low", "high",
     "strategy", "live", "shares", "dev", "stop_low", "stop_high", "own",
@@ -39,6 +40,9 @@ SHOWN_EDITS = ("symbol", "high", "low", "stop_high", "stop_low", "start_ts", "en
 LONGEST, AHEAD = 24 * 3600, 14 * 86400
 MOST_EACH = {"MNQ": 10}  # 真下单时单笔最多几手 / 几股
 MOST_EACH_STOCK = 2000
+
+
+CHANGED = "停盘前平仓的时间和确认框里的不一样，刷新页面再提交"
 
 
 class PlanError(ValueError):
@@ -126,6 +130,10 @@ def save_settings(store: Any, body: dict[str, Any]) -> None:
         out[key] = _number(body.get(key), label)
         if not 0 < out[key] <= top:
             raise PlanError(f"{label}要在 0 到 {top:g} 之间")
+    lead = _number(body.get("lead", settings(store)["lead"]), "提前平仓")  # 没带的是旧页面，不动它
+    if not 10 <= lead <= 600 or lead % 1:
+        raise PlanError("提前平仓要在 10 到 600 秒之间，填整数")
+    out["lead"] = int(lead)
     store.set_meta(SETTINGS_KEY, json.dumps(out))
 
 
@@ -170,19 +178,46 @@ def _insert(conn: Any, now: datetime, actor: str, plan: dict[str, Any], cancelle
     )
 
 
-def session_error(plan: dict[str, Any]) -> str:
-    """这段时间能不能真下单。股票不做 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
-    for ts in range(plan["start_ts"], plan["end_ts"] + 1, 300):
-        at = datetime.fromtimestamp(min(ts, plan["end_ts"] - 1), UTC)
-        s = session_status(at)
-        if plan["symbol"] == "MNQ":
-            local = at.astimezone(ET)
-            hour, day = local.hour, local.weekday()
-            if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
-                return "这段时间里 MNQ 会停盘"
-        elif s["closed"] or s["ats_only"]:
-            return "这段时间里有不开放的时段（美东 20:00–21:00、周末、休市日、提前收盘后）"
+@lru_cache(maxsize=4096)
+def _halt(mnq: bool, hour: int) -> str:
+    """这个整点起的一小时停不停盘，停就返回原因。停盘和恢复都在整点，所以一小时看一次就够。"""
+    at = datetime.fromtimestamp(hour * 3600, UTC)
+    s = session_status(at)
+    if mnq:
+        local = at.astimezone(ET)
+        hour, day = local.hour, local.weekday()
+        if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
+            return "这段时间里 MNQ 会停盘"
+    elif s["closed"] or s["ats_only"]:
+        if s["kind"] == "early":
+            a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
+            return f"香港时间 {a:%H:%M}–{b:%H:%M} 不开放"
+        return "周末、休市日、提前收盘后不开放"
     return ""
+
+
+def halted(symbol: str, ts: float) -> bool:
+    return bool(_halt(symbol == "MNQ", int(ts // 3600)))
+
+
+def next_stop(symbol: str, ts: float) -> int:
+    """ts 之后第一次停盘的时刻。"""
+    hour = int(ts // 3600) + 1
+    while not halted(symbol, hour * 3600) or halted(symbol, hour * 3600 - 1):
+        hour += 1
+    return hour * 3600
+
+
+def cut(symbol: str, start: int, end: int, lead: int, was: int = 0) -> int:
+    """实际截止：碰上停盘就提前 lead 秒。was 是这条原来的截止，没动过就不跟着新设置变。"""
+    stop = next_stop(symbol, start)
+    return end if end == was and end < stop else min(end, stop - lead)
+
+
+def session_error(plan: dict[str, Any]) -> str:
+    """这段时间能不能真下单。股票不做美东 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
+    mnq, start, stop = plan["symbol"] == "MNQ", plan["start_ts"], next_stop(plan["symbol"], plan["start_ts"])
+    return _halt(mnq, start // 3600) or (_halt(mnq, stop // 3600) if stop < plan["end_ts"] else "")
 
 
 _OLD_PRICE = ("", "none", "bar_close", "ib_close", "stale_cache", "stale_quote")  # 只有收盘价或断线前的价，和 auto-trade.js 的 isOld 一样
@@ -209,8 +244,10 @@ def check_new(item: dict[str, Any], quote: dict[str, Any] | None, plans: list[di
         raise PlanError(f"现价 {last:.2f} 低过最低价 {low:.2f}，不能挂")
 
 
-def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], actor: str = "", paper: bool = False, real: bool = False) -> str:
-    """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。paper：现在连着模拟盘，可以存成真下单的；real：现在连着实盘。"""
+def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], actor: str = "", paper: bool = False, real: bool = False, lead: int = 30, shown: bool = False) -> str:
+    """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。paper：现在连着模拟盘，可以存成真下单的；real：现在连着实盘。
+
+    截止碰上停盘就提前 lead 秒；shown：截止是确认框里给用户看过的，算出来不一样就不收。"""
     live = bool(item.get("live"))
     if live and not (paper or real):
         raise PlanError("实盘还没开放，先用推演")
@@ -228,6 +265,12 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
         raise PlanError("开始时间最多提前 14 天填")
     if not 0 < end - start <= LONGEST:
         raise PlanError("截止要晚于开始，最长 24 小时")
+    asked, was = end, next((p["end_ts"] for p in latest(conn) if p["plan_id"] == plan_id and p["symbol"] == symbol), 0) if plan_id else 0
+    end = cut(symbol, start, end, lead, was)
+    if end <= start:
+        raise PlanError(f"香港时间 {datetime.fromtimestamp(next_stop(symbol, start), HKT):%H:%M} 停盘，现在不能开始")
+    if shown and end != asked:
+        raise PlanError(CHANGED)
     low, high = _number(item.get("low"), "最低价"), _number(item.get("high"), "最高价")
     if not 0 < low < high:
         raise PlanError("最低价要大于 0，并且小于最高价")
@@ -260,8 +303,8 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
 CHANGEABLE = ("low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts")  # 开始后能改的，和 papertrader/runner.py 一样
 
 
-def edited(conn: Any, now: datetime, item: dict[str, Any], real: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
-    """改一条正在跑的：返回原来的和改后的，先不存，下单程序照办了再用 record 存。"""
+def edited(conn: Any, now: datetime, item: dict[str, Any], real: bool = False, lead: int = 30, shown: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+    """改一条正在跑的：返回原来的和改后的，先不存，下单程序照办了再用 record 存。lead、shown 和 save 一样。"""
     old = next((p for p in latest(conn) if p["plan_id"] == item.get("plan_id")), None)
     ts = now.timestamp()
     if old is None or not old["live"]:
@@ -273,7 +316,12 @@ def edited(conn: Any, now: datetime, item: dict[str, Any], real: bool = False) -
         raise PlanError("最低价要小于最高价，也别差得太远")
     if type(end) not in (int, float) or not ts + 60 <= end <= old["start_ts"] + LONGEST:
         raise PlanError("截止要晚于现在，从开始算最长 24 小时")
-    new = {**old, "low": low, "high": high, "end_ts": int(end), **_simulation({**item, "strategy": old["strategy"]}, old["symbol"], low, high)}
+    asked, end = end, cut(old["symbol"], old["start_ts"], int(end), lead, old["end_ts"])
+    if end < ts + 60:
+        raise PlanError("快停盘了，来不及改")
+    if shown and end != asked:
+        raise PlanError(CHANGED)
+    new = {**old, "low": low, "high": high, "end_ts": end, **_simulation({**item, "strategy": old["strategy"]}, old["symbol"], low, high)}
     if all(new[k] == old[k] for k in CHANGEABLE):
         raise PlanError("还没改")
     if error := session_error(new):
@@ -345,7 +393,14 @@ def page_data(conn: Any, data_dir: Path | str, now: datetime) -> dict[str, Any]:
         p["result"] = done.get(p["plan_id"]) if p["state"] == "已结束" else None
         p["edits"] = log[p["plan_id"]]
     mnq = default_start("MNQ", now)
+    stops: dict[str, list[int]] = {}  # 往后每次停盘的时刻，确认框按它写什么时候开始平仓
+    for symbol in ("", "MNQ"):
+        at, stops[symbol] = ts, []
+        while at < ts + AHEAD + LONGEST:
+            at = next_stop(symbol, at)
+            stops[symbol].append(at)
     return {
+        "stops": stops,
         "plans": plans,
         "strategies": STRATEGIES,
         "mnq_contract": mnq_contract(mnq.astimezone(ET).date()),
