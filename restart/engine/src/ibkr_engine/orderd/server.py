@@ -155,7 +155,7 @@ class Server:
         if not self.leaving and time.monotonic() - self.looked_at >= 5:
             self.looked_at = time.monotonic()
             if not self.current():  # 换了代码：办完手上的就退，由合天拉起新的；退回旧版时就此放号
-                log.info("程序换了版本，办完手上的就退出")
+                log.info("换了版本或换了账户，办完手上的就退出")
                 self.leaving = True
         self._status()
 

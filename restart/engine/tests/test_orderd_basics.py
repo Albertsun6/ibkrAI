@@ -324,7 +324,7 @@ def test_quits_when_the_book_is_swapped(tmp_path, monkeypatch):
     from ibkr_engine.orderd import __main__ as main
     from ibkr_engine.orderd.place import Place
 
-    seen, book = [], Place.of(tmp_path, 4002, 72).ledger
+    seen, book = [], Place.of(tmp_path, 4002, 72, "paper").ledger
 
     class Fake:
         def __init__(self, *a):

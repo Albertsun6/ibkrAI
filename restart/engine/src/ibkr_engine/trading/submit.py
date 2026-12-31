@@ -1133,7 +1133,7 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
         live_order_match = matches[0]
 
     from ibkr_engine.trading.order_ack import is_real_ibapi_broker
-    from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, resolve_amend_leg_target, validate_amend_total_qty
+    from ibkr_engine.trading.order_checks import check_amend_qty_eligibility, gap_lost, resolve_amend_leg_target, validate_amend_total_qty
 
     _, _, _, orig_qty, leg_filled = resolve_amend_leg_target(draft, record, order_id, live_orders=live_orders, engine_cid=engine_cid, role_hint=role)
     live_filled = max(leg_filled, float(getattr(expected_live_order, "filled", 0) or 0), float(getattr(live_order_match, "filled", 0) or 0))
@@ -1234,6 +1234,8 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
                     return SubmitOutcome(False, "rejected", side_err)
     if not policy.ok:
         return SubmitOutcome(False, "rejected", "；".join(policy.errors))
+    if target_otype == "STP LMT" and (lost := gap_lost(limit_price, new_stop, policy.limit_price, policy.stop_price)):
+        return SubmitOutcome(False, "rejected", lost)
     try:
         client = resolve_order_client(broker)
     except OrderSubmitForbidden as exc:

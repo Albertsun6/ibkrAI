@@ -382,6 +382,10 @@ def test_seeing_quotes_is_not_the_same_as_being_able_to_order(fresh, fake, monke
     engine.order_desk = SimpleNamespace(client=SimpleNamespace(guard_error=lambda kind: "下单程序没在运行"), alarms=list)
     got = client.post("/api/setup/test-connection", json=ask).json()
     assert "不能下单" in got["title"] and got["hint"] == "下单程序没在运行"
+    engine.order_desk = None
+    monkeypatch.setattr("ibkr_engine.order_desk.wanted", lambda cfg, broker: True)  # 该有却没接上
+    got = client.post("/api/setup/test-connection", json=ask).json()
+    assert "不能下单" in got["title"] and "没接上" in got["hint"]
     monkeypatch.setattr(fake, "is_connected", lambda: False)
     dialed = []
     monkeypatch.setattr("ibkr_engine.web.routes_setup.probe_gateway", lambda *a, **k: dialed.append(a[2]) or {"ok": True})

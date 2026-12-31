@@ -16,6 +16,7 @@ from ibkr_engine.trading.locks import _contract_lock
 from ibkr_engine.trading.order_checks import (
     book_orders_strict,
     check_amend_qty_eligibility,
+    gap_lost,
     patch_broker_open_order_after_amend,
     quantize_order_price,
     validate_amend_total_qty,
@@ -68,6 +69,8 @@ def _validate_and_quantize(
         if err or q_stp is None:
             return None, None, err or "新触发价无效"
     if otype == "STP LMT" and q_lmt is not None and q_stp is not None:
+        if lost := gap_lost(lmt_raw, stp_raw, q_lmt, q_stp):
+            return None, None, lost
         side_up = str(side or "").strip().upper()
         if side_up == "BUY" and q_lmt < q_stp:
             return None, None, f"买入止损限价（{q_lmt:g}）必须大于或等于触发价（{q_stp:g}）"

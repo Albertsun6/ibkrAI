@@ -6,8 +6,11 @@ import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
+from ibkr_engine.account_ledger import SHARED_USER_MARK
+from ibkr_engine.atomic_json import atomic_write_json
+
 HERE = Path(__file__).resolve().parent
-PORTS = {"paper": frozenset({4002, 7497}), "live": frozenset({4001, 7496})}
+USUAL = {"paper": (4002, 7497), "live": (4001, 7496)}  # 盈透默认的端口
 
 
 @dataclass(frozen=True)
@@ -15,35 +18,54 @@ class Place:
     folder: Path
     port: int
     client_id: int
+    kind: str
 
     @classmethod
-    def of(cls, data_dir: Path | str, port: int, client_id: int) -> Place:
-        return cls(Path(data_dir) / "orderd", int(port), int(client_id))
+    def of(cls, data_dir: Path | str, port: int, client_id: int, kind: str) -> Place:
+        return cls(Path(data_dir) / "orderd", int(port), int(client_id), kind)
 
     @property
-    def _tag(self) -> str:
-        return f"{self.port}_{self.client_id}"
+    def tag(self) -> str:
+        """两种账户各用各的账本，同一个端口先后登录过两种也不会认错单。默认端口照旧，老账本接着用。"""
+        return f"{self.port}_{self.client_id}" + ("" if self.port in USUAL[self.kind] else f"_{self.kind}")
 
     @property
     def ledger(self) -> Path:
-        return self.folder / f"orders_{self._tag}.db"
+        return self.folder / f"orders_{self.tag}.db"
 
     @property
     def status(self) -> Path:
-        return self.folder / f"status_{self._tag}.json"
+        return self.folder / f"status_{self.tag}.json"
 
     @property
     def lock(self) -> Path:
-        return self.folder / f"run_{self._tag}.lock"
+        return self.folder / f"run_{self.tag}.lock"
 
     @property
     def log(self) -> Path:
-        return self.folder / f"orderd_{self._tag}.log"
+        return self.folder / f"orderd_{self.tag}.log"
 
     @property
     def ids(self) -> Path:
         """手动和自动共用，只按端口分。"""
         return self.folder / f"next_id_{self.port}"
+
+    # 端口不分实盘模拟盘，同一个端口两种账户都可能登录过。合天写下现在要哪种，另一种的下单程序看到就让位。
+    @property
+    def kind_file(self) -> Path:
+        """两种账户的账本共用一份：换到另一个账本后，原来那个下单程序也看得到。"""
+        data = self.folder.parent
+        return (data.parent.parent if (data / SHARED_USER_MARK).is_file() else data) / "orderd" / f"kind_{self.port}_{self.client_id}"
+
+    def ask(self) -> None:
+        self.kind_file.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(self.kind_file, self.kind)
+
+    def asked(self) -> bool:
+        try:
+            return self.kind_file.read_text(encoding="utf-8").strip() == f'"{self.kind}"'
+        except FileNotFoundError:
+            return True
 
 
 # 下单程序还直接用到的别处代码，改了它们也要换新

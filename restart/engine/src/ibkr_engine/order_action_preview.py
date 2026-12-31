@@ -22,7 +22,7 @@ from ibkr_engine.chat.checks import stop_side_error
 from ibkr_engine.company_names import contract_label
 from ibkr_engine.constants import DraftState
 from ibkr_engine.models import effective_quote_price, is_manual_order
-from ibkr_engine.order_policy import vwra_block_reason
+from ibkr_engine.order_policy import follow_limit, gap_lost, vwra_block_reason
 from ibkr_engine.order_ticket import clean_symbol, owner_confirmation_error
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.trading.bracket import extra_leg, read_record, record_from_draft
@@ -1103,7 +1103,8 @@ def create_order_action_preview(
 
         raw_new_limit = params.get("new_limit_price") if params.get("new_limit_price") not in (None, "") else params.get("limit_price")
         if raw_new_limit in (None, "") and target_otype == "STP LMT" and params.get("stop_price") not in (None, "") and old_limit_q:
-            raw_new_limit = old_limit_q
+            to_tick = lambda px: quantize_order_price(px, sec_type=sec_type, min_tick=min_tick, penny_pilot=penny_cfg, tick_increments=tick_inc)  # noqa: E731
+            raw_new_limit = follow_limit(old_limit_q, old_stop_q, params["stop_price"], to_tick)
         new_limit_q, lmt_err = quantize_order_price(
             raw_new_limit,
             sec_type=sec_type,
@@ -1131,6 +1132,8 @@ def create_order_action_preview(
                     return _err("invalid_stop_price", stop_err or "止损触发价无效")
             if new_stop_q is None or new_stop_q <= 0:
                 return _err("missing_stop_price", "STP LMT 改价必须保留或指定大于 0 的触发价")
+            if lost := gap_lost(raw_new_limit, raw_new_stop if raw_new_stop not in (None, "") else old_stop_q, new_limit_q, new_stop_q):
+                return _err("gap_lost", lost)
 
         same_limit = old_limit_q is not None and abs(new_limit_q - old_limit_q) < 1e-9
         same_stop = target_otype != "STP LMT" or (old_stop_q is not None and new_stop_q is not None and abs(new_stop_q - old_stop_q) < 1e-9)

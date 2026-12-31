@@ -14,7 +14,7 @@ from typing import Any
 
 from ibkr_engine.constants import DraftState
 from ibkr_engine.prompts import msg as _pmsg
-from ibkr_engine.order_policy import round_option_limit, round_stock_limit, round_to_tick
+from ibkr_engine.order_policy import gap_lost, round_option_limit, round_stock_limit, round_to_tick
 from ibkr_engine.order_ticket import tick_from_increments
 from ibkr_engine.signal.order_rules import quote_is_fresh
 from ibkr_engine.trading.bracket import (

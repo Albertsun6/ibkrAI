@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -23,6 +24,17 @@ GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
 TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
+
+
+def reason(code: int, text: str) -> str:
+    """盈透给的原因，给人看。保证金不够的说清差多少，中文、英文界面都认。"""
+    sums = re.findall(r"\[([\d.,]+) ([A-Z]{3})\]", text)
+    if len(sums) == 2 and sums[0][1] == sums[1][1] and ("保证金" in text or "margin" in text.lower()):
+        have, need = (float(x.replace(",", "")) for x, _ in sums)
+        if need > have:
+            unit = "美元" if sums[0][1] == "USD" else sums[0][1]
+            return f"保证金不够，差 {need - have:,.0f} {unit}（要 {need:,.0f}，有 {have:,.0f}）"
+    return f"{code} {text}"[:120]
 
 
 @dataclass
@@ -370,10 +382,10 @@ class Trader:
         if o is None:
             return
         self.store.log(oid, "error", {"ref": o.ref, "perm": o.perm, "code": code, "text": text})
-        why = f"{code} {text}"[:120]
+        why = reason(code, text)
         if o.retimed and not o.moving and self.now() - o.timed > 5:
             o.before = None  # 截止早改好了，这个错和它无关
-        if code == 202 and o.kind == "entry" and not o.ending and text.partition("reason:")[2].strip():
+        if code == 202 and o.kind == "entry" and not o.ending and re.search(r"(?:reason:|原因：)[\s:：]*[^\s:：]", text):  # Gateway 是中文界面时写「原因：」
             o.why = o.why or why
         if o.done:
             if o.state == "dead" and not o.ending and code not in QUIET and not 2100 <= code < 2200 or code == 202 and o.why == why:

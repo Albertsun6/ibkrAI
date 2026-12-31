@@ -52,7 +52,7 @@ class Desk:
         self.srv = self.eng = None
 
     def boot(self):
-        place = Place.of(self.cfg.data_dir, self.gw.port, ME)
+        place = Place.of(self.cfg.data_dir, self.gw.port, ME, "paper")
         self.srv = S.Server(L.Ledger(place.ledger), OrderIds(place.ids), S.ManualRules("模拟盘", self.gw.port, ME, "paper"), self.gw.port, place.status)
         self.thread = threading.Thread(target=self.srv.run, daemon=True)
         self.thread.start()
@@ -94,9 +94,6 @@ class Desk:
 @pytest.fixture
 def gw(monkeypatch):
     g = Gw(next_id=1000)
-    ports = {"paper": frozenset({g.port}), "live": frozenset()}
-    monkeypatch.setattr(order_desk, "PORTS", ports)
-    monkeypatch.setattr(K, "PORTS", ports)
     monkeypatch.setattr(K.Keeper, "tick", lambda self: None)
     monkeypatch.setattr(order_desk, "PULL_GAP_SEC", 0.02)
     yield g
@@ -520,6 +517,31 @@ def test_cut_in_the_middle_of_a_group(desk, lump):
     assert desk.at(d).state != DraftState.PENDING_CONFIRM or not handover.waiting_for_ids(desk.at(d))
 
 
+def test_amend_stop_is_not_sent_when_rounding_eats_the_gap(desk):
+    d = desk.draft(bracket=True, legs=LEGS)
+    assert desk.go(d)["ok"]
+    stop = desk.sent()[-1]
+
+    def amend(limit):
+        cred = _panel_cred(desk.store, desk.at(d), desk.clock, action="amend", limit_price=limit, stop_price=96.0, order_id=str(stop))
+        return desk.eng.confirm_amend(d.id, cred, limit, stop_price=96.0)
+
+    out = amend(95.996)
+    assert not out["ok"] and "没有缓冲" in out["message"] and len(desk.sent()) == 3
+    assert amend(91.0)["ok"] and (desk.gw.book[ME, stop].order.lmtPrice, desk.gw.book[ME, stop].order.auxPrice) == (91.0, 96.0)
+
+
+def test_amend_only_the_limit_up_to_the_trigger(desk):
+    """只改限价、不传触发价，改到和触发价一样：是用户自己要的，照发。"""
+    d = desk.draft(bracket=True, legs=LEGS)
+    assert desk.go(d)["ok"]
+    stop = desk.sent()[-1]
+    trigger = desk.gw.book[ME, stop].order.auxPrice
+    out = desk.eng.confirm_amend(d.id, _panel_cred(desk.store, desk.at(d), desk.clock, action="amend", limit_price=trigger, order_id=str(stop)), trigger)
+    assert out["ok"], out
+    assert (desk.gw.book[ME, stop].order.lmtPrice, desk.gw.book[ME, stop].order.auxPrice) == (trigger, trigger)
+
+
 def test_amend_into_a_dead_line_is_not_a_yes(desk):
     d = desk.draft()
     oid = desk.go(d)["order_id"]
@@ -585,6 +607,7 @@ def test_backup_keeps_the_order_book_and_never_overwrites(desk, tmp_path):
     create_backup(desk.cfg.data_dir, backup_root=tmp_path / "bk", tag="t")
     snap = next((tmp_path / "bk").glob("*-t-*"))
     rel = f"orderd/{desk.eng.order_client.path.name}"
+    assert rel.endswith("_paper.db")  # 不是默认端口，文件名带账户种类，备份也要认得
     book = L.Ledger(snap / rel)
     assert book.max_order_id(ME) == desk.sent()[0]
     book.close()

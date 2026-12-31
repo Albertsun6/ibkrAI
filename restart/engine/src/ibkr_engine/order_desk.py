@@ -18,7 +18,6 @@ from ibkr_engine.orderd import ledger as L
 from ibkr_engine.orderd.client import OrderClient, new_command_id
 from ibkr_engine.orderd.codec import unpack
 from ibkr_engine.orderd.keeper import Keeper
-from ibkr_engine.orderd.place import PORTS
 from ibkr_engine.trading import handover
 
 log = logging.getLogger("ibkr_engine.order_desk")
@@ -46,7 +45,7 @@ class DeskClient(OrderClient):
 def wanted(cfg: Any, broker: Any) -> bool:
     from ibkr_engine.trading.order_ack import is_real_ibapi_broker
 
-    return bool(cfg.trading_enabled) and is_real_ibapi_broker(getattr(broker, "_inner", broker)) and cfg.ib_port in PORTS[cfg.account_mode]
+    return bool(cfg.trading_enabled) and is_real_ibapi_broker(getattr(broker, "_inner", broker))
 
 
 class OrderDesk:
@@ -58,7 +57,7 @@ class OrderDesk:
         self.want, self.closing = threading.Event(), False
         self.pull_lock = threading.Lock()
         self.well_at = time.monotonic()
-        self.seen_key = f"order_desk.seen.{place.port}.{self.cid}"
+        self.seen_key = f"order_desk.seen.{place.tag.replace('_', '.')}"
         with_ledger = L.Ledger(place.ledger)
         self.born = with_ledger.born()
         with_ledger.close()

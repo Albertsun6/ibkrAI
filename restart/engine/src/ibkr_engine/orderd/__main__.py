@@ -10,7 +10,7 @@ import signal
 from ibkr_engine.account_ledger import KIND_ZH
 from ibkr_engine.orderd.ids import OrderIds
 from ibkr_engine.orderd.ledger import Ledger
-from ibkr_engine.orderd.place import PORTS, Place, fingerprint, installed_here
+from ibkr_engine.orderd.place import Place, fingerprint, installed_here
 from ibkr_engine.orderd.server import ManualRules, Server
 
 ALREADY = 3  # 已经有一个在跑
@@ -23,14 +23,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data-dir", required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--client-id", type=int, required=True)
-    ap.add_argument("--kind", choices=sorted(PORTS), required=True)
+    ap.add_argument("--kind", choices=sorted(KIND_ZH), required=True)
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("ibapi").setLevel(logging.WARNING)  # 它会把每条报文原文写进日志，里面有账号
-    if a.port not in PORTS[a.kind]:
-        log.error("%s 不是%s的端口，不启动", a.port, KIND_ZH[a.kind])
-        return 2
-    place = Place.of(a.data_dir, a.port, a.client_id)
+    place = Place.of(a.data_dir, a.port, a.client_id, a.kind)
     place.folder.mkdir(parents=True, exist_ok=True)
     with open(place.lock, "w") as lock:
         try:
@@ -43,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
 
         def current() -> bool:
             try:  # 从备份恢复会把账本整个换掉，手里还开着旧的那份就不能再用
-                return fingerprint() == mine and installed_here() and place.ledger.stat().st_ino == inode
+                return place.asked() and fingerprint() == mine and installed_here() and place.ledger.stat().st_ino == inode
             except (OSError, RuntimeError):  # 正在换文件，或已经被删了
                 return False
 

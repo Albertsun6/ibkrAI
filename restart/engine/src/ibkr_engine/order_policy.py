@@ -351,3 +351,23 @@ def opg_ticket_warnings(*, order_type: str, now: datetime) -> list[str]:
     if order_type == "MKT":
         warns.append("开盘市价单（MOO）无价格保护，开盘大幅跳空时实际成交金额可能显著偏离预估金额")
     return warns
+
+
+def gap_lost(limit: Any, stop: Any, q_limit: float | None, q_stop: float | None) -> str:
+    """填的限价和触发价有差距，取整后却一样了（期权换档时会这样）：不悄悄发出去。"""
+    if q_limit is None or q_stop is None or abs(q_limit - q_stop) > 1e-9 or abs(float(limit) - float(stop)) < 1e-9:
+        return ""
+    return f"按最小报价单位取整后，限价和触发价都是 {q_stop:g}，没有缓冲了。请把限价再放远一点"
+
+
+def follow_limit(old_limit: float, old_stop: float | None, new_stop: Any, quantize: Any) -> float:
+    """只改了触发价：限价跟着走，差距不变。取整后差距会变小的，再往远处挪一档。"""
+    stop, _ = quantize(new_stop)
+    if not stop or not old_stop:
+        return old_limit
+    gap = old_limit - old_stop
+    limit = max(0.01, round(stop + gap, 4))
+    got, _ = quantize(limit)
+    if got is None or abs(got - stop) >= abs(gap) - 1e-6:
+        return limit
+    return max(0.01, round(limit + (0.025 if gap > 0 else -0.025), 4))  # 半档，期权大的一档是 5 分

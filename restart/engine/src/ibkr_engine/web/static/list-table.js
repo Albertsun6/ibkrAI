@@ -916,6 +916,16 @@
       esc(row.order_type || "LMT") +
       '" data-price="' +
       esc(row.limit_price) +
+      '" data-stop-price="' +
+      esc(row.stop_price || "") +
+      '" data-sec-type="' +
+      esc(row.sec_type || "STK") +
+      '" data-expiry="' +
+      esc(row.expiry || "") +
+      '" data-strike="' +
+      esc(row.strike || "") +
+      '" data-right="' +
+      esc(row.right || "") +
       '" data-tif="' +
       esc(row.tif || "DAY") +
       '" data-notional="' +

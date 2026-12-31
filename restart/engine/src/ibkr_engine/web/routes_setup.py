@@ -12,7 +12,7 @@ from typing import Any, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from ibkr_engine import setup_assist
+from ibkr_engine import order_desk, setup_assist
 from ibkr_engine import setup_wizard as wizard
 from ibkr_engine.account_ledger import connected_kind, remember_account
 from ibkr_engine.auto_updater import BOOT_ID
@@ -84,7 +84,7 @@ def register_setup_routes(
             if engine.broker.is_connected() and mine:
                 # 合天和下单程序正占着这两个编号，再连一次只会被拒。看得到行情不等于能下单，分开说。
                 desk = engine.order_desk
-                why = desk.client.guard_error(cfg.account_mode) if desk is not None else ""
+                why = desk.client.guard_error(cfg.account_mode) if desk is not None else "下单程序没接上，重启合天再试" if order_desk.wanted(cfg, engine.broker) else ""
                 title = "看得到行情，但现在不能下单" if why else "面板现在就连着它，一切正常"
                 return {"ok": True, "passed": True, "code": "in_use_by_panel", "title": title, "hint": why, "account": connected_kind(engine.broker)}
             if mine:  # 这个编号归下单程序，它可能正占着，换只看不发的那个去试

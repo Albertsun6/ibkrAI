@@ -15,7 +15,7 @@ from typing import Any
 
 from ibkr_engine.config import ENGINE_ROOT
 from ibkr_engine.orderd.client import read_status
-from ibkr_engine.orderd.place import PORTS, Place, fingerprint
+from ibkr_engine.orderd.place import Place, fingerprint
 
 log = logging.getLogger("ibkr_engine.orderd.keeper")
 LOG_MAX = 5_000_000
@@ -25,7 +25,7 @@ STEADY_SEC = 60
 class Keeper:
     def __init__(self, data_dir: Path | str, port: int, client_id: int, kind: str) -> None:
         self.data_dir, self.kind = Path(data_dir), kind
-        self.place = Place.of(data_dir, port, client_id)
+        self.place = Place.of(data_dir, port, client_id, kind)
         self.proc: subprocess.Popen | None = None
         self.fails = 0
         self.next = self.began = 0.0
@@ -48,8 +48,9 @@ class Keeper:
             return
         if self.proc is not None and code is None and now - self.began < 10:
             return  # 刚拉起来，还没写状态
-        if now < self.next or self.place.port not in PORTS[self.kind]:
+        if now < self.next:
             return
+        self.place.ask()  # 每次拉起前都写，被别处改掉也能自己恢复
         self.began, self.next = now, now + min(300, 15 * 2**self.fails)
         self.fails = min(self.fails + 1, 5)
         try:

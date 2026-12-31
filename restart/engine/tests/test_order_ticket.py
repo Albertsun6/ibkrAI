@@ -154,6 +154,16 @@ def test_all_types_enabled_and_never_waive_confirmation():
     assert len(cond.conditions) == 1
 
 
+def test_attached_stop_is_refused_when_rounding_eats_the_gap():
+    """期权 3 块以上最少跳 5 分，3.02/3.00 会取整成同一个价：说清楚，不悄悄发。带在新单上、挂给持仓两种都要。"""
+    opt = {"symbol": "NVDA", "sec_type": "OPT", "expiry": "20270115", "strike": 200, "right": "C", "qty": 1, "order_type": "LMT"}
+    market = TicketMarket(last=4, bid=3.9, ask=4.1, position_qty=1, position_avg=4, name="NVDA", sec_type="OPT", multiplier=100, right="C", penny_pilot=True)
+    for kind in ({"side": "BUY", "limit_price": 4, "stop_loss": True}, {"side": "SELL", "intent": "oca_tp_sl", "stop_loss": True}):
+        for limit, bad in ((3.0, True), (2.9, False)):
+            out, why = prepare_ticket({**opt, **kind, "stop_loss_price": 3.02, "stop_loss_limit": limit}, market, now=NOW)
+            assert ("没有缓冲" in why) is bad and (out is None) is bad, (kind, limit, why)
+
+
 def test_bracket_close_and_stop_limit_shapes():
     market = TicketMarket(last=190, bid=189.9, ask=190.1, position_qty=10, position_avg=100, name="Apple")
     bracket, err = prepare_ticket(

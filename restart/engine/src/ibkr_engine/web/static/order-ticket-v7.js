@@ -406,6 +406,7 @@
         symbol: o.symbol, side: o.side, qty: o.remaining || o.qty,
         orderType: o.order_type || "LMT", limitPrice: o.limit_price,
         orderId: o.ib_order_id || o.perm_id || "",
+        secType: o.sec_type || "STK", expiry: o.expiry, strike: o.strike, right: o.right,
         children: (Number(o.parent_id || 0) === 0 && Array.isArray(o.child_order_ids) && o.child_order_ids.length) ? o.child_order_ids : [],
         onDone: reloadFn,
       });

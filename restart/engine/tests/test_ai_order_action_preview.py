@@ -604,6 +604,31 @@ def test_ai_act_secrets_isolation_dwell_csrf_idempotency_and_toctou(engine, fake
     assert len(gw.calls) == 1
 
 
+@pytest.mark.parametrize("side,stop,limit,to,want", [("SELL", 180.0, 179.0, 175.0, 174.0), ("SELL", 180.0, 179.0, 183.0, 182.0), ("BUY", 194.0, 195.0, 199.0, 200.0)])
+def test_moving_only_the_trigger_keeps_the_gap(engine, fake, side, stop, limit, to, want):
+    """只说「触发价改到多少」：限价跟着走，不会停在原处跑到触发价错的一边。"""
+    _arm(engine, fake, enabled=True)
+    fake.set_quotes([Quote("AAPL", 265598, last=190.0, bid=189.9, ask=190.1, ts=NOW)])
+    _make_single_order(engine, fake, draft_id="d_gap", ib_order_id=731, perm_id=5231, side=side, order_type="STP LMT", limit_price=limit, stop_price=stop)
+    got = engine.order_action_preview({"op": "amend", "ib_order_id": 731, "stop_price": to})
+    assert got["ok"], got
+    assert (got["sheet"]["after"]["stop_price"], got["sheet"]["after"]["limit_price"]) == (to, want)
+
+
+def test_option_rounding_does_not_eat_the_gap(engine, fake):
+    """期权跨过 3 块，最小报价单位变大，3.04 会取整成 3.05，和触发价一样：说清楚，不悄悄发。"""
+    from ibkr_engine.trading.manual_amend import _validate_and_quantize as manual
+
+    _arm(engine, fake, enabled=True)
+    _make_single_order(engine, fake, draft_id="d_tick", ib_order_id=732, perm_id=5232, side="SELL", qty=1, order_type="STP LMT", limit_price=2.98, stop_price=2.99, sec_type="OPT",
+                       extra_overrides={"expiry": "20261218", "strike": 190.0, "right": "C", "multiplier": 100, "penny_pilot": True, "min_tick": 0.01, "quote": {"last": 4.0}})
+    assert engine.order_action_preview({"op": "amend", "ib_order_id": 732, "stop_price": 3.05})["sheet"]["after"]["limit_price"] == 3.0
+    assert engine.order_action_preview({"op": "amend", "ib_order_id": 732, "stop_price": 2.95})["sheet"]["after"]["limit_price"] == 2.94
+    assert engine.order_action_preview({"op": "amend", "ib_order_id": 732, "stop_price": 3.05, "limit_price": 3.04})["code"] == "gap_lost"
+    kw = {"order_type": "STP LMT", "side": "SELL", "sec_type": "OPT", "stop_price": 3.05}
+    assert "没有缓冲" in manual(limit_price=3.04, **kw)[2] and manual(limit_price=3.0, **kw)[2] == "" == manual(limit_price=3.05, **kw)[2]
+
+
 def test_option_tick_stplmt_crossing_upgrade_and_outbound_parity(engine, fake, monkeypatch):
     tnow = [2000.0]
     monkeypatch.setattr(oap.time, "monotonic", lambda: tnow[0])
