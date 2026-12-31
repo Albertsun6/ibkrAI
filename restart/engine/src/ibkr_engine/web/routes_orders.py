@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from ibkr_engine.order_presets import load_order_presets, reset_order_presets, save_order_presets
-from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write
+from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
 def _ticket_body(payload: dict) -> dict:
@@ -106,6 +106,28 @@ def register_orders_routes(
         saved = reset_order_presets(engine.cfg.data_dir)
         engine.store.audit(actor_of(request), "order_presets_reset", detail="reset", ip=ip_of(request))
         return {"ok": True, "presets": saved}
+
+    @app.get("/api/order-desk/unsure")
+    def api_order_desk_unsure(request: Request):
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        return {"ok": True, "rows": engine.order_desk.unsure() if engine.order_desk is not None else []}
+
+    @app.post("/api/order-desk/unsure")
+    async def api_order_desk_clear_unsure(request: Request):
+        """说不清的单：本人点「撤单」或「已处理」。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        sec = _sec_strict_csrf(request)
+        if sec is not None:
+            return sec
+        body = await read_json_dict(request)
+        how, idx = body.get("how"), body.get("idx")
+        if engine.order_desk is None or how not in ("cancel", "done") or type(idx) is not int:
+            return JSONResponse({"ok": False, "message": "现在做不了"}, status_code=400)
+        return await asyncio.to_thread(engine.order_desk.clear_unsure, str(body.get("cmd_id") or ""), idx, how, actor_of(request))
 
     @app.get("/api/order-ticket/preview-record/{preview_id}")
     def api_order_ticket_preview_record(preview_id: str, request: Request):

@@ -186,7 +186,6 @@ def test_voice_confirm_places_once(cfg, store, clock, fake):
     assert live[0].orderRef == draft.id
     assert live[0].orderType == "LMT"
     assert preview[0].sent_id != live[0].sent_id
-    assert any(isinstance(c, tuple) and c[0] == "cancel" and c[1] == preview[0].sent_id for c in gateway.calls)
     assert store.get_draft(draft.id).state == DraftState.SUBMITTED
     again = eng.confirm_and_submit(draft.id, _voice(draft, clock))
     assert again["status"] == "already"

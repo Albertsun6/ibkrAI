@@ -598,7 +598,7 @@
         " / " +
         (stats.per_min_budget || 120) +
         " · clientId " +
-        (st.client_id == null ? "" : st.client_id) +
+        (st.view_client_id == null ? "" : st.view_client_id + "（看） " + st.client_id + "（下单）") +
         " · Master API " +
         (st.master_client_id == null ? "" : st.master_client_id)
     );

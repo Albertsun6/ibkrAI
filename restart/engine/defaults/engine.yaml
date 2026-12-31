@@ -74,8 +74,7 @@ ib:
   executions_full_replay: false
   # 还没有成交水位时，第一次从现在往前看的小时数。
   executions_lookback_hours: 24
-  # reqExecutions 的 time 不带时区。Gateway 按自己机器的当地时间比较。
-  # 空 = 用本机系统时区（Gateway 与本引擎在同一台机器上）。
+  # 已经不用：拉成交的时间一律按 UTC 写。留着是为了旧的个人设置不报错。
   gateway_timezone: ""
   farm_down_alarm_sec: 300
   # 期权 Greeks 额外 reqMktData 上限（只读，计入限流）。

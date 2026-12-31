@@ -155,7 +155,7 @@ class IbapiErrorsAlarmsMixin:
             return
         if code == IB_ERR_CLIENTID_IN_USE:
             self.monitor.note_error(326, key="err-326", message="clientId 已被占用，不会轮换 id")
-            log.error("clientId=%s 已被占用（326）。不会改 id，退避后重试。", self.cfg.ib_client_id)
+            log.error("clientId=%s 已被占用（326）。不会改 id，退避后重试。", self.cfg.ib_view_client_id)
             self.monitor.backoff_until = now + max(self.cfg.reconnect_initial_sec, 5.0)
             return
         if code == IB_ERR_CONNECTIVITY_LOST:

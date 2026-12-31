@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 
 import httpx
+from dataclasses import replace
+
 import pytest
 import yaml
 from fastapi.testclient import TestClient
@@ -366,6 +368,25 @@ def test_probe_endpoint_never_dials_other_hosts_and_is_limited(fresh, monkeypatc
     assert dialed == []
     codes = [client.post("/api/setup/test-connection", json={"host": "127.0.0.1", "port": 4002, "client_id": 77}).status_code for _ in range(14)]
     assert codes.count(200) == 12 and codes[-1] == 400
+
+
+def test_seeing_quotes_is_not_the_same_as_being_able_to_order(fresh, fake, monkeypatch):
+    """合天连着、下单程序没起来：不能报一切正常。合天没连上时，用只看不发的编号去试。"""
+    from types import SimpleNamespace
+
+    _, engine, client = fresh
+    monkeypatch.setattr(engine, "cfg", replace(engine.cfg, ib_view_client_id=81))
+    ask = {"host": "127.0.0.1", "port": engine.cfg.ib_port, "client_id": engine.cfg.ib_client_id}
+    monkeypatch.setattr(fake, "is_connected", lambda: True)
+    assert "一切正常" in client.post("/api/setup/test-connection", json=ask).json()["title"]
+    engine.order_desk = SimpleNamespace(client=SimpleNamespace(guard_error=lambda kind: "下单程序没在运行"), alarms=list)
+    got = client.post("/api/setup/test-connection", json=ask).json()
+    assert "不能下单" in got["title"] and got["hint"] == "下单程序没在运行"
+    monkeypatch.setattr(fake, "is_connected", lambda: False)
+    dialed = []
+    monkeypatch.setattr("ibkr_engine.web.routes_setup.probe_gateway", lambda *a, **k: dialed.append(a[2]) or {"ok": True})
+    client.post("/api/setup/test-connection", json=ask)
+    assert dialed == [81]
 
 
 def test_read_only_is_asked_only_when_connected(fresh, fake, monkeypatch):

@@ -575,3 +575,21 @@ def test_interrupted_restore_marker_blocks_startup_and_prevents_stale_wal_mix(tm
     assert not marker.exists()
     with engine_runtime_lock(tgt_data):
         assert (tgt_data / "engine.lock").is_file()
+
+
+def test_restored_order_commands_are_never_sent(tmp_path: Path):
+    from ibkr_engine.orderd.ledger import Ledger
+
+    data_dir = tmp_path / "data"
+    store = _seed_store(data_dir)
+    book = Ledger(data_dir / "orderd" / "orders_4002_72.db")
+    book.put("w", "global", "wipe", {}, 3600)
+    try:
+        snap = create_backup(data_dir, tag="orderd")["snapshot_dir"]
+    finally:
+        store.conn.close()
+        book.close()
+    restore_backup(Path(snap), tmp_path / "new")
+    back = Ledger(tmp_path / "new" / "orderd" / "orders_4002_72.db")
+    assert back.command("w")["state"] == "void" and back.claim() is None
+    back.close()

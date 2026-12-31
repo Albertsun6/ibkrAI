@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import contextlib
 import errno
 import fcntl
 import fnmatch
@@ -68,6 +69,9 @@ DATA_CONFIG_WHITELIST = (
 # 自动交易下单程序的账本（<数据目录>/auto_trade/）。恢复时目标已经有的不盖：那份更新，手里有没有仓位以它为准。
 AUTO_TRADE_WHITELIST = ("live.db", "paper.db")
 
+# 手动单的账本（<数据目录>/orderd/orders_<端口>_<编号>.db）。同样不盖目标已有的；恢复出来的指令早就过期，不会再发。
+_ORDERD_BOOK = re.compile(r"^orders_\d+_\d+\.db$")
+
 UPDATER_STATE_REL = "data_files/auto_update.json"
 
 CONFIG_DIR_WHITELIST = (
@@ -119,6 +123,8 @@ def _is_allowed_snapshot_rel(rel: str) -> bool:
         return name in USER_DIR_WHITELIST
     if prefix == "auto_trade":
         return name in AUTO_TRADE_WHITELIST
+    if prefix == "orderd":
+        return bool(_ORDERD_BOOK.match(name))
     return False
 
 
@@ -453,13 +459,14 @@ def create_backup(
     try:
         dst_db = tmp_dir / "engine.db"
         _hot_copy(src_db, dst_db, deadline, timeout_sec)
-        for name in AUTO_TRADE_WHITELIST:
-            book = data_dir / "auto_trade" / name
+        books = [data_dir / "auto_trade" / name for name in AUTO_TRADE_WHITELIST]
+        books += sorted(p for p in (data_dir / "orderd").glob("orders_*.db") if _ORDERD_BOOK.match(p.name))
+        for book in books:
             if book.is_symlink():
-                raise ValueError(f"拒绝备份符号链接文件: {name}")
+                raise ValueError(f"拒绝备份符号链接文件: {book.name}")
             if book.is_file():
-                (tmp_dir / "auto_trade").mkdir(exist_ok=True)
-                _hot_copy(book, tmp_dir / "auto_trade" / name, deadline, timeout_sec)
+                (tmp_dir / book.parent.name).mkdir(exist_ok=True)
+                _hot_copy(book, tmp_dir / book.parent.name / book.name, deadline, timeout_sec)
 
         _copy_whitelisted_files(data_dir, tmp_dir / "data_files", DATA_CONFIG_WHITELIST)
         _copy_whitelisted_files(user_dir(data_dir), tmp_dir / "user_files", USER_DIR_WHITELIST)
@@ -698,7 +705,7 @@ def verify_restore_backup(snapshot_dir: Path, *, target_dir: Path | None = None)
 
             restored_db = dest / "engine.db"
             for rel in sorted(files_meta):
-                if rel.startswith("auto_trade/") and (bad := _integrity_check(dest / rel)) != "ok":
+                if rel.startswith(("auto_trade/", "orderd/")) and (bad := _integrity_check(dest / rel)) != "ok":
                     gaps.append(f"{rel} integrity_check 异常: {bad}")
             integrity = _integrity_check(restored_db)
             if integrity != "ok":
@@ -844,8 +851,8 @@ def restore_backup(
                     raise ValueError(f"目标个人目录不得为符号链接: {dst_user}")
                 dst_user.mkdir(parents=True, exist_ok=True)
                 dst = dst_user / name
-            elif prefix == "auto_trade":
-                dst = dst_data / "auto_trade" / name
+            elif prefix in {"auto_trade", "orderd"}:
+                dst = dst_data / prefix / name
                 if any(p.exists() or p.is_symlink() for p in (dst, dst.with_name(name + "-wal"))):
                     kept.append(rel)
                     continue
@@ -871,6 +878,9 @@ def restore_backup(
             for rel, src, dst in planned:
                 tmp_stage = dst.parent / f".{dst.name}.restore-{uuid.uuid4().hex[:8]}"
                 shutil.copy2(src, tmp_stage)
+                if rel.startswith("orderd/"):  # 恢复出来的指令一律不发
+                    with contextlib.closing(sqlite3.connect(tmp_stage)) as db, db:
+                        db.execute("UPDATE commands SET state='void', note='从备份恢复，不发' WHERE state='waiting'")
                 staged.append((rel, tmp_stage, dst))
 
             staged_db = staged[0][1]

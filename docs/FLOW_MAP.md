@@ -1,6 +1,6 @@
 # 合天核心主干调用链活地图（FLOW_MAP）
 
-- **基线版本**：`v1.37.0` · **ADR 水位上限**：`ADR-0043` · **更新日期**：2026-12-27
+- **基线版本**：`v1.38.0` · **ADR 水位上限**：`ADR-0044` · **更新日期**：2026-12-31
 - **定位与分工**：本页为跨模块主干调用链的 **L0 首读活地图**，仅记录「前端入口 -> 路由 -> 核心分发函数（`路径::符号`）-> 终态安全边界」与生效 ADR；严禁抄写具体阈值、超时或正则实现细节。单文件零件索引见 `.agents/CODE_MAP.md`，运行拓扑见 `docs/现行架构.md`，架构取舍见 `docs/adr/README.md`。
 - **防漂移门禁**：`python3 scripts/code_index.py check-flows`（已接入 CI 单测，校验总行数 `<= 200`、全部 `路径::符号`/文件/路由真实存在，及本文与 `docs/现行架构.md` 的 ADR 水位上限等于 `docs/adr/` 最大编号）。
 
@@ -33,7 +33,7 @@
 
 ## 2. 下单 / 改撤预览与三重物理报单锁
 
-> 生效 ADR：`ADR-0002` · `ADR-0007` · `ADR-0008` · `ADR-0010` · `ADR-0015` · `ADR-0016` · `ADR-0017` · `ADR-0022` · `ADR-0026` · `ADR-0028` · `ADR-0032` · `ADR-0035` · `ADR-0038`
+> 生效 ADR：`ADR-0002` · `ADR-0007` · `ADR-0008` · `ADR-0010` · `ADR-0015` · `ADR-0016` · `ADR-0017` · `ADR-0022` · `ADR-0026` · `ADR-0028` · `ADR-0032` · `ADR-0035` · `ADR-0038` · `ADR-0044`
 
 ### 2.1 前端入口与统一核对弹窗
 - **新单与期权区间选优**：`restart/engine/src/ibkr_engine/web/static/order-ticket.js::window.IbkrOrderTicket` / `restart/engine/src/ibkr_engine/web/static/order-hub.js::window.OrderHub` / `restart/engine/src/ibkr_engine/web/static/desk-range-pricer.js::window.DeskRangePricer`
@@ -51,7 +51,12 @@
 
 ### 2.4 终态安全边界（三重物理报单锁 + 唯一出口）
 - 全仓唯一报单/改撤/全撤出口：`restart/engine/src/ibkr_engine/trading/submit.py`（`restart/engine/src/ibkr_engine/trading/submit.py::submit_confirmed_draft` / `restart/engine/src/ibkr_engine/trading/submit.py::amend_confirmed_order` / `restart/engine/src/ibkr_engine/trading/submit.py::cancel_confirmed_order` / `restart/engine/src/ibkr_engine/trading/submit.py::execute_panel_bind_amend` / `restart/engine/src/ibkr_engine/trading/submit.py::execute_panel_bind_cancel` / `restart/engine/src/ibkr_engine/trading/submit.py::global_cancel_confirmed`），未知回执收敛见 `restart/engine/src/ibkr_engine/trading/reconcile.py`。
-- **三重锁同时满足方可放行**：① 交易开关开启（环境变量 `IBKR_ENGINE_TRADING_ENABLED`；没写时老安装为关、跟随账户的新安装为开，后者先过 `restart/engine/src/ibkr_engine/account_ledger.py::follow_guard_error` 核对账户与账本，`ADR-0038`）；② 一次性凭证核验通过后在守卫上下文内经 `restart/engine/src/ibkr_engine/ib/safe_client.py::arm_submit` 武装 `restart/engine/src/ibkr_engine/trading/submit.py::SubmitPermit` 临时解除 `restart/engine/src/ibkr_engine/ib/safe_client.py::SafeBroker` / `restart/engine/src/ibkr_engine/ib/safe_client.py::install_ibapi_guard` 拦截（手动单仅持证短连 `clientId=0`：`restart/engine/src/ibkr_engine/ib/safe_client.py::open_bound_manual_order_client0` / `restart/engine/src/ibkr_engine/ib/safe_client.py::bind_and_cancel_manual_orders_client0`）；③ 本机 IB Gateway 未勾选 Read-Only API。
+- **三重锁同时满足方可放行**：① 交易开关开启（环境变量 `IBKR_ENGINE_TRADING_ENABLED`；没写时老安装为关、跟随账户的新安装为开，后者先过 `restart/engine/src/ibkr_engine/account_ledger.py::follow_guard_error` 核对账户与账本，`ADR-0038`）；② 一次性凭证核验通过，`restart/engine/src/ibkr_engine/trading/submit.py` 才把整组单交给下单程序（`restart/engine/src/ibkr_engine/orderd/client.py::OrderClient`）；合天自己的连接一直被 `restart/engine/src/ibkr_engine/ib/safe_client.py::SafeBroker` / `restart/engine/src/ibkr_engine/ib/safe_client.py::install_ibapi_guard` 拦着；③ 本机 IB Gateway 未勾选 Read-Only API。
+
+### 2.5 下单程序（单独进程）
+- **交出去**：`restart/engine/src/ibkr_engine/orderd/client.py::OrderClient` 写进 `restart/engine/src/ibkr_engine/orderd/ledger.py::Ledger`；合天这边由 `restart/engine/src/ibkr_engine/order_desk.py::OrderDesk` 收结果、拉挂单和成交。
+- **发**：`restart/engine/src/ibkr_engine/orderd/server.py::Server` 领单、记账；`restart/engine/src/ibkr_engine/orderd/wire.py::WireClient` 是唯一碰盈透下单、撤单的地方；全撤和 0 号改撤在 `restart/engine/src/ibkr_engine/orderd/manual_wire.py`；单号在 `restart/engine/src/ibkr_engine/orderd/ids.py::OrderIds`。
+- **看护**：`restart/engine/src/ibkr_engine/orderd/keeper.py`。
 
 ---
 

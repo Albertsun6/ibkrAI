@@ -324,6 +324,9 @@ class AutoUpdater:
     def check_trading_busy(self, engine: Any) -> tuple[bool, str]:
         if has_inflight_draft_actions():
             return True, "当前存在提交或撤单执行中的草稿互斥锁"
+        desk = getattr(engine, "order_desk", None)
+        if desk is not None and desk.client.ledger.busy():
+            return True, "下单程序手上还有没办完的单"
         pstore = getattr(engine, "_order_previews", None)
         if pstore is not None and callable(getattr(pstore, "has_active", None)):
             try:

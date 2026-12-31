@@ -224,6 +224,7 @@ def create_app(engine: Engine) -> FastAPI:
             "version_display": st.version_display,
             "boot_id": BOOT_ID,
             "client_id": engine.cfg.ib_client_id,
+            "view_client_id": engine.cfg.ib_view_client_id,
             "master_client_id": engine.cfg.master_client_id,
             "last_foreign_order_at": _last_foreign_order_at(engine),
         }

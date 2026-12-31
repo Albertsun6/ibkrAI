@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 from ibapi.order_condition import PriceCondition, TimeCondition
+from old_gateway_desk import wrap
 
 from ibkr_engine.ai_actions import AIActionBroker
 from ibkr_engine.clock import FrozenClock
@@ -444,8 +445,7 @@ def test_p0_conditional_bracket_submit_amend_and_parity_guards(engine, fake, mon
     )[0]
     out_atomic = _submit_bracket(
         engine.store,
-        engine.broker,
-        gw,
+        wrap(gw),
         pre_claim,
         bad_extra["legs"],
         actor="panel",
