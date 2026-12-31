@@ -9,19 +9,24 @@ import contextlib
 import socket
 import struct
 import threading
+import time
 from decimal import Decimal
 from typing import Any
 
 from ibapi.common import PROTOBUF_MSG_ID
 from ibapi.message import IN, OUT
 from ibapi.protobuf import (
-    CancelOrderRequest_pb2, CompletedOrder_pb2, CompletedOrdersEnd_pb2, ErrorMessage_pb2, ExecutionDetails_pb2, ExecutionDetailsEnd_pb2,
+    CancelOrderRequest_pb2, CompletedOrder_pb2, CompletedOrdersEnd_pb2, ErrorMessage_pb2, ExecutionDetails_pb2, ExecutionDetailsEnd_pb2, ExecutionRequest_pb2,
     ManagedAccounts_pb2, NextValidId_pb2, OpenOrder_pb2, OpenOrdersEnd_pb2, OrderStatus_pb2, PlaceOrderRequest_pb2, Position_pb2, PositionEnd_pb2,
     StartApiRequest_pb2,
 )
 
 PLACE, CANCEL = int(OUT.PLACE_ORDER), int(OUT.CANCEL_ORDER)
 ZH_ECHO = {"deltaNeutralOrderType": "无", "adjustedOrderType": "无", "shareholder": "非内部人士或大股东"}
+
+
+def utc_now() -> str:
+    return time.strftime("%Y%m%d-%H:%M:%S", time.gmtime())
 
 
 def not_ascii(msg: Any, at: str = "") -> str:
@@ -45,6 +50,7 @@ class Gw:
         self.filled: dict[tuple[int, int], int] = {}
         self.done: list[tuple[int, int]] = []
         self.execs: list[tuple[int, int, int]] = []
+        self.exec_at: dict[tuple[int, int, int], str] = {}  # UTC
         self.got: list[tuple[int, int, int]] = []    # (编号, 动作, 单号)，按到达先后
         self.positions: dict[int, tuple[str, float]] = {}  # 合约号 → (代码, 股数)
         self.quiet = False                           # 收了不回话
@@ -146,8 +152,11 @@ class Gw:
                 self.say(cid, IN.COMPLETED_ORDER, m)
             self.say(cid, IN.COMPLETED_ORDERS_END, CompletedOrdersEnd_pb2.CompletedOrdersEnd())
         elif mid == int(OUT.REQ_EXECUTIONS):
-            for e in self.execs:
-                self._exec(cid, e)
+            r = ExecutionRequest_pb2.ExecutionRequest()
+            r.ParseFromString(body)
+            for e in self.execs:  # 过滤时间按 UTC 比，真盈透就是这样
+                if self.exec_at.setdefault(e, utc_now()) >= r.executionFilter.time:
+                    self._exec(cid, e)
             self.say(cid, IN.EXECUTION_DATA_END, ExecutionDetailsEnd_pb2.ExecutionDetailsEnd(reqId=1))
         elif mid == int(OUT.REQ_POSITIONS):
             for con, (symbol, qty) in self.positions.items():
@@ -234,6 +243,8 @@ class Gw:
         m.execution.shares = m.execution.cumQty = str(e[2])
         m.execution.side = "SLD" if self.book[e[:2]].order.action == "SELL" else "BOT"
         m.execution.permId = self.perm(e[:2])
+        if e in self.exec_at:
+            m.execution.time = self.exec_at[e].replace("-", " ") + " UTC"
         self.say(to, IN.EXECUTION_DATA, m)
 
     def finish(self, key: tuple[int, int], status: str) -> None:
@@ -243,6 +254,7 @@ class Gw:
             if status == "Filled":
                 self.filled[key] = int(Decimal(self.book[key].order.totalQuantity))
                 self.execs.append((*key, self.filled[key]))
+                self.exec_at[self.execs[-1]] = utc_now()
                 self._exec(key[0], self.execs[-1])
             self.status(key[0], key, status, self.filled.get(key, 0))
 

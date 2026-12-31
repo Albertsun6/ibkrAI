@@ -216,21 +216,21 @@ def test_reconcile_requests_incremental_executions_not_empty_filter(cfg):
     wall = datetime(2026, 10, 8, 20, 0, tzinfo=timezone.utc)
     broker.reconcile(now=5_000.0, wall=wall)
     filt = sess.args_for("reqExecutions")[0][1]
-    # 20:00 UTC 再往前 24 小时，写成香港时间 2026-10-08 04:00。
-    assert filt.time == "20261008-04:00:00"
+    # 20:00 UTC 再往前 24 小时。写 UTC，不看 Gateway 在哪个时区。
+    assert filt.time == "20261007-20:00:00"
     assert filt.clientId == 0
     broker._on_exec(_contract(), _exec("e1", "20261008 21:00:00"), from_request=True)
     broker.reconcile(now=5_060.0, wall=wall)
     filt2 = sess.args_for("reqExecutions")[1][1]
-    # 21:00 UTC = 次日 05:00 HKT，再往前 2 分钟。
-    assert filt2.time == "20261009-04:58:00"
+    # 21:00 UTC 再往前 2 分钟。
+    assert filt2.time == "20261008-20:58:00"
     assert filt2.time != ""
     broker._on_exec(_contract(), _exec("e-old", "20261008 10:00:00"), from_request=True)
     broker.reconcile(now=5_120.0, wall=wall)
-    assert sess.args_for("reqExecutions")[2][1].time == "20261009-04:58:00"
+    assert sess.args_for("reqExecutions")[2][1].time == "20261008-20:58:00"
 
 
-def test_reconcile_watermark_keeps_hong_kong_clock(cfg):
+def test_reconcile_watermark_turns_hong_kong_clock_into_utc(cfg):
     cfg = replace(cfg, gateway_timezone="Asia/Hong_Kong")
     sess = RecordingSession()
     broker = _broker(cfg, sess)
@@ -238,8 +238,8 @@ def test_reconcile_watermark_keeps_hong_kong_clock(cfg):
     wall = datetime(2026, 10, 8, 20, 0, tzinfo=timezone.utc)
     broker.reconcile(now=6_000.0, wall=wall)
     filt = sess.args_for("reqExecutions")[0][1]
-    # 21:00 HKT 再往前 2 分钟，过滤器仍用香港钟面。
-    assert filt.time == "20261008-20:58:00"
+    # 21:00 HKT = 13:00 UTC，再往前 2 分钟。
+    assert filt.time == "20261008-12:58:00"
 
 
 def test_reconcile_full_replay_keeps_empty_execution_filter(cfg):

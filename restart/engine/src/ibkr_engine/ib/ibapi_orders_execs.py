@@ -9,7 +9,6 @@ import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from ibapi.const import UNSET_INTEGER
 
@@ -50,7 +49,6 @@ from ibkr_engine.expected_range import normalize_iv
 from ibkr_engine.ib.decimals import ib_size
 from ibkr_engine.ib.detail_feed import ib_symbol
 from ibkr_engine.ib_time import parse_ib_time
-from ibkr_engine.personal import system_timezone_name
 from ibkr_engine.models import (
     AUTO_TRADE_CLIENT_IDS,
     AccountPnL,
@@ -212,17 +210,11 @@ def execution_is_backfill(req_id: Any) -> bool:
     except (TypeError, ValueError):
         return False
 
-def execution_filter_time(moment: datetime, zone: ZoneInfo) -> str:
-    """IB reqExecutions 的 time 字段。yyyymmdd-hh:mm:ss，钟面是 Gateway 时区。"""
+def execution_filter_time(moment: datetime) -> str:
+    """IB reqExecutions 的 time 字段。中间带横线的写法，盈透一律当 UTC（2026-12-31 模拟盘实测）。"""
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(zone).strftime("%Y%m%d-%H:%M:%S")
-
-def gateway_zone(name: str) -> ZoneInfo:
-    try:
-        return ZoneInfo((name or "").strip() or system_timezone_name())
-    except Exception:
-        return ZoneInfo(system_timezone_name())
+    return moment.astimezone(timezone.utc).strftime("%Y%m%d-%H:%M:%S")
 
 def execution_since(
     watermark: datetime | None,
@@ -244,7 +236,7 @@ def execution_since(
         watermark = watermark.replace(tzinfo=timezone.utc)
     return watermark.astimezone(timezone.utc) - timedelta(seconds=overlap_sec)
 
-def _execution_filter(since: datetime | None = None, zone: ZoneInfo | None = None) -> Any:
+def _execution_filter(since: datetime | None = None) -> Any:
     try:
         from ibapi.execution import ExecutionFilter
 
@@ -259,7 +251,7 @@ def _execution_filter(since: datetime | None = None, zone: ZoneInfo | None = Non
         filt.exchange = ""
         filt.side = ""
     if since is not None:
-        filt.time = execution_filter_time(since, zone or gateway_zone(""))
+        filt.time = execution_filter_time(since)
     return filt
 
 
@@ -710,7 +702,6 @@ class IbapiOrdersExecsMixin:
             if self.request_completed_orders(now=t, force=force):
                 self._last_completed_reconcile = t
         since = None
-        zone = gateway_zone(str(getattr(self.cfg, "gateway_timezone", "") or ""))
         if not full_replay and not bool(getattr(self.cfg, "executions_full_replay", False)):
             clock = wall if wall is not None else datetime.now(timezone.utc)
             lookback = float(getattr(self.cfg, "executions_lookback_hours", 24.0) or 24.0)
@@ -718,7 +709,7 @@ class IbapiOrdersExecsMixin:
         sent = self._send(
             "reqExecutions",
             self._next_req(),
-            _execution_filter(since, zone),
+            _execution_filter(since),
             now=t,
             skippable=not force,
         )
@@ -727,7 +718,7 @@ class IbapiOrdersExecsMixin:
             if since is None:
                 log.info("reqExecutions 全量回放")
             else:
-                log.info("reqExecutions 增量 since=%s", execution_filter_time(since, zone))
+                log.info("reqExecutions 增量 since=%s UTC", execution_filter_time(since))
         else:
             self._reconcile_exec_pending = True
         if open_sent or sent:

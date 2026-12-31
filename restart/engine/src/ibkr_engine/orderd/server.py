@@ -378,11 +378,9 @@ class Server:
                 self.rules.now = 0
 
     def _sweep(self) -> None:
-        """重新连上、三份都对完：还是说不清的，看看能不能证明整组没放行。"""
-        for cmd_id in dict.fromkeys(x["cmd_id"] for x in self.ledger.unsure()):
-            cmd = self.ledger.command(cmd_id)
-            if cmd is not None and cmd["kind"] == "place":
-                self._half(cmd_id, json.loads(cmd["body"]))
+        """重新连上、三份都对完：没发全的组，能证明整组没放行的就清掉。"""
+        for cmd_id in self.ledger.halves():
+            self._half(cmd_id, json.loads(self.ledger.command(cmd_id)["body"]))
         for row in self.ledger.db.execute("SELECT cmd_id FROM commands WHERE state=?", (L.TAKEN,)).fetchall():
             if row["cmd_id"] not in self.waiting and row["cmd_id"] != self.zero:
                 self._settle(row["cmd_id"])
@@ -398,7 +396,7 @@ class Server:
             return
         self._saw(cid, int(oid))
         lmt, aux, qty = _terms(order)
-        self._status_of(cid, int(oid), perm, str(state.status or ""), 0.0, {"limit": lmt, "aux": aux, "qty": qty})
+        self._status_of(cid, int(oid), perm, str(state.status or ""), qty if state.status == "Filled" else 0.0, {"limit": lmt, "aux": aux, "qty": qty})
         if cid == self.cid:
             for leg in self.ledger.open_legs(cid, int(oid)):
                 if leg["kind"] == "amend" and self._wanted(leg) == (lmt, aux, qty):

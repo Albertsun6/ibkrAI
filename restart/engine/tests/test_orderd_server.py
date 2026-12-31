@@ -303,3 +303,40 @@ def test_killed_midway(tmp_path, gw, stop_at, got, alive, states):
     assert len(sent(gw)) == got and len(gw.live(71)) == alive  # 重启后一张都没补发
     assert led.surely_not_sent("c1") == (stop_at == "claimed")
     r.close()
+
+
+@pytest.mark.parametrize("amended", [False, True])
+def test_half_bracket_is_cleared_even_when_parent_was_echoed(rig, gw, monkeypatch, amended):
+    """主单先被盈透认了再断线，重连后也要清；本人改过的已经放行，不能撤。"""
+    real, calls = rig.srv._send, []
+
+    def cut(*a, **k):
+        calls.append(a)
+        if len(calls) == 2:
+            rig.srv.box.put(("status", 71, calls[0][2], 999, "PreSubmitted", 0.0))
+            rig.srv.client.disconnect()
+        return real(*a, **k)
+
+    monkeypatch.setattr(rig.srv, "_send", cut)
+    monkeypatch.setattr(S, "RETRY_SEC", 1.0 if amended else 0.1)
+    rig.put("c1", "place", bracket())
+    if amended:
+        assert rig.until(lambda: len(rig.led.legs("c1")) == 2 and rig.led.legs("c1")[0]["state"] == L.ACKED)
+        rig.led.db.execute("INSERT INTO commands(cmd_id, draft_id, kind, body, state, created_at, expires_at, updated_at) VALUES ('m', 'd', 'amend', '{}', 'done', 1, 1, 1)")
+        rig.led.db.execute("INSERT INTO legs(cmd_id, idx, client_id, order_id, state, updated_at) VALUES ('m', 0, 71, ?, 'acked', 1)", (calls[0][2],))
+        assert rig.until(lambda: sum(e["kind"] == "ready" for e in rig.led.events_after(0)) == 2)  # 重连并对完账了
+        assert not sent(gw, CANCEL)
+    else:
+        assert rig.until(lambda: rig.led.legs("c1")[0]["state"] == L.CANCELLED if rig.led.legs("c1") else False)
+        assert [x["state"] for x in rig.led.legs("c1")] == [L.CANCELLED, L.NOT_SENT] and len(sent(gw, CANCEL)) == 1
+
+
+def test_filled_leg_keeps_how_many(rig, gw):
+    """盈透先回挂单说「已成交」、再回数量，数量不能记成 0。"""
+    rig.put("c1", "place", group(one()))
+    assert rig.until(lambda: rig.led.legs("c1") and rig.led.legs("c1")[0]["state"] == L.ACKED)
+    oid = rig.led.legs("c1")[0]["order_id"]
+    gw.state[71, oid] = "Filled"
+    gw._open(71, (71, oid))
+    assert rig.until(lambda: rig.led.legs("c1")[0]["state"] == L.FILLED)
+    assert rig.led.legs("c1")[0]["filled"] == float(gw.book[71, oid].order.totalQuantity)

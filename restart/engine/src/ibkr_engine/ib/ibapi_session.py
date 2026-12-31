@@ -12,7 +12,6 @@ import threading
 import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 from typing import Any
 
 from ibkr_engine.account_cards import ACCOUNT_NUMBER_TAGS, ACCOUNT_TEXT_TAGS
@@ -103,7 +102,6 @@ from ibkr_engine.ib.ibapi_orders_execs import (
     execution_filter_time,
     execution_is_backfill,
     execution_since,
-    gateway_zone,
 )
 from ibkr_engine.ib.ibapi_portfolio import IbapiPortfolioMixin
 from ibkr_engine.ib.ibapi_scanner import IbapiScannerMixin
@@ -158,7 +156,7 @@ def _ib_number(value: Any) -> float | None:
 
 
 # 空 ExecutionFilter 会让 Gateway 把缓存成交全部推回。30 秒对账一次时，大约几十条 execDetails 反复出现。
-# 过滤器的 time 不带时区，Gateway 按自己机器的当地时间比较，所以这里用 gateway_timezone 而不是 UTC。
+# 过滤器的 time 用 UTC，见 execution_filter_time。
 EXECUTION_FILTER_OVERLAP_SEC = 120
 
 

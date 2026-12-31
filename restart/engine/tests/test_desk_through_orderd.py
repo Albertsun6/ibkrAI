@@ -6,7 +6,7 @@ import json
 import threading
 import time
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fakegw import CANCEL, PLACE, Gw
@@ -14,6 +14,7 @@ from ibapi.message import OUT
 from test_submit_failclosed_and_reconcile import _make_pending, _panel_cred
 
 from ibkr_engine import order_desk
+from ibkr_engine.clock import SystemClock
 from ibkr_engine.constants import DraftState
 from ibkr_engine.ib.ibapi_session import IbapiBroker
 from ibkr_engine.ib.safe_client import SafeBroker
@@ -311,7 +312,7 @@ def flat(desk, qty=10, meanwhile=None):
 @pytest.fixture
 def held(cfg, store, clock, gw):
     gw.positions[NVDA] = ("NVDA", 10)
-    d = Desk(cfg, store, clock, gw).boot().open()
+    d = Desk(replace(cfg, gateway_timezone="Asia/Hong_Kong"), store, clock, gw).boot().open()
     yield d
     d.shut()
     d.off()
@@ -335,6 +336,8 @@ def test_flatten_counts_what_filled_while_cancelling(held):
 
 
 def test_flatten_subtracts_fills_the_position_has_not_shown(held):
+    held.eng.broker._inner._note_exec_watermark(datetime.now(timezone.utc))  # 今天已经有过成交，之后只问新的
+
     def leak(oid):  # 自己那张先成交了 5 股再被撤，持仓那边还没更新
         real = held.gw.finish
 
@@ -399,6 +402,25 @@ def test_cut_in_the_middle_of_a_group(desk):
     assert not out["ok"], out
     assert desk.gw.live(ME) == [] and len(desk.sent()) == 2
     assert desk.at(d).state != DraftState.PENDING_CONFIRM or not handover.waiting_for_ids(desk.at(d))
+
+
+def test_each_fill_reaches_the_books(cfg, store, clock, gw):
+    """合天自己收不到推送，全靠去问。问的时间写错时区，第二笔起就问不到了。"""
+    d = Desk(replace(cfg, gateway_timezone="Asia/Hong_Kong"), store, clock, gw).boot().open()
+    try:
+        for n in (1, 2):
+            draft = d.draft()
+            oid = d.go(draft)["order_id"]
+            gw.finish((ME, oid), "Filled")
+            assert until(lambda n=n: len(d.eng.broker.executions()) == n), f"第 {n} 笔没拉到"
+            d.eng.clock = SystemClock()  # 成交时间是真的现在，两分钟内才提醒
+            d.eng._observe()
+            d.eng.clock = clock
+            assert len(store.list_observed_executions()) == n and len(store.list_fill_notices()) == n
+            assert d.at(draft).state == DraftState.FILLED
+    finally:
+        d.shut()
+        d.off()
 
 
 # ---------- 说不清的单，本人来收尾 ----------

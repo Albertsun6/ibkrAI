@@ -443,9 +443,10 @@
             warnBox.textContent = (out && (out.message || out.toast)) || "提交未成功";
           }
           b.disabled = true;
-          b.textContent = "提交被拒";
+          b.textContent = out.reconcile_required ? "正在核对" : "提交被拒";
           var editBtn = m.querySelector("[data-m='edit']");
-          if (editBtn) {
+          if (out.reconcile_required) followUp(out.draft_id, warnBox, b, editBtn, myEpoch);
+          else if (editBtn) {
             editBtn.setAttribute("data-m", "editfail");
             editBtn.textContent = "回票据修改";
           }
@@ -479,6 +480,27 @@
         toast("提交请求失败", "error");
       });
     };
+  }
+
+  /* 发没发出去说不清：不给改了重下，等引擎核对完再把结果写上 */
+  function followUp(draftId, box, btn, editBtn, epoch) {
+    if (editBtn) editBtn.style.display = "none";
+    var bus = root.__PANEL_LIVE;
+    if (!bus || !bus.subscribeSnapshot) return;
+    var off = null, over = false;
+    var stop = function () { over = true; if (off) off(); };
+    off = bus.subscribeSnapshot(function (snap) {
+      if (over) return;
+      if (epoch !== modalEpoch) { stop(); return; }
+      var d = ((snap && snap.drafts) || []).find(function (x) { return x.id === draftId; });
+      if (!d || d.unsure || d.state === "SUBMITTING") return;
+      var gone = d.state === "CANCELLED" && !(Number(d.filled_qty) > 0);
+      box.className = "otack";
+      box.textContent = gone ? "核对完了：没生效，可以重新下单" : "核对完了：" + (d.state === "SUBMITTED" ? "已挂上" : d.state_zh);
+      btn.textContent = gone ? "没生效" : "已核对";
+      stop();
+    });
+    if (over && off) off();
   }
 
   function _modalEnv() {

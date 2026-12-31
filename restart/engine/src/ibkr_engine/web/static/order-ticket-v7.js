@@ -301,6 +301,7 @@
 
   function patchOpenOrdersDom(el, state, f2) {
     if (!el || !el.querySelector) return;
+    if (el.closest && el.closest('[data-docked="1"]')) return;  // 停在右栏时挂单在「总览」里，这里不放
     var cur = el.querySelector(".ot-ord-sec");
     var nextHtml = openOrdersSectionHtml(state, f2);
     if (!nextHtml) {
