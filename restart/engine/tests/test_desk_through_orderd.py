@@ -531,6 +531,17 @@ def test_amend_stop_is_not_sent_when_rounding_eats_the_gap(desk):
     assert amend(91.0)["ok"] and (desk.gw.book[ME, stop].order.lmtPrice, desk.gw.book[ME, stop].order.auxPrice) == (91.0, 96.0)
 
 
+def test_amend_only_the_limit_up_to_the_trigger(desk):
+    """只改限价、不传触发价，改到和触发价一样：是用户自己要的，照发。"""
+    d = desk.draft(bracket=True, legs=LEGS)
+    assert desk.go(d)["ok"]
+    stop = desk.sent()[-1]
+    trigger = desk.gw.book[ME, stop].order.auxPrice
+    out = desk.eng.confirm_amend(d.id, _panel_cred(desk.store, desk.at(d), desk.clock, action="amend", limit_price=trigger, order_id=str(stop)), trigger)
+    assert out["ok"], out
+    assert (desk.gw.book[ME, stop].order.lmtPrice, desk.gw.book[ME, stop].order.auxPrice) == (trigger, trigger)
+
+
 def test_amend_into_a_dead_line_is_not_a_yes(desk):
     d = desk.draft()
     oid = desk.go(d)["order_id"]

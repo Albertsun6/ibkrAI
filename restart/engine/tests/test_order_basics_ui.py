@@ -144,6 +144,10 @@ def test_amend_option_gap_never_shrinks(tmp_path):
 def test_amend_leaves_the_limit_when_told_otherwise(tmp_path):
     assert amend(tmp_path, act='type(q("#omAmendLmt"), 94); type(stop(), 95); say(lmt());') == 94
     assert amend(tmp_path, act='type(q("#omAmendLmt"), 96); type(q("#omAmendLmt"), 97.5); type(stop(), 99); say(lmt());') == 97.5
+    press = """global.Event = function (type) { this.type = type; }; const press = (kind, delta) => { const b = { getAttribute: (k) => (k === "data-amend-step" ? kind : String(delta)) };
+      document.getElementById("otMask").onclick({ target: { closest: (s) => (s === "[data-amend-step]" ? b : null) } }); };"""
+    assert amend(tmp_path, act=f'{press} press("stop", 0.05); say(lmt());') == 97.55
+    assert amend(tmp_path, act=f'{press} press("lmt", -0.05); press("stop", 0.05); say(lmt());') == 97.45
     assert amend(tmp_path, kind="LIT", act="type(stop(), 95); say(lmt());") == 97.5
 
 
