@@ -16,7 +16,7 @@ from ibkr_engine.chat.checks import bracket_side_error, marketable_note, stop_si
 from ibkr_engine.clock import ET
 from ibkr_engine.order_algo import describe_algo_sheet_rows, normalize_ticket_algo
 from ibkr_engine.order_policy import GAP_WARNING_ZH, apply_order_policy, opg_ticket_warnings, option_tick, round_option_limit, round_stock_limit, round_to_tick, validate_opg_ticket
-from ibkr_engine.position_protection import waiting_for_parent
+from ibkr_engine.position_protection import _get, waiting_for_parent
 from ibkr_engine.prompts import msg as _pmsg
 from ibkr_engine.share_qty import FRACTION_ONLY, whole_shares
 from ibkr_engine.trading.conditions import (
@@ -327,9 +327,6 @@ def available_close_qty_from_orders(
     oca_groups: dict[str, float] = {}
     loose_reserved = 0.0
     blockers: list[dict[str, Any]] = []
-
-    def _get(obj: Any, key: str, default: Any = None) -> Any:
-        return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
 
     for ord_obj in open_orders or []:
         status = str(_get(ord_obj, "status", "") or "").strip().lower()
