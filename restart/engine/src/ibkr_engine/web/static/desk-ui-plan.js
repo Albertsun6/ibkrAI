@@ -318,9 +318,9 @@
   }
 
   /* 确认类弹窗，规矩和下单核对窗一样：键盘不算，只有点确认才执行；ai 为真时标明并先锁一秒。
-     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、real（true 实盘蓝色、false 模拟灰色、不给就是普通的）、ai、check（返回不能确认的原因，框就不关）、onOk。返回关闭函数 */
+     opts：title、tag（标题旁的小标签，[字, 是不是真账户]）、bodyHtml、okLabel、warn（删除、恢复这类）、real（true 实盘蓝色、false 模拟灰色、不给就是普通的）、ai、check（返回不能确认的原因，框就不关）、hold（true 时确认按钮先点不了）、onOk。返回关闭函数，它的 hold(true / false) 随时锁上、放开确认按钮 */
   function confirm(opts) {
-    var el = document.createElement("div"), escId = "dui-confirm", core = root.DeskCore, no = 'data-dui-no="1" data-ai-exempt="pure-visual"';
+    var el = document.createElement("div"), held = !!opts.hold, reading = !!opts.ai, escId = "dui-confirm", core = root.DeskCore, no = 'data-dui-no="1" data-ai-exempt="pure-visual"';
     var old = document.getElementById(escId);
     if (old) old._close();
     function close() { el.remove(); core.popEsc(escId); }
@@ -329,7 +329,7 @@
     el.innerHTML = U.modal({
       title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: (opts.cls || "is-confirm") + (opts.warn ? " is-warn" : "") + (opts.real == null ? "" : opts.real ? " is-live" : " is-sim"), maskAttr: 'data-dui-no="1"', closeAttr: no,
       bodyHtml: opts.bodyHtml,
-      footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
+      footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (held || reading ? " disabled" : "") })
     });
     el.addEventListener("click", function (ev) {
       var yes = ev.target.closest("[data-dui-yes]");
@@ -343,8 +343,10 @@
     document.body.appendChild(el);
     core.pushEsc(escId, close);
     var ok = el.querySelector("[data-dui-yes]");
-    (opts.ai || opts.warn || opts.real ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
-    if (opts.ai) root.setTimeout(function () { ok.disabled = false; ok.textContent = opts.okLabel; }, 1000);
+    function lock() { ok.disabled = held || reading; }
+    close.hold = function (on) { held = !!on; lock(); };
+    (opts.ai || opts.warn || opts.real || held ? el.querySelector("button.dui-btn[data-dui-no]") : ok).focus();
+    if (opts.ai) root.setTimeout(function () { reading = false; lock(); ok.textContent = opts.okLabel; }, 1000);
     return close;
   }
 

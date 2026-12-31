@@ -358,19 +358,24 @@
     asking = root.DeskUI.confirm({
       real: !!(p.live && ctx.real()),
       title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
-      bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") + orderRows(full, stop) + (p.live && p.symbol !== "MNQ" ? '<div id="at-check" class="dui-muted" aria-live="polite">正在问盈透能不能买卖…</div>' : ""),
+      bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") + orderRows(full, stop) + (p.live ? '<div id="at-check" aria-live="polite"></div>' : ""),
+      hold: !!p.live,
       check: function () { return form ? blocked(p) : ""; },
       onOk: function () { send("/api/auto-trade/plans", p); }
     });
-    checkSides($("at-check"), p);
+    if (p.live) checkSides($("at-check"), p, asking);
   }
-  /* 账户没开权限、不能做空、钱不够，在这里先说；只提醒，不拦 */
-  function checkSides(box, p) {
-    if (!box) return;
+  /* 问盈透整条计划的保证金够不够：不够、没问到都点不了确认。不能做空、没权限这类只提醒。服务器存之前自己还会再问一次 */
+  function checkSides(box, p, dialog) {
+    dialog.hold(true);
+    box.className = "dui-muted";
+    box.innerHTML = "正在算保证金…";
     api("/api/auto-trade/check", { symbol: p.symbol, shares: p.shares, low: p.low, high: p.high }).catch(function () { return {}; }).then(function (res) {
-      var notes = res.ok ? res.notes : [];
-      box.className = notes.length ? "dui-warn-text" : "dui-muted";
-      box.innerHTML = notes.length ? notes.map(esc).join("<br>") : res.ok && !res.unknown ? "" : "没问到盈透能不能买卖";
+      var state = res.ok ? res.state : "unknown", lines = (state === "ok" ? [] : [res.ok && res.text || "没问到盈透"]).concat(res.ok && res.notes || []);
+      box.className = lines.length ? "dui-warn-text" : "dui-muted";
+      box.innerHTML = (lines.map(esc).join("<br>") || "&nbsp;") + (state === "ok" || state === "short" ? "" : " " + root.DeskUI.button({ label: "重试", attr: 'data-at-again="1" data-ai-exempt="pure-visual"' }));  // 留着这一行，按钮不会在手底下移位
+      box.onclick = function (ev) { if (ev.target.closest("[data-at-again]")) checkSides(box, p, dialog); };
+      dialog.hold(state !== "ok");
     });
   }
   function closeAsk() { if (asking) asking(); asking = null; }

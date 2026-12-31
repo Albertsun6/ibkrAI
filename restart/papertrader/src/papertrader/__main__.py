@@ -16,10 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from ibkr_engine.grid import paper as switch
-from papertrader import guard, live
+from ibkr_engine.orderd.place import Place
+from papertrader import afford, guard, live
 from papertrader.gateway import LOST, Gateway
 from papertrader.runner import LATE
-from papertrader.store import COMMAND_TTL, Store
+from papertrader.store import COMMAND_TTL, Store, replaced
 from papertrader.trader import Trader, same_contract
 
 log = logging.getLogger("papertrader")
@@ -55,7 +56,7 @@ class App:
                 t.orders = {k: v for k, v in t.orders.items() if k not in gone}
                 t.seen = {k: v for k, v in t.seen.items() if v[0] not in gone}
         for pid, p in rows.items():
-            if pid in t.runners or pid in self.asked or not p["start_ts"] - EARLY <= now <= p["start_ts"] + 60:
+            if pid in t.runners or pid in self.asked or not p["start_ts"] - EARLY <= now <= p["start_ts"] + LATE:
                 continue
             self.asked.add(pid)
             self.gw.resolve(p, lambda con_id, kind, tick, error, p=p: self._add(p, con_id, kind, tick, error))
@@ -65,7 +66,10 @@ class App:
         for symbol in [s for s in self.gw.watching if s not in live]:
             self.gw.unwatch(symbol)
             t.feeds[symbol].forget()
-        self.idle = 0.0 if live or any(p["start_ts"] + LATE > now and pid not in t.runners for pid, p in rows.items()) else self.idle or now
+        later = [p for pid, p in rows.items() if p["start_ts"] + LATE > now and pid not in t.runners]
+        if not live and later and min(p["start_ts"] for p in later) > now + EARLY and replaced():  # 更新过了：以后的留给新版，快开始时合天会拉起来
+            later = []
+        self.idle = 0.0 if live or later else self.idle or now
         if self.idle and now - self.idle > LINGER:
             self.quit = True
 
@@ -170,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data-dir", type=Path, required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--live", action="store_true")
+    ap.add_argument("--desk", type=int, default=0, help="手动下单程序的编号，开始前请它代问保证金；没给就问不到，不会开始")
     args = ap.parse_args(argv)
     if not args.live and args.port not in guard.PAPER_PORTS:
         print(f"{args.port} 不是模拟盘端口，不启动", file=sys.stderr)
@@ -200,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
         trader.feeds.setdefault(r.plan["symbol"], type(trader).feed_for(r))
     gw = trader.gw = Gateway(trader, args.port)
     app = App(store, trader, gw)
+    if args.desk:
+        trader.afford.ask = afford.asker(Place.of(args.data_dir, args.port, args.desk, name))
     signal.signal(signal.SIGTERM, lambda *_: setattr(app, "quit", True))
     signal.signal(signal.SIGINT, lambda *_: setattr(app, "quit", True))
     try:

@@ -22,7 +22,7 @@ vm.createContext(w);
 w.DeskCore = { esc: String, leverageOf: () => 1, toast: (m, k) => toasts.push([m, k]), pushEsc() {}, popEsc() {}, cleanSymbol: (s) => s, readScriptJson: () => ({}),
   apiJson: (u, o) => { calls.push(u); const k = Object.keys(routes).find((x) => u.startsWith(x)); return Promise.resolve().then(() => k ? routes[k](u, o) : { ok: true }); } };
 for (const f of ["desk-ui", "desk-ui-plan", "auto-trade-math", "auto-trade-form", "auto-trade-run", "auto-trade-pane", "auto-trade-guide", "auto-trade"]) vm.runInContext(fs.readFileSync(process.argv[1] + "/" + f + ".js", "utf8"), w, { filename: f });
-let dialog = null; w.DeskUI.confirm = (o) => { dialog = o; return () => {}; };
+let dialog = null; w.DeskUI.confirm = (o) => { dialog = o; o.held = !!o.hold; return Object.assign(() => {}, { hold: (on) => { o.held = on; } }); };
 w.LedgerSchemas = { getSchema: () => ({ columns: [] }), bindTable() {} }; w.DeskUI.renderDeskTableBlock = () => "TABLE";
 const text = (id) => el(id).innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), wait = () => new Promise((r) => setTimeout(r, 20));
 const now = Math.floor(Date.now() / 1000), ctx = w.AutoTradePage.ctx;
@@ -34,7 +34,7 @@ async function open(p, r, prog) {
   routes["/api/auto-trade/plans"] = () => ({ ok: true, plans: [JSON.parse(JSON.stringify(full))], strategies: [["1", "区间"]], settings: { tol: 12.5, stop: "levels", ratio: 3, floor: 2 }, funds: 100000, sim: {}, now, paper: state });
   routes["/api/auto-trade/paper"] = () => ({ ok: true, paper: state, runs: { p1: JSON.parse(JSON.stringify(full.run)) } });
   routes["/api/picks/quotes"] = () => ({ ok: true, rows: [] });
-  routes["/api/auto-trade/check"] = () => ({ ok: true, notes: [] });
+  routes["/api/auto-trade/check"] = () => ({ ok: true, state: "ok", text: "", notes: [] });
   routes["/api/stock/"] = () => ({ ok: true, chart: { bars: [], status: "loading", view: "day" } });
   w.location.hash = "#auto-trade/p1";
   await w.AutoTradePage.refresh(); await wait();

@@ -56,7 +56,9 @@ class ZeroRules(wire.Rules):
         return "" if classify_accounts(accounts) == self.kind else f"登录的不是{self.label}账户"
 
     def place_error(self, order_id: int, contract: Any, order: Any) -> str:
-        return "" if order_id == self.now else "没记过账的单，不发"
+        if order_id != self.now:
+            return "没记过账的单，不发"
+        return "" if order.whatIf is False else "真单带着试算标记，不发"
 
     def cancel_error(self, order_id: int) -> str:
         return "" if order_id == self.now else "没记过账的撤单，不发"

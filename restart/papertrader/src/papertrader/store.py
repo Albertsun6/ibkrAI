@@ -29,6 +29,16 @@ CREATE TABLE IF NOT EXISTS sent (at REAL NOT NULL, oid INTEGER NOT NULL, what TE
 """
 SOURCES = [*sorted(Path(__file__).parent.glob("*.py")), *(Path(m.__file__) for m in (rules, signals, spec))]  # 和模拟共用的规则也算
 CODE = hashlib.sha256(b"".join(p.read_bytes() for p in SOURCES)).hexdigest()
+
+
+def replaced() -> bool:
+    """硬盘上的代码已经不是正在跑的这一份。"""
+    try:
+        return hashlib.sha256(b"".join(p.read_bytes() for p in SOURCES)).hexdigest() != CODE
+    except OSError:  # 正换到一半
+        return True
+
+
 COMMAND_TTL = 60  # 程序没开时点的，过一分钟就不算了
 
 

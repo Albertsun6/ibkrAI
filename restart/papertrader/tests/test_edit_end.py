@@ -60,7 +60,7 @@ def real(tmp_path, ib=None):
 
 
 def edit(rig, **over):
-    return rig.t.command(PID, "edit", token=json.dumps({**{k: rig.r.plan[k] for k in EDITABLE}, **over}))
+    return rig.t.command(PID, "edit", token=json.dumps({**{k: rig.r.plan[k] for k in EDITABLE}, "held": rig.r.net, **over}))
 
 
 def ends(rig, *kinds):
@@ -401,10 +401,11 @@ def test_shares_on_the_way_when_the_clock_moves(rig):
             getattr(rig.gw, name)(*args)
     rig.gw.pump(0)
     held = rig.r.pos["b0"]
-    assert edit(rig, end_ts=LATE) == ""
+    assert "刚有成交" in edit(rig, end_ts=LATE)  # 往后改要问保证金，手里的数还不准，先不改
+    assert edit(rig, end_ts=SOON, held=None) == ""  # 往前改不用问
     rig.t.flush()
     clock = next(x for x in rig.ib.active() if x.gat and x.side < 0)
-    assert held == 90 and clock.gat == STAMP[LATE] and clock.qty - clock.filled == 70
+    assert held == 90 and clock.gat == STAMP[SOON] and clock.qty - clock.filled == 70
 
 
 def test_too_big_clock_shrinks_before_the_deadline(rig):

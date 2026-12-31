@@ -196,7 +196,7 @@ def test_nothing_is_sent_without_the_confirm_box():
     assert 'onOk: function () { send("/api/auto-trade/plans", p); }' in ask and "check: function () { return form ? blocked(p)" in ask
     confirm = (STATIC / "desk-ui-plan.js").read_text(encoding="utf-8").split("function confirm(")[1].split("\n  }\n")[0]
     assert confirm.index("if (yes && !ev.detail) return") < confirm.index("if (yes) opts.onOk();")
-    assert '(opts.ai ? " disabled" : "")' in confirm
+    assert '(held || reading ? " disabled" : "")' in confirm and "reading = !!opts.ai" in confirm
 
 
 def test_every_dialog_uses_the_shared_shells():

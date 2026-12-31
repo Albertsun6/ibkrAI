@@ -23,6 +23,7 @@ from ibkr_engine.atomic_json import atomic_write_json
 from ibkr_engine.ib.readonly import parse_ib_error
 from ibkr_engine.orderd import ledger as L
 from ibkr_engine.orderd import manual_wire, wire
+from ibkr_engine.orderd.ask import account_tag
 from ibkr_engine.orderd.bell import Bell
 from ibkr_engine.orderd.codec import unpack
 from ibkr_engine.orderd.ids import MAX_JUMP, NoLock, OrderIds
@@ -39,6 +40,13 @@ _GONE = {"Cancelled", "ApiCancelled"}
 _WAITING_ANSWER = (L.SENDING, L.SENT)
 
 
+def flag_error(trial: bool, order: Any) -> str:
+    """说是试算的，试算标记必须是真；说是真单的，必须是假。含糊的一律不发。"""
+    if order.whatIf is trial:
+        return ""
+    return "说是试算却没带试算标记，不发" if trial else "真单带着试算标记，不发"
+
+
 class ManualRules(wire.Rules):
     """手动单的规则。只有主程序刚记过账的那个单号能发。全撤只有手动能用。"""
 
@@ -47,12 +55,13 @@ class ManualRules(wire.Rules):
     def __init__(self, label: str, port: int, client_id: int, kind: str) -> None:
         self.label, self.ports, self.client_id, self.kind = label, frozenset({port}), client_id, kind
         self.now = 0
+        self.trial = False  # 正在发的这张说好是试算
 
     def account_error(self, accounts: list[str]) -> str:
         return "" if classify_accounts(accounts) == self.kind else f"登录的不是{self.label}账户"
 
     def place_error(self, order_id: int, contract: Any, order: Any) -> str:
-        return "" if order_id == self.now else "没记过账的单，不发"
+        return flag_error(self.trial, order) or ("" if order_id == self.now else "没记过账的单，不发")
 
     def cancel_error(self, order_id: int) -> str:
         return "" if order_id == self.now else "没记过账的撤单，不发"
@@ -116,6 +125,7 @@ class Server:
         self.sync_by = self.retry_at = self.told_at = self.looked_at = 0.0
         self.waiting: dict[str, float] = {}       # 发出去还在等回话的指令 → 等到几时
         self.want: dict[tuple[str, int], tuple] = {}  # 改单要改成什么
+        self.trials: dict[int, str] = {}          # 这次连接上问出去的试算：单号 → 指令。断线就清空，断线前的回话不再认
         self.cleaning: set[int] = set()           # 没放行的主单，正在清掉
         self.last: dict[tuple, tuple] = {}        # 每张单上次说的，一样的不重复转告
         self.execs: set[str] = set()
@@ -198,6 +208,7 @@ class Server:
         if client is not None:
             client.wrapper.box = queue.Queue()  # 旧连接晚到的话不再听
             client.disconnect()
+        self.trials.clear()
         for cmd_id in list(self.waiting):
             self._give_up(cmd_id, "连接断了")
 
@@ -276,6 +287,13 @@ class Server:
         except (KeyError, TypeError, AttributeError) as exc:
             self._refuse(cmd_id, f"看不懂这张单：{exc}")
             return
+        trial = cmd["kind"] == "whatif"
+        if error := next((e for _, o, _ in legs if (e := flag_error(trial, o))), ""):
+            self._refuse(cmd_id, error)
+            return
+        if body.get("who") and body["who"] != account_tag(self.client.accounts):
+            self._refuse(cmd_id, "登录的不是同一个账户")
+            return
         try:
             with self.ids.group(self._own_next()) as taker:
                 nums = [taker.take() for _ in legs]
@@ -287,7 +305,7 @@ class Server:
                     order.orderId, order.clientId = nums[i], self.cid
                     if parent is not None:
                         order.parentId = nums[parent]
-                    if not self._send(cmd_id, i, nums[i], lambda c=contract, o=order: self.client.place(o.orderId, c, o), "" if order.whatIf else order.orderRef):
+                    if not self._send(cmd_id, i, nums[i], lambda c=contract, o=order: self.client.place(o.orderId, c, o), "" if trial else order.orderRef, trial):
                         break
             self.next_id = max(self.next_id, taker.next)
         except NoLock as exc:
@@ -337,12 +355,14 @@ class Server:
         elif self.ledger.finish(cmd_id, note):
             self._tell("done", {"legs": [x["state"] for x in legs], "note": note}, cmd_id)
 
-    def _send(self, cmd_id: str, idx: int, oid: int, go: Callable[[], None], ref: str = "") -> bool:
+    def _send(self, cmd_id: str, idx: int, oid: int, go: Callable[[], None], ref: str = "", trial: bool = False) -> bool:
         """先记「正在发」，再发，发完按实际结果记。"""
         if self.client is None:
             return False
         self.ledger.sending(cmd_id, idx, self.cid, oid, ref)
-        self.rules.now = oid
+        self.rules.now, self.rules.trial = oid, trial
+        if trial:
+            self.trials[oid] = cmd_id
         try:
             go()
         except wire.NotSent as exc:
@@ -352,7 +372,7 @@ class Server:
             self.ledger.leg(cmd_id, idx, L.UNSURE, str(exc))
             return False
         finally:
-            self.rules.now = 0
+            self.rules.now, self.rules.trial = 0, False
         self.ledger.leg(cmd_id, idx, L.SENT)
         return True
 
@@ -388,10 +408,15 @@ class Server:
     def _on_open(self, oid: int, order: Any, state: Any) -> None:
         cid, perm = int(order.clientId or 0), int(order.permId or 0)
         if getattr(order, "whatIf", False):
-            for leg in self.ledger.open_legs(self.cid, int(oid)):
+            if cid != self.cid or int(oid) not in self.trials:  # 别的程序问的、断线前问的，都不是这次的回话
+                return
+            said, legs = {k: v for k, v in vars(state).items() if isinstance(v, str | int | float)}, self.ledger.open_legs(self.cid, int(oid))
+            for leg in legs:
                 if leg["kind"] == "whatif":
-                    self._tell("whatif", {k: v for k, v in vars(state).items() if isinstance(v, str | int | float)}, leg["cmd_id"], self.cid, int(oid), perm)
+                    self._tell("whatif", said, leg["cmd_id"], self.cid, int(oid), perm)
                     self._mark(leg, L.ACKED)
+            if not legs:
+                self._tell("whatif_late", said, self.trials[int(oid)], self.cid, int(oid), perm)  # 先说不让做、后给数字：手动单照旧算被拒，只有 ask.py 要看这些数
             return
         self._saw(cid, int(oid))
         lmt, aux, qty = _terms(order)
@@ -460,6 +485,8 @@ class Server:
         if rid <= 0 or rid == EXEC_REQ:
             if code == 326:
                 self._drop(f"编号 {self.cid} 还被另一个程序占着")
+            elif code == 1100:  # 盈透那头断了：断线前后的数字不能拼在一起，正在问的都不算
+                self.trials.clear()
             elif code in (502, 504):
                 self.why = "没连上 IB Gateway"
             return

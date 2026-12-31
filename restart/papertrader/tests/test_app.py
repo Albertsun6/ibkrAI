@@ -69,6 +69,16 @@ def test_far_or_late_plans_are_not_picked_up(world):
     assert not rig.t.runners
 
 
+@pytest.mark.parametrize(("late", "taken"), [(120, True), (121, False)])
+def test_restarted_within_the_two_minutes_still_picks_it_up(world, late, taken):
+    """等保证金的那两分钟里程序断过、又拉起来：还接着办。"""
+    conn, rig, app, turn = world
+    rig.ib.now = float(T0)
+    put(conn, start_ts=T0 - late, end_ts=T0 + 7200)
+    turn()
+    assert bool(rig.t.runners) is taken
+
+
 def test_commands(world):
     conn, rig, app, turn = world
     put(conn)
@@ -165,6 +175,29 @@ def test_paper_leaves_when_nothing_is_left(world):
     rig.ib.now += 121
     turn()
     assert app.quit
+
+
+@pytest.mark.parametrize("new_code", [True, False])
+def test_old_program_leaves_when_only_later_plans_remain(world, monkeypatch, new_code):
+    """更新过、手上没活、只剩明天的：退出，留给新版。没更新过的照旧守着。"""
+    conn, rig, app, turn = world
+    put(conn, start_ts=T0 + 86400, end_ts=T0 + 90000)
+    monkeypatch.setattr("papertrader.__main__.replaced", lambda: new_code)
+    turn()
+    rig.ib.now += 200
+    turn()
+    assert app.quit is new_code
+
+
+def test_old_program_stays_for_one_about_to_start(world, monkeypatch):
+    conn, rig, app, turn = world
+    put(conn)
+    monkeypatch.setattr("papertrader.__main__.replaced", lambda: True)
+    monkeypatch.setattr(rig.gw, "resolve", lambda p, then: None)  # 合约还没查回来
+    turn()
+    rig.ib.now += 30
+    turn()
+    assert not app.quit and not app.idle
 
 
 @pytest.mark.parametrize("change", [{"cancelled": 1}, {"live": 0}])

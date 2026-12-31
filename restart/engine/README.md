@@ -1,6 +1,6 @@
 # 合天
 
-> **现行权威规程提示（`v1.40.0`）**：本文保留早期启动基线说明；最新全模块架构、双环境隔离与操作规程请以 [docs/现行架构.md](../../docs/现行架构.md)、[docs/合天功能规格_WBS.md](../../docs/合天功能规格_WBS.md) 与 [docs/合天操作手册.md](../../docs/合天操作手册.md) 为准。
+> **现行权威规程提示（`v1.41.0`）**：本文保留早期启动基线说明；最新全模块架构、双环境隔离与操作规程请以 [docs/现行架构.md](../../docs/现行架构.md)、[docs/合天功能规格_WBS.md](../../docs/合天功能规格_WBS.md) 与 [docs/合天操作手册.md](../../docs/合天操作手册.md) 为准。
 
 > 名字：给人看的名字统一叫「合天」（峰哥 2026-10-05 定，旧称「炒股助手」「IBKR 引擎」），后台英文名**不变**：目录 `restart/engine`、MacBook 上的 `~/ibkr-engine`、后台服务 `com.fengge.ibkr-engine`、钥匙串项 `ibkr-engine.*`、命令 `ibkr-engine`、Python 包 `ibkr_engine`、环境变量 `IBKR_ENGINE_*`。
 

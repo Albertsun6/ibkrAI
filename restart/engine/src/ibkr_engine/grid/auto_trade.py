@@ -245,7 +245,24 @@ def check_new(item: dict[str, Any], quote: dict[str, Any] | None, plans: list[di
 
 
 def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], actor: str = "", paper: bool = False, real: bool = False, lead: int = 30, shown: bool = False) -> str:
-    """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。paper：现在连着模拟盘，可以存成真下单的；real：现在连着实盘。
+    """新建一条，或改一条还没开始的（带 plan_id），查过就存。返回 plan_id。"""
+    return store(conn, now, prepare(conn, data_dir, now, item, paper, real, lead, shown), actor)
+
+
+def store(conn: Any, now: datetime, plan: dict[str, Any], actor: str = "") -> str:
+    """存 prepare 查过的那份。中间问过保证金的，now 要重新取：可能已经过了开始时间。"""
+    with transaction(conn):
+        if plan["plan_id"]:
+            plan["num"] = _editable(conn, now, plan["plan_id"])["num"]
+        else:  # 编号建好就固定，删掉的也占号
+            plan["plan_id"] = uuid.uuid4().hex
+            plan["num"] = conn.execute("SELECT COALESCE(MAX(num), 0) + 1 FROM grid_window_forecasts").fetchone()[0]
+        _insert(conn, now, actor, plan)
+    return plan["plan_id"]
+
+
+def prepare(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], paper: bool = False, real: bool = False, lead: int = 30, shown: bool = False) -> dict[str, Any]:
+    """查填得对不对，算好要存的那份，先不存。paper：现在连着模拟盘，可以存成真下单的；real：现在连着实盘。
 
     截止碰上停盘就提前 lead 秒；shown：截止是确认框里给用户看过的，算出来不一样就不收。"""
     live = bool(item.get("live"))
@@ -281,7 +298,7 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
         raise PlanError(f"离最近收盘价 {close:.2f} 太远，请检查是否填错")
     day = datetime.fromtimestamp(start, ET).date()
     plan = {
-        "plan_id": plan_id or uuid.uuid4().hex, "day": day.isoformat(), "symbol": symbol,
+        "plan_id": plan_id, "day": day.isoformat(), "symbol": symbol,
         "contract": mnq_contract(day) if symbol == "MNQ" else "", "start_ts": start, "end_ts": end,
         "low": low, "high": high, "live": int(live), "own": int(bool(item.get("own"))), **_simulation(item, symbol, low, high),
     }  # fmt: skip
@@ -291,13 +308,9 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
         most = MOST_EACH.get(symbol, MOST_EACH_STOCK)
         if not real and plan["shares"] // 3 > most:  # 实盘不设上限，用户在确认框里定
             raise PlanError(f"真下单时数量最多 {most * 3:,}")
-    with transaction(conn):
-        if plan_id:
-            plan["num"] = _editable(conn, now, plan_id)["num"]
-        else:  # 编号建好就固定，删掉的也占号
-            plan["num"] = conn.execute("SELECT COALESCE(MAX(num), 0) + 1 FROM grid_window_forecasts").fetchone()[0]
-        _insert(conn, now, actor, plan)
-    return plan["plan_id"]
+    if plan_id:
+        _editable(conn, now, plan_id)
+    return plan
 
 
 CHANGEABLE = ("low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts")  # 开始后能改的，和 papertrader/runner.py 一样
@@ -330,6 +343,11 @@ def edited(conn: Any, now: datetime, item: dict[str, Any], real: bool = False, l
     if not real and new["shares"] // 3 > most:
         raise PlanError(f"真下单时数量最多 {most * 3:,}")
     return old, new
+
+
+def costs_more(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """这次改动要不要先问保证金：加股数、改高低价或容差、延后截止都要；减股数、提前截止、只改止损不用。"""
+    return new["shares"] > old["shares"] or new["end_ts"] > old["end_ts"] or any(new[k] != old[k] for k in ("low", "high", "dev"))
 
 
 def record(conn: Any, now: datetime, plan: dict[str, Any], actor: str = "") -> None:

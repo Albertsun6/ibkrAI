@@ -71,6 +71,7 @@
       return paper().error ? { warn: true, html: esc(paper().error) + "，在重试" } : { html: p.state === "待开" ? "到点自动开始" : "正在开始" };
     }
     if (!paper().connected) return { warn: true, html: "没连上盈透，程序在重试" };
+    if (r && r.state === "待开" && r.doing) return { html: esc(r.doing) + "…" };
     if (p.state === "待开") return { html: "到点自动开始" + (r && r.why ? "。" + esc(r.why) : "") };
     return ctx.now() < p.start_ts + 75 ? { html: "正在开始" } : { warn: true, html: "没做：开始时没接上" };
   }
