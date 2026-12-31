@@ -1,0 +1,6 @@
+{# 首次配置向导、备份、导出导入：都和「第一次用、换电脑」有关 #}
+<div id="setup-wizard"{% if setup_pending %} data-pending="1"{% endif %} hidden></div>
+{% if packaged() %}<script src="/static/backup-settings.js?v={{ asset_v() }}"></script>{% endif %}
+<script src="/static/transfer.js?v={{ asset_v() }}"></script>
+<script src="/static/setup-assist.js?v={{ asset_v() }}"></script>
+<script src="/static/setup-wizard.js?v={{ asset_v() }}"></script>

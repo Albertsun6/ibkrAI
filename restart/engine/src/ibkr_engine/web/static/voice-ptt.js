@@ -28,6 +28,7 @@
   var pttStreamTurn = null;
   var pttPcmTap = null;
   var pttFrozenProbeId = "";
+  var strip = null;  // 这一次说话用的小条；大对话框开着时为 null
 
   function $(id) {
     return typeof document !== "undefined" ? document.getElementById(id) : null;
@@ -69,6 +70,7 @@
     if (typeof document !== "undefined" && document.querySelector) {
       if (document.querySelector(".pr-modal-mask.on")) return true;
     }
+    if (window.DeskCore && DeskCore.modalOpen && DeskCore.modalOpen()) return true;
     if (!target) return false;
     var tag = String(target.tagName || "").toUpperCase();
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target.isContentEditable) {
@@ -167,6 +169,7 @@
       var ss = s % 60;
       timeEl.textContent = mm + ":" + (ss < 10 ? "0" : "") + ss;
     }
+    if (strip && active) strip.time(secElapsed || 0);
   }
 
   function drawBars(canvas, bars) {
@@ -184,7 +187,7 @@
     var maxCount = Math.max(8, Math.floor(w / step));
     var list = (bars || []).slice(-maxCount);
     var startX = Math.max(0, w - list.length * step);
-    ctx.fillStyle = "rgba(241, 245, 249, 0.92)";
+    ctx.fillStyle = (root.getComputedStyle && root.getComputedStyle(canvas).color) || "#7f8794";  // 跟着主题走，浅底上也看得见
     for (var i = 0; i < list.length; i++) {
       var norm = Math.max(0.08, Math.min(1, Number(list[i]) || 0.08));
       var bh = Math.max(3, Math.round(norm * (h - 6)));
@@ -210,7 +213,7 @@
 
   function startWavePump(stream) {
     stopWavePump();
-    var canvas = $("ai-ptt-wave");
+    var canvas = strip ? strip.canvas : $("ai-ptt-wave");
     var AC = root.AudioContext || root.webkitAudioContext;
     if (!canvas || !AC || !stream) {
       waveBars = [0.2, 0.45, 0.3, 0.6, 0.35];
@@ -260,7 +263,8 @@
     recRecorder = null;
   }
 
-  function reportNotice(msg) {
+  function reportNotice(msg, to) {
+    if (to) { to.fail(msg); return; }
     if (root.DeskAI && root.DeskAI.appendNotice) {
       root.DeskAI.appendNotice(msg);
       return;
@@ -292,10 +296,16 @@
     }
   }
 
-  function uploadAndHandle(blob, mime, mode, ctxSnap, retried) {
+  /* 用说的就读出来；有小条时回答进小条，不弹对话框 */
+  function replyOpts(to) {
+    if (!to) return { speak: true };
+    return { speak: true, quietLocal: true, quietBubble: true, onHeard: to.heard, onStreamDelta: to.answer, onReply: to.answer, onTurnDone: to.done };
+  }
+
+  function uploadAndHandle(blob, mime, mode, ctxSnap, to, retried) {
     if (!blob || !blob.size) return;
     if (blob.size > MAX_LOCAL_AUDIO_BYTES) {
-      reportNotice("语音录音超过 2MB 上限（最长 15 秒），请精简重说。");
+      reportNotice("语音录音超过 2MB 上限（最长 15 秒），请精简重说。", to);
       return;
     }
     var curProv = (root.DeskAI && typeof root.DeskAI.getActiveProvider === "function") ? String(root.DeskAI.getActiveProvider() || "") : "";
@@ -315,9 +325,9 @@
             })
           : Promise.resolve(""));
       toB64.then(function (b64) {
-        if (!b64) { reportNotice("音频编码失败，请重试"); return; }
-        root.DeskAI.sendVoiceAudio({ mime_type: mime || "audio/webm", data: b64, bytes: blob.size }, ctxSnap);
-      }).catch(function () { reportNotice("语音发送失败，请重试"); });
+        if (!b64) { reportNotice("音频编码失败，请重试", to); return; }
+        root.DeskAI.sendVoiceAudio({ mime_type: mime || "audio/webm", data: b64, bytes: blob.size }, ctxSnap, replyOpts(to));
+      }).catch(function () { reportNotice("语音发送失败，请重试", to); });
       return;
     }
     var fd = new FormData();
@@ -338,7 +348,7 @@
         if (r && r.status === 403 && !retried && root.DeskAI && typeof root.DeskAI.refreshCsrfToken === "function") {
           return root.DeskAI.refreshCsrfToken().then(function (nextTok) {
             if (nextTok) {
-              uploadAndHandle(blob, mime, mode, ctxSnap, true);
+              uploadAndHandle(blob, mime, mode, ctxSnap, to, true);
               return null;
             }
             return r.json().catch(function () { return { ok: false, error: "CSRF 校验失败，请刷新页面后重试" }; });
@@ -349,35 +359,39 @@
       .then(function (res) {
         if (res === null) return;
         if (!res || !res.ok || !String(res.text || "").trim()) {
-          reportNotice((res && (res.error || res.message)) || "本机语音转写失败，请检查 18081 服务并重试");
+          reportNotice((res && (res.error || res.message)) || "本机语音转写失败，请检查 18081 服务并重试", to);
           return;
         }
         var cleanText = String(res.text || "").trim();
         if (mode === "send" && root.DeskAI && root.DeskAI.sendVoiceCommand) {
-          root.DeskAI.sendVoiceCommand(cleanText, ctxSnap);
+          if (to) to.heard(cleanText);
+          root.DeskAI.sendVoiceCommand(cleanText, ctxSnap, replyOpts(to));
         } else {
+          if (to) to.close();
           pasteIntoInput(cleanText, ctxSnap);
         }
       })
       .catch(function () {
-        reportNotice("语音转写请求失败，请检查网络连接或语音服务后重试");
+        reportNotice("语音转写请求失败，请检查网络连接或语音服务后重试", to);
       });
   }
 
   function start(opts) {
     if (recActive) return false;
     var o = opts || {};
-    ensureAiDockVisible();
+    var useStrip = !!(o.viaKey && root.VoiceStrip && root.VoiceStrip.wanted());
+    if (!useStrip) ensureAiDockVisible();
     if (root.DeskAI && root.DeskAI.stopSpeaking) root.DeskAI.stopSpeaking();
     if (root.DeskAI && root.DeskAI.stopGeminiLive) root.DeskAI.stopGeminiLive();
 
     var nav = root.navigator || (typeof navigator !== "undefined" ? navigator : null);
     if (!nav || !nav.mediaDevices || !nav.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
-      reportNotice("当前浏览器不支持录音采集，请手动输入或改用 Chrome。");
+      reportNotice("当前浏览器不支持录音采集，请手动输入或改用 Chrome。", useStrip ? root.VoiceStrip.begin() : null);
       return false;
     }
 
     var myGen = ++recGen;
+    strip = useStrip ? root.VoiceStrip.begin() : null;
     recActive = true;
     recViaKey = !!o.viaKey;
     recModeAfterStop = "cancel";
@@ -412,7 +426,7 @@
       recStream = stream;
       startWavePump(stream);
       if (audioCtx && root.DeskAIVoiceStream && root.DeskAIVoiceStream.isAvailable && root.DeskAIVoiceStream.isAvailable()) {
-        var boundTurn = root.DeskAIVoiceStream.beginTurn({ mode: recViaKey ? "dispatch" : "transcribe_only", context: recCtxSnapshot, probeId: pttFrozenProbeId });
+        var boundTurn = root.DeskAIVoiceStream.beginTurn({ mode: recViaKey ? "dispatch" : "transcribe_only", context: recCtxSnapshot, probeId: pttFrozenProbeId, onInterim: strip && strip.interim, onHeard: strip && strip.heard });
         pttStreamTurn = boundTurn;
         if (boundTurn) {
           pttPcmTap = root.DeskAIVoiceStream.attachPcmTap(audioCtx, stream, function (i16) {
@@ -442,6 +456,8 @@
         var ctxSnap = recCtxSnapshot;
         var probeSnap = pttFrozenProbeId;
         var stTurn = pttStreamTurn;
+        var to = strip;
+        strip = null;
         if (pttPcmTap) { try { pttPcmTap.stop(); } catch (_eFl) {} pttPcmTap = null; }
         pttStreamTurn = null;
         pttFrozenProbeId = "";
@@ -452,46 +468,51 @@
         if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-voice-ptt");
         if (mode === "cancel" || elapsed < MIN_RECORD_MS || !chunks.length) {
           if (stTurn) stTurn.cancel();
+          if (to) to.close();
           return;
         }
+        if (to) to.thinking();
         var blob = new Blob(chunks, { type: mime });
         if (stTurn && stTurn.isAlive()) {
           stTurn.commit({ mode: mode === "send" ? "dispatch" : "transcribe_only", context: ctxSnap, probeId: probeSnap, allowCloudEscalate: true }).then(function (wsRes) {
             if (!wsRes || !wsRes.viaWs) {
-              if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) reportNotice("云端语音授权已关闭，已中止本次上传"); return; }
+              if (wsRes && (wsRes.cancelled || wsRes.authDenied)) { if (wsRes.authDenied) reportNotice("云端语音授权已关闭，已中止本次上传", to); else if (to) to.close(); return; }
               if (wsRes && wsRes.commitSent) {
                 var pttHeard = String(wsRes.heard || "");
                 var hasTradeCue = !!(root.DeskAIWakeAudio && root.DeskAIWakeAudio.isTradeUtteranceBlockedInFollowup && root.DeskAIWakeAudio.isTradeUtteranceBlockedInFollowup(pttHeard));
-                reportNotice(hasTradeCue ? "语音指令响应超时（未自动发单），请核对是否已弹出预览窗后再试" : "语音识别响应超时，请重说");
+                reportNotice(hasTradeCue ? "语音指令响应超时（未自动发单），请核对是否已弹出预览窗后再试" : "语音识别响应超时，请重说", to);
                 return;
               }
-              uploadAndHandle(blob, mime, mode, ctxSnap);
+              uploadAndHandle(blob, mime, mode, ctxSnap, to);
               return;
             }
-            if (wsRes.type === "error") { reportNotice(wsRes.error || "语音指令已被安全拦截"); return; }
+            if (wsRes.type === "error") { reportNotice(wsRes.error || "语音指令已被安全拦截", to); return; }
             if (mode !== "send") {
+              if (to) to.close();
               if (wsRes.ok && wsRes.text) pasteIntoInput(wsRes.text, ctxSnap);
               else reportNotice(wsRes.error || "未听清有效语音内容，请重说");
               return;
             }
-            if (wsRes.voice_ctrl === "empty" || wsRes.voice_ctrl === "stop") return;
+            if (wsRes.voice_ctrl === "empty" || wsRes.voice_ctrl === "stop") { if (to) to.close(); return; }
             if (wsRes.ui_action && wsRes.ui_action.live_dialog === "start" && root.DeskAI && root.DeskAI.startGeminiLive) {
+              if (to) to.close();
+              ensureAiDockVisible();
               root.DeskAI.startGeminiLive();
               return;
             }
             if (wsRes.type === "escalate_cloud" && wsRes.text && root.DeskAI && root.DeskAI.sendPrompt) {
-              root.DeskAI.sendPrompt(wsRes.text, true, { bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, context: ctxSnap });
+              root.DeskAI.sendPrompt(wsRes.text, true, Object.assign(replyOpts(to), { bypassLocalFast: true, ignorePendingImages: true, skipClearInput: true, context: ctxSnap }));
               return;
             }
             if (wsRes.type === "fast_done" && wsRes.result && root.DeskAI && root.DeskAI.applyFastVoiceDispatch) {
-              root.DeskAI.applyFastVoiceDispatch(wsRes.heard || "", wsRes.result, ctxSnap, { skipClearInput: true });
+              root.DeskAI.applyFastVoiceDispatch(wsRes.heard || "", wsRes.result, ctxSnap, Object.assign(replyOpts(to), { skipClearInput: true }));
               return;
             }
-            uploadAndHandle(blob, mime, mode, ctxSnap);
+            uploadAndHandle(blob, mime, mode, ctxSnap, to);
           });
           return;
         }
-        uploadAndHandle(blob, mime, mode, ctxSnap);
+        uploadAndHandle(blob, mime, mode, ctxSnap, to);
       };
       recorder.start(120);
     }).catch(function () {
@@ -501,7 +522,8 @@
       recViaKey = false;
       setWaveUi(false, 0);
       if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc("ai-voice-ptt");
-      reportNotice("无法访问麦克风，请允许浏览器麦克风权限。");
+      reportNotice("无法访问麦克风，请允许浏览器麦克风权限。", strip);
+      strip = null;
     });
     return true;
   }
@@ -517,6 +539,7 @@
     // getUserMedia 尚未完成时快速松开/取消：使 gen 失效并立刻清理 UI
     if (pttStreamTurn) { try { pttStreamTurn.cancel(); } catch (_eC) {} pttStreamTurn = null; }
     recGen += 1;
+    if (strip) { strip.close(); strip = null; }
     releaseHardware();
     recActive = false;
     recViaKey = false;
@@ -614,6 +637,7 @@
     var fd = new FormData();
     var ext = mime.indexOf("mp4") >= 0 ? "m4a" : mime.indexOf("ogg") >= 0 ? "ogg" : mime.indexOf("wav") >= 0 ? "wav" : "webm";
     fd.append("file", blob, "ticket." + ext);
+    fd.append("provider", "local-fast");  // 票据里的麦克风只用本机识别，音频不上云
     var hdrs = {};
     var tok = csrfToken();
     if (tok) hdrs["X-CSRF-Token"] = tok;
@@ -679,7 +703,7 @@
       tkRec.start(150);
       tkTimer = setTimeout(function () {
         if (tkRec && tkRec.state === "recording") { try { tkRec.stop(); } catch (_e) {} }
-      }, MAX_REC_MS);
+      }, MAX_RECORD_MS);
     }).catch(function () {
       _stopTicketMedia();
       if (o.onStateChange) o.onStateChange("idle");

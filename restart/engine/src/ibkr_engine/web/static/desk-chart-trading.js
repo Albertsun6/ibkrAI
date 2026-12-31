@@ -1,5 +1,5 @@
 /* 个股主图交易交互层（window.DeskChartTrading）：
-   负责正股买卖成交去重与多周期区间归属、平级独立挂单胶囊/远端边缘浮标渲染、
+   负责正股买卖成交去重与多周期区间归属、挂单线和标签/远端边缘浮标、
    图上拖拽改价预览（绝不绕过二次确认）与高对比纯白成交悬停卡片。 */
 (function (root) {
   "use strict";
@@ -139,7 +139,8 @@
           date_et: dateEt,
           hm_et: hmEt,
           hms_et: hmsEt || hmEt,
-          us_session: usSession
+          us_session: usSession,
+          link: item.link
         }
       };
     }
@@ -208,19 +209,10 @@
       var sideKey = f.side === "SELL" ? "sell" : "buy";
       var bkt = slot[sideKey];
       if (!bkt) {
-        bkt = {
-          side: f.side,
-          qty: 0,
-          notional: 0,
-          avgPrice: 0,
-          fillCount: 0,
-          orderKeys: {},
-          orderCount: 0,
-          latestTime: "",
-          isExt: false
-        };
+        bkt = { side: f.side, qty: 0, notional: 0, avgPrice: 0, fillCount: 0, orderKeys: {}, orderCount: 0, latestTime: "", isExt: false };
         slot[sideKey] = bkt;
       }
+      if (f.link != null) (slot.links = slot.links || []).push({ id: f.link, price: f.price });
       bkt.qty += f.qty;
       bkt.notional += f.qty * f.price;
       bkt.avgPrice = bkt.qty > 0 ? (bkt.notional / bkt.qty) : f.price;
@@ -312,9 +304,10 @@
       var stp = Number(o.stop_price);
       var hasLmt = isFinite(lmt) && lmt > 0 && lmt < 1e9;
       var hasStp = isFinite(stp) && stp > 0 && stp < 1e9 && ot !== "MKT";
-      var px = hasLmt ? lmt : (hasStp ? stp : NaN);
+      var byStop = hasStp && (!hasLmt || ot.indexOf("STP") >= 0);  // 止损限价单画在触发价上，不画在限价上
+      var px = byStop ? stp : (hasLmt ? lmt : NaN);
       if (!isFinite(px)) return;
-      var priceField = hasLmt ? "limit" : "stop";
+      var priceField = byStop ? "stop" : "limit";
       var side = String(o.side || "").trim().toUpperCase();
       var isSell = side === "SELL" || side === "SLD";
       var isManual = !!o.manual;
@@ -447,45 +440,59 @@
     return "";
   }
 
-  function capsuleInnerHtml(o, dispPrice, isDrag) {
-    var sideZh = o.side === "SELL" ? "卖" : "买";
-    var qtyTxt = o.qty > 0 ? (" " + fmtQty(o.qty)) : "";
-    var progTxt = o.qty > 0 ? ('<span class="c-ord-prog">' + esc(fmtQty(o.filled) + "/" + fmtQty(o.qty)) + "</span>") : "";
-    var dragTag = isDrag ? ('<span class="c-ord-arrow">→ ' + esc(fmtPx(dispPrice)) + "</span>") : "";
-    var roTag = o.canAmend ? "" : '<span class="c-ord-ro">只读</span>';
-    var tifTxt = o.tif + (o.outsideRth ? " 盘外" : "");
-    var cancelHtml = o.canCancel
-      ? '<button type="button" class="c-ord-x" data-ord-cancel="' + esc(o.ordKey) + '" title="撤单">✕</button>'
-      : "";
-    return '<span class="c-ord-body" title="' + esc(o.canAmend ? "上下拖动改价，或点击输入新价" : "外部只读委托") + '">' +
-      esc(sideZh + qtyTxt + " " + o.symbol + " " + o.typeZh + " " + fmtPx(dispPrice) + " · " + tifTxt) +
-      dragTag + progTxt + roTag +
-      "</span>" + cancelHtml;
+  /* 同价同方向的合成一个标签，数量是现在生效的总数。能拖能撤的不合，免得分不清动的是哪张 */
+  function mergeSamePrice(orders) {
+    var groups = {}, out = [];
+    shownOrders(orders).forEach(function (o) {
+      var key = o.canAmend || o.canCancel ? o.ordKey : [o.side, o.orderType, fmtPx(o.price)].join("|");
+      if (groups[key]) groups[key].push(o); else out.push(groups[key] = [o]);
+    });
+    return out.map(function (list) {
+      if (list.length < 2) return list[0];
+      var sum = function (k) { return list.reduce(function (n, o) { return n + o[k]; }, 0); };
+      return Object.assign({}, list[0], { qty: sum("qty"), filled: sum("filled"), remaining: sum("remaining"), count: list.length, parentId: list.every(function (o) { return o.parentId; }) ? list[0].parentId : 0 });
+    });
+  }
+
+  /* 等进场成交才生效的止盈止损不画，点中那张进场单（key）才露出来 */
+  function parentOf(o, orders) {
+    return o.parentId > 0 ? orders.filter(function (x) { return x.ibOrderId === o.parentId && !(x.filled > 0) && String(x.raw.client_id) === String(o.raw.client_id); })[0] : null;
+  }
+  function shownOrders(orders, key) {
+    return orders.filter(function (o) { var p = parentOf(o, orders); return !p || p.ordKey === key; });
+  }
+
+  /* 图上的挂单线，和自动交易那张图同一种画法：标签靠右，止损灰、买绿、卖红 */
+  function orderRefs(orders, key, drag) {
+    var all = orders || [], out = [], open = shownOrders(all, key).filter(function (o) { return parentOf(o, all); });
+    mergeSamePrice(all).concat(open).forEach(function (o) {
+      var moving = drag && drag.active && drag.moved && drag.ordKey === o.ordKey, stop = o.orderType.indexOf("STP") >= 0 || o.orderType.indexOf("TRAIL") >= 0;
+      var kind = stop ? "stop" : o.kind, name = stop ? "止损 " : (o.parentId ? "止盈 " : o.kind === "sell" ? "卖 " : "买 ") + fmtQty(o.qty) + " ";
+      if (moving) out.push({ price: o.price, kind: kind, ghost: true });
+      out.push({
+        price: moving ? drag.previewPrice : o.price, kind: kind, label: name + fmtPx(o.price) + (moving ? " → " + fmtPx(drag.previewPrice) : ""),
+        ordKey: o.ordKey, canAmend: o.canAmend, wait: open.indexOf(o) >= 0, on: o.ordKey === key
+      });
+    });
+    return out.sort(function (a, b) { return b.price - a.price; });
+  }
+
+  /* 点中一张挂单后的小卡：什么单、多久有效、成交多少，改价和撤单都在这 */
+  function orderCardHtml(o) {
+    return "<span>" + esc(o.typeZh + " · " + o.tif + (o.outsideRth ? " 盘外" : "") + (o.count > 1 ? " · " + o.count + " 张" : "") + (o.filled > 0 ? " · 成交 " + fmtQty(o.filled) + "/" + fmtQty(o.qty) : "")) + "</span>" +
+      (o.canAmend ? '<button type="button" data-ord-amend="' + esc(o.ordKey) + '">改</button>' : "") +
+      (o.canCancel ? '<button type="button" data-ord-cancel="' + esc(o.ordKey) + '" aria-label="撤单">✕</button>' : "");
   }
 
   function renderOverlays(el, m, opts) {
     var layers = ensureLayers(el);
     if (!layers || !m) return;
     var showOrders = !!(opts && opts.showHoldings);
-    var orders = showOrders && Array.isArray(el._stockOrders) ? el._stockOrders : [];
-    var dragState = el._ordDragState || null;
+    var orders = showOrders && Array.isArray(el._stockOrders) ? mergeSamePrice(el._stockOrders) : [];
 
     if (layers.autoYBtn) {
       var manualY = !!(el._yRange || (typeof el._yScale === "number" && Math.abs(el._yScale - 1) > 0.005));
       layers.autoYBtn.hidden = !manualY;
-    }
-
-    if (dragState && dragState.active) {
-      // 拖拽期间冻结胶囊 DOM 重建，仅平滑更新目标胶囊纵向位置与预览文案
-      var activeNode = layers.ordLayer && layers.ordLayer.querySelector
-        ? layers.ordLayer.querySelector('[data-ord-key="' + dragState.ordKey.replace(/"/g, '\\"') + '"]')
-        : null;
-      if (activeNode && dragState.order) {
-        var dyCss = priceToCssY(dragState.previewPrice, m);
-        if (isFinite(dyCss)) activeNode.style.top = dyCss.toFixed(1) + "px";
-        activeNode.innerHTML = capsuleInnerHtml(dragState.order, dragState.previewPrice, true);
-      }
-      return;
     }
 
     if (!orders.length) {
@@ -497,40 +504,22 @@
 
     var minY = m.topInset * m.scaleY;
     var maxY = Math.max(minY + 1, (m.ph - m.botInset) * m.scaleY);
-    var plotLeftPx = m.plotL * m.scaleX;
-    var plotWidthPx = m.plotW * m.scaleX;
-    var centerX = Math.round(plotLeftPx + plotWidthPx * 0.44);
-
-    var visible = [];
-    var topEdges = [];
-    var botEdges = [];
+    var topEdges = [], botEdges = [], sel = null, selY = 0;
     orders.forEach(function (o) {
       var cy = priceToCssY(o.price, m);
       if (!isFinite(cy)) return;
-      if (o.price > m.hi || cy < minY) {
-        topEdges.push(o);
-      } else if (o.price < m.lo || cy > maxY) {
-        botEdges.push(o);
-      } else {
-        visible.push({ o: o, rawY: cy, dispY: cy });
-      }
+      if (o.price > m.hi || cy < minY) topEdges.push(o);
+      else if (o.price < m.lo || cy > maxY) botEdges.push(o);
+      else if (o.ordKey === el._ordSel) { sel = o; selY = cy; }
     });
-
-    visible.sort(function (a, b) { return a.rawY - b.rawY; });
-    var MIN_GAP = 24;
-    for (var i = 1; i < visible.length; i++) {
-      if (visible[i].dispY - visible[i - 1].dispY < MIN_GAP) {
-        visible[i].dispY = Math.min(maxY - 12, visible[i - 1].dispY + MIN_GAP);
-      }
+    if (!sel && el._ordSel) {  // 点的是露出来的止盈止损
+      sel = el._stockOrders.filter(function (o) { return o.ordKey === el._ordSel && parentOf(o, el._stockOrders); })[0] || null;
+      selY = sel ? priceToCssY(sel.price, m) : 0;
     }
-
     if (layers.ordLayer) {
-      layers.ordLayer.innerHTML = visible.map(function (it) {
-        var o = it.o;
-        return '<div class="c-ord-pill ' + (o.side === "SELL" ? "is-sell" : "is-buy") + (o.canAmend ? " is-amendable" : " is-ro") +
-          '" data-ord-key="' + esc(o.ordKey) + '" style="left:' + centerX + "px;top:" + it.dispY.toFixed(1) + 'px">' +
-          capsuleInnerHtml(o, o.price, false) + "</div>";
-      }).join("");
+      var moving = el._ordDragState && el._ordDragState.active && el._ordDragState.moved;
+      layers.ordLayer.innerHTML = !sel || moving || !(selY >= minY && selY <= maxY) ? "" :
+        '<div class="c-ord-card" style="right:' + Math.max(0, Math.round(m.rect.width - (m.plotL + m.plotW) * m.scaleX) + 4) + "px;top:" + (selY + 42 > maxY ? selY - 40 : selY + 12).toFixed(1) + 'px">' + orderCardHtml(sel) + "</div>";
     }
 
     if (layers.edgeTop) {
@@ -700,8 +689,8 @@
     }
 
     function cancelOrderDrag() {
-      if (!el._ordDragState) return false;
-      el._ordDragState = null;
+      if (!el._ordDragState && !el._ordSel) return false;
+      el._ordDragState = el._ordSel = null;
       if (layers.dragWarn) layers.dragWarn.hidden = true;
       if (callbacks && callbacks.redraw) callbacks.redraw();
       return true;
@@ -754,13 +743,21 @@
           if (ordC && ordC.canCancel) dispatchOrderCancel(ordC);
           return;
         }
+        var amendBtn = ev.target && ev.target.closest ? ev.target.closest("[data-ord-amend]") : null;
+        if (amendBtn) {
+          if (ev.stopPropagation) ev.stopPropagation();
+          var ordA = findLiveOrder(amendBtn.getAttribute("data-ord-amend"));
+          if (ordA && ordA.canAmend) dispatchOrderAmend(ordA, null);
+          return;
+        }
         var pill = ev.target && ev.target.closest ? ev.target.closest("[data-ord-key]") : null;
         if (!pill || (ev.button != null && ev.button !== 0)) return;
         if (ev.stopPropagation) ev.stopPropagation();
         if (ev.preventDefault) ev.preventDefault();
         var oKey = pill.getAttribute("data-ord-key");
         var ord = findLiveOrder(oKey);
-        if (!ord || !ord.canAmend) return;
+        if (!ord) return;
+        if (!ord.canAmend) { el._ordSel = el._ordSel === oKey ? null : oKey; if (callbacks && callbacks.redraw) callbacks.redraw(); return; }
         var m = callbacks && callbacks.readMetrics ? callbacks.readMetrics() : null;
         if (!m) return;
         el._ordDragState = {
@@ -776,6 +773,10 @@
         };
       };
       layers.ordLayer.addEventListener("mousedown", onDown);
+      el.addEventListener("mousedown", function (ev) {  // 抢在平移前面：点标签是选单、拖标签是改价，点空白收起小卡
+        if (ev.target && ev.target.closest && ev.target.closest("[data-ord-key]")) onDown(ev);
+        else if (el._ordSel) { el._ordSel = null; if (callbacks && callbacks.redraw) callbacks.redraw(); }
+      }, true);
     }
 
     if (typeof window !== "undefined" && window.addEventListener) {
@@ -814,10 +815,9 @@
         if (layers.dragWarn) layers.dragWarn.hidden = true;
         // 安全校验：拖拽期间若标的切换或目标委托已撤/已成消失，丢弃预览且零改单请求
         var stillLive = ds.symbol === el._symbol ? findLiveOrder(ds.ordKey) : null;
+        if (!ds.moved) el._ordSel = el._ordSel === ds.ordKey ? null : ds.ordKey;
         if (callbacks && callbacks.redraw) callbacks.redraw();
-        if (!stillLive || !stillLive.canAmend) return;
-        var targetPx = ds.moved ? ds.previewPrice : null;
-        dispatchOrderAmend(stillLive, targetPx);
+        if (ds.moved && stillLive && stillLive.canAmend) dispatchOrderAmend(stillLive, ds.previewPrice);
       });
     }
 
@@ -877,37 +877,17 @@
     return { lo: Math.max(0.0001, targetPx - half), hi: targetPx + half };
   }
 
-  function renderOrderLineSvg(parts, ref, ctx) {
-    var dragOrd = ctx.dragOrd;
-    var isDragTarget = !!(dragOrd && ref.ordKey && dragOrd.ordKey === ref.ordKey);
-    var origRp = Number(ref.price);
-    var rp = isDragTarget ? Number(dragOrd.previewPrice) : origRp;
-    if (!isFinite(rp) || rp < ctx.lo || rp > ctx.hi) return;
-    var ry = ctx.yPrice(rp);
-    if (!isFinite(ry) || ry < ctx.topInset || ry > ctx.PH - ctx.botInset) return;
-    var kind = ref.kind === "buy" ? "buy" : "sell";
-    var lbl = String(ref.label || fmtPx(rp));
-    var ordCls = "sd-ord-line sd-ord-line-" + kind + (ref.canAmend === false ? " is-ro" : "");
-    if (isDragTarget && isFinite(origRp) && origRp >= ctx.lo && origRp <= ctx.hi) {
-      var origY = ctx.yPrice(origRp);
-      if (isFinite(origY) && origY >= ctx.topInset && origY <= ctx.PH - ctx.botInset) {
-        parts.push('<line class="sd-ord-ghost sd-ord-line-' + kind + '" x1="' + ctx.plotL.toFixed(1) + '" x2="' + ctx.plotR.toFixed(1) + '" y1="' + origY.toFixed(1) + '" y2="' + origY.toFixed(1) + '"/>');
-      }
-    }
-    var pxTxt = fmtPx(rp);
-    var badgeW = Math.max(46, Math.ceil(pxTxt.length * 7.2) + 12);
-    var badgeX = ctx.plotR + 3;
-    var badgeY = Math.max(ctx.topInset + 1, Math.min(ctx.PH - ctx.botInset - 19, ry - 9));
-    parts.push(
-      '<line class="' + ordCls + '" data-ref-label="' + esc(lbl) + '" x1="' + ctx.plotL.toFixed(1) + '" x2="' + ctx.plotR.toFixed(1) + '" y1="' + ry.toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>' +
-      '<rect class="sd-ord-axis-pill sd-ord-axis-pill-' + kind + '" x="' + badgeX.toFixed(1) + '" y="' + badgeY.toFixed(1) + '" width="' + badgeW.toFixed(1) + '" height="18" rx="3"/>' +
-      '<text class="sd-ord-axis-t" text-anchor="middle" dominant-baseline="middle" x="' + (badgeX + badgeW / 2).toFixed(1) + '" y="' + (badgeY + 9).toFixed(1) + '">' + esc(pxTxt) + "</text>"
-    );
-  }
-
   function renderBarFillsSvg(parts, barFills, bars, ctx) {
     if (!Array.isArray(barFills) || !barFills.length) return;
-    var n = bars.length;
+    var n = bars.length, ends = {};  // 同一对的进和出（link 相同）连一条浅色虚线，画在箭头下面
+    barFills.forEach(function (entry) {
+      (entry.links || []).forEach(function (l) {
+        var x = ctx.xAt(entry.idx), y = ctx.yPrice(l.price), from = ends[l.id];
+        if (!isFinite(x) || !isFinite(y) || x < ctx.plotL || x > ctx.plotR) return;
+        if (!from) ends[l.id] = [x, y];
+        else parts.push('<line class="sd-fill-link" x1="' + from[0].toFixed(1) + '" y1="' + from[1].toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>');
+      });
+    });
     barFills.forEach(function (entry) {
       if (!entry || entry.idx == null || entry.idx < 0 || entry.idx >= n) return;
       var barObj = bars[entry.idx];
@@ -1064,7 +1044,6 @@
     clearOverlays: clearOverlays,
     scaleYRange: scaleYRange,
     centerYRange: centerYRange,
-    renderOrderLineSvg: renderOrderLineSvg,
     renderBarFillsSvg: renderBarFillsSvg,
     splitExecId: splitExecId,
     extractStockFills: extractStockFills,
@@ -1072,6 +1051,8 @@
     extractStockOrders: extractStockOrders,
     ensureLayers: ensureLayers,
     renderOverlays: renderOverlays,
+    mergeSamePrice: mergeSamePrice,
+    orderRefs: orderRefs,
     showFillTip: showFillTip,
     hideFillTip: hideFillTip,
     barFillSummaryHtml: barFillSummaryHtml,

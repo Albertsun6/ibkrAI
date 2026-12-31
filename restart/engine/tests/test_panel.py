@@ -158,7 +158,7 @@ def test_no_submit_button_in_templates():
     templates = list((ROOT / "src" / "ibkr_engine" / "web" / "templates").rglob("*.html"))
     static = list((ROOT / "src" / "ibkr_engine" / "web" / "static").rglob("*"))
     for path in templates + static:
-        if not path.is_file():
+        if not path.is_file() or path.suffix == ".woff2":
             continue
         text = path.read_text(encoding="utf-8")
         assert 'action="/actions/submit"' not in text

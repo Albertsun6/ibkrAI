@@ -608,6 +608,7 @@ const nodes = { "ledger-root": ledgerHost, "history-panel": histPanel };
 const fetchUrls = [];
 const fakeSubbook = {
   ok: true, start_date: "2026-12-01", end_date: "2026-12-03", cutoff_date: "2026-12-03",
+  account_return: { pct: 13.1, max_drawdown_pct: -5, start: "2026-12-01", end: "2026-12-03" },
   default_owner: "partner",
   people: [{ id: "partner", name: "合作", active: true }],
   owners: [{ id: "partner", name: "合作", trade_net_pnl_usd: 296, unrealized_pnl_usd: 0 }],
@@ -656,6 +657,7 @@ setTimeout(() => {
   for (const lbl of ["天数", "笔数", "股数", "成交额", "已实现", "未实现"]) {
     if (!html.includes(lbl)) throw new Error("顶栏缺少统计项: " + lbl);
   }
+  if (!html.includes("收益率") || !html.includes("+13.10%")) throw new Error("顶栏缺少账户收益率");
   const plain = html.replace(/<[^>]+>/g, " ");
   if (plain.includes("USD") || plain.includes("$") || /笔数\s*\d+\s*笔/.test(plain)) {
     throw new Error("按日视图存在冗余单位文案");

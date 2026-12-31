@@ -277,6 +277,27 @@ def test_flatten_mode_locks_qty_auto_cancels_engine_and_tws_orders_and_guards_ra
     assert len(_live_orders(gw)) == 1
 
 
+def test_max_qty_says_when_pending_orders_cannot_be_read(engine, fake, monkeypatch):
+    """读不到挂单：数量照给（盈透算的），但写明在途没读到，也不把这次结果存下来。"""
+    fake.set_account_extra({"AvailableFunds": 80_000.0, "BuyingPower": 320_000.0})
+    _arm_v7(engine, fake, init_margin_rate=0.25, short_margin_rate=0.50)
+    from ibkr_engine.trading.flatten_max import compute_ticket_max_qty
+
+    ask = lambda: compute_ticket_max_qty(engine, {"symbol": "AAPL", "side": "BUY", "order_type": "LMT", "limit_price": 171.0}, actor="t")  # noqa: E731
+    real = engine.broker.open_orders
+
+    def broken():
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(fake, "open_orders", broken)
+    first = ask()
+    monkeypatch.setattr(fake, "open_orders", real)
+    second = ask()
+    assert first["max_qty"] == second["max_qty"] > 0
+    assert "在途没读到" in first["hint"] and first["pending_same_qty"] is None
+    assert "在途没读到" not in second["hint"] and second["pending_same_qty"] == 0
+
+
 def test_max_qty_bidirectional_cross_zero_short_fallback_and_cache(engine, fake):
     """POST /api/order-ticket/max-qty：CSRF 强拦截、选项 A 跨零轴反手、禁空降级与 3s 缓存。"""
     fake.set_positions([Position("AAPL", 265598, qty=600.0, avg_cost=180.0, market_price=190.0)])
@@ -448,7 +469,7 @@ const qa = (s) => document.querySelectorAll(s);
   const attHtml = q(".ot-att-bar").innerHTML;
   const noAttSub = attHtml.indexOf("括号单") < 0 && attHtml.indexOf("触发挂单") < 0;
   const footText = q(".otfoot").textContent;
-  const conciseFoot = footText.indexOf("USD") < 0 && footText.indexOf("超额流动") < 0 && footText.indexOf("金额") >= 0 && footText.indexOf("可用") >= 0;
+  const conciseFoot = footText.indexOf("USD") < 0 && footText.indexOf("距强平") < 0 && footText.indexOf("金额") >= 0 && footText.indexOf("可用") >= 0;
 
   // 2) ±50 步进 + 最低 1 点 + 回到 50
   q("[data-o='inc'][data-f='qty']").click();
@@ -462,18 +483,18 @@ const qa = (s) => document.querySelectorAll(s);
 
   // 3) 分离式 TIF + 盘外胶囊 + 价格管理算法默认全开
   const tifVal = q("select[data-f='tif']").value;
-  const rthChecked = !!q("input[data-f='rth']").checked && q(".rth-chk").classList.contains("on");
+  const rthChecked = q("select[data-f='sess']").value === "extended";
   const pmaChecked = !!q("input[data-f='pma']").checked && q(".pma-chk").classList.contains("on");
   const typeSel = q("select[data-f='type']");
   typeSel.value = "MKT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
-  const rthDisabledOnMkt = !!q("input[data-f='rth']").disabled && !q("input[data-f='rth']").checked;
+  const rthDisabledOnMkt = !!q("select[data-f='sess']").disabled && q("select[data-f='sess']").value === "rth";
   typeSel.value = "LOC";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
   const locTifDay = q("select[data-f='tif']").value === "DAY";
   typeSel.value = "LMT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
-  const restoredAfterLoc = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked;
+  const restoredAfterLoc = q("select[data-f='tif']").value === "GTC" && q("select[data-f='sess']").value === "extended";
 
   // 4) formEpoch 丢弃过期「最多」响应 + 正常「最多」展示 .ot-allin-note
   q("[data-o='qmax']").click();
@@ -513,9 +534,9 @@ const qa = (s) => document.querySelectorAll(s);
   // 7) 从「平仓」切回「买入」与「卖出」，默认恢复 100 / GTC / 盘外 / 价格管理算法
   q("[data-o='side'][data-v='buy']").click();
   const qtyResetAfterFlat = q("input[data-f='qty']").value;
-  const buyDefaultsAfterFlat = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked && !!q("input[data-f='pma']").checked;
+  const buyDefaultsAfterFlat = q("select[data-f='tif']").value === "GTC" && q("select[data-f='sess']").value === "extended" && !!q("input[data-f='pma']").checked;
   q("[data-o='side'][data-v='sell']").click();
-  const sellDefaults = q("select[data-f='tif']").value === "GTC" && !!q("input[data-f='rth']").checked && !!q("input[data-f='pma']").checked;
+  const sellDefaults = q("select[data-f='tif']").value === "GTC" && q("select[data-f='sess']").value === "extended" && !!q("input[data-f='pma']").checked;
 
   process.stdout.write(JSON.stringify({
     openedByDefault, hasCloseTab, hasQtyModeBtn, hasOccBanner, noBilingualType, presets, stkQuoteLabels,

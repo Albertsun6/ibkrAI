@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from ibkr_engine import features
 from ibkr_engine.bookkeeping import fetch_live_positions_safe, list_people
 from ibkr_engine.engine_flex import effective_flex_report_meta
+from ibkr_engine.owner_change import _report
+from ibkr_engine.row_numbers import number_report
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
@@ -77,7 +79,6 @@ def register_trader_routes(
             trader_config=engine.store.get_trader_config(),
             settlements=engine.store.list_trader_settlements(),
             borrow_fees=engine.store.list_flex_borrow_fees(),
-            interest_summary=engine.store.get_interest_summary(),
             interest_vouchers=engine.store.list_flex_interest_vouchers(),
             flex_dividends=engine.store.list_flex_dividends(),
             people=list_people(engine.store, include_inactive=True),
@@ -98,6 +99,7 @@ def register_trader_routes(
             daily_pnl_usd=daily_pnl,
             cache_key=cache_key,
         )
+        number_report(engine.store, res, lambda: _report(engine.store, raw_execs, positions, flex_meta["coverage_to"]))
         res["valuation_available"] = val_ok
         res["valuation_error"] = val_err
         res["flex_meta"]["last_ok_at"] = flex_meta["last_ok_at"]
@@ -110,7 +112,11 @@ def register_trader_routes(
 
     @app.get("/api/reports/subbook")
     def api_reports_subbook(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
-        return _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
+        from ibkr_engine.pnl_reports import account_return
+
+        rep = _build_subbook(start=start, end=end, symbol=symbol, trader=trader)
+        rep["account_return"] = account_return(*nav_and_flow_dates(), rep["start_date"], rep["end_date"])
+        return rep
 
     @app.get("/api/reports/subbook.csv")
     def api_reports_subbook_csv(start: str = "", end: str = "", symbol: str = "", trader: str = ""):
@@ -166,7 +172,7 @@ def register_trader_routes(
 
     @app.get("/api/reports/traders/config")
     def api_traders_config_get() -> dict[str, Any]:
-        return {"ok": True, "config": engine.store.get_trader_config()}
+        return {"ok": True, "config": engine.store.get_trader_config(), "flex_meta": effective_flex_report_meta(engine)}
 
     @app.put("/api/reports/traders/config")
     async def api_traders_config_put(request: Request):

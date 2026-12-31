@@ -1,0 +1,391 @@
+"""和盈透 Gateway 的连接。收到的消息排进队列，由主循环一条条处理；发单只走 guard.GuardedClient。"""
+
+from __future__ import annotations
+
+import logging
+import queue
+import threading
+import time
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from ibapi.contract import Contract
+from ibapi.execution import ExecutionFilter
+from ibapi.order import Order as IbOrder
+from ibapi.order_cancel import OrderCancel
+from ibapi.wrapper import EWrapper
+
+from ibkr_engine.grid.simulate import day_open
+from ibkr_engine.ib.readonly import parse_ib_error
+from ibkr_engine.ib_time import parse_ib_time
+from papertrader import guard
+
+log = logging.getLogger("papertrader")
+SYNC = {"positions", "account", "execs", "orders"}
+LOST = 60       # 要了多久还没给全，当作丢了
+TAGS = "NetLiquidation,ExcessLiquidity"
+
+
+def contract_of(plan: dict[str, Any]) -> Contract:
+    c = Contract()
+    c.symbol, c.currency = plan["symbol"].replace(".", " "), "USD"
+    if plan["symbol"] == "MNQ":
+        c.secType, c.exchange, c.lastTradeDateOrContractMonth = "FUT", "CME", plan["contract"]
+    else:
+        c.secType, c.exchange = "STK", "SMART"
+    return c
+
+
+def stamp(ts: int) -> str:
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y%m%d-%H:%M:%S")
+
+
+def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
+    x = IbOrder()
+    x.account, x.orderRef, x.transmit = account, o.ref, transmit
+    x.action = "BUY" if o.side > 0 else "SELL"
+    x.totalQuantity, x.orderType = Decimal(o.qty), o.type
+    if not o.after:
+        x.lmtPrice = o.price
+    x.outsideRth = True
+    x.tif = "GTC"  # 止盈、止损、到点平仓要活过程序断线
+    if o.trigger:
+        x.auxPrice = o.trigger
+    if o.until:
+        x.tif, x.goodTillDate = "GTD", stamp(o.until)
+    if o.after:
+        x.goodAfterTime = stamp(o.after)
+    if o.parent:
+        x.parentId = o.parent
+    if o.oca:
+        x.ocaGroup, x.ocaType = o.group or o.oca, 2  # 一张成交多少，另外两张减多少，同一时间只有一张在市场上
+    return x
+
+
+def _set(v: Any) -> float:
+    """没填的价格，盈透给的是一个极大的数。"""
+    return float(v) if abs(float(v)) < 1e100 else 0.0
+
+
+def exec_ts(text: str) -> float:
+    at = parse_ib_time(str(text))
+    return at.timestamp() if at else time.time()
+
+
+class Gateway(EWrapper):
+    """对外：connect、place、cancel、watch、refresh。收到的事通过 pump() 交给 Trader。"""
+
+    def __init__(self, trader: Any, port: int) -> None:
+        EWrapper.__init__(self)
+        self.t, self.port = trader, port
+        self.inbox: queue.Queue = queue.Queue()
+        self.client = guard.GuardedClient(self, trader, trader.venue)
+        self.fatal = ""
+        self.contracts: dict[int, Contract] = {}
+        self.req = 1000
+        self.asking: dict[int, tuple[str, Any]] = {}
+        self.missing: set[str] = set()
+        self.listed = False     # 挂单给全了，等成交明细也到齐再对账
+        self.listed_at = 0.0
+        self.busy = self.again = False  # 正在等一份挂单；等的时候又有人要
+        self.asked = 0.0
+        self.summary = 0
+        self.mine: set[int] = set()
+        self.others: dict[int, dict[str, Any]] = {}
+        self.found: dict[int, list[Any]] = {}
+        self.rows: dict[int, list[list[float]]] = {}
+        self.watching: dict[str, list[int]] = {}
+        self.up = False
+        self.hello = 0.0
+
+    # ---------- 主循环这边 ----------
+    def pump(self, wait: float) -> None:
+        """处理排着的消息，最多等 wait 秒。每条处理完就把要发的单发掉。"""
+        end = time.monotonic() + wait
+        while True:
+            try:
+                fn, args = self.inbox.get(timeout=max(0.0, end - time.monotonic()))
+            except queue.Empty:
+                return
+            fn(*args)
+            self.t.flush()
+
+    def _put(self, fn: Any, *args: Any) -> None:
+        self.inbox.put((fn, args))
+
+    def connect(self) -> None:
+        self.client = guard.GuardedClient(self, self.t, self.t.venue)
+        self.up, self.watching, self.asking = False, {}, {}
+        self.missing, self.hello = set(SYNC), time.monotonic()
+        self.busy = self.again = False
+        self.client.connect(guard.HOST, self.port, self.t.venue.client_id)
+        if self.client.isConnected():
+            threading.Thread(target=self.client.run, name="ib-reader", daemon=True).start()
+
+    def alive(self) -> bool:
+        return self.client.isConnected()
+
+    def close(self) -> None:
+        self.up = False  # 还排着的旧消息不再当真
+        self.client.disconnect()
+
+    def _next(self, what: str, key: Any = None) -> int:
+        self.req += 1
+        self.asking[self.req] = (what, key)
+        return self.req
+
+    def _hello(self, next_id: int) -> None:
+        if not self.alive():  # 刚打完招呼就断了，等重连
+            return
+        if error := self.client.identity_error():
+            if not self.client.accounts and time.monotonic() - self.hello < 5:  # 账号的消息可能晚一步到
+                time.sleep(0.1)
+                return self._put(self._hello, next_id)
+            self.fatal = error
+            self.client.disconnect()
+            return
+        self.up = True
+        self.t.held.clear()  # 盈透只报手里有的，断线时平掉的不会再提，旧数不能留
+        self.t.on_connected(next_id)
+        self.summary = 0
+        self._ask_all()
+
+    def _ask_all(self) -> None:
+        c, self.asked = self.client, time.monotonic()
+        c.reqMarketDataType(max(self.t.venue.kinds))  # 3：有实时就给实时，没订阅就给延迟（只有模拟盘）；1：只要实时
+        if self.summary:
+            c.cancelAccountSummary(self.summary)
+        self.summary = self._next("account")
+        c.reqAccountSummary(self.summary, "All", TAGS)
+        c.reqPositions()
+        self.refresh()
+
+    def refresh(self) -> None:
+        """要一份全部挂单。只看，不绑定别人的单。
+
+        回话不带编号，所以一次只问一份：上一份还没给全又要，就等它给全了丢掉、再问一份。
+        不然上一份的「给全了」会配上刚清空的名单，把活着的单全当成没了。
+        """
+        if self.busy and self.t.now() - self.listed_at < LOST:
+            self.again = True
+            return
+        self.busy, self.again = True, False
+        self.mine, self.others, self.listed, self.listed_at = set(), {}, False, self.t.now()
+        self.client.reqAllOpenOrders()
+
+    def _done(self, what: str) -> None:
+        if not self.up:  # 上一条连接晚到的
+            return
+        if what == "orders":
+            self.busy = False
+            if self.again:
+                return self.refresh()
+        first = what in self.missing
+        self.missing.discard(what)
+        if what == "orders":  # 刚成交的单已经不在挂单里。再要一份成交，看过了才对账，不然会当成被撤、重复平仓
+            self.listed = True
+            self.missing.add("execs")
+            f = ExecutionFilter()
+            f.clientId = self.t.venue.client_id
+            self.client.reqExecutions(self._next("execs"), f)
+        elif what == "execs" and self.listed:
+            self.listed = False
+            self.t.on_snapshot(self.mine, self.others, self.listed_at)
+        if first and not self.missing:
+            self.t.on_synced()
+
+    def fresh_id(self) -> None:
+        self.client.reqIds(-1)
+
+    def place(self, o: Any, r: Any, transmit: bool = True) -> None:
+        c = Contract()
+        c.conId, c.symbol, c.secType, c.currency = r.con_id, r.plan["symbol"].replace(".", " "), r.sec_type, "USD"
+        c.exchange = "CME" if r.sec_type == "FUT" else "SMART"
+        account = self.client.accounts[0] if self.client.accounts else ""
+        x = order_of(o, account, transmit)
+        self.t.store.log(o.oid, "place", {"ref": o.ref, "side": x.action, "qty": o.qty, "type": o.type, "price": o.price, "trigger": o.trigger, "filled": o.filled})
+        self.client.placeOrder(o.oid, c, x)
+
+    def cancel(self, o: Any) -> None:
+        self.t.store.log(o.oid, "cancel", {"ref": o.ref, "perm": o.perm, "by": self.t.who(o)})
+        self.client.cancelOrder(o.oid, OrderCancel())
+
+    def resolve(self, plan: dict[str, Any], then: Any) -> None:
+        """查合约编号和最小变动。then(编号, 类型, 最小变动, 出错说明)。"""
+        self.client.reqContractDetails(self._next("contract", then), contract_of(plan))
+
+    def watch(self, symbol: str, con_id: int, sec_type: str) -> None:
+        if symbol in self.watching:
+            return
+        c = Contract()
+        c.conId, c.exchange = con_id, "CME" if sec_type == "FUT" else "SMART"
+        ids = [self._next(k, symbol) for k in ("quote", "bars", "minutes")]
+        self.watching[symbol] = ids
+        self.client.reqMktData(ids[0], c, "", False, False, [])
+        self.client.reqRealTimeBars(ids[1], c, 5, "TRADES", False, [])
+        self.client.reqHistoricalData(ids[2], c, "", "2 D", "1 min", "TRADES", 0, 2, False, [])
+
+    def unwatch(self, symbol: str) -> None:
+        ids = self.watching.pop(symbol, None)
+        self.asking.update((i, ("old", "")) for i in ids or ())  # 晚到的回话不再当真；号留着，免得被认成单号
+        if ids and self.alive():
+            self.client.cancelMktData(ids[0])
+            self.client.cancelRealTimeBars(ids[1])
+
+    # ---------- 盈透那边来的，在读取线程里，只排队 ----------
+    def managedAccounts(self, accountsList: str) -> None:  # noqa: N802, N803
+        self.client.accounts = [a.strip().upper() for a in accountsList.split(",") if a.strip()]
+
+    def nextValidId(self, orderId: int) -> None:  # noqa: N802, N803
+        self._put(self.t.on_next_id if self.up else self._hello, orderId)
+
+
+    def connectionClosed(self) -> None:  # noqa: N802
+        self._put(self._closed)
+
+    def _closed(self) -> None:
+        if not self.alive():  # 已经重新连上的，是上一条连接晚到的消息
+            self.t.on_disconnected()
+
+    def error(self, *args: Any, **kwargs: Any) -> None:
+        self._put(self._error, *parse_ib_error(*args, **kwargs))
+
+    def _masked(self, text: str) -> str:
+        """盈透的话要写进日志和页面，去掉账户号。"""
+        for account in self.client.accounts:
+            text = text.replace(account, "***")
+        return text
+
+    def _error(self, rid: int, code: int, text: str) -> None:
+        text = self._masked(text)
+        if code == 326:
+            self.fatal = f"客户端编号 {self.t.venue.client_id} 被占用，可能已经有一个在跑"
+            self.client.disconnect()
+        elif code == 1100:
+            self.t.on_disconnected("Gateway 和盈透断开了")
+        elif code in (1101, 1102) and self.up:
+            for symbol in list(self.watching):
+                self.unwatch(symbol)
+            self.missing |= set(SYNC)  # 断的时候在别处平掉的，持仓不重新要就一直是旧数
+            self.t.held.clear()
+            self.t.on_connected(self.t.next_id)
+            self._ask_all()
+        elif rid in self.asking:
+            what, key = self.asking[rid]
+            if what == "contract":
+                key(0, "", 0.0, f"找不到这只：{text}"[:120])
+            elif what in ("quote", "bars", "minutes") and not 2100 <= code < 2200 and key in self.t.feeds:
+                self.t.feeds[key].error = f"行情：{code} {text}"[:120]
+                log.warning("%s 行情 %s %s", key, code, text)
+        elif rid in self.t.orders:
+            self.t.on_error(rid, code, text)
+        elif code not in (2104, 2106, 2107, 2108, 2119, 2158):
+            log.info("盈透 %s %s %s", rid, code, text)
+
+    def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
+        self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
+                  int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
+
+    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
+        self.t.next_id = max(self.t.next_id, oid + 1 if oid < self.t.next_id + 10_000 else 0)  # 手动下的单用过的号，新单号要比它大
+        if client == self.t.venue.client_id and oid in self.t.orders:
+            self.mine.add(oid)
+            self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why))
+        elif status not in ("Cancelled", "ApiCancelled", "Filled", "Inactive"):
+            self.others[perm or -oid] = {"con_id": con_id, "client": client}
+
+    def openOrderEnd(self) -> None:  # noqa: N802
+        self._put(self._done, "orders")
+
+    def orderStatus(self, orderId, status, filled, remaining, avgFillPrice, permId, parentId, lastFillPrice, clientId, whyHeld, mktCapPrice) -> None:  # noqa: N802, N803
+        if clientId == self.t.venue.client_id:
+            self._put(self._status, int(orderId), str(status), int(filled), int(permId))
+
+    def _status(self, oid: int, status: str, filled: int, perm: int) -> None:
+        self.t.on_order(oid, status, filled, perm=perm)
+
+    def execDetails(self, reqId, contract, execution) -> None:  # noqa: N802, N803
+        e = execution
+        if int(e.clientId) == self.t.venue.client_id:
+            side = 1 if str(e.side).upper() in ("BOT", "BUY") else -1
+            self._put(self.t.on_exec, int(e.orderId), str(e.execId), side, int(e.shares), float(e.price), exec_ts(e.time))
+
+    def execDetailsEnd(self, reqId) -> None:  # noqa: N802, N803
+        self._put(self._done, "execs")
+
+    def commissionAndFeesReport(self, report) -> None:  # noqa: N802, N803
+        fee = float(report.commissionAndFees)
+        if 0 <= fee < 1e6:
+            self._put(self.t.on_fee, str(report.execId), fee)
+
+    def position(self, account, contract, position, avgCost) -> None:  # noqa: N803
+        self._put(self.t.on_position, int(contract.conId), int(position))
+
+    def positionEnd(self) -> None:  # noqa: N802
+        self._put(self.t.on_positions)
+        self._put(self._done, "positions")
+
+    def accountSummary(self, reqId, account, tag, value, currency) -> None:  # noqa: N802, N803
+        try:
+            self._put(self.t.account.__setitem__, str(tag), float(value))
+        except ValueError:
+            pass
+
+    def accountSummaryEnd(self, reqId) -> None:  # noqa: N802, N803
+        self._put(self._done, "account")
+
+    def contractDetails(self, reqId, contractDetails) -> None:  # noqa: N802, N803
+        self.found.setdefault(reqId, []).append(contractDetails)
+
+    def contractDetailsEnd(self, reqId) -> None:  # noqa: N802, N803
+        self._put(self._resolved, reqId)
+
+    def _resolved(self, rid: int) -> None:
+        got = {d.contract.conId: d for d in self.found.pop(rid, [])}
+        then = self.asking.pop(rid)[1]
+        if len(got) != 1:
+            return then(0, "", 0.0, "找不到这只" if not got else "对应不止一只，分不清")
+        d = next(iter(got.values()))
+        tick = 0.25 if d.contract.symbol == "MNQ" else max(0.01, float(d.minTick or 0.01))
+        then(int(d.contract.conId), str(d.contract.secType), tick, "")
+
+    def _symbol(self, rid: int) -> str:
+        return self.asking.get(rid, ("", ""))[1]
+
+    def marketDataType(self, reqId, marketDataType) -> None:  # noqa: N802, N803
+        self._put(self._kind, reqId, int(marketDataType))
+
+    def _kind(self, rid: int, kind: int) -> None:
+        if f := self.t.feeds.get(self._symbol(rid)):
+            f.kind = kind
+
+    def tickPrice(self, reqId, tickType, price, attrib) -> None:  # noqa: N802, N803
+        if int(tickType) > 2 and 3 not in self.t.venue.kinds:  # 66–68 是延迟的，实盘不看
+            return
+        if kind := {1: "bid", 2: "ask", 66: "bid", 67: "ask", 68: "trade"}.get(int(tickType)):  # 66–68 是延迟的
+            self._put(self._tick, reqId, kind, float(price))
+
+    def _tick(self, rid: int, kind: str, price: float) -> None:
+        if f := self.t.feeds.get(self._symbol(rid)):
+            f.quote(kind, max(0.0, price), self.t.now())
+
+    def realtimeBar(self, reqId, time, open_, high, low, close, volume, wap, count) -> None:  # noqa: A002, N802, N803
+        self._put(self._bar, reqId, int(time), *(float(x) for x in (open_, high, low, close, volume, wap)))
+
+    def _bar(self, rid: int, *bar: Any) -> None:
+        if (symbol := self._symbol(rid)) in self.t.feeds:
+            self.t.on_bar(symbol, *bar)
+
+    def historicalData(self, reqId, bar) -> None:  # noqa: N802, N803
+        self.rows.setdefault(reqId, []).append([int(bar.date), *(float(x) for x in (bar.open, bar.high, bar.low, bar.close, bar.volume, bar.wap))])
+
+    def historicalDataEnd(self, reqId, start, end) -> None:  # noqa: N802, N803
+        self._put(self._minutes, reqId)
+
+    def _minutes(self, rid: int) -> None:
+        symbol, now = self._symbol(rid), self.t.now()
+        since = day_open(symbol, int(now))
+        rows = [r for r in self.rows.pop(rid, []) if r[0] >= since and r[0] + 60 <= now]
+        if symbol in self.t.feeds:
+            self.t.on_minutes(symbol, rows)

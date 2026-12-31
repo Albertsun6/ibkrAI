@@ -9,7 +9,7 @@
 4. 任何必需数据缺失或工具报错：报告标题以「巡检失败」开头，列出缺失项；**不得写"正常"**。
 5. 每份报告固定字段：数据时间（美东）、行情状态（`top_status`：REALTIME / DELAYED / FROZEN）、上次成功运行时间（读 `state/last_run.json` 的 `tasks.<本任务>.last_success`；没有 `tasks` 时读平铺键 `<本任务>`）、本次失败的工具调用清单。顶层 `status` 不作数，见 `docs/last_run.md`。
 6. routine 只写 `reports/` 与 `state/`，只推 `claude/reports` 分支；不改 `prompts/`、`rules/`、`.claude/`、`CLAUDE.md`、`docs/`。
-7. 敏感数据最小化：报告不写账户号、邮箱、token。金额与持仓允许出现（私有仓库）。
+7. 敏感数据最小化：报告不写账户号、邮箱、token。本仓库是公开的：真实金额、持仓、成交和报告都不提交，也不推送。
 
 .mcp.json **永不进入本仓库**。付费数据源若要接，只走随问面本机的 user/local scope 配置。
 理由：三条巡检 routine 都挂着本仓库（`sources` 里的 git_repository），云端会话会加载仓库里的 `.mcp.json`；

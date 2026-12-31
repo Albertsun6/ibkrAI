@@ -156,12 +156,17 @@ def order_storage_key(perm_id: int, client_id: int, order_id: int) -> str:
     return f"tmp:{int(client_id or 0)}:{int(order_id or 0)}"
 
 
+AUTO_TRADE_CLIENT_IDS = (75, 77)  # 自动交易下单程序的编号：模拟盘 papertrader/guard.py，实盘 papertrader/live.py
+
+
 def is_manual_order(order: ObservedOrder, engine_client_id: int) -> bool:
     """clientId 不是本引擎的，就是手动单（网页 / App / TWS，常见 clientId 0）。"""
     return int(getattr(order, "client_id", 0) or 0) != int(engine_client_id)
 
 
 def order_source_zh(order: ObservedOrder, engine_client_id: int) -> str:
+    if int(getattr(order, "client_id", 0) or 0) in AUTO_TRADE_CLIENT_IDS:
+        return "自动交易"
     return "手动单" if is_manual_order(order, engine_client_id) else "引擎单"
 
 
@@ -174,7 +179,7 @@ def fill_source_zh(client_id: int, client_known: bool, engine_client_id: int) ->
         return ""
     if int(client_id or 0) == int(engine_client_id):
         return "引擎单"
-    return "手动单"
+    return "自动交易" if int(client_id or 0) in AUTO_TRADE_CLIENT_IDS else "手动单"
 
 
 @dataclass(frozen=True)

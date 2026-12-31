@@ -143,12 +143,11 @@ FUNNEL_WITH_TAILSCALE_AUTH_WARNING = (
 
 # 未确认只读时的灰色说明（不再当红/黄告警，也不发 webhook）。
 READONLY_UNCONFIRMED_WARNING = (
-    "合天软件锁已生效（placeOrder 已封死）。"
-    "网关 Read-Only API 无法自动确认，请在 IB Gateway → Configuration → API → Settings 自查已勾选。"
+    "每一笔都要你本人确认。网关 Read-Only API 无法自动确认，勾着就发不出订单。"
 )
-# 新安装默认能下单，不能说「已封死」。
+# 新安装能下单时用这一句。
 READONLY_FOLLOW_NOTE = (
-    "能不能下单看 Gateway 的 Read-Only API：勾着就发不出订单，合天没法提前查到。每一笔都要你本人确认。"
+    "能不能下单看 Gateway 的 Read-Only API：勾着就发不出订单。每一笔都要你本人确认。"
 )
 READONLY_CONFIRMED_NOTE = "网关只读已确认（收到 321）"
 
@@ -290,6 +289,7 @@ ALLOWED_ECLIENT_METHODS = frozenset(
         "reqPnLSingle",
         "cancelPnLSingle",
         "reqAllOpenOrders",
+        "reqIds",  # 只问下一个能用的单号，不下单
         "reqCompletedOrders",
         "reqExecutions",
         "reqAccountUpdates",

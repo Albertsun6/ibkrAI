@@ -242,24 +242,24 @@ class EngineTicketFacadeMixin:
 
     def orders_archive(self, *, symbol: str = "", status: str = "", source: str = "", limit: int = 200) -> dict:
         from ibkr_engine.order_history_store import query_orders_archive
+        from ibkr_engine.row_numbers import number_orders
 
         broker_completed = (
             self.broker.completed_orders()
             if self.broker.is_connected() and hasattr(self.broker, "completed_orders")
             else None
         )
-        return {
-            "ok": True,
-            "rows": query_orders_archive(
-                self.store.conn,
-                symbol=symbol,
-                status=status,
-                source=source,
-                limit=limit,
-                broker_completed=broker_completed,
-                engine_client_id=int(getattr(self.cfg, "ib_client_id", 0) or 0),
-            ),
-        }
+        rows = query_orders_archive(
+            self.store.conn,
+            symbol=symbol,
+            status=status,
+            source=source,
+            limit=limit,
+            broker_completed=broker_completed,
+            engine_client_id=int(getattr(self.cfg, "ib_client_id", 0) or 0),
+        )
+        number_orders(self.store, rows, oldest_last=True)
+        return {"ok": True, "rows": rows}
 
     def orders_archive_csv(self, *, symbol: str = "", status: str = "", source: str = "", limit: int = 500) -> str:
         from ibkr_engine.order_history_store import render_orders_archive_csv

@@ -2,12 +2,14 @@
 (function (root) {
   "use strict";
 
+  function byNo(r) { return root.DeskTable.rowNum(r.no); }
+
   var SCHEMAS = {
     ledger_pnl: {
       columns: [
+        { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
-        { k: "seq", t: "编号", w: 58, l: true, group: "基础", sort: function (r) { return Number(r.seq || 0); } },
-        { k: "trade_date", t: "日期", w: 96, l: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
+        { k: "trade_date", t: "日期", w: 112, l: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
         { k: "symbol", t: "股票", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "direction_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.direction_zh || ""; } },
         { k: "qty", t: "数量", w: 72, group: "成交", sort: function (r) { return Number(r.qty || 0); } },
@@ -20,7 +22,8 @@
     },
     ledger_daily: {
       columns: [
-        { k: "trade_date", t: "日期", w: 102, l: true, pin: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
+        { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
+        { k: "trade_date", t: "日期", w: 112, l: true, pin: true, group: "基础", sort: function (r) { return r.trade_date || ""; } },
         { k: "order_count", t: "成交单数", w: 84, group: "统计", sort: function (r) { return Number(r.order_count || 0); } },
         { k: "closed_count", t: "平仓笔数", w: 84, group: "统计", sort: function (r) { return Number(r.closed_count || 0); } },
         { k: "total_qty", t: "股数", w: 88, group: "成交", sort: function (r) { return Number(r.total_qty || 0); } },
@@ -33,6 +36,7 @@
     },
     ledger_pos: {
       columns: [
+        { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
         { k: "symbol", t: "股票", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "direction_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.direction_zh || ""; } },
@@ -47,6 +51,7 @@
     },
     ledger_symbol: {
       columns: [
+        { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "symbol", t: "股票", w: 146, l: true, pin: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "closed_count", t: "笔数", w: 68, group: "统计", sort: function (r) { return Number(r.closed_count != null ? r.closed_count : (r.trade_count || 0)); } },
         { k: "win_rate_pct", t: "胜率", w: 74, group: "统计", sort: function (r) { return r.win_rate_pct == null ? -1 : Number(r.win_rate_pct); } },
@@ -61,8 +66,9 @@
     },
     ledger_fills: {
       columns: [
+        { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
-        { k: "trade_date", t: "美东交易日", w: 98, l: true, group: "时间", sort: function (r) { return r.trade_date || ""; } },
+        { k: "trade_date", t: "美东交易日", w: 112, l: true, group: "时间", sort: function (r) { return r.trade_date || ""; } },
         { k: "time_hkt", t: "时间(香港)", w: 118, l: true, group: "时间", sort: function (r) { return r.sort_ts || r.time_hkt || ""; } },
         { k: "symbol", t: "代码", w: 146, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "side_zh", t: "方向", w: 58, l: true, group: "基础", sort: function (r) { return r.side_zh || ""; } },
@@ -77,8 +83,9 @@
     },
     bk_journal: {
       columns: [
+        { k: "no", t: "编号", w: 76, l: true, pin: true, stk: 1, group: "基础", sort: byNo },
         { k: "chk", t: "", w: 34, pin: true, chk: true, group: "选择" },
-        { k: "entry_date", t: "日期", w: 96, l: true, group: "基础", sort: function (r) { return r.entry_date || ""; } },
+        { k: "entry_date", t: "日期", w: 112, l: true, group: "基础", sort: function (r) { return r.entry_date || ""; } },
         { k: "kind_zh", t: "科目/类型", w: 162, l: true, group: "基础", sort: function (r) { return (r.kind_zh || "") + (r.category || ""); } },
         { k: "symbol", t: "代码", w: 76, l: true, group: "基础", sort: function (r) { return r.symbol || ""; } },
         { k: "raw_amount", t: "原币", w: 110, absSort: true, group: "金额", sort: function (r) { return Number(r.raw_amount || 0); } },
@@ -89,16 +96,23 @@
       ]
     },
     auto_trade: {
+      since: "num",
       columns: [
-        { k: "symbol", t: "标的", w: 110, l: true, group: "预测", sort: function (r) { return r.symbol; } },
-        { k: "start_ts", t: "开始", w: 106, l: true, group: "预测", sort: function (r) { return r.start_ts; } },
-        { k: "end_ts", t: "截止", w: 106, l: true, group: "预测", sort: function (r) { return r.end_ts; } },
-        { k: "low", t: "预测最低", w: 86, group: "预测", sort: function (r) { return r.low; } },
-        { k: "high", t: "预测最高", w: 86, group: "预测", sort: function (r) { return r.high; } },
-        { k: "strategy", t: "策略", w: 88, l: true, group: "策略", sort: function (r) { return r.strategy; } },
-        { k: "state", t: "状态", w: 84, l: true, group: "状态", sort: function (r) { return r.state; } },
-        { k: "net", t: "模拟盈亏", w: 90, group: "状态" },
-        { k: "act", t: "操作", w: 106, l: true, group: "操作" }
+        { k: "num", t: "编号", w: 70, l: true, pin: true, stk: 1, group: "基础", sort: function (r) { return r.num; } },
+        { k: "symbol", t: "标的", w: 80, l: true, group: "基础", sort: function (r) { return r.symbol; } },
+        { k: "strategy", t: "策略", w: 78, l: true, group: "基础", sort: function (r) { return r.strategy; } },
+        { k: "state", t: "状态", w: 78, l: true, group: "基础", sort: function (r) { return r.state; } },
+        { k: "net", t: "盈亏", w: 92, group: "结果" },
+        { k: "times", t: "次数", w: 60, group: "结果" },
+        { k: "left", t: "剩余", w: 80, group: "时间", sort: function (r) { return r.state === "进行中" ? r.end_ts : 0; } },
+        { k: "day", t: "日期", w: 72, group: "时间", sort: function (r) { return r.start_ts; } },
+        { k: "start", t: "开始", w: 70, group: "时间", sort: function (r) { return r.start_ts; } },
+        { k: "end", t: "截止", w: 112, group: "时间", sort: function (r) { return r.end_ts; } },
+        { k: "low", t: "最低", w: 84, group: "价格", sort: function (r) { return r.low; } },
+        { k: "high", t: "最高", w: 84, group: "价格", sort: function (r) { return r.high; } },
+        { k: "last", t: "现价", w: 84, group: "价格" },
+        { k: "pos", t: "位置", w: 118, l: true, group: "价格" },
+        { k: "live", t: "类型", w: 70, l: true, group: "基础", sort: function (r) { return r.live; } }
       ]
     }
   };
@@ -160,7 +174,7 @@
     var rows = (d && d.by_day) || [];
     var dt = (d && d.daily_totals) || null;
     var schema = getSchema("ledger_daily");
-    var chartHtml = U.dailyPnlChart({ rows: rows, mode: o.chartMode || "cum", modeAttr: "data-lg-daily-mode" });
+    var chartHtml = U.dailyPnlChart({ rows: o.chartMode === "net" && root.DeskBooksOverview ? root.DeskBooksOverview.netRows(o.start, o.end, o.repaint) : rows, mode: o.chartMode || "cum", modeAttr: "data-lg-daily-mode" });
     var totOrders = 0, totClosed = 0, totQty = 0, totNot = 0, totComm = 0, totPnl = 0, totCum = 0, uniqSyms = 0, daysCnt = rows.length;
     if (dt && dt.active_days != null) {
       daysCnt = Number(dt.active_days || rows.length);
@@ -209,7 +223,7 @@
           var c = Math.abs(Number(r.comm_usd || 0));
           return { html: U.fmtNum(-c, true), cls: c > 0.004 ? "dui-down" : "dui-muted" };
         }
-        if (col.k === "net_pnl_usd" && !Number(r.closed_count || 0) && Math.abs(Number(r.net_pnl_usd || 0)) < 0.005) return { html: "未平仓", cls: "dui-muted", tip: "当天没有平仓，盈亏记在以后平仓那天" };
+        if (col.k === "net_pnl_usd" && !Number(r.closed_count || 0) && Math.abs(Number(r.net_pnl_usd || 0)) < 0.005) return { html: "0.00", cls: "dui-muted" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(r.net_pnl_usd || 0, true), cls: U.pnlCls(r.net_pnl_usd || 0) };
         if (col.k === "cum_net_pnl_usd") return { html: U.fmtNum(r.cum_net_pnl_usd || 0, true), cls: U.pnlCls(r.cum_net_pnl_usd || 0) };
         if (col.k === "symbols_summary") return { html: '<span class="dui-muted">' + U.esc(r.symbols_summary || "--") + "</span>" };

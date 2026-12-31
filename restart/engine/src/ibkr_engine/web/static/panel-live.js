@@ -4,6 +4,10 @@
 (function (global) {
   "use strict";
 
+  // 后端每 10 秒最多收 60 帧（ws_panel.py MAX_INBOUND_PER_WINDOW）；隔 200ms 一帧最多 50，再快按住方向键会撞上限
+  var SYNC_GAP_MS = 200;
+  var SYNC_RENEW_MS = 25000;
+
   function createStore() {
     var data = null;
     var listeners = [];
@@ -82,6 +86,9 @@
     var wsReady = false;
     var wsFailStreak = 0;
     var syncSeq = 0;
+    var syncTimer = null;
+    var lastSyncKey = "";
+    var lastSyncAt = 0;
     var lastSnapSeq = 0;
     var minValidSnapSeq = 0;
     var lastSnapEpoch = "";
@@ -199,13 +206,15 @@
             if (global.PageLifecycle) global.PageLifecycle.releaseAll();
             return null;
           }
-          if (!res.ok) return null;
+          if (!res.ok) throw new Error("snapshot " + res.status);
           return res.json();
         })
         .then(function (snap) {
-          if (snap) applySnap(snap);
+          if (!snap || stopped || live) return;
+          emitStatus("fallback", "推送断开，已改兜底刷新");
+          applySnap(snap);
         })
-        .catch(function () {});
+        .catch(function () { if (!stopped && !live) emitStatus("offline", ""); });
     }
 
     function startFallback() {
@@ -220,24 +229,57 @@
       fallbackTimer = global.setInterval(pollSnapshot, ms);
     }
 
-    function sendSyncFrame() {
-      if (!ws || ws.readyState !== 1 || !wsReady || stopped) return false;
-      var payload = {
-        type: "sync",
-        seq: ++syncSeq,
-        tab_id: getTabId(),
+    function canSync() {
+      return !!(ws && ws.readyState === 1 && wsReady && !stopped);
+    }
+
+    function clearSyncTimer() {
+      if (syncTimer) {
+        global.clearTimeout(syncTimer);
+        syncTimer = null;
+      }
+    }
+
+    function currentView() {
+      return {
         visible: isVisible(),
         desk: viewState.desk,
         watchlist: viewState.watchlist,
         detail: viewState.detail,
         option_chain: viewState.option_chain,
       };
+    }
+
+    // 马上发当前状态。连上和切前后台用它，其他走 queueSync
+    function sendSyncFrame() {
+      clearSyncTimer();
+      if (!canSync()) return false;
+      var view = currentView();
       try {
-        ws.send(JSON.stringify(payload));
-        return true;
+        ws.send(JSON.stringify(Object.assign({ type: "sync", seq: ++syncSeq, tab_id: getTabId() }, view)));
       } catch (err) {
         return false;
       }
+      lastSyncKey = JSON.stringify(view);
+      lastSyncAt = Date.now();
+      return true;
+    }
+
+    function syncUnchanged() {
+      return Date.now() - lastSyncAt < SYNC_RENEW_MS && lastSyncKey === JSON.stringify(currentView());
+    }
+
+    // 一次按键会引出好几次声明：和上次一样不发，连着变就合并，到点发当时最新的
+    function queueSync() {
+      if (!canSync()) return false;
+      if (syncTimer || syncUnchanged()) return true;
+      var wait = lastSyncAt + SYNC_GAP_MS - Date.now();
+      if (wait <= 0) return sendSyncFrame();
+      syncTimer = global.setTimeout(function () {
+        syncTimer = null;
+        if (canSync() && !syncUnchanged()) sendSyncFrame();
+      }, wait);
+      return true;
     }
 
     function bindSseSource(source) {
@@ -352,6 +394,7 @@
         if (ws !== sock) return;
         wsReady = false;
         clearWatchdog();
+        clearSyncTimer();
         ws = null;
         if (stopped) {
           live = false;
@@ -394,6 +437,7 @@
       wsReady = false;
       clearRetry();
       clearWatchdog();
+      clearSyncTimer();
       stopFallback();
       closeEs();
       if (global.document && typeof global.document.removeEventListener === "function") {
@@ -428,8 +472,10 @@
           if (Object.prototype.hasOwnProperty.call(patch, "watchlist")) viewState.watchlist = patch.watchlist || { active: false };
           if (Object.prototype.hasOwnProperty.call(patch, "detail")) viewState.detail = patch.detail || null;
           if (Object.prototype.hasOwnProperty.call(patch, "option_chain")) viewState.option_chain = patch.option_chain || null;
+          // 接管期权链是一次动作，内容没变也要发
+          if (patch.option_chain && patch.option_chain.takeover) lastSyncKey = "";
         }
-        return sendSyncFrame();
+        return queueSync();
       },
       subscribeSnapshot: function (fn) {
         return typeof fn === "function" ? store.subscribe(fn) : function () {};

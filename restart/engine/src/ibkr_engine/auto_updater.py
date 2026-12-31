@@ -2,7 +2,7 @@
 
 安全红线：
 - 本模块仅执行受控 Git 快进检查/合并、离体导入预检与本地进程平滑自重启，绝不触碰任何报单接口。
-- 合并前强制完成离体 detached worktree 子进程 import 预检与 4 项服务端交易空闲真值校验。
+- 合并前强制完成离体 detached worktree 子进程 import 预检与服务端交易空闲校验（含自动交易没在跑、也没有快开始的）。
 - 异常一律使用 git reset --keep 回退，绝不清理未跟踪运行数据（data/*.db、.env）。
 """
 
@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import fcntl
+import importlib.util
 import json
 import logging
 import os
@@ -35,6 +36,7 @@ logger = logging.getLogger("ibkr_engine.auto_updater")
 BOOT_ID: str = uuid.uuid4().hex[:12]
 STATE_FILE_NAME = "auto_update.json"
 LOCK_FILE_NAME = "upgrade.lock"
+RUNNING_DIR_NAME = "hetian-running"
 STAGE_DIR_NAME = "upgrade_stage"
 FETCH_CACHE_SEC = 45.0
 MAX_QUARANTINED = 20
@@ -127,6 +129,7 @@ class AutoUpdater:
         self._last_check_mono: float | None = None
         self._last_check_result: dict[str, Any] | None = None
         self._restart_cb: Callable[[], None] | None = None
+        self._shared: Path | None = None
 
     @property
     def state_path(self) -> Path:
@@ -134,7 +137,47 @@ class AutoUpdater:
 
     @property
     def lock_path(self) -> Path:
-        return self.data_dir / LOCK_FILE_NAME
+        return (self._shared_dir() or self.data_dir) / LOCK_FILE_NAME
+
+    def _shared_dir(self) -> Path | None:
+        """同一份代码下几个合天（实盘、模拟盘）共用的地方：这份代码自己的 git 目录。"""
+        if self._shared is None:
+            p = self._run_git(["rev-parse", "--absolute-git-dir"], timeout=4.0)
+            if p.returncode == 0 and p.stdout.strip():
+                self._shared = Path(p.stdout.strip())
+        return self._shared
+
+    def report_busy(self, engine: Any) -> None:
+        """每一轮把自己忙不忙写给同一份代码下的其他合天看：升级换的是大家共用的代码。"""
+        shared = self._shared_dir()
+        if shared is None:
+            return
+        busy, reason = self.check_trading_busy(engine)
+        folder = shared / RUNNING_DIR_NAME
+        folder.mkdir(exist_ok=True)
+        tmp = folder / f"{os.getpid()}.tmp"
+        tmp.write_text(json.dumps({"at": time.time(), "busy": reason if busy else ""}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(folder / f"{os.getpid()}.json")
+
+    def _others_busy(self) -> str:
+        shared = self._shared_dir()
+        for path in sorted((shared / RUNNING_DIR_NAME).glob("*.json")) if shared else []:
+            try:
+                pid = int(path.stem)
+                if pid == os.getpid():
+                    continue
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    path.unlink(missing_ok=True)
+                    continue
+                row = json.loads(path.read_text(encoding="utf-8"))
+                # 超过 10 分钟没更新，多半是重启后别的程序用了同一个编号。
+                if row.get("busy") and time.time() - float(row.get("at") or 0) < 600:
+                    return str(row["busy"])
+            except (OSError, ValueError):
+                return "无法确认另一个合天忙不忙"
+        return ""
 
     def bind_restart_callback(self, cb: Callable[[], None] | None) -> None:
         self._restart_cb = cb
@@ -305,6 +348,15 @@ class AutoUpdater:
                         return True, f"存在处于中间态（{getattr(order, 'status', st)}）的在途委托"
             except Exception:
                 return True, "无法确认活动委托中间态"
+        if getattr(engine, "auto_trade_live", None) is not None:
+            from ibkr_engine.grid.auto_trade import latest
+
+            try:
+                program = engine.auto_trade_paper if engine.cfg.is_paper else engine.auto_trade_live
+                if why := program.holding(latest(engine.store.conn), engine.clock.now_utc().timestamp()):
+                    return True, why
+            except Exception:
+                return True, "无法确认自动交易有没有在跑"
         return False, ""
 
     def _compute_deps_changed(self, local_ref: str, remote_ref: str) -> bool:
@@ -312,11 +364,41 @@ class AutoUpdater:
         p_remote = self._run_git(["show", f"{remote_ref}:restart/engine/pyproject.toml"], timeout=4.0)
         if p_local.returncode != 0 or p_remote.returncode != 0:
             return False
+        if self._pinned(local_ref) != self._pinned(remote_ref):
+            return True
         d_local = _parse_pyproject_deps(p_local.stdout)
         d_remote = _parse_pyproject_deps(p_remote.stdout)
         if d_local is None or d_remote is None:
             return False
         return d_local != d_remote
+
+    def _pinned(self, ref: str) -> tuple[list[str], list[str]]:
+        """锁定的版本和自带的 ibapi。只改注释或说明不算。"""
+        lock = self._run_git(["show", f"{ref}:restart/engine/requirements.lock"], timeout=4.0).stdout
+        tree = self._run_git(["ls-tree", "-r", f"{ref}:restart/engine/vendor"], timeout=4.0).stdout
+        return (
+            sorted(x.strip() for x in lock.splitlines() if x.strip() and not x.startswith("#")),
+            [x for x in tree.splitlines() if not x.endswith(".md")],
+        )
+
+    @staticmethod
+    def _install_deps(eng_dir: Path) -> str:
+        """按锁定的版本装。装好回空串，装不上回原因。用 uv 建的环境里没有 pip，就用 uv。"""
+        if importlib.util.find_spec("pip"):
+            tool = [sys.executable, "-m", "pip", "install", "--quiet"]
+        else:
+            uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+            tool = [uv, "pip", "install", "--quiet", "--python", sys.executable]
+        lock = eng_dir / "requirements.lock"
+        pinned = (["-r", str(lock)] if lock.is_file() else []) + [str(p) for p in sorted((eng_dir / "vendor").glob("ibapi-*"))]
+        try:
+            for what in ([pinned] if pinned else []) + [["--no-deps", "-e", str(eng_dir)]]:
+                p = subprocess.run([*tool, *what], capture_output=True, text=True, timeout=180.0, check=False)
+                if p.returncode != 0:
+                    return (p.stderr or p.stdout or "安装失败").strip()
+        except Exception as exc:
+            return str(exc) or type(exc).__name__
+        return ""
 
     def _read_remote_version(self, remote_ref: str, fallback: str) -> str:
         p = self._run_git(["show", f"{remote_ref}:VERSION"], timeout=4.0)
@@ -630,10 +712,12 @@ class AutoUpdater:
                     "message": f"新版本离体预检失败，已封禁该提交并保持引擎运行：{pre_err}",
                 }
 
-            # 2) 原子进入排空闸门（同锁复核 4 项服务端交易空闲真值）
+            # 2) 原子进入排空闸门（同锁复核服务端交易空闲真值）
             global _UPGRADE_DRAINING
             with _GATE_LOCK:
                 busy, busy_reason = self.check_trading_busy(engine)
+                if not busy and (other := self._others_busy()):
+                    busy, busy_reason = True, f"另一个合天在忙：{other}"
                 if busy or (is_auto and client_busy):
                     reason = busy_reason or "当前打开了订单核对弹窗"
                     if is_auto:
@@ -646,6 +730,7 @@ class AutoUpdater:
                             "code": "trading_busy",
                             "message": f"{reason}，已暂缓自动重启",
                         }
+                    advice = "等它结束再升级" if reason.startswith(("自动交易", "另一个合天")) else "请完成或关闭交易弹窗后再升级"
                     return {
                         **chk,
                         "ok": False,
@@ -653,8 +738,8 @@ class AutoUpdater:
                         "restarting": False,
                         "code": "trading_busy",
                         "status_code": 409,
-                        "error": f"{reason}，请完成或关闭交易弹窗后再升级",
-                        "message": f"{reason}，请完成或关闭交易弹窗后再升级",
+                        "error": f"{reason}，{advice}",
+                        "message": f"{reason}，{advice}",
                     }
                 _UPGRADE_DRAINING = True
 
@@ -721,20 +806,10 @@ class AutoUpdater:
 
                 if deps_changed and run_pip and self.repo_root is not None:
                     eng_dir = self.repo_root / "restart" / "engine"
-                    try:
-                        pip_p = subprocess.run(
-                            [sys.executable, "-m", "pip", "install", "--no-build-isolation", "--quiet", "-e", str(eng_dir)],
-                            capture_output=True,
-                            text=True,
-                            timeout=60.0,
-                            check=False,
-                        )
-                    except Exception as exc:
-                        pip_p = subprocess.CompletedProcess([], 1, "", str(exc))
-                    if pip_p.returncode != 0:
+                    if err := self._install_deps(eng_dir):
                         self._rollback_to_sha(old_sha, target_sha, "依赖安装失败")
+                        self._install_deps(eng_dir)  # 装到一半的也换回旧版本
                         set_upgrade_draining(False)
-                        err = (pip_p.stderr or pip_p.stdout or "pip 安装失败").strip()
                         return {
                             "ok": False,
                             "upgraded": False,
@@ -746,6 +821,7 @@ class AutoUpdater:
                     live_ok, live_err = self._preflight_import_in_dir(self.repo_root)
                     if not live_ok:
                         self._rollback_to_sha(old_sha, target_sha, "依赖安装后导入校验失败")
+                        self._install_deps(eng_dir)
                         set_upgrade_draining(False)
                         return {
                             "ok": False,
@@ -854,11 +930,15 @@ class AutoUpdater:
         target_sha = str(pending.get("target_sha") or "").strip()
         if attempts >= 2 and old_sha:
             logger.error("检测到新版本 %s 连续启动异常，自动回滚至 %s", target_sha[:7], old_sha[:7])
+            deps_changed = self._compute_deps_changed(old_sha, target_sha)
             self._rollback_to_sha(
                 old_sha,
                 target_sha,
                 "新版本冷启动连续未达健康标准，已自动回滚并封禁该提交",
             )
+            if deps_changed and self.repo_root is not None:
+                if err := self._install_deps(self.repo_root / "restart" / "engine"):
+                    logger.error("退回旧版后依赖没装回去：%s", err)
             return True
         pending["attempts"] = attempts + 1
         self._write_state_patch({"pending_upgrade": pending})

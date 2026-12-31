@@ -100,7 +100,7 @@
         host.innerHTML = "";
       }
       if (det) {
-        if (det.classList && det.classList.remove) det.classList.remove("is-ticket-mode");
+        if (det.classList && det.classList.remove) det.classList.remove("is-ticket-mode", "is-auto-mode", "is-own-mode");
         if (det.querySelectorAll) {
           det.querySelectorAll("[data-insp-mode]").forEach(function (btn) {
             var isQ = btn.getAttribute("data-insp-mode") === "quote";
@@ -443,6 +443,7 @@
   function _inferLegRole(o, parentOrd, siblings) {
     var r = String((o && o.leg_role) || "").trim().toLowerCase();
     if (r === "parent") return "parent";
+    if (/-clock$/.test(String((o && o.order_ref) || ""))) return "close";  // 自动交易到点平仓的那张，和挂单页一样认
     if (r === "take_profit" || r === "tp") return "take_profit";
     if (r === "stop_loss" || r === "stop" || r === "sl") return "stop_loss";
     var ot = String((o && o.order_type) || "").toUpperCase();

@@ -44,10 +44,15 @@
   }
 
   function restore(btn) {
-    if (!root.confirm("把账本和设置换成 " + btn.getAttribute("data-when") + " 的样子？\n\n现在的内容会先自动备份一份，换错了还能换回来。面板会重启，约半分钟。")) return;
-    run("正在恢复，请不要关电脑…", function () {
-      return root.DeskCore.apiJson("/api/backups/restore", { method: "POST", json: { name: btn.getAttribute("data-restore") } });
-    }, function (r) { busy = true; root.DeskUpdater.waitForPackage(r.old_boot_id, "正在恢复备份"); });
+    root.DeskUI.confirm({
+      title: "恢复备份", okLabel: "确认恢复", warn: true,
+      bodyHtml: '<b class="dlg-hero-main">' + root.DeskCore.esc(btn.getAttribute("data-when")) + '</b><div class="dui-muted">现在的账本和设置会先备份；面板重启约半分钟。</div>',
+      onOk: function () {
+        run("正在恢复，请不要关电脑…", function () {
+          return root.DeskCore.apiJson("/api/backups/restore", { method: "POST", json: { name: btn.getAttribute("data-restore") } });
+        }, function (r) { busy = true; root.DeskUpdater.waitForPackage(r.old_boot_id, "正在恢复备份"); });
+      }
+    });
   }
 
   if (typeof document === "undefined" || !$("backup-box")) return;
@@ -59,12 +64,6 @@
   $("backup-list").addEventListener("click", function (ev) {
     var btn = ev.target.closest("[data-restore]");
     if (btn) restore(btn);
-  });
-  // 已经在这一页时再点菜单，地址没变，页面不会自己滚过去。
-  document.querySelectorAll('[data-focus-box="backup-box"], [data-focus-box="version-info-box"]').forEach(function (link) {
-    link.addEventListener("click", function () {
-      setTimeout(function () { $(link.getAttribute("data-focus-box")).scrollIntoView({ behavior: "smooth", block: "start" }); }, 80);
-    });
   });
   load();
 })(typeof window !== "undefined" ? window : globalThis);

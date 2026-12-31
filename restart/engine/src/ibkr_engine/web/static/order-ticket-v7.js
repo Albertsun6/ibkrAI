@@ -97,15 +97,14 @@
       opt("IOC", "即成剩撤", !iocAllowed || isCloseOnly) +
       opt("OPG", "开盘竞价", !opgAllowed || isCloseOnly) +
       "</select>";
-    var rthOk = rthAllowedFor(state, isOca);
-    var rthOn = rthOk && !!state.rth;
-    var rthChk = '<label class="ock rth-chk' + (rthOn ? " on" : "") + (rthOk ? "" : " dis") + '" title="IBKR Outside RTH：覆盖盘前/盘后/夜盘 23×5"><input type="checkbox" data-f="rth"' +
-      (rthOn ? " checked" : "") + (rthOk ? "" : " disabled") + ">盘外</label>";
-    var earlyOk = earlyAllowedFor(state, isOca);
-    var earlyOn = earlyOk && rthOn && state.tif === "DAY" && !!state.early;
-    var earlyChk = '<label class="ock rth-chk' + (earlyOn ? " on" : "") + (earlyOk ? "" : " dis") + '" title="IBKR 24/7 含周末（EARLY + DAY）：覆盖周末与 20:00–21:00 ET，仅限美股整股限价当日单；勾选后自动切换为当日（DAY）"><input type="checkbox" data-f="early"' +
-      (earlyOn ? " checked" : "") + (earlyOk ? "" : " disabled") + ">24/7</label>";
-    return rowFn("有效期", '<div class="tif-row">' + sel + rthChk + earlyChk + "</div>");
+    var rthOk = rthAllowedFor(state, isOca), earlyOk = earlyAllowedFor(state, isOca);
+    var sess = !rthOk || !state.rth ? "rth" : earlyOk && state.tif === "DAY" && state.early ? "24_7" : "extended";
+    var one = function (v, lbl, ok) {
+      return '<option value="' + v + '"' + (sess === v ? " selected" : "") + (ok ? "" : " disabled") + ">" + lbl + "</option>";
+    };
+    // 和盈透新版下单框一样分两栏：先选时段，再选有效期。盈透接口的 24/7 只收当日单（10052），两栏互相带着改
+    return rowFn("时段", '<select data-f="sess"' + (rthOk ? "" : " disabled") + ">" + one("rth", "盘中", true) + one("extended", "盘外 23/5", rthOk) + one("24_7", "24/7", earlyOk) + "</select>") +
+      rowFn("有效期", sel);
   }
 
   function qtyPresetsHtml(state) {
@@ -226,6 +225,7 @@
     if (role === "parent") return '<span class="ot-ord-role role-parent">主单</span>';
     if (role === "take_profit") return '<span class="ot-ord-role role-tp">' + (isOca ? "OCA·止盈" : "止盈") + "</span>";
     if (role === "stop_loss") return '<span class="ot-ord-role role-sl">' + (isOca ? "OCA·止损" : "止损") + "</span>";
+    if (role === "close") return '<span class="ot-ord-role">到点平仓</span>';
     if (role === "child") return '<span class="ot-ord-role">' + (isOca ? "OCA" : "子单") + "</span>";
     return "";
   }
@@ -250,7 +250,7 @@
       var canAmend = isManual ? (isTwsZero && priceAmendable) : (allow.can_amend !== false && priceAmendable && hasDraft);
       var useManualRoute = !hasDraft || isManual;
       var key = ordKeyOf(o, idx);
-      var twsTag = isManual ? '<span class="ot-ord-tws" title="外部 TWS/App 手动单（支持 clientId=0 受控改价与代撤）">TWS</span>' : "";
+      var twsTag = isManual ? '<span class="ot-ord-tws" title="外部 TWS/App 手动单（支持 clientId=0 受控改价与代撤）">' + (o.source_zh === "自动交易" ? "自动交易" : "TWS") + "</span>" : "";
       var foldBtn = opts.foldKey
         ? '<button type="button" class="ot-ord-fold" data-o="ordfold" data-fold-key="' + esc(opts.foldKey) + '" title="' + (opts.folded ? "展开关联子单" : "收起关联子单") + '">' + (opts.folded ? "▸" : "▾") + " " + opts.childCount + "子单</button>"
         : "";
@@ -416,7 +416,7 @@
     if (ctx.isDestroyed() || state.secType !== "STK" || state.intent === "flatten") return;
     var myEpoch = ctx.bumpEpoch(), sym = state.symbol, side = state.side;
     state.maxBusy = true; ctx.render();
-    ctx.post("/api/order-ticket/max-qty", { symbol: sym, sec_type: "STK", side: side.toUpperCase(), order_type: state.type, limit_price: ctx.refPrice(), tif: state.tif, outside_rth: !!state.rth, include_early: !!(state.rth && state.early) }).then(function (res) {
+    ctx.post("/api/order-ticket/max-qty", { symbol: sym, sec_type: "STK", side: side.toUpperCase(), order_type: state.type, limit_price: ctx.refPrice(), stop_price: Number(state.stp) || null, tif: state.tif, outside_rth: !!state.rth, include_early: !!(state.rth && state.early) }).then(function (res) {
       if (ctx.isDestroyed() || myEpoch !== ctx.getEpoch() || state.symbol !== sym || state.side !== side || state.secType !== "STK" || state.type === "OCA" || state.intent === "flatten") return;
       state.maxBusy = false;
       if (!res || !res.ok || !(Number(res.max_qty) > 0)) {

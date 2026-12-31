@@ -516,34 +516,21 @@ def annotate(
 
 
 def _session_avg(rows: list[dict[str, Any]], dates: list[str]) -> list[float | None]:
-    """分时均价：只累计盘中 09:30–16:00，每个常规交易日重新算。
+    """分时均价，和盈透软件的 Intraday VWAP 同一个公式：图上当天第一根起，Σ(每根均价×量)/Σ量。
 
-    盘前、盘后、夜盘不计入（2026-10-05 定）。这三段的均价留空，线在图上断开。
-    有 bar 的 wap 就用 wap，否则用 (高+低+收)/3，成交量加权。
+    每根的均价和量都是盈透给的，没给均价的那根不估、不计入。图上有盘前盘后就算进去，只看盘中就只算盘中。
+    盈透没有整天均价线的历史接口，只能这样累加（2026-12-31 改，原来只算盘中）。
     """
-    from ibkr_engine.session_bands import in_regular_session
-
     out: list[float | None] = []
-    cum_v = 0.0
-    cum_pv = 0.0
-    last_date = None
-    last_avg: float | None = None
+    cum_v = cum_pv = 0.0
+    last_day, last_avg = None, None
     for row, date in zip(rows, dates):
         day = str(row.get("session_date") or date)[:10]
-        if day != last_date:
-            cum_v = 0.0
-            cum_pv = 0.0
-            last_avg = None
-            last_date = day
-        if not in_regular_session(row):
-            out.append(None)
-            continue
-        vol = _f(row.get("volume")) or 0.0
-        wap = _f(row.get("wap"))
-        if wap is None or wap <= 0:
-            parts = [x for x in (_f(row.get("high")), _f(row.get("low")), _f(row.get("close"))) if x is not None]
-            wap = sum(parts) / len(parts) if parts else None
-        if vol > 0 and wap is not None and wap > 0:
+        if day != last_day:
+            cum_v = cum_pv = 0.0
+            last_day, last_avg = day, None
+        vol, wap = _f(row.get("volume")) or 0.0, _f(row.get("wap")) or 0.0
+        if vol > 0 and wap > 0:
             cum_v += vol
             cum_pv += wap * vol
             last_avg = round(cum_pv / cum_v, 4)

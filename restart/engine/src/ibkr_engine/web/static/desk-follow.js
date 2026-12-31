@@ -24,12 +24,72 @@
     return out;
   }
 
+  /* 放得下的排在外面，放不下的收进「⋯」下拉；正在看的那只始终在外面。 */
+  function fitTopQuick(box) {
+    var more = box.querySelector && box.querySelector("[data-quick-more]");
+    if (!more || !box.clientWidth) return;
+    var pills = Array.prototype.slice.call(box.querySelectorAll("[data-qsym]"));
+    pills.forEach(function (p) { p.hidden = false; });
+    more.hidden = true;
+    var out = [];
+    if (box.scrollWidth > box.clientWidth) {
+      more.hidden = false;
+      for (var i = pills.length - 1; i >= 0 && box.scrollWidth > box.clientWidth; i -= 1) {
+        if (pills[i].classList.contains("on")) continue;
+        pills[i].hidden = true;
+        out.unshift(pills[i]);
+      }
+    }
+    var menu = $("quick-menu");
+    if (!menu) return;
+    var html = out.map(function (p) {
+      return '<button type="button" class="sq-pill" data-qsym="' + esc(p.getAttribute("data-qsym")) + '">' + p.innerHTML + "</button>";
+    }).join("");
+    if (menu._lastHtml !== html) { menu._lastHtml = html; menu.innerHTML = html; }
+    openQuickMenu(out.length > 0 && menu.classList.contains("on"));
+  }
+
+  function openQuickMenu(on) {
+    var menu = $("quick-menu");
+    var more = document.querySelector("[data-quick-more]");
+    if (!menu || !more) return;
+    menu.classList.toggle("on", on);
+    more.setAttribute("aria-expanded", on ? "true" : "false");
+    if (!on) return;
+    var r = more.getBoundingClientRect();
+    menu.style.right = "auto";
+    menu.style.top = (r.bottom + 4) + "px";
+    menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
+  }
+
+  function bindTopQuick(box) {
+    if (box._fitBound || typeof ResizeObserver !== "function") return;
+    box._fitBound = true;
+    var menu = document.createElement("div");
+    menu.id = "quick-menu"; menu.className = "pop";
+    document.body.appendChild(menu);
+    menu.addEventListener("click", function (event) {
+      var pill = event.target.closest("[data-qsym]");
+      if (!pill) return;
+      openQuickMenu(false);
+      location.hash = "stock/" + encodeURIComponent(pill.getAttribute("data-qsym"));
+    });
+    document.addEventListener("click", function (event) {
+      if (event.target.closest("[data-quick-more]")) openQuickMenu(!menu.classList.contains("on"));
+      else if (!event.target.closest("#quick-menu")) openQuickMenu(false);
+    });
+    document.addEventListener("keydown", function (event) { if (event.key === "Escape") openQuickMenu(false); });
+    var ro = new ResizeObserver(function () { fitTopQuick(box); });
+    Array.prototype.forEach.call(box.parentNode.children, function (el) { if (el !== box) ro.observe(el); });
+    ro.observe(box.parentNode);
+  }
+
   function paintTopQuick(state, ctx) {
     var box = $("top-quick");
     if (!box) return;
     var cur = ctx.stockSymbol();
     var quotes = ctx.getQuotes();
-    var html = state.symbols.slice(0, 10).map(function (s) {
+    var html = state.symbols.map(function (s) {
       var sq = quotes[s] || {};
       var active = s === cur ? " on" : "";
       var dotCls = sq.pct > 0 ? "up" : (sq.pct < 0 ? "down" : "");
@@ -37,10 +97,13 @@
         '<span class="sq-dot ' + dotCls + '"></span>' + esc(s) + "</button>";
     }).join("");
     var addLabel = state.symbols.length ? "+" : "+ 添加关注股票";
+    html += '<button type="button" class="sq-pill" data-quick-more aria-haspopup="true" aria-expanded="false" aria-label="更多关注" title="更多" hidden>⋯</button>';
     html += '<button type="button" class="sq-pill sq-add" data-add-follow title="在「关注」页配置快捷股票">' + esc(addLabel) + "</button>";
     if (box._lastHtml !== html) {
       box._lastHtml = html;
       box.innerHTML = html;
+      bindTopQuick(box);
+      fitTopQuick(box);
     }
   }
 

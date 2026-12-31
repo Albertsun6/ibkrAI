@@ -519,7 +519,7 @@ vm.runInContext(fs.readFileSync(process.env.STATIC_DIR + "/ai-wake.js", "utf8"),
     assert.strictEqual(body.read_only, false, "活跃追问补槽时不得强加 read_only=true");
     return {
       ok: true, tier: "tier0", status: "order_preview", probe_cleared: true, preview_id: "pv_9", preview_ref: "pv_9",
-      reply: "已生成预览", panel_action: { open_order_modal: { preview_id: "pv_9" } },
+      reply: "已生成预览", panel_action: { open_order_preview: { preview_id: "pv_9" } },
     };
   };
   await W._triggerTestTranscribeWithFrozenCtx({ page: "positions", symbol: "" }, true);

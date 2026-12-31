@@ -334,7 +334,7 @@
     var curSess = cur.trading_session || (cur.outside_rth === false ? "rth" : (cur.include_early === true && cur.tif === "DAY" ? "24_7" : "extended"));
     var rthRow = !isOpt
       ? '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span class="small">默认时段</span><select data-preset-sec="STK" data-preset-f="trading_session" style="min-width:130px">' +
-          [["24_7", "24/7 含周末"], ["extended", "23×5 盘外"], ["rth", "仅盘中"]].map(function (kv) {
+          [["rth", "盘中"], ["extended", "盘外 23/5"], ["24_7", "24/7"]].map(function (kv) {
             return '<option value="' + kv[0] + '"' + (curSess === kv[0] ? " selected" : "") + ">" + kv[1] + "</option>";
           }).join("") +
         "</select></label>"
@@ -454,13 +454,7 @@
       .catch(function () {});
   }
 
-  /* ---- Wave 3：统一系统多页签中心（#status/#risk/#pacing/#help）与 #returns 内嵌每日日报阅读器 ---- */
-  var SYS_TABS = [
-    { id: "status", label: "运行与预设", hash: "#status" },
-    { id: "risk", label: "保证金提醒", hash: "#risk" },
-    { id: "pacing", label: "出站节奏", hash: "#pacing" },
-    { id: "help", label: "快捷键与说明", hash: "#help" }
-  ];
+  /* ---- 报告页的收盘日报弹框 ---- */
   var _dailyState = { list: null, loadingList: false, activeDay: "", docs: {}, loadingDay: "" };
 
   function _hashDayParam() {
@@ -563,7 +557,7 @@
       return '<div class="lg-empty">正在加载每日日报...</div>';
     }
     if (!_dailyState.list.length) {
-      return '<div class="lg-empty">暂无本地收盘日报（每日收盘后自动归档）</div>';
+      return '<div class="lg-empty">还没有日报</div>';
     }
     if (!_dailyState.activeDay) _dailyState.activeDay = String(_dailyState.list[0].day_et || "");
     var active = _dailyState.activeDay;
@@ -571,7 +565,7 @@
     var navHtml = _dailyState.list.map(function (r) {
       var d = String(r.day_et || "");
       return '<button type="button" class="desk-daily-item' + (d === active ? " on" : "") + '" data-daily-day="' + esc(d) + '">' +
-        '<span class="num">' + esc(d) + "</span>" +
+        '<span class="num">' + (r.no ? '<span class="dui-muted">' + esc(r.no) + "</span> " : "") + esc(d) + "</span>" +
         (r.created_at ? '<span class="desk-daily-ts num">' + esc(_fmtTime(r.created_at)) + "</span>" : "") +
         "</button>";
     }).join("");
@@ -582,24 +576,33 @@
     return '<div class="desk-daily-wrap"><div class="desk-daily-nav" role="tablist" aria-label="日报日期">' + navHtml + '</div><div class="desk-daily-body">' + bodyHtml + "</div></div>";
   }
 
-  function ensureSystemTabs() {
-    if (!global.document || !global.document.getElementById || typeof global.document.createElement !== "function") return;
-    SYS_TABS.forEach(function (cur) {
-      var sec = $("page-" + cur.id);
-      if (!sec || (sec.querySelector && sec.querySelector(".desk-sys-tabs"))) return;
-      var bar = global.document.createElement("nav");
-      bar.className = "desk-sys-tabs";
-      bar.setAttribute("aria-label", "系统中心页签");
-      bar.innerHTML =
-        '<div class="pr-seg" role="tablist">' +
-          SYS_TABS.map(function (t) {
-            return '<a class="desk-sys-tab' + (t.id === cur.id ? " on" : "") + '" href="' + t.hash + '" data-sys-tab="' + t.id + '">' + esc(t.label) + "</a>";
-          }).join("") +
-        "</div>" +
-        '<a class="desk-sys-daily" href="#returns?tab=daily">每日日报 →</a>';
-      if (sec.insertBefore && sec.firstChild) sec.insertBefore(bar, sec.firstChild);
-      else if (sec.appendChild) sec.appendChild(bar);
+  /* 报告页点「日报」，或网址带 day=，弹出日报；关掉后网址恢复原样 */
+  var DAILY_ID = "daily-reader";
+  function openDaily() {
+    var U = global.DeskUI, core = global.DeskCore, el = $(DAILY_ID), back = global.location.hash.replace(/[?&]day=[^&]+/, "");
+    function paint() { el.querySelector(".dui-modal-body").innerHTML = renderDailyReportsTab(paint); }
+    function close() {
+      el.remove();
+      core.popEsc(DAILY_ID);
+      if (global.location.hash.indexOf("#returns") === 0) global.history.replaceState(null, "", back);
+    }
+    if (el) return el._paint();
+    el = global.document.createElement("div");
+    el.id = DAILY_ID;
+    el._paint = paint;
+    el.innerHTML = U.modal({ title: "日报", wide: true, maskAttr: 'data-daily-mask="1"', closeAttr: 'data-daily-close="1" data-ai-exempt="pure-visual"' });
+    el.addEventListener("click", function (ev) {
+      if (ev.target.hasAttribute("data-daily-mask") || ev.target.closest("[data-daily-close]")) return close();
+      var day = ev.target.closest("[data-daily-day]");
+      if (day) selectDailyDay(day.getAttribute("data-daily-day"), paint);
     });
+    global.document.body.appendChild(el);
+    paint();
+    core.pushEsc(DAILY_ID, close);
+    el.querySelector(".dui-modal-x").focus();
+  }
+  function _openDailyFromHash() {
+    if (global.DeskUI && global.DeskUI.modal && _hashDayParam() && global.location.hash.indexOf("#returns") === 0) openDaily();
   }
 
   function _bindReportLinkInterceptor() {
@@ -607,14 +610,10 @@
     global.document._deskDailyBound = true;
     global.document.addEventListener("click", function (ev) {
       if (!ev || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      if (ev.target && ev.target.closest && ev.target.closest("[data-daily-open]")) return openDaily();
       var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
       if (!a) return;
       var href = String(a.getAttribute("href") || "");
-      if (a.closest && a.closest("#fly-reports") && a.getAttribute("data-page") === "reports") {
-        ev.preventDefault();
-        if (global.location) global.location.hash = "returns?tab=daily";
-        return;
-      }
       if (a.getAttribute("target") === "_blank") return;
       var m = href.match(/^\/reports\/([0-9]{4}-[0-9]{2}-[0-9]{2})\/?$/);
       if (m) {
@@ -624,7 +623,7 @@
       }
       if (href === "/reports") {
         ev.preventDefault();
-        if (global.location) global.location.hash = "returns?tab=daily";
+        if (global.location) global.location.hash = "reports";
       }
     });
   }
@@ -668,7 +667,6 @@
   }
 
   function onPage(pageId) {
-    ensureSystemTabs();
     if (pageId === "status") {
       refresh(true);
       refreshVersion(false);
@@ -678,7 +676,7 @@
   }
 
   global.DeskSystemHub = {
-    ensureSystemTabs: ensureSystemTabs,
+    openDaily: openDaily,
     renderDailyReportsTab: renderDailyReportsTab,
     selectDailyDay: selectDailyDay,
     _resetDailyCache: function () { _dailyState = { list: null, loadingList: false, activeDay: "", docs: {}, loadingDay: "" }; }
@@ -702,8 +700,9 @@
       _bindControls();
       _bindVersionControls();
       _bindPresetControls();
-      ensureSystemTabs();
       _bindReportLinkInterceptor();
+      if (global.addEventListener) global.addEventListener("hashchange", _openDailyFromHash);
+      _openDailyFromHash();
       var page = $("page-status");
       if (page && (page.classList.contains("is-active") || page.classList.contains("active"))) {
         refresh(true);

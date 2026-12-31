@@ -11,6 +11,7 @@
   var MAX_WIDTH = 720;
   var liveOpenOrders = null;
   var liveExecutions = null;
+  var funds = 0;
   var fillsExpandedBySym = {};
   var liveSnapSeq = 0;
   var lastSnapSeq = 0;
@@ -21,7 +22,7 @@
   var OPTIMISTIC_TTL_MS = 2500;
   var liveSubscribed = false;
   var lastDefaultTicketSym = "";
-  var preferredMode = "quote";
+  var preferredMode = "own";
 
   function clampWidth(val) {
     var n = Number(val);
@@ -73,7 +74,7 @@
   }
 
   function setPreferredMode(mode) {
-    preferredMode = mode === "ticket" ? "ticket" : "quote";
+    preferredMode = mode === "ticket" || mode === "auto" || mode === "own" ? mode : "quote";
     return preferredMode;
   }
 
@@ -231,6 +232,7 @@
       var nextF = topFillsHtml(sym);
       if (fillSlot.innerHTML !== nextF) fillSlot.innerHTML = nextF;
     }
+    syncOwn(detailEl);
   }
 
   function patchAllPinnedOrders() {
@@ -294,6 +296,8 @@
       ctxOrdersBySym = {};
       changed = true;
     }
+    var af = (snap.account_cards || []).find(function (c) { return c.id === "available_funds"; });
+    if (af) funds = Number(af.primary) || 0;
     if (Array.isArray(snap.executions_today)) {
       liveExecutions = snap.executions_today;
       changed = true;
@@ -532,7 +536,14 @@
     }
   }
 
-  function bboStripHtml(q) {
+  /* 还能买多少股：可用资金 ÷（卖价 × 25% × 杠杆倍数），和自动交易新建框同一个算法 */
+  function canBuyHtml(ask, name) {
+    if (!(funds > 0 && ask > 0)) return "";
+    var rate = 0.25 * root.DeskCore.leverageOf(name);
+    return '<div class="dh-bbo-r is-most" data-tip="按 ' + rate * 100 + '% 保证金粗算，个股可能更高，下单时以盈透为准"><span class="k">可买</span><b class="px-v">' + Math.floor(funds / (ask * rate)).toLocaleString("en-US") + '</b><span class="sz">股</span></div>';
+  }
+
+  function bboStripHtml(q, name) {
     var obj = q || {};
     var bidNum = Number(obj.bid);
     var askNum = Number(obj.ask);
@@ -547,25 +558,67 @@
         '<span class="k">卖价</span><b class="ask px-v">' + esc(ask) + '</b><span class="ask sz">' + (asz ? "× " + esc(asz) : "") + "</span></button>" +
       '<button type="button" class="dh-bbo-r"' + (hasBid ? ' data-bbo-pick="bid" data-bbo-px="' + esc(bid) + '" title="点击带入买价 ' + esc(bid) + '"' : " disabled") + '>' +
         '<span class="k">买价</span><b class="bid px-v">' + esc(bid) + '</b><span class="bid sz">' + (bsz ? "× " + esc(bsz) : "") + "</span></button>" +
+      canBuyHtml(askNum, name) +
       "</div>";
   }
 
+  function hasAuto() { return !root.featureOn || root.featureOn("grid"); }
+
+  /* 右栏现在是哪一格，只看容器上的类 */
+  function modeOf(detailEl) {
+    var has = function (c) { return !!(detailEl && detailEl.classList && detailEl.classList.contains(c)); };
+    return has("is-ticket-mode") ? "ticket" : has("is-auto-mode") ? "auto" : has("is-own-mode") ? "own" : "quote";
+  }
+
+  /* 四个大分页。「总览」里是这只股票现有的：自动交易、持仓、挂单，角标是一共几条 */
+  var MODES = [["own", "总览"], ["ticket", "挂单"], ["auto", "自动交易"], ["quote", "行情"]];
   function modeBarHtml(activeMode) {
-    var m = activeMode === "quote" ? "quote" : "ticket";
-    return '<div class="insp-mode-bar" role="tablist" aria-label="右栏视图" data-dh-slot="modebar">' +
-      '<button type="button" class="insp-mbtn' + (m === "ticket" ? " on" : "") + '" data-insp-mode="ticket" aria-selected="' + (m === "ticket" ? "true" : "false") + '">交易</button>' +
-      '<button type="button" class="insp-mbtn' + (m === "quote" ? " on" : "") + '" data-insp-mode="quote" aria-selected="' + (m === "quote" ? "true" : "false") + '">行情</button>' +
-      "</div>";
+    var on = MODES.some(function (m) { return m[0] === activeMode; }) ? activeMode : "own";
+    return '<div class="insp-mode-bar" role="tablist" aria-label="右栏视图" data-dh-slot="modebar">' + MODES.map(function (m) {
+      if (m[0] === "auto" && !hasAuto()) return "";
+      return '<button type="button" class="insp-mbtn' + (m[0] === on ? " on" : "") + '" data-insp-mode="' + m[0] + '"' + (m[0] === "auto" ? ' data-ai-action="auto_trade.prefill"' : "") +
+        ' aria-selected="' + (m[0] === on) + '">' + m[1] + "</button>";
+    }).join("") + "</div>";
+  }
+
+  /* 「总览」分页的三个框，每框最多露三张卡，更多的去对应页面看 */
+  function ownHtml() {
+    var box = function (key, name, cls, page) {
+      return '<section class="dh-box is-' + key + '"><div class="dh-box-h"><b>' + name + '</b><a href="#' + page + '" data-dh-more="' + key + '" hidden></a></div>' +
+        '<div class="' + cls + '" data-dh-slot="' + key + '"></div></section>';
+    };
+    return '<div class="dh-own">' + (hasAuto() ? box("auto", "自动交易", "dh-ord-slot", "auto-trade") : "") + box("pos", "持仓", "dh-pos-slot", "positions") +
+      box("orders", "挂单", "dh-ord-slot", "orders") + '<div class="dh-fill-slot" data-dh-slot="fills"></div></div>';
+  }
+  function syncOwn(detailEl) {
+    if (!detailEl || !detailEl.querySelectorAll) return;
+    var total = 0;
+    detailEl.querySelectorAll("[data-dh-more]").forEach(function (more) {
+      var key = more.getAttribute("data-dh-more"), slot = detailEl.querySelector('[data-dh-slot="' + key + '"]');
+      var cards = slot ? slot.querySelectorAll(key === "pos" ? "[data-pos-leg]" : ".ot-ord-list > *").length : 0;
+      total += cards;
+      var text = cards > 3 ? "更多 " + (cards - 3) : "";
+      if (more.textContent !== text) more.textContent = text;
+      more.hidden = !text;
+    });
+    var tab = detailEl.querySelector('[data-insp-mode="own"]');
+    if (tab && tab.getAttribute("data-n") !== String(total || "")) tab.setAttribute("data-n", total || "");
   }
 
   function headerFooterHtml(q, activeMode) {
     return bboStripHtml(q) + modeBarHtml(activeMode);
   }
 
+  /* 右栏标题里的公司名；没有名字时那里写的是代码，当没有 */
+  function shownName(box) {
+    var n = box.querySelector(".dh-top .n"), c = box.querySelector(".dh-top .c");
+    return n && c && n.textContent !== c.textContent ? n.textContent : "";
+  }
+
   function patchBbo(containerEl, q) {
     if (!containerEl || !containerEl.querySelector) return;
     var slot = containerEl.querySelector('[data-dh-slot="bbo"]');
-    var next = bboStripHtml(q);
+    var next = bboStripHtml(q, shownName(containerEl));
     if (slot) {
       if (slot.innerHTML !== next) slot.innerHTML = next;
       return;
@@ -585,7 +638,7 @@
     var sym = cleanSym(spec.symbol || "");
     var detailEl = headEl.closest ? headEl.closest(".detail, #detail, #s-detail") : null;
     if (detailEl && sym && detailEl.setAttribute) detailEl.setAttribute("data-sym", sym);
-    var mode = spec.activeMode === "ticket" || (detailEl && detailEl.classList && detailEl.classList.contains("is-ticket-mode")) ? "ticket" : "quote";
+    var mode = spec.activeMode === "ticket" ? "ticket" : modeOf(detailEl);
     if (!headEl.querySelector || !headEl.querySelector('[data-dh-slot="px"]') || !headEl.querySelector('[data-dh-slot="modebar"]')) {
       headEl.innerHTML =
         '<div class="dh-top" data-dh-slot="top"></div>' +
@@ -593,10 +646,7 @@
           '<div class="dp-l"><span class="px num" data-dh-slot="px"></span><span class="dp-ch" data-dh-slot="ch"></span></div>' +
           '<div class="dh-bbo-slot" data-dh-slot="bbo"></div>' +
         "</div>" +
-        '<div class="dh-pos-slot" data-dh-slot="pos"></div>' +
-        '<div class="dh-ord-slot" data-dh-slot="orders"></div>' +
-        '<div class="dh-fill-slot" data-dh-slot="fills"></div>' +
-        modeBarHtml(mode);
+        '<div class="dh-ord-slot" data-dh-slot="run"></div>' + modeBarHtml(mode) + ownHtml();
     }
     var topEl = headEl.querySelector('[data-dh-slot="top"]');
     if (topEl && spec.topHtml !== undefined && topEl.innerHTML !== spec.topHtml) topEl.innerHTML = spec.topHtml;
@@ -610,7 +660,7 @@
     if (chEl && spec.chHtml !== undefined && chEl.innerHTML !== spec.chHtml) chEl.innerHTML = spec.chHtml;
     var bboEl = headEl.querySelector('[data-dh-slot="bbo"]');
     if (bboEl && spec.quote !== undefined) {
-      var nextBbo = bboStripHtml(spec.quote);
+      var nextBbo = bboStripHtml(spec.quote, shownName(headEl));
       if (bboEl.innerHTML !== nextBbo) bboEl.innerHTML = nextBbo;
     }
     var posEl = headEl.querySelector('[data-dh-slot="pos"]');
@@ -620,12 +670,14 @@
       var nextOrd = topOrdersHtml(sym);
       if (ordEl.innerHTML !== nextOrd) ordEl.innerHTML = nextOrd;
     }
+    if (root.AutoTradePane && hasAuto()) root.AutoTradePane.paintTop();
     var fillEl = headEl.querySelector('[data-dh-slot="fills"]');
     if (fillEl && sym) {
       var nextFill = topFillsHtml(sym);
       if (fillEl.innerHTML !== nextFill) fillEl.innerHTML = nextFill;
     }
     syncModeButtons(headEl, mode);
+    syncOwn(headEl);
   }
 
   function activeDockContainer() {
@@ -702,14 +754,14 @@
   function closeDockedTicket(opts) {
     var doDestroy = !!(opts && opts.destroy);
     var keepPref = !!(opts && opts.keepPreference);
-    if (!keepPref) preferredMode = "quote";
+    if (!keepPref && preferredMode === "ticket") preferredMode = "quote";
     if (root.DeskCore && root.DeskCore.popEsc) root.DeskCore.popEsc(ESC_ID);
     if (typeof document === "undefined") return;
     ["detail", "s-detail"].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.classList.remove("is-ticket-mode");
-      syncModeButtons(el, "quote");
+      syncModeButtons(el, modeOf(el));
       var host = el.querySelector ? el.querySelector('[data-insp-ticket="1"]') : null;
       if (!host) return;
       var ticketNode = host.querySelector ? host.querySelector("[data-order-ticket]") : null;
@@ -727,11 +779,68 @@
     });
   }
 
+  /* 右栏第三格：这只股票的自动交易。内容由 auto-trade-pane.js 画；下单票据只是收起，填到一半的还在 */
+  function enterAuto(sym) {
+    var dock = activeDockContainer(), clean = cleanSym(sym);
+    if (!dock || !clean || !hasAuto() || !root.AutoTradePane) return false;
+    if (modeOf(dock.detailEl) !== "auto") closeDockedTicket({ keepPreference: true });
+    preferredMode = "auto";
+    var el = dock.detailEl, host = el.querySelector("[data-insp-auto]"), head = el.querySelector(".dh");
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "insp-auto-host";
+      host.setAttribute("data-insp-auto", "1");
+      if (head) head.insertAdjacentElement("afterend", host); else el.appendChild(host);
+    }
+    el.classList.remove("is-own-mode");
+    el.classList.add("is-auto-mode");
+    syncModeButtons(el, "auto");
+    root.AutoTradePane.show(host, clean);
+    return true;
+  }
+
+  /* 总览：内容就在头部里，只是换个显示 */
+  function enterOwn() {
+    var dock = activeDockContainer();
+    if (!dock) return;
+    closeDockedTicket({ keepPreference: true });
+    leaveAuto();
+    preferredMode = "own";
+    dock.detailEl.classList.add("is-own-mode");
+    syncModeButtons(dock.detailEl, "own");
+  }
+
+  /* 离开「自动交易」或「总览」 */
+  function leaveAuto() {
+    if (typeof document === "undefined") return;
+    ["detail", "s-detail"].forEach(function (id) {
+      var el = $(id);
+      if (!el || !el.classList || !(el.classList.contains("is-auto-mode") || el.classList.contains("is-own-mode"))) return;
+      el.classList.remove("is-auto-mode", "is-own-mode");
+      syncModeButtons(el, modeOf(el));
+    });
+    if (root.AutoTradePane) root.AutoTradePane.hide();
+  }
+
+  /* 语音用：右栏正是这只就切过去，不是就先打开它的个股页 */
+  function openAuto(sym) {
+    var dock = activeDockContainer(), clean = cleanSym(sym);
+    var here = !!dock && (dock.kind === "stock" ? root.DeskPanel && root.DeskPanel.activeSymbol() === clean : cleanSym(dock.detailEl.getAttribute("data-sym")) === clean);
+    if (!here && isTicketMode()) return { ok: false, error: "正在填交易单，先收起再说一次" };
+    preferredMode = "auto";
+    setSideHidden(false);
+    if ((!here || dock.kind === "stock") && root.DeskPanel && root.DeskPanel.exitStockSimple) root.DeskPanel.exitStockSimple();  // 简洁看盘没有右栏
+    if (!here) { root.location.hash = "stock/" + clean; return { ok: true, symbol: clean }; }
+    if (dock.kind !== "books" && root.DeskPanel && root.DeskPanel.showSideForDock) root.DeskPanel.showSideForDock(dock.kind);
+    return { ok: enterAuto(clean), symbol: clean };
+  }
+
   function openDockedTicket(spec, mountFn) {
     var dock = activeDockContainer();
     if (!dock || typeof mountFn !== "function") return null;
     var s = spec || {};
     var sym = cleanSym(s.symbol || (dock.detailEl.getAttribute && dock.detailEl.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "AAPL") || "AAPL";
+    leaveAuto();
     preferredMode = "ticket";
     if (dock.kind === "books" && root.DeskBooks && root.DeskBooks.openBooksDetail) {
       if (!dock.panelEl.classList.contains("on") || dock.detailEl.getAttribute("data-sym") !== sym) {
@@ -840,6 +949,8 @@
   function syncInspectorForSymbol(sym, opts) {
     var clean = cleanSym(sym);
     if (!clean) return null;
+    if (preferredMode === "auto" && enterAuto(clean)) return null;
+    leaveAuto();
     if (preferredMode === "ticket") {
       return enterTicketForSymbol(clean, opts);
     }
@@ -847,6 +958,7 @@
     if (dock && dock.detailEl && dock.detailEl.classList && dock.detailEl.classList.contains("is-ticket-mode")) {
       closeDockedTicket({ keepPreference: true });
     }
+    if (preferredMode === "own") enterOwn();
     syncActiveSymbol(clean);
     return null;
   }
@@ -1235,6 +1347,14 @@
       var mode = btn.getAttribute("data-insp-mode");
       if (mode === "quote") {
         closeDockedTicket();
+        leaveAuto();
+        preferredMode = "quote";
+        return;
+      }
+      if (mode === "own") return enterOwn();
+      if (mode === "auto") {
+        var detAuto = btn.closest(".detail");
+        enterAuto((detAuto && detAuto.getAttribute("data-sym")) || (root.DeskPanel && root.DeskPanel.activeSymbol && root.DeskPanel.activeSymbol()) || "");
         return;
       }
       if (mode === "ticket" && root.OrderHub && root.OrderHub.openGlobalDrawer) {
@@ -1262,6 +1382,7 @@
     modeBarHtml: modeBarHtml,
     headerFooterHtml: headerFooterHtml,
     syncHeader: syncHeader,
+    syncOwn: syncOwn,
     topOrdersHtml: topOrdersHtml,
     ordersForSymbol: ordersForSymbol,
     onSnapshot: onSnapshot,
@@ -1276,6 +1397,7 @@
     openDockedTicket: openDockedTicket,
     closeDockedTicket: closeDockedTicket,
     enterTicketForSymbol: enterTicketForSymbol,
+    openAuto: openAuto,
     syncInspectorForSymbol: syncInspectorForSymbol,
     syncActiveSymbol: syncActiveSymbol,
     bindAmendDiffAndSpread: bindAmendDiffAndSpread,

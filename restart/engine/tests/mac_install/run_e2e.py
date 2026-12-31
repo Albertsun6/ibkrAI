@@ -597,7 +597,46 @@ def backup(dist: Path, work: Path, port: int) -> list[str]:
         other.stop()
 
 
-SCENARIOS = [fresh, busy_port, network, interrupted, upgrade, bad_crash, bad_hang, bad_power, bad_import, backup]
+def transfer(dist: Path, work: Path, port: int) -> list[str]:
+    """导出到桌面，另一台电脑装好后带密码导入；密码不对时什么都不变。"""
+    mac, other = Mac(work, "transfer", port), Mac(work, "transfer_other", port + 5)
+    try:
+        (mac.home / "Desktop").mkdir()
+        code, text = mac.run(unzip(dist, mac) / "安装合天.command")
+        assert code == 0, text
+        mac.fill()
+        made = mac.call("/api/transfer/export", {"password": "fake-pass-123"})
+        assert made["ok"] and made["folder"] == "桌面", made
+        saved = mac.home / "Desktop" / made["name"]
+        want = {k: v for k, v in mac.content().items() if k.startswith("db/")}
+        code, text = other.run(unzip(dist, other) / "安装合天.command")
+        assert code == 0, text
+        csrf = re.search(r'name="ibkr-csrf" content="([^"]+)"', other.get("/")["html"]).group(1)
+        url = f"http://127.0.0.1:{port + 5}"
+
+        def send(password: str) -> dict:
+            out = subprocess.run(["curl", "-s", "-F", f"file=@{saved}", "-F", f"password={password}", "-H", f"X-CSRF-Token: {csrf}", "-H", f"Origin: {url}", f"{url}/api/transfer/import"], capture_output=True, text=True).stdout
+            return json.loads(out)
+
+        boot, before = other.get("/healthz")["boot_id"], other.content()
+        assert not send("wrong-pass-123")["ok"]
+        assert other.get("/healthz")["boot_id"] == boot and other.content() == before
+        got = send("fake-pass-123")
+        assert got["ok"], got
+        seen = other.settle(got["old_boot_id"])
+        assert seen["last_receipt"]["kind"] == "restore" and not seen["last_receipt"]["rolled_back"], seen
+        have = other.content()
+        assert {k: have.get(k) for k in want} == want, "导入后账本不一致"
+        setup = other.get("/api/setup")
+        assert (setup["pending"], setup["step"]) == (True, "gateway"), setup
+        mac.no_tools_used(); other.no_tools_used()
+        return [f"导出文件 {saved.stat().st_size / 1024:.0f} KB"]
+    finally:
+        mac.stop()
+        other.stop()
+
+
+SCENARIOS = [fresh, busy_port, network, interrupted, upgrade, bad_crash, bad_hang, bad_power, bad_import, backup, transfer]
 
 
 def main() -> int:

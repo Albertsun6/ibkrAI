@@ -17,6 +17,7 @@ from ibkr_engine.config import load_config
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.personal import prepare_personal_dir, user_dir
 from ibkr_engine.runtime import Engine
+from ibkr_engine.setup_wizard import SetupError, save_features
 from ibkr_engine.web.app import create_app
 from ibkr_engine.web.http_helpers import strip_owner_columns
 
@@ -114,7 +115,7 @@ def test_turning_one_on_does_not_wake_the_others(boot, only):
     html = client.get("/").text
     shown = {
         "news": 'data-nav="news"', "ai": 'data-nav="ai"', "grid": 'data-nav="auto-trade"',
-        "voice": "/static/voice-ptt.js", "picks": '<span class="nvl">选股</span>', "owners": ">归属管理</a>",
+        "voice": "/static/voice-ptt.js", "picks": '<span class="nvl">选股</span>', "owners": ">归属管理与对账配置</h3>",
     }
     assert {name for name, mark in shown.items() if mark in html} == {only}
 
@@ -242,3 +243,21 @@ def test_second_ledger_does_not_reset_the_switches(boot, tmp_path):
     (second / SHARED_USER_MARK).write_text("", encoding="utf-8")
     assert user_dir(second) == user_dir(root) and prepare_personal_dir(second) == "ready"
     assert "features" not in yaml.safe_load((user_dir(root) / "engine.yaml").read_text(encoding="utf-8"))
+
+
+def test_packaged_install_hides_auto_trade(boot, monkeypatch, tmp_path):
+    """安装包没带下单程序：老用户存过「打开」也不露面，网页里也打不开；带上了就照常。"""
+    monkeypatch.setenv(features.packaged.BASE_ENV, str(tmp_path))
+    monkeypatch.setattr(features.packaged, "package_root", lambda: tmp_path)
+    engine, web = boot("features:\n  grid: true\n")
+    assert not features.on("grid")
+    assert "grid" not in [f["name"] for f in features.public(engine.cfg)]
+    assert "/auto-trade" not in web.get("/").text
+    r = web.get("/auto-trade", follow_redirects=False)
+    assert r.status_code == 403 and "安装包版还没有" in r.text
+    with pytest.raises(SetupError, match="安装包版还没有"):
+        save_features(engine, {"grid": True})
+
+    (tmp_path / "restart/papertrader/src/papertrader").mkdir(parents=True)
+    features.load(engine.cfg)
+    assert features.on("grid") and "grid" in [f["name"] for f in features.public(engine.cfg)]

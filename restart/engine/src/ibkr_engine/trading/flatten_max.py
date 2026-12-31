@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import secrets
 import threading
@@ -14,6 +15,8 @@ from typing import Any
 
 from ibkr_engine.order_ticket import clean_symbol, estimated_commission
 from ibkr_engine.prompts import msg as _pmsg
+from ibkr_engine.share_qty import FRACTION_ONLY, whole_shares
+from ibkr_engine.trading.flatten_gate import cancelled_note, live_qty as position_qty, new_fill_qty
 from ibkr_engine.trading.locks import (  # noqa: F401
     _CONTRACT_LOCKS,
     _CONTRACT_LOCKS_GUARD,
@@ -21,6 +24,8 @@ from ibkr_engine.trading.locks import (  # noqa: F401
     flatten_contract_lock,
 )
 from ibkr_engine.trading.order_ack import _unwrap_broker, is_real_ibapi_broker
+
+log = logging.getLogger(__name__)
 
 _MANUAL_TOKENS_LOCK = threading.Lock()
 _MANUAL_TOKENS: dict[str, dict[str, Any]] = {}
@@ -95,7 +100,8 @@ def collect_contract_open_orders(
         try:
             raw_orders = list(rt.broker.open_orders() or [])
         except Exception:
-            raw_orders = []
+            log.exception("读挂单失败")
+            raise
     engine_cid = int(getattr(rt.cfg, "ib_client_id", 0) or 0)
     out: list[dict[str, Any]] = []
     for o in raw_orders:
@@ -156,6 +162,7 @@ def context_symbol_open_orders(
     try:
         raw_open = list(rt.broker.open_orders() or []) if rt.broker.is_connected() else []
     except Exception:
+        log.exception("读挂单失败，票据上先不列这只的挂单")
         raw_open = []
     want_sec = str(sec_type or "STK").strip().upper()
     want_exp = str(expiry or "").replace("-", "").strip()
@@ -245,11 +252,15 @@ def orchestrate_flatten_pre_submit(
 ) -> tuple[Any | None, dict[str, Any] | None]:
     """独立平仓提交前串行清场：验集合 → 全撤引擎单与 clientId=0 手动单 → 重读净持仓收敛防反手。"""
     from contextlib import nullcontext
-    from ibkr_engine.engine_ticket_queries import ticket_position
     from ibkr_engine.trading.submit import execute_panel_bind_cancel
 
     ctx_mgr = nullcontext() if lock_held else flatten_contract_lock(rt, prepared)
     with ctx_mgr:
+        ready = getattr(rt.broker, "positions_ready", None)
+        if callable(ready) and not ready():
+            return None, {"ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet, "message": "刚重新连上，持仓还没读完，请过几秒再平仓（挂单没有动）", "toast": "持仓还没读完"}
+        qty_before = position_qty(rt, prepared)
+        seen_execs = {str(ex.exec_id) for ex in rt.broker.executions() or []}
         live_items, live_err = collect_contract_open_orders_strict(
             rt,
             symbol=prepared.symbol,
@@ -313,6 +324,7 @@ def orchestrate_flatten_pre_submit(
                 manual_perm_ids=manual_perm_ids,
             )
             if not cancel_res.get("ok"):
+                gone = [x for x in live_items if x["ib_order_id"] in set(cancel_res.get("cancelled") or []) and x["owner_kind"] == "engine"]
                 return None, {
                     "ok": False,
                     "placed": False,
@@ -321,9 +333,10 @@ def orchestrate_flatten_pre_submit(
                     "confirmation_waived": False,
                     "draft_id": "",
                     "sheet": prepared.sheet,
-                    "message": str(cancel_res.get("message") or "平仓前置自动撤单失败，已中止平仓"),
+                    "message": str(cancel_res.get("message") or "平仓前置自动撤单失败，已中止平仓") + cancelled_note(gone),
                     "toast": "前置撤单失败",
                 }
+            prepared.sheet["cancelled_orders"] = live_items
             # 确定性测试钩子：模拟撤单窗口内旧单部分/全部成交导致持仓变化
             inner = _unwrap_broker(rt.broker)
             hook = getattr(inner, "on_flatten_cancel_hook", None)
@@ -337,16 +350,13 @@ def orchestrate_flatten_pre_submit(
                     pass
 
         # 撤单完成后强制重读最新净持仓，严防部分成交后超卖反手
-        pos = ticket_position(
-            rt,
-            prepared.symbol,
-            sec_type=prepared.sec_type,
-            expiry=prepared.expiry,
-            strike=float(prepared.strike or 0),
-            right=prepared.right,
-            con_id=int(prepared.con_id or 0),
-        )
-        live_qty = float(getattr(pos, "qty", 0.0) or 0.0) if pos is not None else 0.0
+        live_qty = position_qty(rt, prepared)
+        # 成交回报常比持仓回报先到：按新成交再推算一次，两个数取小的，宁可少平不可反手。
+        by_fills = qty_before + new_fill_qty(rt, prepared, seen_execs)
+        if by_fills * qty_before <= 0:
+            live_qty = 0.0
+        elif by_fills * live_qty > 0 and abs(by_fills) < abs(live_qty):
+            live_qty = by_fills
         if abs(live_qty) <= 1e-9:
             return None, {
                 "ok": True,
@@ -372,7 +382,7 @@ def orchestrate_flatten_pre_submit(
                 "message": "撤单后持仓方向已反转，已中止平仓以防误操作",
                 "toast": "持仓方向已变化",
             }
-        clamped_qty = min(int(round(float(prepared.qty or 0))), int(round(abs(live_qty))))
+        clamped_qty = min(int(round(float(prepared.qty or 0))), int(whole_shares(live_qty)))
         if clamped_qty <= 0:
             return None, {
                 "ok": True,
@@ -382,8 +392,8 @@ def orchestrate_flatten_pre_submit(
                 "confirmation_waived": False,
                 "draft_id": "",
                 "sheet": prepared.sheet,
-                "message": "当前持仓已归零，无需再发平仓单",
-                "toast": "持仓已平清",
+                "message": FRACTION_ONLY,
+                "toast": "只剩碎股",
             }
         if clamped_qty != int(round(float(prepared.qty or 0))):
             prepared.qty = float(clamped_qty)
@@ -438,6 +448,7 @@ def _probe_whatif(
     outside_rth: bool,
     include_early: bool = False,
     actor: str,
+    stop_price: float | None = None,
 ) -> tuple[bool, float | None, str, str]:
     from ibkr_engine.trading.submit import preview_what_if_detail
 
@@ -451,6 +462,8 @@ def _probe_whatif(
         order_type=order_type,
         limit_price=float(limit_price),
         extra={
+            "source": "ticket",  # 和真提交时同一套订单类型，不然市价、触发单试算不了
+            "stop_price": float(stop_price or limit_price),
             "sec_type": "STK",
             "con_id": int(con_id),
             "primary_exchange": primary_exchange,
@@ -500,18 +513,21 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
     q_obj = rt._book_quote(symbol)
     last_px = float(getattr(q_obj, "last", 0) or 0) if q_obj is not None else 0.0
     lmt_in = _to_float(data.get("limit_price"))
+    stop_in = _to_float(data.get("stop_price"))
+    if order_type in {"STP", "MIT"} and stop_in:  # 这两种没有限价，按触发价算
+        lmt_in = stop_in
     ref_px = float(lmt_in) if (lmt_in is not None and lmt_in > 0 and order_type not in {"MKT", "MOC"}) else last_px
     if ref_px <= 0:
         return {"ok": False, "max_qty": 0, "message": _pmsg("max_qty.no_price")}
 
     pos = ticket_position(rt, symbol, sec_type="STK")
     pos_qty = float(getattr(pos, "qty", 0.0) or 0.0) if pos is not None else 0.0
-    flatten_qty = int(round(abs(pos_qty))) if ((side == "SELL" and pos_qty > 0) or (side == "BUY" and pos_qty < 0)) else 0
+    flatten_qty = int(whole_shares(pos_qty)) if ((side == "SELL" and pos_qty > 0) or (side == "BUY" and pos_qty < 0)) else 0
 
     st = order_ticket_status(rt)
     avail_funds = float(st.get("available_funds") or 0.0)
     acc_mode = str(getattr(rt.cfg, "account_mode", "paper") or "paper")
-    cache_key = (acc_mode, symbol, side, order_type, round(ref_px, 2), int(round(pos_qty)), round(avail_funds, 0))
+    cache_key = (acc_mode, symbol, side, order_type, round(ref_px, 2), int(round(pos_qty)), round(avail_funds, 0), stop_in, tif, outside_rth, include_early)
     now_m = time.monotonic()
     with _MAX_QTY_CACHE_LOCK:
         hit = _MAX_QTY_CACHE.get(cache_key)
@@ -540,6 +556,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             outside_rth=outside_rth,
             include_early=include_early,
             actor=actor,
+            stop_price=stop_in,
         )
         if ok0 and av0 is not None:
             avail_at_flat = av0
@@ -559,11 +576,12 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
         outside_rth=outside_rth,
         include_early=include_early,
         actor=actor,
+        stop_price=stop_in,
     )
     if not ok1:
         if probe_step > 1:
             probe_step = 1
-            ok1, av1, err1, kind1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, include_early=include_early, actor=actor)
+            ok1, av1, err1, kind1 = _probe_whatif(rt, symbol=symbol, con_id=con_id, primary_exchange=prim_exch, side=side, qty=flatten_qty + 1, order_type=order_type, limit_price=ref_px, tif=tif, outside_rth=outside_rth, include_early=include_early, actor=actor, stop_price=stop_in)
     if not ok1:
         from ibkr_engine.trading.ib_error_zh import translate_ibkr_error
 
@@ -608,6 +626,7 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
             outside_rth=outside_rth,
             include_early=include_early,
             actor=actor,
+            stop_price=stop_in,
         )
         need_buf = _safety_buf(est_open)
         if not ok2 or (av2 is not None and av2 < need_buf):
@@ -620,7 +639,11 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
 
     max_qty = flatten_qty + open_qty
     margin_rate_pct = max(1, min(100, int(round((per_share_margin / ref_px) * 100)))) if (per_share_margin > 0 and ref_px > 0) else 0
-    pending_same_qty = int(round(sum(float(x.get("qty") or 0) for x in collect_contract_open_orders(rt, symbol=symbol, sec_type="STK", con_id=con_id) if x.get("side") == side)))
+    pending_same_qty: int | None = None
+    try:
+        pending_same_qty = int(round(sum(float(x.get("qty") or 0) for x in collect_contract_open_orders(rt, symbol=symbol, sec_type="STK", con_id=con_id) if x.get("side") == side)))
+    except Exception:
+        log.warning("%s 的在途数量没读到", symbol)
     msg = ""
     if max_qty <= 0:
         msg = "当前可用资金不足，最大可下单股数为 0"
@@ -629,9 +652,11 @@ def compute_ticket_max_qty(rt: Any, raw: dict[str, Any], *, actor: str = "panel"
         msg = f"含平仓 {flatten_qty} + 新开 {open_qty}"
         hint = f"{'做空' if side == 'SELL' else '做多'}保证金 ~{margin_rate_pct}% · 含{'平多' if side == 'SELL' else '平空'} {flatten_qty} + 新开 {open_qty}，最多 {max_qty}"
     else:
-        pend_tail = f"（含在途 {pending_same_qty}）" if pending_same_qty > 0 else ""
+        pend_tail = "（在途没读到）" if pending_same_qty is None else f"（含在途 {pending_same_qty}）" if pending_same_qty else ""
         hint = f"{'做多' if side == 'BUY' else '做空'}保证金 ~{margin_rate_pct}% · 可用 ${avail_funds:,.0f}{pend_tail}，最多可{'买' if side == 'BUY' else '卖'} {max_qty}"
     res = {"ok": True, "max_qty": int(max_qty), "flatten_qty": int(flatten_qty), "open_qty": int(open_qty), "per_share_margin": round(per_share_margin, 4), "margin_rate_pct": margin_rate_pct, "pending_same_qty": pending_same_qty, "avail_at_flat": round(avail_at_flat, 2), "ref_price": round(ref_px, 4), "safety_buffer_pct": buf_pct, "short_restricted": False, "hint": hint, "message": msg}
+    if pending_same_qty is None:
+        return res
     with _MAX_QTY_CACHE_LOCK:
         if len(_MAX_QTY_CACHE) > 64:
             _MAX_QTY_CACHE.clear()

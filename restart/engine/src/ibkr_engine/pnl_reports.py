@@ -25,7 +25,7 @@ from typing import Any
 from ibkr_engine.atomic_json import safe_csv_cell
 
 from ibkr_engine.fill_notices import exec_family
-from ibkr_engine.lot_pairing import compute_lot_pairings, contract_key_for_fill, validate_and_preview_manual_pairing
+from ibkr_engine.lot_pairing import compute_lot_pairings, contract_key_for_fill, option_under_stock, validate_and_preview_manual_pairing
 
 _PAIRING_CACHE_LOCK = threading.Lock()
 _PAIRING_CACHE: OrderedDict[tuple, tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[date]]] = OrderedDict()
@@ -126,8 +126,8 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
     side_raw = str(row.get("side") or "").strip().upper()
     side = "BOT" if side_raw in {"BOT", "BUY"} else ("SLD" if side_raw in {"SLD", "SELL"} else side_raw)
     side_zh = "买入" if side == "BOT" else ("卖出" if side == "SLD" else side)
-    qty = abs(_num(row.get("qty")) or 0.0)
-    price = _num(row.get("price")) or 0.0
+    split = (_num(row.get("split_factor")) or 1.0) if sec_type == "STK" else 1.0
+    qty, price = abs(_num(row.get("qty")) or 0.0) * split, (_num(row.get("price")) or 0.0) / split
     rpnl = _num(row.get("realized_pnl"))
     comm_raw = _num(row.get("commission"))
     comm = abs(comm_raw) if comm_raw is not None else None
@@ -139,6 +139,7 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
     oref = str(row.get("order_ref") or "").strip().lower()
     ctag = f"c{cid_val}:" if (cknown and cid_val > 0 and oref != "flex") else ""
     contract_desc = str(row.get("contract_desc") or "").strip()
+    symbol, contract_desc = option_under_stock(sec_type, symbol, contract_desc)
     ck = contract_key_for_fill({"symbol": symbol, "sec_type": sec_type, "currency": ccy, "con_id": con_id, "contract_desc": contract_desc or symbol})
     exec_dt_utc = _parse_utc_dt({k: row.get(k) for k in ("exec_time", "time_sort", "time")})
     order_date = (
@@ -150,7 +151,7 @@ def _normalize_fill(raw: Any) -> dict[str, Any] | None:
     return {
         "exec_id": exec_id, "account": acct, "symbol": symbol, "sec_type": sec_type, "con_id": con_id, "contract_key": ck,
         "contract_desc": contract_desc or (f"{symbol} ({sec_type})" if sec_type != "STK" else symbol),
-        "side": side, "side_zh": side_zh, "qty": qty, "price": price, "realized_pnl": rpnl, "commission": comm,
+        "side": side, "side_zh": side_zh, "qty": qty, "price": price, "split_factor": split, "realized_pnl": rpnl, "commission": comm,
         "currency": ccy, "multiplier": mult, "utc_date": utc_date, "trade_date": us_trade_date, "order_date": order_date, "utc_time": utc_time, "utc_ts": utc_ts,
         "perm_id": perm_id, "ib_order_id": ib_order_id, "client_id": cid_val, "client_known": cknown, "client_tag": ctag,
         "order_key": order_key, "order_id_label": order_id_label, "has_order_id": has_order_id, "exchange": str(row.get("exchange") or ""),
@@ -663,6 +664,19 @@ def compute_twr_series(
         "max_drawdown": max_drawdown,
         "sharpe": sharpe_val,
     }
+
+
+def account_return(
+    nav_rows: list[tuple[date, float]], flow_rows: list[tuple[date, float]], start_iso: str, end_iso: str
+) -> dict[str, Any]:
+    """报告页的账户收益率：转入转出不算在内。开始日早于第一条净值时，从第一条净值算起。"""
+    start, end = date.fromisoformat(start_iso), date.fromisoformat(end_iso)
+    nav_days = [d for d, n in nav_rows if n and float(n) > 0]
+    if nav_days:
+        start = max(start, min(nav_days) + timedelta(days=1))
+    twr = compute_twr_series(nav_rows, flow_rows, start, end)
+    pct, dd = (None if v is None else round(v * 100, 2) for v in (twr["period_twr"], twr["max_drawdown"]))
+    return {"pct": pct, "max_drawdown_pct": dd, "start": start.isoformat(), "end": end.isoformat()}
 
 
 def _build_daily_pnl_rows(

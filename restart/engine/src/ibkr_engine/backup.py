@@ -59,7 +59,14 @@ DATA_CONFIG_WHITELIST = (
     "wake_config.json",
     "news_push.json",
     "auto_update.json",
+    "order_presets.json",
+    "list_columns.json",
+    "prompts_override.json",
+    "screening_config.json",
 )
+
+# 自动交易下单程序的账本（<数据目录>/auto_trade/）。恢复时目标已经有的不盖：那份更新，手里有没有仓位以它为准。
+AUTO_TRADE_WHITELIST = ("live.db", "paper.db")
 
 UPDATER_STATE_REL = "data_files/auto_update.json"
 
@@ -110,6 +117,8 @@ def _is_allowed_snapshot_rel(rel: str) -> bool:
         return name in CONFIG_DIR_WHITELIST
     if prefix == "user_files":
         return name in USER_DIR_WHITELIST
+    if prefix == "auto_trade":
+        return name in AUTO_TRADE_WHITELIST
     return False
 
 
@@ -365,6 +374,39 @@ def _try_exclusive_lock(path: Path, busy_msg: str, *, create: bool = True) -> It
             os.close(fd)
 
 
+def _hot_copy(src_db: Path, dst_db: Path, deadline: float, timeout_sec: float) -> None:
+    """正在用的库也能抄出一份一致的，抄完检查一遍。"""
+    busy_ms = max(50, min(500, int(timeout_sec * 1000)))
+    src_conn = sqlite3.connect(str(src_db), timeout=busy_ms / 1000.0)
+    dst_conn = sqlite3.connect(str(dst_db), timeout=busy_ms / 1000.0)
+    try:
+        src_conn.execute(f"PRAGMA busy_timeout={busy_ms}")
+
+        def _progress(_status: int, _remaining: int, _total: int) -> None:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"在线热备超过截止时间 ({timeout_sec}s)，可能存在持续写锁争用")
+
+        # 先探测是否可获取共享快照读取，避免 SQLITE_BUSY 在 C 层无进度回调空转
+        try:
+            src_conn.execute("BEGIN")
+            src_conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+            src_conn.rollback()
+        except sqlite3.OperationalError as exc:
+            if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                raise TimeoutError(f"在线热备等待源库锁超时 ({timeout_sec}s): {exc}") from exc
+            raise
+
+        src_conn.backup(dst_conn, pages=64, progress=_progress, sleep=0.05)
+        dst_conn.commit()
+    finally:
+        dst_conn.close()
+        src_conn.close()
+
+    integrity = _integrity_check(dst_db)
+    if integrity != "ok":
+        raise RuntimeError(f"热备库 integrity_check 失败: {integrity}")
+
+
 def create_backup(
     data_dir: Path,
     config_dir: Path | None = None,
@@ -410,35 +452,14 @@ def create_backup(
 
     try:
         dst_db = tmp_dir / "engine.db"
-        busy_ms = max(50, min(500, int(timeout_sec * 1000)))
-        src_conn = sqlite3.connect(str(src_db), timeout=busy_ms / 1000.0)
-        dst_conn = sqlite3.connect(str(dst_db), timeout=busy_ms / 1000.0)
-        try:
-            src_conn.execute(f"PRAGMA busy_timeout={busy_ms}")
-
-            def _progress(_status: int, _remaining: int, _total: int) -> None:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"在线热备超过截止时间 ({timeout_sec}s)，可能存在持续写锁争用")
-
-            # 先探测是否可获取共享快照读取，避免 SQLITE_BUSY 在 C 层无进度回调空转
-            try:
-                src_conn.execute("BEGIN")
-                src_conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
-                src_conn.rollback()
-            except sqlite3.OperationalError as exc:
-                if "locked" in str(exc).lower() or "busy" in str(exc).lower():
-                    raise TimeoutError(f"在线热备等待源库锁超时 ({timeout_sec}s): {exc}") from exc
-                raise
-
-            src_conn.backup(dst_conn, pages=64, progress=_progress, sleep=0.05)
-            dst_conn.commit()
-        finally:
-            dst_conn.close()
-            src_conn.close()
-
-        integrity = _integrity_check(dst_db)
-        if integrity != "ok":
-            raise RuntimeError(f"热备库 integrity_check 失败: {integrity}")
+        _hot_copy(src_db, dst_db, deadline, timeout_sec)
+        for name in AUTO_TRADE_WHITELIST:
+            book = data_dir / "auto_trade" / name
+            if book.is_symlink():
+                raise ValueError(f"拒绝备份符号链接文件: {name}")
+            if book.is_file():
+                (tmp_dir / "auto_trade").mkdir(exist_ok=True)
+                _hot_copy(book, tmp_dir / "auto_trade" / name, deadline, timeout_sec)
 
         _copy_whitelisted_files(data_dir, tmp_dir / "data_files", DATA_CONFIG_WHITELIST)
         _copy_whitelisted_files(user_dir(data_dir), tmp_dir / "user_files", USER_DIR_WHITELIST)
@@ -676,6 +697,9 @@ def verify_restore_backup(snapshot_dir: Path, *, target_dir: Path | None = None)
                 shutil.copy2(src, dst)
 
             restored_db = dest / "engine.db"
+            for rel in sorted(files_meta):
+                if rel.startswith("auto_trade/") and (bad := _integrity_check(dest / rel)) != "ok":
+                    gaps.append(f"{rel} integrity_check 异常: {bad}")
             integrity = _integrity_check(restored_db)
             if integrity != "ok":
                 gaps.append(f"恢复库 integrity_check 异常: {integrity}")
@@ -796,6 +820,7 @@ def restore_backup(
         # 规划所有目标文件并执行严格白名单与冲突预检
         planned: list[tuple[str, Path, Path]] = [("engine.db", _safe_child(snap, "engine.db"), dst_db)]
         seen_dst: set[Path] = {dst_db.resolve()}
+        kept: list[str] = []
 
         for rel in sorted(manifest["files"].keys()):
             if rel == "engine.db":
@@ -819,6 +844,12 @@ def restore_backup(
                     raise ValueError(f"目标个人目录不得为符号链接: {dst_user}")
                 dst_user.mkdir(parents=True, exist_ok=True)
                 dst = dst_user / name
+            elif prefix == "auto_trade":
+                dst = dst_data / "auto_trade" / name
+                if any(p.exists() or p.is_symlink() for p in (dst, dst.with_name(name + "-wal"))):
+                    kept.append(rel)
+                    continue
+                dst.parent.mkdir(parents=True, exist_ok=True)
             else:
                 raise ValueError(f"清单包含未知前缀: {rel}")
             if dst.is_symlink():
@@ -918,6 +949,7 @@ def restore_backup(
         "rollback_dir": str(rollback_dir) if rollback_dir and rollback_dir.is_dir() else "",
         "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
         "restored_files": [rel for rel, _, _ in planned],
+        "kept_files": kept,
         "db_stats": final_stats,
     }
 

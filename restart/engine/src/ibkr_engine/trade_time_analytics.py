@@ -18,9 +18,11 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.atomic_json import safe_csv_cell
+from ibkr_engine.flex_confirm import flex_status_fields
 from ibkr_engine.lot_pairing import EPS, compute_lot_pairings
 from ibkr_engine.pnl_reports import _normalize_all_fills
-from ibkr_engine.trader_reports import resolve_trader_id
+from ibkr_engine.position_lots import fill_fx_rate, known_fx_rates
+from ibkr_engine.trader_reports import resolve_trader_id, split_pending_rpnl_by_lot
 from ibkr_engine.us_session import equity_trade_date, is_early_close
 
 ET = ZoneInfo("America/New_York")
@@ -138,19 +140,6 @@ def _has_exact_fill_time(raw_row: dict[str, Any] | None, utc_dt: datetime | None
     return True
 
 
-def _fx_rate(raw_row: dict[str, Any] | None, currency: str) -> float:
-    if (currency or "USD").upper() == "USD":
-        return 1.0
-    if raw_row is not None:
-        try:
-            fx = float(raw_row.get("fx_rate_to_base") or 0.0)
-            if fx > 0:
-                return fx
-        except (TypeError, ValueError):
-            pass
-    return 1.0
-
-
 def _order_group_key(fill: dict[str, Any], date_et: str) -> str:
     okey = str(fill.get("order_key") or "").strip()
     if okey:
@@ -188,6 +177,7 @@ def _prepare_enriched_fills(
             raw_by_id[eid] = d
 
     norm = _normalize_all_fills(list(raw_executions or ()))
+    known_fx = known_fx_rates(raw_by_id.values())
     enriched: list[dict[str, Any]] = []
     by_exec_id: dict[str, dict[str, Any]] = {}
     for f in norm:
@@ -219,7 +209,7 @@ def _prepare_enriched_fills(
             weekday_et = td_obj.isoweekday() if td_obj else 0
 
         ccy = str(f.get("currency") or "USD").upper() or "USD"
-        fx = _fx_rate(raw, ccy)
+        fx = fill_fx_rate(ccy, (raw or {}).get("fx_rate_to_base"), known_fx)
         mult = float(f.get("multiplier") or 1.0) or 1.0
         qty = float(f.get("qty") or 0.0)
         price = float(f.get("price") or 0.0)
@@ -250,6 +240,7 @@ def _prepare_enriched_fills(
                 "comm_ccy": comm_ccy,
                 "comm_usd": comm_ccy * fx,
                 "broker_rpnl_usd": rpnl_usd,
+                "reconciled": flex_status_fields(raw or {}, date_et, "")["reconciled"],
                 "order_group_key": _order_group_key(f, date_et),
                 "name_zh": name_lookup.get(sym_u, ""),
                 "exchange": str((raw or {}).get("exchange") or f.get("exchange") or "").strip(),
@@ -550,6 +541,7 @@ def build_pnl_time_report(
         trader_config=trader_config,
     )
     pairing_map = compute_lot_pairings(enriched, manual_pairings, manual_match_groups=manual_match_groups)
+    split_pending_rpnl_by_lot(enriched, by_exec_id, pairing_map)
 
     all_dates = sorted({ef["date_et"] for ef in enriched if ef["date_et"]})
     now_et_day = (now_utc or datetime.now(timezone.utc)).astimezone(ET).date()
@@ -580,6 +572,8 @@ def build_pnl_time_report(
         total_qty = float(ef["qty"] or 0.0)
         if total_qty <= EPS:
             continue
+        if pinfo.get("close_leg_price"):
+            ef = dict(ef, price=pinfo["close_leg_price"])
         fx = ef["fx_rate"] or 1.0
         mult = float(ef.get("multiplier") or 1.0) or 1.0
         all_pairs = list(pinfo.get("close_pairings") or ())

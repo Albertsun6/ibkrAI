@@ -56,6 +56,7 @@
   var lastRowKeys = [];
   var hoverSortDeferred = false;
   var collapsedGroups = {};
+  var openOrders = {};
   var posRowOrder = [];
   function canonicalRowKey(k) {
     if (window.DeskCore && DeskCore.canonicalPosKey) return DeskCore.canonicalPosKey(k);
@@ -104,22 +105,29 @@
   var ordArchiveStatus = "";
   var ordArchiveSource = "";
   var ordArchiveRows = [];
+  var ordArchiveKey = "";
+  var ordArchiveFailed = false;
   var ordStatuses = ordHelper() ? ordHelper().loadStatusFilter() : [];
 
   function fetchArchiveRows() {
     var reqSeq = ++archiveReqSeq;
+    var key = ordArchiveStatus + "|" + ordArchiveSource;
     var url = "/api/orders/archive?status=" + encodeURIComponent(ordArchiveStatus || "")
       + "&source=" + encodeURIComponent(ordArchiveSource || "");
     fetch(url, { credentials: "same-origin" })
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (body) {
         if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
-        ordArchiveRows = (body && Array.isArray(body.rows)) ? body.rows : [];
+        if (!body || !Array.isArray(body.rows)) throw new Error("archive");
+        ordArchiveRows = body.rows;
+        ordArchiveKey = key;
+        ordArchiveFailed = false;
         render();
       })
       .catch(function () {
         if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
-        ordArchiveRows = [];
+        if (key !== ordArchiveKey) ordArchiveRows = [];  // 换了筛选，旧的那批对不上，不留
+        ordArchiveFailed = true;
         render();
       });
   }
@@ -301,9 +309,29 @@
   function source() {
     if (openId === "orders" && ordMode === "archive") return ordArchiveRows;
     if (openId === "orders" && ordMode === "fills") return fillsSource();
-    if (openId === "positions") return snapPositions() || readJson("list-rows-positions");
+    if (openId === "positions") return withWorking(snapPositions() || readJson("list-rows-positions"));
     if (openId === "orders") return (lastSnap && Array.isArray(lastSnap.open_orders)) ? lastSnap.open_orders : readJson("books-orders");
     return [];
+  }
+
+  /* 自动交易正挂着单的股票：没持仓也占一行，排在最前 */
+  function workingSymbols() {
+    var out = {};
+    ((lastSnap && lastSnap.open_orders) || []).forEach(function (o) {
+      if (/^HTAT/.test(o.order_ref || "") && !isOption(o)) out[cleanSymbol(o.symbol)] = o;
+    });
+    return out;
+  }
+  function withWorking(rows) {
+    var work = workingSymbols(), list = rows || [];
+    list.forEach(function (r) { if (r && !r.is_total && !isOption(r)) delete work[cleanSymbol(r.symbol)]; });
+    return Object.keys(work).map(function (sym) {
+      return { no: work[sym].order_ref.replace(/^HT(AT\d+).*/, "$1"), symbol: sym, con_id: work[sym].con_id, sec_type: work[sym].sec_type, qty: 0 };
+    }).concat(list);
+  }
+  function workingFirst(rows) {
+    var work = workingSymbols(), first = function (r) { return !isOption(r) && !!work[cleanSymbol(r.symbol)]; };
+    return rows.filter(first).concat(rows.filter(function (r) { return !first(r); }));
   }
 
   function filtered(rows) {
@@ -531,15 +559,24 @@
     return readJson("list-rows-positions");
   }
 
+  // 合计用：外币行的金额换成美元；没有汇率返回 null，合计显示「--」
+  function usdAmount(row, value) {
+    if (!row || !("fx_to_usd" in row)) return value;
+    return row.fx_to_usd ? value * row.fx_to_usd : null;
+  }
+
   function sumOf(rows, key) {
     var total = 0;
-    var any = false;
+    var any = false, noRate = false;
+    var money = key === "_cost" || key === "market_value" || key === "unrealized_pnl" || key === "daily_pnl";
     rows.forEach(function (row) {
       var v = key === "_cost" ? costOf(row) : (key === "_portDelta" ? portDeltaOf(row) : row[key]);
-      var n = Number(v);
-      if (v != null && v !== "" && isFinite(n)) { total += n; any = true; }
+      if (v == null || v === "" || !isFinite(Number(v))) return;
+      var n = money ? usdAmount(row, Number(v)) : Number(v);
+      if (n == null) { noRate = true; return; }
+      total += n; any = true;
     });
-    return any ? total : null;
+    return any && !noRate ? total : null;
   }
 
   function positionTotal(rows) {
@@ -718,7 +755,8 @@
       return { k: k, t: t, group: "期权与衍生品", w: 82, defaultHidden: true, sort: function (r) { return isOption(r) && r[k] != null ? Number(r[k]) : null; }, html: function (r) { return isOption(r) ? esc(greekText(r[k])) : MISSING; } };
     }
     return [
-      { k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 96, sort: function (r) { return r.symbol || ""; }, csv: function (r) { return r.symbol || ""; },
+      { k: "no", t: "编号", group: "核心持仓", l: 1, pin: 1, stk: 1, w: 76, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) { return esc(r.no || ""); } },
+      { k: "symbol", t: "代码", group: "核心持仓", l: 1, w: 112, sort: function (r) { return r.symbol || ""; }, csv: function (r) { return r.symbol || ""; },
         html: function (row) {
           if (row.is_total) return "合计";
           if (row._isGroup) return '<button type="button" class="grp-tgl" data-grp-tgl="' + esc(row.symbol) + '">' + (collapsedGroups[row.symbol] ? "▸" : "▾") + '</button><span class="sym-tx">' + esc(row.symbol) + '</span><span class="grp-cnt">' + row._count + "</span>";
@@ -796,31 +834,34 @@
     return "STK|" + sym;
   }
 
-  var POS_STANDARD_COLS = ["symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "protect"];
+  var POS_STANDARD_COLS = ["no", "symbol", "name", "qty", "avg", "last", "chg", "pct", "mv", "pnl", "pnlPct", "day", "weight", "protect"];
   var POS_SCHEMA = {
     columns: positionCatalog(null, false).map(function (c) {
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w, defaultHidden: c.defaultHidden, absSort: c.absSort };
     }),
     presets: [
       { id: "standard", label: "标准看盘", columns: POS_STANDARD_COLS },
-      { id: "technical", label: "技术分析", columns: ["symbol", "name", "qty", "last", "day", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "pnl", "protect"] },
-      { id: "risk", label: "风控全景", columns: ["symbol", "name", "secType", "qty", "avg", "cost", "last", "mv", "pnl", "pnlPct", "day", "weight", "protect", "dayRange", "portDelta", "dte", "currency"] },
-      { id: "options", label: "期权 Greeks", columns: ["symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
+      { id: "technical", label: "技术分析", columns: ["no", "symbol", "name", "qty", "last", "day", "tech_rating", "tech_regime", "rsi14", "boll_pb", "boll_bw_rank", "pnl", "protect"] },
+      { id: "risk", label: "风控全景", columns: ["no", "symbol", "name", "secType", "qty", "avg", "cost", "last", "mv", "pnl", "pnlPct", "day", "weight", "protect", "dayRange", "portDelta", "dte", "currency"] },
+      { id: "options", label: "期权 Greeks", columns: ["no", "symbol", "name", "contract", "dte", "qty", "avg", "last", "mv", "pnl", "day", "delta", "gamma", "theta", "vega", "mult"] }
     ],
     switches: [
       { key: "trunc_int", attr: "data-dt-trunc", label: gT("position.trunc_int", "总额取整"), checked: function (st) { return !!st.trunc_int; }, patch: function (on) { return { trunc_int: on, trunc_v: 2 }; } },
-      { key: "group_by", attr: "data-dt-group", label: gT("position.group_by", "按标的聚合"), checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
+      { key: "group_by", attr: "data-dt-group", label: gT("position.group_by", "合并同一标的"), checked: function (st) { return st.group_by === "underlying"; }, patch: function (on) { return { group_by: on ? "underlying" : "flat" }; } },
       { key: "hide_locked", attr: "data-dt-locked", label: gT("position.hide_locked", "隐藏未解禁"), checked: function (st) { return st.hide_locked !== false; }, patch: function (on) { return { hide_locked: on }; } }
     ]
   };
 
   function orderCatalog() {
     return [
-      { k: "id", t: "单号", group: "订单信息", pin: 1, stk: 1, w: 84, sort: function (row) { return Number(row.ib_order_id) || 0; }, html: function (row) { return esc(row.ib_order_id); } },
-      { k: "symbol", t: "代码", group: "订单信息", l: 1, pin: 1, stk: 2, w: 96, sort: function (row) { return row.symbol || ""; }, html: function (row) { return esc(row.symbol || MISSING); } },
+      { k: "no", t: "编号", group: "订单信息", l: 1, pin: 1, stk: 1, w: 98, sort: function (r) { return dt().rowNum(r.no); }, csv: function (r) { return r.no || ""; }, html: function (r) {
+        return (r._isMain ? '<button type="button" class="grp-tgl" data-ord-tgl="' + esc(r._key) + '" aria-label="附加单">' + (openOrders[r._key] ? "▾" : "▸") + "</button>" : "") + esc(r.no || "");
+      } },
+      { k: "id", t: "单号", group: "订单信息", pin: 1, w: 84, sort: function (row) { return Number(row.ib_order_id) || 0; }, html: function (row) { return esc(row.ib_order_id); } },
+      { k: "symbol", t: "代码", group: "订单信息", l: 1, pin: 1, stk: 2, w: 112, sort: function (row) { return row.symbol || ""; }, html: function (row) { return esc(row.symbol || MISSING); } },
       { k: "contract", t: "合约", group: "订单信息", l: 1, w: 150, sort: function (row) { return row.contract_label || row.local_symbol || row.symbol || ""; }, html: function (row) { return esc(row.contract_label || row.local_symbol || (isOption(row) ? contractText(row) : row.symbol) || MISSING); } },
       { k: "side", t: "方向", group: "订单信息", l: 1, w: 68, sort: function (row) { return row.side || ""; }, html: function (row) { return esc(sideText(row.side)); } },
-      { k: "otype", t: "类型", group: "执行与价格", l: 1, w: 108, sort: function (row) { return row.order_type || ""; }, html: function (row) { return esc(row.order_type ? typeText(row.order_type) : MISSING); } },
+      { k: "otype", t: "类型", group: "执行与价格", l: 1, w: 108, sort: function (row) { return row.order_type || ""; }, html: function (row) { return esc(orderRole(row) || (row.order_type ? typeText(row.order_type) : MISSING)); } },
       { k: "qty", t: "数量", group: "执行与价格", w: 84, sort: function (row) { return Number(row.qty) || 0; }, html: function (row) { return esc(qtyText(row.qty)); } },
       { k: "filled", t: "已成", group: "执行与价格", w: 84, sort: function (row) { return Number(row.filled) || 0; }, html: function (row) { return esc(qtyText(row.filled)); } },
       { k: "avg_px", t: "成交均价", group: "执行与价格", w: 94, sort: function (row) { return Number(row.avg_fill_price) || 0; }, html: function (row) { return Number(row.avg_fill_price) > 0 ? esc(money(row.avg_fill_price)) : MISSING; } },
@@ -828,6 +869,12 @@
         if (row.order_type === "MKT" || row.order_type === "MOC") return esc(typeText(row.order_type));
         var stp = row.stop_price != null && Number(row.stop_price) > 0 ? "触发 " + money(row.stop_price) + " / " : "";
         return esc(stp + money(row.limit_price));
+      } },
+      { k: "attached", t: "止盈止损", group: "执行与价格", l: 1, w: 216, html: function (row) {
+        return (row._kids || []).map(function (kid) {
+          var role = orderRole(kid);
+          return role === "止盈" || role === "止损" ? role + " " + esc(money(Number(kid.stop_price) > 0 ? kid.stop_price : kid.limit_price)) : "";
+        }).filter(Boolean).join(" · ");
       } },
       { k: "tif", t: "有效期", group: "执行与价格", l: 1, w: 112, sort: function (row) { return (row.tif || "") + (row.outside_rth ? "_1" : "_0"); }, html: function (row) { return esc(ordHelper() && ordHelper().formatOrderTifSession ? ordHelper().formatOrderTifSession(row) : ((row.tif || MISSING) + (row.outside_rth ? " · 盘外" : ""))); } },
       { k: "cond", t: "条件/附属", group: "执行与价格", l: 1, w: 140, sort: function (row) { return row.conditions_summary || ""; }, html: function (row) {
@@ -864,16 +911,21 @@
       return { k: c.k, t: c.t, group: c.group, l: c.l, stk: c.stk, pin: c.pin, w: c.w };
     }),
     presets: [
-      { id: "standard", label: "精简默认", columns: ["id", "symbol", "contract", "side", "otype", "qty", "limit", "tif", "status", "amend", "act"] },
-      { id: "detail", label: "执行全貌", columns: ["id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "tif", "cond", "status", "note", "updated", "act"] },
-      { id: "compact", label: "极简视图", columns: ["id", "symbol", "side", "qty", "limit", "tif", "status", "act"] }
+      { id: "standard", label: "精简默认", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "limit", "attached", "tif", "status", "amend", "act"] },
+      { id: "detail", label: "执行全貌", columns: ["no", "id", "symbol", "contract", "side", "otype", "qty", "filled", "avg_px", "limit", "attached", "tif", "cond", "status", "note", "updated", "act"] },
+      { id: "compact", label: "极简视图", columns: ["no", "id", "symbol", "side", "qty", "limit", "attached", "tif", "status", "act"] }
     ]
   };
 
   function schemaFor(id) {
     if (id === "positions") return POS_SCHEMA;
     if (id === "orders") return ORD_SCHEMA;
-    return null;
+    return (ordHelper() && ordHelper().MODE_SCHEMAS && ordHelper().MODE_SCHEMAS[id]) || null;
+  }
+
+  /* 当前这张表的配置名：挂单、历史归档、成交明细各存各的列 */
+  function tableId() {
+    return openId === "orders" && ordMode !== "active" ? "order_" + ordMode : openId;
   }
 
   function tableStateFor(id) {
@@ -886,7 +938,9 @@
     dt().register("positions", POS_SCHEMA);
     dt().register("orders", ORD_SCHEMA);
     dt().subscribe("positions", function () { if (openId === "positions") { renderOverview(); renderTabs(); renderHead(); renderBody({ forceReorder: true }); syncLines(); } });
-    dt().subscribe("orders", function () { if (openId === "orders") { renderHead(); renderBody({ forceReorder: true }); } });
+    ["orders", "order_archive", "order_fills"].forEach(function (id) {
+      dt().subscribe(id, function () { if (tableId() === id) { renderHead(); renderBody({ forceReorder: true }); } });
+    });
   }
 
   function allCatalogColumns() {
@@ -1017,6 +1071,33 @@
     });
   }
 
+  /* 附加单收在主单下面，和盈透一样；主单成交后剩下的附加单仍挨在一起 */
+  function orderKey(row, id) { return (row.client_id != null ? row.client_id : "") + "|" + id; }
+  function orderRole(row) {
+    if (!(Number(row.parent_id) > 0)) return "";
+    var type = String(row.order_type || "").toUpperCase(), ref = String(row.order_ref || "");
+    if (/-clock$/.test(ref)) return "到点平仓";
+    if (row.leg_role === "take_profit") return "止盈";
+    if (row.leg_role === "stop_loss" || /^(STP|TRAIL)/.test(type)) return "止损";
+    return type === "LMT" ? "止盈" : "";
+  }
+  function groupedOrders(rows) {
+    var groups = {}, order = [], out = [];
+    rows.forEach(function (row) {
+      var parent = Number(row.parent_id) || 0, id = Number(row.ib_order_id) || 0;
+      var key = parent > 0 ? orderKey(row, parent) : id > 0 ? orderKey(row, id) : "row" + order.length;
+      if (!groups[key]) { groups[key] = { kids: [] }; order.push(key); }
+      if (parent > 0) groups[key].kids.push(row); else groups[key].main = row;
+    });
+    order.forEach(function (key) {
+      var g = groups[key];
+      g.kids.sort(function (a, b) { return Number(a.ib_order_id) - Number(b.ib_order_id); });
+      if (g.main) out.push(g.kids.length ? Object.assign({ _isMain: true, _key: key, _kids: g.kids }, g.main) : g.main);
+      if (!g.main || openOrders[key]) g.kids.forEach(function (kid) { out.push(g.main ? Object.assign({ _isChild: true }, kid) : kid); });
+    });
+    return out;
+  }
+
   function groupedRows(rows) {
     var bySym = {}, order = [], out = [];
     rows.forEach(function (row) {
@@ -1046,7 +1127,7 @@
     var csvBtn = $("books-csv");
     var gridBtn = $("books-grid-btn");
     var sideBtn = $("books-side-btn");
-    var configurableCols = openId === "positions" || (openId === "orders" && ordMode === "active");
+    var configurableCols = openId === "positions" || openId === "orders";
     var exportable = openId === "positions" || (openId === "orders" && ordMode !== "archive");
     var hasDrawer = openId === "positions" || openId === "orders";
     if (colsBtn) colsBtn.hidden = !configurableCols;
@@ -1054,7 +1135,6 @@
     if (gridBtn) {
       var gridEnabled = openId === "positions" && (!(wb() && wb().PAGE_CONFIGS && wb().PAGE_CONFIGS.positions) || wb().PAGE_CONFIGS.positions.features.multiChart !== false);
       gridBtn.hidden = !gridEnabled;
-      if (gridBtn.classList && gridBtn.classList.toggle) gridBtn.classList.toggle("on", gridEnabled && !!(posGrid && posGrid.isGridOn()));
     }
     if (sideBtn) {
       sideBtn.hidden = !hasDrawer;
@@ -1091,8 +1171,8 @@
       return '<button type="button" class="pill' + (seg === pair[0] ? " on" : "") + '" data-seg="' + pair[0] + '">' + pair[1] + "</button>";
     }).join("");
     html += '<span class="pill-sep"></span>';
-    html += '<button type="button" class="pill' + (grpMode === "flat" ? " on" : "") + '" data-grp="flat">平铺</button>';
-    html += '<button type="button" class="pill' + (grpMode === "underlying" ? " on" : "") + '" data-grp="underlying">按标的</button>';
+    html += '<button type="button" class="pill' + (grpMode === "flat" ? " on" : "") + '" data-grp="flat" data-tip="每笔持仓一行">逐笔</button>';
+    html += '<button type="button" class="pill' + (grpMode === "underlying" ? " on" : "") + '" data-grp="underlying" data-tip="同一只股票的正股和期权合成一组">合并</button>';
     var gk = lastSnap && lastSnap.greeks;
     if (gk && gk.ok && seg !== "stock") {
       html += ["delta", "gamma", "theta", "vega"].map(function (key) {
@@ -1136,11 +1216,11 @@
     var head = $("books-th");
     if (!head) return;
     if (openId === "orders" && ordMode === "archive" && ordHelper()) {
-      head.innerHTML = ordHelper().archiveHeadHtml();
+      head.innerHTML = ordHelper().archiveHeadHtml($("books-tbl"));
       return;
     }
     if (openId === "orders" && ordMode === "fills" && ordHelper()) {
-      head.innerHTML = ordHelper().fillsHeadHtml();
+      head.innerHTML = ordHelper().fillsHeadHtml($("books-tbl"));
       return;
     }
     var cols = columns();
@@ -1201,8 +1281,11 @@
   function renderBody(opts) {
     var body = $("books-tb");
     if (!body || !openId) return;
+    var total = $("books-count"), all = ordMode === "archive" ? ordArchiveRows : (ordMode === "fills" ? fillsSource() : source());
+    var skipLocked = openId === "positions" && posTableState().hide_locked !== false;
+    if (total) total.textContent = String((openId === "orders" ? all : source()).filter(function (r) { return r && !r.is_total && !(skipLocked && isLockedStock(r)); }).length);
     if (openId === "orders" && ordMode === "archive" && ordHelper()) {
-      writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query), opts);
+      writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query, ordArchiveFailed), opts);
       return;
     }
     if (openId === "orders" && ordMode === "fills" && ordHelper()) {
@@ -1213,7 +1296,8 @@
     if (openId === "positions") ensurePosMetrics(cols);
     var tblState = tableStateFor(openId);
     var baseRows = sorted(filtered(source()), opts);
-    var displayRows = (openId === "positions" && tblState && tblState.group_by === "underlying") ? groupedRows(baseRows) : baseRows;
+    if (openId === "positions") baseRows = workingFirst(baseRows);
+    var displayRows = openId === "orders" ? groupedOrders(baseRows) : tblState && tblState.group_by === "underlying" ? groupedRows(baseRows) : baseRows;
     lastRowKeys = displayRows.map(function (r) { return rowKeyOf(r); }).filter(Boolean);
     var allDisplay = displayRows.slice();
     if (openId === "positions" && baseRows.length) allDisplay.push(positionTotal(baseRows));
@@ -1224,7 +1308,7 @@
           rowAttrs: function (row) {
             var cls = [];
             if (row.is_total) cls.push("tot");
-            else if (row._isGroup) cls.push("grp-parent");
+            else if (row._isGroup || row._isMain) cls.push("grp-parent");
             else if (row._isChild) cls.push("grp-child");
             if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) cls.push("sel");
             return { symbol: row.symbol || "", rowKey: rowKeyOf(row), isOption: isOption(row), className: cls.join(" ") };
@@ -1233,7 +1317,7 @@
           rightCol: openId === "positions" ? { k: "act", w: POS_ACT_WIDTH, cls: "l picks-act", html: posRowActionsHtml } : null
         })
       : allDisplay.map(function (row) {
-          var cls = row.is_total ? "tot" : (row._isGroup ? "grp-parent" : (row._isChild ? "grp-child" : ""));
+          var cls = row.is_total ? "tot" : (row._isGroup || row._isMain ? "grp-parent" : (row._isChild ? "grp-child" : ""));
           return rowHtml(row, cols, tblState, cls);
         }).join("");
     writeBooksBody(body, bodyHtml, opts);
@@ -1358,6 +1442,18 @@
     }
   }
 
+  /* 当天的成交，带已实现盈亏；「当天」按快照里的 executions_today */
+  function dayFills() {
+    var snap = lastSnap || {}, today = {};
+    (snap.executions_today || []).forEach(function (x) { today[x.exec_id] = 1; });
+    return (snap.fills || []).filter(function (x) { return today[x.exec_id]; });
+  }
+
+  function accountCard(id) {
+    var c = ((lastSnap || {}).account_cards || []).find(function (x) { return x.id === id; });
+    return c ? c.primary : null;
+  }
+
   function renderOverview() {
     var helper = ordHelper();
     if (!helper || !helper.renderOverview) return;
@@ -1369,7 +1465,14 @@
       rawPos: snapPositions() || readJson("list-rows-positions"),
       hideLocked: posTableState().hide_locked !== false,
       isLockedStock: isLockedStock,
+      usdAmount: usdAmount,
+      dayFills: dayFills(),
+      buyingPower: accountCard("buying_power"),
+      cash: accountCard("total_cash"),
+      tradeDate: ((lastSnap || {}).session || {}).trade_date,
       cleanSymbol: cleanSymbol,
+      cushionWarn: Number(((lastSnap || {}).cushion_thresholds || {}).yellow),
+      onNav: renderOverview,
       gT: gT
     });
   }
@@ -1390,10 +1493,10 @@
 
   function openColsModal() {
     var engine = dt();
-    var schema = schemaFor(openId);
+    var schema = schemaFor(tableId());
     if (!engine || !schema) return;
     engine.openConfigModal({
-      pageId: openId,
+      pageId: tableId(),
       schema: schema,
       anchor: $("books-cols"),
       onExportCsv: exportCurrentCsv
@@ -1567,7 +1670,7 @@
     var pnl = snap.pnl || {};
     var posState = posTableState();
     var ovFp = openId + "|" + (ovCollapsed ? "1" : "0") + "|" + (posState.hide_locked !== false ? "1" : "0") + "|" +
-      [pnl.net_liquidation, pnl.daily, pnl.daily_pct, pnl.unrealized, pnl.realized, pnl.excess_liquidity, pnl.cushion, (snap.positions || []).length].join(",");
+      [pnl.net_liquidation, pnl.daily, pnl.daily_pct, pnl.unrealized, pnl.realized, pnl.excess_liquidity, pnl.cushion, sumOf(snap.positions || [], "market_value"), (snap.positions || []).length].join(",");
     if (openId === "positions" && ovFp !== lastOverviewFp) {
       lastOverviewFp = ovFp;
       renderOverview();
@@ -1616,7 +1719,14 @@
   function bind() {
     var ovBox = $("pos-overview");
     if (ovBox) ovBox.addEventListener("click", function (event) {
-      if (!event.target || !event.target.closest || !event.target.closest("[data-pos-ov-toggle]")) return;
+      if (!event.target || !event.target.closest) return;
+      if (event.target.closest("[data-ov-day]")) return window.DeskBooksOverview.openDayDetail();
+      if (event.target.closest("[data-ov-margin]")) return window.DeskBooksOverview.openMargin();
+      if (event.target.closest("[data-ov-nav]")) return window.DeskBooksOverview.openNavBig();
+      if (event.target.closest("[data-ov-report]")) return window.DeskBooksOverview.openReport();
+      var rangeBtn = event.target.closest("[data-ov-range]");
+      if (rangeBtn) { window.DeskBooksOverview.setRange(rangeBtn.getAttribute("data-ov-range")); renderOverview(); return; }
+      if (!event.target.closest("[data-pos-ov-toggle]")) return;
       ovCollapsed = !ovCollapsed;
       lastOverviewFp = "";
       try { localStorage.setItem("desk.posOvCollapsed", ovCollapsed ? "1" : "0"); } catch (err) {}
@@ -1637,8 +1747,8 @@
       var engine = dt();
       if (engine) {
         engine.bindHeaderInteractions(head, {
-          getPageId: function () { return schemaFor(openId) ? openId : ""; },
-          getSchema: function () { return schemaFor(openId); },
+          getPageId: function () { return schemaFor(tableId()) ? tableId() : ""; },
+          getSchema: function () { return schemaFor(tableId()); },
           onSort: function (key) {
             if (!openId || key === "act") return;
             if (openId === "orders" && ordMode !== "active" && ordHelper() && ordHelper().toggleModeSort) {
@@ -1763,6 +1873,7 @@
       }
       tb.addEventListener("click", function (event) {
         if (!event.target || !event.target.closest) return;
+        if (event.target.closest("[data-ord-arch-retry]")) { fetchArchiveRows(); return; }
         var posMv = event.target.closest("[data-pos-move]");
         if (posMv) {
           if (event.preventDefault) event.preventDefault();
@@ -1779,6 +1890,14 @@
             else if (DeskPanel.toggleWatch) DeskPanel.toggleWatch(symStar);
             renderBody();
           }
+          return;
+        }
+        var fold = event.target.closest("[data-ord-tgl]");
+        if (fold) {
+          event.stopPropagation();
+          var foldKey = fold.getAttribute("data-ord-tgl");
+          openOrders[foldKey] = !openOrders[foldKey];
+          renderBody();
           return;
         }
         var tgl = event.target.closest("[data-grp-tgl]");

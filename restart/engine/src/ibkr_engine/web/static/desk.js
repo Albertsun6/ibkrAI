@@ -4,7 +4,7 @@
   "use strict";
 
   var METRIC_KEYS = ["pb", "dy", "r5", "r10", "r6m", "ytd", "industry", "pe", "eps", "mcap", "shares", "high52", "low52", "bps", "avg_vol", "sector", "hq", "ceo", "grp", "liq_score", "adv_usd", "spread_pct", "spread_src", "adr20", "atr20", "rvol", "rs", "iv", "iv_rank", "iv_pct"];
-  var REPORTS = { reports: 1, returns: 1, risk: 1, pacing: 1, status: 1, help: 1 };
+  var REPORTS = { pacing: 1, status: 1, help: 1 };
   var PERIODS = (typeof window !== "undefined" && window.DeskChartConfig && window.DeskChartConfig.ALL_PERIODS) || [["intraday", "分时"], ["d5", "5 日"], ["day", "日 K"], ["week", "周 K"], ["month", "月 K"], ["quarter", "季 K"], ["year", "年 K"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["30min", "30 分"], ["60min", "1 小时"]];
   var PD = typeof window !== "undefined" ? window.DeskPicksData : null;
   var COLS = PD ? PD.COLS : [];
@@ -41,7 +41,7 @@
   var universeDoc = null;
   var universeBusy = false;
   var universeRadarBusy = false;
-  var universeWatchMsg = "";
+  var universeWatchMsg = "", universeFailed = false;
   var cmdPick = null;
   var viewKey = "";
   var lastOriginHash = "picks";
@@ -273,7 +273,7 @@
       getRowClickTimer: function () { return rowClickTimer; },
       getGridOn: function () { return gridOn; }, getGridSrc: function () { return gridSrc; }, setGridSrc: function (v) { gridSrc = v; },
       getGridCells: function () { return gridCells; }, setGridCells: function (v) { gridCells = v; },
-      getGridLay: function () { return gridLay; }, getGridPage: function () { return gridPage; }, setGridPage: function (v) { gridPage = v; },
+      getGridLay: function () { return gridLay; }, setGridLayout: function (n) { gridLay = n; saveJSON("desk.gLay", n); renderList(); }, stepGridPage: function (d) { gridPage = Math.max(0, gridPage + d); renderGrid(); }, getGridPage: function () { return gridPage; }, setGridPage: function (v) { gridPage = v; },
       getScrState: function () { return scrState; }, setScrState: function (v) { scrState = v; },
       getScreeningCfg: function () { return screeningCfg; }, setScreeningCfg: function (v) { screeningCfg = v; },
       getUniverseDoc: function () { return universeDoc; }, isUniverseBusy: function () { return universeBusy; },
@@ -441,7 +441,7 @@
       getScreeningCfg: function () { return screeningCfg; }, setScreeningCfg: function (v) { screeningCfg = v; },
       getMetricsSig: function () { return metricsSig; }, setMetrics: function (m, sig) { metrics = m; metricsSig = sig; },
       getSelected: function () { return selected; }, getSharedDetailSym: function () { return sharedDetailSym; },
-      isUniverseBusy: function () { return universeBusy; }, setUniverseBusy: function (v) { universeBusy = !!v; },
+      isUniverseBusy: function () { return universeBusy; }, setUniverseBusy: function (v) { universeBusy = !!v; }, setUniverseFailed: function (v) { universeFailed = !!v; },
       isUniverseRadarBusy: function () { return universeRadarBusy; }, setUniverseRadarBusy: function (v) { universeRadarBusy = !!v; },
       getUniverseDoc: function () { return universeDoc; }, setUniverseDoc: function (v) { universeDoc = v; },
       setUniverseWatchMsg: function (v) { universeWatchMsg = v || ""; }, getWatch: function () { return watch; },
@@ -863,7 +863,7 @@
       symbols = viewportSymbols();
       lastListSymbols = symbols.slice();
     } else {
-      var base = sym ? [sym] : (hashPage() === "screener" ? rows.slice(0, 40).map(function (row) { return row.symbol; }) : []);
+      var base = sym ? [sym] : (hashPage() === "screener" ? rows.slice(0, 40).map(function (row) { return row.symbol; }) : hashPage() === "auto-trade" && window.AutoTradePage ? AutoTradePage.symbols() : []);
       if (!expireGrace && lastListSymbols.length && !window.__DESK_TEST) {
         // 离开选股页 60 秒内保留原订阅流，避免短时间来回切换触发 120 次/分钟退订重订预算
         var seen = {};
@@ -1074,7 +1074,7 @@
       getListScope: function () { return listScope; }, getScrState: function () { return scrState; }, getScreeningCfg: function () { return screeningCfg; },
       isScanBusy: function () { return scanBusy; }, getUniverseDoc: function () { return universeDoc; },
       isUniverseBusy: function () { return universeBusy; }, isUniverseRadarBusy: function () { return universeRadarBusy; },
-      getUniverseWatchMsg: function () { return universeWatchMsg; },
+      getUniverseWatchMsg: function () { return universeWatchMsg; }, isUniverseFailed: function () { return universeFailed; },
       fetchUniverse: fetchUniverse, runUniverseRadarScan: runUniverseRadarScan, gridPageList: gridPageList, gridSourceName: gridSourceName,
       priceTone: priceTone, fmtNum: fmtNum, fmtPct: fmtPct, fVol: fVol, derived: derived, loadChart: loadChart, saveJSON: saveJSON,
       swapGridCells: function (fromIdx, toIdx) {
@@ -1174,7 +1174,7 @@
       stepGridPage: function (d) { gridPage = Math.max(0, gridPage + d); renderGrid(); syncPresence(); },
       replaceGridCell: replaceGridCell, clearRowClickTimer: function () { clearTimeout(rowClickTimer); rowClickTimer = 0; }, bindGridDrag: bindGridDrag,
       getSPeriod: getPeriod, setSPeriod: setPeriod, getGridPeriod: getPeriod, setGridPeriod: function (gp) { setPeriod(gp); renderGrid(); },
-      renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleFollowSymbol: toggleFollowSymbol,
+      renderStock: renderStock, zoomChart: zoomChart, resetChartZoom: resetChartZoom, toggleStockWatch: toggleStockWatch, toggleFollowSymbol: toggleFollowSymbol,
       getDTab: function () { return dTab; }, setDTab: function (t) { dTab = t; },
       activeDetailRow: function () {
         var activeSym = sharedDetailSym || selected;
@@ -1257,16 +1257,16 @@
   }
 
   window.DeskPanel = {
-    sync: syncChrome, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
+    sync: syncChrome, syncPresence: syncPresence, activeSymbol: function () { return stockSymbol() || sharedDetailSym || selected || ""; },
     rightPaneSymbol: rightPaneSymbol, metricsKeys: METRIC_KEYS, dash: dash, fmtPct: fmtPct, onStock: onStock,
     onQuotes: applyQuotesPayload, onSnapshot: function (snap) { latestSnap = snap || latestSnap; return onSnapshot(snap); }, latestSnapshot: function () { return latestSnap; }, syncFollow: applyFollowList, renderStatus: renderStatus,
     onTicketCommitted: onTicketCommitted, applyOptimisticOrderMutation: applyOptimisticOrderMutation, mountSharedDetail: mountSharedDetail, previewSharedDetail: previewSharedDetail, updateSharedDetailQuote: updateSharedDetailQuote,
-    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI, showSideForDock: showSideForDock,
+    updateSharedDetailBook: updateSharedDetailBook, restoreSharedDetail: restoreSharedDetail, toggleAI: toggleAI, showSideForDock: showSideForDock, exitStockSimple: function () { if (stockSimple) toggleStockWatch(); },
     isFollowed: function (sym) { var u = String(sym || "").trim().toUpperCase(); return !!u && followState.symbols.indexOf(u) >= 0; },
     toggleFollow: toggleFollowSymbol, isWatched: function (sym) { return watch.indexOf(sym) >= 0; }, toggleWatch: toggleWatch, logoHtml: logoHtml,
-    getPositions: getPositions, graceSymbols: function () { return lastListSymbols.slice(); }, openCmd: openCmd, loadChart: loadChart, syncProfile: function () { if (isListHash(hashPage())) renderList(); },
+    getPositions: getPositions, graceSymbols: function () { return lastListSymbols.slice(); }, openCmd: openCmd, closeCmd: closeCmd, loadChart: loadChart, syncProfile: function () { if (isListHash(hashPage())) renderList(); },
     openColsModal: openCols, exportCurrentCsv: exportPicksCsv, refreshCurrentPage: refreshCurrentPage, setSidebarMode: function (m) { var want = m === "close" ? true : (m === "open" ? false : !document.documentElement.classList.contains("nav-collapsed")); document.documentElement.classList.toggle("nav-collapsed", want); saveJSON("desk.navCollapsed", want); syncChrome(); },
-    setListViewMode: function (vm) { gridOn = vm === "grid"; saveJSON("desk.gridOn", gridOn); renderList(); }, setListSort: function (k, d) { sort = { key: d ? String(k || "") : "", dir: d ? Number(d) : 0, mode: "val" }; renderBody(); }, setListFilter: function (p) { if (p && p.clear) filters = {}; if (p && p.query != null) filters.q = String(p.query); saveJSON("desk.filters", filters); renderFilter(); renderBody(); }, switchStockTabByName: switchStockTab,
+    setListViewMode: function (vm) { gridOn = vm === "grid"; saveJSON("desk.gridOn", gridOn); renderList(); }, setListSort: function (k, d) { sort = { key: d ? String(k || "") : "", dir: d ? Number(d) : 0, mode: "val" }; renderBody(); }, setListFilter: function (p) { if (p && p.clear) { filters = {}; query = ""; } if (p && p.query != null) query = String(p.query); saveJSON("desk.filters", filters); renderFilter(); renderBody(); }, controlListGrid: function (p) { return DeskNav.controlListGrid(p, deskBridge()); }, switchStockTabByName: switchStockTab,
     pageConfig: (typeof window !== "undefined" && window.DeskWorkbench && window.DeskWorkbench.PAGE_CONFIGS) ? window.DeskWorkbench.PAGE_CONFIGS.picks : null
   };
   if (window.__DESK_TEST) {

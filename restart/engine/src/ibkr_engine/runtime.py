@@ -121,6 +121,12 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
 
         self.api_health = getattr(self.broker, "api_health", None) or ApiHealthTracker(cfg.data_dir)
         self._daily_cache = DailyPnlCache(Path(cfg.data_dir) / "daily_pnl_cache.json")
+        from ibkr_engine.grid.paper import Live, Paper
+        from ibkr_engine.grid.simulate import Simulator
+
+        self.auto_trade_sim = Simulator(cfg.data_dir, cfg.ib_host, cfg.ib_port)
+        self.auto_trade_paper = Paper(cfg.data_dir)
+        self.auto_trade_live = Live(cfg.data_dir)
         self._flex_client = flex_client
         self._last_heartbeat_utc: str | None = None
         self._readonly = broker.readonly_status()
@@ -237,7 +243,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 get_readonly_universe=lambda: universe_from_engine(self),
                 drain_ib_news=drain_fn if callable(drain_fn) else None,
             )
-        if not isinstance(self.broker, FakeBroker):
+        if not isinstance(getattr(self.broker, "_inner", self.broker), FakeBroker):
             self.news_monitor.start()
 
     def apply_feature_change(self, name: str) -> None:
@@ -459,7 +465,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 try:
                     cur_open = list(self.broker.open_orders() or []) if self.broker is not None else []
                 except Exception:
-                    cur_open = []
+                    log.exception("改单前读挂单失败")
+                    return "", "读不到现在的挂单，没有改，请再试一次"
                 tok_leg_role, _leg_d, live_m, tok_orig_qty, tok_filled = resolve_amend_leg_target(
                     draft, record, order_id or draft.ib_order_id, live_orders=cur_open, engine_cid=int(getattr(self.cfg, "ib_client_id", 0) or 0)
                 )
@@ -508,6 +515,28 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         emit_grok(self.store, self.grokbot, f"grokbot:{event}:{draft.id}:{outcome.status}:{outcome.message}", event, payload)
 
     def confirm_and_submit(self, draft_id: str, credential: dict, *, ack_warnings: bool = False) -> dict:
+        from ibkr_engine.trading.flatten_gate import cancelled_note, clear_way_for_flatten
+        from ibkr_engine.trading.locks import flatten_contract_lock
+
+        draft = self.store.get_draft(draft_id)
+        if draft is None or "flatten_cancel_keys" not in (draft.extra or {}):
+            return self._confirm_locked(draft_id, credential, ack_warnings=ack_warnings)
+        with flatten_contract_lock(self, draft):
+            draft = self.store.get_draft(draft_id) or draft
+            gone: list[dict] = []
+            if draft.state == DraftState.PENDING_CONFIRM and "flatten_cancel_keys" in (draft.extra or {}) and self._expired_block(draft_id, credential) is None:
+                early, gone = clear_way_for_flatten(self, draft, credential)
+                if early is not None:
+                    self.store.audit(str(credential.get("actor") or ""), "confirm_submit", detail=f"{draft_id}:{early.get('status')}:{early.get('message')}")
+                    if early.get("flatten_early"):
+                        self._retire_failed_panel_audit(draft_id, {**early, "ok": False})
+                    return early
+            res = self._confirm_locked(draft_id, credential, ack_warnings=ack_warnings)
+        if gone and not res.get("ok") and res.get("status") not in {"reconcile_required", "partial_rejected"}:
+            res["message"] = f"{res.get('message') or '平仓单没发出去'}{cancelled_note(gone)}"
+        return res
+
+    def _confirm_locked(self, draft_id: str, credential: dict, *, ack_warnings: bool = False) -> dict:
         from ibkr_engine.trading.order_ack import finalize_place_ack
         from ibkr_engine.trading.submit import _CONFIRM_LOCK
 
@@ -528,7 +557,10 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 actor=str(credential.get("actor") or ""),
                 channel=str(credential.get("channel") or ""),
                 outcome_dict=res,
+                child_ids=list(res_meta.get("child_ids") or []),
             )
+            if res.get("child_reject"):
+                emit(self.store, self.notifier, f"child-reject:{draft_id}", EVENT_DRAFT_REJECTED, {"draft_id": draft_id, "message": res["message"]})
         return res
 
     def _cushion_now(self) -> float | None:
@@ -1042,6 +1074,7 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
         if leaving:
             self._after_maintenance()
+        self._step(self._maybe_backup)  # 没连上 Gateway 的日子也要备份
 
         if not self.broker.is_connected():
             freeze = getattr(self.broker, "freeze_detector", None)
@@ -1134,6 +1167,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
 
         self._queue_daily_bars()
+        self._run_auto_trade_sim()
+        self._wake_auto_trade()
         try:
             self.broker.request_refresh()
         except Exception:
@@ -1161,20 +1196,29 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         quotes = {q.symbol: q for q in self.broker.quotes()}
         positions = self.broker.positions()
         pnl = self.broker.pnl()
-        self._observe()
-        self._persist_nav(pnl)
+        observed = self._step(self._observe)
+        fine = self._step(self._persist_nav, pnl) and observed
         self._maybe_fetch_flex()
-        self._emit_panel_alerts(pnl, positions)
-        try:
-            self._sync_panel_alarms()
-        except Exception:
-            log.warning("同步面板告警失败", exc_info=True)
-        self._maybe_daily_report(pnl, positions)
+        fine = self._step(self._emit_panel_alerts, pnl, positions) and fine
+        self._step(self._sync_panel_alarms)
+        fine = self._step(self._maybe_daily_report, pnl, positions) and fine
+        if not fine:  # 升级后靠第一次心跳有没有报错判断新版能不能用，不能当没事
+            raise RuntimeError("心跳没做全，原因见上面几条")
 
         if self.store.is_paused():
             return
 
         self._issue_drafts(quotes, positions, pnl)
+
+    @staticmethod
+    def _step(fn, *args) -> bool:
+        """心跳里的一步。出错先记下来，不挡后面的。"""
+        try:
+            fn(*args)
+            return True
+        except Exception:
+            log.exception("心跳里 %s 出错", fn.__name__)
+            return False
 
     def list_bar_symbols(self) -> list[str]:
         """选股、关注、持仓要有日 K 的代码。页面算涨幅和回填队列用同一份。"""
@@ -1227,6 +1271,30 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 queue(missing)
             except Exception:
                 log.exception("日 K 回填排队失败")
+
+    def _run_auto_trade_sim(self) -> None:
+        """自动交易的计划截止后算一遍模拟。假 broker 没有 queue_daily_bars，跳过，免得去连真的 Gateway。"""
+        from ibkr_engine import features
+
+        if getattr(self.broker, "queue_daily_bars", None) is None or not features.on("grid"):
+            return
+        try:
+            self.auto_trade_sim.kick(self.store.conn, self.clock.now_utc())
+        except Exception:
+            log.exception("自动交易模拟没启动")
+
+    def _wake_auto_trade(self) -> None:
+        """确认过的计划快开始了，或者下单程序做到一半退了，就把它拉起来（ADR-0043）。假 broker 跳过。"""
+        from ibkr_engine import features
+        from ibkr_engine.grid.auto_trade import latest
+
+        if getattr(self.broker, "queue_daily_bars", None) is None or not features.on("grid"):
+            return
+        try:
+            program = self.auto_trade_paper if self.cfg.is_paper else self.auto_trade_live
+            program.wake(self.cfg, latest(self.store.conn), self.clock.now_utc().timestamp())
+        except Exception:
+            log.exception("下单程序没拉起来")
 
     def _panel_url(self) -> str:
         base = (self.cfg.panel_public_url or f"http://{self.cfg.panel_host}:{self.cfg.panel_port}").rstrip("/")
@@ -1456,6 +1524,11 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             history=self._history_block(),
         )
         self.store.save_daily_report(day, md)
+
+    def _maybe_backup(self) -> None:
+        if not self._after_report_time():
+            return
+        day = self.clock.today_et().isoformat()
         from ibkr_engine.backup import maybe_daily_backup
         from ibkr_engine.store_owner_migration import resolve_db_backups_dir
 

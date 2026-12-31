@@ -1,6 +1,6 @@
 # 合天核心主干调用链活地图（FLOW_MAP）
 
-- **基线版本**：`v1.34.0` · **ADR 水位上限**：`ADR-0040` · **更新日期**：2026-12-27
+- **基线版本**：`v1.35.0` · **ADR 水位上限**：`ADR-0043` · **更新日期**：2026-12-27
 - **定位与分工**：本页为跨模块主干调用链的 **L0 首读活地图**，仅记录「前端入口 -> 路由 -> 核心分发函数（`路径::符号`）-> 终态安全边界」与生效 ADR；严禁抄写具体阈值、超时或正则实现细节。单文件零件索引见 `.agents/CODE_MAP.md`，运行拓扑见 `docs/现行架构.md`，架构取舍见 `docs/adr/README.md`。
 - **防漂移门禁**：`python3 scripts/code_index.py check-flows`（已接入 CI 单测，校验总行数 `<= 200`、全部 `路径::符号`/文件/路由真实存在，及本文与 `docs/现行架构.md` 的 ADR 水位上限等于 `docs/adr/` 最大编号）。
 
@@ -90,3 +90,22 @@
 
 ### 4.3 终态安全边界
 - 选股扫描仅调只读 Scanner 快拍与本地离线底池缓存；记账、手动批次改配与 Flex 同步（`restart/engine/src/ibkr_engine/engine_flex.py`）仅读写本地 SQLite 账本与只读 Flex 报表，物理隔绝任何券商交易写接口。
+
+---
+
+## 5. 自动交易
+
+> 生效 ADR：`ADR-0041` · `ADR-0042` · `ADR-0043`
+
+### 5.1 提交与拉起
+- **前端入口**：`restart/engine/src/ibkr_engine/web/static/auto-trade.js`（列表、监控页）、`restart/engine/src/ibkr_engine/web/static/auto-trade-form.js`（新建与确认框）、`restart/engine/src/ibkr_engine/web/static/auto-trade-run.js`（监控页内容与修改）、`restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js`（个股右栏）
+- **路由**：`GET /api/auto-trade/plans`、`POST /api/auto-trade/plans`、`POST /api/auto-trade/check`（确认框里用试算问盈透能不能买卖，不发单，见 `restart/engine/src/ibkr_engine/trading/side_check.py::check_sides`）、`POST /api/auto-trade/plans/cancel`、`POST /api/auto-trade/paper/act` -> `restart/engine/src/ibkr_engine/web/routes_auto_trade.py::register_auto_trade_routes`
+- **确认与拉起**：`restart/engine/src/ibkr_engine/grid/paper.py::Live.approve` 记下确认过的那份；`restart/engine/src/ibkr_engine/runtime.py::Engine._wake_auto_trade` 每次心跳调 `restart/engine/src/ibkr_engine/grid/paper.py::Paper.wake`，快到点或有做到一半的就启动下单程序
+
+### 5.2 下单程序（单独进程）
+- `restart/papertrader/src/papertrader/__main__.py`（`App.once`） -> `restart/papertrader/src/papertrader/trader.py`（`Trader.tick`） -> `restart/papertrader/src/papertrader/runner.py`（`Runner.sync`）（把计划要的单和手里有的单对齐，挂单规则来自 `restart/autotrade`） -> `restart/papertrader/src/papertrader/gateway.py`（`Gateway.place`）
+- 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管。
+
+### 5.3 终态安全边界
+- 唯一出口 `restart/papertrader/src/papertrader/guard.py`，实盘另经 `restart/papertrader/src/papertrader/live.py` 核对账户和确认过的计划。不经过链路 2 的 `restart/engine/src/ibkr_engine/trading/submit.py`，也不看 `IBKR_ENGINE_TRADING_ENABLED`。
+- AI 与语音只能填表，不能提交、平仓或修改。

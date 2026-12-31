@@ -31,6 +31,8 @@ MAX_WS_FRAME_BYTES = 16384
 MAX_DESK_SYMBOLS = 40
 MAX_INBOUND_PER_WINDOW = 60
 INBOUND_WINDOW_SEC = 10.0
+WS_CLOSE_VIOLATION = 1008  # 超大帧、非法动作：网页收到就停，不再重连
+WS_CLOSE_TOO_FAST = 1013  # 发太快：网页会自动重连，重连第一帧带完整的最后状态
 
 WS_PING_INTERVAL_SEC = 15.0
 WS_VISIBLE_TIMEOUT_SEC = 30.0
@@ -169,6 +171,7 @@ class _WsConn:
     last_bars_rev: str | None = None
     last_chart_status: str | None = None
     msg_hits: deque[float] = field(default_factory=deque)
+    close_code: int = WS_CLOSE_VIOLATION
     closed: bool = False
 
 
@@ -626,8 +629,6 @@ class PanelWsHub:
         """处理单个合法客户端帧。返回 (accepted, should_pump_immediately)。"""
         if len(raw_text.encode("utf-8")) > MAX_WS_FRAME_BYTES:
             return False, False
-        if not self._allow_inbound(conn):
-            return False, False
         try:
             obj = json.loads(raw_text)
         except Exception:
@@ -636,6 +637,10 @@ class PanelWsHub:
             return False, False
         mtype = str(obj.get("type") or "").strip()
         if mtype not in _ALLOWED_CLIENT_TYPES:
+            return False, False
+        if not self._allow_inbound(conn):
+            conn.close_code = WS_CLOSE_TOO_FAST
+            log.warning("WS 入站超过 %d 帧/%.0f 秒，断开让网页重连 conn_id=%s", MAX_INBOUND_PER_WINDOW, INBOUND_WINDOW_SEC, conn.conn_id)
             return False, False
         conn.last_pong_at = self._clock()
         if mtype == "pong":
@@ -898,14 +903,14 @@ async def _recv_loop(hub: PanelWsHub, conn: _WsConn, websocket: WebSocket) -> No
         if frame.get("type") == "websocket.disconnect":
             return
         if frame.get("bytes") is not None:
-            await websocket.close(code=1008)
+            await websocket.close(code=WS_CLOSE_VIOLATION)
             return
         text = frame.get("text")
         if text is None:
             continue
         accepted, pump_now = await hub.handle_client_frame(conn, text)
         if not accepted:
-            await websocket.close(code=1008)
+            await websocket.close(code=conn.close_code)
             return
         if pump_now:
             await hub.pump_once(force=False)

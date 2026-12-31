@@ -14,6 +14,7 @@ import os
 import re
 from typing import Any
 
+from ibkr_engine import packaged
 from ibkr_engine.personal import DEFAULT_ENGINE_YAML, read_engine_settings
 
 log = logging.getLogger("ibkr_engine")
@@ -25,7 +26,7 @@ FEATURES = (
     ("owners", "分账", "和别人合用一个账户时，分开算各自的盈亏。关掉就按一个人显示。", ""),
     ("ai", "AI 助手", "用一句话查行情、看持仓、帮你填单。下单仍要你自己确认。", "需要 Google Gemini 密钥。"),
     ("voice", "语音", "按住说话填单、朗读消息。", "需要 Gemini 密钥，或本机的语音识别服务。唤醒词要同时打开 AI 助手。"),
-    ("grid", "自动交易", "记下某段时间的最高最低价预测，可以选一套策略。还在试验，现在不下单。", ""),
+    ("grid", "自动交易", "给一段时间的最高最低价和股数，选一套策略，看挂单价位和大约的赚亏。还在试验。提交时选实盘或模拟盘，提交后马上开始自动下单。", ""),
 )
 NAMES = tuple(row[0] for row in FEATURES)
 LABELS = {row[0]: row[1] for row in FEATURES}
@@ -48,6 +49,11 @@ def parse(value: Any) -> bool | None:
     return None
 
 
+def missing(name: str) -> bool:
+    """安装包里没带下单程序，自动交易点开也做不了，就不露面（ADR-0040）。"""
+    return name == "grid" and packaged.active() and not (packaged.package_root() / "restart/papertrader/src/papertrader").is_dir()
+
+
 def env_value(name: str) -> bool | None:
     return parse(os.environ.get(f"IBKR_ENGINE_FEATURE_{name.upper()}"))
 
@@ -61,7 +67,7 @@ def saved(cfg: Any) -> dict[str, bool]:
         value = env_value(name)
         if value is None:
             value = parse(section.get(name))
-        out[name] = True if value is None else value
+        out[name] = (True if value is None else value) and not missing(name)
     return out
 
 
@@ -89,14 +95,15 @@ def public(cfg: Any) -> list[dict[str, Any]]:
             "name": name, "label": label, "what": what, "needs": needs, "on": on(name),
             "locked": "env" if env_value(name) is not None else "file" if custom else "",
         }
-        for name, label, what, needs in FEATURES
+        for name, label, what, needs in FEATURES if not missing(name)
     ]
 
 
 def closed_body(name: str) -> dict[str, Any]:
+    how = "安装包版还没有这个功能。" if missing(name) else "功能已关闭。可以在「设置 → 功能」里打开。"
     return {
         "ok": False, "code": "feature_off", "feature": name,
-        "error": f"「{LABELS[name]}」功能已关闭。可以在「设置 → 功能」里打开。",
+        "error": f"「{LABELS[name]}」{how}",
     }
 
 

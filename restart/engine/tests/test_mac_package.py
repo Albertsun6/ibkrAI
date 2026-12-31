@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 from pathlib import Path
 import re
@@ -177,6 +178,28 @@ def test_old_automatic_backups_are_pruned_but_manual_kept(layout: Layout) -> Non
     assert (layout.backups / "我自己放的.zip").exists()
 
 
+
+def test_any_damaged_byte_is_said_plainly(layout, tmp_path):
+    """坏在哪个字节都给得出人话，不会冒出没接住的报错，也不留下坏文件。"""
+    raw = archive.create(layout.data, layout.backups, "manual").read_bytes()
+    kept, refused = {p.name for p in layout.backups.iterdir()}, 0
+    for at in range(0, len(raw), max(1, len(raw) // 400)):
+        bad = bytearray(raw)
+        bad[at] ^= 255
+        path = tmp_path / "bad.zip"
+        path.write_bytes(bad)
+        try:
+            archive.verify(path)
+        except PackagedError:
+            refused += 1
+    assert refused > 300
+    bad = bytearray(raw)
+    bad[len(raw) // 2] ^= 255
+    with pytest.raises(PackagedError):
+        archive.import_file(io.BytesIO(bad), layout.backups)
+    assert {p.name for p in layout.backups.iterdir()} == kept
+
+
 def test_restore_rejects_tampered_and_escaping_archives(layout: Layout, tmp_path: Path) -> None:
     good = archive.create(layout.data, layout.backups, "manual")
     with zipfile.ZipFile(good) as zf:
@@ -329,3 +352,32 @@ def test_old_install_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 def test_packaged_install_uses_its_own_keychain_names(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(secrets.KEYCHAIN_PREFIX_ENV, "hetian")
     assert secrets._service("gemini") == "hetian.gemini"
+
+
+def test_upgrade_needs_a_click_and_no_order_in_flight(layout: Layout, monkeypatch: pytest.MonkeyPatch, engine) -> None:
+    from ibkr_engine import auto_updater
+    from ibkr_engine.packaged import updater as mod
+
+    monkeypatch.setattr(mod.Layout, "from_env", classmethod(lambda cls: layout))
+    monkeypatch.setattr(mod, "package_info", lambda: {"id": "old"})
+    up = mod.PackagedUpdater(data_dir=layout.data)
+    up.bind_restart_callback(lambda: None)
+    monkeypatch.setattr(up, "_schedule_restart", lambda **_: None)
+    monkeypatch.setattr(up, "check_for_updates", lambda force=False: {"ok": True, "update_available": True, "state": "available"})
+    monkeypatch.setattr(up, "_run_git", lambda *a, **k: pytest.fail("安装包里调了 git"))
+    up.report_busy(engine)
+    monkeypatch.setattr(mod.release, "download", lambda *a: pytest.fail("没点升级就开始下载了"))
+    for trigger in ("auto", "startup"):
+        assert up.apply_upgrade(engine, trigger=trigger)["code"] == "auto_disabled"
+
+    wrote: list[int] = []
+    try:
+        monkeypatch.setattr(up, "check_trading_busy", lambda _: (True, "有单在途"))
+        with pytest.raises(PackagedError, match="有单在途"):
+            up.switch(engine, lambda: wrote.append(1))
+        assert not wrote and not auto_updater.is_upgrade_draining()
+        monkeypatch.setattr(up, "check_trading_busy", lambda _: (False, ""))
+        up.switch(engine, lambda: wrote.append(1))
+        assert wrote == [1]
+    finally:
+        auto_updater.set_upgrade_draining(False)

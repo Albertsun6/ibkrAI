@@ -25,7 +25,8 @@ from ibkr_engine.bookkeeping import (
     update_person,
 )
 from ibkr_engine.db import transaction
-from ibkr_engine.owner_change import preview_owner_change, undo_owner_change
+from ibkr_engine.owner_change import _report, preview_owner_change, undo_owner_change
+from ibkr_engine.row_numbers import number_journal
 from ibkr_engine.trade_time_analytics import (
     build_pnl_time_report,
     build_trades_history,
@@ -120,23 +121,29 @@ def register_bookkeeping_routes(
             person = "all"
         raw_execs, manual = _raw_execs_and_pairings()
         positions, val_ok, val_err = fetch_live_positions_safe(engine)
-        return build_bookkeeping_summary(
-            store=engine.store,
-            raw_executions=raw_execs,
-            manual_pairings=manual,
-            borrow_fees=engine.store.list_flex_borrow_fees(),
-            flex_dividends=engine.store.list_flex_dividends(),
-            interest_vouchers=engine.store.list_flex_interest_vouchers(),
-            live_positions=positions,
-            preset=preset,
-            start_str=start,
-            end_str=end,
-            person_filter=person,
-            kind_filter=kind,
-            query=q,
-            valuation_available=val_ok,
-            valuation_error=val_err,
+
+        def build(**view: Any) -> dict[str, Any]:
+            return build_bookkeeping_summary(
+                store=engine.store,
+                raw_executions=raw_execs,
+                manual_pairings=manual,
+                borrow_fees=engine.store.list_flex_borrow_fees(),
+                flex_dividends=engine.store.list_flex_dividends(),
+                interest_vouchers=engine.store.list_flex_interest_vouchers(),
+                live_positions=positions,
+                valuation_available=val_ok,
+                valuation_error=val_err,
+                **view,
+            )
+
+        out = build(preset=preset, start_str=start, end_str=end, person_filter=person, kind_filter=kind, query=q)
+        number_journal(
+            engine.store,
+            out["journal"],
+            lambda: _report(engine.store, raw_execs, positions, ""),
+            lambda: build(preset="all", start_str="", end_str="", person_filter="all", kind_filter="all", query="")["journal"],
         )
+        return out
 
     @app.get("/api/bookkeeping/entries.csv")
     def api_bookkeeping_entries_csv(
@@ -192,7 +199,8 @@ def register_bookkeeping_routes(
             return err
         try:
             raw_execs, manual = _raw_execs_and_pairings()
-            res = batch_update_entry_owners(
+            res = await run_in_threadpool(
+                batch_update_entry_owners,
                 engine.store,
                 targets=body.get("targets") or [],
                 owner_id=str(body.get("owner_id") or ""),
@@ -235,7 +243,7 @@ def register_bookkeeping_routes(
         if err is not None or body is None:
             return err
         try:
-            res = undo_owner_change(engine.store, int(body.get("change_id") or 0))
+            res = await run_in_threadpool(undo_owner_change, engine.store, int(body.get("change_id") or 0))
             _audit(request, "bookkeeping.batch_owner_undo", f"change={res['change_id']} count={res['restored_count']}")
             return res
         except (ValueError, TypeError) as exc:

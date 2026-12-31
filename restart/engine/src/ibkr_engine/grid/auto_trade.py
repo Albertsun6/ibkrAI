@@ -1,15 +1,18 @@
-"""自动交易：记预测（标的、起止时间、最高最低价），要模拟时再选一套策略、填资金、偏差和止损。
+"""自动交易：记下标的、起止时间和预测的最高最低价，选一套策略、填股数，按设置算出容差和止损。
 
-现在只记录，不下单，也不生成草稿。开始前可改可撤，开始那一刻锁定；每次改动都留底。
-任何美股都能记预测；能选策略的只有用户放进回测清单的标的。模拟还没接上，接上后结果文件放数据目录，这里只读。
+这里不下单，也不生成草稿。live=1 的计划由下单程序做：连着模拟盘时是模拟盘（paper.py、ADR-0041），
+连着实盘时是实盘（ADR-0042，没开放前保存会拒绝）。开始前可改可撤，开始那一刻锁定；每次改动都留底。
+截止后由 simulate.py 算模拟，结果文件放数据目录，这里只读。
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import uuid
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -17,22 +20,38 @@ from ibkr_engine.clock import ET, UTC
 from ibkr_engine.db import transaction
 from ibkr_engine.grid.bars_store import session_close
 from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
-from ibkr_engine.us_session import is_us_equity_session
+from ibkr_engine.us_session import HKT, is_us_equity_session, session_status
 from ibkr_engine.watchlist_panel import parse_watch_symbol
 
-DEFAULT_TESTED = {"SPCX": 0.5, "MNQ": 20.0}  # 回测清单：标的 → 默认偏差
-TESTED_KEY = "auto_trade_symbols"
-STRATEGIES = (("1", "第一版", "做两头"), ("2", "第二版", "两头加网格"), ("3", "第三版", "再加停手与缩量"))
+STRATEGIES = (
+    ("1", "区间", "靠近最低价买，靠近最高价卖"),
+    ("2", "网格", "再在中间分几格来回做"),
+    ("3", "防单边", "网格的基础上，一路往一个方向走时减量或停手"),
+)
 RESULTS = "auto_trade_results.json"
+SETTINGS_KEY = "auto_trade_settings"
+# tol 容差，占区间的百分比；stop 止损算法；ratio 固定止损的盈亏比；floor 旧设置，已不用；lead 停盘前几秒开始平仓
+DEFAULT_SETTINGS = {"tol": 12.5, "stop": "fixed", "ratio": 3.0, "floor": 2.0, "lead": 30}
 FIELDS = (
-    "plan_id", "day", "symbol", "contract", "start_ts", "end_ts", "low", "high",
-    "strategy", "capital", "dev", "stop_low", "stop_high",
+    "plan_id", "num", "day", "symbol", "contract", "start_ts", "end_ts", "low", "high",
+    "strategy", "live", "shares", "dev", "stop_low", "stop_high", "own",
 )  # fmt: skip
-SHORTEST, LONGEST, AHEAD = 30 * 60, 24 * 3600, 14 * 86400
+SHOWN_EDITS = ("symbol", "high", "low", "stop_high", "stop_low", "start_ts", "end_ts", "shares", "strategy")
+LONGEST, AHEAD = 24 * 3600, 14 * 86400
+MOST_EACH = {"MNQ": 10}  # 真下单时单笔最多几手 / 几股
+MOST_EACH_STOCK = 2000
+
+
+CHANGED = "停盘前平仓的时间和确认框里的不一样，刷新页面再提交"
 
 
 class PlanError(ValueError):
     """填写有误，文字直接给人看。"""
+
+
+def mark(plan: dict[str, Any]) -> str:
+    """一条计划的指纹。实盘确认时记下它，之后改过一个字就对不上。"""
+    return hashlib.sha256(json.dumps([plan.get(k) for k in FIELDS]).encode()).hexdigest()[:16]
 
 
 def default_start(symbol: str, now: datetime) -> datetime:
@@ -93,51 +112,53 @@ def _symbol(raw: Any) -> str:
     return symbol
 
 
-def listed_symbols(store: Any) -> dict[str, float]:
-    """回测清单，用户自己增减；没改过就是默认的两个。"""
-    raw = store.get_meta(TESTED_KEY)
-    return json.loads(raw) if raw else dict(DEFAULT_TESTED)
+def settings(store: Any) -> dict[str, Any]:
+    raw = store.get_meta(SETTINGS_KEY)
+    return {**DEFAULT_SETTINGS, **(json.loads(raw) if raw else {})}
 
 
-def save_tested(store: Any, rows: Any) -> None:
-    out: dict[str, float] = {}
-    for row in rows if isinstance(rows, list) else []:
-        row = row if isinstance(row, dict) else {}
-        symbol = _symbol(row.get("symbol"))
-        if symbol in out:
-            raise PlanError(f"{symbol} 重复了")
-        out[symbol] = _number(row.get("dev"), f"{symbol} 的默认偏差")
-        if not out[symbol]:
-            raise PlanError(f"{symbol} 的默认偏差要大于 0")
-    if not out:
-        raise PlanError("至少留一个标的")
-    if len(out) > 30:
-        raise PlanError("最多 30 个标的")
-    store.set_meta(TESTED_KEY, json.dumps(out))
+def save_settings(store: Any, body: dict[str, Any]) -> None:
+    """只影响之后新建或改了高低点的，已存的不变。"""
+    tol = _number(body.get("tol"), "容差")
+    if not 0 < tol < 25:
+        raise PlanError("容差要在 0 到 25 之间")
+    if body.get("stop") not in ("fixed", "levels"):
+        raise PlanError("止损只能选固定或微调")
+    top = math.floor((1 - tol / 100) / (tol / 200) * 10 - 1) / 10  # 再大止损就落到最低价里面了
+    out: dict[str, Any] = {"tol": tol, "stop": body["stop"]}
+    for key, label in (("ratio", "盈亏比"), ("floor", "最低盈亏比")):
+        out[key] = _number(body.get(key), label)
+        if not 0 < out[key] <= top:
+            raise PlanError(f"{label}要在 0 到 {top:g} 之间")
+    lead = _number(body.get("lead", settings(store)["lead"]), "提前平仓")  # 没带的是旧页面，不动它
+    if not 10 <= lead <= 600 or lead % 1:
+        raise PlanError("提前平仓要在 10 到 600 秒之间，填整数")
+    out["lead"] = int(lead)
+    store.set_meta(SETTINGS_KEY, json.dumps(out))
 
 
-def _simulation(item: dict[str, Any], symbol: str, low: float, high: float, tested: dict[str, float]) -> dict[str, Any]:
-    """策略那一半。没选策略就是纯预测，全部留空。"""
+def _simulation(item: dict[str, Any], symbol: str, low: float, high: float) -> dict[str, Any]:
+    """策略、股数、容差和止损。"""
     strategy = str(item.get("strategy") or "")
-    if not strategy:
-        return {"strategy": "", "capital": 0.0, "dev": 0.0, "stop_low": 0.0, "stop_high": 0.0}
     if strategy not in {key for key, _, _ in STRATEGIES}:
-        raise PlanError("没有这套策略")
-    if symbol not in tested:
-        raise PlanError(f"{symbol} 不在回测清单里，先加进去才能选策略")
-    capital, dev = _number(item.get("capital"), "资金"), _number(item.get("dev"), "偏差")
-    if symbol == "MNQ" and (capital % 3 or not 0 < capital <= 300):
-        raise PlanError("MNQ 按手数填，要是 3 的倍数，最多 300 手")
-    if not 0 < capital <= 100_000_000:
-        raise PlanError("资金要大于 0，也别填得太大")
-    if not dev:
-        raise PlanError("偏差要大于 0")
+        raise PlanError("先选一套策略")
+    unit, most = ("手", 300) if symbol == "MNQ" else ("股", 1_000_000)
+    shares = _number(item.get("shares"), "数量")
+    if shares <= 0 or shares % 3:
+        raise PlanError("数量要是 3 的倍数，因为分三档挂单")
+    if shares > most:
+        raise PlanError(f"数量最多 {most:,} {unit}")
+    if strategy != "1" and shares < 15:
+        raise PlanError(f"这套策略要多分几格，至少 15 {unit}")
+    dev = _number(item.get("dev"), "容差")
+    if not 0 < dev <= (high - low) / 4 + 0.01:
+        raise PlanError("容差要大于 0，不超过区间的四分之一")
     stop_low, stop_high = _number(item.get("stop_low"), "下方止损价"), _number(item.get("stop_high"), "上方止损价")
     if not low * 0.5 < stop_low < low:
         raise PlanError("下方止损价要低于最低价，也别离得太远")
     if not high < stop_high < high * 1.5:
         raise PlanError("上方止损价要高于最高价，也别离得太远")
-    return {"strategy": strategy, "capital": capital, "dev": dev, "stop_low": stop_low, "stop_high": stop_high}
+    return {"strategy": strategy, "shares": int(shares), "dev": dev, "stop_low": stop_low, "stop_high": stop_high}
 
 
 def _editable(conn: Any, now: datetime, plan_id: str) -> dict[str, Any]:
@@ -157,22 +178,99 @@ def _insert(conn: Any, now: datetime, actor: str, plan: dict[str, Any], cancelle
     )
 
 
-def save(
-    conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], tested: dict[str, float], actor: str = ""
-) -> str:
-    """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。"""
+@lru_cache(maxsize=4096)
+def _halt(mnq: bool, hour: int) -> str:
+    """这个整点起的一小时停不停盘，停就返回原因。停盘和恢复都在整点，所以一小时看一次就够。"""
+    at = datetime.fromtimestamp(hour * 3600, UTC)
+    s = session_status(at)
+    if mnq:
+        local = at.astimezone(ET)
+        hour, day = local.hour, local.weekday()
+        if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
+            return "这段时间里 MNQ 会停盘"
+    elif s["closed"] or s["ats_only"]:
+        if s["kind"] == "early":
+            a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
+            return f"香港时间 {a:%H:%M}–{b:%H:%M} 不开放"
+        return "周末、休市日、提前收盘后不开放"
+    return ""
+
+
+def halted(symbol: str, ts: float) -> bool:
+    return bool(_halt(symbol == "MNQ", int(ts // 3600)))
+
+
+def next_stop(symbol: str, ts: float) -> int:
+    """ts 之后第一次停盘的时刻。"""
+    hour = int(ts // 3600) + 1
+    while not halted(symbol, hour * 3600) or halted(symbol, hour * 3600 - 1):
+        hour += 1
+    return hour * 3600
+
+
+def cut(symbol: str, start: int, end: int, lead: int, was: int = 0) -> int:
+    """实际截止：碰上停盘就提前 lead 秒。was 是这条原来的截止，没动过就不跟着新设置变。"""
+    stop = next_stop(symbol, start)
+    return end if end == was and end < stop else min(end, stop - lead)
+
+
+def session_error(plan: dict[str, Any]) -> str:
+    """这段时间能不能真下单。股票不做美东 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
+    mnq, start, stop = plan["symbol"] == "MNQ", plan["start_ts"], next_stop(plan["symbol"], plan["start_ts"])
+    return _halt(mnq, start // 3600) or (_halt(mnq, stop // 3600) if stop < plan["end_ts"] else "")
+
+
+_OLD_PRICE = ("", "none", "bar_close", "ib_close", "stale_cache", "stale_quote")  # 只有收盘价或断线前的价，和 auto-trade.js 的 isOld 一样
+
+
+def check_new(item: dict[str, Any], quote: dict[str, Any] | None, plans: list[dict[str, Any]]) -> None:
+    """新建的只能从现在开始，而且现价要在最低最高之间（等于也行）。改以前建好、还没开始的不看现价，开始时间不能动。"""
+    if not item.get("now"):
+        if item.get("plan_id"):
+            old = next((p for p in plans if p["plan_id"] == item["plan_id"]), None)
+            if old and item.get("start") != old["start_ts"]:
+                raise PlanError("开始时间不能改")
+            return
+        raise PlanError("只能从现在开始，刷新页面再提交")
+    low, high = _number(item.get("low"), "最低价"), _number(item.get("high"), "最高价")
+    q = quote or {}
+    last = q.get("last")
+    if not last or last <= 0 or q.get("stale") or (q.get("price_source") or "") in _OLD_PRICE:
+        raise PlanError("没拿到现价，不能挂")
+    last = round(last, 2)
+    if last > high:
+        raise PlanError(f"现价 {last:.2f} 高过最高价 {high:.2f}，不能挂")
+    if last < low:
+        raise PlanError(f"现价 {last:.2f} 低过最低价 {low:.2f}，不能挂")
+
+
+def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], actor: str = "", paper: bool = False, real: bool = False, lead: int = 30, shown: bool = False) -> str:
+    """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。paper：现在连着模拟盘，可以存成真下单的；real：现在连着实盘。
+
+    截止碰上停盘就提前 lead 秒；shown：截止是确认框里给用户看过的，算出来不一样就不收。"""
+    live = bool(item.get("live"))
+    if live and not (paper or real):
+        raise PlanError("实盘还没开放，先用推演")
     symbol = _symbol(item.get("symbol"))
     plan_id = str(item.get("plan_id") or "")
+    ts = now.timestamp()
     start, end = item.get("start"), item.get("end")
+    if item.get("now"):  # 提交就开始
+        start = int(ts)
     if type(start) is not int or type(end) is not int:
         raise PlanError("开始和截止时间都要填")
-    ts = now.timestamp()
-    if start <= ts:
-        raise PlanError("开始时间已经过了，要填还没到的时间")
+    if start <= ts and not item.get("now"):
+        raise PlanError("这条已经开始了，去监控页改" if plan_id else "开始时间已经过了")
     if start > ts + AHEAD:
         raise PlanError("开始时间最多提前 14 天填")
-    if not SHORTEST <= end - start <= LONGEST:
-        raise PlanError("截止要晚于开始，时长在 30 分钟到 24 小时之间")
+    if not 0 < end - start <= LONGEST:
+        raise PlanError("截止要晚于开始，最长 24 小时")
+    asked, was = end, next((p["end_ts"] for p in latest(conn) if p["plan_id"] == plan_id and p["symbol"] == symbol), 0) if plan_id else 0
+    end = cut(symbol, start, end, lead, was)
+    if end <= start:
+        raise PlanError(f"香港时间 {datetime.fromtimestamp(next_stop(symbol, start), HKT):%H:%M} 停盘，现在不能开始")
+    if shown and end != asked:
+        raise PlanError(CHANGED)
     low, high = _number(item.get("low"), "最低价"), _number(item.get("high"), "最高价")
     if not 0 < low < high:
         raise PlanError("最低价要大于 0，并且小于最高价")
@@ -185,22 +283,74 @@ def save(
     plan = {
         "plan_id": plan_id or uuid.uuid4().hex, "day": day.isoformat(), "symbol": symbol,
         "contract": mnq_contract(day) if symbol == "MNQ" else "", "start_ts": start, "end_ts": end,
-        "low": low, "high": high, **_simulation(item, symbol, low, high, tested),
+        "low": low, "high": high, "live": int(live), "own": int(bool(item.get("own"))), **_simulation(item, symbol, low, high),
     }  # fmt: skip
+    if live:
+        if error := session_error(plan):
+            raise PlanError(error)
+        most = MOST_EACH.get(symbol, MOST_EACH_STOCK)
+        if not real and plan["shares"] // 3 > most:  # 实盘不设上限，用户在确认框里定
+            raise PlanError(f"真下单时数量最多 {most * 3:,}")
     with transaction(conn):
         if plan_id:
-            _editable(conn, now, plan_id)
-        for other in latest(conn):
-            same = other["symbol"] == symbol and other["plan_id"] != plan_id
-            if same and other["start_ts"] < end and start < other["end_ts"]:
-                raise PlanError(f"{symbol} 在这段时间已经有一条了，请改原来那条")
+            plan["num"] = _editable(conn, now, plan_id)["num"]
+        else:  # 编号建好就固定，删掉的也占号
+            plan["num"] = conn.execute("SELECT COALESCE(MAX(num), 0) + 1 FROM grid_window_forecasts").fetchone()[0]
         _insert(conn, now, actor, plan)
     return plan["plan_id"]
+
+
+CHANGEABLE = ("low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts")  # 开始后能改的，和 papertrader/runner.py 一样
+
+
+def edited(conn: Any, now: datetime, item: dict[str, Any], real: bool = False, lead: int = 30, shown: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+    """改一条正在跑的：返回原来的和改后的，先不存，下单程序照办了再用 record 存。lead、shown 和 save 一样。"""
+    old = next((p for p in latest(conn) if p["plan_id"] == item.get("plan_id")), None)
+    ts = now.timestamp()
+    if old is None or not old["live"]:
+        raise PlanError("找不到这条计划，请刷新页面")
+    if not old["start_ts"] <= ts < old["end_ts"]:
+        raise PlanError("这条没在跑，不能这样改")
+    low, high, end = _number(item.get("low"), "最低价"), _number(item.get("high"), "最高价"), item.get("end")
+    if not 0 < low < high <= low * 1.5:
+        raise PlanError("最低价要小于最高价，也别差得太远")
+    if type(end) not in (int, float) or not ts + 60 <= end <= old["start_ts"] + LONGEST:
+        raise PlanError("截止要晚于现在，从开始算最长 24 小时")
+    asked, end = end, cut(old["symbol"], old["start_ts"], int(end), lead, old["end_ts"])
+    if end < ts + 60:
+        raise PlanError("快停盘了，来不及改")
+    if shown and end != asked:
+        raise PlanError(CHANGED)
+    new = {**old, "low": low, "high": high, "end_ts": end, **_simulation({**item, "strategy": old["strategy"]}, old["symbol"], low, high)}
+    if all(new[k] == old[k] for k in CHANGEABLE):
+        raise PlanError("还没改")
+    if error := session_error(new):
+        raise PlanError(error)
+    most = MOST_EACH.get(old["symbol"], MOST_EACH_STOCK)
+    if not real and new["shares"] // 3 > most:
+        raise PlanError(f"真下单时数量最多 {most * 3:,}")
+    return old, new
+
+
+def record(conn: Any, now: datetime, plan: dict[str, Any], actor: str = "") -> None:
+    with transaction(conn):
+        _insert(conn, now, actor, plan)
 
 
 def cancel(conn: Any, now: datetime, plan_id: str, actor: str = "") -> None:
     with transaction(conn):
         _insert(conn, now, actor, _editable(conn, now, plan_id), cancelled=1)
+
+
+def drop(conn: Any, now: datetime, plan_id: str, actor: str = "") -> None:
+    """到了时间但下单程序还没接手的，停掉就是撤销。接没接手由调用的人先问过程序。"""
+    plan = next((p for p in latest(conn) if p["plan_id"] == plan_id), None)
+    if plan is None:
+        raise PlanError("找不到这条计划，请刷新页面")
+    if not plan["live"] or plan["end_ts"] <= now.timestamp():
+        raise PlanError("这条已经结束了")
+    with transaction(conn):
+        _insert(conn, now, actor, plan, cancelled=1)
 
 
 def latest(conn: Any) -> list[dict[str, Any]]:
@@ -212,6 +362,21 @@ def latest(conn: Any) -> list[dict[str, Any]]:
     return [dict(zip((*FIELDS, "created_at"), tuple(r), strict=True)) for r in cur.fetchall()]
 
 
+def edits(conn: Any) -> dict[str, list[dict[str, Any]]]:
+    """每条的保存记录，旧的在前；changes 是和上一次比改了什么：[字段, 原来, 现在]。"""
+    cur = conn.execute(f"SELECT {', '.join(FIELDS)}, created_at FROM grid_window_forecasts WHERE cancelled=0 ORDER BY id")
+    out: dict[str, list[dict[str, Any]]] = {}
+    prev: dict[str, dict[str, Any]] = {}
+    for raw in cur.fetchall():
+        row = dict(zip((*FIELDS, "created_at"), tuple(raw), strict=True))
+        old = prev.get(row["plan_id"])
+        changes = [[k, old[k], row[k]] for k in SHOWN_EDITS if old[k] != row[k]] if old else []
+        if not old or changes:
+            out.setdefault(row["plan_id"], []).append({"at": row["created_at"], "changes": changes})
+        prev[row["plan_id"]] = row
+    return out
+
+
 def results(data_dir: Path | str) -> dict[str, Any]:
     try:
         raw = json.loads((Path(data_dir) / RESULTS).read_text(encoding="utf-8"))
@@ -220,17 +385,24 @@ def results(data_dir: Path | str) -> dict[str, Any]:
         return {}
 
 
-def page_data(conn: Any, data_dir: Path | str, now: datetime, tested: dict[str, float]) -> dict[str, Any]:
+def page_data(conn: Any, data_dir: Path | str, now: datetime) -> dict[str, Any]:
     done, ts = results(data_dir), now.timestamp()
-    plans = latest(conn)
+    plans, log = latest(conn), edits(conn)
     for p in plans:
-        p["state"] = "未开始" if ts < p["start_ts"] else "进行中" if ts < p["end_ts"] else "已结束"
+        p["state"] = "待开" if ts < p["start_ts"] else "进行中" if ts < p["end_ts"] else "已结束"
         p["result"] = done.get(p["plan_id"]) if p["state"] == "已结束" else None
+        p["edits"] = log[p["plan_id"]]
     mnq = default_start("MNQ", now)
+    stops: dict[str, list[int]] = {}  # 往后每次停盘的时刻，确认框按它写什么时候开始平仓
+    for symbol in ("", "MNQ"):
+        at, stops[symbol] = ts, []
+        while at < ts + AHEAD + LONGEST:
+            at = next_stop(symbol, at)
+            stops[symbol].append(at)
     return {
+        "stops": stops,
         "plans": plans,
         "strategies": STRATEGIES,
-        "tested": tested,
-        "starts": {"MNQ": int(mnq.timestamp()), "": int(default_start("", now).timestamp())},
         "mnq_contract": mnq_contract(mnq.astimezone(ET).date()),
+        "now": int(ts),
     }

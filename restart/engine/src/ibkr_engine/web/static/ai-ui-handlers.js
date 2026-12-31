@@ -1,4 +1,4 @@
-/* 合天全站 9 大业务域（20 项幂等纯视图动作）声明式处理器注册（ADR-0025 一二期全量）。
+/* 合天全站 10 大业务域（21 项幂等纯视图动作）声明式处理器注册（ADR-0025 一二期全量）。
  * 严守安全红线：零交易句柄引用，零模拟点击，仅调用业务模块显式公开 API。
  */
 (function (root) {
@@ -117,12 +117,12 @@
         root.DeskCmd.clearRecent();
         return { ok: true, target: target, cleared_recent: true };
       }
-      if (mode === "close" && root.DeskCmd && typeof root.DeskCmd.closeCmd === "function") {
-        root.DeskCmd.closeCmd();
+      if (mode === "close" && root.DeskPanel && typeof root.DeskPanel.closeCmd === "function") {
+        root.DeskPanel.closeCmd();
         return { ok: true, target: target, open: false };
       }
       if (root.DeskPanel && typeof root.DeskPanel.openCmd === "function") {
-        root.DeskPanel.openCmd(p && p.query ? String(p.query) : "");
+        root.DeskPanel.openCmd({ seed: p && p.query ? String(p.query) : "" });
         return { ok: true, target: target, open: true };
       }
       return { ok: false, error: "全局搜索未就绪" };
@@ -161,15 +161,19 @@
     return { ok: true };
   });
 
+  function focusBox(id) {
+    if (root.SettingsPage) return root.SettingsPage.showBox(id);
+    var el = typeof document !== "undefined" && document.getElementById ? document.getElementById(id) : null;
+    if (!el || typeof el.scrollIntoView !== "function") return false;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    return true;
+  }
+
   reg("global.focus_section", function (p) {
     var rawId = String((p && p.box_id) || "");
     var boxId = BOX_ALIAS_MAP[rawId] || rawId;
     if (!boxId || typeof document === "undefined" || !document.getElementById) return { ok: false };
-    var el = document.getElementById(boxId);
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-      return { ok: true, box_id: boxId };
-    }
+    if (focusBox(boxId)) return { ok: true, box_id: boxId };
     return { ok: true, box_id: boxId, pending: true };
   });
 
@@ -240,8 +244,8 @@
     if (p && p.view_mode && root.DeskPanel && typeof root.DeskPanel.setListViewMode === "function") {
       root.DeskPanel.setListViewMode(String(p.view_mode));
     }
-    if (p && (p.grid_layout || p.grid_step || p.grid_source) && root.DeskNav && typeof root.DeskNav.controlListGrid === "function") {
-      root.DeskNav.controlListGrid(p);
+    if (p && (p.grid_layout || p.grid_step || p.grid_source) && root.DeskPanel && typeof root.DeskPanel.controlListGrid === "function") {
+      root.DeskPanel.controlListGrid(p);
     }
     if (root.DeskPanel || root.DeskNav) {
       return { ok: true, table: tid, view_mode: (p && p.view_mode) || "" };
@@ -313,8 +317,10 @@
     if (Object.keys(patch).length && typeof cfg.update === "function") {
       cfg.update(patch);
     }
-    if (typeof p.simple_mode === "boolean" && root.DeskNav && typeof root.DeskNav.setStockSimpleMode === "function") {
-      root.DeskNav.setStockSimpleMode(p.simple_mode);
+    if (typeof p.simple_mode === "boolean") {
+      var simpleRes = root.DeskNav && typeof root.DeskNav.setStockSimpleMode === "function" ? root.DeskNav.setStockSimpleMode(p.simple_mode) : null;
+      if (!simpleRes || !simpleRes.ok) return { ok: false, error: (simpleRes && simpleRes.error) || "简洁看盘切换未就绪" };
+      patch.simple_mode = p.simple_mode;
     }
     if (p.reset_zoom && root.DeskNav && typeof root.DeskNav.resetBigChartZoom === "function") {
       root.DeskNav.resetBigChartZoom();
@@ -418,15 +424,27 @@
     return { ok: false, error: "记账预填控制器未就绪" };
   });
 
+  // ---------------- 域 10：auto_trade（右栏切到自动交易，或填好新建弹框，1 项） ----------------
+  reg("auto_trade.prefill", function (p) {
+    if (root.AutoTradePane) return root.AutoTradePane.prefill(p || {});
+    return { ok: false, error: "自动交易没有打开" };
+  });
+
+  // ---------------- 导出、导入：只打开窗口，密码由用户自己输 ----------------
+  reg("transfer.open", function (p) { return root.HetianTransfer.open((p || {}).direction); });
+
   // ---------------- 域 9：status_cards（状态设置页卡片只读操控，1 项） ----------------
   reg("status.control_card", function (p) {
     var o = p || {};
     var out = { ok: true };
     if (o.box_id && typeof document !== "undefined" && document.getElementById) {
       var targetId = BOX_ALIAS_MAP[String(o.box_id)] || String(o.box_id);
-      var el = document.getElementById(targetId);
-      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+      focusBox(targetId);
       out.box_id = targetId;
+    } else if (o.changelog || o.audit_tab) {
+      focusBox(o.changelog ? "version-info-box" : "ai-audit-box");
+    } else if (o.prompts_tab || o.prompts_domain !== undefined || typeof o.only_modified === "boolean" || o.query !== undefined) {
+      focusBox("prompts-admin-box");
     }
     if (
       (o.audit_tab || o.changelog || o.refresh_only) &&

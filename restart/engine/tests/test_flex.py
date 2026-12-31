@@ -107,7 +107,8 @@ def test_period_change_subtracts_deposits_and_uses_twr():
     assert raw["amount"] == pytest.approx(11000)
     assert adj["amount"] == pytest.approx(6000)
     assert adj["net_flow"] == pytest.approx(5000)
-    growth = (102000 / 100000) * ((108000 - 102000 - 5000) / 102000 + 1) * (111000 / 108000)
+    # 和报告页一样，入金当天先加进本金再算涨跌
+    growth = (102000 / 100000) * (108000 / (102000 + 5000)) * (111000 / 108000)
     assert adj["pct"] == pytest.approx(growth - 1)
 
 
@@ -267,3 +268,21 @@ def test_historical_periods_include_requested_windows():
     hist = historical_periods(series, date(2026, 10, 4))
     for key in ("week_1", "month_1", "month_3", "ytd", "year_1", "inception"):
         assert key in hist
+
+
+def test_cash_flows_are_converted_to_base_currency():
+    """港币入金按报表里的汇率换成基础货币；同一天多笔、多币种相加，出金为负。"""
+    row = '<CashTransaction reportDate="{}" type="Deposits/Withdrawals" currency="{}" fxRateToBase="{}" amount="{}"/>'
+    rows = "".join(
+        row.format(*r)
+        for r in (
+            ("20260106", "HKD", "0.125", "8000"),
+            ("20260107", "HKD", "0.125", "-1600"),
+            ("20260107", "USD", "1", "-50"),
+        )
+    )
+    parsed = parse_flex_statement(
+        f'<FlexQueryResponse><FlexStatements><FlexStatement accountId="U00000000"><CashTransactions>{rows}'
+        "</CashTransactions></FlexStatement></FlexStatements></FlexQueryResponse>"
+    )
+    assert [(d, round(a, 2)) for d, a in parsed.flows] == [(date(2026, 1, 6), 1000.0), (date(2026, 1, 7), -250.0)]

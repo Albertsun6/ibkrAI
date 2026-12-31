@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from ibkr_engine.company_names import COMMON_COMPANY_ALIASES, CompanyName, _shorten_zh, resolve_company_alias
-from ibkr_engine.voice_order.normalize import extract_expiry, normalize_spoken_text
+from ibkr_engine.voice_order.normalize import CORRECTION_MESSAGE, extract_expiry, normalize_spoken_text
 
 _TICKER = re.compile(r"(?<![A-Za-z0-9.])([A-Za-z]{1,5}(?:\.[A-Za-z])?)(?![A-Za-z0-9])")
 _SKIP_TICKERS = frozenset(
@@ -51,6 +51,8 @@ _SKIP_TICKERS = frozenset(
 )
 _QTY_STK = re.compile(r"(\d+(?:\.\d+)?)\s*股")
 _QTY_OPT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:张|手|份)")
+_PER_UNIT = re.compile(r"(?:块钱|块|元|美元|美金|刀)\s*(?:每|1)\s*[股张]|每\s*1?\s*[股张]")
+_CHANGED = re.compile(r"\d[^\d]{0,8}(?:改成|改为|换成)[^\d]{0,4}\d")
 _LIMIT = re.compile(r"(?<!止损)限价\s*([0-9]+(?:\.[0-9]+)?)")
 _LIMIT_HOMOPHONE = re.compile(r"(?<!止损)现价\s*([0-9]+(?:\.[0-9]+)?)")
 _STOP_LIMIT = re.compile(r"止损限价\s*([0-9]+(?:\.[0-9]+)?)")
@@ -400,7 +402,10 @@ def parse_voice_order(
         return {"ok": False, "partial": {"symbol": symbol}, "message": "请明确说出「买入」、「卖出」或「平仓」"}
     intent = "close" if is_close else "open"
 
-    # 数量
+    # 数量。听到两个不同的数就反问，不挑一个用
+    said = _VOL_COND.sub(" ", _PER_UNIT.sub(" ", norm))
+    if _CHANGED.search(norm) or any(len({float(x) for x in pat.findall(said)}) > 1 for pat in (_QTY_STK, _QTY_OPT)):
+        return {"ok": False, "partial": {}, "message": CORRECTION_MESSAGE}
     qty_m = (_QTY_OPT if is_opt else _QTY_STK).search(norm) or _QTY_OPT.search(norm) or _QTY_STK.search(norm)
     qty = float(qty_m.group(1)) if qty_m else None
 
@@ -612,6 +617,7 @@ def parse_voice_order(
         "qty": qty,
         "order_type": order_type,
         "limit_price": limit_px,
+        "price_mode": "" if limit_px is not None else price_mode,
         "stop_price": stop_px,
         "trailing_percent": trailing_pct,
         "trail_amount": trail_amt,
@@ -655,7 +661,7 @@ def parse_voice_order(
     missing_stk = []
     if qty is None and not is_close:
         missing_stk.append("股数")
-    if order_type in {"LMT", "LOC"} and limit_px is None:
+    if (order_type == "LOC" or order_type == "LMT" and not price_mode) and limit_px is None:
         missing_stk.append("限价")
     if order_type in {"STP LMT", "LIT"}:
         if stop_px is None:
@@ -691,7 +697,7 @@ def parse_range_voice_query(
 ) -> dict[str, Any] | None:
     """识别「股票日内高低点 -> 计算最优 Call/Put 买卖价」语音口令。"""
     raw = (utterance or "").strip()
-    if not raw:
+    if not raw or "自动交易" in raw:  # 自动交易也报高低点，那是填计划，不是算期权
         return None
     norm = normalize_spoken_text(raw)
     has_range_cue = any(w in norm for w in ("高低点", "日内区间", "高点", "低点", "日高", "日低")) or (

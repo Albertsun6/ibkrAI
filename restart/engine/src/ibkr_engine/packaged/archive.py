@@ -18,6 +18,7 @@ import sqlite3
 import tempfile
 from typing import Any, BinaryIO, Iterable
 import zipfile
+import zlib
 
 from ibkr_engine import __version__
 from ibkr_engine.backup import is_forbidden_backup_file
@@ -54,6 +55,7 @@ def known_secrets() -> list[bytes]:
     from ibkr_engine.secrets import KEYCHAIN_MAP, read_keychain
 
     values = {(os.environ.get(env) or "").strip() or (read_keychain(entry) or "") for entry, env in KEYCHAIN_MAP.items()}
+    values |= {(os.environ.get(env) or "").strip() for env in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}  # 也认的两个别名
     return [v.encode() for v in values if len(v) >= 8]
 
 
@@ -188,7 +190,9 @@ def _extract(archive: Path, dest: Path) -> dict[str, Any]:
                     shutil.copyfileobj(src, out)
                 if _sha(target) != meta["sha256"]:
                     raise PackagedError("备份文件已经损坏，没有恢复。")
-    except (zipfile.BadZipFile, EOFError, OSError, KeyError, TypeError, ValueError) as exc:
+    except PackagedError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, KeyError, TypeError, ValueError) as exc:
         raise PackagedError("备份文件打不开或已经损坏，没有恢复。") from exc
     return manifest
 

@@ -120,13 +120,16 @@ def test_all_six_desk_table_pages_api_supported(engine):
         "ledger_fills",
         "bk_journal",
         "auto_trade",
+        "order_archive",
+        "order_fills",
+        "news",
     }
     assert set(DESK_TABLE_PAGES) == expected_pages
     r0 = client.get("/api/desk-tables")
     assert r0.status_code == 200
     assert set(r0.json()["tables"].keys()) == set(DESK_TABLE_PAGES)
 
-    for pid in ("orders", "screener", "ledger_attr", "ledger_pnl", "ledger_daily", "ledger_pos", "ledger_symbol", "ledger_fills", "bk_journal", "auto_trade"):
+    for pid in ("orders", "screener", "ledger_attr", "ledger_pnl", "ledger_daily", "ledger_pos", "ledger_symbol", "ledger_fills", "bk_journal", "auto_trade", "order_archive", "order_fills", "news"):
         r_put = client.put(f"/api/desk-tables/{pid}", json={"preset": "compact", "hidden": ["comm"]})
         assert r_put.status_code == 200
         assert r_put.json()["config"]["preset"] == "compact"
@@ -988,7 +991,7 @@ def test_ai_prompt_catalog_bidirectional_capability_gate(engine):
     )
     assert audit_proc.returncode == 0, f"AI-UI 控件覆盖门禁失败:\n{audit_proc.stdout}\n{audit_proc.stderr}"
 
-    # /api/ai/status 必须下发同源 prompt_catalog（含 20 项 UI_CONTROL_CATALOG 自动派生）且静态模板含新控件
+    # /api/ai/status 必须下发同源 prompt_catalog（含 21 项 UI_CONTROL_CATALOG 自动派生）且静态模板含新控件
     engine.start()
     client = TestClient(create_app(engine))
     st = client.get("/api/ai/status").json()

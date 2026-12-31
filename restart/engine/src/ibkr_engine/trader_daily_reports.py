@@ -279,6 +279,7 @@ def export_daily_csv(report: dict[str, Any]) -> str:
 
     writer.writerow(
         [
+            "编号",
             "归属范围",
             "美东交易日",
             "委托笔数",
@@ -300,6 +301,7 @@ def export_daily_csv(report: dict[str, Any]) -> str:
     rows = list(report.get("by_day") or [])
     for r in rows:
         row = [
+            r.get("no", ""),
             owner_label,
             r.get("trade_date", ""),
             int(r.get("order_count") or 0),
@@ -327,6 +329,7 @@ def export_daily_csv(report: dict[str, Any]) -> str:
             last_d = str(tot.get("last_active_date") or "")
             span_lbl = f" · {first_d} ~ {last_d}" if (first_d and last_d) else ""
             tot_row = [
+                "",
                 owner_label,
                 f"合计（{days_cnt} 日{span_lbl}）",
                 int(tot.get("order_count") or 0),
@@ -354,6 +357,7 @@ def export_daily_csv(report: dict[str, Any]) -> str:
             tot_pnl = sum(float(r.get("net_pnl_usd") or 0.0) for r in rows)
             all_syms = sorted({s for r in rows for s in (r.get("symbols") or [])})
             tot_row = [
+                "",
                 owner_label,
                 f"合计（{len(rows)} 日{span_lbl}）",
                 sum(int(r.get("order_count") or 0) for r in rows),

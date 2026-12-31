@@ -17,7 +17,7 @@ log = logging.getLogger("ibkr_engine.ib.detail")
 BAR_SIZE = "1 day"
 DURATION = "1 Y"
 WHAT_TO_SHOW = "TRADES"
-INTRADAY_STAMP_REV = 3
+INTRADAY_STAMP_REV = 4
 
 _US_PRIMARY = frozenset({
     "NYSE", "NASDAQ", "NASDAQ.NMS", "NMS", "ISLAND", "ARCA", "NYSEARCA", "AMEX", "NYSEMKT", "BATS", "BZX", "BYX",

@@ -146,7 +146,6 @@ class EngineConfig:
     assistant_rate_per_minute: int
     log_retain_days: int
     heartbeat_sec: float
-    heartbeat_timeout_sec: float
     reconnect_initial_sec: float
     reconnect_max_sec: float
     pacing_per_sec: float
@@ -188,7 +187,7 @@ class EngineConfig:
     read_only_required: bool
     config_path: Path
     paper_allow_non_live_quote: bool = False
-    assistant_enabled: bool = True
+    assistant_enabled: bool = False
     display_timezone: str = LEGACY_DISPLAY_TIMEZONE
     # 新安装：模拟盘或实盘跟着 Gateway 登录的账户走，account_mode 是当前账本的种类（见 account_ledger）。
     follow_account: bool = False
@@ -486,11 +485,10 @@ def load_config(
         assistant_enabled=(
             _as_bool(os.environ.get("IBKR_ENGINE_ASSISTANT_ENABLED"), False)
             if (os.environ.get("IBKR_ENGINE_ASSISTANT_ENABLED") or "").strip() != ""
-            else _as_bool(_nested(raw, "assistant", "enabled"), True)
+            else _as_bool(_nested(raw, "assistant", "enabled"), False)
         ),
         log_retain_days=_as_int(_nested(raw, "logging", "retain_days"), 30),
         heartbeat_sec=_as_float(_nested(raw, "ib", "heartbeat_sec"), 30),
-        heartbeat_timeout_sec=_as_float(_nested(raw, "ib", "heartbeat_timeout_sec"), 60),
         reconnect_initial_sec=_as_float(_nested(raw, "ib", "reconnect_initial_sec"), 1),
         reconnect_max_sec=_as_float(_nested(raw, "ib", "reconnect_max_sec"), 30),
         pacing_per_sec=_as_float(_nested(raw, "ib", "pacing_per_sec"), DEFAULT_PACING_PER_SEC),

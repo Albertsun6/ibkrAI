@@ -20,7 +20,7 @@ from pathlib import Path
 
 WEB = "restart/engine/src/ibkr_engine/web"
 BASELINE = "scripts/desk_ui_usage_baseline.json"
-KIT = f"{WEB}/static/desk-ui.js"
+KIT = {f"{WEB}/static/desk-ui.js", f"{WEB}/static/desk-ui-plan.js"}
 TAGS = "button|input|select|textarea|table"
 CONTROL = re.compile(rf"<(?:{TAGS})\b|createElement\(\s*[\"'](?:{TAGS})[\"']", re.I)
 NAV = re.compile(r"<button\b[^>]*\sdata-nav=[^>]*>")
@@ -66,7 +66,7 @@ def scan(root: Path, extra: dict[str, str] | None = None) -> dict[str, dict[str,
     paths = [*web.glob("static/**/*.js"), *web.glob("templates/**/*.html")]
     texts = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8") for p in paths}
     texts.update(extra or {})
-    counted = {rel: count(t) for rel, t in sorted(texts.items()) if rel != KIT}
+    counted = {rel: count(t) for rel, t in sorted(texts.items()) if rel not in KIT}
     return {rel: c for rel, c in counted.items() if any(c.values())}
 
 

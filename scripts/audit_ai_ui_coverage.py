@@ -4,7 +4,7 @@
 用法：
   python3 scripts/audit_ai_ui_coverage.py --check   # 提交期 CI 硬门禁：校验未分类控件为 ∅、零非法 action/exempt、交易弹窗零泄漏
   python3 scripts/audit_ai_ui_coverage.py --write   # 单向收口存量未分类控件 ID 快照（二期清零至 []）
-  python3 scripts/audit_ai_ui_coverage.py --e2e     # 启动隔离 paper FakeBroker 沙盒 + 无头 Chrome 巡检全站 20 项动作、显式 ready 与 highlight_target
+  python3 scripts/audit_ai_ui_coverage.py --e2e     # 启动隔离 paper FakeBroker 沙盒 + 无头 Chrome 巡检全站 21 项动作、显式 ready 与 highlight_target
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ def audit_controls() -> dict[str, Any]:
         else:
             unclassified.append(fp)
 
-    for js_name in FORBIDDEN_ORDER_JS_FILES:
+    for js_name in (*FORBIDDEN_ORDER_JS_FILES, *sorted(p.name for p in STATIC_DIR.glob("auto-trade*.js"))):
         js_path = STATIC_DIR / js_name
         if js_path.is_file() and "data-ai-action" in js_path.read_text(encoding="utf-8"):
             errors.append(f"资金红线阻断：交易弹窗/票据模块 {js_name} 严禁出现 data-ai-action")
@@ -468,7 +468,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                         executed_actions.add(action_id)
                     return res
 
-                # 2) 全站 20/20 动作可执行与真实 DOM/状态变更巡检（覆盖全部 9 大业务域）
+                # 2) 全站 21/21 动作可执行与真实 DOM/状态变更巡检（覆盖全部 10 大业务域）
                 # 2a) global 域（4 项：set_theme / set_layout / refresh_view / focus_section）+ 同页票据守卫实测
                 th_res = dispatch_uc("global.set_theme", {"palette": "warm"})
                 th_dom_palette = page.evaluate("() => document.documentElement.getAttribute('data-palette') || ''")
@@ -673,7 +673,10 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 ch_cfg_state = page.evaluate(
                     "() => (window.DeskChartConfig && window.DeskChartConfig.get ? window.DeskChartConfig.get() : {})"
                 )
+                simple_js = "() => document.documentElement.classList.contains('stock-simple')"
+                ch_simple_on = page.evaluate(simple_js)
                 dispatch_uc("chart.set_config", {"simple_mode": False})
+                ch_simple_off = not page.evaluate(simple_js)
                 st_ready = page.evaluate("() => window.DeskAIUIRegistry.getReadyState('stock')")
                 report["checks"]["stock_and_options"] = {
                     "stock_tab": st_res,
@@ -684,6 +687,8 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "chart": ch_res,
                     "chart_overlay": ch_cfg_state.get("overlay"),
                     "chart_sub": ch_cfg_state.get("sub"),
+                    "simple_on": ch_simple_on,
+                    "simple_off": ch_simple_off,
                     "ready": bool(st_ready),
                 }
                 if not (
@@ -695,6 +700,8 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     and ch_res.get("ok")
                     and ch_cfg_state.get("overlay") == "boll"
                     and ch_cfg_state.get("sub") == "macd"
+                    and ch_simple_on
+                    and ch_simple_off
                     and st_ready
                 ):
                     failures.append(f"个股/期权链/图表操控或真实 DOM 校验异常: {report['checks']['stock_and_options']}")
@@ -911,7 +918,29 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 ):
                     failures.append(f"后端 HTTP 语音 ui_control 端到端链路异常: {voice_e2e}")
 
-                # 确认 20/20 注册动作全部实际派发并成功返回
+                # 8b) auto_trade 域：切到右栏这一格，再填好弹框；只填不存
+                at_open = dispatch_uc("auto_trade.prefill", {"symbol": "AAPL"})
+                page.wait_for_timeout(600)
+                at_fill = dispatch_uc(
+                    "auto_trade.prefill",
+                    {"symbol": "AAPL", "high": 225, "low": 215, "start_time": "21:30", "end_time": "23:30", "day": "tomorrow"},
+                )
+                page.wait_for_timeout(300)
+                at_dom = page.evaluate(
+                    """() => ({
+                        pane: Boolean(document.querySelector(".is-auto-mode .insp-auto-host")),
+                        high: (document.getElementById("at-high") || {}).value || "",
+                        low: (document.getElementById("at-low") || {}).value || "",
+                        saved: window.AutoTradePage.ctx.plans().length,
+                    })"""
+                )
+                report["checks"]["auto_trade"] = {"open": at_open, "fill": at_fill, "dom": at_dom}
+                if not (at_open.get("ok") and at_fill.get("ok") and at_dom == {"pane": True, "high": "225.00", "low": "215.00", "saved": 0}):
+                    failures.append(f"auto_trade 动作 DOM 校验异常: {report['checks']['auto_trade']}")
+                page.evaluate("() => { location.hash = '#positions'; }")
+                page.wait_for_timeout(300)
+
+                # 确认 21/21 注册动作全部实际派发并成功返回
                 missing_exec = sorted(set(be_ids) - executed_actions)
                 report["checks"]["executed_coverage"] = {"executed": len(executed_actions), "total": len(be_ids), "missing": missing_exec}
                 if missing_exec:
@@ -1014,7 +1043,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
             print(f"[AI-UI E2E 门禁拦截] {f}", file=sys.stderr)
         return 1
     print(
-        "[OK] AI-UI E2E 沙盒巡检全绿：20/20 动作对齐、7 大路由显式 ready、全量 highlight_target 命中、交易红线与页面异常均为 0"
+        "[OK] AI-UI E2E 沙盒巡检全绿：21/21 动作对齐、7 大路由显式 ready、全量 highlight_target 命中、交易红线与页面异常均为 0"
     )
     return 0
 

@@ -12,9 +12,11 @@ from typing import Any, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from ibkr_engine import setup_assist
 from ibkr_engine import setup_wizard as wizard
 from ibkr_engine.account_ledger import connected_kind, remember_account
 from ibkr_engine.auto_updater import BOOT_ID
+from ibkr_engine.ib.gateway_config import read_only_checked
 from ibkr_engine.ib.gateway_probe import probe_gateway
 from ibkr_engine.runtime import Engine
 from ibkr_engine.secrets import SecretError
@@ -31,6 +33,7 @@ def register_setup_routes(
     ip_of: Callable[[Request], str],
 ) -> None:
     limiter = RateLimiter(12)
+    talking = RateLimiter(30)
     probing = threading.Lock()
 
     async def _write(request: Request, work: Callable[[dict[str, Any]], Any]) -> Any:
@@ -92,6 +95,33 @@ def register_setup_routes(
             return result
 
         return await _write(request, work)
+
+    @app.post("/api/setup/read-only")
+    async def api_setup_read_only(request: Request) -> Any:
+        """Gateway 现在勾没勾 Read-Only API。面板没连着就不问。"""
+        def work(_body: dict[str, Any]) -> Any:
+            cfg = engine.cfg
+            if not engine.broker.is_connected() or not probing.acquire(blocking=False):
+                return {"ok": True, "read_only": None}
+            try:
+                return {"ok": True, "read_only": read_only_checked(cfg.ib_host, cfg.ib_port)}
+            finally:
+                probing.release()
+
+        return await _write(request, work)
+
+    @app.post("/api/setup/assist")
+    async def api_setup_assist(request: Request) -> Any:
+        """旺财把一句话变成要填的框。只返回，不保存；原话不进审计和日志。"""
+        denied = guard_panel_write(request, engine, deny_panel_api, csrf_err_key="error")
+        if denied is not None:
+            return denied
+        if not talking.allow(ip_of(request)):
+            return JSONResponse({"ok": False, "error": "说得太快了，等一会儿再试。"}, status_code=429)
+        try:
+            return await setup_assist.ask(engine, await read_json_dict(request))
+        except wizard.SetupError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
     @app.put("/api/setup/secret")
     async def api_setup_secret(request: Request) -> Any:

@@ -271,10 +271,10 @@ def _resolve_quote_symbol(raw_token: str, company_names: dict[str, Any] | None =
     return ""
 
 
-def _match_ui_control_command(clean: str, *, allow_natural_quote: bool) -> Tier0Match | None:
+def _match_ui_control_command(clean: str, *, allow_natural_quote: bool, context: dict[str, Any] | None = None) -> Tier0Match | None:
     from ibkr_engine.ai_ui_catalog import match_tier0_ui_control
 
-    hit_uc = match_tier0_ui_control(clean)
+    hit_uc = match_tier0_ui_control(clean, context=context)
     if hit_uc is not None:
         uc_aid, uc_params, uc_label = hit_uc
         return Tier0Match(
@@ -347,7 +347,7 @@ def match_tier0_command(
     allow_bare_stock_nav: bool = False,
 ) -> Tier0Match | None:
     """严格整句白名单匹配极简只读/跳页口令；不借用当前页面上下文猜测缺省标的。"""
-    del context  # 安全起见绝不用 context["symbol"] 补位未指名股票
+    # 查价和跳页绝不用 context["symbol"] 补位未指名股票；只有「自动交易」在个股页上认当前这只
     clean = re.sub(r"\s+", " ", str(prompt or "").strip())
     if not clean or len(clean) > (64 if allow_natural_quote else _MAX_TIER0_LEN):
         return None
@@ -371,7 +371,7 @@ def match_tier0_command(
     if _BLOCK_PUNCT_RE.search(clean) or _NEG_RE.search(clean) or _HARD_PASS_CN_RE.search(clean) or _HARD_PASS_EN_RE.search(clean):
         return None
     if ui_clean and not (_BLOCK_PUNCT_RE.search(ui_clean) or _NEG_RE.search(ui_clean) or _HARD_PASS_CN_RE.search(ui_clean) or _HARD_PASS_EN_RE.search(ui_clean)):
-        ui_ctrl = _match_ui_control_command(ui_clean, allow_natural_quote=allow_natural_quote)
+        ui_ctrl = _match_ui_control_command(ui_clean, allow_natural_quote=allow_natural_quote, context=context)
         if ui_ctrl is not None:
             return ui_ctrl
 
@@ -420,7 +420,8 @@ def match_tier0_command(
                     return None
                 target, err = validate_ui_route(page_name, tab=tab_name)
                 if not err and target:
-                    extra_act = {"navigate": target, "focus_box": "prompts-admin-box"} if key in _PROMPTS_FOCUS_KEYS else None
+                    box = "prompts-admin-box" if key in _PROMPTS_FOCUS_KEYS else "feature-settings-box" if key in {"设置", "系统设置"} else ""
+                    extra_act = {"navigate": target, "focus_box": box} if box else None
                     return Tier0Match(
                         kind="nav",
                         reason="tier0_nav",
@@ -814,7 +815,7 @@ def _format_account_md(ov: dict[str, Any]) -> str:
         f"| 净清算价值 (NLV) | ${_fmt_num(pnl.get('net_liquidation'))} |\n"
         f"| 当日盈亏 | ${_fmt_num(pnl.get('daily'))} |\n"
         f"| 浮动盈亏 | ${_fmt_num(pnl.get('unrealized'))} |\n"
-        f"| 超额流动性 | ${_fmt_num(pnl.get('excess_liquidity'))} |\n"
+        f"| 距强平 | ${_fmt_num(pnl.get('excess_liquidity'))} |\n"
         f"| 保证金安全垫 | {cush_txt}（{pnl.get('severity_level') or 'normal'}） |\n"
         f"| 当前持仓数 | {pos_cnt} 条 |"
     )

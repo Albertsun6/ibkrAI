@@ -64,6 +64,8 @@ class IbapiErrorsAlarmsMixin:
                 self._attach_order_reject(int(req_id), err_txt)
             self.api_health.record_ib_error(code, message, req_id=req_id, symbol="")
             log.warning("ibapi order error req=%s code=%s %s", req_id, code, message)
+            if int(code) == 103:  # 单号重复：别的程序用到更大的号了。重新问一次，下一张就能发
+                self._send("reqIds", -1)
             return
         if req_id is not None and req_id >= 0 and self._symbol_search_error(int(req_id), code, message):
             return

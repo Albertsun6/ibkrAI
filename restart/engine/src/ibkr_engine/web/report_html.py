@@ -101,7 +101,7 @@ def export_report_html(report: dict[str, Any], *, now: datetime | None = None) -
     days_asc = sorted(days, key=lambda d: d["trade_date"])
     unrealized = float(report["open_summary"]["unrealized_pnl_usd"])
     realized = float(card["trade_net_pnl_usd"])
-    lots_cost = sum(abs(float(x["market_value_usd"]) - float(x["unrealized_pnl_usd"])) for x in lots)
+    lots_cost = sum(abs(float(x["market_value_usd"]) - float(x["unrealized_pnl_usd"])) for x in lots if x["market_value_usd"] is not None)
     return _ENV.get_template("report_export.html").render(
         scope=("全部归属" if features.on("owners") else "整个账户") if tid == "all" else card["name"],
         is_all=tid == "all" and features.on("owners"),
@@ -116,6 +116,7 @@ def export_report_html(report: dict[str, Any], *, now: datetime | None = None) -
         total=realized + unrealized,
         lots=lots,
         lots_value=report["open_summary"]["market_value_usd"],
+        no_fx=report["open_summary"]["no_fx_symbols"],
         lots_pct=unrealized / lots_cost * 100.0 if lots_cost > 0.01 else None,
         days=days,
         trips=sorted(report["round_trips"], key=lambda t: t["sort_ts"], reverse=True),

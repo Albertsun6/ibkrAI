@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from ibkr_engine.glossary import order_source_zh as _glossary_source_zh
+from ibkr_engine.models import AUTO_TRADE_CLIENT_IDS
 
 _CREATION_SUBMIT_ACTIONS = frozenset({"place", "submit", "submit_bracket", "submit_oca"})
 _ACTION_ONLY_SOURCES = frozenset({"ai_action_preview", "panel_action_preview"})
@@ -58,7 +59,7 @@ def _classify_archive_source(
         ai_note = _clean_text(draft_extra.get("ai_note"), 120)
 
     if int(engine_client_id) >= 0 and int(client_id) != int(engine_client_id):
-        return "external_tws", _glossary_source_zh("external_tws"), ""
+        return "external_tws", "自动交易" if int(client_id) in AUTO_TRADE_CLIENT_IDS else _glossary_source_zh("external_tws"), ""
 
     first_src = str(first_source or "").strip()
     creation_params = [
@@ -386,6 +387,7 @@ def query_orders_archive(
 
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _CSV_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("no", "编号"),
     ("updated_at", "结束时间"),
     ("created_at", "创建/首次捕获时间"),
     ("symbol", "代码"),

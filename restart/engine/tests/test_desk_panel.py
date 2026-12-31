@@ -30,7 +30,6 @@ TOKENS = (WEB / "static" / "desk-tokens.css").read_text(encoding="utf-8")
 THEME = (WEB / "static" / "theme.js").read_text(encoding="utf-8")
 BOOT = (WEB / "templates" / "theme_boot.html").read_text(encoding="utf-8")
 
-REPORTS = ("日报", "保证金提醒", "状态", "出站节奏", "说明")
 
 
 def _view(html: str) -> str:
@@ -88,10 +87,7 @@ def test_shell_hides_old_trading_nav_and_keeps_report_entry():
     assert '<span class="nvl">系统</span>' not in HTML
     assert 'data-nav="reports" title="设置"' in HTML
     assert "M10 3v2M10 15v2" not in HTML
-    assert 'id="fly-reports"' in HTML
-    fly = HTML.split('id="fly-reports"', 1)[1].split("</div>", 1)[0]
-    for label in REPORTS:
-        assert label in fly
+    assert "fly-reports" not in HTML
     assert 'id="btn-ai"' in HTML
     assert HTML.index('id="btn-ai"') < HTML.index('id="detail"')
     detail = HTML.split('id="detail"', 1)[1].split("</aside>", 1)[0]

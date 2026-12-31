@@ -1,3 +1,10 @@
+/* 数字、英文用 Inter（SIL OFL，许可证在 fonts/）。只管这些字符：中文和「」“”…— 这类中英共用的标点仍走苹方；
+   减号键那个「-」也是，Inter 的等宽版太宽，「--」会裂成两段 */
+@font-face {
+  font-family: Inter; font-weight: 100 900; font-display: swap;
+  src: url("fonts/InterVariable-4.1.woff2") format("woff2");
+  unicode-range: U+0020-002C, U+002E-007E, U+00A0-00B6, U+00B8-024F, U+2013, U+20AC, U+2212, U+2248, U+2260, U+2264-2265;
+}
 /* 深色是默认。浅色只在 html[data-theme="light"] 覆盖同一批变量，全站共用，不按页另写。 */
 :root {
   --bg: #0e141b;
@@ -16,7 +23,7 @@
   --paper: #6ea8c9;
   --live: #ff6b5a;
   --mono: "SF Mono", "IBM Plex Mono", ui-monospace, monospace;
-  --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+  --sans: Inter, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
   --hover: #243140;
   --btn-bg: #243140;
   --input-bg: #101820;
@@ -205,7 +212,7 @@ html[data-theme="light"][data-palette="sage"] {
   --chart-band-rth-ink: #1E293B;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-variant-numeric: tabular-nums; }
 a { color: var(--gold); }
 html.panel-html, body.panel-body {
   height: 100%;
@@ -580,10 +587,11 @@ pre.report { white-space: pre-wrap; font-family: var(--mono); font-size: 13px; l
   margin-bottom: 16px;
 }
 .card h3, .panel h2 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 500; }
-.card .num { font-family: var(--mono); font-size: 24px; }
+.card .num { font-family: var(--sans); font-size: 24px; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; line-height: 1.5; }
-.mono { font-family: var(--mono); }
+.mono { font-family: var(--sans); }
+:where(button, input, select, textarea) { font-family: inherit; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 500; font-size: 12px; }
@@ -698,9 +706,8 @@ html[data-page="positions"] .positions-table thead th {
 .panel-body .row-actions .btn { padding: 3px 8px; font-size: 12px; }
 .list-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .list-table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.list-table thead th, .positions-table thead th, .picks-table thead th {
-  position: sticky; top: 0; z-index: 2; background: var(--panel);
-}
+.list-table thead, .positions-table thead, .picks-table thead { position: sticky; top: 0; z-index: 2; }
+.list-table thead th, .positions-table thead th, .picks-table thead th { position: relative; background: var(--panel); }
 .product-cell, td[data-k="symbol"] { white-space: nowrap; }
 .product-symbol { font-weight: 700; font-size: 16px; color: var(--ink); }
 .product-name { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
@@ -980,7 +987,7 @@ html[data-theme="light"] .theme-icon-moon { display: block; }
   overflow: hidden; display: flex; flex-direction: column; min-height: 0;
 }
 .page-news .list-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.page-news .list-table { font-size: 14px; width: 100%; }
+.page-news .list-table { font-size: 14px; min-width: 100%; }
 .page-news .list-table th,
 .page-news .list-table td { font-size: 14px; }
 .page-news .news-time,

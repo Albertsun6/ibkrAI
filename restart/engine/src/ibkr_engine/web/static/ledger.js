@@ -212,44 +212,8 @@
     var cutoff = (d && d.cutoff_date) || "";
     var curPid = TAB_TO_PID[activeTab] || "";
     var colsBtnHtml = curPid
-      ? U.button({ label: "列设置", attr: 'data-lg-cols-btn="1" data-dt-cols-btn="1"', tip: "自定义显示列、列序与恢复默认" })
+      ? U.button({ label: "列", attr: 'data-lg-cols-btn="1" data-dt-cols-btn="1"', tip: "列设置" })
       : "";
-    var row1 =
-      U.dateQuick({
-        preset: datePreset,
-        presetAttr: "data-sb-preset",
-        startId: "lg-start",
-        endId: "lg-end",
-        start: startDate || (d && d.start_date) || "",
-        end: endDate || cutoff || ""
-      }) +
-      U.sessionPicker({
-        selectId: "lg-session",
-        dataAttr: 'data-sb-session="1"',
-        value: sessionFilter,
-        fromId: "lg-tfrom",
-        toId: "lg-tto",
-        from: timeFrom,
-        to: timeTo,
-        tip: "按美东交易时段筛选成交明细"
-      }) +
-      U.input({
-        type: "text",
-        dataAttr: 'data-sb-sym="1"',
-        cls: "dui-inp-sym",
-        placeholder: "代码",
-        value: symbolFilter.replace(/^=/, ""),
-        tip: "按代码或公司中文简称筛选"
-      }) +
-      U.button({ label: "重置", attr: 'data-sb-reset="1"', tip: "清空筛选条件" }) +
-      '<div class="dui-spacer">' +
-        colsBtnHtml +
-        U.button({ label: syncing ? "对账中…" : "对账", attr: 'data-sb-sync="1"', tip: "同步当前会话实时成交" }) +
-        U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +
-        U.button({ label: "导出 CSV", href: csvHref(), tip: "导出当前视图 CSV" }) +
-        U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前筛选导出整份报告，断网可看，可直接发给别人" }) +
-      "</div>";
-
     var curKey = curOwner();
     var card = (d && d.cards && (d.cards[curKey] || d.cards.all)) || {};
     var owners = (ownersOn() && d && d.owners) || [];
@@ -278,11 +242,30 @@
       );
     }
     statItems.push(
-      { label: "已实现", value: U.fmtNum(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd, true), cls: U.pnlCls(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd), tip: ownerTip || "当前区间股票已实现净盈亏" },
-      { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" }
+      { label: "已实现", value: U.fmtNum(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd, true), cls: U.pnlCls(card.trade_net_pnl_usd != null ? card.trade_net_pnl_usd : card.net_pnl_usd), tip: (ownerTip || "当前区间股票已实现净盈亏") + (d && d.open_summary && (d.open_summary.no_fx_fills || []).length ? "；还没有汇率、暂按 1 比 1 算：" + d.open_summary.no_fx_fills.join("、") : "") },
+      { label: "未实现", value: U.fmtNum(card.unrealized_pnl_usd || 0, true), cls: U.pnlCls(card.unrealized_pnl_usd || 0), tip: "当前实盘未实现持仓盈亏" + (d && d.open_summary && (d.open_summary.no_fx_symbols || []).length ? "；没有汇率、没算进来：" + d.open_summary.no_fx_symbols.join("、") : "") }
     );
 
-    var row2 =
+    /* 整个账户的收益率：筛了归属、代码或时段就对不上，不显示 */
+    var ret = d && d.account_return;
+    if (ret && curKey === "all" && !symbolFilter && sessionFilter === "all") {
+      statItems.push({ label: "收益率", value: ret.pct == null ? "--" : (ret.pct > 0 ? "+" : "") + ret.pct.toFixed(2) + "%", cls: U.pnlCls(ret.pct), tip: ret.pct == null
+        ? "这段时间的净值不全，算不出"
+        : "整个账户 " + ret.start + " ～ " + ret.end + " 的收益率，转入转出不算在内" + (ret.max_drawdown_pct ? "；中途最多跌过 " + Math.abs(ret.max_drawdown_pct).toFixed(2) + "%" : "") });
+    }
+
+    var listed = d && { pnl: d.round_trips, daily: d.by_day, positions: d.open_lots, symbol: d.by_symbol, fills: d.fills }[activeTab];
+    return U.pageHead({
+      title: "报告",
+      count: listed ? listed.length : null,
+      metaHtml: U.inlineStats(statItems),
+      actionsHtml:
+        U.button({ label: "日报", attr: 'data-daily-open="1" data-ai-exempt="pure-visual"' }) +
+        U.button({ label: "导出 CSV", href: csvHref(), tip: "导出当前视图 CSV" }) +
+        U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前筛选导出整份报告，断网可看，可直接发给别人" }) +
+        U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +
+        U.button({ label: syncing ? "对账中…" : "对账", attr: 'data-sb-sync="1"', tip: "同步当前会话实时成交" }),
+      filtersHtml:
       U.segmented({
         attr: "data-lg-tab",
         value: activeTab,
@@ -302,9 +285,36 @@
         options: ownerDropdownOptions(d)
       }) : "") +
       basisHtml +
-      '<div class="dui-spacer">' + U.inlineStats(statItems) + "</div>";
-
-    return U.topPanel([row1, row2]);
+      U.dateQuick({
+        preset: datePreset,
+        presetAttr: "data-sb-preset",
+        startId: "lg-start",
+        endId: "lg-end",
+        start: startDate || (d && d.start_date) || "",
+        end: endDate || cutoff || ""
+      }) +
+      U.sessionPicker({
+        selectId: "lg-session",
+        dataAttr: 'data-sb-session="1"',
+        value: sessionFilter,
+        fromId: "lg-tfrom",
+        toId: "lg-tto",
+        from: timeFrom,
+        to: timeTo,
+        tip: "按美东交易时段筛选成交明细"
+      }),
+      toolsHtml:
+      U.input({
+        type: "text",
+        dataAttr: 'data-sb-sym="1"',
+        cls: "dui-inp-sym",
+        placeholder: "代码",
+        value: symbolFilter.replace(/^=/, ""),
+        tip: "按代码或公司中文简称筛选"
+      }) +
+      U.button({ label: "重置", attr: 'data-sb-reset="1"', tip: "清空筛选条件" }) +
+      colsBtnHtml
+    });
   }
 
   function csvHref() {
@@ -333,14 +343,7 @@
 
   function getSchemaFor(pid) {
     if (LS() && typeof LS().getSchema === "function") return LS().getSchema(pid);
-    var fallback = {
-      ledger_pnl: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "seq", t: "编号", w: 58, l: true }, { k: "trade_date", t: "日期", w: 96, l: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "buy_avg_price", t: "买均价", w: 84 }, { k: "sell_avg_price", t: "卖均价", w: 84 }, { k: "comm_usd", t: "佣金", w: 74, absSort: true }, { k: "net_pnl_usd", t: "净盈亏", w: 100, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
-      ledger_daily: [{ k: "trade_date", t: "日期", w: 102, l: true, pin: true }, { k: "order_count", t: "成交单数", w: 84 }, { k: "closed_count", t: "平仓笔数", w: 84 }, { k: "total_qty", t: "股数", w: 88 }, { k: "total_notional_usd", t: "成交额", w: 112 }, { k: "comm_usd", t: "佣金", w: 80, absSort: true }, { k: "net_pnl_usd", t: "当日盈亏", w: 104, absSort: true }, { k: "cum_net_pnl_usd", t: "累计盈亏", w: 104, absSort: true }, { k: "symbols_summary", t: "交易股票", w: 190, l: true }],
-      ledger_pos: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "symbol", t: "股票", w: 146, l: true }, { k: "direction_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 72 }, { k: "cost_price", t: "成本价", w: 84 }, { k: "market_price", t: "现价", w: 84 }, { k: "market_value_usd", t: "市值", w: 102, absSort: true }, { k: "unrealized_pnl_usd", t: "浮动盈亏", w: 100, absSort: true }, { k: "unrealized_pct", t: "浮盈%", w: 82, absSort: true }, { k: "trader_name", t: "归属", w: 112, l: true }],
-      ledger_symbol: [{ k: "symbol", t: "股票", w: 146, l: true, pin: true }, { k: "closed_count", t: "笔数", w: 68 }, { k: "win_rate_pct", t: "胜率", w: 74 }, { k: "gross_win_usd", t: "总盈利", w: 96 }, { k: "gross_loss_usd", t: "总亏损", w: 96, absSort: true }, { k: "borrow_fee_usd", t: "借券费", w: 82, absSort: true }, { k: "net_pnl_usd", t: "已实现", w: 98, absSort: true }, { k: "unrealized_pnl_usd", t: "未实现", w: 96, absSort: true }, { k: "total_pnl_usd", t: "总盈亏", w: 102, absSort: true }, { k: "owners_summary", t: "归属分布", w: 184, l: true }],
-      ledger_fills: [{ k: "chk", t: "", w: 34, pin: true, chk: true }, { k: "trade_date", t: "美东交易日", w: 98, l: true }, { k: "time_hkt", t: "时间(香港)", w: 118, l: true }, { k: "symbol", t: "代码", w: 146, l: true }, { k: "side_zh", t: "方向", w: 58, l: true }, { k: "qty", t: "数量", w: 70 }, { k: "avg_price", t: "成交价", w: 82 }, { k: "amount_usd", t: "成交额", w: 102, absSort: true }, { k: "comm_usd", t: "佣金", w: 70, absSort: true }, { k: "reconcile_zh", t: "对账", w: 76, l: true }, { k: "position_status_zh", t: "状态", w: 106, l: true }, { k: "trader_name", t: "归属", w: 112, l: true }]
-    };
-    return { columns: fallback[pid] || [] };
+    return { columns: [] };
   }
 
   function rtTargets(rt) {
@@ -371,7 +374,6 @@
           var canChk = rtTargets(rt).length > 0;
           return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="pnl" data-sb-chk-id="' + U.esc(rt.round_trip_id) + '"' + (selMap[rt.round_trip_id] && canChk ? " checked" : "") + (canChk ? "" : " disabled") + ">" };
         }
-        if (col.k === "seq") return { html: U.esc(String(rt.seq || "--")) };
         if (col.k === "trade_date") return { html: U.esc(rt.trade_date || "--") };
         if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(rt.symbol) + (rt.has_manual_match ? ' <span class="dui-badge is-ok" data-tip="含人工匹配">人工</span>' : "") + "</div>" + (rt.name_zh ? '<div class="dui-sym-sub">' + U.esc(rt.name_zh) + "</div>" : "") };
         if (col.k === "direction_zh") return { html: U.esc(rt.direction_zh || "--") };
@@ -418,7 +420,7 @@
         if (col.k === "chk") {
           return { html: '<input type="checkbox" class="dui-chk" data-dui-stop="1" data-sb-chk-tab="positions" data-sb-chk-id="' + U.esc(lot.lot_key) + '"' + (selMap[lot.lot_key] ? " checked" : "") + ">" };
         }
-        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(lot.symbol) + "</div>" + (lot.name_zh ? '<div class="dui-sym-sub">' + U.esc(lot.name_zh) + "</div>" : "") };
+        if (col.k === "symbol") return { html: '<div class="dui-sym-main">' + U.esc(lot.symbol) + (lot.pending_reason ? ' <span class="dui-badge is-warn" data-tip="' + U.esc(lot.pending_reason) + '，可能拆过股或缺早期成交">待核</span>' : "") + "</div>" + (lot.name_zh ? '<div class="dui-sym-sub">' + U.esc(lot.name_zh) + "</div>" : "") };
         if (col.k === "direction_zh") return { html: U.esc(lot.direction_zh || "多") };
         if (col.k === "qty") return { html: U.fmtQty(lot.qty) };
         if (col.k === "cost_price") return { html: lot.cost_price != null ? Number(lot.cost_price).toFixed(2) : "--" };
@@ -465,6 +467,7 @@
         if (col.k === "gross_loss_usd") return { html: Number(s.gross_loss_usd || 0) < 0 ? U.fmtNum(s.gross_loss_usd, true) : "--", cls: Number(s.gross_loss_usd || 0) < 0 ? "dui-down" : "dui-muted" };
         if (col.k === "borrow_fee_usd") return { html: Math.abs(Number(s.borrow_fee_usd || 0)) > 0.004 ? U.fmtNum(s.borrow_fee_usd, true) : "--", cls: Math.abs(Number(s.borrow_fee_usd || 0)) > 0.004 ? "dui-down" : "dui-muted" };
         if (col.k === "net_pnl_usd") return { html: U.fmtNum(s.net_pnl_usd || 0, true), cls: U.pnlCls(s.net_pnl_usd || 0) };
+        if (col.k === "unrealized_pnl_usd" && s.no_fx) return { html: "没有汇率", cls: "dui-muted" };
         if (col.k === "unrealized_pnl_usd") return { html: Math.abs(Number(s.unrealized_pnl_usd || 0)) > 0.004 ? U.fmtNum(s.unrealized_pnl_usd, true) : "--", cls: Math.abs(Number(s.unrealized_pnl_usd || 0)) > 0.004 ? U.pnlCls(s.unrealized_pnl_usd) : "dui-muted" };
         if (col.k === "total_pnl_usd") return { html: U.fmtNum(tot, true), cls: U.pnlCls(tot) };
         if (col.k === "owners_summary") return { html: '<span class="dui-muted">' + U.esc(s.owners_summary || "--") + "</span>" };
@@ -523,7 +526,7 @@
 
   function renderDailyTab(d, U) {
     if (LS() && typeof LS().renderDailyTab === "function") {
-      return LS().renderDailyTab(d, U, { chartMode: dailyChartMode, sort: sortByTab.daily });
+      return LS().renderDailyTab(d, U, { chartMode: dailyChartMode, sort: sortByTab.daily, start: startDate, end: endDate, repaint: paint });
     }
     var rows = (d && d.by_day) || [];
     return (U.dailyPnlChart ? U.dailyPnlChart({ rows: rows, mode: dailyChartMode, modeAttr: "data-lg-daily-mode" }) : "") +
@@ -1045,7 +1048,7 @@
     if (o.trader !== undefined) traderFilter = String(o.trader || "all");
     if (o.symbol !== undefined) symbolFilter = String(o.symbol || "");
     if (o.chart_mode === "total" || o.chart_mode === "realized") symChartMode = o.chart_mode;
-    if (o.chart_mode === "cum" || o.chart_mode === "daily") dailyChartMode = o.chart_mode;
+    if (["cum", "daily", "net"].indexOf(o.chart_mode) >= 0) dailyChartMode = o.chart_mode;
     return loadSubbook();
   }
 

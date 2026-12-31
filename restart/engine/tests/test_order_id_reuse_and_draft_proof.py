@@ -425,3 +425,29 @@ def test_f5_order_id_watermark_db_error_fails_closed(cfg):
     broker.set_order_id_floor_provider(_boom)
     # 回调抛错时 fail-closed，绝不返回未对齐订单号
     assert broker.take_order_id() is None
+
+
+def test_ids_used_by_another_program_are_skipped(cfg):
+    """自动交易用到 211，手动单不能还从 196 发，盈透会报 103 重复。"""
+    from types import SimpleNamespace as NS
+
+    broker = IbapiBroker(cfg)
+    broker.note_next_valid_id(196)
+    order = NS(orderId=211, clientId=77, permId=9, action="SELL", totalQuantity=1, orderType="LMT", lmtPrice=1.0, auxPrice=0.0, tif="GTC", orderRef="")
+    broker._on_open_order(211, NS(symbol="ABC", conId=1, secType="STK", currency="USD"), order, NS(status="Submitted"))
+    assert broker.take_order_id() == 212
+    broker._on_order_status(220, "Cancelled", 0, 1, 10, 77)
+    assert broker.take_order_id() == 221
+    broker._on_order_status(-5, "Submitted", 0, 1, 11, 0)
+    broker._on_order_status(80001, "Submitted", 0, 1, 12, 0)  # 离得太远的不跟
+    assert broker.take_order_id() == 222
+
+
+def test_duplicate_id_error_asks_for_a_fresh_one(cfg, monkeypatch):
+    broker, sent = IbapiBroker(cfg), []
+    broker.note_next_valid_id(196)
+    monkeypatch.setattr(broker, "_send", lambda name, *a, **k: sent.append((name, *a)) or True)
+    oid = broker.take_order_id()
+    broker.expect_what_if(oid)
+    broker.on_ib_error(oid, 1733800000000, 103, "Duplicate order id")
+    assert ("reqIds", -1) in sent

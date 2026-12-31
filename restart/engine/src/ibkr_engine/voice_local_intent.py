@@ -37,8 +37,7 @@ from ibkr_engine.voice_intent_router import (
     INTENT_JSON_SCHEMA as _INTENT_JSON_SCHEMA,
     call_fast_cloud_intent_router,
     clean_colloquial_utterance,
-    extract_symbol_order_action,
-    is_cloud_escalate_allowed,
+    extract_symbol_order_action, hand_order_to_model, is_cloud_escalate_allowed,
     is_cloud_route_authorized,
     is_registry_match_enabled,
     match_registered_intent_local,
@@ -59,6 +58,7 @@ from ibkr_engine.voice_order.safety import (  # noqa: F401
     _PRIMARY_ACT_RE,
     _QUESTION_RE,
     _apply_explicit_bbo_flag,
+    talk_not_order,
     validate_utterance_safety,
 )
 from ibkr_engine.voice_slot_probing import (
@@ -839,7 +839,7 @@ async def dispatch_local_fixed_intent(
                 cleaned_acts = re.sub(r"止盈\s*(?:买入|卖出)?[^,，。;；]*|止损\s*(?:买入|卖出)?[^,，。;；]*", "", text)
                 if (
                     _ALT_RE.search(text)
-                    or _QUESTION_RE.search(text)
+                    or talk_not_order(text)
                     or _COMPOUND_CONN_RE.search(text)
                     or len(_PRIMARY_ACT_RE.findall(cleaned_acts)) > 1
                 ):
@@ -850,6 +850,7 @@ async def dispatch_local_fixed_intent(
                         utterance=text,
                         reply="检测到犹豫、疑问或多动作表述，请直接明确说出单一确定参数。",
                     )
+                if active_draft.intent_kind == "order_create" and (to_model := hand_order_to_model(engine, text, norm, earlier="，".join(active_draft.utterance_history), provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)): probe_store.delete(active_draft.probe_id); return to_model
                 delta, ack, soft_warn = extract_probe_turn_delta(
                     text, draft=active_draft, names=names, frozen_symbol=frozen_symbol, now=now_utc
                 )
@@ -1128,7 +1129,7 @@ async def dispatch_local_fixed_intent(
                     panel_actions.append(ev)
             first_action = panel_actions[0] if panel_actions else {}
             if read_only and isinstance(first_action, dict) and (
-                first_action.get("open_order_modal")
+                first_action.get("open_order_preview")
                 or first_action.get("open_order_action_preview")
                 or first_action.get("live_dialog") == "start"
             ):
@@ -1439,6 +1440,7 @@ async def dispatch_local_fixed_intent(
         ):
             cand_part["price_mode"] = "natural"
             parsed = {"ok": True, "payload": cand_part, "message": ""}
+    if (to_model := hand_order_to_model(engine, text, norm, parsed=parsed, provider=provider, allow_cloud_escalate=allow_cloud_escalate, read_only=read_only)): return to_model
     if parsed.get("ok") and isinstance(parsed.get("payload"), dict):
         payload = dict(parsed["payload"])
         bare_err = validate_inferred_bare_limit(engine, payload)

@@ -41,8 +41,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # 官方 TWS API 10.54.01 的 Python 客户端（PyPI 没有这个版本）。见 vendor/PROVENANCE.md。
-          python -m pip install --upgrade "./vendor/ibapi-10.54.01"
-          python -m pip install -e ".[dev]"
+          # 其余按锁定的版本装，和本机在用的一致。
+          python -m pip install -r requirements-dev.lock "./vendor/ibapi-10.54.01"
+          python -m pip install --no-deps -e .
 
       - name: Refuse live gateway and secrets
         run: |
@@ -70,6 +71,14 @@ jobs:
               "IBKR_ENGINE_CURSOR_API_KEY",
               "IBKR_ENGINE_GROKBOT_WEBHOOK_KEY",
               "IBKR_ENGINE_GROKBOT_WEBHOOK_URL",
+              "IBKR_ENGINE_GEMINI_API_KEY",
+              "GEMINI_API_KEY",
+              "GOOGLE_API_KEY",
+              "IBKR_ENGINE_WEBHOOK_URL",
+              "IBKR_ENGINE_POLYGON_API_KEY",
+              "IBKR_ENGINE_ALPACA_API_KEY",
+              "IBKR_ENGINE_ALPACA_API_SECRET",
+              "IBKR_ENGINE_BENZINGA_API_KEY",
           )
           present = [key for key in secret_keys if os.environ.get(key)]
           if present:
@@ -88,3 +97,24 @@ jobs:
       - name: Pytest restart/gateway
         working-directory: restart/engine
         run: python -m pytest ../gateway/tests -q
+
+      - name: Pytest restart/papertrader
+        working-directory: restart/engine
+        # 模拟盘下单程序。全程用假的盈透，只连本机随机端口上的假服务。
+        run: python -m pytest ../papertrader/tests -q
+
+  autotrade:
+    name: restart/autotrade pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and test
+        working-directory: restart/autotrade
+        run: |
+          python -m pip install uv
+          uv sync --locked
+          .venv/bin/pytest

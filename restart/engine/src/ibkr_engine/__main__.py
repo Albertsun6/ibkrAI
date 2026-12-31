@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import logging
 import os
 import signal
@@ -107,6 +108,8 @@ def main(argv: list[str] | None = None) -> None:
                 while not engine._stop and not server.should_exit:
                     try:
                         await asyncio.to_thread(engine.tick)
+                        with contextlib.suppress(Exception):  # 写不出去不能连累这一轮
+                            await asyncio.to_thread(updater.report_busy, engine)
                         if not startup_confirmed:
                             startup_confirmed = True
                             updater.confirm_startup_upgrade_healthy()
@@ -128,10 +131,18 @@ def main(argv: list[str] | None = None) -> None:
                         logging.getLogger("ibkr_engine").exception("tick 失败")
                     await asyncio.sleep(cfg.tick_sec)
 
+            def _hangup() -> None:
+                logger.warning("开着合天的终端窗口关了，合天跟着退出")
+                server.should_exit = True
+
+            if signal.getsignal(signal.SIGHUP) == signal.SIG_DFL:  # 用 nohup 起的不管
+                asyncio.get_running_loop().add_signal_handler(signal.SIGHUP, _hangup)
             task = asyncio.create_task(ticks())
             try:
                 await server.serve()
             finally:
+                got = [signal.Signals(s).name for s in getattr(server, "_captured_signals", [])]
+                logger.warning("网页后台停下：%s", "准备重启" if restart_requested else f"收到 {'、'.join(got)}" if got else "正常退出")
                 engine.stop()
                 task.cancel()
                 try:

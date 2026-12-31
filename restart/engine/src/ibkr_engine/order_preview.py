@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from ibkr_engine.order_algo import coerce_tri_bool
 
 PREVIEW_TTL_SEC = 180.0
 MAX_PREVIEW_RECORDS = 256
@@ -189,6 +190,9 @@ def canonicalize_ticket_payload(raw: dict[str, Any] | None) -> dict[str, Any]:
         "conditions_ignore_rth": _opt_bool(src.get("conditions_ignore_rth")),
         "underlying_trigger": und_norm,
         "planned_take_profit_price": _opt_float(src.get("planned_take_profit_price"), 6),
+        "use_price_mgmt_algo": coerce_tri_bool(src.get("use_price_mgmt_algo")),
+        "algo_strategy": str(src.get("algo_strategy") or "").strip(),
+        "adaptive_priority": str(src.get("adaptive_priority") or "").strip(),
         "draft_id": str(src.get("draft_id") or "").strip(),
     }
 
@@ -272,6 +276,9 @@ def frozen_payload_from_prepared(raw: dict[str, Any] | None, prepared: Any) -> d
         "conditions_cancel_order": bool(getattr(prepared, "conditions_cancel_order", False)),
         "conditions_ignore_rth": bool(getattr(prepared, "conditions_ignore_rth", False)),
         "planned_take_profit_price": getattr(prepared, "planned_take_profit_price", None),
+        "use_price_mgmt_algo": getattr(prepared, "use_price_mgmt_algo", None),
+        "algo_strategy": str(getattr(prepared, "algo_strategy", "") or ""),
+        "adaptive_priority": str(getattr(prepared, "adaptive_priority", "") or ""),
         "draft_id": str(src.get("draft_id") or "").strip(),
         "source": str(src.get("source") or getattr(prepared, "source", "ticket") or "ticket"),
         "ai_note": str(src.get("ai_note") or src.get("note") or "")[:160].strip(),
@@ -653,7 +660,7 @@ def csrf_headers_error(
     """对写操作路由执行 Content-Type + 同源（Origin/Referer/Sec-Fetch-Site）+ 无条件 CSRF token 校验。"""
 
     def _err(msg: str, status_code: int) -> JSONResponse:
-        payload: dict[str, Any] = {"ok": False, "placed": False, "message": msg}
+        payload: dict[str, Any] = {"ok": False, "placed": False, "message": msg, "error": msg}  # 有的页面读 error，有的读 message
         if err_key and err_key != "message":
             payload[err_key] = msg
         return JSONResponse(payload, status_code=status_code)
@@ -810,21 +817,6 @@ def apply_ai_stk_session_defaults(engine: Any, clean_req: dict[str, Any]) -> Non
     clean_req["include_early"] = bool(want_early)
 
 
-def supersede_live_run_previews(engine: Any, run_id: str) -> list[str]:
-    """跨轮实时对话新发预览前，释放同一 persistent run_id 上一轮未消费的预览锁。"""
-    rk = str(run_id or "").strip()
-    if not rk:
-        return []
-    dismissed: list[str] = []
-    pstore = getattr(engine, "_order_previews", None)
-    if pstore is not None and callable(getattr(pstore, "dismiss_active_ai_previews", None)):
-        dismissed.extend(pstore.dismiss_active_ai_previews(ai_run_id=rk))
-    astore = getattr(engine, "_order_action_previews", None)
-    if astore is not None and callable(getattr(astore, "dismiss_active_ai_previews", None)):
-        dismissed.extend(astore.dismiss_active_ai_previews(ai_run_id=rk))
-    return dismissed
-
-
 def dismiss_all_active_ai_previews(engine: Any, *, preview_id: str = "", ai_run_id: str = "") -> tuple[list[str], bool]:
     """按前缀/run_id 精准作废待核对 AI 预览（未知前缀拒绝；存在提交中改撤返回 committing=True）。"""
     pid = str(preview_id or "").strip()
@@ -943,6 +935,7 @@ def try_dispatch_open_preview_voice_intent(
     if not modal_open and not active_pid:
         return None
 
+    from ibkr_engine.voice_order.normalize import CORRECTION_MESSAGE, normalize_spoken_text
     from ibkr_engine.voice_order.safety import validate_utterance_safety
 
     if validate_utterance_safety(clean) or _OPEN_MODAL_NEG_OR_HYP_RE.search(clean):
@@ -972,8 +965,11 @@ def try_dispatch_open_preview_voice_intent(
     if active_pv is None:
         return None
 
-    qm = _OPEN_MODAL_REVISE_QTY_RE.search(clean)
-    pm = _OPEN_MODAL_REVISE_PX_RE.search(clean)
+    norm = normalize_spoken_text(clean)
+    qm = _OPEN_MODAL_REVISE_QTY_RE.search(norm)
+    pm = _OPEN_MODAL_REVISE_PX_RE.search(norm)
+    if any(len({float(a or b) for a, b in pat.findall(norm)}) > 1 for pat in (_OPEN_MODAL_REVISE_QTY_RE, _OPEN_MODAL_REVISE_PX_RE)):
+        return {"ok": False, "tier": "safety", "status": "rejected", "utterance": clean, "placed_to_broker": False, "message": CORRECTION_MESSAGE}
     want_rth = bool(_OPEN_MODAL_RTH_ONLY_RE.search(clean))
     want_ext = bool(_OPEN_MODAL_NO_WEEKEND_RE.search(clean))
     want_247 = bool(_OPEN_MODAL_247_RE.search(clean)) and not want_ext and not want_rth

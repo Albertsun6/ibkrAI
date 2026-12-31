@@ -43,39 +43,303 @@
     return n > 0 ? "up" : "down";
   }
 
-  function renderAllocBar(rows, nlv, cleanSymbolFn) {
-    var nav = Number(nlv);
-    if (!isFinite(nav) || nav <= 0) return "";
+  /* 占比都除以净值。现金是负数（借了钱）时饼里只画持仓，图例单列「借款」 */
+  function allocItems(rows, nav, cash, usd, clean) {
     var bySym = {};
     (rows || []).forEach(function (r) {
-      if (!r || r.is_total) return;
-      var mv = Math.abs(Number(r.market_value) || 0);
-      if (mv <= 0) return;
-      var sym = (cleanSymbolFn && cleanSymbolFn(r.symbol)) || r.symbol || "其他";
+      var mv = r && !r.is_total ? usd(r, Number(r.market_value) || 0) : 0;
+      if (!mv) return;
+      var sym = clean(r.symbol) || r.symbol || "其他";
       bySym[sym] = (bySym[sym] || 0) + mv;
     });
-    var items = Object.keys(bySym).map(function (sym) {
-      return { label: sym, pct: (bySym[sym] / nav) * 100 };
-    }).sort(function (a, b) { return b.pct - a.pct; });
-    if (!items.length) return "";
+    var items = Object.keys(bySym).map(function (sym) { return { label: sym, pct: bySym[sym] / nav * 100 }; });
+    items.sort(function (a, b) { return Math.abs(b.pct) - Math.abs(a.pct); });
+    var top = items.slice(0, 5), rest = items.slice(5).reduce(function (acc, it) { return acc + it.pct; }, 0);
+    if (Math.abs(rest) > 0.05) top.push({ label: "其他持仓", pct: rest });
+    if (top.length && Math.abs(cash / nav) > 0.0005) top.push({ label: cash < 0 ? "借款" : "现金", pct: cash / nav * 100, cash: true, loan: cash < 0 });
+    return top;
+  }
 
-    var top = items.slice(0, 5);
-    var restPct = items.slice(5).reduce(function (acc, it) { return acc + it.pct; }, 0);
-    if (restPct > 0.05) top.push({ label: "其他持仓", pct: restPct });
-    var totalPosPct = top.reduce(function (acc, it) { return acc + it.pct; }, 0);
-    if (totalPosPct < 99.5) top.push({ label: "现金/余量", pct: Math.max(0, 100 - totalPosPct), cash: true });
-    var norm = top.reduce(function (acc, it) { return acc + it.pct; }, 0) || 100;
+  function renderAllocPie(rows, nlv, cashValue, usd, cleanSymbolFn) {
+    var nav = Number(nlv);
+    if (!(nav > 0) || !window.DeskUI || !window.DeskUI.pie) return "";
+    var top = allocItems(rows, nav, Number(cashValue) || 0, usd, cleanSymbolFn || String);
+    if (!top.length) return "";
+    var sum = top.reduce(function (acc, it) { return acc + (it.loan ? 0 : Math.abs(it.pct)); }, 0) || 1;
+    return '<div class="pos-ov-pie">' + window.DeskUI.pie(top.map(function (it, idx) {
+      return { label: it.label, pct: it.loan ? 0 : Math.abs(it.pct) / sum * 100, text: (it.pct < 0 ? "−" : "") + Math.abs(it.pct).toFixed(1) + "%", cls: it.loan ? "is-loan" : "", color: it.loan ? "transparent" : it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)] };
+    })) + "</div>";
+  }
 
-    var segs = top.map(function (it, idx) {
-      var color = it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)];
-      var w = (it.pct / norm) * 100;
-      return '<span class="pos-alloc-seg" style="width:' + w.toFixed(2) + "%;background:" + color + '" data-tip="' + esc(it.label + " " + it.pct.toFixed(1) + "%") + '"></span>';
-    }).join("");
-    var legend = top.map(function (it, idx) {
-      var color = it.cash ? "var(--c-head-line)" : ALLOC_COLORS[idx % (ALLOC_COLORS.length - 1)];
-      return '<span class="pos-alloc-lg"><i style="background:' + color + '"></i>' + esc(it.label) + " " + it.pct.toFixed(1) + "%</span>";
-    }).join("");
-    return '<div class="pos-alloc"><div class="pos-alloc-bar">' + segs + '</div><div class="pos-alloc-leg num">' + legend + "</div></div>";
+  /* 盈透隔几秒到几分钟才报一次净值、当日盈亏。两次之间按持仓盈亏的变化补上，它一报新数就从新数重新算 */
+  var bases = {};
+  function follow(key, value, gain) {
+    if (value == null || !isFinite(Number(value)) || gain == null) return value;
+    var b = bases[key];
+    if (!b || b.value !== value) b = bases[key] = { value: value, gain: gain };
+    return Number(value) + gain - b.gain;
+  }
+
+  /* 每日净值，半小时取一次，取到再重画 */
+  var navAll = [], flowAll = [], navAt = 0;
+  var navWaits = [];
+  function loadNav(onReady) {
+    if (typeof fetch !== "function" || Date.now() - navAt < 1800000) {
+      if (onReady && !navAll.length && navWaits.indexOf(onReady) < 0) navWaits.push(onReady);
+      return;
+    }
+    navAt = Date.now();
+    fetch("/api/nav-history?days=3700", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+      navAll = (d && d.days) || [];
+      flowAll = (d && d.flows) || [];
+      if (navAll.length) navWaits.concat(onReady || []).forEach(function (fn) { fn(); });
+      navWaits = [];
+    }).catch(function () {});
+  }
+
+  /* 每天盈亏 = 净值变化 − 当天出入金。周末并到下一个交易日；今天那根用实时的当日盈亏 */
+  function dayGains(days, flows, today, todayGain) {
+    var out = [], prev = null;
+    (days || []).forEach(function (d) {
+      var wd = new Date(d[0] + "T12:00:00Z").getUTCDay();
+      if (wd === 0 || wd === 6 || (today && d[0] >= today)) return;
+      if (prev) {
+        var moved = (flows || []).reduce(function (acc, f) { return f[0] > prev[0] && f[0] <= d[0] ? acc + Number(f[1]) : acc; }, 0);
+        out.push({ day: d[0], value: Number(d[1]) - Number(prev[1]) - moved });
+      }
+      prev = d;
+    });
+    if (today && todayGain != null && isFinite(Number(todayGain))) out.push({ day: today, value: Number(todayGain) });
+    return out;
+  }
+
+  /* 报告「按日」的总盈亏和概览的小图都从这里取 */
+  var todayNow = [];
+  function netRows(from, to, onReady) {
+    loadNav(onReady);
+    return dayGains(navAll, flowAll, todayNow[0], todayNow[1]).filter(function (x) { return (!from || x.day >= from) && (!to || x.day <= to); })
+      .map(function (x) { return { trade_date: x.day, net_pnl_usd: x.value }; });
+  }
+
+  var RANGES = [{ id: "week", label: "本周" }, { id: "month", label: "本月" }, { id: "quarter", label: "本季" }, { id: "year", label: "今年" }];
+  var range = "week";
+  try { range = localStorage.getItem("desk.posDayRange") || range; } catch (err) {}
+  function rangeStart(id, today) {
+    var d = new Date(today + "T12:00:00Z");
+    if (id === "month") return today.slice(0, 8) + "01";
+    if (id === "year") return today.slice(0, 5) + "01-01";
+    if (id === "quarter") return today.slice(0, 5) + ("0" + (Math.floor(d.getUTCMonth() / 3) * 3 + 1)).slice(-2) + "-01";
+    d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function dayBarsHtml(today, todayGain) {
+    var U = window.DeskUI;
+    if (!today || !U || !U.dailyPnlChart || !navAll.length) return "";
+    todayNow = [today, todayGain];
+    var rows = netRows(rangeStart(range, today), today), sum = rows.reduce(function (acc, x) { return acc + x.net_pnl_usd; }, 0);
+    return '<div class="pos-ov-days"><div class="pos-ov-dayshd"><span class="pos-ov-k">历史盈亏</span><b class="' + ovCls(sum) + '">' + ovMoneyHtml(sum, true) + "</b></div>" +
+      '<button type="button" class="pos-ov-daysgo" data-ov-report data-ai-exempt="pure-visual" aria-label="到报告里看">' + U.dailyPnlChart({ rows: rows, mode: "net", small: true }) + "</button></div>";
+  }
+
+  function setRange(id) {
+    range = id;
+    try { localStorage.setItem("desk.posDayRange", id); } catch (err) {}
+  }
+
+  function openReport() {
+    window.location.hash = "#returns?tab=daily";
+    if (window.LedgerPage) window.LedgerPage.setViewFilter({ tab: "daily", preset: "custom", start: rangeStart(range, todayNow[0]), end: todayNow[0], chart_mode: "net" });
+  }
+
+  /* 净值折线：从这段时间前一天的收盘画到现在。周末没有收盘，不画 */
+  function navPoints(days, from, today, nowNav) {
+    var out = [], before = null;
+    (days || []).forEach(function (d) {
+      var wd = new Date(d[0] + "T12:00:00Z").getUTCDay(), p = { day: d[0], value: Number(d[1]) };
+      if (wd === 0 || wd === 6 || d[0] >= today) return;
+      if (d[0] < from) before = p; else out.push(p);
+    });
+    return (before ? [before] : []).concat(out, nowNav > 0 ? [{ day: today, value: Number(nowNav) }] : []);
+  }
+
+  /* 给每个点配上本金：这段时间开头的净值，加上之后的出入金 */
+  function withBase(pts, flows) {
+    var base = pts.length ? pts[0].value : 0;
+    return pts.map(function (p, i) {
+      var moved = !i ? [] : (flows || []).filter(function (f) { return f[0] > pts[i - 1].day && f[0] <= p.day; }).map(function (f) { return Number(f[1]); });
+      base += moved.reduce(function (acc, v) { return acc + v; }, 0);
+      return { day: p.day, value: p.value, base: base, note: moved.map(function (v) { return (v > 0 ? "入金 $" : "出金 $") + Math.round(Math.abs(v)).toLocaleString("en-US"); }).join("　") };
+    });
+  }
+
+  var navSeen = [];
+  function navNow() { return navSeen[0] && navAll.length ? withBase(navPoints(navAll, rangeStart(range, navSeen[0]), navSeen[0], navSeen[1]), flowAll) : []; }
+  function rangeHtml() { return window.DeskUI.segmented({ attr: 'data-ai-exempt="pure-visual" data-ov-range', value: range, items: RANGES }); }
+
+  function navLineHtml(today, nowNav) {
+    var U = window.DeskUI;
+    navSeen = [today, nowNav];
+    if (!today || !U || !U.valueLine || !navAll.length) return "";
+    return '<div class="pos-ov-days"><div class="pos-ov-dayshd"><span class="pos-ov-k">净值走势</span>' + rangeHtml() + "</div>" +
+      '<button type="button" class="pos-ov-daysgo" data-ov-nav data-ai-exempt="pure-visual" aria-label="看大图">' + U.valueLine(navNow()) + "</button></div>";
+  }
+
+  /* 点开的大图 */
+  var NAV_ID = "pos-nav-big";
+  function refreshNavBig() {
+    var el = document.getElementById(NAV_ID), pts = el && navNow();
+    if (!el || pts.length < 2) return;
+    var end = pts[pts.length - 1], won = end.value - end.base, start = pts[0].value;
+    var sum = function (sign) { return flowAll.reduce(function (acc, f) { var v = Number(f[1]); return f[0] > pts[0].day && f[0] <= end.day && v * sign > 0 ? acc + v : acc; }, 0); }, put = sum(1), took = sum(-1);
+    var cell = function (cls, label, v) { return '<span class="' + cls + '"><i aria-hidden="true"></i>' + label + " <b>" + v + "</b></span>"; };
+    var html = '<div class="pos-nav-top num"><span>净值 <b>' + ovMoneyHtml(end.value) + "</b></span>" + cell("is-base", "本金", ovMoneyHtml(end.base)) +
+      cell(won < 0 ? "is-down" : "is-up", "盈亏", '<em class="' + ovCls(won) + '">' + ovMoneyHtml(won, true) + "</em>") +
+      "<span>开始 <b>" + ovMoneyHtml(start) + "</b></span>" + (put ? "<span>入金 <b>" + ovMoneyHtml(put) + "</b></span>" : "") + (took ? "<span>出金 <b>" + ovMoneyHtml(-took) + "</b></span>" : "") + rangeHtml() + "</div>" + window.DeskUI.valueLine(pts, true);
+    if (el._html === html) return;
+    el._html = html;
+    el.querySelector(".dui-modal-body").innerHTML = html;
+  }
+  function openNavBig() {
+    if (document.getElementById(NAV_ID)) return;
+    var el = document.createElement("div"), core = window.DeskCore;
+    function close() { el.remove(); core.popEsc(NAV_ID); }
+    el.id = NAV_ID;
+    el.innerHTML = window.DeskUI.modal({ title: "净值走势", wide: true, maskAttr: 'data-day-mask="1"', closeAttr: 'data-day-close="1" data-ai-exempt="pure-visual"' });
+    el.addEventListener("click", function (ev) {
+      if (ev.target.hasAttribute("data-day-mask") || ev.target.closest("[data-day-close]")) return close();
+      var b = ev.target.closest("[data-ov-range]");
+      if (b) { setRange(b.getAttribute("data-ov-range")); refreshNavBig(); }
+    });
+    document.body.appendChild(el);
+    refreshNavBig();
+    core.pushEsc(NAV_ID, close);
+    el.querySelector(".dui-modal-x").focus();
+  }
+
+  /* ---------- 当日盈亏明细 ---------- */
+  var DAY_ID = "pos-day-detail";
+  var dayOpen = {}, dayCtx = null;
+
+  /* 每只一行：已实现取当天成交，合计取盈透给的当日盈亏，未实现是两者之差。
+     加起来和账户当日盈亏差 1 美元以上，单列一行「其他」 */
+  function dailyRows(positions, fills, total, usd) {
+    var by = {}, order = [];
+    function row(id, label) {
+      if (!by[id]) { by[id] = { id: id, label: label, real: 0, day: null, orders: [], held: false }; order.push(by[id]); }
+      return by[id];
+    }
+    function idOf(x) { return (x.sec_type || "STK") === "STK" ? "STK " + x.symbol : String(x.con_id || x.contract_label || x.symbol); }
+    (positions || []).forEach(function (p) {
+      if (!Number(p.qty)) return;
+      var r = row(idOf(p), p.contract_label || p.symbol);
+      r.held = true;
+      r.rate = usd(p, 1);
+      r.day = p.daily_pnl == null || p.daily_pnl_stale || r.rate == null ? null : usd(p, Number(p.daily_pnl));
+    });
+    (fills || []).forEach(function (f) {
+      var r = row(idOf(f), f.contract_label || f.local_symbol || f.symbol);
+      var rate = !f.currency || f.currency === "USD" ? 1 : r.rate;
+      var gain = f.realized_pnl == null || rate == null ? null : Number(f.realized_pnl) * rate;
+      r.real = r.real == null || gain == null ? null : r.real + gain;
+      var key = String(f.perm_id || f.exec_id) + f.side, o = r.orders.find(function (x) { return x.key === key; });
+      if (!o) { o = { key: key, side: f.side, qty: 0, cash: 0, gain: 0, at: "", time: "" }; r.orders.push(o); }
+      o.qty += Number(f.qty) || 0;
+      o.cash += (Number(f.qty) || 0) * (Number(f.price) || 0);
+      o.gain = o.gain == null || gain == null ? null : o.gain + gain;
+      if (String(f.time_sort || "") >= o.at) { o.at = String(f.time_sort || ""); o.time = f.hms_et || ""; }
+    });
+    order.forEach(function (r) {
+      if (!r.held) r.day = r.real;
+      r.open = !r.held || r.day == null || r.real == null ? null : r.day - r.real;
+      r.orders.sort(function (a, b) { return a.at < b.at ? -1 : 1; });
+    });
+    order.sort(function (a, b) { return Math.abs(b.day || 0) - Math.abs(a.day || 0); });
+    var known = order.reduce(function (acc, r) { return acc + (r.day || 0); }, 0);
+    var rest = total == null || !isFinite(Number(total)) ? 0 : Number(total) - known;
+    return { rows: order, rest: Math.abs(rest) >= 1 ? rest : 0 };
+  }
+
+  function dayCell(v) {
+    return { html: v == null ? "--" : esc(window.DeskUI.fmtNum(v, true)), cls: ovCls(v) };
+  }
+
+  function dayBody(ctx) {
+    var usd = ctx.usdAmount || function (_r, v) { return v; };
+    var isLocked = ctx.isLockedStock || function () { return false; };
+    var total = ctx.dayTotal;
+    var d = dailyRows((ctx.rawPos || []).filter(function (r) { return r && !r.is_total && !(ctx.hideLocked !== false && isLocked(r)); }), ctx.dayFills, total, usd);
+    var none = { html: "" };
+    var rows = d.rows.map(function (r, i) {
+      var open = !!dayOpen[r.id] && r.orders.length;
+      var name = r.orders.length
+        ? '<button type="button" class="pos-day-sym" data-day-row="' + esc(r.id) + '" data-ai-exempt="pure-visual" aria-expanded="' + !!open + '">' + esc(r.label) + '<i aria-hidden="true">' + (open ? "▾" : "▸") + "</i></button>"
+        : esc(r.label);
+      return {
+        cells: [{ html: i + 1 }, { html: name }, r.orders.length ? dayCell(r.real) : { html: "--" }, dayCell(r.open), dayCell(r.day)],
+        children: !open ? [] : r.orders.map(function (o) {
+          var buy = o.side === "BOT" || o.side === "BUY";
+          return { cells: [none, { html: '<span class="num">' + esc(o.time) + '</span> <span class="ot-ord-side ' + (buy ? "buy" : "sell") + '">' + (buy ? "买" : "卖") + "</span> " +
+            '<span class="num">' + esc(window.DeskUI.fmtQty(o.qty)) + " @ " + esc(window.DeskUI.fmtNum(o.cash / o.qty)) + "</span>" }, dayCell(buy && !o.gain ? null : o.gain), none, none] };
+        })
+      };
+    });
+    if (d.rest) rows.push({ tip: "利息、费用，和以前的浮盈在今天卖掉后转成的差额", cells: [none, { html: "其他" }, { html: "--" }, { html: "--" }, dayCell(d.rest)] });
+    if (rows.length) rows.push({ rowCls: "pos-day-sum", cells: [none, { html: "合计" }, dayCell((ctx.pnl || {}).realized), { html: "" }, dayCell(total)] });
+    return window.DeskUI.expandableTable({
+      columns: [{ label: "编号" }, { label: "代码" }, { label: "已实现", align: "right" }, { label: "未实现", align: "right", tip: "今天的变化，不是买入以来的浮盈" }, { label: "合计", align: "right" }],
+      rows: rows, emptyText: "今天没有持仓和成交"
+    });
+  }
+
+  function refreshDayDetail(ctx) {
+    if (!window.DeskUI) return;
+    dayCtx = ctx;
+    var el = document.getElementById(DAY_ID), html = el && dayBody(ctx);
+    if (!el || el._html === html) return;
+    el._html = html;
+    el.querySelector(".dui-modal-body").innerHTML = html;
+  }
+
+  function openDayDetail() {
+    if (!dayCtx || document.getElementById(DAY_ID)) return;
+    var el = document.createElement("div"), core = window.DeskCore, attr = 'data-day-close="1" data-ai-exempt="pure-visual"';
+    function close() { el.remove(); core.popEsc(DAY_ID); }
+    el.id = DAY_ID;
+    el.innerHTML = window.DeskUI.modal({ title: "当日盈亏", maskAttr: 'data-day-mask="1"', closeAttr: attr });
+    el.addEventListener("click", function (ev) {
+      if (ev.target.hasAttribute("data-day-mask") || ev.target.closest("[data-day-close]")) return close();
+      var b = ev.target.closest("[data-day-row]");
+      if (!b) return;
+      var id = b.getAttribute("data-day-row");
+      dayOpen[id] = !dayOpen[id];
+      refreshDayDetail(dayCtx);
+      var again = Array.prototype.find.call(el.querySelectorAll("[data-day-row]"), function (x) { return x.getAttribute("data-day-row") === id; });
+      if (again) again.focus();
+    });
+    document.body.appendChild(el);
+    refreshDayDetail(dayCtx);
+    core.pushEsc(DAY_ID, close);
+    el.querySelector(".dui-modal-x").focus();
+  }
+
+  /* 保证金提醒：把 #page-risk 里现成的内容搬进弹框，关掉再放回去 */
+  var MARGIN_ID = "margin-detail";
+  function openMargin() {
+    var home = document.getElementById("page-risk"), core = window.DeskCore, PR = window.PanelRender;
+    if (!home || document.getElementById(MARGIN_ID)) return;
+    var el = document.createElement("div");
+    el.id = MARGIN_ID;
+    el.innerHTML = window.DeskUI.modal({ title: "保证金提醒", wide: true, maskAttr: 'data-margin-mask="1"', closeAttr: 'data-margin-close="1" data-ai-exempt="pure-visual"' });
+    var body = el.querySelector(".dui-modal-body");
+    function move(from, to) { while (from.firstChild) to.appendChild(from.firstChild); }
+    function close() { move(body, home); el.remove(); core.popEsc(MARGIN_ID); }
+    el.addEventListener("click", function (ev) { if (ev.target.hasAttribute("data-margin-mask") || ev.target.closest("[data-margin-close]")) close(); });
+    move(home, body);
+    document.body.appendChild(el);
+    if (PR.lastSnap) PR.renderRisk(PR.lastSnap);
+    core.pushEsc(MARGIN_ID, close);
+    el.querySelector(".dui-modal-x").focus();
   }
 
   function renderOverview(ctx) {
@@ -86,6 +350,7 @@
       return;
     }
     box.hidden = false;
+    if (!ctx.ovCollapsed) loadNav(ctx.onNav);
     var p = ctx.pnl || {};
     var rawPos = ctx.rawPos || [];
     var hideLocked = ctx.hideLocked !== false;
@@ -95,12 +360,22 @@
     var lockedRows = hideLocked ? rawPos.filter(function (r) { return isLocked(r); }) : [];
     var allPos = rawPos.filter(function (r) { return r && !r.is_total && !(hideLocked && isLocked(r)); });
     var posCount = allPos.length;
-    var lockedUnreal = lockedRows.reduce(function (acc, r) { return acc + (Number(r.unrealized_pnl) || 0); }, 0);
-    var adjUnreal = (p.unrealized != null && isFinite(Number(p.unrealized))) ? (Number(p.unrealized) - lockedUnreal) : p.unrealized;
-    var nav = ovMoneyHtml(p.net_liquidation, false);
-    var daily = ovMoneyHtml(p.daily, true);
-    var dpct = ovFmtPct(p.daily_pct);
-    var dCls = ovCls(p.daily);
+    var usd = ctx.usdAmount || function (_r, v) { return v; };
+    var priced = allPos.filter(function (r) { return r.market_value != null && isFinite(Number(r.market_value)) && usd(r, 1) != null; });
+    // 卖空记负数，和表里「合计」的市值一致；有一笔没价格就不给总数
+    var posVal = priced.length === posCount ? ovMoneyHtml(priced.reduce(function (acc, r) { return acc + usd(r, Number(r.market_value)); }, 0), false) : "--";
+    // 未实现按各行相加，和表里「合计」一致；净值、当日盈亏跟着它一起动
+    var adjUnreal = allPos.reduce(function (acc, r) {
+      var v = r.unrealized_pnl == null || !isFinite(Number(r.unrealized_pnl)) ? null : usd(r, Number(r.unrealized_pnl));
+      return acc == null || v == null ? null : acc + v;
+    }, 0);
+    var gain = adjUnreal == null ? null : adjUnreal + (Number(p.realized) || 0);
+    var navNow = follow("nav", p.net_liquidation, gain), dayNow = follow("day", p.daily, gain);
+    var nav = ovMoneyHtml(navNow, false);
+    var daily = ovMoneyHtml(dayNow, true);
+    var dpct = ovFmtPct(dayNow === p.daily || !(navNow - dayNow > 0) ? p.daily_pct : dayNow / (navNow - dayNow));
+    var dCls = ovCls(dayNow);
+    ctx.dayTotal = dayNow;
     var unreal = ovMoneyHtml(adjUnreal, true);
     var uCls = ovCls(adjUnreal);
     var countTip = lockedRows.length ? ' title="已隐藏未解禁：' + esc(lockedRows.map(function (r) { return cleanSym(r.symbol); }).join("、")) + '"' : "";
@@ -110,7 +385,11 @@
     var initM = ovMoneyHtml(p.init_margin, false);
     var maintM = ovMoneyHtml(p.maint_margin, false);
     var cush = (p.cushion != null && isFinite(Number(p.cushion))) ? (Number(p.cushion) * 100).toFixed(0) + "%" : "--";
+    var warn = ctx.cushionWarn > 0 ? ctx.cushionWarn * 100 : 5;
+    var cushBar = cush !== "--" && window.DeskUI && window.DeskUI.levelBar ? window.DeskUI.levelBar(Number(p.cushion) * 100, warn, "低于 " + warn + "% 会提醒，到 0 被强制平仓") : "";
     var asof = p.account_asof ? "更新 " + esc(p.account_asof) : "";
+
+    if (typeof document !== "undefined" && document.getElementById) { refreshDayDetail(ctx); refreshNavBig(); }
 
     var nextHtml;
     if (ctx.ovCollapsed) {
@@ -119,14 +398,16 @@
         '<div class="pos-ov-mini num">' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">净值</span><b>' + nav + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem" data-ov-k="daily"><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></span>" +
+          '<span class="pos-ov-mitem"><span class="pos-ov-k">持仓市值</span><b>' + posVal + "</b></span>" +
+          '<span class="pos-ov-sep">·</span>' +
+          '<button type="button" class="pos-ov-mitem pos-ov-daybtn" data-ov-day data-ai-exempt="pure-visual"><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + daily + " (" + esc(dpct) + ')</b><i aria-hidden="true">›</i></button>' +
           '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + unreal + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
           '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + "</span><b>" + liq + "</b></span>" +
-          '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>展开 ▾</button>' +
+          '<button type="button" class="pos-ov-mitem pos-ov-daybtn" data-ov-margin data-ai-exempt="pure-visual"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + "</span><b>" + liq + " (" + esc(cush) + ')</b><i aria-hidden="true">›</i></button>' +
+          '<button type="button" class="dui-fold" data-pos-ov-toggle>展开 ▾</button>' +
         "</div>";
     } else {
       box.classList.remove("is-collapsed");
@@ -135,25 +416,38 @@
           '<span class="pos-ov-ttl">组合概览</span>' +
           '<span class="pos-ov-hr">' +
             (asof ? '<span class="pos-ov-asof num">' + asof + "</span>" : "") +
-            '<button type="button" class="pos-ov-tgl" data-pos-ov-toggle>收起 ▴</button>' +
+            '<button type="button" class="dui-fold" data-pos-ov-toggle>收起 ▴</button>' +
           "</span>" +
         "</div>" +
         '<div class="pos-ov-grid num">' +
           '<div class="pos-ov-hero">' +
-            '<div class="pos-ov-k">净值</div>' +
-            '<div class="pos-ov-nav">' + nav + "</div>" +
-            '<div class="pos-ov-day">当日盈亏 <b class="' + dCls + '">' + daily + " (" + esc(dpct) + ")</b></div>" +
+            '<div class="pos-ov-top">' +
+              '<div><div class="pos-ov-k">净值</div><div class="pos-ov-nav">' + nav + "</div></div>" +
+              '<button type="button" class="pos-ov-daybtn" data-ov-day data-ai-exempt="pure-visual"><span class="pos-ov-k">当日盈亏</span>' +
+                '<span class="pos-ov-dayrow ' + dCls + '"><b class="pos-ov-nav">' + daily + "</b><span>" + esc(dpct) + '</span><i aria-hidden="true">›</i></span></button>' +
+            "</div>" +
           "</div>" +
           '<div class="pos-ov-metrics">' +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.excess_liquidity", "超额流动", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">' + esc(gT("account.cushion", "缓冲", true)) + '</span><b class="pos-ov-v">' + esc(cush) + "</b></div>" +
-            '<div class="pos-ov-cell"><span class="pos-ov-k">持仓数</span><b class="pos-ov-v"' + countTip + ">" + posCount + " 仓</b></div>" +
+            '<div class="pos-ov-pair">' +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="全部持仓的市值相加，卖空记负数">持仓市值</span><b class="pos-ov-v"' + countTip + ">" + posVal + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k">初始 / 维持</span><b class="pos-ov-v">' + initM + ' <span class="pos-ov-dim">/ ' + maintM + "</span></b></div>" +
+            "</div>" +
+            '<div class="pos-ov-pair">' +
+              '<div class="pos-ov-cell"><span class="pos-ov-k">未实现</span><b class="pos-ov-v ' + uCls + '">' + unreal + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k">已实现</span><b class="pos-ov-v ' + rCls + '">' + real + "</b></div>" +
+            "</div>" +
+            '<div class="pos-ov-pair">' +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + '</span><b class="pos-ov-v">' + liq + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="距强平占净值的比例">' + esc(gT("account.cushion", "缓冲", true)) + '</span><span class="pos-ov-v"><button type="button" class="pos-ov-daybtn" data-ov-margin data-ai-exempt="pure-visual" aria-label="保证金提醒"><b>' + esc(cush) + '</b> <i aria-hidden="true">›</i></button>' + cushBar + "</span></div>" +
+            "</div>" +
+            '<div class="pos-ov-pair">' +
+              '<div class="pos-ov-cell"><span class="pos-ov-k" data-tip="盈透给的数，最多能买多少钱的股票。各只股票保证金不同，实际可能少一些">购买力</span><b class="pos-ov-v">' + ovMoneyHtml(ctx.buyingPower, false) + "</b></div>" +
+              '<div class="pos-ov-cell"><span class="pos-ov-k">现金</span><b class="pos-ov-v">' + ovMoneyHtml(ctx.cash, false) + "</b></div>" +
+            "</div>" +
           "</div>" +
-        "</div>" +
-        renderAllocBar(allPos, p.net_liquidation, cleanSym);
+          renderAllocPie(allPos, navNow, ctx.cash, usd, cleanSym) +
+          '<div class="pos-ov-charts">' + dayBarsHtml(ctx.tradeDate, dayNow) + navLineHtml(ctx.tradeDate, navNow) + "</div>" +
+        "</div>";
     }
     if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.patchHtmlIfChanged) {
       if (window.DeskCore.bindTableInteraction) window.DeskCore.bindTableInteraction(box);
@@ -165,6 +459,18 @@
 
   window.DeskBooksOverview = {
     renderOverview: renderOverview,
-    renderAllocBar: renderAllocBar
+    allocItems: allocItems,
+    follow: follow,
+    dayGains: dayGains,
+    navPoints: navPoints,
+    withBase: withBase,
+    openNavBig: openNavBig,
+    setRange: setRange,
+    netRows: netRows,
+    rangeStart: rangeStart,
+    openReport: openReport,
+    dailyRows: dailyRows,
+    openDayDetail: openDayDetail,
+    openMargin: openMargin
   };
 })();

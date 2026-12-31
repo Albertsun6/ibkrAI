@@ -26,8 +26,28 @@
    "hints": 0,
    "paragraphs": 0
   },
+  "restart/engine/src/ibkr_engine/web/static/auto-trade-form.js": {
+   "controls": 1,
+   "hints": 0,
+   "paragraphs": 0
+  },
+  "restart/engine/src/ibkr_engine/web/static/auto-trade-guide.js": {
+   "controls": 1,
+   "hints": 0,
+   "paragraphs": 0
+  },
+  "restart/engine/src/ibkr_engine/web/static/auto-trade-pane.js": {
+   "controls": 2,
+   "hints": 0,
+   "paragraphs": 0
+  },
+  "restart/engine/src/ibkr_engine/web/static/auto-trade-run.js": {
+   "controls": 1,
+   "hints": 0,
+   "paragraphs": 0
+  },
   "restart/engine/src/ibkr_engine/web/static/auto-trade.js": {
-   "controls": 3,
+   "controls": 5,
    "hints": 0,
    "paragraphs": 0
   },
@@ -62,12 +82,12 @@
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-books-overview.js": {
-   "controls": 2,
+   "controls": 9,
    "hints": 0,
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-books.js": {
-   "controls": 15,
+   "controls": 16,
    "hints": 0,
    "paragraphs": 0
   },
@@ -77,7 +97,7 @@
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-chart-trading.js": {
-   "controls": 6,
+   "controls": 7,
    "hints": 0,
    "paragraphs": 0
   },
@@ -102,7 +122,7 @@
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-follow.js": {
-   "controls": 2,
+   "controls": 4,
    "hints": 0,
    "paragraphs": 0
   },
@@ -112,7 +132,7 @@
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-inspector.js": {
-   "controls": 13,
+   "controls": 12,
    "hints": 0,
    "paragraphs": 0
   },
@@ -164,7 +184,7 @@
   "restart/engine/src/ibkr_engine/web/static/fill-notices.js": {
    "controls": 8,
    "hints": 0,
-   "paragraphs": 10
+   "paragraphs": 11
   },
   "restart/engine/src/ibkr_engine/web/static/ledger-matching.js": {
    "controls": 2,
@@ -212,7 +232,7 @@
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/order-ticket-v7.js": {
-   "controls": 28,
+   "controls": 27,
    "hints": 0,
    "paragraphs": 0
   },
@@ -236,10 +256,15 @@
    "hints": 3,
    "paragraphs": 0
   },
+  "restart/engine/src/ibkr_engine/web/static/setup-assist.js": {
+   "controls": 6,
+   "hints": 1,
+   "paragraphs": 1
+  },
   "restart/engine/src/ibkr_engine/web/static/setup-wizard.js": {
    "controls": 16,
    "hints": 0,
-   "paragraphs": 14
+   "paragraphs": 7
   },
   "restart/engine/src/ibkr_engine/web/static/status-audit.js": {
    "controls": 7,
@@ -250,6 +275,16 @@
    "controls": 14,
    "hints": 0,
    "paragraphs": 11
+  },
+  "restart/engine/src/ibkr_engine/web/static/transfer.js": {
+   "controls": 2,
+   "hints": 0,
+   "paragraphs": 2
+  },
+  "restart/engine/src/ibkr_engine/web/static/voice-strip.js": {
+   "controls": 3,
+   "hints": 0,
+   "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/watchlist.js": {
    "controls": 3,
@@ -262,9 +297,9 @@
    "paragraphs": 2
   },
   "restart/engine/src/ibkr_engine/web/templates/dashboard.html": {
-   "controls": 97,
+   "controls": 99,
    "hints": 1,
-   "paragraphs": 27
+   "paragraphs": 28
   },
   "restart/engine/src/ibkr_engine/web/templates/feedback_box.html": {
    "controls": 6,
@@ -283,6 +318,11 @@
   },
   "restart/engine/src/ibkr_engine/web/templates/report_export.html": {
    "controls": 12,
+   "hints": 0,
+   "paragraphs": 0
+  },
+  "restart/engine/src/ibkr_engine/web/templates/settings_boxes.html": {
+   "controls": 2,
    "hints": 0,
    "paragraphs": 0
   }

@@ -110,10 +110,21 @@ def book_orders_strict(book: Any) -> tuple[list | None, str]:
         return None, "读取实时活动挂单失败，拒绝操作"
 
 
+def _own_row(orders: list, order_id: int, engine_cid: int) -> Any:
+    """自己那张单。别的程序会用同一个单号，编号要对上；自己的编号还没到（0）时才认 0 的。"""
+    rows = [o for o in orders if int(getattr(o, "ib_order_id", 0) or 0) == int(order_id)]
+    for cid in (int(engine_cid), 0):
+        for o in rows:
+            if int(getattr(o, "client_id", 0) or 0) == cid:
+                return o
+    return None
+
+
 def still_working(
     book: Any,
     order_id: int,
     *,
+    engine_cid: int,
     orders: list | None = None,
     fail_closed: bool = False,
 ) -> bool | None:
@@ -131,18 +142,12 @@ def still_working(
                 orders = list(book.open_orders())
             except Exception:
                 return None
-    for order in orders:
-        if int(getattr(order, "ib_order_id", 0) or 0) != int(order_id):
-            continue
-        status = str(getattr(order, "status", "") or "").lower()
-        if status in DONE_ORDER_STATUS:
-            return False
-        qty = float(getattr(order, "qty", 0) or 0)
-        filled = float(getattr(order, "filled", 0) or 0)
-        if qty > 0 and filled + 1e-9 >= qty:
-            return False
-        return True
-    return False
+    order = _own_row(orders, order_id, engine_cid)
+    if order is None or str(getattr(order, "status", "") or "").lower() in DONE_ORDER_STATUS:
+        return False
+    qty = float(getattr(order, "qty", 0) or 0)
+    filled = float(getattr(order, "filled", 0) or 0)
+    return not (qty > 0 and filled + 1e-9 >= qty)
 
 
 def parent_already_filled(
@@ -151,6 +156,7 @@ def parent_already_filled(
     book: Any,
     parent_id: int,
     *,
+    engine_cid: int,
     orders: list | None = None,
     fail_closed: bool = False,
 ) -> bool:
@@ -173,17 +179,14 @@ def parent_already_filled(
                 orders = list(book.open_orders())
             except Exception:
                 orders = []
-    for order in orders or []:
-        if int(getattr(order, "ib_order_id", 0) or 0) != int(parent_id):
-            continue
-        status = str(getattr(order, "status", "") or "").lower()
-        if status == "filled":
-            return True
-        qty = float(getattr(order, "qty", 0) or 0)
-        filled = float(getattr(order, "filled", 0) or 0)
-        if qty > 0 and filled + 1e-9 >= qty:
-            return True
-    return False
+    order = _own_row(orders or [], parent_id, engine_cid)
+    if order is None:
+        return False
+    if str(getattr(order, "status", "") or "").lower() == "filled":
+        return True
+    qty = float(getattr(order, "qty", 0) or 0)
+    filled = float(getattr(order, "filled", 0) or 0)
+    return qty > 0 and filled + 1e-9 >= qty
 
 
 def bracket_cancel_plan(
@@ -191,6 +194,7 @@ def bracket_cancel_plan(
     record: dict | None,
     book: Any,
     *,
+    engine_cid: int,
     orders: list | None = None,
     fail_closed: bool = False,
 ) -> tuple[list[int], bool, int, str]:
@@ -210,12 +214,12 @@ def bracket_cancel_plan(
             return [int(draft.ib_order_id)], False, int(draft.ib_order_id), ""
         return [], False, 0, ""
 
-    filled = parent_already_filled(draft, record, book, parent_id, orders=live_orders, fail_closed=fail_closed)
+    filled = parent_already_filled(draft, record, book, parent_id, engine_cid=engine_cid, orders=live_orders, fail_closed=fail_closed)
     targets: list[int] = []
     if not filled and parent_id:
         targets.append(parent_id)
     for child_id in children:
-        working = still_working(book, child_id, orders=live_orders, fail_closed=fail_closed)
+        working = still_working(book, child_id, engine_cid=engine_cid, orders=live_orders, fail_closed=fail_closed)
         if fail_closed and working is None:
             return [], filled, parent_id, "无法确认关联子腿实时状态，拒绝生成撤单计划"
         if working is not False:
@@ -1034,12 +1038,13 @@ def manual_order_reject(
     engine_id = int(engine_client_id)
     manuals = [order for order in orders if is_manual_order(order, engine_id)]
     engines = [order for order in orders if not is_manual_order(order, engine_id)]
+    engine_oids = {int(getattr(order, "ib_order_id", 0) or 0) for order in engines}
     manual_zh = "这是手动单，不能在面板或助手里撤单、改价。请到 IBKR 网页、App 或 TWS 里处理。"
     for order in manuals:
         ids: set[str] = set()
         if int(getattr(order, "perm_id", 0) or 0) > 0:
             ids.add(str(int(order.perm_id)))
-        if int(getattr(order, "ib_order_id", 0) or 0) > 0:
+        if int(getattr(order, "ib_order_id", 0) or 0) > 0 and int(order.ib_order_id) not in engine_oids:  # 两边同号时，说的是自己的
             ids.add(str(int(order.ib_order_id)))
         if ident and ident in ids:
             return manual_zh
@@ -1124,6 +1129,29 @@ def verify_bound_manual_order_terms(
         )
         if got_early != bool(expected_terms.get("orig_include_early")):
             return "绑定原单 24/7 周末时段标志已在外部变动，请刷新后重试"
+    return ""
+
+
+# 中文网关把没填的字段回成这几个中文，原样发回会被 10363 拒。2026-12-31 在模拟盘逐字段查过，只有这三个。
+_ZH_BLANK = {"deltaNeutralOrderType": "无", "adjustedOrderType": "无", "shareholder": "非内部人士或大股东"}
+
+
+def ready_to_resend(contract: Any, order: Any) -> str:
+    """盈透回显的单要再发回去之前过一遍。没填的清成空；别处还有中文的不敢替人删，返回原因，不发。"""
+    for name, blank in _ZH_BLANK.items():
+        if getattr(order, name, "") == blank:
+            setattr(order, name, "")
+    name = _not_ascii(order) or _not_ascii(contract)
+    return f"这张单的 {name} 里有中文，盈透接口不收，请在盈透软件里改" if name else ""
+
+
+def _not_ascii(value: Any, name: str = "") -> str:
+    if isinstance(value, str):
+        return "" if value.isascii() else name
+    if isinstance(value, (list, tuple)):
+        return next((hit for x in value if (hit := _not_ascii(x, name))), "")
+    if type(value).__module__.startswith("ibapi."):
+        return next((hit for k, x in vars(value).items() if (hit := _not_ascii(x, k))), "")
     return ""
 
 

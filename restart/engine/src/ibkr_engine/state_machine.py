@@ -80,6 +80,7 @@ class EngineStore(
         self.conn = conn
         self.clock = clock or SystemClock()
         self._token_lock = threading.RLock()
+        self.store_uid = uuid.uuid4().hex  # 报告缓存的键；对象地址会被后来的账本重用
         self._exec_method_rev = 0
         self._exec_checked_tc = -1
         self._exec_stamp_cache: tuple[int, int, int] = (0, 0, 0)

@@ -137,8 +137,8 @@ CARD_SPECS: tuple[CardSpec, ...] = (
         (
             Field("NetLiquidation-S", "证券净值"),
             Field("NetLiquidation-C", "期货净值"),
-            Field("ExcessLiquidity-S", "证券超额流动性"),
-            Field("ExcessLiquidity-C", "期货超额流动性"),
+            Field("ExcessLiquidity-S", "证券距强平"),
+            Field("ExcessLiquidity-C", "期货距强平"),
             Field("AvailableFunds-S", "证券可用"),
             Field("AvailableFunds-C", "期货可用"),
             Field("InitMarginReq-S", "证券初始"),

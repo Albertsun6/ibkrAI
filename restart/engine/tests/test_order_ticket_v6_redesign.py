@@ -364,7 +364,7 @@ const qa = (s) => document.querySelectorAll(s);
 
   // 2) 选中买入 -> 输入 qty=5 + blur change -> 单次点击平仓立即变为 600 且切换为卖
   q("[data-o='side'][data-v='buy']").click();
-  const tifDefault = q("[data-f='tif']").value + (q("[data-f='rth']").checked ? "_EXT" : "_RTH");
+  const tifDefault = q("[data-f='tif']").value + (q("[data-f='sess']").value === "extended" ? "_EXT" : "_RTH");
   const qtyIn = q("input[data-f='qty']");
   qtyIn.value = "5";
   qtyIn.dispatchEvent({ type: "input", bubbles: true, target: qtyIn });

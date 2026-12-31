@@ -37,8 +37,10 @@ from ibkr_engine.fills import (
 )
 from ibkr_engine.grokbot import panel_grokbot_status
 from ibkr_engine.listfmt import cost_amount, is_fresh
+from ibkr_engine.row_numbers import number_executions, number_orders, number_positions
 from ibkr_engine.flex_confirm import FLEX_ALARM_PREFIX, flex_alarm_items
 from ibkr_engine.models import AccountPnL, EngineStatus, Position, is_manual_order, order_source_zh
+from ibkr_engine.position_lots import stored_fx_rates
 from ibkr_engine.position_protection import summarize_position_protection
 from ibkr_engine.quote_display import DailyPnlCache, apply_position_quote, positions_stamp_text
 from ibkr_engine.state_machine import _parse_ts
@@ -85,10 +87,11 @@ class EngineSnapshotMixin:
         if cached is not None and cached[0] == stamp:
             return copy.deepcopy(cached[1])
         series = self._nav_series()
+        flows = self._flow_series()
         block = {
-            "periods": historical_periods(series, today, flows=self._flow_series()),
-            "max_drawdown": max_drawdown(series),
-            "sharpe": sharpe_ratio(series),
+            "periods": historical_periods(series, today, flows=flows),
+            "max_drawdown": max_drawdown(series, flows),
+            "sharpe": sharpe_ratio(series, flows),
             "nav_points": nav_svg_points(series),
             "nav_days": len(series),
             "return_note": "金额 = 期末净值 − 期初净值 − 区间出入金；百分比 = 剔除出入金后的日收益链式相乘（TWR）",
@@ -151,6 +154,7 @@ class EngineSnapshotMixin:
         else:
             rows = list(stored_by_id.values())
         rows.sort(key=lambda item: item.get("time_sort") or "", reverse=True)
+        number_executions(self.store, rows)
         wrapped = CachedFillsList(rows)
         self._full_fills_cache = (full_key, wrapped)
         return wrapped
@@ -273,6 +277,9 @@ class EngineSnapshotMixin:
                 active.extend(tracker_items)
             if not self._flex_blocked_in_paper():
                 active.extend(flex_alarm_items(self.store))
+            program = getattr(self, "auto_trade_paper" if self.cfg.is_paper else "auto_trade_live", None)
+            if program is not None:
+                active.extend(program.alarms())
             active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict) and item.get("key")}
             known_retired = set(tracker.known_retired_unknown_keys()) if tracker is not None else set()
             auto_retirable = {
@@ -295,7 +302,7 @@ class EngineSnapshotMixin:
                 elif (
                     not bool(row["active"])
                     and akey not in active_keys
-                    and (akey in auto_retirable or akey.startswith(("scanner-cancel-", FLEX_ALARM_PREFIX)))
+                    and (akey in auto_retirable or akey.startswith(("scanner-cancel-", "auto-trade:", FLEX_ALARM_PREFIX)))
                 ):
                     # 仅对具备数据库已恢复证据（active=0）且属于显式可自动退役白名单的残留瞬态项执行幂等清理。
                     retired.append(akey)
@@ -470,6 +477,8 @@ class EngineSnapshotMixin:
             return _draft(draft, now=card_now, cfg=self.cfg, cushion=card_cushion)
 
         open_order_rows = self._open_order_rows(orders, amend_counts=amend_counts)
+        execs_today = [_exec(e) for e in self._executions_today()]
+        number_executions(self.store, execs_today)
         return {
             "snapshot_seq": snap_seq,
             "snapshot_epoch": _SNAP_EPOCH,
@@ -526,7 +535,7 @@ class EngineSnapshotMixin:
             ),
             "day_ranges": self._day_ranges(),
             "open_orders": open_order_rows,
-            "executions_today": [_exec(e) for e in self._executions_today()],
+            "executions_today": execs_today,
             "fills": fills,
             "fills_default_day": fills_day,
             "fill_notices": fill_notices,
@@ -624,7 +633,7 @@ class EngineSnapshotMixin:
         action_store = getattr(self, "_order_action_previews", None)
         if action_store is not None:
             try:
-                action_store.reconcile_pending_actions(orders)
+                action_store.reconcile_pending_actions(orders, int(self.cfg.ib_client_id))
             except Exception:
                 pass
         rows: list[dict] = []
@@ -641,6 +650,7 @@ class EngineSnapshotMixin:
                         "order_id": pa["order_id"],
                     }
             rows.append(row)
+        number_orders(self.store, rows)
         return rows
 
     def _order_row(
@@ -955,6 +965,9 @@ class EngineSnapshotMixin:
         views = []
         for pos in positions:
             view = self._position_view(pos, nlv=nlv)
+            foreign = str(view["currency"]).upper() != "USD"
+            if foreign:
+                use_native_currency(view, stored_fx_rates(self.store.conn))
             quote = indexed.get(pos.symbol) or indexed.get(pos.symbol.replace(" ", ".")) or indexed.get(pos.symbol.replace(".", " "))
             view.update(position_range_fields(pos.sec_type, pos.market_price, quote, stock_px.get(pos.symbol)))
             apply_position_quote(
@@ -967,10 +980,14 @@ class EngineSnapshotMixin:
                 cache=self._daily_cache if self.account.matches() else DailyPnlCache(None),
                 now=self.clock.now_et(),
             )
+            if foreign:
+                rate, value = view["fx_to_usd"], view.get("market_value")
+                view["weight_pct"] = value * rate / float(nlv) if rate and value is not None and nlv else None
             prot = summarize_position_protection(pos, active_orders, connected=connected)
             view["protection"] = prot
             view["available_close_qty"] = prot["available_close_qty"]
             views.append(view)
+        number_positions(self.store, views)
         return views
 
     def _position_view(self, p: Position, nlv: float = 0.0) -> dict:
@@ -1008,4 +1025,5 @@ from ibkr_engine.engine_snapshot_views import (  # noqa: E402
     _exec,
     _ord,
     _pos,
+    use_native_currency,
 )

@@ -106,35 +106,35 @@
     <div class="card" data-sec="open">
       <div class="sec-hd">
         <strong>未实现持仓明细</strong>
-        <span class="muted">{{ lots|length }} 笔 · 导出时的持仓，不随日期筛选变化</span>
+        <span class="muted">{{ lots|length }} 笔 · 导出时的持仓，不随日期筛选变化{% if no_fx %} · {{ no_fx|join('、') }} 没有汇率，没算进合计{% endif %}</span>
       </div>
       <div class="tbl-wrap">
         <table id="t-open">
           <thead><tr>
-            <th class="l">股票</th><th class="l">方向</th><th>持仓股数</th><th>成本价</th><th>现价</th><th>市值</th><th>浮动盈亏</th><th>浮盈%</th><th class="l">开仓日</th><th class="l">来源</th>{% if is_all %}<th class="l">归属</th>{% endif %}
+            <th class="l">编号</th><th class="l">股票</th><th class="l">方向</th><th>持仓股数</th><th>成本价</th><th>现价</th><th>市值</th><th>浮动盈亏</th><th>浮盈%</th><th class="l">开仓日</th><th class="l">来源</th>{% if is_all %}<th class="l">归属</th>{% endif %}
           </tr></thead>
           <tbody>
             {% for x in lots %}
             <tr>
-              <td class="l" data-s="{{ x.symbol }}"><strong>{{ x.symbol }}</strong><span class="sub">{{ x.name_zh }}</span></td>
+              <td class="l" data-n="{{ (x.no or '')[2:] }}">{{ x.no }}</td><td class="l" data-s="{{ x.symbol }}"><strong>{{ x.symbol }}</strong><span class="sub">{{ x.name_zh }}</span></td>
               <td class="l">{{ x.direction_zh }}</td>
               <td data-n="{{ x.qty }}">{{ x.qty|qty }}</td>
               <td data-n="{{ x.cost_price }}">{{ x.cost_price|num }}</td>
               <td data-n="{{ x.market_price }}">{{ x.market_price|num }}</td>
-              <td data-n="{{ x.market_value_usd }}">{{ x.market_value_usd|num }}</td>
-              <td data-n="{{ x.unrealized_pnl_usd }}" class="{{ x.unrealized_pnl_usd|cls }}"><strong>{{ x.unrealized_pnl_usd|num(true) }}</strong></td>
+              <td data-n="{{ x.market_value_usd if x.market_value_usd is not none else '' }}">{{ x.market_value_usd|num }}</td>
+              <td data-n="{{ x.unrealized_pnl_usd if x.unrealized_pnl_usd is not none else '' }}" class="{{ x.unrealized_pnl_usd|cls }}"><strong>{{ x.unrealized_pnl_usd|num(true) }}</strong></td>
               <td data-n="{{ x.unrealized_pct if x.unrealized_pct is not none else '' }}" class="{{ x.unrealized_pct|cls }}">{{ x.unrealized_pct|pct(true) }}</td>
               <td class="l muted">{{ x.trade_date or "期初结转" }}</td>
               <td class="l muted">{{ x.source_zh }}</td>
               {% if is_all %}<td class="l">{{ x.trader_name }}</td>{% endif %}
             </tr>
             {% else %}
-            <tr><td colspan="11" class="empty">当前无未实现持仓</td></tr>
+            <tr><td colspan="12" class="empty">当前无未实现持仓</td></tr>
             {% endfor %}
           </tbody>
           {% if lots %}
           <tfoot><tr>
-            <td class="l">合计（{{ lots|length }} 笔）</td><td></td><td></td><td></td><td></td>
+            <td class="l"></td><td class="l">合计（{{ lots|length }} 笔）</td><td></td><td></td><td></td><td></td>
             <td>{{ lots_value|num }}</td>
             <td class="{{ unrealized|cls }}">{{ unrealized|num(true) }}</td>
             <td class="{{ lots_pct|cls }}">{{ lots_pct|pct(true) }}</td>
@@ -191,7 +191,7 @@
           <tbody>
             {% for t in trips %}
             <tr>
-              <td class="l" data-n="{{ t.seq }}">{{ t.seq }}</td>
+              <td class="l" data-n="{{ (t.no or '')[2:] }}">{{ t.no }}</td>
               <td class="l"><strong>{{ t.trade_date }}</strong></td>
               <td class="l" data-s="{{ t.symbol }}">{{ t.symbol }}<span class="sub">{{ t.name_zh }}</span></td>
               <td class="l">{{ t.direction_zh }}</td>
@@ -213,7 +213,7 @@
         <table>
           <tr><td class="l">编号</td><td class="l">买卖</td><td class="l">作用</td><td class="l">香港时间</td><td>股数</td><td>成交均价</td><td class="l"></td></tr>
           {% for o in t.linked_orders %}
-          <tr><td class="l">{{ t.seq }}-{{ loop.index }}</td><td class="l"><strong class="{{ "up" if o.side == "BOT" else "down" }}">{{ "买" if o.side == "BOT" else "卖" }}</strong></td><td class="l">{{ o.leg_role_zh }}</td><td class="l">{{ o.time_hkt }}</td><td>{{ (o.qty if o.matched_qty is none else o.matched_qty)|qty }}</td><td>{{ o.avg_price|num }}</td><td class="l muted">{% if o.matched_qty is not none and o.qty - o.matched_qty > 1e-6 %}这张单共 {{ o.qty|qty }} 股，另外 {{ (o.qty - o.matched_qty)|qty }} 股不算在这笔{% endif %}</td></tr>
+          <tr><td class="l">{{ t.no }}-{{ loop.index }}</td><td class="l"><strong class="{{ "up" if o.side == "BOT" else "down" }}">{{ "买" if o.side == "BOT" else "卖" }}</strong></td><td class="l">{{ o.leg_role_zh }}</td><td class="l">{{ o.time_hkt }}</td><td>{{ (o.qty if o.matched_qty is none else o.matched_qty)|qty }}</td><td>{{ o.avg_price|num }}</td><td class="l muted">{% if o.matched_qty is not none and o.qty - o.matched_qty > 1e-6 %}这张单共 {{ o.qty|qty }} 股，另外 {{ (o.qty - o.matched_qty)|qty }} 股不算在这笔{% endif %}</td></tr>
           {% endfor %}
         </table>
       </template>
@@ -221,33 +221,33 @@
     </div>
 
     <div class="card" data-sec="daily">
-      <div class="sec-hd"><strong>按日交易统计明细</strong><span class="muted">按美东日期 · 盈亏记在平仓那天，不含借券费 ·「未平仓」表示当天没有平仓，还没有盈亏</span></div>
+      <div class="sec-hd"><strong>按日交易统计明细</strong><span class="muted">按美东日期 · 盈亏记在平仓那天，不含借券费</span></div>
       <div class="tbl-wrap">
         <table id="t-daily">
           <thead><tr>
-            <th class="l">日期</th><th title="当天有成交的单子数">成交单数</th><th title="当天平掉了几笔">平仓笔数</th><th>股数</th><th>成交额</th><th>佣金</th><th>当日盈亏</th><th>累计盈亏</th><th class="l">交易股票</th>
+            <th class="l">编号</th><th class="l">日期</th><th title="当天有成交的单子数">成交单数</th><th title="当天平掉了几笔">平仓笔数</th><th>股数</th><th>成交额</th><th>佣金</th><th>当日盈亏</th><th>累计盈亏</th><th class="l">交易股票</th>
           </tr></thead>
           <tbody>
             {% for d in days %}
             <tr>
-              <td class="l"><strong>{{ d.trade_date }}</strong></td>
+              <td class="l" data-n="{{ (d.no or '')[2:] }}">{{ d.no }}</td><td class="l"><strong>{{ d.trade_date }}</strong></td>
               <td data-n="{{ d.order_count }}" title="底层拆单 {{ d.raw_fill_count }} 笔">{{ d.order_count }}</td>
               <td data-n="{{ d.closed_count }}">{{ d.closed_count }}</td>
               <td data-n="{{ d.total_qty }}" title="买 {{ d.buy_qty|qty }} / 卖 {{ d.sell_qty|qty }}">{{ d.total_qty|qty }}</td>
               <td data-n="{{ d.total_notional_usd }}" title="买 {{ d.buy_notional_usd|num }} / 卖 {{ d.sell_notional_usd|num }}">{{ d.total_notional_usd|num }}</td>
               <td data-n="{{ -d.comm_usd }}">{{ (-d.comm_usd)|num }}</td>
-              {% if not d.closed_count and d.net_pnl_usd|abs < 0.005 %}<td data-n="0" class="muted" title="当天没有平仓，盈亏记在以后平仓那天">未平仓</td>
+              {% if not d.closed_count and d.net_pnl_usd|abs < 0.005 %}<td data-n="0" class="muted">0.00</td>
               {% else %}<td data-n="{{ d.net_pnl_usd }}" class="{{ d.net_pnl_usd|cls }}"><strong>{{ d.net_pnl_usd|num(true) }}</strong></td>{% endif %}
               <td data-n="{{ d.cum_net_pnl_usd }}" class="{{ d.cum_net_pnl_usd|cls }}"><strong>{{ d.cum_net_pnl_usd|num(true) }}</strong></td>
               <td class="l muted">{{ d.symbols_summary }}</td>
             </tr>
             {% else %}
-            <tr><td colspan="9" class="empty">当前筛选下没有交易</td></tr>
+            <tr><td colspan="10" class="empty">当前筛选下没有交易</td></tr>
             {% endfor %}
           </tbody>
           {% if days %}
           <tfoot><tr>
-            <td class="l">合计（{{ day_total.active_days }} 日）</td>
+            <td class="l"></td><td class="l">合计（{{ day_total.active_days }} 日）</td>
             <td>{{ day_total.order_count }}</td>
             <td>{{ day_total.closed_count }}</td>
             <td>{{ day_total.total_qty|qty }}</td>
@@ -267,26 +267,26 @@
       <div class="tbl-wrap">
         <table id="t-symbol">
           <thead><tr>
-            <th class="l">股票</th><th>平仓笔数</th><th>胜率</th><th>借券费</th><th>已实现盈亏</th><th>未实现盈亏</th><th>总盈亏</th>
+            <th class="l">编号</th><th class="l">股票</th><th>平仓笔数</th><th>胜率</th><th>借券费</th><th>已实现盈亏</th><th>未实现盈亏</th><th>总盈亏</th>
           </tr></thead>
           <tbody>
             {% for s in symbols %}
             <tr>
-              <td class="l" data-s="{{ s.symbol }}"><strong>{{ s.symbol }}</strong><span class="sub">{{ s.name_zh }}</span></td>
+              <td class="l" data-n="{{ (s.no or '')[2:] }}">{{ s.no }}</td><td class="l" data-s="{{ s.symbol }}"><strong>{{ s.symbol }}</strong><span class="sub">{{ s.name_zh }}</span></td>
               <td data-n="{{ s.closed_count }}">{{ s.closed_count }}</td>
               <td data-n="{{ s.win_rate_pct if s.win_rate_pct is not none else '' }}">{{ s.win_rate_pct|pct }}</td>
               <td data-n="{{ s.borrow_fee_usd }}" class="{{ s.borrow_fee_usd|cls }}">{{ s.borrow_fee_usd|num(true) }}</td>
               <td data-n="{{ s.net_pnl_usd }}" class="{{ s.net_pnl_usd|cls }}">{{ s.net_pnl_usd|num(true) }}</td>
-              <td data-n="{{ s.unrealized_pnl_usd }}" class="{{ s.unrealized_pnl_usd|cls }}">{{ s.unrealized_pnl_usd|num(true) }}</td>
+              <td data-n="{{ s.unrealized_pnl_usd }}" class="{{ s.unrealized_pnl_usd|cls }}">{{ "没有汇率" if s.no_fx else s.unrealized_pnl_usd|num(true) }}</td>
               <td data-n="{{ s.total_pnl_usd }}" class="{{ s.total_pnl_usd|cls }}"><strong>{{ s.total_pnl_usd|num(true) }}</strong></td>
             </tr>
             {% else %}
-            <tr><td colspan="7" class="empty">当前筛选下没有个股</td></tr>
+            <tr><td colspan="8" class="empty">当前筛选下没有个股</td></tr>
             {% endfor %}
           </tbody>
           {% if symbols %}
           <tfoot><tr>
-            <td class="l">合计（{{ symbols|length }} 个标的）</td>
+            <td class="l"></td><td class="l">合计（{{ symbols|length }} 个标的）</td>
             <td>{{ symbol_total.closed_count|int }}</td>
             <td></td>
             <td class="{{ symbol_total.borrow_fee_usd|cls }}">{{ symbol_total.borrow_fee_usd|num(true) }}</td>

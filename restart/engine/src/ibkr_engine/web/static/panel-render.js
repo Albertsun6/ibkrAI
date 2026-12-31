@@ -147,6 +147,15 @@
     setText("card-account", "账户 " + (acctMasked || "（未返回）"));
     var verDisp = st.version_display || (st.version ? "v" + st.version : "");
     var statusBar = $("desk-status");
+    /* 页面打开时的版本和后台现在的不一样，说明升级过了、这一页还是旧代码 */
+    if (statusBar && st.git_sha) {
+      if (!statusBar._loadedSha) statusBar._loadedSha = statusBar.getAttribute("data-git-sha") || st.git_sha;
+      var staleBar = $("page-stale-bar");
+      if (staleBar) {
+        staleBar.hidden = statusBar._loadedSha === st.git_sha;
+        $("page-stale-reload").onclick = function () { global.location.reload(); };
+      }
+    }
     if (statusBar && verDisp) {
       var statusSig = (st.version || "") + "|" + (st.git_sha || "") + "|" + verDisp + "|" + acctMasked;
       if (statusBar._prStatusSig !== statusSig) {
@@ -337,21 +346,50 @@
     }
   }
 
+  /* 断线红条。所有页面共用，每次推送都更新，不等推迟渲染。
+     网关断开立刻显示；网关连着但盈透行情断了、或者页面连不上合天，持续 5 秒才显示，免得闪。 */
+  var offline = { snap: "", page: "", timer: null };
+  function paintOffline() {
+    var bar = $("offline-bar");
+    if (!bar) return;
+    var text = offline.page || offline.snap;
+    if (offline.timer) { global.clearTimeout(offline.timer); offline.timer = null; }
+    if (!text) { bar.hidden = true; return; }
+    if (text === "网关断线" || !bar.hidden) {
+      bar.textContent = text + "，价格不准";
+      bar.hidden = false;
+      return;
+    }
+    offline.timer = global.setTimeout(function () {
+      offline.timer = null;
+      bar.textContent = (offline.page || offline.snap) + "，价格不准";
+      bar.hidden = false;
+    }, 5000);
+  }
+  function setOffline(key, text) {
+    if (offline[key] === text) return;
+    offline[key] = text;
+    paintOffline();
+  }
+  function offlineText(snap) {
+    var st = snap.status || {};
+    if (st.connected === false) return "网关断线";
+    /* 休市时盈透会关行情服务器，价格本来就不动 */
+    return st.connectivity_state === "degraded" && !(snap.session && snap.session.closed) ? "行情中断" : "";
+  }
+
   function renderBanners(snap) {
     var st = snap.status || {};
     var parts = [];
     var readonly = global.document && global.document.getElementById("status-readonly");
     if (readonly) readonly.textContent = st.readonly_warning || "";
-    if (st.connected === false) {
-      parts.push('<div class="warnbar" id="disconnect-banner">未连接。行情和账户数字可能停在断开前。</div>');
-    }
     if (st.needs_owner_2fa) {
       parts.push('<div class="warnbar">周日维护：需要本人在 IB Gateway 做 2FA，不是合天故障。</div>');
     }
     if (st.in_maintenance && !st.needs_owner_2fa) {
       parts.push('<div class="warnbar">IBKR / Gateway 维护窗内：暂停心跳掉线判定，不刷断开告警。</div>');
     }
-    if (st.account_ready === false) {
+    if (st.connected !== false && st.account_ready === false) {
       parts.push('<div class="warnbar">AccountReady=false：账户数值暂不可信。</div>');
     }
     setHtml("status-banners", parts.join(""));
@@ -395,6 +433,8 @@
     setText("card-margin-stamp", (snap.cushion_thresholds && snap.cushion_thresholds.phrase) || "");
     setText("pending-n", String(st.pending_confirm == null ? 0 : st.pending_confirm));
     setText("card-conn", (st.ib_host || "") + ":" + (st.ib_port == null ? "" : st.ib_port));
+    setText("conn-addr", (st.ib_host || "") + ":" + (st.ib_port == null ? "" : st.ib_port));
+    setText("conn-account", "账户 " + (st.account_masked || "（未返回）"));
     setText("card-account", "账户 " + (st.account_masked || "（未返回）"));
     renderAccountCards(snap);
   }
@@ -805,6 +845,8 @@
     );
   }
 
+  var SEVERITY_ZH = { ok: "正常", yellow: "黄", orange: "橙", red: "红" };
+
   function renderRisk(snap) {
     var pnl = snap.pnl || {};
     var st = snap.status || {};
@@ -815,7 +857,7 @@
       el.className = "num sev-" + (pnl.severity_level || "ok");
       el.textContent = cush == null ? "—" : cush + "%";
     }
-    setText("risk-cushion-detail", "HighestSeverity " + (pnl.highest_severity || "—") + " · 档位 " + (pnl.severity_level || ""));
+    setText("risk-cushion-detail", "档位 " + (SEVERITY_ZH[pnl.severity_level] || "—"));
     setHtml("risk-excess", moneyTotalHtml(pnl.excess_liquidity, false));
     setHtml("risk-init", moneyTotalHtml(pnl.init_margin, false));
     setHtml("risk-maint", moneyTotalHtml(pnl.maint_margin, false));
@@ -839,13 +881,11 @@
         "risk-severity",
         '<p class="alarm-inline sev-' +
           esc(sev) +
-          '">保证金警示 ' +
-          esc(sev) +
+          '">保证金警示：' +
+          SEVERITY_ZH[sev] +
           "。缓冲 " +
-          esc(pnl.cushion == null ? "" : pnl.cushion) +
-          "。" +
-          esc((snap.cushion_thresholds && snap.cushion_thresholds.phrase) || "") +
-          "</p>"
+          (cush == null ? "—" : cush + "%") +
+          "。</p>"
       );
     } else {
       setHtml("risk-severity", "");
@@ -886,7 +926,7 @@
       var row = (hist.periods || {})[pair[0]] || {};
       rows += "<tr><td>" + pair[1] + "</td>";
       if (row.ok) {
-        rows += '<td class="mono" title="金额">' + money(row.amount) + '</td><td class="mono" title="百分比">' + pct100(row.pct) + "%</td>";
+        rows += '<td class="mono" title="金额">' + money(row.amount) + '</td><td class="mono" title="百分比">' + (row.pct == null ? "数据不足" : pct100(row.pct) + "%") + "</td>";
       } else {
         rows += '<td colspan="2" class="muted">' + esc(row.label || "数据不足") + "</td>";
       }
@@ -918,7 +958,7 @@
         " · 上次成功 " +
         (flex.last_ok_at || "—") +
         " · 结果 " +
-        (flex.last_result || "—") +
+        (flex.last_result === "disabled_paper" ? "模拟盘不用" : flex.last_result || "—") +
         " · 覆盖 " +
         (flex.coverage_from || "—") +
         " → " +
@@ -930,7 +970,7 @@
   function renderReports(snap) {
     var rows = snap.reports || [];
     if (!rows.length) {
-      setHtml("reports-body", '<tr class="empty-row"><td colspan="2" class="muted">还没有日报</td></tr>');
+      setHtml("reports-body", '<tr class="empty-row"><td colspan="3" class="muted">还没有日报</td></tr>');
       setHtml("reports-list", '<li class="muted">还没有日报</li>');
       return;
     }
@@ -939,7 +979,7 @@
       rows
         .map(function (r) {
           return (
-            '<tr><td><a href="/reports/' +
+            '<tr><td class="mono">' + esc(r.no || "") + '</td><td><a href="/reports/' +
             esc(r.day_et) +
             '">' +
             esc(r.day_et) +
@@ -1004,9 +1044,11 @@
   function apply(snap) {
     if (!snap) return;
     global.PanelRender.lastSnap = snap;
+    setOffline("snap", offlineText(snap));
     if (isHiddenLegacyShell()) {
       deferredSnap = snap;
       syncDeskChromeFromSnap(snap);
+      if ($("margin-detail")) renderRisk(snap);
       return;
     }
     deferredSnap = null;
@@ -1017,7 +1059,9 @@
     var el = $("stream-status");
     if (!el) return;
     info = info || {};
-    if (info.state === "live") {
+    /* 正在重连不算恢复，拿到数据才清 */
+    if (info.state !== "reconnecting") setOffline("page", info.state === "offline" ? "合天断线" : "");
+    if (info.state === "live" || info.state === "offline") {
       el.hidden = true;
       el.classList.remove("is-fallback");
       el.textContent = "";

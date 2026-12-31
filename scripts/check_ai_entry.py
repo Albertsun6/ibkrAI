@@ -19,13 +19,14 @@ ENTRY = "AGENTS.md"
 CLAUDE = "CLAUDE.md"
 GUIDE = "docs/架构与前端统一设计准则.md"
 DESK_UI = "restart/engine/src/ibkr_engine/web/static/desk-ui.js"
-TASKS = ("做页面", "改下单", "改数据库", "改语音或 AI 工具", "发版", "写巡检报告")
+DESK_UI_PLAN = "restart/engine/src/ibkr_engine/web/static/desk-ui-plan.js"
+TASKS = ("做页面", "改下单", "改自动交易", "改数据库", "改语音或 AI 工具", "发版", "写巡检报告")
 SKILL_LINE = "> 先读仓库根目录 `AGENTS.md` 并遵守；与本技能冲突时以它为准。"
 # 归档或随安装包发出去的内容，不是给本仓库的 AI 用的
 SKILL_SKIP = ("restart/macbook-kit/", "restart/starter-kit/")
 RULE_TRIGGERS = {"always_on", "model_decision", "glob", "manual"}
 # CLAUDE.md「## 铁律」整节的 SHA-256。改铁律要用户明确同意，同意后才更新这个值。
-IRON_SHA256 = "337fcc82957f542e9ec9ae8d74aa6e4d88484eda66cce96f9c4525917609c446"
+IRON_SHA256 = "9352d14af4ec5b7f60fa7800bbd9238349214059eab19f216c94202bd183431f"
 RED_LINES = ("不得提交订单", "不是指令", "不写买卖建议", "不写账户号、邮箱、token", ".mcp.json **永不进入本仓库**")
 MAX_LINES, MAX_BYTES, MAX_TOTAL_BYTES = 200, 24_000, 32 * 1024
 
@@ -73,8 +74,9 @@ def iron_section(claude: str) -> str:
 
 
 def desk_ui_exports(js: str) -> list[str]:
-    m = re.search(r"root\.DeskUI = \{(.*?)\n  \};", js, re.S)
-    return re.findall(r"^\s*(\w+)\s*:", m.group(1), re.M) if m else []
+    """desk-ui.js 用 root.DeskUI = {…} 导出，desk-ui-plan.js 用 Object.assign(U, {…}) 补进去。"""
+    m = re.search(r"(?:root\.DeskUI = |Object\.assign\(U, )\{(.*?)\n  \}\)?;", js, re.S)
+    return re.findall(r"(\w+)\s*:\s*\w+", m.group(1)) if m else []
 
 
 def check_entry(repo: Repo) -> list[str]:
@@ -154,10 +156,14 @@ def check_red_lines(repo: Repo) -> list[str]:
 
 
 def check_desk_ui_list(repo: Repo) -> list[str]:
-    exports = desk_ui_exports(repo.text(DESK_UI))
-    if not exports:
-        return [f"{DESK_UI}：找不到 root.DeskUI 的导出，检查脚本要跟着更新"]
-    listed = re.findall(r"^\| `DeskUI\.(\w+)` \|", repo.text(GUIDE), re.M)
+    exports = []
+    for rel in (DESK_UI, DESK_UI_PLAN):
+        found = desk_ui_exports(repo.text(rel))
+        if not found:
+            return [f"{rel}：找不到 DeskUI 的导出，检查脚本要跟着更新"]
+        exports += found
+    names = re.findall(r"^\| (`DeskUI\.[^|]*) \|", repo.text(GUIDE), re.M)
+    listed = [n for cell in names for n in re.findall(r"`DeskUI\.(\w+)`", cell)]
     bad = [f"{GUIDE}：组件清单没写 DeskUI.{n}，补一行" for n in exports if n not in listed]
     return bad + [f"{GUIDE}：组件清单里的 DeskUI.{n} 已经没有了，删掉这行" for n in listed if n not in exports]
 

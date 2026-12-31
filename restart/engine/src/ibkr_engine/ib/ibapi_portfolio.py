@@ -351,6 +351,17 @@ class IbapiPortfolioMixin:
             updated_at=now,
         )
 
+    def _on_exchange_rate(self, currency: str, value: Any) -> None:
+        """盈透给的外币兑美元汇率。成交常比汇率先到，到了就补给还没有汇率的成交。"""
+        rate = _finite(value)
+        if currency in ("", "BASE", "USD") or rate is None or rate <= 0:
+            return
+        with self._lock:
+            self._fx_rates[currency] = rate
+            for exec_id, rec in self._execs.items():
+                if rec.currency == currency and rec.fx_rate_to_base == 1.0:
+                    self._execs[exec_id] = replace(rec, fx_rate_to_base=rate)
+
     def _on_account_summary(self, tag: str, value: Any) -> None:
         if tag == "AccountReady":
             self._account_ready = str(value).lower() not in {"false", "0", "n"}
@@ -1212,6 +1223,8 @@ class IbapiPortfolioMixin:
         removed = False
         with self._lock:
             prev = self._positions.get(key)
+            if getattr(self, "_positions_seen", None) is not None:
+                self._positions_seen.add(key)
             if qty == 0:
                 self._positions.pop(key, None)
                 removed = True
@@ -1326,6 +1339,18 @@ class IbapiPortfolioMixin:
                     seen_model.add(con_id)
                 break
 
+    def _on_position_end(self) -> None:
+        """盈透只报现在还有的持仓：断线期间平掉的不会补报 0，这轮没报到的就删掉。"""
+        with self._lock:
+            seen, self._positions_seen = self._positions_seen, None
+            gone = [] if seen is None else [k for k in self._positions if k not in seen]
+            for key in gone:
+                self._positions.pop(key, None)
+        if gone:
+            log.info("重连后有 %d 个持仓盈透没再报到，已从持仓里去掉", len(gone))
+            self._sync_pnl_single()
+            self._notify_market_dirty(force=True)
+
     def _on_position(self, account: str, contract: Any, qty: float, avg_cost: float) -> None:
         symbol = getattr(contract, "symbol", "") or ""
         con_id = int(getattr(contract, "conId", 0) or 0)
@@ -1336,6 +1361,8 @@ class IbapiPortfolioMixin:
         key = f"{symbol}:{con_id}"
         with self._lock:
             prev = self._positions.get(key)
+            if getattr(self, "_positions_seen", None) is not None:
+                self._positions_seen.add(key)
             if qty == 0:
                 self._positions.pop(key, None)
             else:

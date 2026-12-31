@@ -78,13 +78,11 @@
     paint();
     return Promise.all([
       apiJson("/api/bookkeeping/people"),
-      apiJson("/api/reports/traders/config"),
-      apiJson("/api/reports/subbook")
+      apiJson("/api/reports/traders/config")
     ]).then(function (arr) {
       state.loading = false;
       var pRes = arr[0] || {};
       var cRes = arr[1] || {};
-      var sRes = arr[2] || {};
       if (!pRes.ok) {
         state.error = pRes.error || "加载归属设置失败";
         paint();
@@ -92,9 +90,9 @@
       }
       state.people = pRes.people || [];
       state.defaultOwner = pRes.default_owner || pRes.default_trader || "";
-      state.config = cRes.config || sRes.config || {};
+      state.config = cRes.config || {};
       state.giftText = giftText(state.config);
-      var fm = sRes.flex_meta || {};
+      var fm = cRes.flex_meta || {};
       state.flexQueryId = fm.query_id || "";
       state.tcQueryId = fm.trade_confirm_query_id || "";
       paint();
@@ -298,22 +296,26 @@
       if (rn) {
         var rid = rn.getAttribute("data-os-rename");
         var cur = state.people.find(function (p) { return p.id === rid; });
-        var nextNm = typeof prompt === "function" ? prompt("修改归属显示名称：", cur ? cur.name : "") : "";
-        if (nextNm && nextNm.trim()) {
-          apiJson("/api/bookkeeping/people/" + encodeURIComponent(rid), {
-            method: "PUT",
-            json: { name: nextNm.trim() }
-          }).then(function (r) {
-            if (r && r.ok) {
-              state.people = r.people || state.people;
-              toast("名称已更新");
-              paint();
-              notifyConsumers();
-            } else {
-              toast((r && r.error) || "修改失败", "error");
-            }
-          });
-        }
+        var nextNm = "";
+        window.DeskUI.confirm({
+          title: "改名",
+          okLabel: "保存",
+          bodyHtml: ui().input({ type: "text", dataAttr: 'data-os-rename-to="1"', value: cur ? cur.name : "", tip: "名称" }),
+          check: function () { nextNm = document.querySelector("[data-os-rename-to]").value.trim(); return nextNm ? "" : "名称不能为空"; },
+          onOk: function () {
+            apiJson("/api/bookkeeping/people/" + encodeURIComponent(rid), { method: "PUT", json: { name: nextNm } }).then(function (r) {
+              if (r && r.ok) {
+                state.people = r.people || state.people;
+                toast("名称已更新");
+                paint();
+                notifyConsumers();
+              } else {
+                toast((r && r.error) || "修改失败", "error");
+              }
+            });
+          }
+        });
+        document.querySelector("[data-os-rename-to]").select();
         return;
       }
       var tg = t.closest("[data-os-toggle]");
@@ -417,7 +419,8 @@
     load: load,
     _state: state
   };
-  if (typeof document !== "undefined" && document.readyState !== "loading") {
+  /* 直接打开或刷新设置页：切页的通知在这个脚本之前就发过了，自己读一次。脚本排在页面最后，这时容器已经在 */
+  if (typeof document !== "undefined" && document.getElementById && document.getElementById("owner-settings-body")) {
     var cur = (root.location && root.location.hash || "").replace(/^#/, "").split(/[?&/]/)[0];
     if (cur === "status" || cur === "settings") load();
   }

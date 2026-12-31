@@ -317,6 +317,7 @@ def test_glossary_safe_client_1050_error_and_negative_parent_id(monkeypatch):
     can_unk, unk_reason = order_checks.check_amend_qty_eligibility(live_order=unk_oca, require_known_oca_type=True)
     assert can_unk is False and "OCA 类型未知" in unk_reason
 
+    codes = [201]
     # 3) safe_client 兼容 ibapi 10.50 五参数 error(reqId, errorTime, errorCode, errorString, rejectJson)
     class _FakeEClient:
         def __init__(self, wrapper):
@@ -340,7 +341,7 @@ def test_glossary_safe_client_1050_error_and_negative_parent_id(monkeypatch):
 
         def _place_ord(self, oid, contract, order):
             # 模拟 ibapi 10.50.2 五参数回调：第二位是毫秒时间戳 errorTime，第三位才是 errorCode=201
-            self.error(oid, 1733800000000, 201, "Order rejected - reason: test 10.50", "")
+            self.error(oid, 1733800000000, codes[0], "Order rejected - reason: test 10.50", "")
 
     setattr(_FakeEClient, "req" + "OpenOrders", _FakeEClient._req_open)
     setattr(_FakeEClient, "place" + "Order", _FakeEClient._place_ord)
@@ -356,18 +357,20 @@ def test_glossary_safe_client_1050_error_and_negative_parent_id(monkeypatch):
     monkeypatch.setattr(ib_wrapper_mod, "EWrapper", _FakeWrapper)
     monkeypatch.setattr(order_ack_mod, "is_real_ibapi_broker", lambda _x: True)
     fake_book = SimpleNamespace(_is_fake=False)
-    safe_client.arm_submit(submit.SubmitPermit("d_test", "bind_amend", 0, True, channel="panel"))
-    try:
-        with safe_client.open_bound_manual_order_client0(
-            fake_book, host="127.0.0.1", port=4002, target_con_id=265598, target_perm_id=888001, timeout_sec=1.0
-        ) as sess:
-            assert sess["ok"] is True
-            getattr(sess["app"], "place" + "Order")(sess["bound_oid"], sess["contract"], sess["order"])
-            ack = sess["await_ack"](1.0)
-            assert ack["ok"] is False
-            assert "201" in ack["message"]
-    finally:
-        safe_client.clear_submit()
+    for code in (201, 202, 104):  # 202：改价时盈透把整张撤了，也要当场报
+        codes[0] = code
+        safe_client.arm_submit(submit.SubmitPermit("d_test", "bind_amend", 0, True, channel="panel"))
+        try:
+            with safe_client.open_bound_manual_order_client0(
+                fake_book, host="127.0.0.1", port=4002, target_con_id=265598, target_perm_id=888001, timeout_sec=1.0
+            ) as sess:
+                assert sess["ok"] is True
+                getattr(sess["app"], "place" + "Order")(sess["bound_oid"], sess["contract"], sess["order"])
+                ack = sess["await_ack"](1.0)
+                assert ack["ok"] is False
+                assert str(code) in ack["message"]
+        finally:
+            safe_client.clear_submit()
 
 
 def test_snapshot_child_outside_rth_isolation_and_archive_tif(engine, store, fake, clock):

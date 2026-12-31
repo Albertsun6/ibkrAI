@@ -153,7 +153,7 @@ class EngineLedgerReportsMixin:
         nav_rows: list[tuple[str, float]],
         flows: list[tuple[str, float]] | None = None,
     ) -> int:
-        """写入 Flex 历史净值：已有 live 行不覆盖净值；出入金可更新。"""
+        """写入 Flex 历史净值。盈透的收盘数比面板自己记的准（面板关着时会停在半天），以它为准。"""
         inserted = 0
         flow_map = {d: float(a) for d, a in (flows or [])}
         now = self._now()
@@ -168,6 +168,10 @@ class EngineLedgerReportsMixin:
                     (day_et, float(nav), now, dep),
                 )
                 inserted += int(cur.rowcount or 0)
+                self.conn.execute(
+                    "UPDATE daily_nav SET nav = ?, source = 'flex' WHERE day_et = ? AND nav <> ?",
+                    (float(nav), day_et, float(nav)),
+                )
                 if dep:
                     self.conn.execute(
                         "UPDATE daily_nav SET deposits = ? WHERE day_et = ?",
@@ -235,7 +239,10 @@ class EngineLedgerReportsMixin:
         rows = self.conn.execute(
             "SELECT day_et, created_at FROM daily_reports ORDER BY day_et DESC"
         ).fetchall()
-        return [{"day_et": r["day_et"], "created_at": r["created_at"]} for r in rows]
+        from ibkr_engine.row_numbers import number_page_rows
+
+        nos = number_page_rows(self, "RP", [r["day_et"] for r in reversed(rows)])
+        return [{"no": nos[r["day_et"]], "day_et": r["day_et"], "created_at": r["created_at"]} for r in rows]
 
     def list_op_reports(self) -> list[dict[str, Any]]:
         rows = self.conn.execute(

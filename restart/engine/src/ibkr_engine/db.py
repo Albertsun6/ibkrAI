@@ -342,7 +342,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping_entries (
     updated_at TEXT NOT NULL
 );
 
--- 预测（起止时间、最高最低价），要模拟时再带上策略、资金、偏差和止损。只追加，同一 plan_id 取最后一条。
+-- 预测（起止时间、最高最低价），带策略、股数、容差和止损。只追加，同一 plan_id 取最后一条。num 是给人看的编号；capital 是旧版按金额填的，已不用；own=1 表示高低点是用户自己填的。
 CREATE TABLE IF NOT EXISTS grid_window_forecasts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     day TEXT NOT NULL,
@@ -360,7 +360,20 @@ CREATE TABLE IF NOT EXISTS grid_window_forecasts (
     dev REAL NOT NULL DEFAULT 0,
     stop_low REAL NOT NULL DEFAULT 0,
     stop_high REAL NOT NULL DEFAULT 0,
-    cancelled INTEGER NOT NULL DEFAULT 0
+    cancelled INTEGER NOT NULL DEFAULT 0,
+    num INTEGER NOT NULL DEFAULT 0,
+    shares INTEGER NOT NULL DEFAULT 0,
+    live INTEGER NOT NULL DEFAULT 0,
+    own INTEGER NOT NULL DEFAULT 1
+);
+
+-- 列表编号（row_numbers.py）：同一条记录可以有几个键指向同一个号；只增不删，sub 是一张单里的第几笔成交。
+CREATE TABLE IF NOT EXISTS row_numbers (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    num INTEGER NOT NULL,
+    sub INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, key)
 );
 
 CREATE TABLE IF NOT EXISTS ledger_owner_assignments (
@@ -437,7 +450,11 @@ CREATE TABLE IF NOT EXISTS flex_interest_vouchers (
     is_period_accrual INTEGER NOT NULL DEFAULT 1,
     pending_reconcile INTEGER NOT NULL DEFAULT 0,
     superseded INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL DEFAULT ''
+    updated_at TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'accrual',
+    description TEXT NOT NULL DEFAULT '',
+    fx_rate REAL,
+    raw_amount REAL NOT NULL DEFAULT 0
 );
 """
 
@@ -478,7 +495,7 @@ def _freeze(row: object) -> object:
 class _SerializedCursor:
     """语句执行期间占着连接锁。取完行就放开，返回值已经是拷贝。"""
 
-    def __init__(self, cursor: sqlite3.Cursor, lock: threading.RLock) -> None:
+    def __init__(self, cursor: sqlite3.Cursor, lock: threading.RLock | None) -> None:
         self._cursor = cursor
         self._lock = lock
         self.rowcount = cursor.rowcount
@@ -540,6 +557,16 @@ class SerializedConnection:
         except BaseException:
             self._lock.release()
             raise
+        return self._wrap(cursor)
+
+    def _wrap(self, cursor: sqlite3.Cursor) -> _SerializedCursor:
+        """没有结果行的（写入）当场放锁。
+
+        等变量回收才放的话，出错时它跟着异常到了别的线程，那边放不掉，整个程序就卡死了。
+        """
+        if cursor.description is None:
+            self._lock.release()
+            return _SerializedCursor(cursor, None)
         return _SerializedCursor(cursor, self._lock)
 
     def executemany(self, *args, **kwargs) -> _SerializedCursor:
@@ -549,7 +576,7 @@ class SerializedConnection:
         except BaseException:
             self._lock.release()
             raise
-        return _SerializedCursor(cursor, self._lock)
+        return self._wrap(cursor)
 
     def executescript(self, *args: object, **kwargs: object) -> sqlite3.Cursor:
         with self._lock:
@@ -604,6 +631,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE grid_window_forecasts ADD COLUMN {name} REAL NOT NULL DEFAULT 0")
         conn.execute("ALTER TABLE grid_window_forecasts ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0")
         conn.execute("UPDATE grid_window_forecasts SET plan_id = symbol || '-' || start_ts")
+    if plan_cols and "num" not in plan_cols:
+        for name, default in (("num", 0), ("shares", 0), ("live", 0), ("own", 1)):
+            conn.execute(f"ALTER TABLE grid_window_forecasts ADD COLUMN {name} INTEGER NOT NULL DEFAULT {default}")
+        firsts = conn.execute("SELECT plan_id FROM grid_window_forecasts GROUP BY plan_id ORDER BY MIN(id)").fetchall()
+        for num, (plan_id,) in enumerate(firsts, 1):  # 老记录从最早一条补号
+            conn.execute("UPDATE grid_window_forecasts SET num = ? WHERE plan_id = ?", (num, plan_id))
     cols = {row[1] for row in conn.execute("PRAGMA table_info(daily_nav)")}
     if "source" not in cols:
         conn.execute("ALTER TABLE daily_nav ADD COLUMN source TEXT NOT NULL DEFAULT 'live'")
@@ -693,6 +726,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_alarm_notices_active ON alarm_notices(active, updated_at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_manual_pairings_close ON manual_lot_pairings(close_exec_id)")
     exec_cols = {row[1] for row in conn.execute("PRAGMA table_info(observed_executions)")}
+    if "split_factor" not in exec_cols:
+        conn.execute("ALTER TABLE observed_executions ADD COLUMN split_factor REAL NOT NULL DEFAULT 1.0")
     if "fx_rate_to_base" not in exec_cols:
         conn.execute("ALTER TABLE observed_executions ADD COLUMN fx_rate_to_base REAL NOT NULL DEFAULT 1.0")
     if "trade_date" not in exec_cols:
@@ -714,6 +749,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "fee_rate REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'USD')"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_borrow_fees_date ON flex_borrow_fees(value_date, symbol)")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS flex_splits ("
+        "split_key TEXT PRIMARY KEY, symbol TEXT NOT NULL, effective_at TEXT NOT NULL, ratio REAL NOT NULL)"
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_settlements_trader ON trader_settlements(trader_id, settle_date DESC)")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS order_change_log ("
@@ -852,6 +891,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_flex_int_lookup ON flex_interest_vouchers("
         "account_masked, currency, superseded, is_period_accrual, from_date, to_date)"
     )
+    int_cols = {r[1] for r in conn.execute("PRAGMA table_info(flex_interest_vouchers)")}
+    for col, ddl in (  # source: accrual=每日计提（只留底），cash=真实扣款或入账
+        ("source", "TEXT NOT NULL DEFAULT 'accrual'"),
+        ("description", "TEXT NOT NULL DEFAULT ''"),
+        ("fx_rate", "REAL"),
+        ("raw_amount", "REAL NOT NULL DEFAULT 0"),
+    ):
+        if col not in int_cols:
+            conn.execute(f"ALTER TABLE flex_interest_vouchers ADD COLUMN {col} {ddl}")
 
 
 def init_db(path: Path) -> SerializedConnection:

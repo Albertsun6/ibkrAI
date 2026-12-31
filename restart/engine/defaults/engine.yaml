@@ -62,7 +62,6 @@ logging:
 
 ib:
   heartbeat_sec: 30
-  heartbeat_timeout_sec: 60
   reconnect_initial_sec: 1
   reconnect_max_sec: 30
   # 官方合计 50 条/秒（所有客户端加总）。本引擎占 40/秒，另有 360/分钟新开行情保险丝（退订与心跳不占分钟新开预算，见 ADR-0013）。

@@ -502,7 +502,7 @@
     var base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (state.last || state.lmt));
     if (state.position && state.position.qty) {
       state.side = state.position.qty > 0 ? "sell" : "buy";
-      state.qty = Math.max(1, Math.round(availClose() || Math.abs(state.position.qty)));
+      state.qty = Math.max(1, Math.floor((availClose() || Math.abs(state.position.qty)) + 1e-6));
     }
     if (base > 0) {
       var off = state.secType === "OPT" ? Math.max(0.10, r2(base * 0.15)) : Math.max(1.0, r2(base * 0.03));
@@ -538,11 +538,33 @@
     Object.assign(state, { open: true, intent: asRoll ? "close" : "flatten", type: "LMT", algoStrategy: "", adaptivePriority: "Normal", pma: asRoll ? state.pma : false, tif: nextTif, rth: keepRth, early: keepEarly, maxActive: false, maxBusy: false, maxHint: "", maxCache: null, tp: false, sl: false, tpslOpen: false, slLmtEdit: false, adv: false, conds: [], condCancel: false, condIgnoreRth: false, undTrigOn: false });
     if (state.position && state.position.qty) {
       state.side = state.position.qty > 0 ? "sell" : "buy";
-      state.qty = asRoll ? Math.max(1, Math.round(availClose() || Math.abs(state.position.qty))) : Math.max(1, Math.round(Math.abs(state.position.qty)));
+      state.qty = Math.max(1, Math.floor(((asRoll && availClose()) || Math.abs(state.position.qty)) + 1e-6));
     }
     var natStk = !asRoll && state.secType === "STK" ? (state.side === "sell" ? (state.bid || state.last) : (state.ask || state.last)) : 0;
     var base = refPx > 0 ? r2(refPx) : r2(state.secType === "OPT" ? (optMid() || state.lmt) : (natStk || state.last || state.lmt));
     if (base > 0) state.lmt = base;
+  }
+
+  // 平仓框开着时持仓变了：平完返回 "done"（调用方退回新单），只成交一部分就把数量改成剩下的。
+  function flattenAfterRefresh(state, heldBefore) {
+    var whole = function (p) { return p ? Math.floor(Math.abs(Number(p.qty) || 0) + 1e-6) : 0; };
+    var before = whole(heldBefore), now = whole(state.position);
+    if (before < 1 || now === before) return "";
+    if (now < 1) return "done";
+    state.qty = now;
+    state.side = state.position.qty > 0 ? "sell" : "buy";
+    return "qty";
+  }
+
+  // 实时推送里这只的持仓和下单框里的不一样了，就该重取一次。
+  function heldQtyChanged(state, snap) {
+    if (!snap || !Array.isArray(snap.positions) || !state.position) return false;
+    var opt = state.secType === "OPT";
+    var row = snap.positions.find(function (p) {
+      if (!p || String(p.symbol || "").toUpperCase() !== state.symbol || String(p.sec_type || "STK").toUpperCase() !== state.secType) return false;
+      return !opt || (String(p.expiry || "").replace(/-/g, "") === state.optExpiry && Math.abs(Number(p.strike || 0) - state.optStrike) < 1e-4 && String(p.right || "").toUpperCase().slice(0, 1) === state.optRight);
+    });
+    return Math.abs((row ? Number(row.qty) || 0 : 0) - (Number(state.position.qty) || 0)) > 1e-6;
   }
 
   function apply24x7WindowDefault(state, canApply) {
@@ -557,6 +579,7 @@
     state.early = !!checked;
     if (!state.early) return;
     state.rth = true;
+    if (state.tif !== "DAY" && typeof toastFn === "function") toastFn("盈透的 24/7 只收当日单，有效期已改成当日", "info");
     state.tif = "DAY";
     if (state.algoStrategy === "Adaptive") state.algoStrategy = "";
     if (state.tp || state.sl) {
@@ -597,7 +620,7 @@
     headerHtml: headerHtml,
     seedOcaPrices: seedOcaPrices,
     enterOcaMode: enterOcaMode,
-    enterCloseMode: enterCloseMode,
+    flattenAfterRefresh: flattenAfterRefresh, heldQtyChanged: heldQtyChanged, enterCloseMode: enterCloseMode,
     groupOpenOrders: groupOpenOrders
   };
 })();

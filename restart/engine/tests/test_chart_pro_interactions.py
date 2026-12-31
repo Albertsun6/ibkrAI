@@ -283,7 +283,7 @@ global.fetch = (url) => {
         holdings: {
           stocks: [{ symbol: "AAPL", sec_type: "STK", qty: 100, avg_cost: 220.0 }],
           orders: [
-            { symbol: "AAPL", sec_type: "STK", order_type: "LMT", side: "BUY", limit_price: 215.0, status: "Submitted" },
+            { symbol: "AAPL", sec_type: "STK", order_type: "LMT", side: "BUY", qty: 30, limit_price: 215.0, status: "Submitted" },
             { symbol: "AAPL", sec_type: "STK", order_type: "MKT", side: "BUY", limit_price: 0, status: "Submitted" },
             { symbol: "AAPL", sec_type: "OPT", order_type: "LMT", side: "SELL", limit_price: 225.0, expiry: "20261218", strike: 220, right: "C", status: "Submitted" },
           ],
@@ -301,6 +301,7 @@ global.fetch = (url) => {
 };
 
 vm.runInThisContext(fs.readFileSync(process.env.LIFE_JS, "utf8"), { filename: "page-lifecycle.js" });
+vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "desk-chart-trading.js"), "utf8"), { filename: "desk-chart-trading.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS.replace("stock-detail.js", "stock-detail-chart.js"), "utf8"), { filename: "stock-detail-chart.js" });
 vm.runInThisContext(fs.readFileSync(process.env.STOCK_DETAIL_JS, "utf8"), { filename: "stock-detail.js" });
 vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "desk-chart.js" });
@@ -310,7 +311,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   const midPrice = global.StockDetail.yToPrice(110, { ph: 220, topInset: 10, botInset: 10, lo: 100, hi: 400, log: true });
   if (Math.abs(midPrice - 200) / 200 > 0.005) fail("对数坐标垂直中点未读 200: " + midPrice);
 
-  // 2) 初始化加载完整 252 根日 K，但开箱默认窗口必须是近 126 根且保留 rightPad=3
+  // 2) 初始化加载完整 252 根日 K，但开箱默认窗口必须是近 126 根右边给挂单标签留白
   const big = byId["big-chart"];
   const sc = global.PageLifecycle.openView("test-pro-chart");
   let activePeriod = "day";
@@ -328,9 +329,9 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   if (!fetches.some((u) => u.indexOf("full=1") >= 0)) fail("day 未请求 full=1");
   if (big._fullBars.length !== 252) fail("未缓存完整 252 根: " + big._fullBars.length);
   if (big._bars.length !== 126) fail("开箱可视窗口不是 126 根: " + big._bars.length);
-  if (big._rightPad !== 3) fail("默认 rightPad 不是 3: " + big._rightPad);
+  if (big._rightPad !== 32) fail("有挂单时右边没空出四分之一: " + big._rightPad);
   if (byId["s-nav"].hidden !== false) fail("252 根时缩略导航滑块未显示");
-  if (big.innerHTML.indexOf("持仓 220.00") < 0 || big.innerHTML.indexOf("买单 215.00") < 0) {
+  if (big.innerHTML.indexOf("持仓 220.00") < 0 || big.innerHTML.indexOf("买 30 215.00") < 0) {
     fail("正股持仓/限价挂单参考线未渲染");
   }
   if (big.innerHTML.indexOf("225.00") >= 0) fail("错误把期权单 225.00 画成了正股参考线");
@@ -338,7 +339,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   // 重绘两次后 rightPad 不变
   global.DeskChart.redrawZoomedChart(big);
   global.DeskChart.redrawZoomedChart(big);
-  if (big._rightPad !== 3) fail("多次重绘后 rightPad 漂移: " + big._rightPad);
+  if (big._rightPad !== 32) fail("多次重绘后 rightPad 漂移: " + big._rightPad);
 
   // 3) 滚轮低灵敏度 + 横向滑动平移 + 拖拽死区 + 向左看历史 + 回到最新浮标 + 重置回 126 根
   const beforeSpan = big._winF.end - big._winF.start;
@@ -351,11 +352,13 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
 
   // 重置应回到 126 根 homeWin（而不是 252 根）
   global.DeskChart.resetChartZoom(big);
-  if (big._bars.length !== 126 || big._rightPad !== 3) fail("resetChartZoom 未回到 126 根默认窗口");
+  if (big._bars.length !== 126 || big._rightPad !== 32) fail("resetChartZoom 未回到 126 根默认窗口");
 
   // 触控板双指横向滑动向左看历史
-  const prevEnd = big._winF.end;
+  const prevEnd = big._winF.end, prevPad = big._rightPad;
   big.dispatch("wheel", { deltaMode: 0, deltaX: -120, deltaY: 2, clientX: 480, clientY: 200, preventDefault() {} });
+  if (!(big._rightPad < prevPad)) fail("双指横滑先收右边的空白");
+  for (let i = 0; i < 3; i++) big.dispatch("wheel", { deltaMode: 0, deltaX: -120, deltaY: 2, clientX: 480, clientY: 200, preventDefault() {} });
   if (!(big._winF.end < prevEnd)) fail("双指横滑未向左平移");
   if (byId["c-jump-live"].hidden !== false) fail("偏离最新时回到最新浮标未出现");
   const anchoredRightDate = big._fullBars[big._win.end - 1].date;
@@ -417,7 +420,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
     positions: [{ symbol: "AAPL", sec_type: "STK", qty: 100, avg_cost: 220.0 }],
     open_orders: [],
   }, "AAPL");
-  if (big.innerHTML.indexOf("买单 215.00") >= 0) fail("撤单快照后参考线残留");
+  if (big.innerHTML.indexOf("买 30 215.00") >= 0) fail("撤单快照后参考线残留");
   if (big.innerHTML.indexOf("持仓 220.00") < 0) fail("持仓成本线被误删");
 
   // 水平线画线持久化 & 清线（必须同时清掉测距框）
@@ -458,7 +461,7 @@ vm.runInThisContext(fs.readFileSync(process.env.CHART_JS, "utf8"), { filename: "
   if (Number(big._svgNode.getAttribute("data-padr") || 0) < 48) fail("右侧价格轴宽度不足");
   big.dispatch("mousemove", { clientX: 300, clientY: 160 });
   if (!big.children.some((c) => c.className === "xhair-px")) fail("悬停未生成右侧价格标签 .xhair-px");
-  if (big.children.some((c) => c.className === "xhair-pct")) fail("不应渲染百分比标签 .xhair-pct");
+  if (big.children.some((c) => c.className === "xhair-pct")) fail("没有昨收时不该有百分比标签");
   const hoverInfoBeforeRedraw = byId["s-info"].innerHTML;
   big.children = [];
   global.DeskChart.redrawZoomedChart(big);
@@ -699,7 +702,8 @@ global.DeskChart.drawChart(big, bars, { view: "intraday", style: "line" }, { w: 
 // 1) 校验 ±3% 近端挂单纳入首屏、远端挂单不压扁 K 线而收为顶边 ▲ 浮标
 const hi0 = Number(big._svgNode.getAttribute("data-hi"));
 if (hi0 < 47.80 || hi0 > 50.0) fail("近端/远端挂单纵轴策略异常: hi0=" + hi0);
-if (byId["c-ord-layer"].innerHTML.indexOf("d_dr1_101") < 0) fail("近端挂单胶囊未渲染在独立浮层");
+if (big.innerHTML.indexOf('data-ord-key="d_dr1_101"') < big.innerHTML.indexOf('id="sd-hit"')) fail("挂单标签要在鼠标层上面，不然点不到");
+if (big.innerHTML.indexOf("卖 400 47.80") < 0) fail("挂单标签没写数量和价格");
 if (byId["c-edge-top"].innerHTML.indexOf("52.50") < 0) fail("远端挂单未渲染为顶边 ▲ 浮标");
 
 // 2) 校验正股成交去重(.01覆盖)、rth=1过滤盘前、过滤OPT、白边高对比箭头(#059669)
@@ -745,6 +749,13 @@ byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fak
 if (calls.amend.length !== 1 || !(calls.amend[0].nextLimitPrice > 0) || calls.amend[0].limitPrice !== 47.80) {
   fail("拖拽挂单未透传原价与 nextLimitPrice: " + JSON.stringify(calls.amend));
 }
+
+// 不拖只点：露出小卡，不发改单；再点收起
+const tap = () => { byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fakePill, stopPropagation() {}, preventDefault() {} }); (winListeners.mouseup || []).forEach((fn) => fn()); };
+tap();
+if (calls.amend.length !== 1 || byId["c-ord-layer"].innerHTML.indexOf('data-ord-cancel="d_dr1_101"') < 0) fail("点标签没有露出改价撤单小卡");
+tap();
+if (byId["c-ord-layer"].innerHTML !== "") fail("再点一下小卡没收起");
 
 // Escape 中止拖拽改价 -> 松手零改单
 byId["c-ord-layer"].dispatch("mousedown", { button: 0, clientY: 100, target: fakePill, stopPropagation() {}, preventDefault() {} });
@@ -1045,11 +1056,13 @@ global.DeskChart.redrawGridChart("AAPL", false);
 if (mini.innerHTML.indexOf("218.25") < 0) fail("多图微图在尺寸未变时未随最新价更新胶囊 218.25");
 
 // 5) trade_date 单调守卫 + 跨日清理非新批次旧行 + clearQuotes 清理且不被 syncMirror 复活 + quotePriceTip
+Object.assign(mirror.AAPL, { open: 211, high: 219, vol: 700 });
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5100, session: { trade_date: "2026-12-10" }, rows: [{ symbol: "OLDX", last: 100.0, prev: 99.0, vol: 5000, iv: 45.0, last_ts: 1796944020, label: "盘后", price_source: "session", price_date: "2026-12-10" }] }, mirror);
 if (!mirror.OLDX || mirror.OLDX.last !== 100.0) fail("OLDX 应写入 mirror");
-global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5200, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "AAPL", last: 219.0, prev: null, iv: null }] }, mirror);
+global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5200, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "AAPL", last: 219.0, prev: null, iv: null, open: null, high: null, vol: null }] }, mirror);
 if (mirror.OLDX || global.DeskTable.getQuote("OLDX")) fail("跨日翻转未清理旧日遗留标的 OLDX");
 if (mirror.AAPL.prev !== null || mirror.AAPL.iv !== null) fail("显式 null 未清理 prev/iv");
+if (mirror.AAPL.open !== null || mirror.AAPL.high !== null || mirror.AAPL.vol !== null) fail("换了交易日，昨天的开高低量没清掉: " + JSON.stringify(mirror.AAPL));
 const staleRet = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 9999, session: { trade_date: "2026-12-10" }, rows: [{ symbol: "OLDX", last: 999.0 }] }, mirror);
 if (!staleRet || !staleRet.staleBatch) fail("旧 trade_date 批次未返回 staleBatch 标记");
 if (mirror.OLDX || global.DeskTable.getQuote("OLDX")) fail("旧 trade_date 迟到包污染了新日行情");
@@ -1063,6 +1076,45 @@ mirror.DETONLY = { symbol: "DETONLY", last: 88.0, quote_ts: 9500 };
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5600, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "NVDA", last: 141.0 }] }, mirror);
 if (!mirror.DETONLY || mirror.DETONLY.last !== 88.0) fail("syncMirror 误删了仅由详情页写入 mirror 的 DETONLY");
 // 等时间戳无关更新不得抹掉 mirror 上的详情扩展字段；precomputed changedMap 不得用更旧 quote_ts 覆盖 mirror 新详情
+// 今开、最高、最低来自详情那一路；列表那一路这几项是空的，同一天不能把它们抹掉（不然页面来回跳）
+{
+  const day = { trade_date: "2026-12-11" }, blank = { open: null, high: null, low: null, vol: null, amt: null };
+  const full = { open: 50.5, high: 52, low: 49, vol: 900, amt: 45000 };
+  const m2 = { FLIK: Object.assign({ symbol: "FLIK", last: 51, quote_ts: 5650 }, full) };
+  const same = (q) => Object.keys(full).every((k) => q[k] === full[k]);
+  global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5660, session: day, rows: [Object.assign({ symbol: "FLIK", last: 51.2 }, blank)] }, m2);
+  if (!same(m2.FLIK) || m2.FLIK.last !== 51.2) throw new Error("空值抹掉了今开最高最低: " + JSON.stringify(m2.FLIK));
+  const again = global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5670, session: day, rows: [Object.assign({ symbol: "FLIK", last: 51.2 }, blank)] }, m2);
+  if (again.changedSymbols.FLIK) throw new Error("没变也报有变化，会一直重画");
+  // 详情先写进页面、没带时间戳，下一包也不能抹掉
+  const m3 = { FLIK: Object.assign({}, m2.FLIK, { high: 53 }) };
+  global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5680, session: day, rows: [Object.assign({ symbol: "FLIK", last: 51.3 }, blank, { low: 48 })] }, m3);
+  if (m3.FLIK.low !== 48 || m3.FLIK.open !== 50.5) throw new Error("新值要盖上、空值不能盖: " + JSON.stringify(m3.FLIK));
+  // 底栏指数那几只走另一段代码，也不能被空值抹掉
+  const m4 = { SPYX: Object.assign({ symbol: "SPYX", last: 51, quote_ts: 5650 }, full) };
+  const idx = Object.assign({ symbol: "SPYX", last: 51.4 }, blank);
+  global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5690, session: day, rows: [idx], indices: [idx] }, m4);
+  if (!same(m4.SPYX) || m4.SPYX.last !== 51.4) throw new Error("指数的开高低被抹掉: " + JSON.stringify(m4.SPYX));
+}
+{
+  // 两份页面各自轮询：第一份先翻到新交易日，第二份再来时不能把昨天的开高低带回来
+  const old = { trade_date: "2026-12-11" }, next = { trade_date: "2026-12-12" }, a = {}, b = {}, shared = global.DeskTable;
+  vm.runInThisContext(fs.readFileSync(process.env.DESK_TABLE_JS, "utf8")); // 单独一份，别把日期翻到后面的用例里
+  const T = global.DeskTable;
+  global.DeskTable = shared;
+  T.ingestQuotes({ ok: true, quote_ts: 5691, session: old, rows: [{ symbol: "TWOM", last: 9, open: 8, high: 10, low: 7, vol: 5, amt: 45 }] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5692, session: old, rows: [{ symbol: "TWOM", last: 9, open: 8, high: 10, low: 7, vol: 5, amt: 45 }] }, b);
+  a.TWOM = Object.assign({}, a.TWOM); b.TWOM = Object.assign({}, b.TWOM);
+  const empty = { symbol: "TWOM", last: 9, open: null, high: null, low: null, vol: null, amt: null };
+  T.ingestQuotes({ ok: true, quote_ts: 5693, session: next, rows: [empty] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5694, session: next, rows: [empty] }, b);
+  T.ingestQuotes({ ok: true, quote_ts: 5695, session: next, rows: [empty] }, a);
+  if ([a, b].some((m) => m.TWOM.high != null || m.TWOM.open != null || m.TWOM.vol != null)) throw new Error("昨天的开高低又回来了: " + JSON.stringify([a.TWOM, b.TWOM]));
+  // 详情那一路把昨天的行原样送回来，不能标成今天的，下一包空值要能清掉
+  T.ingestQuotes({ ok: true, quote_ts: 5696, session: next, rows: [{ symbol: "TWOM", last: 9, high: 10, day: "2026-12-11" }] }, a);
+  T.ingestQuotes({ ok: true, quote_ts: 5697, session: next, rows: [empty] }, a);
+  if (a.TWOM.high != null) throw new Error("昨天的行被标成了今天: " + JSON.stringify(a.TWOM));
+}
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5700, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "META", last: 500.0 }] }, mirror);
 mirror.META = { ...mirror.META, bid_size: 75 };
 global.DeskTable.ingestQuotes({ ok: true, quote_ts: 5701, session: { trade_date: "2026-12-11" }, rows: [{ symbol: "NVDA", last: 142.0 }] }, mirror);
@@ -1567,3 +1619,31 @@ console.log(JSON.stringify({ ok: true }));
     proc = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
     assert json.loads(proc.stdout.strip())["ok"] is True
+
+
+def test_same_price_orders_share_one_label(tmp_path):
+    """一个价一个标签：等进场成交才生效的止盈不算进数量，能拖能撤的不合。"""
+    base = {"symbol": "ABCD", "sec_type": "STK", "order_type": "LMT", "status": "Submitted", "manual": True, "client_id": 7, "filled": 0, "tif": "GTC"}
+    rows = [
+        {**base, "ib_order_id": 1, "perm_id": 1, "side": "SELL", "qty": 100, "limit_price": 104, "tif": "GTD"},
+        {**base, "ib_order_id": 2, "perm_id": 2, "side": "BUY", "qty": 100, "limit_price": 100, "tif": "GTD"},
+        {**base, "ib_order_id": 3, "perm_id": 3, "side": "SELL", "qty": 100, "limit_price": 104, "parent_id": 2},
+        {**base, "ib_order_id": 4, "perm_id": 4, "side": "BUY", "qty": 100, "limit_price": 100, "parent_id": 1},
+        {**base, "ib_order_id": 5, "perm_id": 5, "side": "BUY", "qty": 30, "limit_price": 98},
+        {**base, "ib_order_id": 6, "perm_id": 6, "side": "BUY", "qty": 20, "limit_price": 98},
+        {**base, "ib_order_id": 8, "perm_id": 8, "side": "BUY", "qty": 5, "limit_price": 98, "client_id": 0},
+    ]
+    script = (
+        "global.window = global;"
+        f"require({json.dumps(str(WEB / 'static' / 'desk-chart-trading.js'))});"
+        "const T = window.DeskChartTrading;"
+        "const see = (rows) => T.mergeSamePrice(T.extractStockOrders('ABCD', {orders: rows})).map((o) => [o.side, o.price, o.qty, o.count || 1]);"
+        f"const rows = {json.dumps(rows)};"
+        "const filled = rows.filter((o) => o.ib_order_id !== 2);"
+        "console.log(JSON.stringify([see(rows), see(filled)]));"
+    )
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    both, filled = json.loads(out.stdout)
+    assert both == [["SELL", 104, 100, 1], ["BUY", 100, 100, 1], ["BUY", 98, 50, 2], ["BUY", 98, 5, 1]]
+    assert filled[0] == ["SELL", 104, 200, 2]  # 买的成交了，它的止盈就算数了

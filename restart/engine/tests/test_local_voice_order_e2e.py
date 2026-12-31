@@ -742,6 +742,15 @@ async function run() {
   assert.strictEqual(botTurnsEsc.length, 1, "escalate_cloud should keep exactly 1 assistant turn");
   assert.strictEqual(byId["ai-q"].value, "草稿保留测试", "escalate_cloud should not wipe input box");
 
+  // 3b-2b) 追问后直接转给模型（空格走长连接就是这样），旧追问必须作废，否则下一句会报「追问已超时」
+  mockResponses.push({ ok: true, tier: "tier0", status: "need_clarify", probe_id: "vp_demo", reply: "请问限价多少？" });
+  ctx.DeskAI.sendVoiceCommand("帮我买五十股苹果", null, { allowCloudEscalate: true, skipClearInput: true });
+  await new Promise(r => setTimeout(r, 30));
+  assert.strictEqual(ctx.DeskAI.getPendingVoiceProbeId(), "vp_demo");
+  ctx.DeskAI.sendPrompt("帮我买五十股苹果，比现价低一块", true, { bypassLocalFast: true, skipClearInput: true });
+  assert.strictEqual(ctx.DeskAI.getPendingVoiceProbeId(), "", "old probe survived handoff to model");
+  await new Promise(r => setTimeout(r, 30));
+
   // 3b-3) 自动朗读开关 (#ai-tts-btn)：在非离线模式 (auto) 下，开启时普通回复自动合成播报、纯跳页短确认跳过 TTS；关闭时零 /api/ai/tts 请求
   byId["ai-drawer"].dispatchEvent({
     type: "click",
@@ -842,12 +851,12 @@ async function run() {
   assert(appliedCanon && appliedCanon.p.con_id === 9988 && appliedCanon.opts.aiInitiated === true);
 
   // 5) Batch 1：选股精简 7 列 + 旧缓存迁移 + 切回选股回「关注」
-  assert.strictEqual(ctx.DeskPicksData.PICKS_SCHEMA.presets[0].columns.length, 7);
+  assert.strictEqual(ctx.DeskPicksData.PICKS_SCHEMA.presets[0].columns.length, 8);
   ctx.DeskTable.register("picks", ctx.DeskPicksData.PICKS_SCHEMA);
   await new Promise(r => setTimeout(r, 20));
   const picksState = ctx.DeskTable.getState("picks", ctx.DeskPicksData.PICKS_SCHEMA);
-  assert.strictEqual(picksState.hidden.length, ctx.DeskPicksData.PICKS_SCHEMA.columns.length - 7);
-  assert.strictEqual(ctx.DeskPicksData.visCols().length, 7);
+  assert.strictEqual(picksState.hidden.length, ctx.DeskPicksData.PICKS_SCHEMA.columns.length - 8);
+  assert.strictEqual(ctx.DeskPicksData.visCols().length, 8);
   let groupSet = "";
   ctx.location.hash = "#picks";
   if (!ctx.document.body.classList) ctx.document.body.classList = mkCls();

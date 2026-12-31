@@ -191,8 +191,8 @@ def test_title_status_news_and_topbar_gap():
     assert "gap: 4px" in _block(".topbar")
     assert "height: var(--topbar-h)" in _block(".topbar")
     title = _block("#vList .title")
-    assert "font-size: var(--fs-base)" in title
-    assert "font-weight: var(--fw-medium)" in title
+    assert "font-size: var(--fs-lg)" in title
+    assert "font-weight: var(--fw-semibold)" in title
     assert "letter-spacing: 0" in title
     bar = _block(".desk-app .statusbar")
     assert "height: var(--status-h)" in bar

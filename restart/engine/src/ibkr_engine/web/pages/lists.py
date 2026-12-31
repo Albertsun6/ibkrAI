@@ -499,6 +499,26 @@ def _empty(value: Any) -> bool:
     return text in {"", "—", "-"}
 
 
+_MONEY_KEYS = ("market_value", "cost_amount", "unrealized_pnl", "daily_pnl")
+
+
+def _usd_rows(rows: list[dict]) -> list[dict]:
+    """外币行换成美元再加总，和 list-table.js 的 usdRows 一致。"""
+    out = []
+    for row in rows:
+        if "fx_to_usd" in row:
+            rate, native = row["fx_to_usd"], dict(row, cost_amount=_row_cost(row))
+            row = dict(native, **{k: float(native[k]) * rate if rate and native.get(k) not in (None, "") else None for k in _MONEY_KEYS})
+        out.append(row)
+    return out
+
+
+def _hide_without_rate(total: dict[str, Any], rows: list[dict]) -> dict[str, Any]:
+    if any("fx_to_usd" in row and not row["fx_to_usd"] for row in rows):
+        total.update(dict.fromkeys((*_MONEY_KEYS, "unrealized_pnl_pct")))
+    return total
+
+
 def group_by_underlying(rows: list[dict]) -> list[dict]:
     """同一标的的正股和期权合成一组。组行上的金额是明细合计。"""
     buckets: dict[str, list[dict]] = {}
@@ -514,26 +534,28 @@ def group_by_underlying(rows: list[dict]) -> list[dict]:
     groups = []
     for symbol in order:
         children = buckets[symbol]
-        cost = sum(c for c in (_row_cost(child) for child in children) if c is not None)
-        cost_base = sum(c for c in (_row_cost_abs(child) for child in children) if c is not None)
-        unreal = _sum_key(children, "unrealized_pnl")
-        groups.append(
+        usd = _usd_rows(children)
+        cost = sum(c for c in (_row_cost(child) for child in usd) if c is not None)
+        cost_base = sum(c for c in (_row_cost_abs(child) for child in usd) if c is not None)
+        unreal = _sum_key(usd, "unrealized_pnl")
+        groups.append(_hide_without_rate(
             {
                 "kind": "group",
                 "is_total": False,
                 "symbol": symbol,
                 "display_name": _group_name(children),
-                "market_value": _sum_key(children, "market_value"),
+                "market_value": _sum_key(usd, "market_value"),
                 "cost_amount": cost,
                 "unrealized_pnl": unreal,
                 "unrealized_pnl_pct": (unreal / cost_base) if cost_base > 1e-9 else None,
-                "daily_pnl": _sum_optional(children, "daily_pnl"),
+                "daily_pnl": _sum_optional(usd, "daily_pnl"),
                 "weight_pct": _sum_optional(children, "weight_pct"),
                 "market_value_stale": any(bool(child.get("market_value_stale")) for child in children),
                 "daily_pnl_stale": any(bool(child.get("daily_pnl_stale")) for child in children),
                 "children": children,
-            }
-        )
+            },
+            usd,
+        ))
     return groups
 
 
@@ -605,14 +627,14 @@ def _row_cost_abs(row: dict) -> float | None:
 
 def totals_row(rows: list[dict], label_options: bool = False) -> dict[str, Any]:
     """合计行。label_options=True 时：表里不列期权行，但合计含期权，标签写明。"""
-    data = [row for row in rows if not row.get("is_total") and row.get("kind") != "group"]
+    data = _usd_rows([row for row in rows if not row.get("is_total") and row.get("kind") != "group"])
     daily_values = [row.get("daily_pnl") for row in data]
     any_daily = any(value is not None and value != "" for value in daily_values)
     cost = sum(c for c in (_row_cost(row) for row in data) if c is not None)
     cost_base = sum(c for c in (_row_cost_abs(row) for row in data) if c is not None)
     unreal = _sum_key(data, "unrealized_pnl")
     has_option = any(row.get("sec_type") == "OPT" for row in data)
-    return {
+    return _hide_without_rate({
         "is_total": True,
         "symbol": "合计",
         "label": TOTAL_LABEL_WITH_OPTIONS if (label_options and has_option) else TOTAL_LABEL,
@@ -626,7 +648,7 @@ def totals_row(rows: list[dict], label_options: bool = False) -> dict[str, Any]:
         "weight_pct": _sum_optional(data, "weight_pct"),
         "market_value_stale": any(bool(row.get("market_value_stale")) for row in data),
         "daily_pnl_stale": any(bool(row.get("daily_pnl_stale")) for row in data) or not any_daily,
-    }
+    }, data)
 
 
 def prepare_position_rows(rows: list[dict]) -> list[dict]:
@@ -840,7 +862,7 @@ def _positions_stamp(snap: dict) -> str:
     text = " · ".join(bits)
     if text:
         text += "。"
-    return text + "正股和期权在同一页。分段：全部 / 正股 / 期权。平铺列出当前分段的每一行；按标的把同一代码收成一组。"
+    return text + "正股和期权在同一页。分段：全部 / 正股 / 期权。逐笔列出当前分段的每一行；合并把同一代码收成一组。"
 
 
 def _session_badge(session: dict) -> str:
@@ -1247,8 +1269,8 @@ def list_toolbar(page_id: str, greeks: dict | None = None) -> str:
             '<button type="button" data-segment="option" aria-pressed="false">期权</button>'
             "</div>"
             '<div class="view-toggle" id="positions-view-toggle">'
-            '<button type="button" data-view="flat" aria-pressed="true">平铺</button>'
-            '<button type="button" data-view="underlying" aria-pressed="false">按标的</button>'
+            '<button type="button" data-view="flat" aria-pressed="true">逐笔</button>'
+            '<button type="button" data-view="underlying" aria-pressed="false">合并</button>'
             "</div>"
         )
     pnl = ""

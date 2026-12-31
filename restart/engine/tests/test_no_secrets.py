@@ -165,6 +165,25 @@ def test_no_real_account_numbers_or_keys():
     )
 
 
+def test_no_real_account_numbers_anywhere_else():
+    """引擎和 macbook-kit 以外的目录也查。前六位全是 0 的是占位号。"""
+    if not _full_checkout():
+        pytest.skip("独立部署：没有完整仓库")
+    repo = ENGINE.parents[1]
+    bad = []
+    for path in _iter_files(repo):
+        rel = path.relative_to(repo).as_posix()
+        if rel.startswith(("restart/engine/", "restart/macbook-kit/")):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if any(not re.match(r"D?U0{6}", m) for m in ACCOUNT_RE.findall(text)) or KEY_RE.search(text) or AWS_RE.search(text):
+            bad.append(_redact_rel_path(rel))
+    assert bad == [], f"疑似密钥或真实账户号：{bad}"
+
+
 def test_env_example_has_empty_secrets():
     text = (ENGINE / ".env.example").read_text(encoding="utf-8")
     for key in ("IBKR_ENGINE_PANEL_TOKEN=", "IBKR_ENGINE_ASSISTANT_TOKEN=", "IBKR_ENGINE_ASSISTANT_HMAC_SECRET="):

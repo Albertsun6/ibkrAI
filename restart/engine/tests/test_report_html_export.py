@@ -73,25 +73,30 @@ def test_html_numbers_match_csv(client: TestClient) -> None:
     assert resp.status_code == 200
     html = resp.text
 
-    days, day_foot = _table(html, "t-daily")
-    daily = _csv(client, "daily")
+    def body(table_id: str, name: str) -> tuple[list, list, list]:
+        """两边第一列都是编号，先核对编号一样，再去掉它比数字。"""
+        rows, foot = _table(html, table_id)
+        ref = _csv(client, name)
+        assert {r[0] for r in rows} == {r[0] for r in ref[1:] if r[0]}
+        return [r[1:] for r in rows], foot[1:], [r[1:] for r in ref]
+
+    days, day_foot, daily = body("t-daily", "daily")
     assert [r[0] for r in days] == [r[1] for r in daily[1:-1]] == ["2026-12-03", "2026-12-02", "2026-12-01"]
     # 列对应：挂单 平仓 股数 成交额 当日盈亏 累计盈亏
-    assert [(r[2], r[6] == "未平仓") for r in days] == [("1", False), ("1", False), ("0", True)]
-    days[2][6] = "0.00"  # 当天没有平仓的写「未平仓」，CSV 里是 0
+    assert (days[2][2], days[2][6]) == ("0", "0.00")  # 当天没有平仓，盈亏就是 0
     for row, ref in zip([*days, day_foot], daily[1:]):
         assert [_f(row[i]) for i in (1, 2, 3, 4, 6, 7)] == [_f(ref[i]) for i in (2, 4, 7, 10, 13, 14)]
         assert -_f(row[5]) == _f(ref[11])
     assert _f(day_foot[6]) == 296.0
 
-    lots, lot_foot = _table(html, "t-open")
-    positions = _csv(client, "positions")[1:]
+    lots, lot_foot, positions = body("t-open", "positions")
+    positions = positions[1:]
     assert len(lots) == len(positions) == 1
     assert [_f(c) for c in lots[0][2:8]] == [_f(c) for c in positions[0][3:9]]
     assert _f(lot_foot[6]) == _f(positions[0][7]) != 0
 
-    syms, sym_foot = _table(html, "t-symbol")
-    ref_syms = {r[0]: r for r in _csv(client, "symbols")[1:]}
+    syms, sym_foot, ref_syms = body("t-symbol", "symbols")
+    ref_syms = {r[0]: r for r in ref_syms[1:]}
     assert {r[0] for r in syms} == {r[0] + r[1] for r in ref_syms.values()}
     assert _f(sym_foot[4]) == sum(_f(r[7]) for r in ref_syms.values())
     assert _f(sym_foot[6]) == pytest.approx(sum(_f(r[9]) for r in ref_syms.values()))
@@ -107,13 +112,13 @@ def test_each_matched_trade_is_listed_with_the_orders_behind_it(client: TestClie
     html = client.get(f"/api/reports/subbook.html?{Q}").text
     trips, _ = _table(html, "t-trips")
     assert [(r[0], r[1], r[2][:4], *r[3:]) for r in trips] == [
-        ("2", "2026-12-03", "AAPL", "多", "50", "200.00", "196.00", "-2.00", "-202.00"),
-        ("1", "2026-12-02", "NVDA", "多", "100", "100.00", "105.00", "-2.00", "+498.00"),
+        ("CL2", "2026-12-03", "AAPL", "多", "50", "200.00", "196.00", "-2.00", "-202.00"),
+        ("CL1", "2026-12-02", "NVDA", "多", "100", "100.00", "105.00", "-2.00", "+498.00"),
     ]
     details = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)) for x in re.findall(r"<template>(.*?)</template>", html, re.S)]
     assert len(details) == len(trips)
     assert not any("不算在这笔" in x for x in details)  # 整张单都用上时不加说明
-    assert re.search(r"1-1 买 开仓 \S+ \S+ 100 100\.00 1-2 卖 平仓 \S+ \S+ 100 105\.00", details[1]) and re.search(r"2-1 买 开仓 \S+ \S+ 50 200\.00", details[0])
+    assert re.search(r"CL1-1 买 开仓 \S+ \S+ 100 100\.00 CL1-2 卖 平仓 \S+ \S+ 100 105\.00", details[1]) and re.search(r"CL2-1 买 开仓 \S+ \S+ 50 200\.00", details[0])
 
 
 def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClient, engine) -> None:
@@ -121,17 +126,17 @@ def test_matched_trade_shows_only_the_part_of_an_order_it_used(client: TestClien
     engine.store.observe_execution(_ex("fakeexec-d2", 907, "KO", "SLD", 120, 61.0, 5, 118.0))
     html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DKO").text
     detail = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r"<template>(.*?)</template>", html, re.S).group(1)))
-    assert re.search(r"3-1 买 开仓 \S+ \S+ 120 60\.00 这张单共 300 股，另外 180 股不算在这笔 3-2 卖 平仓 \S+ \S+ 120 61\.00", detail)
+    assert re.search(r"CL3-1 买 开仓 \S+ \S+ 120 60\.00 这张单共 300 股，另外 180 股不算在这笔 CL3-2 卖 平仓 \S+ \S+ 120 61\.00", detail)
 
 
 def test_trade_number_does_not_change_with_filters(client: TestClient) -> None:
     def numbers(extra: str) -> dict:
         r = client.get(f"/api/reports/subbook?{Q}{extra}").json()
-        return {t["round_trip_id"]: t["seq"] for t in r["round_trips"]}
+        return {t["round_trip_id"]: t["no"] for t in r["round_trips"]}
     everything = numbers("")
-    assert sorted(everything.values()) == [1, 2]
+    assert sorted(everything.values()) == ["CL1", "CL2"]
     only = numbers("&symbol=%3DAAPL")
-    assert len(only) == 1 and only.items() <= everything.items() and list(only.values()) == [2]
+    assert len(only) == 1 and only.items() <= everything.items() and list(only.values()) == ["CL2"]
 
 
 def test_short_trade_shows_open_price_first(client: TestClient, engine) -> None:
@@ -146,7 +151,7 @@ def test_html_follows_symbol_filter_including_unrealized(client: TestClient) -> 
     html = client.get(f"/api/reports/subbook.html?{Q}&symbol=%3DNVDA").text
     assert "代码 NVDA" in html
     days, foot = _table(html, "t-daily")
-    assert [r[0] for r in days] == ["2026-12-02", "2026-12-01"] and _f(foot[6]) == 498.0
+    assert [r[1] for r in days] == ["2026-12-02", "2026-12-01"] and _f(foot[7]) == 498.0
     # 持仓只有 MSFT：按 NVDA 导出时，顶栏未实现也必须是 0，不能带上别的股票
     stats = re.sub(r"<[^>]+>", " ", html.split('id="stats">', 1)[1].split("data-sec=", 1)[0])
     assert re.search(r"未实现\s+0\.00", stats) and re.search(r"总盈亏（未计借券费）\s+\+498\.00", stats)

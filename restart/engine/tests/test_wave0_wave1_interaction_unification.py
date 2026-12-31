@@ -74,6 +74,10 @@ if (ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space trigger
 // 3) Bare Space on desktop canvas DIV still allowed (ADR-0009 compat)
 bodyClasses.delete("desk-legacy");
 if (!ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space blocked on desktop canvas DIV");
+
+// 4) 弹窗开着、焦点在空白处：空格不录音
+ctx.DeskCore = ctx.window.DeskCore = { modalOpen: () => true };
+if (ctx.VoicePTT.canTriggerSpaceKey(bareEv)) throw new Error("Bare Space triggered behind an open dialog");
 console.log("ok");
 """
     proc = subprocess.run([node, "-e", script, str(STATIC / "voice-ptt.js")], capture_output=True, text=True)
@@ -125,6 +129,16 @@ if (selected !== "NVDA" || opened !== "") throw new Error("Cross-page keyboard l
 curHash = "#stock/NVDA";
 ctx.window.DeskCmd.onKey({ key: "Escape", target: { tagName: "DIV" }, preventDefault() {} }, bridge);
 if (curHash !== "#positions") throw new Error("Expected Escape to return to #positions, got " + curHash);
+
+// 弹窗开着：按字母、上下键、Esc 都不动后面的页面
+curHash = "#stock/NVDA";
+ctx.window.DeskCore = { modalOpen: () => true };
+["a", "ArrowDown", "Escape"].forEach((key) => {
+  ctx.window.DeskCmd.onKey({ key, target: { tagName: "DIV" }, preventDefault() { throw new Error(key + " leaked behind an open dialog"); } }, bridge);
+});
+if (curHash !== "#stock/NVDA") throw new Error("Escape left the page behind an open dialog");
+delete ctx.window.DeskCore;
+curHash = "#positions";
 
 // LedgerPage nav tab toggles #history-panel
 const histPanel = { hidden: false };
@@ -440,9 +454,9 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
     holdingHtml: posHtml, activeMode: "quote",
   });
 
-  // 验证分页改名、无标题极简挂单、盘口与持仓换位（默认「交易」在左）
+  // 验证分页改名、无标题极简挂单、盘口与持仓换位（「总览」在最前）
   const tabBtns = [...dh.querySelectorAll("[data-insp-mode]")];
-  if (tabBtns.map((b) => b.textContent).join("|") !== "交易|行情") throw new Error("Tab names mismatch");
+  if (tabBtns.map((b) => b.textContent).join("|") !== "总览|挂单|自动交易|行情") throw new Error("Tab names mismatch");
   if (dh.innerHTML.includes("ot-ord-hd")) throw new Error("Frameless orders must not render .ot-ord-hd header");
   if (!dh.querySelector('[data-dh-slot="bbo"]').innerHTML.includes("卖价") || !dh.querySelector('[data-dh-slot="pos"]').innerHTML.includes("400股")) {
     throw new Error("BBO and holding swap missing");
@@ -494,7 +508,7 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
   const typeSel = detail.querySelector('select[data-f="type"]');
   typeSel.value = "ADAPTIVE_LMT";
   typeSel.dispatchEvent({ type: "change", bubbles: true, target: typeSel });
-  if (!detail.querySelector('input[data-f="rth"]').disabled || !detail.querySelector('input[data-f="pma"]').disabled) {
+  if (!detail.querySelector('select[data-f="sess"]').disabled || !detail.querySelector('input[data-f="pma"]').disabled) {
     throw new Error("Adaptive did not disable RTH and PMA");
   }
   if (!detail.querySelector('[data-o="aprio"][data-v="Patient"]')) throw new Error("Adaptive priority buttons missing");
@@ -550,6 +564,12 @@ def test_inspector_dock_keepalive_frameless_orders_and_algo_ui_in_node():
   if (!brkHtml.includes('data-ord-key="p_9501"') || !brkHtml.includes('data-ord-key="p_9502"')) {
     throw new Error("Bracket legs failed to produce distinct perm_id data-ord-key: " + brkHtml);
   }
+  // 自动交易一组带三张：到点市价平仓那张没有价，不能当成止盈；进场成交后主单没了也一样
+  const leg = (id, type, extra) => Object.assign({ ib_order_id: id, perm_id: 9600 + id, client_id: 77, parent_id: 601, oca_group: "g2", symbol: "CRWV", side: "SELL", qty: 10, remaining: 10, order_type: type, tif: "GTC", status: "PreSubmitted", manual: true }, extra);
+  const autoLegs = [leg(604, "MKT", { order_ref: "AT1-1-clock" }), leg(602, "LMT", { limit_price: 51, order_ref: "AT1-1-take" }), leg(603, "STP LMT", { limit_price: 44, stop_price: 45, order_ref: "AT1-1-stop" })];
+  const autoEntry = leg(601, "LMT", { parent_id: 0, oca_group: "", side: "BUY", limit_price: 48 });
+  const roles = (list) => (window.IbkrTicketV7.openOrdersSectionHtml({ symbol: "CRWV", openOrders: list }, String).match(/ot-ord-role[^>]*>[^<]+/g) || []).map((x) => x.split(">")[1]).join();
+  if (roles([autoEntry, ...autoLegs]) !== "主单,止盈,止损,到点平仓" || roles(autoLegs) !== "OCA·止盈,OCA·止损,到点平仓") throw new Error("Auto-trade leg labels: " + roles([autoEntry, ...autoLegs]) + " / " + roles(autoLegs));
   const dupIdOrders = [
     { ib_order_id: 5, perm_id: 0, client_id: 71, symbol: "CRWV", side: "BUY", qty: 100, remaining: 100, limit_price: 45.0, order_type: "LMT", tif: "DAY", status: "Submitted", allowed_actions: { can_amend: true, can_cancel: true } },
     { ib_order_id: 5, perm_id: 0, client_id: 0, symbol: "CRWV", side: "SELL", qty: 100, remaining: 100, limit_price: 55.0, order_type: "LMT", tif: "DAY", status: "Submitted", manual: true, allowed_actions: { can_amend: false, can_cancel: false } },

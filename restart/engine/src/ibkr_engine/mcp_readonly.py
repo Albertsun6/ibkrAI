@@ -194,7 +194,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "risk_and_alarms",
-        "description": "只读查询保证金状态（净值、超额流动性、维持保证金、安全垫 cushion、严重度分级与阈值）、Gateway 连接/熔断/暂停状态、持久化系统告警与组合 Greeks。",
+        "description": "只读查询保证金状态（净值、超额流动性（页面上叫「距强平」）、维持保证金、安全垫 cushion、严重度分级与阈值）、Gateway 连接/熔断/暂停状态、持久化系统告警与组合 Greeks。",
         "inputSchema": {
             "type": "object",
             "properties": {

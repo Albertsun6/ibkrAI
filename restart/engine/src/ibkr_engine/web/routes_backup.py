@@ -90,6 +90,7 @@ def register_backup_routes(
         def work() -> Any:
             name = str(body.get("name") or "")
             archive.verify(archive.find(layout.backups, name))
+            _audit(request, "backup.restore", name)
             engine.auto_updater.switch(engine, lambda: boot.request_restore(layout, name))
             return {"ok": True, "old_boot_id": engine.auto_updater.status()["boot_id"]}
 

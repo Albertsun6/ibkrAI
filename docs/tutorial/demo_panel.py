@@ -23,6 +23,8 @@ from ibkr_engine.ib.fake import FakeBroker, fake_daily_bars
 from ibkr_engine.models import *
 from ibkr_engine.runtime import Engine
 from ibkr_engine.web.app import create_app
+import ibkr_engine.grid.paper as _switch
+_switch.Paper.start=lambda s,cfg: None  # 演示绝不拉起下单程序，免得连上本机真的 Gateway
 T0=datetime(2026,12,23,15,40,tzinfo=timezone.utc); W0=datetime.now(timezone.utc)
 class DemoClock:
     def now_utc(s): return T0+(datetime.now(timezone.utc)-W0)

@@ -83,9 +83,10 @@ class EngineManualMatchesMixin:
     ) -> dict[str, Any]:
         """在写事务内原子校验归属、同户同合约、买卖平衡与防超配后落库并同事务落审计。"""
         from ibkr_engine.bookkeeping import ensure_seeded_people
+        from ibkr_engine.gifted_stock import without_gifts
         from ibkr_engine.manual_matching import validate_and_preview_manual_match_group
         from ibkr_engine.pnl_reports import _normalize_all_fills
-        from ibkr_engine.trader_reports import _fx_rate_for_fill
+        from ibkr_engine.position_lots import fill_fx_rate, known_fx_rates
 
         oid = str(owner_id or "").strip()
         if not oid:
@@ -103,12 +104,14 @@ class EngineManualMatchesMixin:
 
             raw_execs = [dict(r) for r in self.list_observed_executions()]
             raw_by_id = {str(r.get("exec_id") or ""): r for r in raw_execs}
+            known_fx = known_fx_rates(raw_by_id.values())
             fills = _normalize_all_fills(raw_execs)
             for f in fills:
                 raw = raw_by_id.get(str(f["exec_id"])) or {}
-                fx = _fx_rate_for_fill({"currency": f["currency"], "fx_rate_to_base": raw.get("fx_rate_to_base")})
+                fx = fill_fx_rate(f["currency"], raw.get("fx_rate_to_base"), known_fx)
                 f["fx_rate"] = fx
                 f["comm_usd"] = (float(f["commission"]) * fx) if f.get("commission") is not None else 0.0
+            fills = without_gifts(fills, self)
             existing_groups = self.list_manual_match_groups()
             existing_legacy = self.list_manual_pairings()
             pv = validate_and_preview_manual_match_group(

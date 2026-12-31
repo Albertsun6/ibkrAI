@@ -27,7 +27,7 @@ Before starting feature or bugfix work (and before creating or reusing a git wor
 
 ## 3. Repository Structural & Safety Gates
 - **Protected root files**: Never change the 铁律 section of root `CLAUDE.md` without explicit user approval (guarded by `scripts/check_ai_entry.py`), and never commit `.mcp.json`. Put Antigravity customizations in `.agents/rules/` and `.agents/skills/`.
-- **Order boundary**: `placeOrder(`, `.transmit = True`, and `reqGlobalCancel(` may ONLY appear in `restart/engine/src/ibkr_engine/trading/submit.py`.
+- **Order boundary**: `placeOrder(`, `.transmit = True`, and `reqGlobalCancel(` may ONLY appear in `restart/engine/src/ibkr_engine/trading/submit.py`; the auto-trade process has its own exit in `restart/papertrader/src/papertrader/` (every send goes through `guard.py`, ADR-0041/0042).
 - **File size gates**: Keep `runtime.py < 2100` lines (ratchet `< 1780`), `web/app.py < 480` lines, `web/static/desk.js < 1390` lines. Extract new route/runtime cohesive groups into `web/routes_*.py` and `engine_*.py`.
 - **Frontend gates**: Every JS `esc()` must delegate to `window.DeskCore.esc` or escape `'` as `&#39;`; `desk.css` forbids `font-size: 11px`/`12px` and keeps `10px` count == 1; business pages contain no prose paragraphs; 持仓（`#books-tbl`）与选股（`#desk-tbl`）共用 `DeskTable` 统一列表规范，涉及「列表页」列/行操作调整时须同步核查两处及 `table_config.py`。
   - **主题 Token 单一真源**：所有子样式表必须 100% 继承 `desk-tokens.css`，严禁在其它 `.css` 的任何选择器中重声明 `--c-*`、`--fs-*`、`--fw-*`、`--lb-*` 变量。

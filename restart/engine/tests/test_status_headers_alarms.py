@@ -97,8 +97,8 @@ def test_small_loss_truncates_to_plain_zero(engine, fake):
 
 def test_cushion_defaults_follow_five_percent_and_are_configurable():
     assert (DEFAULT_CUSHION_YELLOW, DEFAULT_CUSHION_ORANGE, DEFAULT_CUSHION_RED) == (0.05, 0.025, 0.0125)
-    assert cushion_threshold_phrase(0.05, 0.025, 0.0125) == "Cushion 阈值黄 5% / 橙 2.5% / 红 1.25%"
-    assert cushion_threshold_phrase(0.08, 0.04, 0.02) == "Cushion 阈值黄 8% / 橙 4% / 红 2%"
+    assert cushion_threshold_phrase(0.05, 0.025, 0.0125) == "缓冲低于：黄 5% / 橙 2.5% / 红 1.25%"
+    assert cushion_threshold_phrase(0.08, 0.04, 0.02) == "缓冲低于：黄 8% / 橙 4% / 红 2%"
     assert cushion_level(0.05, DEFAULT_CUSHION_YELLOW, DEFAULT_CUSHION_ORANGE, DEFAULT_CUSHION_RED) == "yellow"
     assert cushion_level(0.06, DEFAULT_CUSHION_YELLOW, DEFAULT_CUSHION_ORANGE, DEFAULT_CUSHION_RED) == "ok"
     assert cushion_level(0.025, DEFAULT_CUSHION_YELLOW, DEFAULT_CUSHION_ORANGE, DEFAULT_CUSHION_RED) == "orange"

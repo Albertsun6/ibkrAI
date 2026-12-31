@@ -278,6 +278,8 @@ def create_app(engine: Engine) -> FastAPI:
 
     from ibkr_engine.web.routes_setup import register_setup_routes
     register_setup_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
+    from ibkr_engine.web.routes_transfer import register_transfer_routes
+    register_transfer_routes(app, engine, deny_panel_api=deny_panel_api, actor_of=actor_of, ip_of=ip_of)
     if packaged_active():
         from ibkr_engine.web.routes_backup import register_backup_routes
 

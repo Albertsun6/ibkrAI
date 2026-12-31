@@ -1,4 +1,7 @@
-"""自动交易页：记预测、选策略、管回测清单。只读写 grid_window_forecasts 表和回测清单，不碰订单与草稿。"""
+"""自动交易页：记预测、选策略、改设置，给下单程序传话。这里不发单，也不碰订单与草稿。
+
+提交一条真下单的计划就等于同意它自己下单（ADR-0043），所以这个接口只给用户点的确认框用，AI 和语音不能调。
+"""
 
 from __future__ import annotations
 
@@ -10,7 +13,9 @@ from urllib.parse import quote
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from ibkr_engine.grid import auto_trade
+from ibkr_engine.grid import auto_trade, simulate
+from ibkr_engine.grid.paper import ACTIONS, leftovers
+from ibkr_engine.trading.side_check import check_sides
 from ibkr_engine.web.http_helpers import guard_panel_write, require_json_dict
 
 
@@ -27,13 +32,50 @@ def register_auto_trade_routes(
         """独立网页时期的老地址，转到面板里的页。"""
         return RedirectResponse("/#auto-trade" + (f"?symbol={quote(symbol)}" if symbol else ""), status_code=307)
 
+    def available_funds() -> float | None:
+        """账户可用资金，只用来粗算最多能买卖几股；没连上就空着。"""
+        try:
+            return float(engine.broker.account_extra()["AvailableFunds"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def program() -> Any:
+        """现在连着哪边，就管哪边的下单程序。"""
+        return engine.auto_trade_paper if engine.cfg.is_paper else engine.auto_trade_live
+
+    def paper_view() -> tuple[dict[str, Any], dict[str, Any]]:
+        paper, real = program(), not engine.cfg.is_paper
+        status = paper.status()
+        runs = status.pop("plans")
+        status.pop("code")
+        more = {"real": True} if real else {}
+        return {"ready": paper.ready(engine.cfg), **status, **more}, runs
+
+    @app.get("/api/auto-trade/paper")
+    def api_auto_trade_paper(request: Request):
+        """下单程序现在的样子，开着监控页时两秒取一次。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        view, runs = paper_view()
+        return JSONResponse({"ok": True, "paper": view, "runs": runs}, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/auto-trade/plans")
     def api_auto_trade_plans(request: Request):
         denied = deny_panel_api(request)
         if denied is not None:
             return denied
-        tested = auto_trade.listed_symbols(engine.store)
-        data = auto_trade.page_data(engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc(), tested)
+        data = auto_trade.page_data(engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc())
+        data["settings"] = auto_trade.settings(engine.store)
+        data["funds"] = available_funds()
+        sim = engine.auto_trade_sim
+        data["sim"] = {"ready": simulate.installed(), "running": sim.running(), "error": sim.error}
+        data["paper"], runs = paper_view()
+        for p in data["plans"]:
+            if p["live"]:
+                p["run"], p["sure"] = runs.get(p["plan_id"]), program().wants(p)
+                if p["state"] == "待开":
+                    p["left"] = leftovers(engine.broker, p["symbol"])
         return JSONResponse({"ok": True, **data}, headers={"Cache-Control": "no-store"})
 
     async def write(request: Request, action: Callable[[dict[str, Any]], Any]):
@@ -44,16 +86,44 @@ def register_auto_trade_routes(
         if bad is not None:
             return bad
         try:
-            await asyncio.to_thread(action, body)
+            result = await asyncio.to_thread(action, body)
         except auto_trade.PlanError as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-        return {"ok": True}
+        return {"ok": True, "plan_id": result} if isinstance(result, str) else {"ok": True}
 
     @app.post("/api/auto-trade/plans")
     async def api_auto_trade_save(request: Request):
         conn, data_dir, now = engine.store.conn, engine.cfg.data_dir, engine.clock.now_utc()
-        tested = auto_trade.listed_symbols(engine.store)
-        return await write(request, lambda body: auto_trade.save(conn, data_dir, now, body, tested, actor_of(request)))
+        ok, paper = program().ready(engine.cfg), engine.cfg.is_paper
+
+        def save(body: dict[str, Any]) -> str:
+            if body.get("live") and body.get("book", "paper") != ("paper" if paper else "live"):  # 没带的是旧页面，不当实盘
+                raise auto_trade.PlanError("合天现在连的是" + ("模拟盘" if paper else "实盘") + "，和页面上的不一样。刷新页面再提交")
+            symbol = str(body.get("symbol") or "").strip().upper()
+            rows = engine.desk_quotes(extra_symbols=[symbol])["rows"] if symbol and body.get("now") else []
+            auto_trade.check_new(body, next((r for r in rows if r["symbol"] == symbol), None), auto_trade.latest(conn))
+            real = bool(body.get("live")) and ok and not paper
+            if real:
+                engine.auto_trade_live.set_account(engine.cfg, engine.broker.managed_accounts())
+            pid = auto_trade.save(conn, data_dir, now, body, actor_of(request), ok and paper, ok and not paper, auto_trade.settings(engine.store)["lead"], True)
+            plans = auto_trade.latest(conn)
+            if real:
+                engine.auto_trade_live.approve(next(p for p in plans if p["plan_id"] == pid), actor_of(request))
+            program().wake(engine.cfg, plans, now.timestamp())
+            return pid
+
+        return await write(request, save)
+
+    @app.post("/api/auto-trade/check")
+    async def api_auto_trade_check(request: Request):
+        """确认框开着时问盈透：这个账户能不能买、能不能卖。用试算，不发单。"""
+        denied = guard_panel_write(request, engine, deny_panel_api, csrf_err_key="error")
+        if denied is not None:
+            return denied
+        body, bad = await require_json_dict(request)
+        if bad is not None:
+            return bad
+        return await asyncio.to_thread(check_sides, engine, body, actor=actor_of(request))
 
     @app.post("/api/auto-trade/plans/cancel")
     async def api_auto_trade_cancel(request: Request):
@@ -62,6 +132,23 @@ def register_auto_trade_routes(
             request, lambda body: auto_trade.cancel(conn, now, str(body.get("plan_id") or ""), actor_of(request))
         )
 
-    @app.post("/api/auto-trade/symbols")
-    async def api_auto_trade_symbols(request: Request):
-        return await write(request, lambda body: auto_trade.save_tested(engine.store, body.get("symbols")))
+    @app.post("/api/auto-trade/paper/act")
+    async def api_auto_trade_act(request: Request):
+        def act(body: dict[str, Any]) -> None:
+            action, price = body.get("action"), body.get("price") or 0
+            if action == "edit":
+                conn, now, actor = engine.store.conn, engine.clock.now_utc(), actor_of(request)
+                old, new = auto_trade.edited(conn, now, body, not engine.cfg.is_paper, auto_trade.settings(engine.store)["lead"], True)
+                return program().edit(old, new, lambda: auto_trade.record(conn, now, new, actor), actor)
+            if action not in ACTIONS or type(price) not in (int, float) or not 0 <= price < 1e7:
+                raise auto_trade.PlanError("指令不对")
+            if action == "hold":
+                pid, actor = str(body.get("plan_id") or ""), actor_of(request)
+                return program().stop(pid, lambda: auto_trade.drop(engine.store.conn, engine.clock.now_utc(), pid, actor), actor)
+            program().ask(action, str(body.get("plan_id") or ""), float(price), str(body.get("token") or "")[:40], actor_of(request))
+
+        return await write(request, act)
+
+    @app.post("/api/auto-trade/settings")
+    async def api_auto_trade_settings(request: Request):
+        return await write(request, lambda body: auto_trade.save_settings(engine.store, body))

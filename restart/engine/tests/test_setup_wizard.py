@@ -368,6 +368,17 @@ def test_probe_endpoint_never_dials_other_hosts_and_is_limited(fresh, monkeypatc
     assert codes.count(200) == 12 and codes[-1] == 400
 
 
+def test_read_only_is_asked_only_when_connected(fresh, fake, monkeypatch):
+    _, engine, client = fresh
+    asked = []
+    monkeypatch.setattr("ibkr_engine.web.routes_setup.read_only_checked", lambda host, port: asked.append((host, port)) or True)
+    monkeypatch.setattr(fake, "is_connected", lambda: False)
+    assert client.post("/api/setup/read-only", json={}).json() == {"ok": True, "read_only": None} and not asked
+    monkeypatch.setattr(fake, "is_connected", lambda: True)
+    assert client.post("/api/setup/read-only", json={}).json() == {"ok": True, "read_only": True}
+    assert asked == [(engine.cfg.ib_host, engine.cfg.ib_port)]
+
+
 # ---------- 重启 ----------
 
 

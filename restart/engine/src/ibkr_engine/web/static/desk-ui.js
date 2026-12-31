@@ -81,6 +81,11 @@
     "</div>";
   }
 
+  /* 收起 / 展开。up：内容在按钮上方展开（页面最底下那条） */
+  function foldButton(open, attr, up) {
+    return '<button type="button" class="dui-fold" ' + attr + ' aria-expanded="' + !!open + '" data-ai-exempt="pure-visual">' + (open ? "收起 " : "展开 ") + (open === !up ? "▴" : "▾") + "</button>";
+  }
+
   function segmented(opts) {
     var o = opts || {};
     return '<div class="dui-seg"' + tipAttr(o.tip) + ">" +
@@ -258,6 +263,17 @@
     });
   }
 
+  /* 第一行：页名、条数 … 设置值、按钮；第二行：筛选 … 搜索、列。哪页用不到就空着，位置不变。 */
+  function pageHead(opts) {
+    var o = opts || {};
+    return topPanel([
+      '<h1 class="dui-page-title">' + esc(o.title) + "</h1>" +
+        (o.count == null ? "" : '<span class="dui-muted" data-tip="' + esc(o.countTip || "总条数") + '"' + (o.countAttr ? " " + o.countAttr : "") + ">" + esc(o.count) + "</span>") +
+        '<div class="dui-spacer">' + (o.metaHtml || "") + (o.actionsHtml || "") + "</div>",
+      (o.filtersHtml || "") + '<div class="dui-spacer">' + (o.toolsHtml || "") + "</div>"
+    ]);
+  }
+
   function renderDeskTableBlock(opts) {
     var o = opts || {};
     var DT = root.DeskTable;
@@ -283,12 +299,14 @@
       headHtml = headHtml.replace(/(<th data-k="chk"[^>]*>)([\s\S]*?)(<\/th>)/, "$1" + o.chkAllHtml + "$3");
     }
     var bodyHtml = sorted.length ? sorted.map(function (row, idx) {
+      var left = 0;
       var rAttr = typeof o.rowAttr === "function" ? (o.rowAttr(row, idx) || "") : "";
       var cellsHtml = cols.map(function (col) {
         var w = (DT && typeof DT.colWidth === "function") ? DT.colWidth(col, st) : (col.w || 100);
         var style = "width:" + w + "px;min-width:" + w + "px";
-        var cell = typeof o.renderCell === "function" ? o.renderCell(row, col) : null;
-        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
+        if (col.stk) { style += ";left:" + left + "px"; left += w; }
+        var cell = col.k === "no" ? { html: esc(row.no || "") } : (typeof o.renderCell === "function" ? o.renderCell(row, col) : null);
+        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), col.stk ? "stk" : "", cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
         var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
         var ctip = cell && cell.tip ? tipAttr(cell.tip) : "";
         return '<td data-k="' + esc(col.k) + '" class="' + esc(cls) + '" style="' + style + '"' + ctip + ">" + inner + "</td>";
@@ -298,18 +316,20 @@
 
     var footHtml = "";
     if (typeof o.renderFootCell === "function" && sorted.length) {
+      var footLeft = 0;
       footHtml = "<tfoot><tr>" + cols.map(function (col) {
         var w = (DT && typeof DT.colWidth === "function") ? DT.colWidth(col, st) : (col.w || 100);
         var style = "width:" + w + "px;min-width:" + w + "px";
+        if (col.stk) { style += ";left:" + footLeft + "px"; footLeft += w; }
         var cell = o.renderFootCell(col);
-        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
+        var cls = [col.chk ? "chk" : (col.l ? "l" : "num"), col.stk ? "stk" : "", cell && cell.cls ? cell.cls : ""].filter(Boolean).join(" ");
         var inner = cell && typeof cell === "object" ? (cell.html != null ? cell.html : "") : (cell != null ? String(cell) : "");
         return '<td data-k="' + esc(col.k) + '" class="' + esc(cls) + '" style="' + style + '">' + inner + "</td>";
       }).join("") + "</tr></tfoot>";
     }
 
     var wAttr = tableElStyle.width ? (' style="' + (tableElStyle.minWidth === "0" ? "width:" + esc(tableElStyle.width) + ";" : "") + "min-width:" + esc(tableElStyle.width) + '"') : "";
-    return '<div class="dui-tablewrap"><table class="qt dui-dt"' + (o.tableId ? (' id="' + esc(o.tableId) + '"') : "") + wAttr + ">" +
+    return '<div class="dui-tablewrap"><table class="qt dui-dt' + (o.cls ? " " + esc(o.cls) : "") + '"' + (o.tableId ? (' id="' + esc(o.tableId) + '"') : "") + wAttr + ">" +
       '<thead' + (o.theadId ? (' id="' + esc(o.theadId) + '"') : "") + ">" + headHtml + "</thead>" +
       "<tbody>" + bodyHtml + "</tbody>" + footHtml + "</table></div>";
   }
@@ -319,8 +339,9 @@
     var rows = (o.rows || []).slice().sort(function (a, b) {
       return String(a.trade_date || "").localeCompare(String(b.trade_date || ""));
     });
-    var mode = o.mode === "daily" ? "daily" : "cum";
-    var title = mode === "daily" ? "单日已实现盈亏分布" : "累计已实现盈亏走势";
+    var small = !!o.small;  // 概览里的小图：和饼图一样高，只画柱子
+    var mode = o.mode === "daily" || o.mode === "net" ? o.mode : "cum";
+    var title = mode === "net" ? "每日总盈亏" : mode === "daily" ? "单日已实现盈亏分布" : "累计已实现盈亏走势";
     var rangeTxt = rows.length
       ? (esc(rows[0].trade_date || "") + " ～ " + esc(rows[rows.length - 1].trade_date || "") + " · " + rows.length + " 日")
       : "暂无活跃日";
@@ -330,7 +351,8 @@
       tip: "切换走势图口径",
       items: [
         { id: "cum", label: "累计盈亏" },
-        { id: "daily", label: "单日盈亏" }
+        { id: "daily", label: "单日盈亏" },
+        { id: "net", label: "总盈亏", tip: "含未实现，按每天净值变化算，已扣掉出入金" }
       ]
     });
 
@@ -338,7 +360,8 @@
     if (!rows.length) {
       chartBody = '<div class="dui-empty">暂无按日统计数据</div>';
     } else {
-      var W = 1220, H = 136, PL = 62, PR = 18, PT = 14, PB = 24;
+      var few = small && rows.length <= 7;
+      var W = small ? 480 : 1220, H = small ? 108 : 136, PL = small ? 0 : 62, PR = small ? 0 : 18, PT = small ? 16 : 14, PB = small ? 36 : 24;
       var vals = rows.map(function (r) { return Number(mode === "cum" ? (r.cum_net_pnl_usd || 0) : (r.net_pnl_usd || 0)); });
       var minV = Math.min.apply(null, [0].concat(vals));
       var maxV = Math.max.apply(null, [0].concat(vals));
@@ -347,12 +370,13 @@
       var yOf = function (v) { return PT + ((maxV - v) / span) * (H - PT - PB); };
       var y0 = yOf(0);
       var stepX = (W - PL - PR) / Math.max(1, rows.length);
-      var parts = ['<svg viewBox="0 0 ' + W + " " + H + '" class="dui-daily-svg" data-daily-mode="' + esc(mode) + '">'];
+      var parts = ['<svg viewBox="0 0 ' + W + " " + H + '" class="' + (small ? "dui-daily-small num" : "dui-daily-svg") + '" data-daily-mode="' + esc(mode) + '">'];
       parts.push('<line x1="' + PL + '" y1="' + y0.toFixed(1) + '" x2="' + (W - PR) + '" y2="' + y0.toFixed(1) + '" stroke="var(--c-line)" stroke-dasharray="3,3" />');
       var yTicks = [];
       if (maxV > 0.004) yTicks.push({ v: maxV, lbl: fmtNum(maxV, true) });
       yTicks.push({ v: 0, lbl: "0" });
       if (minV < -0.004) yTicks.push({ v: minV, lbl: fmtNum(minV, true) });
+      if (small) yTicks = [];
       yTicks.forEach(function (tk) {
         var ty = Math.max(PT + 8, Math.min(H - PB, yOf(tk.v) + 4));
         parts.push('<text x="' + (PL - 6) + '" y="' + ty.toFixed(1) + '" text-anchor="end" fill="var(--c-text-2)" font-size="11">' + esc(tk.lbl) + "</text>");
@@ -373,7 +397,7 @@
           parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.5" fill="' + col + '" style="cursor:pointer" data-lg-day-drill="' + esc(r.trade_date || "") + '" data-closed="' + String(Number(r.closed_count || 0)) + '" data-tip="' + esc(tip) + '" />');
         });
       } else {
-        var bw = Math.max(8, Math.min(28, stepX * 0.58));
+        var bw = small ? Math.min(38, stepX * 0.66) : Math.min(28, Math.max(rows.length > 100 ? 1 : 8, stepX * 0.58));
         rows.forEach(function (r, i) {
           var cx = PL + (i + 0.5) * stepX;
           var val = Number(r.net_pnl_usd || 0);
@@ -381,22 +405,24 @@
           var top = Math.min(y0, yv);
           var bh = Math.max(2, Math.abs(yv - y0));
           var col = val > 0.004 ? "var(--c-up)" : (val < -0.004 ? "var(--c-down)" : "var(--c-text-2)");
-          var tip = (r.trade_date || "") + " · 当日 " + fmtNum(val, true) + " · 累计 " + fmtNum(r.cum_net_pnl_usd || 0, true) + " · 点击下钻";
+          var tip = (r.trade_date || "") + " · 当日 " + fmtNum(val, true) + (mode === "net" ? "" : " · 累计 " + fmtNum(r.cum_net_pnl_usd || 0, true)) + (small ? "" : " · 点击下钻");
+          if (few) parts.push('<text x="' + cx.toFixed(1) + '" y="' + (val >= 0 ? top - 3 : top + bh + 15).toFixed(1) + '" text-anchor="middle" fill="' + col + '" font-size="13">' + esc((val > 0 ? "+" : val < 0 ? "−" : "") + Math.abs(Math.round(val)).toLocaleString("en-US")) + "</text>");
           parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + col + '" style="cursor:pointer" data-lg-day-drill="' + esc(r.trade_date || "") + '" data-closed="' + String(Number(r.closed_count || 0)) + '" data-tip="' + esc(tip) + '" />');
         });
       }
 
-      var stepLbl = Math.max(1, Math.ceil(rows.length / 8));
+      var stepLbl = small ? (few ? 1 : rows.length) : Math.max(1, Math.ceil(rows.length / 8));
       rows.forEach(function (r, i) {
         if (i === 0 || i === rows.length - 1 || i % stepLbl === 0) {
-          var cx = PL + (i + 0.5) * stepX;
-          parts.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--c-text-2)" font-size="11">' + esc(String(r.trade_date || "").slice(5)) + "</text>");
+          var edge = small && !few, cx = edge ? (i ? W : 0) : PL + (i + 0.5) * stepX;
+          parts.push('<text x="' + cx.toFixed(1) + '" y="' + (H - (small ? 2 : 6)) + '" text-anchor="' + (edge ? (i ? "end" : "start") : "middle") + '" fill="var(--c-text-2)" font-size="' + (small ? 13 : 11) + '">' + esc(String(r.trade_date || "").slice(5)) + "</text>");
         }
       });
       parts.push("</svg>");
       chartBody = parts.join("");
     }
 
+    if (small) return chartBody;
     return '<div class="dui-sym-chart" data-daily-chart="' + esc(mode) + '">' +
       '<div class="dui-sym-chart-head">' +
         '<div class="dui-daily-meta">' +
@@ -462,23 +488,16 @@
     "</div>";
   }
 
-  /* 弹框表单里的一格：标签 + 控件；full 占整行，说明放 tip。放在 .dui-form-grid 里用。 */
-  function formField(opts) {
-    var o = opts || {};
-    return '<label class="dui-form-field' + (o.full ? " is-full" : "") + '"' + tipAttr(o.tip) + ">" +
-      '<span class="dui-form-lbl"' + (o.labelId ? ' id="' + esc(o.labelId) + '"' : "") + ">" + esc(o.label || "") + "</span>" + (o.control || "") + "</label>";
-  }
-
   function modal(opts) {
     var o = opts || {};
     var maskAttr = o.maskAttr || 'data-dui-mask="1"';
     var closeAttr = o.closeAttr || 'data-dui-close="1"';
     var footHtml = o.footerHtml ? ('<div class="dui-modal-foot">' + o.footerHtml + "</div>") : "";
     return '<div class="dui-modal-mask" ' + maskAttr + ">" +
-      '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + '" role="dialog" aria-modal="true">' +
+      '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + (o.cls ? " " + esc(o.cls) : "") + '" role="dialog" aria-modal="true">' +
         '<div class="dui-modal-head">' +
           '<strong class="dui-modal-title">' + esc(o.title || "") + "</strong>" +
-          '<button type="button" class="dui-chip-x" ' + closeAttr + ' aria-label="关闭">×</button>' +
+          (o.headHtml || "") + '<button type="button" class="dui-modal-x" ' + closeAttr + ' aria-label="关闭">×</button>' +
         "</div>" +
         '<div class="dui-modal-body">' + (o.bodyHtml || "") + "</div>" +
         footHtml +
@@ -494,7 +513,9 @@
     computeDatePreset: computeDatePreset,
     SESSION_TIPS: SESSION_TIPS,
     topPanel: topPanel,
+    pageHead: pageHead,
     inlineStats: inlineStats,
+    foldButton: foldButton,
     segmented: segmented,
     dateQuick: dateQuick,
     sessionPicker: sessionPicker,
@@ -504,7 +525,6 @@
     expandableTable: expandableTable,
     barList: barList,
     errorBlock: errorBlock,
-    formField: formField,
     modal: modal,
     ownerInlineSelect: ownerInlineSelect,
     ownersOn: ownersOn,

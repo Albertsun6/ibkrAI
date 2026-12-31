@@ -93,6 +93,14 @@ def take_out_gift_fills(
     return kept, {"sales": sales, "left": left}
 
 
+def without_gifts(fills: list[dict[str, Any]], store: Any) -> list[dict[str, Any]]:
+    """人工匹配用的成交：和报告一样先拿走赠股，不然配好的一回到报告就失效。"""
+    from ibkr_engine.trader_reports import _default_trader_cfg
+
+    cfg = _default_trader_cfg(store.get_trader_config() if hasattr(store, "get_trader_config") else None)
+    return take_out_gift_fills(fills, {f["exec_id"]: f for f in fills}, cfg)[0]
+
+
 def take_out_gift_positions(positions: Any, sim: dict[str, Any]) -> list[Any]:
     """从券商持仓里减去剩余赠股；全是赠股就整行去掉。"""
     left = sim["gift"]["left"]
@@ -113,7 +121,7 @@ def take_out_gift_positions(positions: Any, sim: dict[str, Any]) -> list[Any]:
         px = float(get("market_price") or 0.0)
         if px > EPS and abs(sum(float(x["qty"]) for x in lots) - rest) <= _QTY_TOL:
             # 券商均价混了赠股成本，剩下的按自己买入的价格算
-            unreal = sum((px - float(x["price"])) * float(x["qty"]) * float(x["fx_rate"]) - float(x["open_comm_usd"]) for x in lots)
+            unreal = sum((px - float(x["price"])) * float(x["qty"]) - float(x["open_comm_usd"]) / float(x["fx_rate"]) for x in lots)
         else:
             unreal = float(get("unrealized_pnl") or 0.0) * rest / qty
         out.append(dict(pd, qty=rest, unrealized_pnl=unreal))

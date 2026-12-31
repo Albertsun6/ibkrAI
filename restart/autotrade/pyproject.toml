@@ -1,0 +1,21 @@
+[project]
+name = "autotrade"
+version = "0.1.0"
+description = "「自动交易」的事后模拟：真实行情加假成交。不连 Gateway，不下单"
+requires-python = "==3.12.*"
+license = "GPL-3.0-only"
+dependencies = ["nautilus_trader==1.231.0"]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

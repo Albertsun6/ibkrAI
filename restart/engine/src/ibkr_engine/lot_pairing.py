@@ -14,11 +14,27 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from itertools import groupby
 from typing import Any
 
 EPS = 1e-9
+
+
+_OPTION_CODE_RE = re.compile(r"([A-Z][A-Z.]{0,5})\d?\s*\d{6}[CP]\d{8}")
+
+
+def option_root(symbol: str) -> str:
+    """期权长代码里的股票代码：「AAPL  261218C00200000」→「AAPL」；不是长代码返回空。"""
+    m = _OPTION_CODE_RE.fullmatch(str(symbol or "").strip().upper())
+    return m.group(1) if m else ""
+
+
+def option_under_stock(sec_type: str, symbol: str, contract_desc: str, underlying: str = "") -> tuple[str, str]:
+    """报表里期权的代码是合约长代码：换成它的股票代码，长代码留在合约说明里，合约标识不变。"""
+    stock = (underlying or option_root(symbol)) if sec_type == "OPT" else ""
+    return (stock, contract_desc or symbol) if stock and stock != symbol else (symbol, contract_desc)
 
 
 def contract_key_for_fill(fill: dict[str, Any]) -> str:
@@ -69,6 +85,15 @@ def order_contract_fills(fills: list[dict[str, Any]]) -> list[dict[str, Any]]:
             pos += q if str(x.get("side") or "").upper() == "BOT" else -q
         out.extend(items)
     return out
+
+
+def _leg_prices(st: dict[str, Any]) -> dict[str, float]:
+    """反手那笔成交后来拆过股：平掉的是拆股前的价，新开的是拆股后的价。别的成交只有一个价，返回空的。"""
+    f, factor = st["fill"], float(st["fill"].get("split_factor") or 1.0)
+    if abs(factor - 1.0) < 1e-9 or st["close_qty"] <= EPS or st["open_qty"] <= EPS:
+        return {}
+    raw = float(f["price"]) * factor
+    return {"close_leg_price": raw, "open_leg_price": raw * (float(f["qty"]) / factor - st["close_qty"]) / st["open_qty"]}
 
 
 def _classify_contract_fills(ordered: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -144,8 +169,9 @@ def _simulate_contract(
     manual_rules: list[dict[str, Any]],
     *,
     strict_manual: bool = False,
+    with_candidates: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], str | None]:
-    """对单一 (account, contract_key) 执行「手动优先 + 其余 FIFO」全历史模拟。"""
+    """对单一 (account, contract_key) 执行「手动优先 + 其余 FIFO」全历史模拟。候选开仓只有改配弹窗用，成交多时很慢，报告不要它。"""
     states = _classify_contract_fills(ordered)
     by_id = {st["exec_id"]: st for st in states}
 
@@ -158,8 +184,11 @@ def _simulate_contract(
     has_manual_close: set[str] = set()
 
     def _record_pair(open_st: dict[str, Any], close_st: dict[str, Any], qty: float, mode: str) -> None:
-        of = open_st["fill"]
-        cf = close_st["fill"]
+        of, cf = open_st["fill"], close_st["fill"]
+        if legs := _leg_prices(open_st):
+            of = dict(of, price=legs["open_leg_price"])
+        if legs := _leg_prices(close_st):
+            cf = dict(cf, price=legs["close_leg_price"])
         spread = _calc_spread_pnl(of, cf, qty)
         direction = "long" if of["side"] == "BOT" else "short"
         item = {
@@ -285,7 +314,7 @@ def _simulate_contract(
 
         # 构造平仓候选开仓列表（允许跨筛选区间查看更早开仓）
         candidates: list[dict[str, Any]] = []
-        if st["close_qty"] > EPS:
+        if with_candidates and st["close_qty"] > EPS:
             manual_map_this = {p["open_exec_id"]: float(p["qty"]) for p in c_pairs_sorted if p["mode"] == "manual"}
             all_map_this: dict[str, float] = defaultdict(float)
             for p in c_pairs_sorted:
@@ -347,6 +376,7 @@ def _simulate_contract(
             "close_pairings": c_pairs_sorted,
             "open_pairings": o_pairs_sorted,
             "candidates": candidates,
+            **_leg_prices(st),
         }
 
     return out, None

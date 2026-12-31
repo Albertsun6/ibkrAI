@@ -29,6 +29,7 @@
   var articleCache = {};
   var loadingArticles = {};
   var analyzingNews = {};
+  var aiNotes = {};
 
   function $(id) {
     return global.document.getElementById(id);
@@ -102,6 +103,16 @@
     if (String(n.ai_stage || "") === "pending") return '<span class="fn-via is-pending">AI分析中…</span>';
     if (String(n.via || "") === "llm") return '<span class="fn-via is-ai">AI解读</span>';
     return '<span class="fn-via">规则</span>';
+  }
+
+  /* 新闻什么时候发的，按顶栏第二个时钟的时区；不是今天的带上日期，秒数和美东时间放提示里 */
+  function newsTime(n) {
+    var at = new Date(n.published_at || ""), el = document.getElementById("top-clocks");
+    if (isNaN(at)) return "";
+    var get = function (k) { return (el && el.getAttribute && el.getAttribute(k)) || ""; }, tz = get("data-local-tz") || "Asia/Hong_Kong";
+    var show = function (d, zone) { return d.toLocaleString("sv-SE", { timeZone: zone }); };
+    var text = show(at, tz), today = text.slice(0, 10) === show(new Date(), tz).slice(0, 10);
+    return ' <span class="fn-via" title="' + esc(text + " " + (get("data-local-label") || "香港") + " / " + show(at, "America/New_York") + " 美东") + '">' + esc((today ? "" : text.slice(5, 10) + " ") + text.slice(11, 16)) + "</span>";
   }
 
   function noticeMetaTag(n) {
@@ -201,10 +212,17 @@
     var fetchFn = global.fetch;
     if (!key || !fetchFn || analyzingNews[key]) return;
     analyzingNews[key] = 1;
+    delete aiNotes[key];
     if (btnEl) {
       btnEl.disabled = true;
       btnEl.textContent = "⏳ AI分析中…";
     }
+    var done = function (note) {
+      delete analyzingNews[key];
+      if (note) aiNotes[key] = note;
+      lastRenderFp = "";
+      renderList(lastNotices);
+    };
     var tok = (global.DeskCore && global.DeskCore.csrfToken && global.DeskCore.csrfToken()) || "";
     var hdrs = { Accept: "application/json", "Content-Type": "application/json" };
     if (tok) hdrs["X-CSRF-Token"] = tok;
@@ -214,9 +232,8 @@
       headers: hdrs,
       body: JSON.stringify({ key: key }),
     })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
       .then(function (data) {
-        delete analyzingNews[key];
         if (data && data.ok && data.analysis) {
           for (var i = 0; i < lastNotices.length; i++) {
             var n = lastNotices[i];
@@ -234,22 +251,12 @@
           if (data.content_zh) {
             articleCache[key] = { ok: true, content_zh: data.content_zh, full_available: !!data.full_available };
           }
-          lastRenderFp = "";
-          renderList(lastNotices);
+          done(data.ai_note ? (data.analysis.via === "llm" ? "AI 解读失败：" : "改用规则：") + data.ai_note : "");
           return;
         }
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = "✨ AI解读";
-        }
+        done("AI 解读失败" + (data && data.error ? "：" + data.error : ""));
       })
-      .catch(function () {
-        delete analyzingNews[key];
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = "✨ AI解读";
-        }
-      });
+      .catch(function () { done("AI 解读失败：没连上"); });
   }
 
   function line(n, opts) {
@@ -311,7 +318,8 @@
         esc(artKey) +
         '" data-tts-idle-label="🔈 朗读全文">🔈 朗读全文</button>' : "") +
         aiBtn +
-        "</span></p>"
+        "</span></p>" +
+        (!compact && aiNotes[artKey] ? '<p class="fn-news-reason">' + esc(aiNotes[artKey]) + "</p>" : "")
       );
     }
     if (n && n.kind && n.kind !== "fill") {
@@ -366,7 +374,7 @@
         var extraBadges = "";
         if (isNewsNotice(n)) {
           var st = newsStanceMeta(n);
-          extraBadges = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n);
+          extraBadges = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n) + newsTime(n);
         }
         return (
           '<li data-notice-id="' +
@@ -435,7 +443,7 @@
           var stanceHtml = "";
           if (isNewsNotice(n)) {
             var st = newsStanceMeta(n);
-            stanceHtml = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n);
+            stanceHtml = ' <span class="fn-stance ' + st.cls + '">' + st.label + "</span> " + newsViaBadge(n) + newsTime(n);
           }
           return (
             '<div class="' +

@@ -86,7 +86,7 @@
     }
     if (state.person && state.person !== "all" && ownersOn()) qs.push("person=" + encodeURIComponent(state.person));
     if (state.tab === "journal" && state.kind && state.kind !== "all") qs.push("kind=" + encodeURIComponent(state.kind));
-    if (state.tab === "journal" && state.query) qs.push("q=" + encodeURIComponent(state.query));
+    if (state.tab === "journal" && state.query) qs.push("q=" + encodeURIComponent(state.query.trim()));
     return qs.join("&");
   }
 
@@ -111,11 +111,11 @@
     }
     var alerts = [];
     if (!valAvail) alerts.push(U.esc(gl.valuation_error || "实盘持仓读取失败，未实现估值暂不可用"));
+    if ((gl.no_fx_symbols || []).length) alerts.push(U.esc(gl.no_fx_symbols.join("、")) + " 没有汇率，没算进未实现");
+    if ((gl.no_fx_fills || []).length) alerts.push(U.esc(gl.no_fx_fills.join("、")) + " 的成交还没有汇率，已实现暂按 1 比 1 算，对账单到了会改正");
     var pCount = (gl.pending_reconcile_count || 0) + (gl.needs_review_count || 0);
     if (pCount > 0) {
-      var pendInt = Number(gl.pending_interest_usd || 0);
-      var pendHint = Math.abs(pendInt) > 0.005 ? "（含待复核重叠期间利息 " + U.fmtNum(pendInt, true) + " 暂未计入净利润）" : "";
-      alerts.push("存在 " + pCount + " 项待结单或迁移待复核记录" + pendHint + "，待美股收盘对账单核平或复核。");
+      alerts.push("存在 " + pCount + " 项待结单或迁移待复核记录，待美股收盘对账单核平或复核。");
     }
     var banner = alerts.length ? '<div class="dui-batch-bar"><span>' + alerts.join(" · ") + "</span></div>" : "";
 
@@ -140,7 +140,7 @@
       var kids = (sec.rows || []).map(function (r) {
         return '<tr class="dui-subrow">' +
           "<td>" + U.esc(r.label) + "</td>" +
-          '<td class="num ' + (r.amount_usd === null ? "dui-muted" : U.pnlCls(r.amount_usd)) + '">' + fmtGlAmt(r.amount_usd, "估值暂不可用") + "</td>" +
+          '<td class="num ' + (r.amount_usd === null ? "dui-muted" : U.pnlCls(r.amount_usd)) + '">' + fmtGlAmt(r.amount_usd, r.na_text || "估值暂不可用") + "</td>" +
           '<td class="num"><button type="button" class="dui-link" data-bk-drill="' + U.esc(r.drill_kind || "all") + '">' + U.esc(r.drill_label || "明细") + "</button></td>" +
         "</tr>";
       }).join("");
@@ -223,7 +223,7 @@
           return { html: U.fmtNum(r.raw_amount || 0, false) + " " + U.esc(r.currency || "") };
         }
         if (col.k === "amount_usd") {
-          return { html: U.fmtNum(r.amount_usd || 0, true), cls: U.pnlCls(r.amount_usd) };
+          return { html: U.fmtNum(r.amount_usd, true), cls: U.pnlCls(r.amount_usd) };
         }
         if (col.k === "note") {
           return { html: U.esc(r.note || "—") + (r.needs_review ? ' <span class="dui-badge is-warn">待复核</span>' : "") };
@@ -318,13 +318,13 @@
       allPeople().map(function (p) { return { id: p.id, label: p.name + (p.active === false ? " (已停用)" : "") }; })
     );
 
-    var row1Acts = state.tab === "journal"
-      ? (U.button({ label: "列设置", attr: 'data-bk-cols-btn="1" data-dt-cols-btn="1"', tip: "自定义显示列、列序与恢复默认" }) +
-         U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) +
-         U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }))
-      : U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间台账 CSV" });
-
-    var row1 =
+    var journal = state.tab === "journal";
+    var topHtml = U.pageHead({
+      title: "记账",
+      count: journal ? (d.journal || d.entries || []).length : null,
+      actionsHtml: U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }) +
+        (journal ? U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) : ""),
+      filtersHtml:
       U.segmented({
         attr: "data-bk-tab",
         value: state.tab,
@@ -347,10 +347,7 @@
         tip: "按归属汇总或过滤",
         options: personOpts
       }) : "") +
-      '<div class="dui-spacer">' + row1Acts + "</div>";
-
-    var row2 = state.tab === "journal" ? (
-      U.select({
+      (journal ? U.select({
         dataAttr: 'data-bk-kind="1"',
         value: state.kind,
         tip: "按科目筛选明细流水",
@@ -364,12 +361,13 @@
           { id: "expense", label: "订阅与运营费用" },
           { id: "payout", label: "已分配分润" }
         ]
-      }) +
-      U.input({ type: "text", dataAttr: 'data-bk-q="1"', placeholder: "代码或备注", value: state.query, tip: "按代码、科目或备注搜索" }) +
-      U.button({ label: "重置", attr: 'data-bk-reset="1"', tip: "重置过滤条件" })
-    ) : null;
-
-    var topHtml = U.topPanel(row2 ? [row1, row2] : [row1]);
+      }) : ""),
+      toolsHtml: journal
+        ? U.input({ type: "text", dataAttr: 'data-bk-q="1"', placeholder: "代码或备注", value: state.query, tip: "按代码、科目或备注搜索" }) +
+          U.button({ label: "重置", attr: 'data-bk-reset="1"', tip: "重置过滤条件" }) +
+          U.button({ label: "列", attr: 'data-bk-cols-btn="1" data-dt-cols-btn="1"', tip: "列设置" })
+        : ""
+    });
     var bodyHtml = "";
     if (state.error) {
       bodyHtml = U.errorBlock({ message: state.error, retryAttr: 'data-bk-retry="1"' });
@@ -381,7 +379,10 @@
       bodyHtml = renderGlBody(d, U);
     }
 
+    var was = document.activeElement, typing = was && was.hasAttribute && was.hasAttribute("data-bk-q") ? was.selectionStart : -1;
     host.innerHTML = topHtml + bodyHtml + renderAddModal(d, U);
+    var box = typing >= 0 && host.querySelector("[data-bk-q]");
+    if (box) { box.focus(); box.setSelectionRange(typing, typing); }  // 整页重画，光标放回去接着打
     if (state.tab === "journal" && root.LedgerSchemas) {
       root.LedgerSchemas.bindTable("bk-journal-thead", "bk_journal", state.journalSort, function (nextSort) {
         state.journalSort = nextSort;
@@ -391,6 +392,7 @@
     bindOnce(host);
   }
 
+  var _queryTimer = 0;
   function load() {
     var seq = ++state.reqSeq;
     state.loading = true;
@@ -626,8 +628,9 @@
       var t = ev.target;
       if (!t || !t.getAttribute) return;
       if (t.hasAttribute("data-bk-q")) {
-        state.query = (t.value || "").trim();
-        load();
+        state.query = t.value || "";
+        clearTimeout(_queryTimer);
+        _queryTimer = setTimeout(load, 250);
         return;
       }
       if (t.hasAttribute("data-bk-f")) {

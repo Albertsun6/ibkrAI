@@ -56,6 +56,7 @@ BREAKS = {
     "新技能漏写": (lambda: {".agents/skills/new-one/SKILL.md": "---\nname: new-one\n---\n\n# 新技能\n"}, "new-one/SKILL.md：正文第一行"),
     "规则没有文件头": (lambda: _swap(RULE, "---\ntrigger: always_on\n---\n", ""), "缺有效的 trigger"),
     "新组件没写进清单": (lambda: _swap(mod.DESK_UI, "    modal: modal,", "    modal: modal,\n    brandNew: brandNew,"), "没写 DeskUI.brandNew"),
+    "扩展库的新组件没写进清单": (lambda: _swap(mod.DESK_UI_PLAN, "pie: pie,", "pie: pie, brandNew: brandNew,"), "没写 DeskUI.brandNew"),
     "清单里的组件已删": (lambda: _swap(mod.DESK_UI, "    barList: barList,\n", ""), "DeskUI.barList 已经没有了"),
 }
 

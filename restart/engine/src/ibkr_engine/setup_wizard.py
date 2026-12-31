@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from ibkr_engine import features
+from ibkr_engine import features, packaged
 from ibkr_engine.config import ConfigError, EngineConfig, _default_port, load_config
 from ibkr_engine.constants import LOCAL_HOSTS
 from ibkr_engine.news.fetch import forget_source_failures
@@ -40,7 +40,7 @@ from ibkr_engine.secrets import (
     save_secret,
 )
 
-STEPS = ("welcome", "gateway", "trading", "timezone", "features", "people", "flex", "ai", "news", "push", "finish")
+STEPS = ("welcome", "ai", "gateway", "trading", "timezone", "features", "people", "flex", "news", "push", "finish")
 _CONFIG_ENV = {
     "terminal": "IBKR_ENGINE_IB_TERMINAL",
     "host": "IBKR_ENGINE_IB_HOST",
@@ -120,6 +120,7 @@ def setup_status(engine: Any) -> dict[str, Any]:
     return {
         "ok": True,
         "pending": state.get("status") == "pending",
+        "moved": state.get("moved") is True,
         "step": state.get("step") if state.get("step") in STEPS else STEPS[0],
         "settings": {
             "terminal": saved.ib_terminal,
@@ -144,6 +145,7 @@ def setup_status(engine: Any) -> dict[str, Any]:
             "trade_confirm_query_id": store.get_meta("flex.trade_confirm_query_id") or "",
         },
         "restart_needed": _restart_needed(cfg, saved),
+        "can_import": packaged.active(),
         "restart_supported": getattr(updater, "_restart_cb", None) is not None,
     }
 
@@ -219,6 +221,8 @@ def save_features(engine: Any, body: dict[str, Any]) -> list[str]:
     if _uses_custom_file(cfg):
         raise SetupError("面板启动时指定了单独的配置文件，网页里不能改这些设置。")
     for name in body:
+        if features.missing(name):
+            raise SetupError(features.closed_body(name)["error"])
         if features.env_value(name) is not None:
             raise SetupError(f"「{features.LABELS[name]}」由环境变量固定，网页里不能改。")
     with _write_lock:

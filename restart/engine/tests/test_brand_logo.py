@@ -93,3 +93,13 @@ def test_theme_css_switches_logo():
 def test_brand_svgs_packaged():
     toml = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"web/static/brand/*"' in toml
+
+
+def test_font_is_bundled_and_served_without_login(engine):
+    """数字和英文的字体跟着合天走，不靠外网；安装包也要带上。"""
+    css = (WEB / "static" / "app.css").read_text(encoding="utf-8")
+    name = re.search(r'url\("(fonts/[^"]+)"\)', css).group(1)
+    res = TestClient(create_app(engine)).get(f"/static/{name}")
+    assert res.status_code == 200 and res.content[:4] == b"wOF2"
+    assert (WEB / "static" / "fonts" / "Inter-LICENSE.txt").exists()
+    assert '"web/static/fonts/*"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")

@@ -10,6 +10,7 @@
    - `.transmit = True` / `transmit=True`：物理上**仅允许**出现在 `restart/engine/src/ibkr_engine/trading/submit.py`（连 `ib/fake.py` 与测试文件均禁止）。
    - `placeOrder(`：生产代码仅限 `trading/submit.py`（仅 `ib/fake.py` 抛错桩与 `test_no_place_order.py` 例外）。
    - `reqGlobalCancel(`：生产代码仅限 `trading/submit.py`（仅 `test_no_place_order.py`、`test_confirmed_submit.py`、`test_conditions_and_oca.py` 例外）。
+   - 自动交易另有一个报单口 `restart/papertrader/src/papertrader/`，发单只经 `guard.py`，由 `papertrader/tests/test_guard.py` 守住（ADR-0041、ADR-0042）。
 2. **环境隔离**：
    - `8787` 为实盘守护服务（`com.fengge.ibkr-engine`），本机语音栈另含 `18081` 离线唤醒/ASR（`com.fengge.ibkr-local-stt`）与按需启用的 `18082` 固定意图模型（`com.fengge.ibkr-local-intent`）；浏览器巡检在 `8787` 上**绝对只读**，严禁点击提交、确认、改价或撤单；
    - 任何带交互写入的端到端试单/改撤验证必须使用独立目录与 `8788` 模拟盘/沙箱端口。

@@ -40,7 +40,7 @@ log = logging.getLogger("ibkr_engine.voice_live_stt")
 
 TRANSCRIBE_LIVE_MODEL = "models/gemini-transcribe-live-1"
 TRANSCRIBE_LIVE_FALLBACK_MODEL = "models/gemini-3.5-transcribe-live"
-TRANSCRIBE_HTTP_MODEL = "gemini-3.5-transcribe"
+TRANSCRIBE_HTTP_MODEL = "gemini-transcribe-1"
 WARM_IDLE_TTL_SEC = 75.0
 WARM_MAX_AGE_SEC = 480.0
 WARM_MAX_GLOBAL = 2
@@ -327,7 +327,7 @@ async def transcribe_pcm_fast_fallback(
     wake_keyword: str = DEFAULT_WAKE_KEYWORD,
     provider: str = "",
 ) -> dict[str, Any]:
-    """上游流式 WS 超时/故障时的热连接池 HTTP 极速兜底（先走 gemini-3.5-transcribe，再回落 Hydrogen）。"""
+    """上游流式 WS 超时/故障时的热连接池 HTTP 极速兜底（先走 gemini-transcribe-1，再回落 Hydrogen）。"""
     allowed, reason = is_cloud_voice_stream_allowed(engine, provider=provider)
     if not allowed:
         return {"ok": False, "text": "", "error": reason, "auth_denied": True}
@@ -630,7 +630,7 @@ async def run_voice_transcribe_ws(
             return
         read_only = bool(turn.read_only or msg.get("read_only"))
         allow_esc = bool(turn.allow_cloud_escalate and not read_only and (msg.get("allow_cloud_escalate", True) is not False))
-        mode = turn.mode
+        mode = msg.get("mode") if msg.get("mode") in {"dispatch", "transcribe_only"} else turn.mode  # 说完才定：点「发送」还是「填入」
         prov = turn.provider
         ctx = turn.context
 
@@ -782,7 +782,7 @@ async def run_voice_transcribe_ws(
                 await _emit_terminal({"type": "fast_done", "turn_id": turn.turn_id, "voice_ctrl": "empty", "heard": clean_text})
                 return
             if res.get("status") == "escalate_cloud" and allow_esc and not read_only:
-                await _emit_terminal({"type": "escalate_cloud", "turn_id": turn.turn_id, "text": clean_text})
+                await _emit_terminal({"type": "escalate_cloud", "turn_id": turn.turn_id, "text": str(res.get("utterance") or clean_text)})
                 return
 
             if res.get("ok") and res.get("status") not in {"probe_cancelled"}:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 import shutil
 import subprocess
 from dataclasses import replace
@@ -438,7 +440,7 @@ global.PanelRender = { apply() {} };
 function fail(msg) { throw new Error(msg); }
 function click(target) {
   if (!listeners.click || !listeners.click.length) fail("no click");
-  listeners.click[0]({ target, preventDefault() {} });
+  listeners.click[0]({ target, preventDefault() {}, stopPropagation() {} });
 }
 require(process.argv[1]);
 const api = global.FillNotices;
@@ -551,7 +553,17 @@ click({
 });
 if (idsOf(pop.innerHTML).join() !== "t2,t3,t4") fail("queue promote " + idsOf(pop.innerHTML).join());
 if (calls.length) fail("unexpected post");
-console.log("ok");
+
+// AI 解读没成要写出原因，不能悄悄变回原样
+api.onSnapshot({ messages: [{ id: "nw", kind: "news", title: "News", tier: "A", via: "rule", read: false }], message_unread: 1 });
+global.fetch = () => Promise.resolve({ ok: false, status: 429, json: () => Promise.resolve({ ok: false, error: "AI 分析请求过于频繁" }) });
+const ai = { disabled: false, textContent: "", getAttribute() { return "nw"; } };
+click({ closest(sel) { return sel === "[data-news-ai]" ? ai : null; } });
+setImmediate(() => {
+  if (!list.innerHTML.includes("AI 解读失败：AI 分析请求过于频繁")) fail("silent ai failure " + list.innerHTML);
+  if (!list.innerHTML.includes('data-news-ai="nw"')) fail("no retry button");
+  console.log("ok");
+});
 """
     proc = subprocess.run(
         [node, "-e", script, str(WEB / "static" / "fill-notices.js")],
@@ -560,3 +572,17 @@ console.log("ok");
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert "ok" in proc.stdout
+
+
+def test_news_card_shows_publish_time_in_the_second_clock_zone():
+    js = (WEB / "static" / "fill-notices.js").read_text(encoding="utf-8")
+    body = js.split("  function newsTime(n) {", 1)[1].split("\n  }\n", 1)[0]
+    code = (
+        "const esc = String, document = { getElementById: () => null };"
+        "function newsTime(n) {" + body + "}"
+        "console.log(JSON.stringify([newsTime({ published_at: '2020-01-02T18:05:09Z' }), newsTime({ published_at: new Date().toISOString() }), newsTime({})]))"
+    )
+    old, today, none = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert ">01-03 02:05<" in old and "2020-01-03 02:05:09 香港 / 2020-01-02 13:05:09 美东" in old
+    assert re.search(r">\d\d:\d\d<", today) and none == ""
+    assert js.count("newsViaBadge(n) + newsTime(n)") == 2

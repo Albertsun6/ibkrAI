@@ -187,7 +187,7 @@ class AccountFollower:
         return self.enabled and not self._bound()
 
     def readonly_note(self, status: Any) -> str:
-        """新安装能下单时，不沿用「已封死」的旧说明。确认只读、环境变量关了下单、老安装照旧。"""
+        """新安装能下单时说清看哪里。确认只读、环境变量关了下单、老安装用通用说明。"""
         if self.enabled and self.engine.cfg.trading_enabled and not status.confirmed:
             return READONLY_FOLLOW_NOTE
         return status.warning

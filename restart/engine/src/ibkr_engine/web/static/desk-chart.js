@@ -73,9 +73,11 @@
       : (prevFills || []);
     cachedSnapFills[s] = nextFills;
     if (el && el._symbol === s) {
+      var len = (el._fullBars || []).length, wasHome = el._pinnedRight && el._rightPad === defaultRightPad(el._view, len, el);
       el._refLines = nextRefs;
       el._stockOrders = nextOrds;
       el._stockFills = nextFills;
+      if (wasHome) el._rightPad = defaultRightPad(el._view, len, el);
     }
     return JSON.stringify(prevRefs || []) !== JSON.stringify(nextRefs) ||
       JSON.stringify(prevOrds || []) !== JSON.stringify(nextOrds) ||
@@ -160,6 +162,7 @@
   }
 
   function isBig(el) { return !!(el && el.id === "big-chart"); }
+  function canZoom(el) { return isBig(el) || !!(el && el._levels); }  // 自动交易的图也能缩放拖动，但不带画线和图上改单
   function barKey(bar) {
     if (!bar) return "";
     var d = String(bar.date || ""), t = String(bar.time || "");
@@ -173,7 +176,13 @@
     return fullLen;
   }
 
-  function defaultRightPad(view, fullLen) {
+  function defaultRightPad(view, fullLen, el) {
+    var home = homeSpanFor(view, fullLen), few = view === "intraday" || view === "d5" || !!MIN_VIEWS[view];  // 右边空出一块，标签不压在线上：挂单多的多留
+    if (el && el._levels) return Math.round(home * 0.4);
+    if (isBig(el) && fullLen >= 10 && (few || (el._stockOrders || []).length)) {
+      var need = Math.min(0.35, 130 / Math.max(1, el.clientWidth - 150));  // 窄图要多留，才放得下一个标签
+      return Math.round(home * ((el._stockOrders || []).length ? Math.max(0.25, el.clientWidth ? need / (1 - need) : 0) : 0.08));
+    }
     if (fullLen >= 10 && view !== "intraday" && view !== "d5") return view === "1min" ? 2 : 3;
     return 0;
   }
@@ -315,7 +324,7 @@
     var when = barField(bar, ["time", "date", "t"]);
     var date = barField(bar, ["date"]);
     var stamp = (date && when && date !== when) ? (date + " " + when) : when;
-    if (stamp && bar && bar.session_zh) stamp += " · " + String(bar.session_zh);
+    if (stamp && bar) stamp += (window.DeskCore && DeskCore.localText ? DeskCore.localText(bar) : "") + (bar.session_zh ? " · " + String(bar.session_zh) : "");
     var open = barField(bar, ["open", "o"]);
     var high = barField(bar, ["high", "h"]);
     var low = barField(bar, ["low", "l"]);
@@ -441,24 +450,6 @@
       if (!qty || !isFinite(cost) || cost <= 0 || cost >= 1e9) return;
       lines.push({ price: cost, kind: "cost", label: "持仓 " + fmtNum(cost, 2) });
     });
-    var trd = trading();
-    if (trd && trd.extractStockOrders) {
-      trd.extractStockOrders(target, source).forEach(function (ord) {
-        lines.push({ price: ord.price, kind: ord.kind, label: ord.label, isOrder: true, ordKey: ord.ordKey, canAmend: ord.canAmend, canCancel: ord.canCancel });
-      });
-      return lines;
-    }
-    (source.orders || source.open_orders || []).forEach(function (o) {
-      if (!o || normSym(o.symbol) !== target) return;
-      if (String(o.sec_type || "STK").toUpperCase() !== "STK" || o.expiry || Number(o.strike) > 0 || o.right) return;
-      var st = String(o.status || "");
-      if (st === "Cancelled" || st === "ApiCancelled" || st === "Filled" || st === "Inactive") return;
-      var ot = String(o.order_type || "").toUpperCase(), lmt = Number(o.limit_price), stp = Number(o.stop_price);
-      var px = (isFinite(lmt) && lmt > 0 && lmt < 1e9) ? lmt : (isFinite(stp) && stp > 0 && stp < 1e9 && ot !== "MKT" ? stp : NaN);
-      if (!isFinite(px)) return;
-      var isSell = String(o.side || "").toUpperCase() === "SELL" || String(o.side || "").toUpperCase() === "SLD";
-      lines.push({ price: px, kind: isSell ? "sell" : "buy", label: (ot.indexOf("STP") >= 0 ? "止损 " : (isSell ? "卖单 " : "买单 ")) + fmtNum(px, 2) });
-    });
     return lines;
   }
 
@@ -491,7 +482,7 @@
     if (!full || !full.length) return;
     var fullLen = full.length;
     var visSlots = Math.max(1, vEnd - vStart);
-    var maxPad = isBig(el) ? maxRightPadFor(visSlots) : 0;
+    var maxPad = canZoom(el) ? maxRightPadFor(visSlots) : 0;
     var maxTotal = fullLen + maxPad;
     if (visSlots > maxTotal) visSlots = maxTotal;
     if (vStart < 0) {
@@ -503,7 +494,7 @@
       vStart = Math.max(0, vEnd - visSlots);
     }
     if (vEnd > fullLen) {
-      el._rightPad = isBig(el) ? Math.min(maxPad, vEnd - fullLen) : 0;
+      el._rightPad = canZoom(el) ? Math.min(maxPad, vEnd - fullLen) : 0;
       el._winF = { start: Math.max(0, Math.min(fullLen - 1, vStart)), end: fullLen };
       el._pinnedRight = true;
     } else {
@@ -523,7 +514,7 @@
     var visSlots = Math.max(1, (f.end - f.start) + rp);
     var vEnd = f.end + rp + deltaBars;
     var minEnd = Math.min(fullLen, visSlots);
-    var maxEnd = fullLen + (isBig(el) ? maxRightPadFor(visSlots) : 0);
+    var maxEnd = fullLen + (canZoom(el) ? maxRightPadFor(visSlots) : 0);
     vEnd = Math.max(minEnd, Math.min(maxEnd, vEnd));
     el._rangeId = "";
     applyWindowSlots(el, vEnd - visSlots, vEnd);
@@ -537,14 +528,14 @@
     var rp = el._rightPad || 0;
     var curSlots = Math.max(1, (f.end - f.start) + rp);
     var minSlots = Math.min(5, fullLen);
-    var maxSlots = fullLen + (isBig(el) ? rp : 0);
+    var maxSlots = fullLen + (canZoom(el) ? rp : 0);
     var nextSlots = Math.max(minSlots, Math.min(maxSlots, curSlots * factor));
     if (Math.abs(nextSlots - curSlots) < 0.01) return;
     var anchorRatio = typeof ratio === "number" && isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0.5;
     var anchorSlot = f.start + curSlots * anchorRatio;
     var nextStart = anchorSlot - nextSlots * anchorRatio;
     var nextEnd = nextStart + nextSlots;
-    var maxEnd = fullLen + (isBig(el) ? rp : 0);
+    var maxEnd = fullLen + (canZoom(el) ? rp : 0);
     if (nextEnd > maxEnd) {
       nextEnd = maxEnd;
       nextStart = Math.max(0, nextEnd - nextSlots);
@@ -566,7 +557,7 @@
       el._anchorRightKey = barKey(el._fullBars[Math.max(0, Math.round(span) - 1)]);
     } else {
       el._winF = { start: Math.max(0, fullLen - span), end: fullLen };
-      el._rightPad = isBig(el) ? defaultRightPad(el._view, fullLen) : 0;
+      el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen, el) : 0;
       el._pinnedRight = true;
       el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
     }
@@ -577,9 +568,9 @@
   function resetChartZoom(el) {
     if (!el || !el._fullBars || !el._fullBars.length) return;
     var fullLen = el._fullBars.length;
-    var homeSpan = isBig(el) ? homeSpanFor(el._view, fullLen) : fullLen;
+    var homeSpan = canZoom(el) ? homeSpanFor(el._view, fullLen) : fullLen;
     el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
-    el._rightPad = isBig(el) ? defaultRightPad(el._view, fullLen) : 0;
+    el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen, el) : 0;
     el._pinnedRight = true;
     el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
     el._yScale = 1;
@@ -634,6 +625,7 @@
       var scaled = trd.scaleYRange(el._yRange.lo, el._yRange.hi, factor, readChartMetrics(el).log);
       if (scaled) { el._yRange = scaled; redrawZoomedChart(el); return; }
     }
+    if (el._levels && !el._yRange && trd && trd.scaleYRange) { var now = readChartMetrics(el); el._yRange = trd.scaleYRange(now.lo, now.hi, factor, now.log); redrawZoomedChart(el); return; }
     var cur = typeof el._yScale === "number" && isFinite(el._yScale) && el._yScale > 0 ? el._yScale : 1;
     var next = Math.max(0.35, Math.min(4.0, cur * factor));
     if (Math.abs(next - cur) < 0.002) return;
@@ -663,7 +655,7 @@
     }
     el._winF = { start: sIdx, end: eIdx };
     el._pinnedRight = eIdx >= fullLen;
-    el._rightPad = el._pinnedRight ? defaultRightPad(el._view, fullLen) : 0;
+    el._rightPad = el._pinnedRight ? defaultRightPad(el._view, fullLen, el) : 0;
     el._anchorRightKey = barKey(full[Math.max(0, eIdx - 1)]);
     el._rangeId = pr.rangeId || "";
     el._yScale = 1;
@@ -703,7 +695,7 @@
     if (!isSubView) {
       var fullLen = bars.length;
       el._fullBars = bars.slice();
-      if (!isBig(el)) {
+      if (!canZoom(el)) {
         var gSpan = homeSpanFor(el._view, fullLen);
         el._winF = { start: Math.max(0, fullLen - gSpan), end: fullLen };
         el._win = deriveWin(el._winF, fullLen);
@@ -735,7 +727,7 @@
         var homeSpan = homeSpanFor(el._view, fullLen);
         el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
         el._pinnedRight = true;
-        el._rightPad = defaultRightPad(el._view, fullLen);
+        el._rightPad = defaultRightPad(el._view, fullLen, el);
         el._anchorRightKey = barKey(el._fullBars[fullLen - 1]);
         el._rangeId = "";
         el._hasWin = true;
@@ -766,26 +758,37 @@
     renderBox.logScale = !(el._view === "intraday" || el._view === "d5") && !!prefs.logScale;
     renderBox.showBands = !!prefs.showBands;
     var baseRefs = prefs.showHoldings ? ((el._refLines || (el._symbol && cachedSnapHoldings[el._symbol]) || []).slice()) : [];
+    var ords = prefs.showHoldings && !el._levels && el._symbol && trd && trd.orderRefs ? el._stockOrders || cachedSnapOrders[el._symbol] || [] : [];
+    if (ords.length) baseRefs = baseRefs.concat(trd.orderRefs(ords, el._ordSel, isBig(el) ? el._ordDragState : null));
     if (el._symbol) {
       getSymbolAlerts(el._symbol).forEach(function (a) {
         baseRefs.push({ kind: "alert", price: a.price, label: (a.armed ? "预警 " : "已触发 ") + fmtNum(a.price, 2) });
       });
     }
+    if (el._levels) {  // 自动交易详情页：只画这条计划的线，每条都要看得见
+      baseRefs = el._levels;
+      var ys = baseRefs.map(function (r) { return r.price; });
+      bars.forEach(function (b) { ys.push(Number(b.high), Number(b.low)); });
+      if (liveInfo.price !== null) ys.push(liveInfo.price);
+      var yLo = Math.min.apply(null, ys), yHi = Math.max.apply(null, ys), yPad = (yHi - yLo) * 0.06;
+      renderBox.yRange = { lo: yLo - yPad, hi: yHi + yPad };
+    }
     if (baseRefs.length) renderBox.refLines = baseRefs;
-    if (isBig(el)) {
+    if (canZoom(el)) {
       renderBox.rightPad = el._rightPad || 0;
+      renderBox.pctBase = liveInfo.base !== null ? liveInfo.base : (chart || {}).prev_close;
       if (el._yRange && isFinite(el._yRange.lo) && isFinite(el._yRange.hi) && el._yRange.hi > el._yRange.lo) renderBox.yRange = el._yRange;
       if (el._lockedPadR > 0) renderBox.lockedPadR = el._lockedPadR;
-      renderBox.hasOrderOverlay = !!(trd && trd.renderOverlays && el.parentNode);
-      if (prefs.showHoldings && Array.isArray(el._stockOrders) && el._stockOrders.length) renderBox.nearOrderPrices = el._stockOrders.map(function (o) { return o.price; });
-      if (el._ordDragState && el._ordDragState.active) renderBox.draggingOrder = el._ordDragState;
-      if (trd && trd.matchFillsToBars && prefs.showHoldings) {
-        var matchedFills = trd.matchFillsToBars(bars, el._stockFills || [], el._view, !!el._rth);
-        renderBox.barFills = matchedFills;
-        var fMap = {};
-        matchedFills.forEach(function (entry) { fMap[entry.idx] = entry; });
-        el._barFillMap = fMap;
-      } else { el._barFillMap = null; }
+    }
+    if (trd && trd.matchFillsToBars && (el._levels || isBig(el) && prefs.showHoldings)) {
+      var matchedFills = trd.matchFillsToBars(bars, el._stockFills || [], el._view, !!el._rth);
+      renderBox.barFills = matchedFills;
+      var fMap = {};
+      matchedFills.forEach(function (entry) { fMap[entry.idx] = entry; });
+      el._barFillMap = fMap;
+    } else { el._barFillMap = null; }
+    if (isBig(el)) {
+      if (ords.length) renderBox.nearOrderPrices = trd.mergeSamePrice(ords).map(function (o) { return o.price; });
       renderBox.drawings = resolveDrawingsForWindow(el, bars, i0);
       renderBox.measure = resolveMeasureForWindow(el, i0, bars.length);
     }
@@ -813,6 +816,8 @@
       var zoomed = el._fullBars && el._win && (el._win.start > 0 || el._win.end < el._fullBars.length);
       if (el.classList && el.classList.toggle) el.classList.toggle("is-zoomed", !!zoomed);
       syncChromePostDraw(el);
+    } else if (canZoom(el)) {
+      bindCrosshair(el); if (el._lastHoverClient) el._paintHoverAt(el._lastHoverClient.x, el._lastHoverClient.y);
     }
     return true;
   }
@@ -1077,7 +1082,7 @@
   function clearCrosshair(el) {
     if (!el) return;
     syncAxisOcclude(el, null, 1);
-    [".xhair", ".xhair-y", ".xhair-px", ".xhair-pct", ".xhair-tm"].forEach(function (sel) { var node = el.querySelector(sel); if (node) node.remove(); });
+    [".xhair", ".xhair-y", ".xhair-px", ".xhair-pct", ".xhair-tm", ".xhair-dot", ".xhair-at"].forEach(function (sel) { var node = el.querySelector(sel); if (node) node.remove(); });
   }
 
   function ensureOverlay(el, cls) {
@@ -1127,7 +1132,7 @@
       topInset: attr("data-top-inset", 10), botInset: attr("data-bot-inset", 10),
       lo: svg ? Number(svg.getAttribute("data-lo")) : NaN, hi: svg ? Number(svg.getAttribute("data-hi")) : NaN,
       log: svg ? svg.getAttribute("data-log") === "1" : false,
-      n: Math.max(1, n), slots: Math.max(1, attr("data-slots", n)),
+      n: Math.max(1, n), slots: Math.max(1, attr("data-slots", n)), pct: attr("data-pct", 0),
       base: baseRaw !== null && baseRaw !== "" ? Number(baseRaw) : NaN
     };
   }
@@ -1228,7 +1233,8 @@
       var fullIdx = Math.max(0, Math.min(el._fullBars.length - 1, i0 + barIdx));
       var px = svgToPrice(sy, m);
 
-      if (toolMode === "hline" && isFinite(px) && px > 0) {
+      var tool = isBig(el) ? toolMode : "pan";
+      if (tool === "hline" && isFinite(px) && px > 0) {
         var list = loadDrawings(el._symbol, el._view);
         list.push({ type: "hline", price: Number(px.toFixed(4)) });
         saveDrawings(el._symbol, el._view, list);
@@ -1239,7 +1245,7 @@
         return;
       }
 
-      if (toolMode === "trend" && isFinite(px) && px > 0) {
+      if (tool === "trend" && isFinite(px) && px > 0) {
         var key = barKey(el._fullBars[fullIdx]);
         if (!trendAnchor) {
           trendAnchor = { t0: key, p0: Number(px.toFixed(4)) };
@@ -1259,7 +1265,7 @@
         return;
       }
 
-      if (toolMode === "measure" || event.shiftKey) {
+      if (tool === "measure" || isBig(el) && event.shiftKey) {
         var mKey = barKey(el._fullBars[fullIdx]);
         var mPrice = isFinite(px) ? Number(px.toFixed(4)) : Number(el._fullBars[fullIdx].close || 0);
         measDrag = { i0: fullIdx, t0: mKey, p0: mPrice };
@@ -1426,12 +1432,12 @@
       var sx = mx / Math.max(0.001, m.scaleX), sy = my / Math.max(0.001, m.scaleY);
       var plotLeftPx = m.plotL * m.scaleX, plotRightPx = (m.plotL + m.plotW) * m.scaleX;
       var slot = svgToSlot(sx, m), n = el._bars.length, inBars = slot >= 0 && slot < n;
-      var i = Math.max(0, Math.min(n - 1, slot)), bar = el._bars[i] || {}, trdMove = trading();
+      var i = Math.max(0, Math.min(n - 1, slot)), bar = el._bars[i] || {}, trdMove = isBig(el) ? trading() : null;
       var fillMk = targetEl && targetEl.closest ? targetEl.closest(".sd-fill-mk") : null;
       if (fillMk && trdMove && trdMove.showFillTip) trdMove.showFillTip(el, m, Number(fillMk.getAttribute("data-fill-bar")), fillMk.getAttribute("data-fill-side"), clientX, clientY);
       else if (inBars && el._barFillMap && el._barFillMap[i] && trdMove && trdMove.showFillTip) trdMove.showFillTip(el, m, i, null, clientX, clientY);
       else if (trdMove && trdMove.hideFillTip) trdMove.hideFillTip(el);
-      paintOhlc(bar, el);
+      if (isBig(el)) paintOhlc(bar, el);
       var snapX = slotCenterX(slot, m) * m.scaleX;
       var vLine = ensureOverlay(el, "xhair");
       vLine.style.left = snapX.toFixed(1) + "px";
@@ -1444,16 +1450,25 @@
         pxTag.textContent = fmtNum(cursorPx, 2); pxTag.style.top = my.toFixed(1) + "px"; pxTag.style.left = (plotRightPx + 3).toFixed(1) + "px"; pxTag.style.minWidth = Math.max(44, Math.floor(m.rect.width - plotRightPx - 5)) + "px";
         syncAxisOcclude(el, my, m.scaleY);
         if (trdMove && trdMove.positionXhairPlus) trdMove.positionXhairPlus(el, m, my, cursorPx);
-        var oldPct = el.querySelector(".xhair-pct"); if (oldPct) oldPct.remove();
+        if (m.pct > 0) {
+          var pctTag = ensureOverlay(el, "xhair-pct");
+          pctTag.textContent = signedPctText((cursorPx / m.pct - 1) * 100); pctTag.style.top = my.toFixed(1) + "px"; pctTag.style.width = Math.max(44, Math.floor(plotLeftPx - 5)) + "px";
+        }
       } else {
         syncAxisOcclude(el, null, 1);
         if (trdMove && trdMove.hideXhairPlus) trdMove.hideXhairPlus();
         [".xhair-y", ".xhair-px", ".xhair-pct"].forEach(function (sel) { var node = el.querySelector(sel); if (node) node.remove(); });
       }
+      var at = inBars ? Number(bar.close) : NaN, atY = at > 0 && at >= m.lo && at <= m.hi ? StockDetail.priceToY(at, m) * m.scaleY : NaN;
+      if (isFinite(atY)) {  // 竖线碰到曲线的地方点一下，写那一刻的价
+        var dot = ensureOverlay(el, "xhair-dot"), atTag = ensureOverlay(el, "xhair-at");
+        dot.style.left = atTag.style.left = snapX.toFixed(1) + "px"; dot.style.top = atTag.style.top = atY.toFixed(1) + "px";
+        atTag.textContent = fmtNum(at, 2); atTag.classList.toggle("is-left", snapX > plotRightPx - 80);
+      } else [".xhair-dot", ".xhair-at"].forEach(function (sel) { var node = el.querySelector(sel); if (node) node.remove(); });
       var tmText = slot < n ? barField(bar, ["time", "date", "t"]) : "";
       if (tmText) {
-        var tmTag = ensureOverlay(el, "xhair-tm");
-        tmTag.textContent = String(tmText); tmTag.style.left = Math.max(36, Math.min(m.rect.width - 36, snapX)).toFixed(1) + "px";
+        var tmTag = ensureOverlay(el, "xhair-tm"); tmTag.textContent = String(tmText) + (window.DeskCore && DeskCore.localText ? DeskCore.localText(bar) : "");
+        tmTag.style.left = Math.max(36, Math.min(m.rect.width - 36, snapX)).toFixed(1) + "px";
       } else { var oldTm = el.querySelector(".xhair-tm"); if (oldTm) oldTm.remove(); }
     }
     el._paintHoverAt = paintHoverAt;
@@ -1461,7 +1476,7 @@
     el.addEventListener("mousemove", function (event) {
       if (drag || yDrag || measDrag || !el._bars || !el._bars.length) return;
       el._lastHoverClient = { x: event.clientX, y: event.clientY };
-      if (toolMode === "trend" && trendAnchor && el._fullBars) {
+      if (isBig(el) && toolMode === "trend" && trendAnchor && el._fullBars) {
         var m = readChartMetrics(el);
         var sx = (event.clientX - m.rect.left) / Math.max(0.001, m.scaleX);
         var sy = (event.clientY - m.rect.top) / Math.max(0.001, m.scaleY);
@@ -1536,9 +1551,9 @@
     });
   }
 
-  function ingestLiveQuote(symbol, q, sess) {
-    var el = $("big-chart");
-    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (window._sTab && window._sTab !== "图表")) return false;
+  function ingestLiveQuote(symbol, q, sess, host) {  // host：不是个股页那张大图时，给出是哪张
+    var el = host || $("big-chart");
+    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (!host && window._sTab && window._sTab !== "图表")) return false;
     var sym = normSym(symbol);
     if (!el._symbol || el._symbol !== sym) return false;
     lastSessionExt = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);
@@ -1663,7 +1678,7 @@
           var nxt = Object.assign({}, o);
           if (ev.limitPrice != null && isFinite(Number(ev.limitPrice)) && Number(ev.limitPrice) > 0) {
             nxt.limitPrice = Number(ev.limitPrice);
-            if (nxt.priceField === "limit" || nxt.orderType !== "STP") nxt.price = Number(ev.limitPrice);
+            if (nxt.priceField === "limit") nxt.price = Number(ev.limitPrice);
           }
           if (ev.stopPrice != null && isFinite(Number(ev.stopPrice)) && Number(ev.stopPrice) > 0) {
             nxt.stopPrice = Number(ev.stopPrice);
@@ -1782,7 +1797,7 @@
       if (allView === curView && full.length) {
         el._winF = { start: 0, end: full.length };
         el._pinnedRight = true;
-        el._rightPad = defaultRightPad(curView, full.length);
+        el._rightPad = defaultRightPad(curView, full.length, el);
         el._rangeId = "all";
         redrawZoomedChart(el);
       } else {

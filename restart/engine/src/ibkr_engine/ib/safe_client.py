@@ -13,6 +13,7 @@ from typing import Any
 
 from ibkr_engine.constants import FORBIDDEN_SUBMIT_METHODS, WRITE_ACCESS_METHODS
 from ibkr_engine.ib.readonly import parse_ib_error
+from ibkr_engine.trading.order_ack import ERR_KIND_CANCELLED, classify_order_error
 
 _GUARD_INSTALLED = False
 _PERMIT = threading.local()
@@ -28,6 +29,14 @@ class OrderSubmitForbidden(RuntimeError):
             "所有意向单停在「待确认」。请本人在 TWS / IB Gateway 里下单。"
         )
         self.method = method
+
+
+class NotConnectedError(OrderSubmitForbidden):
+    """发送前就断线了，肯定没发出去。ibapi 断线时只回调 504、不抛错，不先查会当成发出去了。"""
+
+    def __init__(self) -> None:
+        RuntimeError.__init__(self, "和 IB Gateway 的连接断了，没发出去")
+        self.method = "disconnected"
 
 
 class WriteAccessForbidden(RuntimeError):
@@ -222,6 +231,7 @@ def bind_and_cancel_manual_orders_client0(
     matched: dict[int, int] = {}
     acked: set[int] = set()
     fatal_err: dict[str, str] = {}
+    refused: dict[int, str] = {}
 
     class _BindCancelApp(EWrapper, EClient):
         def __init__(self) -> None:
@@ -276,7 +286,12 @@ def bind_and_cancel_manual_orders_client0(
                         acked.add(int(reqId))
                         if len(acked) >= len(matched):
                             done_ev.set()
-            elif code in {135, 136, 161, 201, 10147, 10148}:
+            elif code in {10147, 10148}:
+                # 二选一单被连带撤掉时也回这两个码。等它的状态，等到「已撤」就算成功。
+                with lock:
+                    if int(reqId) in matched:
+                        refused[int(reqId)] = f"手动单撤单被拒（{code} {msg}）"
+            elif code in {135, 136, 161, 201}:
                 with lock:
                     if int(reqId) in matched:
                         fatal_err.setdefault("code", f"cancel_err_{code}")
@@ -308,6 +323,10 @@ def bind_and_cancel_manual_orders_client0(
         for bound_oid, _pid in to_cancel:
             app.cancelOrder(int(bound_oid), cancel_arg)
         if not done_ev.wait(timeout=max(2.5, float(timeout_sec))):
+            with lock:
+                why = next((txt for oid, txt in refused.items() if oid not in acked), "")
+            if why:
+                return {"ok": False, "code": "cancel_refused", "message": why}
             return {"ok": False, "code": "cancel_ack_timeout", "message": "等待 TWS 手动单撤单回执超时，已中止平仓以防超卖"}
         with lock:
             err_snap = dict(fatal_err)
@@ -474,7 +493,7 @@ def open_bound_manual_order_client0(
                 elif code == 321:
                     state["err"] = {"code": "readonly_321", "message": f"IB Gateway 处于只读模式（Error 321），无法改价：{msg}"}
                     open_end_ev.set(); ack_ev.set()
-                elif (state["amended"] or open_end_ev.is_set()) and int(state["bound_oid"]) != 0 and int(reqId) == int(state["bound_oid"]) and code in {103, 104, 105, 110, 135, 136, 161, 201, 202, 387, 463, 10147, 10148}:
+                elif (state["amended"] or open_end_ev.is_set()) and int(state["bound_oid"]) != 0 and int(reqId) == int(state["bound_oid"]) and classify_order_error(code, msg, action="amend") in {"reject", ERR_KIND_CANCELLED}:
                     state["err"].setdefault("code", f"amend_err_{code}")
                     state["err"].setdefault("message", f"手动单改价被拒（{code} {msg}）")
                     ack_ev.set()
