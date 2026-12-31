@@ -413,10 +413,19 @@ class Server:
             if fresh:
                 self._tell("look", {}, "", cid, oid, perm)  # 别人的单变了，只提醒去拉一份
             return
-        for leg in self.ledger.open_legs(cid, oid):
+        legs = self.ledger.open_legs(cid, oid)
+        old = {"old": True} if status in _LIVE and any(self._old_news(leg, tuple(extra.values())) for leg in legs) else {}
+        for leg in legs:
             self._apply(leg, status, perm, filled)
         if fresh:
-            self._tell("status", {"status": status, "filled": filled, **extra}, "", cid, oid, perm)
+            self._tell("status", {"status": status, "filled": filled, **extra, **old}, "", cid, oid, perm)
+
+    def _old_news(self, leg: Any, terms: tuple) -> bool:
+        """改单还在等回话，盈透说的却是改之前的样子，或者没带价格：不能当成改好了。真改好了会带着新价来。"""
+        if leg["kind"] != "amend" or leg["state"] not in _WAITING_ANSWER:
+            return False
+        bodies = [(json.loads(x["body"]), x["idx"]) for x in self.ledger.before(self.cid, leg["order_id"], leg["n"])]
+        return not terms or any(_terms(unpack(b["order"] if "order" in b else b["legs"][i]["order"])) == terms for b, i in bodies)
 
     def _apply(self, leg: Any, status: str, perm: int, filled: float) -> None:
         if status in _GONE:

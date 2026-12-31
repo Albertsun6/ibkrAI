@@ -104,12 +104,39 @@ def test_second_amend_waits_for_its_own_answer(desk):
 def test_other_commands_news_is_not_this_ones_answer(desk):
     """同一张单，前一条指令晚到的「认了」，不能当成这次改单改好了。"""
     oid = desk.place().order_ids[0]
-    first = desk.c.ledger.latest(71, oid)
+    first = desk.c.ledger.latest(71, oid)[0]
     desk.gw.quiet = True
     c, o = one(1.7)
     desk.c.amend(new_command_id(), "d1", oid, c, o)
     desk.c.ledger.tell("leg", {"idx": 0, "state": "acked", "note": ""}, cmd_id=first, client_id=71, order_id=oid)
     assert desk.c.wait_order_ack(oid, 0.5)["timed_out"]
+
+
+def test_late_answer_to_the_old_price_is_not_a_yes(desk):
+    """下单的回话晚到，说的还是旧价。那时已经改到 1.7，不能说改好了。"""
+    desk.gw.slow = 0.1
+    oid = desk.place().order_ids[0]
+    c, o = one(1.7)
+    desk.gw.quiet = True  # 网关还没回下单那句，改单它不吭声
+    desk.gw.slow = 0.0
+    desk.c.amend(new_command_id(), "d1", oid, c, o)
+    assert desk.c.wait_order_ack(oid, 0.6)["timed_out"]
+
+
+@pytest.mark.parametrize("back", [1.7, 1.65])
+def test_answer_with_a_new_price_is_a_yes(desk, back):
+    """盈透把价格收成别的数也算改了，交给上面去提示不一致。"""
+    oid = desk.place().order_ids[0]
+    assert desk.c.wait_order_ack(oid)["accepted"]
+    desk.gw.quiet = True
+    c, o = one(1.7)
+    desk.c.amend(new_command_id(), "d1", oid, c, o)
+    assert desk.wait(lambda: desk.gw.book[71, oid].order.lmtPrice == 1.7)
+    desk.gw.book[71, oid].order.lmtPrice = back
+    with desk.gw.lock:
+        desk.gw._open(71, (71, oid))
+    got = desk.c.wait_order_ack(oid)
+    assert got["accepted"] and got["observed"]["limit_price"] == back
 
 
 def test_cancel_and_whatif(desk):

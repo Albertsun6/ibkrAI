@@ -45,6 +45,9 @@ class OldDesk:
     def cancelled(self, order_id: int) -> bool:
         return False
 
+    def lost(self, order_id: int) -> bool:
+        return False
+
     def _host(self, name: str) -> Any:
         return next((getattr(x, name) for x in (self.broker, self.gw) if callable(getattr(x, name, None))), None)
 

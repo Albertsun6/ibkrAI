@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`250` 个业务模块（共 `109142` 行） · 前端静态 JS：`91` 个文件（共 `56551` 行）
+- 后端 Python：`250` 个业务模块（共 `109176` 行） · 前端静态 JS：`91` 个文件（共 `56551` 行）
 - HTTP/WS 路由：`184` 条 · SQLite 表：`36` 张 · 自动化测试：`232` 个文件 · 架构 ADR：`44` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -98,14 +98,14 @@
 - `restart/engine/src/ibkr_engine/notify.py` (82L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
 - `restart/engine/src/ibkr_engine/orderd/__main__.py` (60L) — 启动下单程序。平时由合天拉起（keeper.py），合天停了它接着跑。
 - `restart/engine/src/ibkr_engine/orderd/bell.py` (46L) — 叫醒对方。只是提醒「去看表」，丢了也没事，两边另外都会定时看。
-- `restart/engine/src/ibkr_engine/orderd/client.py` (244L) — 合天这边的接头：把确认过的整组单交给下单程序，等它回话。合天自己不发单。
+- `restart/engine/src/ibkr_engine/orderd/client.py` (253L) — 合天这边的接头：把确认过的整组单交给下单程序，等它回话。合天自己不发单。
 - `restart/engine/src/ibkr_engine/orderd/codec.py` (42L) — 合约和订单存进指令表再原样取出来。只认 ibapi 自己的类，存的是它们的全部字段。
 - `restart/engine/src/ibkr_engine/orderd/ids.py` (108L) — 跨程序领单号。手动和自动各跑各的，靠一个小文件错开单号。
 - `restart/engine/src/ibkr_engine/orderd/keeper.py` (72L) — 合天这边：保证下单程序一直在跑。不在就拉起，连着拉不起来就越隔越久。
-- `restart/engine/src/ibkr_engine/orderd/ledger.py` (316L) — 手动单的账：合天往里写指令，下单程序领走、逐张记、写回结果。
+- `restart/engine/src/ibkr_engine/orderd/ledger.py` (322L) — 手动单的账：合天往里写指令，下单程序领走、逐张记、写回结果。
 - `restart/engine/src/ibkr_engine/orderd/manual_wire.py` (273L) — 只给手动用的两样：一键全撤，和用 0 号改撤盈透软件里手动挂的单。自动交易不引用这个文件。
 - `restart/engine/src/ibkr_engine/orderd/place.py` (69L) — 下单程序用到的文件放哪、现在该用哪份代码。合天和下单程序都从这里取，两边不会各说各的。
-- `restart/engine/src/ibkr_engine/orderd/server.py` (539L) — 下单程序主体。一个线程做所有决定：领指令、发出、听回话、记账。
+- `restart/engine/src/ibkr_engine/orderd/server.py` (548L) — 下单程序主体。一个线程做所有决定：领指令、发出、听回话、记账。
 - `restart/engine/src/ibkr_engine/orderd/wire.py` (167L) — 公共发送层：手动和自动都从这里把单送到盈透。
 - `restart/engine/src/ibkr_engine/owner_change.py` (227L) — 归属修改的影响预览、改前记录与撤销（ADR-0036 补充）：预览只在内存账本副本上试算，绝不写真账本。
 - `restart/engine/src/ibkr_engine/owner_defaults.py` (72L) — 归属的默认值。新库只有「我」一个人；拆分前建的库继续用当年的两人默认（ADR-0037）。
@@ -188,7 +188,7 @@
 - `restart/engine/src/ibkr_engine/trading/ib_error_zh.py` (289L) — IBKR 常见拒单与警告消息中文化（仅用于面向用户的展示层，不修改底层英文审计原文）。
 - `restart/engine/src/ibkr_engine/trading/locks.py` (25L) — 按合约维度的进程内串行互斥锁（叶子模块，零业务依赖，用于打破循环依赖）。
 - `restart/engine/src/ibkr_engine/trading/manual_amend.py` (475L) — ADR-0016：TWS 手动单（clientId=0）单笔受控绑定改价的一次性令牌与参数校验模块。
-- `restart/engine/src/ibkr_engine/trading/order_ack.py` (622L) — 订单回执分类、纸盘账号实名防呆与无锁状态确认。
+- `restart/engine/src/ibkr_engine/trading/order_ack.py` (632L) — 订单回执分类、纸盘账号实名防呆与无锁状态确认。
 - `restart/engine/src/ibkr_engine/trading/order_checks.py` (1184L) — 共享的委托归属证明、挂单快照 fail-closed 读取、并发锁、统一取整与出站核对（严禁包含报单/撤单调用）。
 - `restart/engine/src/ibkr_engine/trading/reconcile.py` (631L) — 未知发送结果自动对账、预写记录原子清理与未决手动改单防重锁（严禁包含报单/撤单调用）。
 - `restart/engine/src/ibkr_engine/trading/side_check.py` (34L) — 新建自动交易时，拿盈透的试算问一遍这个账户能不能买、能不能卖。只问不发单，结果只提醒、不拦。

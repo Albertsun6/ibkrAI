@@ -225,10 +225,16 @@ class Ledger:
     def unsure(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT l.*, c.kind, c.n FROM legs l JOIN commands c USING(cmd_id) WHERE l.state=? ORDER BY c.n, l.idx", (UNSURE,)).fetchall()
 
-    def latest(self, client_id: int, order_id: int) -> str:
-        """最近一次动这张单的指令。"""
-        row = self.db.execute("SELECT c.cmd_id FROM legs l JOIN commands c USING(cmd_id) WHERE l.client_id=? AND l.order_id=? ORDER BY c.n DESC LIMIT 1", (client_id, order_id)).fetchone()
-        return str(row[0]) if row else ""
+    def before(self, client_id: int, order_id: int, n: int) -> list[sqlite3.Row]:
+        """第 n 条指令之前，下单和改单各要的是什么。"""
+        return self.db.execute(
+            "SELECT c.body, l.idx FROM legs l JOIN commands c USING(cmd_id) WHERE l.client_id=? AND l.order_id=? AND c.n<? AND c.kind IN ('place', 'amend')", (client_id, order_id, n)
+        ).fetchall()
+
+    def latest(self, client_id: int, order_id: int) -> tuple[str, int]:
+        """最近一次动这张单的指令，和发它之前的最后一条事件。"""
+        row = self.db.execute("SELECT c.cmd_id, l.since FROM legs l JOIN commands c USING(cmd_id) WHERE l.client_id=? AND l.order_id=? ORDER BY c.n DESC LIMIT 1", (client_id, order_id)).fetchone()
+        return (str(row[0]), int(row[1])) if row else ("", 0)
 
     def halves(self) -> list[str]:
         """一组没发全、已发的还没到头的指令。盈透先认了主单再断线也算；组里有一张本人后来改过就不算，那时可能已经放行。"""

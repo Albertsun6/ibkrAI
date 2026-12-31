@@ -53,7 +53,9 @@ class Gw:
         self.exec_at: dict[tuple[int, int, int], str] = {}  # UTC
         self.got: list[tuple[int, int, int]] = []    # (编号, 动作, 单号)，按到达先后
         self.positions: dict[int, tuple[str, float]] = {}  # 合约号 → (代码, 股数)
+        self.slow = 0.0                              # 收到下单后隔多久才回话
         self.quiet = False                           # 收了不回话
+        self.lump = 0.0                              # 每次读之前等一会儿，几张单会一起读到
         self.cut_after = 0                           # 收到第几张下单后断线
         self.reject: dict[int, tuple[int, str]] = {} # 第几张下单 → 报错
         self.places = 0
@@ -62,6 +64,8 @@ class Gw:
         threading.Thread(target=self._accept, daemon=True).start()
 
     def close(self) -> None:
+        with contextlib.suppress(OSError):
+            self.s.shutdown(socket.SHUT_RDWR)  # Linux 上光关掉，正等着的那次还会再接一条
         self.s.close()
         self.kick()
 
@@ -86,7 +90,7 @@ class Gw:
             c.recv(4096)
             hello = b"222\x0020260106 15:00:00 UTC\x00"
             c.sendall(struct.pack(">I", len(hello)) + hello)
-            while part := c.recv(65536):
+            while time.sleep(self.lump) or (part := c.recv(65536)):
                 buf += part
                 while len(buf) >= 4 and len(buf) >= 4 + (n := struct.unpack(">I", buf[:4])[0]):
                     mid, body, buf = struct.unpack(">I", buf[4:8])[0], buf[8 : 4 + n], buf[4 + n :]
@@ -200,8 +204,9 @@ class Gw:
                         self._open(cid, k)
         if self.places == self.cut_after:
             c.shutdown(socket.SHUT_RDWR)
-            return
+            raise OSError("断了")  # 后面的就算已经读进来，也不能再认
         if not self.quiet and self.state[key] == "Submitted":
+            time.sleep(self.slow)
             self._open(cid, key)
 
     def by_hand(self, oid: int, req: Any) -> int:

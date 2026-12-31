@@ -72,6 +72,7 @@ class Desk:
         """合天没了，下单程序还在。"""
         self.eng.order_desk.close()
         self.eng.broker.disconnect()
+        assert until(lambda: EYE not in self.gw.conns)  # Linux 上网关最多晚 1 秒才知道
 
     def off(self):
         self.srv.stop()
@@ -237,6 +238,7 @@ def test_engine_dies_after_handing_over(desk, monkeypatch, extra):
         mp.setattr("ibkr_engine.trading.submit.handover.fill_order_ids", die, raising=False)
         with pytest.raises(Dead):
             desk.go(d)
+    assert until(lambda: len(desk.sent()) == len(extra.get("legs") or [1]))
     sent = desk.sent()
     assert desk.at(d).ib_order_id is None and desk.at(d).state == DraftState.SUBMITTING
     desk.shut()
@@ -504,14 +506,27 @@ def test_every_way_refuses(desk, monkeypatch, way, bad):
     assert [x for x in desk.gw.got[before:] if x[0] in (0, ME)] == [] and desk.gw.live(ME) == [oid]
 
 
-def test_cut_in_the_middle_of_a_group(desk):
-    """发到第二张断线：整组没放行，不重发，也不说成功。"""
+@pytest.mark.parametrize("lump", [0, 0.1])
+def test_cut_in_the_middle_of_a_group(desk, lump):
+    """发到第二张断线：整组没放行，不重发，也不说成功。lump：三张都写进网线了才断，写的时候不报错。"""
+    desk.gw.lump = lump
     desk.gw.cut_after = 2
     d = desk.draft(bracket=True, legs=LEGS)
     out = desk.go(d)
     assert not out["ok"], out
+    assert out["status"] in ("partial_rejected", "reconcile_required") and desk.at(d).extra["reconcile_required"]
     assert desk.gw.live(ME) == [] and len(desk.sent()) == 2
+    assert not desk.go(desk.at(d))["ok"] and len(desk.sent()) == 2
     assert desk.at(d).state != DraftState.PENDING_CONFIRM or not handover.waiting_for_ids(desk.at(d))
+
+
+def test_amend_into_a_dead_line_is_not_a_yes(desk):
+    d = desk.draft()
+    oid = desk.go(d)["order_id"]
+    desk.eng._observe()
+    desk.gw.lump, desk.gw.cut_after = 0.1, 2
+    out = desk.eng.confirm_amend(d.id, _panel_cred(desk.store, desk.at(d), desk.clock, action="amend", limit_price=99.0, order_id=str(oid)), 99.0)
+    assert out["order_id"] == oid and "说不清" in out["message"], out
 
 
 def test_each_fill_reaches_the_books(cfg, store, clock, gw):

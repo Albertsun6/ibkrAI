@@ -296,6 +296,9 @@ def test_killed_midway(tmp_path, gw, stop_at, got, alive, states):
     p.join(20)
     assert p.exitcode == -signal.SIGKILL
     assert led.command("c1")["state"] == L.TAKEN and not led.surely_not_sent("c1")
+    end = time.monotonic() + 5
+    while 71 in gw.conns and time.monotonic() < end:  # 等网关也知道它没了
+        time.sleep(0.01)
     r = Rig(tmp_path, gw).ready()
     r.done("c1")
     r.until(lambda: [x["state"] for x in led.legs("c1")] == states, 3)

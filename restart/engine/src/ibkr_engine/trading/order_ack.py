@@ -293,6 +293,11 @@ def _child_rejects(broker: Any, store: Any, draft_id: str, child_ids: list[int],
     return out, quiet
 
 
+def _lost(broker: Any, order_id: int) -> bool:
+    """写出去了却断了线，下单程序已经记成说不清。写进网线不等于盈透收到。"""
+    return getattr(type(broker), "hands_to_orderd", False) and broker.lost(int(order_id))
+
+
 def finalize_place_ack(
     broker: Any,
     store: Any,
@@ -377,6 +382,9 @@ def finalize_place_ack(
         )
     result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.ack_pending", sec=int(timeout_sec))])
     result["ack_state"] = "pending_ack"
+    if _lost(broker, order_id):
+        result.update(ok=False, status="reconcile_required", message=f"发没发出去说不清（#{int(order_id)}）：连接断了。已锁定防重发，正在和盈透核对")
+        store.audit(actor, "place_ack_lost", detail=f"{draft_id}:oid={order_id}")
     return result
 
 
@@ -535,6 +543,8 @@ def finalize_amend_ack(
 
     result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.amend_pending", sec=int(timeout_sec))])
     result["ack_state"] = "pending_ack"
+    if _lost(broker, order_id):
+        result["message"] = "改没改成说不清：连接断了，请看挂单上的价"
     return result
 
 

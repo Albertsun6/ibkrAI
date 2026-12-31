@@ -101,6 +101,10 @@ class OrderClient:
         """盈透已经报了「已撤」。被同组另一张连带撤掉的也算。"""
         return self.ledger.last_status(self.client_id, int(order_id)) in ("Cancelled", "ApiCancelled")
 
+    def lost(self, order_id: int) -> bool:
+        """最近一次动这张单，账上记的是说不清。"""
+        return any(x["state"] == L.UNSURE for x in self.ledger.legs(self.ledger.latest(self.client_id, int(order_id))[0]) if x["order_id"] == int(order_id))
+
     # ---------- 交出去 ----------
     def place(self, cmd_id: str, draft_id: str, legs: list[tuple[Any, Any, int | None]], *, whatif: bool = False) -> Handed:
         """legs：合约、订单、它的主单是第几张。单号由下单程序领。"""
@@ -233,9 +237,14 @@ class OrderClient:
         oid, body = int(row["order_id"]), json.loads(row["body"])
         if oid <= 0 or row["client_id"] != self.client_id:
             return
+        cmd_id, since = self.ledger.latest(self.client_id, oid)
+        if row["seq"] <= since:
+            return  # 最近这次动作之前的事，听得慢才现在到
+        if row["kind"] == "status" and body.get("old"):
+            return  # 改之前的样子，不算这次改好了
         if row["kind"] == "status":
             self.acks._note_order_ack_status(oid, client_id=self.client_id, status=body["status"], limit_price=body.get("limit"), aux_price=body.get("aux"), qty=body.get("qty"))
-        elif row["kind"] == "leg" and body["state"] == L.ACKED and row["cmd_id"] == self.ledger.latest(self.client_id, oid):  # 改成一模一样的价，盈透不会再报一次状态
+        elif row["kind"] == "leg" and body["state"] == L.ACKED and row["cmd_id"] == cmd_id:  # 改成一模一样的价，盈透不会再报一次状态
             self.acks._note_order_ack_status(oid, client_id=self.client_id, status="Submitted")
         elif row["kind"] == "error":
             if not self.acks._handle_whatif_error(oid, body["code"], body["text"]):
