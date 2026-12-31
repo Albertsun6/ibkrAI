@@ -29,7 +29,7 @@ PAPER_PORTS = frozenset({4002, 7497})
 CLIENT_ID = 75
 MAX_QTY = {"STK": 2000, "FUT": 10}
 PER_MINUTE = 60
-PER_SECOND = 40         # 盈透每秒最多收 50 条，超了可能被断开；留点余量
+CROWD = 20              # 一秒里发到这么多条，新的进场单就等一等；平仓、止损、撤单从不等。盈透每秒最多收 50 条，超了可能被断开
 MAX_LEVERAGE = 2.0
 
 WRITES = {int(OUT.PLACE_ORDER), int(OUT.CANCEL_ORDER)}
@@ -81,7 +81,7 @@ class GuardedClient(EClient):
         self.accounts: list[str] = []
         self._pass = 0
         self._sent: deque[float] = deque()
-        self._wrote: deque[float] = deque(maxlen=PER_SECOND)
+        self._wrote: deque[float] = deque(maxlen=200)
 
     # ---------- 身份 ----------
     def connect(self, host: str, port: int, clientId: int) -> None:  # noqa: N803
@@ -187,18 +187,17 @@ class GuardedClient(EClient):
         if base in WRITES and (error := self.identity_error()):
             raise Refused(error)
 
-    def _pace(self) -> None:
-        """这一秒发得太多就等一下再发，次序不变。开始时几档一起成交，一下能有八十多条。"""
-        if len(self._wrote) == PER_SECOND and (rest := self._wrote[0] + 1 - time.monotonic()) > 0:
-            time.sleep(rest)
-        self._wrote.append(time.monotonic())
+    def recent(self) -> int:
+        """这一秒往盈透发了几条。"""
+        now = time.monotonic()
+        return sum(now - x < 1 for x in self._wrote)
 
     def sendMsg(self, msgId: int, msg: str) -> None:  # noqa: N802, N803
         self._gate(msgId)
-        self._pace()
+        self._wrote.append(time.monotonic())
         super().sendMsg(msgId, msg)
 
     def sendMsgProtoBuf(self, msgId: int, msg: bytes) -> None:  # noqa: N802, N803
         self._gate(msgId)
-        self._pace()
+        self._wrote.append(time.monotonic())
         super().sendMsgProtoBuf(msgId, msg)

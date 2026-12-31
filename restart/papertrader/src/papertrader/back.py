@@ -31,10 +31,11 @@ def lost(t: Any) -> None:
     """断线了，或者刚连上才发现断过。已经记着的不重记。"""
     (slept, woke), t.gap = t.gap, (0.0, 0.0)  # 一段睡眠只算一次
     asleep = slept and t.now() - woke < WAKE
+    was, t.heard = t.heard, t.now() if t.heard else 0.0  # 断的这段记过了，后面来的消息不再当成又睡了一觉
     for r in t.runners.values():
         if r.running and r.away is None:  # 没连上过就是刚重开，用上次存下来的
             n = sum(f.got < woke for f in r.fills) if asleep else len(r.fills)  # 睡醒后先到的成交，也是断的这段里的
-            r.away = {"since": (slept if asleep else t.heard) if t.connected else r.heard, "fills": n, "back": 0.0, "due": 0.0, "bare": 0, "odd": [], "told": False}
+            r.away = {"since": (slept if asleep else was) if t.connected else r.heard, "fills": n, "back": 0.0, "due": 0.0, "bare": 0, "odd": [], "told": False}
 
 
 def returned(t: Any) -> None:
@@ -67,6 +68,11 @@ def reported(t: Any, o: Any, total: int) -> None:
     """盈透亲口说这张单活着，一共 total 股。"""
     for box in (t.stops, t.listing):
         box[o.oid] = total
+
+
+def unsure(t: Any, oid: int) -> None:
+    for box in (t.stops, t.listing):
+        box.pop(oid, None)
 
 
 def sure(t: Any, o: Any) -> int:
@@ -113,20 +119,20 @@ def check(t: Any) -> None:
 
 def words(r: Any, a: dict[str, Any], short: int, off: bool, vague: bool, busy: bool) -> tuple[bool, str]:
     """（要不要醒目，说什么）。"""
-    odd = [x if r.flat else x.replace("，已平掉", "，正在平") for x in a["odd"]]
+    odd = [x if r.flat and not off else x.replace("，已平掉", "，正在平") for x in a["odd"]]
     seen = any("持仓对不上" in x for x in odd)
     if off != seen:
         odd.append("持仓对不上" if off else "后来对上了")
     if short:
         odd.append(f"{count(r, short)}没有确认到止损")
     elif a["bare"] and not any("止损挂不上" in x for x in odd):
-        odd.append(f"恢复时 {count(r, a['bare'])}没有止损" + ("，已平掉" if r.flat else "" if r.kept or busy else "，已补上"))
+        odd.append(f"恢复时 {count(r, a['bare'])}没有止损" + ("，已平掉" if r.flat and not off else "" if r.kept or busy else "，已补上"))
     if vague:
         odd.append("成交明细没到齐，请核对")
     if busy:
         odd.append("检查没做完，请看盈透")
     n = len(r.fills) - a["fills"]
-    out = [gone(r, a), *odd] + ([f"成交 {n} 笔"] if n else [] if vague else ["没有成交"])
+    out = [gone(r, a), *odd] + ([f"成交 {n} 笔"] if n else [] if vague or any("更正过成交" in x for x in odd) else ["没有成交"])
     longs, shorts = (sum(max(0, v * s) for v in r.pos.values()) for s in (1, -1))
     if longs and shorts:
         out.append(f"持有 {count(r, longs)}、{count(r, -shorts)}")

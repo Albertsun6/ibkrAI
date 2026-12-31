@@ -425,6 +425,43 @@ def test_one_sleep_is_counted_once(rig):
     assert len(said(rig)) == 2 and re.match(r"AT1 断线 1\d 秒", said(rig)[1])
 
 
+def test_recovery_heard_first_after_sleep(rig):
+    """睡醒先说恢复、后来别的消息，再断 10 秒：第二条不能又说 32 分钟。平常断久了也一样。"""
+    rig.go()
+    rig.wait(60, 102.0)
+    rig.ts += 1920
+    rig.ib.now = float(rig.ts)
+    rig.gw.error(-1, 0, 1102, "back", "")
+    rig.gw.pump(0)
+    rig.ib.answer_all()
+    rig.gw.pump(0)
+    rig.settle()
+    for sec in (10, 1200, 10):
+        rig.wait(20, 102.0)
+        away(rig, sec)
+        rig.connect()
+        rig.settle()
+    assert [re.search(r"断线 (\d+ \S)", x)[1][-1] for x in said(rig)] == ["分", "秒", "分", "秒"]
+
+
+def test_stop_being_cancelled_elsewhere_is_not_covered(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(10, 100.6)
+    [stop] = [o for o in rig.t.orders.values() if o.kind == "guard" and o.book == "b0"]
+    assert back.bare(rig.t, rig.r) == 0
+    rig.t.on_order(stop.oid, "PendingCancel", 0)
+    assert back.bare(rig.t, rig.r) == 100
+
+
+def test_words_never_contradict(rig):
+    rig.go()
+    rig.wait(30, 102.0)
+    a = {"since": 1.0, "fills": 0, "back": 61.0, "due": 0.0, "bare": 20, "odd": ["盈透更正过成交，请核对"], "told": False}
+    bad_, text = back.words(rig.r, a, 0, True, False, True)
+    assert bad_ and "没有成交" not in text and "已平掉" not in text and "持仓对不上" in text
+
+
 def test_notice_not_saved_is_tried_again(tmp_path, monkeypatch):
     """库一时写不进：下一拍补上。几条一起存，不会存一半。"""
     rig = Rig(Store(tmp_path))

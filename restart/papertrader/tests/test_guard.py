@@ -154,20 +154,40 @@ def test_rate_limit_spares_stops(rig):
     assert len(rig.ib.sent) > n and rig.ib.pos == 0
 
 
-def test_no_more_than_the_broker_takes_in_a_second(rig, monkeypatch):
-    """开始那一下可能要发八十多条，盈透每秒最多收 50 条：任何一秒里都不超过 40 条，次序和内容不变。"""
-    clock, sent = [1000.0], []
+def test_entries_wait_when_busy_but_exits_never_do(tmp_path):
+    """这一秒发得多了，新的进场单等下一拍，一张不少；止损、平仓、撤单照发。"""
+    rig = Rig(Store(tmp_path), plans=[plan(strategy="2", shares=600)])
+    rig.crowd = guard.CROWD
+    rig.go()
+    assert rig.r.running and not rig.ib.sent
+    rig.crowd = guard.CROWD - 8  # 一次只够两组
+    rig.t.tick()
+    rig.t.flush()
+    assert len(rig.ib.sent) == 8
+    rig.wait(30, 102.0)
+    assert len(rig.live("entry")) == 10
+    rig.wait(10, 100.4)
+    rig.crowd = guard.CROWD
+    n = rig.ib.pos
+    assert n and rig.covered() == n
+    assert rig.t.command("p" * 32, "flat") == ""
+    rig.wait(20, 100.4)
+    assert rig.ib.pos == 0 and not rig.ib.active()
+
+
+def test_messages_are_counted_for_one_second(rig, monkeypatch):
+    clock, client = [1000.0], rig.gw.client
     monkeypatch.setattr(guard.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(guard.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
-    monkeypatch.delattr(rig.gw.client, "_pace")
-    monkeypatch.setattr(EClient, "sendMsgProtoBuf", lambda self, mid, msg: sent.append((clock[0], msg)))
-    monkeypatch.setattr(rig.gw.client, "_gate", lambda mid: None)
-    for k in range(130):
-        rig.gw.client.sendMsgProtoBuf(3, k)
-        clock[0] += 0.001
-    assert [m for _, m in sent] == list(range(130)) and clock[0] - 1000 < 3.5
-    at = [t for t, _ in sent]
-    assert all(at[i + guard.PER_SECOND] - at[i] >= 1 - 1e-6 for i in range(130 - guard.PER_SECOND))
+    client._wrote.clear()
+    for _ in range(7):
+        client.reqIds(-1)
+    count = lambda: guard.GuardedClient.recent(client)  # noqa: E731
+    assert count() == 7
+    clock[0] += 0.9
+    client.reqIds(-1)
+    assert count() == 8
+    clock[0] += 0.2
+    assert count() == 1
 
 
 def test_closing_order_cannot_open(rig):

@@ -192,6 +192,10 @@ class Trader:
             o.timed = self.now()
         self.outbox.append(("place", o))
 
+    def crowded(self) -> bool:
+        """这一秒发得够多了，新的进场单（一组四张）下一拍再挂。网格开始时几格一起挂、一起成交，不分开一下能有八十多条。"""
+        return self.gw.client.recent() + len(self.outbox) + 4 > guard.CROWD
+
     def cancel(self, o: Order) -> None:
         if o.done or (o.ending and self.now() - o.asked < 5):
             return
@@ -320,6 +324,8 @@ class Trader:
             o.status = status
             gone = {"by": "合天" if o.ending else "盈透或别处", "why": o.why} if status in GONE_STATES else {}
             self.store.log(oid, "status", {"ref": o.ref, "perm": o.perm, "status": status, "filled": filled, **gone})
+        if status == "PendingCancel":  # 别处在撤，不能再当止损还在
+            back.unsure(self, oid)
         o.ib_filled = max(o.ib_filled, filled)
         o.group = group or o.group
         r = self.runners[o.plan_id]
@@ -643,6 +649,7 @@ class Trader:
                 elif cushion < CUSHION_STOP:
                     r.trouble("保证金余量低于 10%")
             r.beat(self)
+        self.flush()  # 要发的先发，存提醒可能要等库
         try:
             back.check(self)
         except Exception:  # noqa: BLE001  只是提醒，出错不能连累管单子

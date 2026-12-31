@@ -474,7 +474,7 @@ class Runner:
             if o is not None:
                 if not go or o.left != w.quantity - w.got or self._outdated(t, o, w):
                     t.cancel(o)
-            elif go and self.plan["end_ts"] - now > 5 and not self._resting(t, w):
+            elif go and self.plan["end_ts"] - now > 5 and not self._resting(t, w) and not t.crowded():
                 q = w.quantity - w.got
                 stop, goal = self.rules.levels(w.book, w.side)
                 e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])
