@@ -111,7 +111,7 @@ class Paper:
         """断线恢复后查出来的，每条只弹一次，用户关掉才消失。程序停着也读得到。"""
         try:
             with closing(sqlite3.connect(f"file:{self.folder / self.name}.db?mode=ro", uri=True, timeout=1)) as conn:
-                rows = conn.execute("SELECT id, at, num, bad, body FROM told ORDER BY id DESC LIMIT 100").fetchall()
+                rows = conn.execute("SELECT id, at, num, bad, body FROM told ORDER BY id DESC LIMIT 5000").fetchall()
         except sqlite3.OperationalError:  # 还没跑过，或者是旧版的库
             return []
         return [{"key": f"auto-back:{self.name}:{num}:{int(at)}:{i}", "code": 0, "kind": "severe" if bad else "hint", "message": f"自动交易 {body}"} for i, at, num, bad, body in rows]

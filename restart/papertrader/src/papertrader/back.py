@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from typing import Any
 
 from papertrader.keep import count
@@ -28,11 +29,12 @@ def heard(t: Any) -> None:
 
 def lost(t: Any) -> None:
     """断线了，或者刚连上才发现断过。已经记着的不重记。"""
-    now, (slept, woke) = t.now(), t.gap
-    last = slept if slept and now - woke < WAKE else t.heard
+    (slept, woke), t.gap = t.gap, (0.0, 0.0)  # 一段睡眠只算一次
+    asleep = slept and t.now() - woke < WAKE
     for r in t.runners.values():
         if r.running and r.away is None:  # 没连上过就是刚重开，用上次存下来的
-            r.away = {"since": last if t.connected else r.heard, "fills": len(r.fills), "back": 0.0, "due": 0.0, "bare": 0, "odd": [], "told": False}
+            n = sum(f.got < woke for f in r.fills) if asleep else len(r.fills)  # 睡醒后先到的成交，也是断的这段里的
+            r.away = {"since": (slept if asleep else t.heard) if t.connected else r.heard, "fills": n, "back": 0.0, "due": 0.0, "bare": 0, "odd": [], "told": False}
 
 
 def returned(t: Any) -> None:
@@ -79,13 +81,16 @@ def bare(t: Any, r: Any) -> int:
     if r.kept:
         return 0
     work = [o for o in r.open(t) if o.trigger]
-    if r.job:  # 平仓时各本账合在一起
-        return max(0, abs(r.net) - sum(sure(t, o) for o in work if o.side * r.net < 0))
-    return sum(max(0, abs(n) - sum(sure(t, o) for o in work if o.book == key and o.side * n < 0)) for key, n in r.pos.items())
+    parts = {key: (n, {key}) for key, n in r.pos.items()}
+    if r.job:  # 正在平的那几本账合在一起平
+        what = r.books(r.job.what)
+        parts = {k: v for k, v in parts.items() if k not in what} | {"flat": (sum(r.pos[k] for k in what), {*what, "flat"})}
+    return sum(max(0, abs(n) - sum(sure(t, o) for o in work if o.book in books and o.side * n < 0)) for n, books in parts.values())
 
 
 def check(t: Any) -> None:
     """每一拍看一次。查清楚了、或者时间到了，就存一条提醒。"""
+    done = []
     for r in t.runners.values():
         a = r.away
         if not a or not a["back"]:
@@ -93,34 +98,35 @@ def check(t: Any) -> None:
         late = t.now() > a["due"]
         if not t.ready:
             if late and not a["told"]:
-                a["told"] = True
-                tell(t, r, True, f"{gone(r)}，检查没做完，请看盈透")
+                done.append((r, {**a, "told": True}, True, f"{gone(r, a)}，检查没做完，请看盈透"))
             continue
         short, off = bare(t, r), t.held.get(r.con_id, 0) != r.net
         vague = any(o.ib_filled > o.filled for o in r.mine(t))
-        busy = bool(r.job) and not r.job.price or vague or short or off and not any("持仓对不上" in x for x in a["odd"])
+        asked = not r.kept and any(o.trigger and o.before is not None and not o.ending for o in r.open(t))  # 止损改过，盈透还没认
+        busy = bool(r.job) and not r.job.price or vague or asked or short or off and not any("持仓对不上" in x for x in a["odd"])
         if busy and not late:
             continue
-        r.away = None
-        tell(t, r, *words(r, a, short, off, vague, bool(busy)))
+        done.append((r, None, *words(r, a, short, off, vague, bool(busy))))
+    if done:
+        tell(t, done)
 
 
 def words(r: Any, a: dict[str, Any], short: int, off: bool, vague: bool, busy: bool) -> tuple[bool, str]:
     """（要不要醒目，说什么）。"""
-    odd = list(a["odd"])
+    odd = [x if r.flat else x.replace("，已平掉", "，正在平") for x in a["odd"]]
     seen = any("持仓对不上" in x for x in odd)
     if off != seen:
         odd.append("持仓对不上" if off else "后来对上了")
     if short:
         odd.append(f"{count(r, short)}没有确认到止损")
     elif a["bare"] and not any("止损挂不上" in x for x in odd):
-        odd.append(f"恢复时 {count(r, a['bare'])}没有止损，" + ("已补上" if r.net else "已平掉"))
+        odd.append(f"恢复时 {count(r, a['bare'])}没有止损" + ("，已平掉" if r.flat else "" if r.kept or busy else "，已补上"))
     if vague:
         odd.append("成交明细没到齐，请核对")
     if busy:
         odd.append("检查没做完，请看盈透")
     n = len(r.fills) - a["fills"]
-    out = [gone(r, a), *odd, f"成交 {n} 笔" if n else "没有成交"]
+    out = [gone(r, a), *odd] + ([f"成交 {n} 笔"] if n else [] if vague else ["没有成交"])
     longs, shorts = (sum(max(0, v * s) for v in r.pos.values()) for s in (1, -1))
     if longs and shorts:
         out.append(f"持有 {count(r, longs)}、{count(r, -shorts)}")
@@ -132,13 +138,12 @@ def words(r: Any, a: dict[str, Any], short: int, off: bool, vague: bool, busy: b
         out.append("留仓中" if r.running else "已留仓")
     elif not r.running:
         out.append("已收工")
-    elif (longs or shorts) and not short and not busy:
-        out.append("止损齐")
+    elif (longs or shorts) and not (short or busy or off):
+        out.append("平仓单挂着，止损齐" if r.job else "止损齐")
     return bool(odd), "，".join(out)
 
 
-def gone(r: Any, a: dict[str, Any] | None = None) -> str:
-    a = a or r.away
+def gone(r: Any, a: dict[str, Any]) -> str:
     n = round(a["back"] - a["since"])
     if not a["since"] or n < 0:
         said = "断过线，断了多久不清楚"
@@ -150,8 +155,20 @@ def gone(r: Any, a: dict[str, Any] | None = None) -> str:
     return f"AT{r.plan['num']} {said}，已恢复"
 
 
-def tell(t: Any, r: Any, bad: bool, text: str) -> None:
-    log.info("%s", text)
-    with t.store.together():  # 提醒和账一起落盘：中间被杀，要么已经说过，要么重开后接着查
-        t.store.save(t)
-        t.store.tell(t.now(), r.plan["num"], bad, text)
+def tell(t: Any, done: list[tuple]) -> None:
+    """提醒和账一起落盘：中间被杀，要么已经说过，要么重开后接着查。没存进去就当没说过，下一拍再来。"""
+    was = [(r, r.away) for r, *_ in done]
+    for r, after, *_ in done:
+        r.away = after
+    try:
+        with t.store.together():
+            t.store.save(t)
+            for r, _, bad, text in done:
+                t.store.tell(t.now(), r.plan["num"], bad, text)
+    except sqlite3.Error:
+        log.exception("提醒没存进去")
+        for r, a in was:
+            r.away = a
+        return
+    for *_, text in done:
+        log.info("%s", text)

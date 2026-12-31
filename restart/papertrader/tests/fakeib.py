@@ -336,6 +336,7 @@ class Rig:
         c = self.gw.client = guard.GuardedClient(self.gw, self.t, self.t.venue)
         c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, self.t.venue.client_id, 222
         c.setConnState(EClient.CONNECTED)
+        c._pace = lambda: None  # 测试里一秒走几百秒的行情，不限速；限速另测
         self.gw.fresh()
         self.gw.up, self.gw.missing = False, {"positions", "account", "execs", "orders"}
         self.ib.mute = self.ib.answers = False

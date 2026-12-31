@@ -154,6 +154,22 @@ def test_rate_limit_spares_stops(rig):
     assert len(rig.ib.sent) > n and rig.ib.pos == 0
 
 
+def test_no_more_than_the_broker_takes_in_a_second(rig, monkeypatch):
+    """开始那一下可能要发八十多条，盈透每秒最多收 50 条：任何一秒里都不超过 40 条，次序和内容不变。"""
+    clock, sent = [1000.0], []
+    monkeypatch.setattr(guard.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(guard.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.delattr(rig.gw.client, "_pace")
+    monkeypatch.setattr(EClient, "sendMsgProtoBuf", lambda self, mid, msg: sent.append((clock[0], msg)))
+    monkeypatch.setattr(rig.gw.client, "_gate", lambda mid: None)
+    for k in range(130):
+        rig.gw.client.sendMsgProtoBuf(3, k)
+        clock[0] += 0.001
+    assert [m for _, m in sent] == list(range(130)) and clock[0] - 1000 < 3.5
+    at = [t for t, _ in sent]
+    assert all(at[i + guard.PER_SECOND] - at[i] >= 1 - 1e-6 for i in range(130 - guard.PER_SECOND))
+
+
 def test_closing_order_cannot_open(rig):
     for kind in ("take", "solo", "stop", "close"):
         assert "反手" in try_send(rig, _as(rig, kind))

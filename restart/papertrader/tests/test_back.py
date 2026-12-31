@@ -3,16 +3,19 @@
 import pickle
 import random
 import re
+import sqlite3
 
 import pytest
 import test_chaos
 from fakeib import T0, FakeIB, Rig, plan
 from test_app import put, world  # noqa: F401
+from test_edit import edit
 
 from ibkr_engine.grid.auto_trade import mark
 from ibkr_engine.grid.paper import Paper
 from papertrader import back
 from papertrader.live import Live
+from papertrader.runner import Job
 from papertrader.store import Store
 
 PID = "p" * 32
@@ -207,7 +210,50 @@ def test_position_differs(rig):
     rig.connect()
     rig.settle()
     [text] = said(rig)
-    assert "持仓对不上：程序 100，盈透 0" in text and bad(rig) == [True]
+    assert "持仓对不上：程序 100，盈透 0" in text and bad(rig) == [True] and "止损齐" not in text
+
+
+def test_more_at_the_broker_is_not_called_covered(rig):
+    """盈透那边比程序多：程序记着的都有止损，多出来的没有，不能说齐。"""
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(10, 100.6)
+    away(rig, 60)
+    rig.ib.pos = 160
+    rig.connect()
+    rig.wait(100, 100.6)
+    [text] = said(rig)
+    assert "持仓对不上" in text and "止损齐" not in text and bad(rig) == [True]
+
+
+def test_changed_stop_not_confirmed_is_not_called_covered(rig):
+    """断线前改过止损价，盈透没认：不说齐，到时间写没做完。"""
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(10, 100.6)
+    rig.ib.deaf = {o.ref.rsplit("-", 1)[-1] for o in rig.t.orders.values() if o.trigger}
+    assert edit(rig, stop_low=97.0) == ""
+    rig.wait(5, 100.6)
+    away(rig, 60)
+    rig.connect()
+    rig.wait(120, 100.6)
+    changed = [o for o in rig.r.open(rig.t) if o.trigger and o.before is not None]
+    [text] = said(rig)
+    assert changed and "检查没做完，请看盈透" in text and "止损齐" not in text and bad(rig) == [True]
+
+
+def test_one_side_closing_does_not_cover_the_other(rig):
+    """只平一头：多 100、空 80 只有 20 股止损，不能拿净额抵掉。"""
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(10, 100.6)
+    r = rig.r
+    assert back.bare(rig.t, r) == 0
+    r.pos["s0"] = -80
+    assert back.bare(rig.t, r) == 80
+    r.job = Job("b")
+    assert "b0" in r.books("b") and "s0" not in r.books("b")
+    assert back.bare(rig.t, r) == 80
 
 
 def test_details_missing_waits_then_says_so(rig):
@@ -350,6 +396,58 @@ def test_asleep_counts_even_if_the_log_says_seconds(rig):
     rig.gw.pump(0)
     rig.settle()
     assert said(rig) == ["AT1 断线 32 分钟，已恢复，没有成交"]
+
+
+def test_fill_heard_before_the_break_is_said_still_counts(rig):
+    """睡醒后成交的消息先到，说断线的后到：这笔也是断的这段里的。"""
+    rig.go()
+    rig.wait(60, 102.0)
+    rig.ts += 1920
+    rig.ib.now = float(rig.ts)
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.gw.error(-1, 0, 1102, "back", "")
+    rig.gw.pump(0)
+    rig.ib.answer_all()
+    rig.gw.pump(0)
+    rig.settle()
+    [text] = said(rig)
+    assert text.startswith("AT1 断线 32 分钟") and "成交 1 笔" in text and "没有成交" not in text
+
+
+def test_one_sleep_is_counted_once(rig):
+    """睡醒报过 32 分钟，紧接着又断 10 秒：第二条只说 10 秒左右。"""
+    test_asleep_counts_even_if_the_log_says_seconds(rig)
+    rig.wait(20, 102.0)
+    away(rig, 10)
+    rig.connect()
+    rig.settle()
+    assert len(said(rig)) == 2 and re.match(r"AT1 断线 1\d 秒", said(rig)[1])
+
+
+def test_notice_not_saved_is_tried_again(tmp_path, monkeypatch):
+    """库一时写不进：下一拍补上。几条一起存，不会存一半。"""
+    rig = Rig(Store(tmp_path))
+    rig.go()
+    rig.wait(30, 102.0)
+    away(rig, 60)
+    tell, times = rig.store.tell, []
+
+    def broken(at, num, bad_, body):
+        times.append(body)
+        if len(times) in (1, 2, 4):
+            raise sqlite3.OperationalError("database is locked")
+        tell(at, num, bad_, body)
+
+    monkeypatch.setattr(rig.store, "tell", broken)
+    rig.connect()
+    rig.settle()
+    rig.wait(30, 102.0)
+    assert len(said(rig)) == 1 and len(times) == 3 and rig.r.away is None and rig.r.running
+    rig.r.away = was = {"since": 1.0}
+    times[:] = [1, 2]
+    back.tell(rig.t, [(rig.r, None, False, "甲"), (rig.r, None, False, "乙")])
+    assert len(said(rig)) == 1 and rig.r.away == was
 
 
 def test_only_running_plans(tmp_path):

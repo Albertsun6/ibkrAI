@@ -448,7 +448,7 @@ class Trader:
         self.seen[exec_id] = (oid, qty)
         self.traded[r.con_id] = max(self.traded.get(r.con_id, 0.0), ts)
         kind = {"solo": "stop", "guard": "stop", "clock": "close"}.get(o.kind, o.kind)
-        f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"), oid=o.oid)
+        f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"), oid=o.oid, got=self.now())
         r.on_fill(self, o, f)
 
     def on_fee(self, exec_id: str, fee: float) -> None:

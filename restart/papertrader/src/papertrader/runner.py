@@ -237,6 +237,7 @@ class Fill:
     grid: bool
     fee: float = 0.0
     oid: int = 0  # 哪张单成交的；早先的记录没有
+    got: float = 0.0  # 程序什么时候收到的
 
 
 @dataclass

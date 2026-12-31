@@ -158,7 +158,8 @@ def test_passed_levels_fill_at_once(start, passed):
 def test_one_way_strategy_decides_before_placing(signals, short):
     """先看趋势再挂：减半直接挂一半，停手一张都不发。数和 papertrader 的测试一样。"""
     sig = {T0: (None, *signals)}
-    assert sent(Paper(154.2, 3, 600, sig)) == ends(140, short) + ([] if any(signals) else MIDDLE)
+    r = Paper(154.2, 3, 600, sig)
+    assert sent(r) == ends(140, short) + ([] if any(signals) else MIDDLE) and len(r.calls) == len(sent(r))  # 没有撤、没有改
     r = play(session([(0, 154.2), (120, 154.2)]), version=3, shares=600, sig=sig)
     assert [t["qty"] for t in r["trades"] if not t["grid"]] == [2 * short] * bool(short)
 
@@ -184,7 +185,7 @@ def test_grid_places_every_cell_at_the_start(price, sig, version):
     assert sent(r) == ends(140, 140) + MIDDLE
     for p in (price, 155.0, 152.0, 149.5, 152.0):
         r.step(T0 + 5, False, p, p, p)
-    assert sent(r) == ends(140, 140) + MIDDLE
+    assert sent(r) == ends(140, 140) + MIDDLE and len(r.calls) == 10
 
 
 @pytest.mark.parametrize(("price", "side"), [(154.51, -1), (149.99, 1)])
