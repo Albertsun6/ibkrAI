@@ -417,7 +417,7 @@ def test_live_over_http(engine, web, monkeypatch, opened, started):
     page = lambda: client.get("/api/auto-trade/plans").json()  # noqa: E731
     logged = []
     monkeypatch.setattr(engine.broker._inner, "managed_accounts", lambda: logged)
-    monkeypatch.setattr("ibkr_engine.web.routes_auto_trade.check_sides", lambda rt, raw: {"ok": True, "state": "ok", "text": "", "notes": []})  # 保证金另测
+    monkeypatch.setattr("ibkr_engine.web.routes_auto_trade.check_sides", lambda *a: {"ok": True, "state": "ok", "text": "", "notes": []})  # 保证金另测
     assert send(book="live").status_code == 400 and not page()["plans"]
     logged.append("U00000000")
     for old in ({"book": "paper"}, {}):  # 页面是连模拟盘时打开的，或升级前的旧页面
@@ -596,6 +596,7 @@ def test_edit_over_http(engine, web, monkeypatch):
     pid = auto_trade.save(engine.store.conn, engine.cfg.data_dir, now - timedelta(hours=1), item(start=now - timedelta(minutes=10)), paper=True)
     sent = []
     monkeypatch.setattr(engine.auto_trade_paper, "ask", lambda *a, **k: sent.append((a, json.loads(k["token"]))))
+    monkeypatch.setattr("ibkr_engine.web.routes_auto_trade.check_sides", lambda *a: {"ok": True, "state": "ok", "text": "", "notes": []})  # 保证金另测
     body = {**item(start=now, high=105), "plan_id": pid, "action": "edit"}
     assert client.post("/api/auto-trade/paper/act", json=body).status_code == 403
     assert client.post("/api/auto-trade/paper/act", json=body, headers=headers).status_code == 200

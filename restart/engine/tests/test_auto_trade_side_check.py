@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import threading
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 from fakegw import PLACE
@@ -15,8 +16,10 @@ from test_auto_trade_paper import item, priced
 from test_margin_ask import NO_SHORT, OK, SHORT, Desk, sides
 
 from ibkr_engine.clock import FrozenClock
+from ibkr_engine.grid import auto_trade
 from ibkr_engine.grid.auto_trade import latest
 from ibkr_engine.order_preview import panel_csrf_token
+from ibkr_engine.orderd.ask import ask
 from ibkr_engine.trading.side_check import check_sides
 from ibkr_engine.web.app import create_app
 
@@ -211,3 +214,62 @@ def test_waiting_for_the_answer_does_not_hold_other_requests(world):
     desk.gw.kick()
     t.join(12)
     assert done[0]["state"] == "unknown"
+
+
+# ---------- 盘中改 ----------
+@pytest.fixture
+def running(world, monkeypatch):
+    """一条在跑的计划。改的指令本来要交给下单程序，这里只记下交了什么。"""
+    engine, desk = world
+    now = engine.clock.now_utc()
+    monkeypatch.setattr(auto_trade, "session_error", lambda plan: "")
+    base = item(start=now - timedelta(minutes=10))
+    pid = auto_trade.save(engine.store.conn, engine.cfg.data_dir, now - timedelta(hours=1), base, paper=True)
+    sent, plans = [], {}
+    monkeypatch.setattr(engine.auto_trade_paper, "ask", lambda *a, **k: sent.append(json.loads(k["token"])))
+    monkeypatch.setattr(engine.auto_trade_paper, "status", lambda: {"running": True, "connected": True, "error": "", "at": 0, "plans": plans})
+    client, old = TestClient(create_app(engine)), latest(engine.store.conn)[0]
+
+    def change(**over):
+        body = {"plan_id": pid, "action": "edit", "end": old["end_ts"], **{k: old[k] for k in ("low", "high", "dev", "stop_low", "stop_high", "shares")}, **over}
+        return client.post("/api/auto-trade/paper/act", json=body, headers={"X-CSRF-Token": panel_csrf_token(engine)})
+
+    return engine, desk, old, sent, change, lambda pos: plans.update({pid: {"state": "运行", "pos": pos}})
+
+
+MORE = [lambda p: {"shares": p["shares"] * 2}, lambda p: {"high": p["high"] + 0.5}, lambda p: {"low": p["low"] - 0.5}, lambda p: {"dev": p["dev"] / 2}, lambda p: {"end": p["end_ts"] + 600}]
+
+
+@pytest.mark.parametrize("over", MORE)
+@pytest.mark.parametrize(("trial", "word"), [(SHORT, SAID), (None, "没问到盈透")])
+def test_a_bigger_change_is_refused_and_nothing_moves(running, over, trial, word, monkeypatch):
+    engine, desk, old, sent, change, _ = running
+    monkeypatch.setattr("ibkr_engine.trading.side_check.ask", lambda *a, **k: ask(*a, **k, wait=0.8))
+    desk.gw.trial = lambda r: trial
+    res = change(**over(old))
+    assert res.status_code == 400 and word in res.json()["error"], res.text
+    assert not sent and latest(engine.store.conn)[0] == old and not desk.gw.book
+
+
+@pytest.mark.parametrize("over", MORE)
+def test_a_bigger_change_goes_through_when_there_is_enough(running, over):
+    engine, desk, old, sent, change, _ = running
+    desk.gw.trial = lambda r: OK
+    assert change(**over(old)).status_code == 200 and len(sent) == 1 and len(desk.gw.asked) == 2
+
+
+@pytest.mark.parametrize("over", [lambda p: {"shares": p["shares"] // 2}, lambda p: {"end": p["end_ts"] - 600}, lambda p: {"stop_low": p["stop_low"] - 0.5}])
+def test_a_smaller_change_is_not_asked(running, over):
+    engine, desk, old, sent, change, _ = running
+    desk.gw.trial = lambda r: SHORT
+    assert change(**over(old)).status_code == 200 and len(sent) == 1 and not desk.gw.asked
+
+
+@pytest.mark.parametrize(("pos", "asked"), [(0, {"BUY": 600, "SELL": 600}), (300, {"BUY": 300, "SELL": 900}), (-300, {"BUY": 900, "SELL": 300}), (600, {"SELL": 1200})])
+def test_what_is_already_held_is_not_asked_twice(running, pos, asked):
+    """盈透的数里已经有手里的，只问离最多做到的还差多少。"""
+    engine, desk, old, sent, change, held = running
+    held(pos)
+    desk.gw.trial = lambda r: OK
+    assert change(shares=600).status_code == 200
+    assert {r.order.action: int(r.order.totalQuantity) for r in desk.gw.asked} == asked

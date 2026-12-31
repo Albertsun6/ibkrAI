@@ -43,9 +43,9 @@ def register_auto_trade_routes(
         """现在连着哪边，就管哪边的下单程序。"""
         return engine.auto_trade_paper if engine.cfg.is_paper else engine.auto_trade_live
 
-    def must_afford(plan: dict[str, Any]) -> None:
+    def must_afford(plan: dict[str, Any], held: int = 0) -> None:
         """不够、没问到都不让往下走。"""
-        got = check_sides(engine, plan)
+        got = check_sides(engine, plan, held)
         if got.get("state") != "ok":
             raise auto_trade.PlanError("，".join([got["text"], *got["notes"]]))
 
@@ -162,6 +162,9 @@ def register_auto_trade_routes(
             if action == "edit":
                 conn, now, actor = engine.store.conn, engine.clock.now_utc(), actor_of(request)
                 old, new = auto_trade.edited(conn, now, body, not engine.cfg.is_paper, auto_trade.settings(engine.store)["lead"], True)
+                if auto_trade.costs_more(old, new):  # 挂着没成交的单盈透算没算进占用还没查实，按没算来问，宁可多拦
+                    run = program().status()["plans"].get(new["plan_id"]) or {}
+                    must_afford(new, int(run.get("pos") or 0))
                 return program().edit(old, new, lambda: auto_trade.record(conn, now, new, actor), actor)
             if action not in ACTIONS or type(price) not in (int, float) or not 0 <= price < 1e7:
                 raise auto_trade.PlanError("指令不对")

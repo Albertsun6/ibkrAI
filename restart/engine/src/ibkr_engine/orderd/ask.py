@@ -96,8 +96,11 @@ def short_text(need: Decimal, have: Decimal, unit: str = "USD") -> str:
     return f"保证金不够，差 {show(gap)} {name}（要 {show(need)}，有 {show(have)}）"
 
 
-def ask(place: Place, contract: Contract, shares: int, low: float, high: float, *, tick: float = 0.01, accounts: list[str], wait: float = WAIT) -> Answer:
-    """整条计划的股数，买按最低价、卖按最高价各问一次。出什么岔子都算没问到。"""
+def ask(place: Place, contract: Contract, shares: int, low: float, high: float, *, tick: float = 0.01, accounts: list[str], held: int = 0, wait: float = WAIT) -> Answer:
+    """整条计划的股数，买按最低价、卖按最高价各问一次。出什么岔子都算没问到。
+
+    held 是这条手里已有的（空头是负数），盈透的数里已经算了它，所以只问离「最多做到多少」还差的。
+    """
     from ibkr_engine.orderd.client import read_status
 
     status = read_status(place.status)
@@ -108,19 +111,21 @@ def ask(place: Place, contract: Contract, shares: int, low: float, high: float, 
     except sqlite3.Error as exc:
         return Answer("unknown", f"{ASKED}：{exc}")
     try:
-        return _ask(led, contract, shares, low, high, tick, account_tag(accounts), wait)
+        return _ask(led, contract, shares, held, low, high, tick, account_tag(accounts), wait)
     except sqlite3.Error as exc:
         return Answer("unknown", f"{ASKED}：{exc}")
     finally:
         led.close()
 
 
-def _ask(led: L.Ledger, contract: Contract, shares: int, low: float, high: float, tick: float, who: str, wait: float) -> Answer:
+def _ask(led: L.Ledger, contract: Contract, shares: int, held: int, low: float, high: float, tick: float, who: str, wait: float) -> Answer:
     since = led.db.execute("SELECT coalesce(max(seq), 0) FROM events").fetchone()[0]
     sides = []
-    for name, action, price in (("买", "BUY", low), ("卖", "SELL", high)):
+    for name, action, price, qty in (("买", "BUY", low, shares - held), ("卖", "SELL", high, shares + held)):
+        if qty <= 0:  # 这一边已经做满了，不会再要更多
+            continue
         side = _Side(name, uuid.uuid4().hex)
-        order = _order(action, shares, round(round(price / tick) * tick, 4))
+        order = _order(action, qty, round(round(price / tick) * tick, 4))
         led.put(side.cmd_id, "margin", "whatif", {"legs": [{"contract": pack(contract), "order": pack(order), "parent": None}], "who": who}, wait)
         sides.append(side)
     end, note = time.monotonic() + wait, ""

@@ -345,6 +345,11 @@ def edited(conn: Any, now: datetime, item: dict[str, Any], real: bool = False, l
     return old, new
 
 
+def costs_more(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """这次改动要不要先问保证金：加股数、改高低价或容差、延后截止都要；减股数、提前截止、只改止损不用。"""
+    return new["shares"] > old["shares"] or new["end_ts"] > old["end_ts"] or any(new[k] != old[k] for k in ("low", "high", "dev"))
+
+
 def record(conn: Any, now: datetime, plan: dict[str, Any], actor: str = "") -> None:
     with transaction(conn):
         _insert(conn, now, actor, plan)

@@ -16,10 +16,10 @@ from ibkr_engine.trading.ib_error_zh import translate_ibkr_error
 _PRICE_ONLY = {"price_band", "tick_size"}
 
 
-def check_sides(rt: Any, raw: dict[str, Any]) -> dict[str, Any]:
+def check_sides(rt: Any, raw: dict[str, Any], held: int = 0) -> dict[str, Any]:
     """``state``：ok 够 / short 不够 / unknown 没问到；``text`` 是后两种给人看的话。
 
-    ``notes`` 是盈透不让做、但和保证金无关的，只提醒：不能做空、没权限这类。
+    ``held`` 是盘中改时手里已有的。``notes`` 是盈透不让做、但和保证金无关的，只提醒：不能做空、没权限这类。
     """
     symbol = clean_symbol(raw.get("symbol"))
     qty, low, high, start = (_to_float(raw.get(k)) or 0.0 for k in ("shares", "low", "high", "start_ts"))
@@ -38,7 +38,7 @@ def check_sides(rt: Any, raw: dict[str, Any]) -> dict[str, Any]:
     if not account_tag(accounts):
         return unknown
     place = Place.of(rt.cfg.data_dir, rt.cfg.ib_port, rt.cfg.ib_client_id, rt.cfg.account_mode)
-    got = ask(place, contract, int(qty), low, high, tick=tick, accounts=accounts)
+    got = ask(place, contract, int(qty), low, high, tick=tick, accounts=accounts, held=held)
     notes = []
     for name, why in got.refused:
         kind, zh = translate_ibkr_error(why)
