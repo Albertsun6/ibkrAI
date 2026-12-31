@@ -140,7 +140,8 @@
           hm_et: hmEt,
           hms_et: hmsEt || hmEt,
           us_session: usSession,
-          link: item.link
+          link: item.link,
+          net: item.net
         }
       };
     }
@@ -212,7 +213,7 @@
         bkt = { side: f.side, qty: 0, notional: 0, avgPrice: 0, fillCount: 0, orderKeys: {}, orderCount: 0, latestTime: "", isExt: false };
         slot[sideKey] = bkt;
       }
-      if (f.link != null) (slot.links = slot.links || []).push({ id: f.link, price: f.price });
+      if (f.link != null) { (slot.links = slot.links || []).push({ id: f.link, price: f.price, net: f.net }); (bkt.links = bkt.links || []).push(f.link); }
       bkt.qty += f.qty;
       bkt.notional += f.qty * f.price;
       bkt.avgPrice = bkt.qty > 0 ? (bkt.notional / bkt.qty) : f.price;
@@ -879,13 +880,14 @@
 
   function renderBarFillsSvg(parts, barFills, bars, ctx) {
     if (!Array.isArray(barFills) || !barFills.length) return;
-    var n = bars.length, ends = {};  // 同一对的进和出（link 相同）连一条浅色虚线，画在箭头下面
+    var n = bars.length, ends = {}, picking = ctx.pick != null;  // 同一对的进和出（link 相同）连一条虚线，画在箭头下面，赚绿亏红
+    var tone = function (on) { return !picking ? "" : on ? " is-on" : " is-dim"; };  // 点了哪一笔：那一对突出，其余变淡
     barFills.forEach(function (entry) {
       (entry.links || []).forEach(function (l) {
         var x = ctx.xAt(entry.idx), y = ctx.yPrice(l.price), from = ends[l.id];
         if (!isFinite(x) || !isFinite(y) || x < ctx.plotL || x > ctx.plotR) return;
         if (!from) ends[l.id] = [x, y];
-        else parts.push('<line class="sd-fill-link" x1="' + from[0].toFixed(1) + '" y1="' + from[1].toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>');
+        else parts.push('<line class="sd-fill-link' + (l.net > 0 ? " is-up" : l.net < 0 ? " is-down" : "") + tone(l.id === ctx.pick) + '" x1="' + from[0].toFixed(1) + '" y1="' + from[1].toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>');
       });
     });
     barFills.forEach(function (entry) {
@@ -897,7 +899,7 @@
       ["buy", "sell"].forEach(function (sideKey) {
         var bkt = entry[sideKey];
         if (!bkt || !(bkt.qty > 0)) return;
-        var isSell = sideKey === "sell";
+        var isSell = sideKey === "sell", lit = tone((bkt.links || []).indexOf(ctx.pick) >= 0);
         var bClose = Number(barObj.close);
         var bHigh = barObj.high != null && isFinite(Number(barObj.high)) ? Number(barObj.high) : bClose;
         var bLow = barObj.low != null && isFinite(Number(barObj.low)) ? Number(barObj.low) : bClose;
@@ -918,7 +920,7 @@
           var gSvg = (dotSvg && fillY - tipY > 3)
             ? '<line x1="' + fx.toFixed(1) + '" y1="' + (tipY + 1).toFixed(1) + '" x2="' + fx.toFixed(1) + '" y2="' + (fillY - 3).toFixed(1) + '" stroke="' + col + '" stroke-width="1" stroke-dasharray="2 2" opacity="0.65"/>' : "";
           var sPath = "M" + (fx - 1.9).toFixed(1) + " " + topY.toFixed(1) + " H" + (fx + 1.9).toFixed(1) + " V" + headY.toFixed(1) + " H" + (fx + 5.6).toFixed(1) + " L" + fx.toFixed(1) + " " + tipY.toFixed(1) + " L" + (fx - 5.6).toFixed(1) + " " + headY.toFixed(1) + " H" + (fx - 1.9).toFixed(1) + " Z";
-          parts.push('<g class="sd-fill-mk sd-fill-sell" data-fill-bar="' + entry.idx + '" data-fill-side="' + sideTag + '">' + gSvg + dotSvg +
+          parts.push('<g class="sd-fill-mk sd-fill-sell' + lit + '" data-fill-bar="' + entry.idx + '" data-fill-side="' + sideTag + '">' + gSvg + dotSvg +
             '<path class="sd-fill-arrow" d="' + sPath + '" fill="' + col + '" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round" style="paint-order:stroke fill;"/>' +
             '<rect x="' + (fx - 11).toFixed(1) + '" y="' + (topY - 3).toFixed(1) + '" width="22" height="' + Math.max(24, (isFinite(fillY) ? (fillY - topY) + 8 : 24)).toFixed(1) + '" fill="transparent"/></g>');
         } else {
@@ -928,7 +930,7 @@
             ? '<line x1="' + fx.toFixed(1) + '" y1="' + (fillY + 3).toFixed(1) + '" x2="' + fx.toFixed(1) + '" y2="' + (bTipY - 1).toFixed(1) + '" stroke="' + col + '" stroke-width="1" stroke-dasharray="2 2" opacity="0.65"/>' : "";
           var bPath = "M" + (fx - 1.9).toFixed(1) + " " + bBotY.toFixed(1) + " H" + (fx + 1.9).toFixed(1) + " V" + bHeadY.toFixed(1) + " H" + (fx + 5.6).toFixed(1) + " L" + fx.toFixed(1) + " " + bTipY.toFixed(1) + " L" + (fx - 5.6).toFixed(1) + " " + bHeadY.toFixed(1) + " H" + (fx - 1.9).toFixed(1) + " Z";
           var hitT = Math.min(isFinite(fillY) ? fillY - 5 : bTipY - 3, bTipY - 3);
-          parts.push('<g class="sd-fill-mk sd-fill-buy" data-fill-bar="' + entry.idx + '" data-fill-side="' + sideTag + '">' + bgSvg + dotSvg +
+          parts.push('<g class="sd-fill-mk sd-fill-buy' + lit + '" data-fill-bar="' + entry.idx + '" data-fill-side="' + sideTag + '">' + bgSvg + dotSvg +
             '<path class="sd-fill-arrow" d="' + bPath + '" fill="' + col + '" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round" style="paint-order:stroke fill;"/>' +
             '<rect x="' + (fx - 11).toFixed(1) + '" y="' + hitT.toFixed(1) + '" width="22" height="' + Math.max(24, (bBotY - hitT) + 6).toFixed(1) + '" fill="transparent"/></g>');
         }

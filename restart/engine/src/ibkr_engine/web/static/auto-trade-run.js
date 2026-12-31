@@ -33,18 +33,20 @@
     r.floating = b.floating + r.pos * d;
     (r.lots || []).forEach(function (l, i) { l.net = b.nets[i] + l.side * l.qty * d; });
   }
-  /* 图上的买卖箭头：这条计划自己成交的。做完的一进一出 link 相同，图上连一条线 */
+  /* 图上的买卖箭头：这条计划自己成交的，推演的用算出来的。做完的一进一出 link 相同，图上连一条线 */
   function fills(p) {
-    var r = p.run || {}, out = [], add = function (id, link, side, qty, price, ts) {
-      out.push({ exec_id: id, link: link, symbol: p.symbol, side: side > 0 ? "BUY" : "SELL", qty: qty, price: price, time: new Date(ts * 1000).toISOString() });
+    var r = source(p), out = [], add = function (id, link, side, qty, price, ts, net) {
+      out.push({ exec_id: id, link: link, symbol: p.symbol, side: side > 0 ? "BUY" : "SELL", qty: qty, price: price, net: net, time: new Date(ts * 1000).toISOString() });
     };
     (r.trades || []).forEach(function (t, i) {
-      add("t" + i + "a", i, t.side, t.qty, t.open, t.open_ts);
-      add("t" + i + "b", i, -t.side, t.qty, t.close, t.close_ts);
+      add("t" + i + "a", i, t.side, t.qty, t.open, t.open_ts, t.net);
+      add("t" + i + "b", i, -t.side, t.qty, t.close, t.close_ts, t.net);
     });
     (r.lots || []).forEach(function (l, i) { add("l" + i, null, l.side, l.qty, l.open, l.open_ts); });
     return out;
   }
+  /* 成交从哪来：真下单的只认真成交，不拿推演的顶 */
+  function source(p) { return p.run || (p.live ? {} : p.result) || {}; }
   function net(p) { return p.run && p.run.state !== "没跑" && p.run.state !== "待开" ? p.run.realized + p.run.floating : null; }
 
   /* ---------- 状态和按钮 ---------- */
@@ -187,11 +189,13 @@
     }
     return part("挂单", orders.length, rows, "没有") + (lots.length ? "<div><b>持仓</b>" + holding(lots, r.last, unit) + "</div>" : part("持仓", 0, null, "没有")) + part("已平", done.length, function () {
       return U.tradePairs(done.map(function (t, i) {
-        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: unit, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true) };
+        return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: unit, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true), attr: pickAttr(i) };
       }).reverse());
     }, "没有");
   }
 
+  /* 「已平」里的第几笔，和图上连线的 link 同一个数 */
+  function pickAttr(i) { return 'data-at-trade="' + i + '" data-ai-exempt="pure-visual"'; }
   function put(id, html) { var el = $(id); if (el && el._html !== html) el.innerHTML = el._html = html; }
   function tick(p) {
     if (!p || !p.live) return;
@@ -295,13 +299,17 @@
     var p = planOf(id), U = root.DeskUI, M = ctx.money;
     close();
     asking = { id: id, edit: true, own: {} };
-    var box = function (name, value) { return U.input({ id: "ate-" + name, value: value, dataAttr: 'inputmode="decimal" autocomplete="off" data-atr-field="' + name + '"' + (p.strategy === "1" || name === "end" ? "" : ' disabled data-tip="带网格的盘中只能改截止"') }); };
-    var pair = function (a, av, b, bv) { return '<label for="ate-' + a[0] + '">' + a[1] + "</label>" + box(a[0], av) + '<label for="ate-' + b[0] + '">' + b[1] + "</label>" + box(b[0], bv); };
+    var box = function (name, value) { return U.input({ id: "ate-" + name, value: value, dataAttr: 'inputmode="decimal" autocomplete="off" data-atr-field="' + name + '"' + (p.strategy === "1" ? "" : ' disabled data-tip="带网格的盘中只能改截止"') }); };
+    var row = function (a, av, b, bv) { return '<label for="ate-' + a[0] + '">' + a[1] + "</label>" + box(a[0], av) + '<div class="dui-side"><label for="ate-' + b[0] + '">' + b[1] + "</label>" + box(b[0], bv) + "</div>"; };
+    var end = U.timeBox({ id: "ate-end", value: until(p.end_ts), attr: 'maxlength="8" data-atr-field="end"',
+      range: function () { return [Math.max(ctx.now(), p.start_ts), p.start_ts + 86400, (ending(p) || {}).end]; },
+      onPick: function (ts) { $("ate-end").value = U.hm(ts); paintEdit("end"); } });
     asking.close = U.confirm({
-      title: "修改 AT" + p.num, tag: [ctx.kindName(p), true], okLabel: "确认修改",
-      bodyHtml: '<div id="ate-top"></div><div class="dui-sub"><div class="dui-rows is-four">' +
-        pair(["high", "最高"], M(p.high), ["low", "最低"], M(p.low)) + pair(["stop_high", "上止损"], M(p.stop_high), ["stop_low", "下止损"], M(p.stop_low)) +
-        pair(["end", "截止"], ctx.clock(p.end_ts, p.end_ts % 60 !== 0), ["shares", "股数"], p.shares) + '</div></div><div class="dui-sub" id="ate-diff"></div>',
+      title: "修改 AT" + p.num, tag: [ctx.kindName(p), true], okLabel: "确认修改", cls: "dui-lg is-fit",
+      bodyHtml: '<div class="dui-plan"><div class="dui-rows"><label for="ate-symbol">标的</label>' + U.input({ id: "ate-symbol", cls: "is-code", value: p.symbol, dataAttr: "disabled" }) + '<div class="dui-side num" id="ate-top"></div>' +
+        row(["high", "最高"], M(p.high), ["low", "最低"], M(p.low)) + row(["stop_high", "上止损"], M(p.stop_high), ["stop_low", "下止损"], M(p.stop_low)) +
+        '<label for="ate-end">截止</label>' + end + '<div class="dui-side"><span class="dui-next-day" id="ate-next"></span><span class="dui-muted">原来 ' + until(p.end_ts) + (nextDay(p, p.end_ts) ? '<span class="dui-next-day">+1</span>' : "") + "</span></div>" +
+        '<label for="ate-shares">' + (p.symbol === "MNQ" ? "数量" : "股数") + "</label>" + box("shares", p.shares) + '<div class="is-full" id="ate-diff"></div></div><div class="dui-plan-chart" id="ate-pic"></div></div>',
       check: function () { var got = edited(planOf(id)); asking.plan = got.plan; return got.error; },  // 弹框关了就读不到框了，先存下
       onOk: function () {
         var got = asking.plan, body = { plan_id: id, action: "edit", low: got.low, high: got.high, dev: got.dev, stop_low: got.stop_low, stop_high: got.stop_high, end: got.end_ts, shares: got.shares };
@@ -318,7 +326,19 @@
       if (/^stop/.test(name)) asking.own[name] = !!ev.target.value.trim();
       paintEdit(name);
     });
+    $("dui-confirm").addEventListener("change", function (ev) { if (ev.target.id === "ate-end") ev.target.value = U.parseTime(ev.target.value) || ev.target.value; });  // 0417 写成 04:17；填错的留着，下面说错在哪
     paintEdit();
+  }
+  function until(ts) { return ctx.clock(ts, ts % 60 !== 0); }
+  function nextDay(p, ts) { return new Date(ts * 1000).toDateString() !== new Date(p.start_ts * 1000).toDateString(); }
+  /* 框里的截止：{ end, stop（碰上停盘才有）}，没填对是 null */
+  function ending(p) {
+    var text = $("ate-end").value.trim(), t = root.DeskUI.parseTime(text).split(":"), d = new Date(p.start_ts * 1000);
+    if (text === until(p.end_ts)) return { end: p.end_ts };
+    if (!t[1]) return null;
+    d.setHours(+t[0], +t[1], 0, 0);
+    var end = d.getTime() / 1000;
+    return root.AutoTradeMath.cut(ctx.data(), p.symbol, p.start_ts, end <= p.start_ts ? end + 86400 : end, p.end_ts);
   }
   /* 框里现在填的，和能不能改 */
   function edited(p) {
@@ -334,17 +354,10 @@
     ["stop_high", "stop_low"].forEach(function (k) { if (asking.own[k]) n[k] = num(k); });
     if (!(n.stop_high > n.high && n.stop_low < n.low)) return no("止损要在最高最低外面");
     if (r.pos > 0 && r.last <= n.stop_low || r.pos < 0 && r.last >= n.stop_high) return no("现价已经过了这个止损");
-    var text = $("ate-end").value.trim(), t = /^(\d{1,2})[:：]?(\d{2})$/.exec(text), hit = null;
-    if (text !== ctx.clock(p.end_ts, p.end_ts % 60 !== 0)) {
-      if (!t || t[1] > 23 || t[2] > 59) return no("截止时间没填对");
-      var d = new Date(p.start_ts * 1000);
-      d.setHours(+t[1], +t[2], 0, 0);
-      n.end_ts = d.getTime() / 1000;
-      if (n.end_ts <= p.start_ts) n.end_ts += 86400;
-      hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, p.start_ts, n.end_ts, p.end_ts);
-      n.end_ts = hit.end;
-      n.stop = hit.stop;
-    }
+    var hit = ending(p);
+    if (!hit) return no("截止时间没填对");
+    n.end_ts = hit.end;
+    n.stop = hit.stop;
     if (n.end_ts < ctx.now() + 60) return no("截止要晚于现在");
     if (!(n.shares > 0) || n.shares % 3) return no("股数要是 3 的倍数");
     n.rows = changes(p, n);
@@ -371,13 +384,16 @@
   }
   /* 改高低点时，没自己填过的止损跟着变 */
   function paintEdit(name) {
-    var p = planOf(asking.id), r = p.run, U = root.DeskUI, got = edited(p), n = got.plan;
+    var p = planOf(asking.id), r = p.run, U = root.DeskUI, got = edited(p), n = got.plan, end = ending(p);
     if (name === "high" || name === "low") ["stop_high", "stop_low"].forEach(function (k) { if (!asking.own[k] && n[k] > 0) $("ate-" + k).value = ctx.money(n[k]); });
-    put("ate-top", U.heroCard({ badge: r.pos ? (r.pos > 0 ? "多 " : "空 ") + count(r.pos) : "没有持仓", symbol: p.symbol, amount: r.last ? ctx.money(r.last) : "--", note: "现价",
-      subHtml: r.pos ? "均价 " + ctx.money(r.avg) : "挂单 " + r.orders.length, footHtml: "" }));
+    put("ate-top", "<span><b>" + (r.last ? ctx.money(r.last) : "--") + "</b></span><span>持仓 <b>" + (r.pos < 0 ? "−" : "") + count(r.pos) + "</b></span><span>均价 <b>" + (r.pos ? ctx.money(r.avg) : "--") + "</b></span>");
+    put("ate-next", end && nextDay(p, end.end) ? "+1" : "");
+    var drawn = n.low > 0 && n.high > n.low && n.stop_low > 0 && n.stop_high > 0;
+    put("ate-pic", drawn ? U.priceLevels({ id: "ate-form", width: 420, height: 392, levels: root.AutoTradeMath.levels(Object.assign({}, n, { shares: n.shares || 0 })), points: ctx.pointsOf(p.symbol), times: ctx.timesOf({ symbol: p.symbol }), last: r.last || null, label: "价位图" }) :
+      '<svg class="dui-levels" viewBox="0 0 420 392" aria-hidden="true"></svg>');  // 没图也留着位置，弹框不跳
     var o = got.error ? null : root.AutoTradeMath.outcome(n);
     put("ate-diff", got.error ? '<div class="dui-muted">' + got.error + "</div>" : '<b>改单 <span class="dui-muted">' + n.rows.length + "</span></b>" + U.changeRows(n.rows) +
-      '<div class="dui-hero-foot num"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span></div>");
+      '<div class="dui-sum"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span></div>");
   }
   function askHold(id) {
     var p = planOf(id), r = p.run;
@@ -397,7 +413,7 @@
     return true;
   }
 
-  root.AutoTradeRun = { times: times, fills: fills, reprice: reprice, stopped: stopped, spent: spent, back: back,
+  root.AutoTradeRun = { times: times, fills: fills, source: source, pickAttr: pickAttr, reprice: reprice, stopped: stopped, spent: spent, back: back,
     init: function (context) { ctx = context; }, net: net, tick: tick, levels: levels, quote: quote, onClick: onClick, poll: poll, close: close, settle: settle,
     wanted: function () { return !!ctx && !!ctx.data() && (paper().running || !!asking || ctx.plans().some(function (p) { return p.live && p.state !== "已结束" && p.start_ts - ctx.now() < 900; })); }
   };

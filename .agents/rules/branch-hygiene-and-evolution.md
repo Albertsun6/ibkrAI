@@ -2,6 +2,8 @@
 trigger: always_on
 ---
 
+> 入口是仓库根目录 `AGENTS.md`，冲突时以它为准。
+
 # Branch Hygiene, Local Sync & Post-Task Self-Evolution Rules
 
 ## 1. Pre-Task Branch & Worktree Unity
@@ -24,13 +26,12 @@ Before starting feature or bugfix work (and before creating or reusing a git wor
    - Prune merged local branches and obsolete worktrees safely.
 
 ## 3. Repository Structural & Safety Gates
-- **Protected root files**: Never modify root `CLAUDE.md` or `.mcp.json`. Put Antigravity customizations in `.agents/rules/` and `.agents/skills/`.
+- **Protected root files**: Never change the 铁律 section of root `CLAUDE.md` without explicit user approval (guarded by `scripts/check_ai_entry.py`), and never commit `.mcp.json`. Put Antigravity customizations in `.agents/rules/` and `.agents/skills/`.
 - **Order boundary**: `placeOrder(`, `.transmit = True`, and `reqGlobalCancel(` may ONLY appear in `restart/engine/src/ibkr_engine/trading/submit.py`; the auto-trade process has its own exit in `restart/papertrader/src/papertrader/` (every send goes through `guard.py`, ADR-0041/0042).
 - **File size gates**: Keep `runtime.py < 2100` lines (ratchet `< 1780`), `web/app.py < 480` lines, `web/static/desk.js < 1390` lines. Extract new route/runtime cohesive groups into `web/routes_*.py` and `engine_*.py`.
 - **Frontend gates**: Every JS `esc()` must delegate to `window.DeskCore.esc` or escape `'` as `&#39;`; `desk.css` forbids `font-size: 11px`/`12px` and keeps `10px` count == 1; business pages contain no prose paragraphs; 持仓（`#books-tbl`）与选股（`#desk-tbl`）共用 `DeskTable` 统一列表规范，涉及「列表页」列/行操作调整时须同步核查两处及 `table_config.py`。
   - **主题 Token 单一真源**：所有子样式表必须 100% 继承 `desk-tokens.css`，严禁在其它 `.css` 的任何选择器中重声明 `--c-*`、`--fs-*`、`--fw-*`、`--lb-*` 变量。
-  - **商业软件零冗余与零常驻帮助原则**：禁止重复自明单位（如 `笔数 5 笔`、`[股]`、`USD` 后缀）、中英叠词及业务单据上的常驻说明副标题/教程提示/举例式长 `placeholder`；所有口径与操作帮助一律收敛为 `data-tip` 鼠标悬停提示或 `#help` 说明页。
-  - **组件库优先与顶部限高原则**：新增/重构业务页必须 100% 从公共组件库 `window.DeskUI` 选用装配（缺失时先扩 `desk-ui.js`/`desk-ui.css`）；列表、报表与单据页顶部（统计 + 筛选）严控 `≤ 2` 紧凑行，低频自定义日期/钟点按需展开。
+  - **页面文案、组件库优先（`window.DeskUI`）与顶部 `≤ 2` 行**：见 `docs/架构与前端统一设计准则.md` 第七、八节。
 - **ADR 架构决策门禁**：涉及运行拓扑、资金与安全红线、多引擎/路由协议或跨模块持久契约的重大决策，须按 `docs/adr/template.md` 在 `docs/adr/` 新建编号 ADR 并更新 `docs/adr/README.md` 索引，严禁原地改写已采纳 ADR 的历史结论。
 
 ## 4. Mandatory Post-Task Self-Evolution

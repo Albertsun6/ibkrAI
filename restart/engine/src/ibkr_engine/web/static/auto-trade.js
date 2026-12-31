@@ -260,7 +260,7 @@
     return '<div class="dui-detail-box"><b>成交' + (list.length ? ' <span class="dui-muted">已平 ' + list.length + "</span>" : "") + "</b>" +
       (list.length ? U.tradePairs(list.map(function (t, i) {
         return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: p.symbol === "MNQ" ? "手" : "股", net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""),
-          open: money(t.open), openAt: clock(t.open_ts, true), close: money(t.close), closeAt: clock(t.close_ts, true) };
+          open: money(t.open), openAt: clock(t.open_ts, true), close: money(t.close), closeAt: clock(t.close_ts, true), attr: root.AutoTradeRun.pickAttr(r.trades.indexOf(t)) };
       }).reverse()) : '<div class="dui-muted">' + esc(whyEmpty(p, r)) + "</div>") + "</div>";
   }
   function deleteButton(p) {
@@ -378,30 +378,54 @@
       before = { id: p.plan_id, net: value };
     }
     if (!$("at-chart") || !p.shares) return;
-    if (p.state !== "已结束" && p.symbol !== "MNQ" && root.DeskChart) return stockChart($("at-chart"), p, last);
+    var drawn = p.symbol !== "MNQ" && root.DeskChart && stockChart($("at-chart"), p, last);
+    showPick(p, drawn && p.state === "已结束");
+    if (drawn) return;
     var wide = Math.max(300, $("at-chart").clientWidth || 700);
     html = U.priceLevels({ id: "at-live-" + p.num, move: true, fit: [p.stop_low, p.stop_high], width: wide, height: Math.max(350, $("at-chart").clientHeight - 4), levels: root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p), points: p.result && p.result.points ? p.result.points.slice(0, -1) : own ? own.points : pointsOf(p.symbol), times: timesOf(p, own), last: p.result && p.result.points ? p.result.points[p.result.points.length - 1] : last, label: "价位图" });
     if ($("at-chart")._html !== html) $("at-chart").innerHTML = $("at-chart")._html = html;
   }
 
-  /* 和个股页同一套图，线换成这条计划的挂单和止损。MNQ 没有个股图，做完的要看当时那一段，还用价位图 */
+  /* 点了「已平」里的哪一笔：图上那一对突出，其余变淡。图没画出来就点不了。每次重画后都重标一遍 */
+  var picked = { id: "", i: null };
+  function showPick(p, can) {
+    document.querySelectorAll("#at-main [data-at-trade]").forEach(function (box) {
+      var on = can && picked.id === p.plan_id && picked.i === Number(box.getAttribute("data-at-trade"));
+      box.classList.toggle("is-on", !!on);
+      if (!can) return ["role", "tabindex", "aria-pressed"].forEach(function (k) { box.removeAttribute(k); });
+      box.setAttribute("role", "button"); box.setAttribute("tabindex", "0"); box.setAttribute("aria-pressed", String(!!on));
+    });
+  }
+  function pick(box) {
+    var id = detailId(), i = Number(box.getAttribute("data-at-trade"));
+    if (box.getAttribute("role") !== "button") return;
+    picked = { id: id, i: picked.id === id && picked.i === i ? null : i };
+    tick();
+  }
+
+  /* 和个股页同一套图，线换成这条计划的挂单和止损。MNQ 没有个股图，用价位图。
+     已截止的只画计划那一段，不看现在的价，下面多一条盈亏曲线；那一段的 K 线没有了就返回 false，也用价位图 */
   var stock = null, period = "1min";
   function stockChart(host, p, last) {
-    if (!stock || stock.symbol !== p.symbol || stock.view !== period) {
-      stock = { symbol: p.symbol, view: period, at: 0, key: "", box: document.createElement("div") };  // 换周期、换股票就从头来，缩放也复位
+    var past = p.state === "已结束", view = past && period === "d5" ? "1min" : period, own = past ? p.plan_id : "";
+    if (!stock || stock.symbol !== p.symbol || stock.view !== view || stock.own !== own) {
+      stock = { symbol: p.symbol, view: view, own: own, at: 0, key: "", box: document.createElement("div") };  // 换周期、换股票、换计划就从头来，缩放也复位
       stock.box.innerHTML = '<div class="pbar">' + [["intraday", "分时"], ["1min", "1 分"], ["5min", "5 分"], ["15min", "15 分"], ["d5", "5 日"]].map(function (x) {
-        return '<button type="button" class="pd' + (x[0] === period ? " on" : "") + '" data-at-period="' + x[0] + '" data-ai-exempt="pure-visual">' + x[1] + "</button>";
-      }).join("") + '</div><div class="dui-chart"><div class="dui-muted">加载中…</div></div>';
+        return past && x[0] === "d5" ? "" : '<button type="button" class="pd' + (x[0] === view ? " on" : "") + '" data-at-period="' + x[0] + '" data-ai-exempt="pure-visual">' + x[1] + "</button>";
+      }).join("") + '</div><div class="dui-chart"><div class="dui-muted">加载中…</div></div>' + (past ? '<div class="dui-chart-pnl" hidden></div>' : "");
     }
-    var s = stock, el = s.box.lastElementChild;
-    if (host.firstElementChild !== s.box) host.replaceChildren(s.box);
+    var s = stock, el = s.box.children[1];
+    if (past) askPast(p, s, el);
+    if (past && s.at && !s.bars) return false;
+    if (host.firstElementChild !== s.box) { host.replaceChildren(s.box); host._html = ""; }
     el._symbol = p.symbol; el._view = s.view; el._rth = 0;
     el._levels = (root.AutoTradeRun.levels(p) || root.AutoTradeMath.levels(p)).map(function (l) {
       return { price: l.p, kind: l.kind === "grid" ? "alert" : l.kind, label: (l.tag || ({ buy: "买 ", sell: "卖 " }[l.kind] || "网格 ") + l.qty) + " " + money(l.p) };
     });
     el._stockFills = root.DeskChartTrading.extractStockFills(p.symbol, { fills: root.AutoTradeRun.fills(p) }, [], true);
+    if (past) dressPast(p, s, el);
     var draw = function () {
-      var box = { w: el.clientWidth, h: el.clientHeight }, key = JSON.stringify([box, el._levels, s.at, el._stockFills.length]), q = fresh(p.symbol);
+      var box = { w: el.clientWidth, h: el.clientHeight }, key = JSON.stringify([box, el._levels, s.at, el._stockFills.length, el._pickLink, past && netOf(p)]), q = past ? null : fresh(p.symbol);
       if (!s.bars || !box.w) return;
       var live = q ? q.last + "|" + Math.floor(now() / 5) : "", redo = key !== s.key;
       if (redo) root.DeskChart.drawChart(el, s.bars, s.chart, box);
@@ -410,7 +434,8 @@
       if (q) root.DeskChart.ingestLiveQuote(p.symbol, q, session, el);  // 曲线末尾和价格标签一秒一跳，和个股页同一套
     };
     draw();
-    if (s.busy || Date.now() - s.at < 20000) return;
+    if (past) return true;
+    if (s.busy || Date.now() - s.at < 20000) return true;
     s.busy = true;
     root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(p.symbol) + "?chart=" + s.view + "&rth=0&watch=0&chart_req=1").then(function (res) {
       s.busy = false;
@@ -419,6 +444,38 @@
       else if (!s.bars) s.at -= 17000;  // 还在取，三秒后再问
       if (el.isConnected) draw();
     });
+    return true;
+  }
+  /* 已截止那一段的 K 线。存过的取一次就够；还没存的隔几秒再问，顺便让看盘那边去取 */
+  function askPast(p, s, el) {
+    var soon = now() - p.end_ts < 7 * 86400;
+    if (s.busy || s.saved || Date.now() - s.at < (s.bars ? 20000 : soon ? 5000 : 60000)) return;
+    s.busy = true;
+    root.DeskCore.apiJson("/api/auto-trade/bars?plan_id=" + encodeURIComponent(p.plan_id) + "&view=" + s.view).then(function (res) {
+      var chart = res.ok && res.chart, all = root.AutoTradeRun.source(p).trades || [];
+      s.busy = false;
+      s.at = Date.now();
+      s.saved = !!res.saved;
+      if (chart && !s.saved && all.some(function (t) { return t.close_ts >= chart.bars[chart.bars.length - 1].t + chart.step; })) chart = null;  // 还没取到最后一笔那里
+      if (chart) {
+        if (el._pinnedRight && el._winF && el._winF.start <= 0) el._hasWin = false;  // 没缩放过：新来的几根也整段铺开
+        s.bars = chart.bars;
+        s.chart = chart;
+      }
+      if (!s.saved && soon) root.DeskCore.apiJson("/api/stock/" + encodeURIComponent(p.symbol) + "?chart=1min&rth=0&watch=0&chart_req=1");
+      if (stock === s) tick();
+    });
+  }
+  /* 已截止的图多出来的：起止线、盈亏曲线、点中的那一笔 */
+  function dressPast(p, s, el) {
+    var from = root.AutoTradeRun.source(p), strip = s.box.children[2], curve = s.bars ? root.DeskChartPnl.series((from.trades || []).concat(from.lots || []), s.bars, s.chart.step, p.start_ts, p.end_ts, netOf(p)) : [];
+    strip.hidden = !curve.length;
+    el._past = true;
+    el._pickLink = picked.id === p.plan_id ? picked.i : null;
+    el._onDraw = function (m) {
+      root.DeskChartPnl.timeMarks(el, m, [{ ts: p.start_ts, label: "开始" }, { ts: p.end_ts, label: "截止" }], s.chart.step);
+      root.DeskChartPnl.draw(strip, el, m, curve, signed);
+    };
   }
 
   /* ---------- 画页面、取数 ---------- */
@@ -512,6 +569,7 @@
       if (root.AutoTradeRun.onClick(ev)) return;
       if (hit("retry")) return load();
       if (hit("fold")) { try { localStorage.setItem("desk.atPlanOpen", foldOpen() ? "0" : "1"); } catch (_e) {} return paint(); }
+      if (hit("trade") != null) return pick(t.closest("[data-at-trade]"));
       if ((id = hit("period"))) { period = id; return tick(); }
       if (hit("new")) return root.AutoTradeForm.openPlan(ctx, null, null);
       if (hit("settings")) return root.AutoTradeForm.openSettings(ctx);
@@ -526,6 +584,7 @@
     });
     host.addEventListener("keydown", function (ev) {
       if (ev.key === "Enter" && ev.target.tagName === "TR" && ev.target.hasAttribute("data-at-row")) go(ev.target.getAttribute("data-at-row"));
+      if ((ev.key === "Enter" || ev.key === " ") && ev.target.hasAttribute("data-at-trade")) { ev.preventDefault(); pick(ev.target); }
     });
     host.addEventListener("input", function (ev) { if (ev.target.id === "at-find") { state.find = ev.target.value; paintTable(); tick(); } });
   }

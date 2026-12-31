@@ -10,11 +10,12 @@
    - `.transmit = True` / `transmit=True`：物理上**仅允许**出现在 `restart/engine/src/ibkr_engine/trading/submit.py`（连 `ib/fake.py` 与测试文件均禁止）。
    - `placeOrder(`：生产代码仅限 `trading/submit.py`（仅 `ib/fake.py` 抛错桩与 `test_no_place_order.py` 例外）。
    - `reqGlobalCancel(`：生产代码仅限 `trading/submit.py`（仅 `test_no_place_order.py`、`test_confirmed_submit.py`、`test_conditions_and_oca.py` 例外）。
+   - 自动交易另有一个报单口 `restart/papertrader/src/papertrader/`，发单只经 `guard.py`，由 `papertrader/tests/test_guard.py` 守住（ADR-0041、ADR-0042）。
 2. **环境隔离**：
    - `8787` 为实盘守护服务（`com.fengge.ibkr-engine`），本机语音栈另含 `18081` 离线唤醒/ASR（`com.fengge.ibkr-local-stt`）与按需启用的 `18082` 固定意图模型（`com.fengge.ibkr-local-intent`）；浏览器巡检在 `8787` 上**绝对只读**，严禁点击提交、确认、改价或撤单；
    - 任何带交互写入的端到端试单/改撤验证必须使用独立目录与 `8788` 模拟盘/沙箱端口。
 3. **受保护文件与 Routine 禁令**：
-   - `.mcp.json` **永不进入本仓库**（存在即违规，防止未受控 MCP 工具绕过 S2 结构门）；严禁修改根目录 `CLAUDE.md`；
+   - `.mcp.json` **永不进入本仓库**（存在即违规，防止未受控 MCP 工具绕过 S2 结构门）；根目录 `CLAUDE.md` 铁律原文不得改；
    - 本技能仅限人在场的本机交互会话使用，云端 routine 严禁调用任何写工具或修改 `docs/`、`rules/`、`.claude/`、`CLAUDE.md`；
    - 任何 AI 动作（`ai_actions.py` / `mcp_readonly.py`）必须经过 `OrderPreviewStore`（`preview_id` 防 TOCTOU/重放）与前端人工倒计时确认弹窗，绝不向模型暴露 `confirm_token`。
 4. **前端与仓库脱敏守门**：全站 JS `esc()` 必须委托 `window.DeskCore.esc` 或转义单引号为 `&#39;`；CSV 导出须过公式注入转义；仓库内所有文本文件严禁写入个人本机家目录绝对路径（统一用 `~/` 或相对路径）、云端 Trigger/Session ID 或私人邮箱。
@@ -67,6 +68,6 @@ python3 scripts/audit_ai_ui_coverage.py --check  # 涉及 UI 控件变更时加�
 # 2. 全量单测与结构门禁（0 失败）
 PYTHONPATH="$PWD/restart/engine/src" ~/code/ibkrAI/restart/engine/.venv/bin/pytest restart/engine/tests -q --tb=short
 
-# 3. 严格校验 .mcp.json 永不入库且 CLAUDE.md 零改动（含未跟踪、暂存区与分支提交，违例即非 0 退出）
-test ! -e .mcp.json && test -z "$(git ls-files .mcp.json)" && test -z "$(git status --porcelain -- CLAUDE.md)" && git diff --quiet origin/main...HEAD -- CLAUDE.md
+# 3. 入口、铁律原文、技能指向与 .mcp.json 禁入（违例即非 0 退出）
+python3 scripts/check_ai_entry.py
 ```

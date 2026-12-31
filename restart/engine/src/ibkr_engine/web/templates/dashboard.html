@@ -1004,6 +1004,7 @@
   <script src="/static/watchlist.js?v={{ asset_v() }}"></script>
   <script src="/static/fill-notices.js?v={{ asset_v() }}"></script>
   <script src="/static/order-modal-views.js?v={{ asset_v() }}"></script>
+  <script src="/static/order-follow-up.js?v={{ asset_v() }}"></script>
   <script src="/static/order-modal.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-inspector.js?v={{ asset_v() }}"></script>
   <script src="/static/order-hub.js?v={{ asset_v() }}"></script>
@@ -1030,7 +1031,7 @@
   <script src="/static/ledger.js?v={{ asset_v() }}"></script>
   <script src="/static/trades-history.js?v={{ asset_v() }}"></script>
   <script src="/static/bookkeeping.js?v={{ asset_v() }}"></script>
-  {% if feature_on('grid') %}<script src="/static/auto-trade-math.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-run.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-form.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-guide.js?v={{ asset_v() }}"></script><script src="/static/auto-trade.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-pane.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('grid') %}<script src="/static/desk-chart-pnl.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-math.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-run.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-form.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-guide.js?v={{ asset_v() }}"></script><script src="/static/auto-trade.js?v={{ asset_v() }}"></script><script src="/static/auto-trade-pane.js?v={{ asset_v() }}"></script>{% endif %}
   <script src="/static/owner-settings.js?v={{ asset_v() }}"></script>
   <script src="/static/feature-settings.js?v={{ asset_v() }}"></script>
   {% include "feedback_box.html" %}

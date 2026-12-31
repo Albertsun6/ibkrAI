@@ -244,7 +244,7 @@ Object.assign(DeskUI, { changeRows: (r) => (rows = r, ""), input: (o) => (box[o.
 let typed;
 box["dui-confirm"] = { addEventListener: (n, f) => { if (n === "input") typed = f; }, querySelector: () => null };
 globalThis.DeskCore = { esc: String, apiJson: (u, o) => { sent = o.json; return new Promise(() => {}); } };
-AutoTradeRun.init({ plans: () => [p], data: () => ({ paper: { running: true } }), now: () => 1000000600, clock, money: (v) => v.toFixed(2), signed: String, unit: () => "股", kindName: () => "模拟盘" });
+AutoTradeRun.init({ plans: () => [p], data: () => ({ paper: { running: true } }), now: () => 1000000600, pointsOf: () => [], timesOf: () => [], clock, money: (v) => v.toFixed(2), signed: String, unit: () => "股", kindName: () => "模拟盘" });
 AutoTradeRun.onClick({ target: { closest: (s) => s === "[data-atr-edit]" ? { getAttribute: () => "x" } : null } });
 for (const [k, v] of Object.entries(D)) box["ate-" + k].value = k === "end" ? clock(v) : v;
 const error = dialog.check();

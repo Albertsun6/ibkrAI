@@ -1132,6 +1132,29 @@ def verify_bound_manual_order_terms(
     return ""
 
 
+# 中文网关把没填的字段回成这几个中文，原样发回会被 10363 拒。2026-12-31 在模拟盘逐字段查过，只有这三个。
+_ZH_BLANK = {"deltaNeutralOrderType": "无", "adjustedOrderType": "无", "shareholder": "非内部人士或大股东"}
+
+
+def ready_to_resend(contract: Any, order: Any) -> str:
+    """盈透回显的单要再发回去之前过一遍。没填的清成空；别处还有中文的不敢替人删，返回原因，不发。"""
+    for name, blank in _ZH_BLANK.items():
+        if getattr(order, name, "") == blank:
+            setattr(order, name, "")
+    name = _not_ascii(order) or _not_ascii(contract)
+    return f"这张单的 {name} 里有中文，盈透接口不收，请在盈透软件里改" if name else ""
+
+
+def _not_ascii(value: Any, name: str = "") -> str:
+    if isinstance(value, str):
+        return "" if value.isascii() else name
+    if isinstance(value, (list, tuple)):
+        return next((hit for x in value if (hit := _not_ascii(x, name))), "")
+    if type(value).__module__.startswith("ibapi."):
+        return next((hit for k, x in vars(value).items() if (hit := _not_ascii(x, k))), "")
+    return ""
+
+
 def negotiate_early_fields(client: Any, order: Any) -> None:
     """按对端 Gateway serverVersion 自动适配 24/7 includeEarly（ADR-0032）。
 

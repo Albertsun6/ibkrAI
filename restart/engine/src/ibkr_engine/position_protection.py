@@ -3,7 +3,7 @@
 按合约精确匹配反向活动平仓/保护挂单，分别统计：
 - TP 止盈覆盖量（tp_covered_qty）
 - SL 止损覆盖量（sl_covered_qty）
-- 总占用可平量（reserved_close_qty，同一非空 OCA 组仅计 max(remaining) 一次）
+- 总占用可平量（reserved_close_qty，同一非空 OCA 组仅计 max(remaining) 一次；主单还没成交的附带单不计）
 - 超覆盖告警（over_covered_qty = reserved_close_qty - abs(pos.qty) > 0，防部分平仓后旧 OCA 触发反手裸卖）
 """
 
@@ -59,6 +59,30 @@ def _remaining_qty(ord_obj: Any) -> float:
         filled = float(_get(ord_obj, "filled", 0.0) or 0.0)
         rem = max(0.0, qty - filled)
     return max(0.0, rem)
+
+
+def waiting_for_parent(ord_obj: Any, orders: list[Any] | None) -> bool:
+    """附带的止盈止损，主单一股都没成交：还没生效，不占现有持仓。
+
+    主单成交了一部分、看不到、对不上的，都不算「没生效」，照旧占着。单号只在同一个客户端编号里不重复。
+    """
+    parent_id = int(_get(ord_obj, "parent_id", 0) or 0)
+    if not parent_id:
+        return False
+    client_id = int(_get(ord_obj, "client_id", 0) or 0)
+    for p in orders or []:
+        if int(_get(p, "ib_order_id", 0) or 0) != parent_id or int(_get(p, "client_id", 0) or 0) != client_id:
+            continue
+        qty = float(_get(p, "qty", 0.0) or 0.0)
+        return (
+            str(_get(p, "status", "") or "").strip().lower() not in _CLOSED_STATUSES
+            and _match_contract(ord_obj, p)
+            and str(_get(p, "side", "") or "").strip().upper() != str(_get(ord_obj, "side", "") or "").strip().upper()
+            and qty > 0
+            and float(_get(p, "filled", 0.0) or 0.0) <= 0
+            and float(_get(p, "remaining", 0.0) or 0.0) >= qty
+        )
+    return False
 
 
 def _classify_exit_leg(ord_obj: Any, *, close_side: str, ref_price: float) -> str:
@@ -135,7 +159,7 @@ def summarize_position_protection(
         side = str(_get(ord_obj, "side", "") or _get(ord_obj, "action", "") or "").strip().upper()
         if side != close_side:
             continue
-        if not _match_contract(pos, ord_obj):
+        if not _match_contract(pos, ord_obj) or waiting_for_parent(ord_obj, open_orders):
             continue
         rem = _remaining_qty(ord_obj)
         if rem <= 1e-9:

@@ -981,6 +981,7 @@ html[data-theme="light"] .theme-icon-moon { display: block; }
 .fill-notices-empty { color: var(--muted); font-size: 14px; }
 .fill-notices-bubble .btn, .fill-notices-bar .btn, .fill-notices-item-actions .btn { font-size: 14px; padding: 4px 8px; }
 .fill-notices-item-actions { display: flex; gap: 6px; margin: 4px 0 0; }
+.unsure-row { padding: 6px 0; }
 
 .page-news.is-active { display: flex; overflow: hidden; }
 .page-news .panel.grow {

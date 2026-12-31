@@ -169,16 +169,16 @@
     return t ? (d + " " + t) : d;
   }
 
-  function homeSpanFor(view, fullLen) {
-    if (!fullLen) return 0;
+  function homeSpanFor(view, fullLen, el) {
+    if (!fullLen || el && el._past) return fullLen;  // 已截止的计划：整段都看得到
     if (!view || view === "day") return Math.min(fullLen, 126);
     if (MIN_VIEWS[view]) return Math.min(fullLen, view === "1min" ? 200 : 120);
     return fullLen;
   }
 
   function defaultRightPad(view, fullLen, el) {
-    var home = homeSpanFor(view, fullLen), few = view === "intraday" || view === "d5" || !!MIN_VIEWS[view];  // 右边空出一块，标签不压在线上：挂单多的多留
-    if (el && el._levels) return Math.round(home * 0.4);
+    var home = homeSpanFor(view, fullLen, el), few = view === "intraday" || view === "d5" || !!MIN_VIEWS[view];  // 右边空出一块，标签不压在线上：挂单多的多留
+    if (el && el._levels) { var pad = el._past ? Math.min(0.55, 200 / Math.max(1, el.clientWidth - 150)) : 2 / 7; return Math.round(home * pad / (1 - pad)); }  // 已截止的整段都在图里，按像素留出并排两个标签
     if (isBig(el) && fullLen >= 10 && (few || (el._stockOrders || []).length)) {
       var need = Math.min(0.35, 130 / Math.max(1, el.clientWidth - 150));  // 窄图要多留，才放得下一个标签
       return Math.round(home * ((el._stockOrders || []).length ? Math.max(0.25, el.clientWidth ? need / (1 - need) : 0) : 0.08));
@@ -568,7 +568,7 @@
   function resetChartZoom(el) {
     if (!el || !el._fullBars || !el._fullBars.length) return;
     var fullLen = el._fullBars.length;
-    var homeSpan = canZoom(el) ? homeSpanFor(el._view, fullLen) : fullLen;
+    var homeSpan = canZoom(el) ? homeSpanFor(el._view, fullLen, el) : fullLen;
     el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
     el._rightPad = canZoom(el) ? defaultRightPad(el._view, fullLen, el) : 0;
     el._pinnedRight = true;
@@ -668,6 +668,7 @@
   }
 
   function resolveLiveQuoteFor(el, chart) {
+    if (el && el._past) return { price: null, base: null, suppress: true, label: "", session: "" };  // 已截止的计划：不看现在的价
     var sym = el && el._symbol ? normSym(el._symbol) : "";
     var dtQ = (sym && typeof window !== "undefined" && window.DeskTable && DeskTable.getQuote) ? DeskTable.getQuote(sym) : null;
     var locQ = el && el._liveQuote && (!el._liveQuote.symbol || el._liveQuote.symbol === sym) ? el._liveQuote : null;
@@ -724,7 +725,7 @@
         bars = el._fullBars.slice(el._win.start, el._win.end);
         i0 = el._win.start;
       } else {
-        var homeSpan = homeSpanFor(el._view, fullLen);
+        var homeSpan = homeSpanFor(el._view, fullLen, el);
         el._winF = { start: Math.max(0, fullLen - homeSpan), end: fullLen };
         el._pinnedRight = true;
         el._rightPad = defaultRightPad(el._view, fullLen, el);
@@ -782,7 +783,7 @@
     }
     if (trd && trd.matchFillsToBars && (el._levels || isBig(el) && prefs.showHoldings)) {
       var matchedFills = trd.matchFillsToBars(bars, el._stockFills || [], el._view, !!el._rth);
-      renderBox.barFills = matchedFills;
+      renderBox.barFills = matchedFills; renderBox.pickLink = el._pickLink;
       var fMap = {};
       matchedFills.forEach(function (entry) { fMap[entry.idx] = entry; });
       el._barFillMap = fMap;
@@ -797,7 +798,7 @@
     el._box = size;
     el._bars = bars;
     el._chartMeta = chart || {};
-    el.innerHTML = svg;
+    el.innerHTML = svg; if (el._onDraw) el._onDraw(readChartMetrics(el));
     el._chart = {
       destroy: function () {
         el.innerHTML = "";
@@ -1553,7 +1554,7 @@
 
   function ingestLiveQuote(symbol, q, sess, host) {  // host：不是个股页那张大图时，给出是哪张
     var el = host || $("big-chart");
-    if (!el || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (!host && window._sTab && window._sTab !== "图表")) return false;
+    if (!el || el._past || el.isConnected === false || !symbol || !q || (typeof document !== "undefined" && document.hidden) || (!host && window._sTab && window._sTab !== "图表")) return false;
     var sym = normSym(symbol);
     if (!el._symbol || el._symbol !== sym) return false;
     lastSessionExt = !!(sess && sess.extended && !sess.closed) || !!(q.post || q.pre || q.night);

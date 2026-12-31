@@ -389,7 +389,7 @@
           "</span></div>" +
           line(n, { compact: false }) +
           '<p class="fill-notices-item-actions">' +
-          (global.DeskUI && String(n.id).indexOf("alarm:order-desk:unsure:") === 0 ? '<button type="button" class="btn" data-unsure-open="1">处理</button>' : "") +
+          (global.DeskUI && String(n.id).indexOf("alarm:order-desk:unsure:") === 0 ? global.DeskUI.button({ label: "处理", attr: 'data-unsure-open="1"' }) : "") +
           '<button type="button" class="btn" data-notice-read="' +
           esc(n.id) +
           '">已读</button><button type="button" class="btn" data-notice-dismiss="' +
@@ -724,10 +724,10 @@
         rows = r.rows || [];
         if (!rows.length) return close();
         el.innerHTML = U.modal({ title: "说不清的单", maskAttr: 'data-unsure-mask="1"', closeAttr: no,
-          bodyHtml: "<p>先去盈透里看看有没有这张单。</p>" + rows.map(function (x, i) {
-            return "<p>" + (i + 1) + ". " + esc((x.side === "SELL" ? "卖 " : "买 ") + x.symbol + " " + x.qty + " 股 @ " + x.price + "（#" + x.order_id + "）") + " " +
-              U.button({ label: "撤单", attr: 'data-unsure="cancel" data-i="' + i + '" data-ai-exempt="destructive"' }) + " " +
-              U.button({ label: "已处理", attr: 'data-unsure="done" data-i="' + i + '" data-ai-exempt="destructive"' }) + "</p>";
+          bodyHtml: rows.map(function (x, i) {
+            return '<div class="unsure-row">' + (i + 1) + ". " + esc((x.side === "SELL" ? "卖 " : "买 ") + x.symbol + " " + x.qty + " 股 @ " + x.price + "（#" + x.order_id + "）") + " " +
+              U.button({ label: "撤单", attr: 'data-unsure="cancel" data-tip="按单号直接撤" data-i="' + i + '" data-ai-exempt="destructive"' }) + " " +
+              U.button({ label: "已处理", attr: 'data-unsure="done" data-tip="先去盈透里看过再点，之后不再提醒" data-i="' + i + '" data-ai-exempt="destructive"' }) + "</div>";
           }).join("") });
       });
     }
@@ -737,7 +737,7 @@
       if (!b) return;
       var x = rows[Number(b.getAttribute("data-i"))], how = b.getAttribute("data-unsure");
       U.confirm({ title: how === "cancel" ? "撤单" : "已处理", okLabel: "确认", warn: true,
-        bodyHtml: "<p>" + esc(x.symbol + " #" + x.order_id) + (how === "cancel" ? "，按单号直接撤。" : "，盈透里已经核对过。之后不再提醒。") + "</p>",
+        bodyHtml: esc(x.symbol + " #" + x.order_id) + (how === "cancel" ? "" : "，盈透里已核对"),
         onOk: function () {
           api("/api/order-desk/unsure", { method: "POST", json: { cmd_id: x.cmd_id, idx: x.idx, how: how } }).then(function (r) {
             global.DeskCore.toast(r.message || r.error, r.ok ? "ok" : "warn");

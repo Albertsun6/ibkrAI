@@ -155,14 +155,14 @@
   function pct(v) { return (v < 0 ? "−" : v > 0 ? "+" : "") + Math.abs(v).toFixed(2) + "%"; }
 
   /* 一开一平放一个框。头一行：编号、做多做空、数量、原因、赚亏；下面两行写明买入还是卖出、开仓还是平仓。
-     items: [{no, side（1 做多 / -1 做空）, qty, unit, net, pct（可不给）, note, open, openAt, close, closeAt, held（还拿着，第二行是现价）}] */
+     items: [{no, side（1 做多 / -1 做空）, qty, unit, net, pct（可不给）, note, open, openAt, close, closeAt, held（还拿着，第二行是现价）, attr（整框要带的属性）}] */
   function tradePairs(items) {
     var line = function (buy, what, price, at) {
       return '<div><span class="' + (what === "现价" ? "dui-muted" : buy ? "is-buy" : "is-sell") + '">' + (what === "现价" ? what : (buy ? "买入" : "卖出") + what) + "</span><b>" + esc(price) + '</b><span class="dui-muted">' + esc(at) + "</span></div>";
     };
     return '<div class="dui-trades num">' + items.map(function (t) {
       var net = Math.round(t.net);
-      return '<div class="dui-trade"><div class="dui-trade-top">' + (t.no ? "<small>" + esc(t.no) + "</small>" : "") + "<b>" + (t.side > 0 ? "做多" : "做空") + " " + t.qty.toLocaleString("en-US") + esc(t.unit || "") + "</b><small>" + esc(t.note || "") + "</small>" +
+      return '<div class="dui-trade"' + (t.attr ? " " + t.attr : "") + '><div class="dui-trade-top">' + (t.no ? "<small>" + esc(t.no) + "</small>" : "") + "<b>" + (t.side > 0 ? "做多" : "做空") + " " + t.qty.toLocaleString("en-US") + esc(t.unit || "") + "</b><small>" + esc(t.note || "") + "</small>" +
         '<b class="' + U.pnlCls(net) + '">' + (net > 0 ? "+" : net < 0 ? "−" : "") + Math.abs(net).toLocaleString("en-US") + (t.pct == null ? "" : " " + pct(t.pct)) + "</b></div>" +
         line(t.side > 0, "开仓", t.open, t.openAt) + line(t.side < 0, t.held ? "现价" : "平仓", t.close, t.closeAt) + "</div>";
     }).join("") + "</div>";
@@ -327,7 +327,7 @@
     el.id = escId;
     el._close = close;
     el.innerHTML = U.modal({
-      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: "is-confirm" + (opts.warn ? " is-warn" : "") + (opts.real == null ? "" : opts.real ? " is-live" : " is-sim"), maskAttr: 'data-dui-no="1"', closeAttr: no,
+      title: opts.title, headHtml: (opts.ai ? '<span class="otenv paper">AI 发起</span>' : "") + (opts.tag ? '<span class="otenv ' + (opts.tag[1] ? "paper" : "is-plain") + '">' + esc(opts.tag[0]) + "</span>" : ""), cls: (opts.cls || "is-confirm") + (opts.warn ? " is-warn" : "") + (opts.real == null ? "" : opts.real ? " is-live" : " is-sim"), maskAttr: 'data-dui-no="1"', closeAttr: no,
       bodyHtml: opts.bodyHtml,
       footerHtml: U.button({ label: "取消", attr: no }) + U.button({ label: opts.ai ? "请核对 (1s)" : opts.okLabel, primary: true, attr: 'data-dui-yes="1" data-ai-exempt="destructive"' + (opts.ai ? " disabled" : "") })
     });
@@ -348,6 +348,45 @@
     return close;
   }
 
+  /* ---------- 边输边选的下拉、时间框 ----------
+     时间框：点开是整点半点，也能手填到分钟。opts: { id, value, attr, range() 返回 [从哪一刻往后排, 排到哪一刻为止, 现在选中的], onPick(ts) }；手填的自己听 input / change */
+  function suggestList(rows) {
+    return !rows.length ? "" : '<span class="dui-suggest-list">' + rows.map(function (r) {
+      return '<button type="button" tabindex="-1" class="' + (r.on ? "is-on" : "") + '" ' + r.attr + ' data-ai-exempt="pure-visual"><b>' + esc(r.name) + '</b><span class="dui-muted">' + esc(r.note) + "</span></button>";
+    }).join("") + "</span>";
+  }
+  var timeBoxes = {};
+  function hm(ts) { var d = new Date(ts * 1000); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function timeBox(opts) {
+    timeBoxes[opts.id] = opts;
+    return '<span class="dui-suggest is-time">' + U.input({ id: opts.id, value: opts.value, dataAttr: 'autocomplete="off" placeholder="21:30" ' + (opts.attr || "") }) + '<span id="' + opts.id + '-list"></span></span>';
+  }
+  /* 21:30、2130、9:05 都认；不对就返回空 */
+  function parseTime(text) {
+    var m = /^(\d{1,2})[:：]?(\d{2})$/.exec(text.trim());
+    return m && m[1] < 24 && m[2] < 60 ? ("0" + m[1]).slice(-2) + ":" + m[2] : "";
+  }
+  function timeList(id, open) {
+    var list = document.getElementById(id + "-list"), rows = [], range = open && timeBoxes[id].range();
+    if (!list) return;
+    if (open) for (var ts = Math.floor(range[0] / 1800) * 1800 + 1800; ts <= range[1]; ts += 1800) rows.push({ attr: 'data-dui-time="' + ts + '"', name: hm(ts), note: "", on: ts === range[2] });
+    list.innerHTML = suggestList(rows);
+    var on = open && list.querySelector(".is-on");
+    if (on) on.parentElement.scrollTop = on.offsetTop - 80;
+  }
+  if (root.document && root.document.addEventListener) {
+    document.addEventListener("click", function (ev) {
+      var id = ev.target.id, row = ev.target.closest && ev.target.closest("[data-dui-time]");
+      if (timeBoxes[id]) { ev.target.select(); timeList(id, true); }
+      if (!row) return;
+      id = row.closest(".is-time").querySelector("input").id;
+      timeList(id, false);
+      timeBoxes[id].onPick(Number(row.getAttribute("data-dui-time")));
+    });
+    ["change", "focusout"].forEach(function (name) { document.addEventListener(name, function (ev) { if (timeBoxes[ev.target.id]) timeList(ev.target.id, false); }); });
+    document.addEventListener("mousedown", function (ev) { if (ev.target.closest && ev.target.closest(".dui-suggest-list")) ev.preventDefault(); });  // 焦点留在框里，点候选不会先收
+  }
+
   /* 确认框里的主角：左边数量和代码、右边价格是大字，时间和策略是小字，footHtml 放最下面一行 */
   function heroCard(o) {
     return '<div class="ot-ticket-card"><div class="dlg-hero num"><div class="dlg-hero-l"><div class="dlg-hd-l"><span class="dlg-badge is-plain">' + esc(o.badge) + '</span><span class="dlg-sym">' + esc(o.symbol) + "</span></div>" +
@@ -356,7 +395,7 @@
   }
 
   Object.assign(U, {
-    confirm: confirm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
+    confirm: confirm, suggestList: suggestList, timeBox: timeBox, parseTime: parseTime, hm: hm, heroCard: heroCard, switcher: switcher, rangeBar: rangeBar, kvCard: kvCard,
     priceLevels: priceLevels, fitColumn: fitColumn, fixedHead: fixedHead, tradePairs: tradePairs, pct: pct, orderRows: orderRows, orderPairs: orderPairs, orderSets: orderSets, lotSets: lotSets, changeRows: changeRows, pie: pie, valueLine: valueLine, levelBar: levelBar, rowNo: rowNo, loadRowNos: loadRowNos
   });
 })(typeof window !== "undefined" ? window : globalThis);

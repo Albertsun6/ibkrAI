@@ -4,7 +4,7 @@
 - 项目负责人：炒股小助（2026-10-03 起直接向峰哥汇报）
 - 依据：2026-10-03 峰哥决定把所有炒股策略项目并入本仓库 `Albertsun6/ibkrAI`
 - 铁律（全项目适用）：不下单、不动账户、Cursor 侧不授权 IBKR MCP。
-- 铁律：合天面板业务页不加说明文案；说明只放帮助文档（见 `restart/engine/docs-pages.md`）。
+- 铁律：合天面板业务页不加说明文案；说明只放帮助文档（见 [准则第八节](docs/架构与前端统一设计准则.md)）。
 - 统一任务清单（单一真相源）见 [TODO.md](TODO.md)。
 - 合天 logo 定稿（峰哥 2026-10-05 选定 B 方案）见 [restart/brand/README.md](restart/brand/README.md)。
 
