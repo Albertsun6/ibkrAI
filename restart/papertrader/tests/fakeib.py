@@ -62,6 +62,7 @@ class FakeIB:
         self.pos = 0
         self.price = 102.0
         self.execs: list[tuple] = []
+        self.asked_execs = 1                # 最近一次问成交的编号
         self.mute = False                   # 网断了：盈透照常撮合，程序收不到
         self.hang_cancel = self.lag_pos = self.slow = False
         self.late: list[tuple] = []
@@ -107,13 +108,15 @@ class FakeIB:
             self.say("nextValidId", self.fresh or max(self.taken, *self.book, 0) + 1)
         elif mid == int(OUT.REQ_ALL_OPEN_ORDERS):
             self.snapshot()
-        elif mid == int(OUT.REQ_EXECUTIONS) and self.answers:
-            for e in self.execs:
-                if e[1] not in self.missed:
-                    self._exec(e)
+        elif mid == int(OUT.REQ_EXECUTIONS):
             q = ExecutionRequest_pb2.ExecutionRequest()
             q.ParseFromString(body)
-            self.say("execDetailsEnd", q.reqId)
+            self.asked_execs = q.reqId
+            if self.answers:
+                for e in self.execs:
+                    if e[1] not in self.missed:
+                        self._exec(e)
+                self.say("execDetailsEnd", q.reqId)
         elif mid == int(OUT.REQ_POSITIONS) and self.answers:
             if self.pos:
                 self.positions()
@@ -269,7 +272,7 @@ class FakeIB:
 
     def _exec(self, e: tuple) -> None:
         oid, eid, side, q, price, at = e
-        self.say("execDetails", -1, None, NS(clientId=self.gw.t.venue.client_id, orderId=oid, execId=eid, side=side, shares=Decimal(q), price=price, time=at))
+        self.say("execDetails", -1, NS(conId=77), NS(clientId=self.gw.t.venue.client_id, permId=self.perm.get(oid, 9000 + oid), orderId=oid, execId=eid, side=side, shares=Decimal(q), price=price, time=at))
         self.say("commissionAndFeesReport", NS(execId=eid, commissionAndFees=1.0))
 
     def positions(self) -> None:
@@ -287,7 +290,7 @@ class FakeIB:
         self.say("positionEnd")
         for e in self.execs:
             self._exec(e)
-        self.say("execDetailsEnd", 1)
+        self.say("execDetailsEnd", self.asked_execs)
         self.snapshot()
 
     excess = 90000
@@ -327,6 +330,7 @@ class Rig:
         c = self.gw.client = guard.GuardedClient(self.gw, self.t, self.t.venue)
         c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, self.t.venue.client_id, 222
         c.setConnState(EClient.CONNECTED)
+        self.gw.fresh()
         self.gw.up, self.gw.missing = False, {"positions", "account", "execs", "orders"}
         self.ib.mute = self.ib.answers = False
         self.gw.managedAccounts(self.ib.accounts)
@@ -360,6 +364,9 @@ class Rig:
         if self.t.ready and self.ib.now - self.asked >= 20:  # 和 __main__.App 一样定时要一份全部挂单
             self.asked = self.ib.now
             self.gw.refresh()
+        if self.gw.stalled():  # 也和 App 一样：核对一直没给全，断开重来
+            self.drop()
+            self.connect()
         for _ in range(4):
             self.t.tick()
             self.t.flush()

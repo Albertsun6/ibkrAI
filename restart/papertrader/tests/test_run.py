@@ -966,7 +966,7 @@ def test_stopped_out_while_offline_is_not_a_missing_order(rig, first):
         if first == "execs" and mid == int(OUT.REQ_EXECUTIONS):
             for e in rig.ib.execs:
                 rig.ib._exec(e)
-            rig.ib.say("execDetailsEnd", 1)
+            rig.ib.say("execDetailsEnd", rig.ib.asked_execs)
         receive(mid, body, proto)
 
     rig.ib.receive = reply
@@ -988,7 +988,7 @@ def test_blip_right_after_connecting_still_waits_for_positions(rig):
     rig.gw.missing, rig.t.synced, rig.ib.answers = {"positions", "account", "execs", "orders"}, False, False
     rig.gw.error(-1, 1102, "restored")
     rig.gw.pump(0)
-    rig.gw.execDetailsEnd(1)
+    rig.gw.execDetailsEnd(rig.ib.asked_execs)
     rig.gw.pump(0)
     assert not rig.t.ready
     rig.gw.positionEnd()
@@ -1137,7 +1137,7 @@ def test_overlapping_lists_do_not_kill_live_orders(rig):
     rig.gw.refresh()
     rig.gw.refresh()
     rig.gw.openOrderEnd()  # 第一份的「给全了」先到，它的单子还没到第二份
-    rig.gw.execDetailsEnd(1)
+    rig.gw.execDetailsEnd(rig.ib.asked_execs)
     rig.gw.pump(0)
     rig.ib.slow = False
     rig.ib.deliver()
@@ -1194,7 +1194,7 @@ def test_fill_during_resync_is_not_a_mismatch(rig):
     rig.ib.say("positionEnd")
     rig.ib.say("accountSummaryEnd", 1)
     rig.ib.trade(103.6)
-    rig.ib.say("execDetailsEnd", 1)
+    rig.ib.say("execDetailsEnd", rig.ib.asked_execs)
     rig.gw.pump(0)
     rig.settle()
     assert rig.t.ready and rig.t.held[77] != rig.r.net

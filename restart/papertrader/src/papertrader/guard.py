@@ -123,6 +123,8 @@ class GuardedClient(EClient):
         error = self.identity_error()
         if not error and orderId not in self.ledger.orders:
             error = "不是自己下的单，不撤"
+        elif not error and self.ledger.orders[orderId].alien and self.ledger.runners[self.ledger.orders[orderId].plan_id].kept:
+            error = "和盈透对不上的单，不撤"
         if error:
             raise Refused(error)
         self._through(int(OUT.CANCEL_ORDER), lambda: EClient.cancelOrder._original(self, orderId, orderCancel))

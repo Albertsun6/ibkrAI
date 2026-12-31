@@ -172,8 +172,8 @@
       var mine = lots.filter(function (l) { return l.side === side; }), sum = function (f) { return mine.reduce(function (a, l) { return a + f(l); }, 0); };
       var qty = sum(function (l) { return l.qty; }), avg = sum(function (l) { return l.qty * l.open; }) / qty;
       var gain = function (open) { return last ? side * (last / open - 1) * 100 : null; };
-      return { long: side > 0, qty: count(qty) + unit, avg: ctx.money(avg), net: sum(function (l) { return l.net; }), pct: gain(avg), rows: mine.map(function (l) {
-        return { price: ctx.money(l.open), qty: count(l.qty) + unit, net: l.net, pct: gain(l.open), at: ctx.clock(l.open_ts, true) };
+      return { long: side > 0, qty: count(qty) + unit, avg: ctx.money(avg), net: last === null ? null : sum(function (l) { return l.net; }), pct: gain(avg), rows: mine.map(function (l) {
+        return { price: ctx.money(l.open), qty: count(l.qty) + unit, net: last === null ? null : l.net, pct: gain(l.open), at: ctx.clock(l.open_ts, true) };
       }) };
     }).filter(function (g) { return g.rows.length; }));
   }
@@ -189,7 +189,7 @@
       });
       return part("预挂", orders.length, rows, "没有");
     }
-    return part("挂单", orders.length, rows, "没有") + (lots.length ? "<div><b>持仓</b>" + holding(lots, r.last, unit) + "</div>" : part("持仓", 0, null, "没有")) + part("已平", done.length, function () {
+    return part("挂单", orders.length, rows, "没有") + (lots.length ? "<div><b>持仓</b>" + holding(lots, r.unpriced ? null : r.last, unit) + "</div>" : part("持仓", 0, null, "没有")) + part("已平", done.length, function () {
       return U.tradePairs(done.map(function (t, i) {
         return { no: "RT" + (i + 1), side: t.side, qty: t.qty, unit: unit, net: t.net, note: WHY[t.why] || (t.grid ? "网格" : ""), open: ctx.money(t.open), openAt: ctx.clock(t.open_ts, true), close: ctx.money(t.close), closeAt: ctx.clock(t.close_ts, true), attr: pickAttr(i) };
       }).reverse());

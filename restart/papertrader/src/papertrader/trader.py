@@ -219,6 +219,8 @@ class Trader:
             self.store.save(self)
             for what, o in box:
                 r = self.runners[o.plan_id]
+                if what == "cancel" and r.kept and o.alien:
+                    continue
                 if what == "place" and r.kept:
                     keep.drop(self, o)
                     continue
@@ -359,6 +361,8 @@ class Trader:
         if o.done:
             if o.state == "dead" and not o.ending and code not in QUIET and not 2100 <= code < 2200 or code == 202 and o.why == why:
                 self._late_why(o, why)
+        elif code in (10147, 135) and self.runners[o.plan_id].kept:  # 留仓时不当它没了，看过挂单列表才算
+            self.gw.refresh()
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
             self._dead(o, o.why)
         elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
@@ -467,7 +471,7 @@ class Trader:
         return o.alien and bool(self.runners[o.plan_id].kept)
 
     def on_proof(self, turn: int, alive: set[int], held: dict[int, int]) -> None:
-        self.held.update((r.con_id, held.get(r.con_id, 0)) for r in self.runners.values())
+        self.held.update((r.con_id, held.get(r.con_id, 0)) for r in self.runners.values() if r.kept)
         keep.proved(self, turn, alive, held)
 
     def on_synced(self) -> None:

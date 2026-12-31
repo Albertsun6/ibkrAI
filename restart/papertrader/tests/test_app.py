@@ -254,7 +254,7 @@ def test_leftovers_after_a_reset_do_nothing(world):
     conn, rig, app, turn = world
     rig.gw.missing, rig.t.synced = {"execs"}, False
     rig.gw.listed, rig.gw.asked = True, time.monotonic() - 70
-    rig.gw.execDetailsEnd(1)
+    rig.gw.execDetailsEnd(rig.ib.asked_execs)
     app.next_connect = time.monotonic() + 60
     turn()
     assert not rig.t.ready

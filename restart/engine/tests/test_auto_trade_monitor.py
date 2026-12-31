@@ -245,8 +245,9 @@ def test_while_keeping_and_after():
       await open({}, { kept: true, unpriced: false, doing: "留仓中", note: "还有 3 张没撤掉，到点单 1 张" });
       out.buttons = el("at-run-btns").innerHTML; out.run = text("at-run");
       await open({ state: "已结束", end_ts: now - 60 }, { state: "已结束", kept: true, unpriced: false, note: "留仓 100 股" }); out.done = text("at-run");
-      await open({ state: "已结束", end_ts: now - 60 }, { state: "已结束", kept: true, unpriced: true, floating: 0, note: "留仓 100 股" }); out.unpriced = text("at-run"); out.net = text("at-net")""")
+      await open({ state: "已结束", end_ts: now - 60 }, { state: "已结束", kept: true, unpriced: true, floating: 0, note: "留仓 100 股" }); out.unpriced = text("at-run"); out.net = text("at-net"); out.lots = Object.keys(els).map(text).filter((t) => t.includes("均价")).join(" ")""")
     assert out["buttons"].count(" disabled") == 4
     assert "还有 3 张没撤掉" in out["run"] and "止损时" not in out["run"]
     assert "留仓 100 股" in out["done"] and "+60" in out["done"].replace(" ", "")
     assert "待核对" in out["unpriced"] and "0" not in out["net"]
+    assert "—" in out["lots"] and "+60" not in out["lots"]

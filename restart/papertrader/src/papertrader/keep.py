@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-AGAIN = 60  # 查一轮多久没查完就重来
 NAMES = {"entry": "进场单", "take": "止盈", "stop": "止损", "close": "到点单"}
 
 
@@ -50,7 +49,7 @@ def step(t: Any, r: Any) -> None:
             t.cancel(o)
     if left:
         k["turn"] = 0
-    elif t.now() - k["asked"] >= (AGAIN if k["turn"] else 1):
+    elif not k["turn"] and t.now() - k["asked"] >= 1:
         k["turn"], k["asked"] = t.gw.prove(), t.now()
 
 
@@ -61,11 +60,14 @@ def proved(t: Any, turn: int, alive: set[int], held: dict[int, int]) -> None:
         if not (k and r.running and 0 < k["turn"] <= turn):
             continue
         k["turn"] = 0
+        moved = [o for o in r.mine(t) if o.perm and o.perm in t.others]  # 换了单号还挂着，撤不了
+        for o in moved:
+            o.state, o.alien = "live", True
         if back := [o for o in r.mine(t) if o.oid in alive]:  # 说撤了其实还在
             for o in back:
                 o.state, o.ending, o.lost = "live", True, False  # 照样隔 5 秒才再撤，不然一来一回停不下来
             r.sync(t)
-        elif not r.open(t):
+        elif not moved and not r.open(t):
             k["done"] = {"at": t.now(), "price": t.last(r.plan["symbol"]), "net": r.net, "held": held.get(r.con_id, 0)}
             r.state = "已结束"
 
