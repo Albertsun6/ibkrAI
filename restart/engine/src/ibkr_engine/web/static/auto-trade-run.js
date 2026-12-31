@@ -299,13 +299,17 @@
     var p = planOf(id), U = root.DeskUI, M = ctx.money;
     close();
     asking = { id: id, edit: true, own: {} };
-    var box = function (name, value) { return U.input({ id: "ate-" + name, value: value, dataAttr: 'inputmode="decimal" autocomplete="off" data-atr-field="' + name + '"' + (p.strategy === "1" || name === "end" ? "" : ' disabled data-tip="带网格的盘中只能改截止"') }); };
-    var pair = function (a, av, b, bv) { return '<label for="ate-' + a[0] + '">' + a[1] + "</label>" + box(a[0], av) + '<label for="ate-' + b[0] + '">' + b[1] + "</label>" + box(b[0], bv); };
+    var box = function (name, value) { return U.input({ id: "ate-" + name, value: value, dataAttr: 'inputmode="decimal" autocomplete="off" data-atr-field="' + name + '"' + (p.strategy === "1" ? "" : ' disabled data-tip="带网格的盘中只能改截止"') }); };
+    var row = function (a, av, b, bv) { return '<label for="ate-' + a[0] + '">' + a[1] + "</label>" + box(a[0], av) + '<div class="dui-side"><label for="ate-' + b[0] + '">' + b[1] + "</label>" + box(b[0], bv) + "</div>"; };
+    var end = U.timeBox({ id: "ate-end", value: until(p.end_ts), attr: 'maxlength="8" data-atr-field="end"',
+      range: function () { var q = planOf(id); return [Math.max(ctx.now(), q.start_ts), q.start_ts + 86400, edited(q).plan.end_ts]; },
+      onPick: function (ts) { $("ate-end").value = U.hm(ts); paintEdit("end"); } });
     asking.close = U.confirm({
-      title: "修改 AT" + p.num, tag: [ctx.kindName(p), true], okLabel: "确认修改",
-      bodyHtml: '<div id="ate-top"></div><div class="dui-sub"><div class="dui-rows is-four">' +
-        pair(["high", "最高"], M(p.high), ["low", "最低"], M(p.low)) + pair(["stop_high", "上止损"], M(p.stop_high), ["stop_low", "下止损"], M(p.stop_low)) +
-        pair(["end", "截止"], ctx.clock(p.end_ts, p.end_ts % 60 !== 0), ["shares", "股数"], p.shares) + '</div></div><div class="dui-sub" id="ate-diff"></div>',
+      title: "修改 AT" + p.num, tag: [ctx.kindName(p), true], okLabel: "确认修改", cls: "dui-lg is-fit",
+      bodyHtml: '<div class="dui-plan"><div class="dui-rows"><label for="ate-symbol">标的</label>' + U.input({ id: "ate-symbol", cls: "is-code", value: p.symbol, dataAttr: "disabled" }) + '<div class="dui-side num" id="ate-top"></div>' +
+        row(["high", "最高"], M(p.high), ["low", "最低"], M(p.low)) + row(["stop_high", "上止损"], M(p.stop_high), ["stop_low", "下止损"], M(p.stop_low)) +
+        '<label for="ate-end">截止</label>' + end + '<div class="dui-side"><span class="dui-next-day" id="ate-next"></span><span class="dui-muted">原来 ' + until(p.end_ts) + (nextDay(p, p.end_ts) ? '<span class="dui-next-day">+1</span>' : "") + "</span></div>" +
+        '<label for="ate-shares">' + (p.symbol === "MNQ" ? "数量" : "股数") + "</label>" + box("shares", p.shares) + '<div class="is-full" id="ate-diff"></div></div><div class="dui-plan-chart" id="ate-pic"></div></div>',
       check: function () { var got = edited(planOf(id)); asking.plan = got.plan; return got.error; },  // 弹框关了就读不到框了，先存下
       onOk: function () {
         var got = asking.plan, body = { plan_id: id, action: "edit", low: got.low, high: got.high, dev: got.dev, stop_low: got.stop_low, stop_high: got.stop_high, end: got.end_ts, shares: got.shares };
@@ -322,8 +326,11 @@
       if (/^stop/.test(name)) asking.own[name] = !!ev.target.value.trim();
       paintEdit(name);
     });
+    $("dui-confirm").addEventListener("change", function (ev) { if (ev.target.id === "ate-end") ev.target.value = U.parseTime(ev.target.value) || ev.target.value; });  // 0417 写成 04:17；填错的留着，下面说错在哪
     paintEdit();
   }
+  function until(ts) { return ctx.clock(ts, ts % 60 !== 0); }
+  function nextDay(p, ts) { return new Date(ts * 1000).toDateString() !== new Date(p.start_ts * 1000).toDateString(); }
   /* 框里现在填的，和能不能改 */
   function edited(p) {
     var num = function (name) { return Number($("ate-" + name).value.replace(/,/g, "").trim() || NaN); }, r = p.run;
@@ -338,11 +345,11 @@
     ["stop_high", "stop_low"].forEach(function (k) { if (asking.own[k]) n[k] = num(k); });
     if (!(n.stop_high > n.high && n.stop_low < n.low)) return no("止损要在最高最低外面");
     if (r.pos > 0 && r.last <= n.stop_low || r.pos < 0 && r.last >= n.stop_high) return no("现价已经过了这个止损");
-    var text = $("ate-end").value.trim(), t = /^(\d{1,2})[:：]?(\d{2})$/.exec(text), hit = null;
-    if (text !== ctx.clock(p.end_ts, p.end_ts % 60 !== 0)) {
-      if (!t || t[1] > 23 || t[2] > 59) return no("截止时间没填对");
+    var text = $("ate-end").value.trim(), t = root.DeskUI.parseTime(text).split(":"), hit = null;
+    if (text !== until(p.end_ts)) {
+      if (!t[1]) return no("截止时间没填对");
       var d = new Date(p.start_ts * 1000);
-      d.setHours(+t[1], +t[2], 0, 0);
+      d.setHours(+t[0], +t[1], 0, 0);
       n.end_ts = d.getTime() / 1000;
       if (n.end_ts <= p.start_ts) n.end_ts += 86400;
       hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, p.start_ts, n.end_ts, p.end_ts);
@@ -377,11 +384,14 @@
   function paintEdit(name) {
     var p = planOf(asking.id), r = p.run, U = root.DeskUI, got = edited(p), n = got.plan;
     if (name === "high" || name === "low") ["stop_high", "stop_low"].forEach(function (k) { if (!asking.own[k] && n[k] > 0) $("ate-" + k).value = ctx.money(n[k]); });
-    put("ate-top", U.heroCard({ badge: r.pos ? (r.pos > 0 ? "多 " : "空 ") + count(r.pos) : "没有持仓", symbol: p.symbol, amount: r.last ? ctx.money(r.last) : "--", note: "现价",
-      subHtml: r.pos ? "均价 " + ctx.money(r.avg) : "挂单 " + r.orders.length, footHtml: "" }));
+    put("ate-top", "<span><b>" + (r.last ? ctx.money(r.last) : "--") + "</b></span><span>持仓 <b>" + (r.pos < 0 ? "−" : "") + count(r.pos) + "</b></span><span>均价 <b>" + (r.pos ? ctx.money(r.avg) : "--") + "</b></span>");
+    put("ate-next", nextDay(p, n.end_ts) ? "+1" : "");
+    var drawn = n.low > 0 && n.high > n.low && n.stop_low > 0 && n.stop_high > 0;
+    put("ate-pic", drawn ? U.priceLevels({ id: "ate-form", width: 420, height: 392, levels: root.AutoTradeMath.levels(Object.assign({}, n, { shares: n.shares || 0 })), points: ctx.pointsOf(p.symbol), times: ctx.timesOf({ symbol: p.symbol }), last: r.last || null, label: "价位图" }) :
+      '<svg class="dui-levels" viewBox="0 0 420 392" aria-hidden="true"></svg>');  // 没图也留着位置，弹框不跳
     var o = got.error ? null : root.AutoTradeMath.outcome(n);
     put("ate-diff", got.error ? '<div class="dui-muted">' + got.error + "</div>" : '<b>改单 <span class="dui-muted">' + n.rows.length + "</span></b>" + U.changeRows(n.rows) +
-      '<div class="dui-hero-foot num"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span></div>");
+      '<div class="dui-sum"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span></div>");
   }
   function askHold(id) {
     var p = planOf(id), r = p.run;
