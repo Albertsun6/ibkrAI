@@ -273,6 +273,27 @@ def test_source_draft_follows_after_a_crash(desk, monkeypatch, sent):
     assert (desk.at(src).state == DraftState.VETOED) == sent and "frozen_by_reconcile_draft" not in desk.at(src).extra
 
 
+def test_second_leg_of_a_pair_counts_its_fill_after_a_crash(desk, monkeypatch):
+    """二选一：合天崩着的时候第二张成交了 3 股，然后两张都撤了。这 3 股要记上。"""
+
+    class Dead(BaseException):
+        pass
+
+    def die(*a, **k):
+        raise Dead
+
+    d = desk.draft(oca_pair=True, legs=[LEGS[1], LEGS[2]])
+    with monkeypatch.context() as mp:
+        mp.setattr(handover, "fill_order_ids", die)
+        with pytest.raises(Dead):
+            desk.go(d)
+    led, cmd = desk.eng.order_client.ledger, desk.at(d).extra["order_cmd"]["id"]
+    assert until(lambda: [x["state"] for x in led.legs(cmd)] == ["acked", "acked"])
+    led.db.execute("UPDATE legs SET state='cancelled', filled=CASE idx WHEN 1 THEN 3 ELSE 0 END WHERE cmd_id=?", (cmd,))
+    handover._settle_one(desk.store, led, desk.at(d), True)
+    assert desk.at(d).state == DraftState.CANCELLED and desk.at(d).filled_qty == 3
+
+
 def test_engine_dies_before_writing(desk, monkeypatch):
     class Dead(BaseException):
         pass
