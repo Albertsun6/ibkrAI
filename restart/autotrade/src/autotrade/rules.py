@@ -122,6 +122,9 @@ class Rules:
         self.minute(t or r["start"], price, first=True)      # 先看趋势：该停手、减半的，不能先挂出去
         self.arm(B, price, first=True)
         self.arm(S, price, first=True)
+        if self.grid and self.grid.get("once") and p.L <= price <= p.H:  # 中间几格和两头一样，越过的也直接挂；只有开始这一次
+            for x in self.grid["cells"]:
+                self.enter(x)
 
     def finish(self):
         self.do_cancel_all()
@@ -194,6 +197,9 @@ class Rules:
             self.market(-1 if self.gpos > 0 else 1, abs(self.gpos), ("GF",))
         self.grid = None
 
+    def enter(self, x):
+        x.entry = self.limit(x.d, self.gq, x.lo if x.d == B else x.hi, ("GE", x))
+
     def grid_step(self, hi, lo, c, t, allow):
         if lo < self.p.stop_low or hi > self.p.stop_high:
             self.broke = True       # 格子没开着的时候也要记
@@ -215,13 +221,15 @@ class Rules:
                 if x.entry is not None and not x.entry.is_closed:
                     self.kill(x.entry)
             elif x.entry is None and (c > x.lo if x.d == B else c < x.hi):
-                x.entry = self.limit(x.d, self.gq, x.lo if x.d == B else x.hi, ("GE", x))
+                self.enter(x)
 
     # ---------- 每分钟 ----------
     def minute(self, t, c, first=False):
         sig = self.r["sig"].get(t)
         if sig is None:
-            return
+            if not first:
+                return
+            sig = None, 0, 0        # 开始时没有前面的行情：当作没有趋势，照开
         box, s1, s2 = sig
         self.block_grid = False
         left = self.r["end"] - t

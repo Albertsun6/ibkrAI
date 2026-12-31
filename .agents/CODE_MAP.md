@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`250` 个业务模块（共 `109176` 行） · 前端静态 JS：`91` 个文件（共 `56556` 行）
+- 后端 Python：`250` 个业务模块（共 `109202` 行） · 前端静态 JS：`91` 个文件（共 `56556` 行）
 - HTTP/WS 路由：`184` 条 · SQLite 表：`36` 张 · 自动化测试：`232` 个文件 · 架构 ADR：`44` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -62,7 +62,7 @@
 - `restart/engine/src/ibkr_engine/draft_card.py` (507L) — 挂单草稿卡片。一张卡片里放主单、止盈、止损，并标出数量、金额、最大亏损、字段来源。
 - `restart/engine/src/ibkr_engine/engine_chat_draft.py` (385L) — 自然语言对话下单草稿与股票合约/参考价解析 Mixin（从 runtime.py 拆出）。
 - `restart/engine/src/ibkr_engine/engine_flex.py` (491L) — Engine Flex 同步与调度协作模块（纯只读历史净值/出入金/成交拉取，不触发任何报单动作）。
-- `restart/engine/src/ibkr_engine/engine_snapshot.py` (1032L) — Engine 状态快照、持仓/成交/挂单/草稿视图拼装与增量缓存协作模块（纯只读序列化，绝不报单）。
+- `restart/engine/src/ibkr_engine/engine_snapshot.py` (1033L) — Engine 状态快照、持仓/成交/挂单/草稿视图拼装与增量缓存协作模块（纯只读序列化，绝不报单）。
 - `restart/engine/src/ibkr_engine/engine_snapshot_views.py` (224L) — 引擎快照只读视图序列化纯函数（从 engine_snapshot.py 抽离，零循环导入）。
 - `restart/engine/src/ibkr_engine/engine_ticket_facade.py` (288L) — 合天主引擎票据、改撤预览、期权链与归档门面 Mixin（从 runtime.py 抽离）。
 - `restart/engine/src/ibkr_engine/engine_ticket_queries.py` (202L) — 下单票据只读状态、持仓查询、可平数量与单腿期权快拍查询（叶子模块，从 engine_order_ticket.py 拆出）。
@@ -79,7 +79,7 @@
 - `restart/engine/src/ibkr_engine/grid/bars_store.py` (120L) — 1 分钟 K 线的本地库。独立于 engine.db，删掉可以重新下载。
 - `restart/engine/src/ibkr_engine/grid/download.py` (313L) — 从本机 IB Gateway 只读下载 1 分钟 K 线（TRADES，常规时段）。
 - `restart/engine/src/ibkr_engine/grid/experiment.py` (286L) — 网格第 1 步的回测实验：前段选参数，后段只验证一次。
-- `restart/engine/src/ibkr_engine/grid/paper.py` (303L) — 下单程序的开关和传话：到时间把它拉起来、读它写的状态、把用户点的按钮记给它。
+- `restart/engine/src/ibkr_engine/grid/paper.py` (312L) — 下单程序的开关和传话：到时间把它拉起来、读它写的状态、把用户点的按钮记给它。
 - `restart/engine/src/ibkr_engine/grid/plan_bars.py` (175L) — 已截止计划那一段的 1 分钟 K 线：存在 <数据目录>/auto_trade_bars/，以后看这条计划都从这里画。
 - `restart/engine/src/ibkr_engine/grid/simulate.py` (165L) — 自动交易的事后模拟：计划截止后取这段时间的真实行情，交给单独的模拟程序算，结果写进数据目录。
 - `restart/engine/src/ibkr_engine/grid/strategy.py` (129L) — 单日网格的策略内核：纯状态机，不碰行情来源，也不下单。
@@ -143,7 +143,7 @@
 - `restart/engine/src/ibkr_engine/store_flex_vouchers.py` (451L) — EngineStore Flex 借券费、股息分红与利息凭证合并持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_ledger_reports.py` (476L) — EngineStore 账本缓存版本、每日净值/出入金、每日报告、操作报告与手动批次配对 Mixin。
 - `restart/engine/src/ibkr_engine/store_manual_matches.py` (240L) — 人工匹配组（manual_match_groups / manual_match_legs）SQLite 持久化 Mixin（ADR-0033…
-- `restart/engine/src/ibkr_engine/store_notices_events.py` (382L) — EngineStore 告警通知、成交通知、事件投递、Nonce 与面板审计持久化 Mixin。
+- `restart/engine/src/ibkr_engine/store_notices_events.py` (398L) — EngineStore 告警通知、成交通知、事件投递、Nonce 与面板审计持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_owner_ledger.py` (704L) — EngineStore 多人分账配置、v11 账本迁移、归属指派、规则历史与分润结算 Mixin。
 - `restart/engine/src/ibkr_engine/store_owner_migration.py` (238L) — ADR-0024 (v11) 多归属账本幂等迁移、基线备份与旧结算只读冻结触发器（叶子模块，零循环导入）。
 - `restart/engine/src/ibkr_engine/table_config.py` (209L) — 新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。

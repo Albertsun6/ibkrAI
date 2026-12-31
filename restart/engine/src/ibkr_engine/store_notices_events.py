@@ -141,6 +141,22 @@ class EngineNoticesEventsMixin:
                     (now, key),
                 )
 
+    def keep_alarm_notices(self, items: list[dict]) -> None:
+        """只发生一次的事：没见过的存进列表，一直留到用户关掉。关掉的不再弹，也不跟着条件自动收回。"""
+        if not items:
+            return
+        marks = ",".join("?" * len(items))
+        seen = {row[0] for row in self.conn.execute(f"SELECT alarm_key FROM alarm_notices WHERE alarm_key IN ({marks})", [x["key"] for x in items])}
+        if not (new := [x for x in items if x["key"] not in seen]):
+            return
+        now = self._now()
+        with transaction(self.conn):
+            self.conn.executemany(
+                "INSERT OR IGNORE INTO alarm_notices(alarm_key, kind, code, message, occurrence, active, dismissed_occurrence, created_at, updated_at, read_at) "
+                "VALUES (?, ?, ?, ?, 1, 0, 0, ?, ?, NULL)",
+                [(x["key"], x["kind"], x["code"], x["message"], now, now) for x in reversed(new)],
+            )
+
     def mark_alarm_notices_read(self, alarm_key: str | None = None, occurrence: int | None = None) -> int:
         now = self._now()
         with transaction(self.conn):

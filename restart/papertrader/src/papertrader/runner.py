@@ -237,6 +237,7 @@ class Fill:
     grid: bool
     fee: float = 0.0
     oid: int = 0  # 哪张单成交的；早先的记录没有
+    got: float = 0.0  # 程序什么时候收到的
 
 
 @dataclass
@@ -259,6 +260,8 @@ class Runner:
     lost: list[float] = field(default_factory=list)  # 没让撤却没了的保护单，太多就停
     only_end: bool = False          # 最近一次只改了截止时间
     kept: dict[str, Any] | None = None  # 用户点了留仓，见 keep.py。永久有效
+    heard: float = 0.0              # 最近一次收到盈透的消息，见 back.py
+    away: dict[str, Any] | None = None  # 断过线、还没查完
 
     # ---------- 基本数 ----------
     @property
@@ -288,6 +291,8 @@ class Runner:
 
     def trouble(self, text: str) -> None:
         self.holds.setdefault("trouble", text)
+        if self.away and text not in self.away["odd"]:
+            self.away["odd"].append(text)
 
     # ---------- 开始、走一步、成交 ----------
     @staticmethod
@@ -469,7 +474,7 @@ class Runner:
             if o is not None:
                 if not go or o.left != w.quantity - w.got or self._outdated(t, o, w):
                     t.cancel(o)
-            elif go and self.plan["end_ts"] - now > 5 and not self._resting(t, w):
+            elif go and self.plan["end_ts"] - now > 5 and not self._resting(t, w) and not t.crowded():
                 q = w.quantity - w.got
                 stop, goal = self.rules.levels(w.book, w.side)
                 e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])

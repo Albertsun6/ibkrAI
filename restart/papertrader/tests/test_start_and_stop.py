@@ -329,3 +329,152 @@ def test_any_edit_makes_passed_levels_wait(rig, change):
     assert (100.4, 60) in [(x.price, x.qty) for x in rig.live("entry")]
     rig.wait(10, 100.3)
     assert rig.ib.pos == 100 == rig.covered()
+
+
+# ---------- 网格：开始时越过的格子直接挂 ----------
+EDGE = {"b0": 100.4, "b1": 100.2, "b2": 100.0, "s0": 103.6, "s1": 103.8, "s2": 104.0}
+CELL = {"g1": (100.93, 101.47), "g2": (101.47, 102.0), "g3": (102.53, 102.0), "g4": (103.07, 102.53)}  # 100.4 到 103.6 六等分：进场、止盈
+START_GRID = [
+    (100.0, "b0 b1 b2 g1 g2"), (100.3, "b0 g1 g2"), (100.4, "b0 g1 g2"), (100.7, "g1 g2"), (100.93, "g1 g2"), (101.2, "g2"), (101.47, "g2"), (101.8, ""),
+    (102.0, ""), (102.3, ""), (102.53, "g3"), (102.8, "g3"), (103.07, "g3 g4"), (103.3, "g3 g4"), (103.6, "s0 g3 g4"), (103.7, "s0 g3 g4"), (104.0, "s0 s1 s2 g3 g4"),
+]  # fmt: skip
+
+
+def grid(path, strategy="2", **more):
+    path.mkdir(exist_ok=True)
+    rig = Rig(Store(path), plans=[plan(strategy=strategy, shares=600, **more)])
+    rig.ib.instant = True
+    return rig
+
+
+def full(books, price):
+    """这几档整张成交时，手里几股、止损几股。"""
+    side = 1 if price < 102 else -1
+    return {k: ((45 if k[0] == "g" else 140) * side, 45 if k[0] == "g" else 140) for k in books.split()}
+
+
+def every_entry(rig):
+    """每个价位发过几次进场单。格子的编号按挂出去的先后排，在外面开始时会变，所以这里认价不认编号。"""
+    names = {p: k for k, p in EDGE.items()} | {p: k for k, (p, _) in CELL.items()}
+    out = {}
+    for m in rig.ib.sent:
+        if m.order.orderRef.endswith("entry"):
+            p = round(m.order.lmtPrice, 2)
+            out.setdefault(names[p], []).append((1 if m.order.action == "BUY" else -1, p, int(float(m.order.totalQuantity))))
+    return out
+
+
+ALL_GRID = {k: [(1 if k[0] == "b" or k in ("g1", "g2") else -1, *v)] for k, v in {**{k: (p, 140) for k, p in EDGE.items()}, **{k: (p, 45) for k, (p, _) in CELL.items()}}.items()}
+
+
+@pytest.mark.parametrize("strategy", ["2", "3"])
+@pytest.mark.parametrize(("price", "books"), START_GRID)
+def test_grid_fills_the_passed_cells_at_the_start(tmp_path, price, books, strategy):
+    """越过的格子和两头一样马上按现价成交，每股都有止损、止盈、到点平仓；没越过的挂着等，都只挂一遍。没有前面的行情也照做。"""
+    rig = grid(tmp_path, strategy)
+    rig.go(price)
+    assert every_entry(rig) == ALL_GRID and rig.by_book() == full(books, price)
+    assert {e[4] for e in rig.ib.execs} <= {price}
+    stop = 98.0 if price < 102 else 106.0
+    want = {(k, "take"): CELL[k][1] for k in books.split() if k[0] == "g"} | {(k, "guard"): stop for k in books.split()} | {(k, "clock"): 0.0 for k in books.split()}
+    works = {(rig.t.orders[x.oid].book, x.ref.rsplit("-", 1)[-1]): x.trigger or round(x.price, 2) for x in rig.ib.active() if x.parent}
+    assert {k: works.get(k) for k in want} == want and len(works) == 3 * len(books.split())
+    rig.wait(60, price)
+    assert every_entry(rig) == ALL_GRID and rig.by_book() == full(books, price) and not rig.r.holds and rig.r.net == rig.ib.pos
+
+
+@pytest.mark.parametrize("cap", [1, 40, 44])
+@pytest.mark.parametrize(("price", "books"), [(100.0, "b0 b1 b2 g1 g2"), (100.7, "g1 g2"), (103.3, "g3 g4"), (103.7, "s0 g3 g4")])
+def test_grid_filled_in_part_at_the_start_is_covered_cell_by_cell(tmp_path, price, books, cap):
+    rig = grid(tmp_path)
+    rig.ib.cap = cap
+    rig.go(price)
+    side = 1 if price < 102 else -1
+    assert rig.by_book() == {k: (cap * side, cap) for k in books.split()}
+    seen, trade = [], rig.ib.trade
+    rig.ib.trade = lambda p: (seen.append(rig.by_book()), trade(p))
+    rig.wait(60, price)
+    rig.ib.cap = 10**9
+    rig.wait(120, price)
+    assert seen and all(have == abs(pos) for one in seen for pos, have in one.values())
+    assert rig.by_book() == full(books, price) and not rig.live("solo") and not rig.r.holds
+
+
+@pytest.mark.parametrize("cap", [20, 10**9])
+@pytest.mark.parametrize("kind", ["entry", "take", "guard", "clock"])
+@pytest.mark.parametrize("price", [100.7, 103.3])
+def test_grid_rejected_at_the_start_is_not_bought_twice(tmp_path, price, kind, cap):
+    """进场单或附带的被拒：停开新仓、页面有原因；手里有的都有止损，点恢复也不会超过每格的股数。"""
+    rig = grid(tmp_path)
+    rig.ib.cap, rig.ib.reject[kind] = cap, (201, "no")
+    rig.go(price)
+    rig.ib.reject.clear()
+    rig.ib.cap = 10**9
+    rig.wait(10, price)
+    assert "被拒" in rig.r.holds["trouble"] or "没了" in rig.r.holds["trouble"]
+    assert rig.t.view()["plans"][PID]["why"] and all(have == abs(pos) for pos, have in rig.by_book().values())
+    assert rig.t.command(PID, "resume") == ""
+    rig.wait(90, price)
+    assert rig.r.net == rig.ib.pos and all(have == abs(pos) <= 45 for pos, have in rig.by_book().values())
+
+
+@pytest.mark.parametrize(("out", "back", "late"), [(104.5, 103.3, "g3 g4"), (99.5, 100.7, "g1 g2")])
+def test_grid_started_outside_never_catches_up(tmp_path, out, back, late):
+    """在外面开始：回到最高最低里面也不按「开始」补，价格过了格线才挂。"""
+    rig = grid(tmp_path)
+    rig.go(out)
+    rig.wait(30, out)
+    rig.wait(60, back)
+    assert not rig.ib.execs and not set(late.split()) & set(every_entry(rig))
+    rig.wait(10, 102.2)
+    assert every_entry(rig) == ALL_GRID and not rig.ib.execs
+
+
+def test_grid_trend_at_the_start_never_catches_up_later(tmp_path):
+    """防单边：开始时有趋势，一格不挂；后来趋势没了，越过的照旧等价格回来。"""
+    rig = grid(tmp_path, "3")
+    rig.t.feeds["ABCD"].minutes = [[T0 - 60 * (31 - k), 101.2, 101.21, 101.19, 101.2, 9000, 101.0] for k in range(30)]
+    rig.go(101.2)
+    assert rig.r.rules.block_grid and not rig.ib.execs and not [k for k in every_entry(rig) if k[0] == "g"]
+    rig.t.feeds["ABCD"].minutes = [[*m[:6], 101.2] for m in rig.t.feeds["ABCD"].minutes]
+    rig.wait(120, 101.2)
+    assert not rig.r.rules.block_grid and {k for k in every_entry(rig) if k[0] == "g"} == {"g1", "g3", "g4"} and not rig.ib.execs
+
+
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("cap", [20, 10**9])
+@pytest.mark.parametrize(("price", "books"), [(100.7, "g1 g2"), (103.7, "s0 g3 g4")])
+def test_grid_filled_at_the_start_then_offline(tmp_path, price, books, cap, restart):
+    """刚成交、一条回话都没收到就断线或重启：连上后账对得上，每股有止损，不会多买。只成交一部分的，剩下的和两头一样等价格回来再补。"""
+    rig = grid(tmp_path)
+    rig.ib.cap, rig.ib.slow = cap, True
+    rig.go(price)
+    rig.drop()
+    rig.ib.slow, rig.ib.late = False, []
+    ib, ts = rig.ib, rig.ts
+    if restart:
+        rig = Rig(Store(tmp_path), ib, plans=[])
+        rig.ts, ib.now = ts, float(ts)
+    else:
+        rig.connect()
+    rig.settle()
+    ib.cap = 10**9
+    rig.wait(90, price)
+    side = 1 if price < 102 else -1
+    want = full(books, price) if cap > 45 else {k: (cap * side, cap) for k in books.split()}
+    assert rig.by_book() == want and rig.r.net == ib.pos and not rig.r.holds
+    rig.wait(10, 101.2 if side > 0 else 102.8)  # 过了外面那格的格线，还没到它的止盈
+    rig.wait(10, price)
+    outer = "g1" if side > 0 else "g4"
+    assert rig.by_book()[outer] == (45 * side, 45) and all(have == abs(pos) for pos, have in rig.by_book().values())
+
+
+def test_grid_round_trip_then_waits_as_before(tmp_path):
+    """开始时补进来的格子止盈以后，再挂照旧：价格在格线对的一边才挂。"""
+    rig = grid(tmp_path)
+    rig.go(101.2)
+    assert rig.by_book() == {"g2": (45, 45)}
+    rig.wait(10, 102.0)  # g2 止盈
+    assert not rig.by_book()
+    rig.wait(10, 102.0)
+    assert len(every_entry(rig)["g2"]) == 2 and rig.by_book() == {}

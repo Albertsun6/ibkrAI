@@ -117,7 +117,7 @@ class App:
     def _reset(self, now: float) -> None:
         self.gw.close()
         if self.t.connected:
-            self.t.on_disconnected()
+            self.t.on_disconnected(own=True)
         self.next_connect = now + RETRY  # 等 Gateway 放掉这个编号，不然会说被占用
 
     def once(self, wait: float = 0.5) -> None:

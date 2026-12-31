@@ -19,7 +19,7 @@ from ibapi.wrapper import EWrapper
 from ibkr_engine.grid.simulate import day_open
 from ibkr_engine.ib.readonly import parse_ib_error
 from ibkr_engine.ib_time import parse_ib_time
-from papertrader import guard
+from papertrader import back, guard
 
 log = logging.getLogger("papertrader")
 SYNC = {"positions", "account", "execs", "orders"}
@@ -124,6 +124,8 @@ class Gateway(EWrapper):
             self.t.flush()
 
     def _put(self, fn: Any, *args: Any) -> None:
+        if fn not in (self._closed, self._error):  # 说断线的、本机自己报的错，不算盈透的消息
+            back.heard(self.t)
         self.inbox.put((fn, args))
 
     def connect(self) -> None:
@@ -197,6 +199,7 @@ class Gateway(EWrapper):
         self._wait("orders")
         self.round, self.listed_at = self.turn, self.since
         self.mine, self.alive_ids, self.others, self.held = set(), set(), {}, {}
+        self.t.listing = {}
         self.client.reqAllOpenOrders()
 
     def _wait(self, phase: str) -> int:

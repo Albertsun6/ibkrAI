@@ -29,6 +29,7 @@ PAPER_PORTS = frozenset({4002, 7497})
 CLIENT_ID = 75
 MAX_QTY = {"STK": 2000, "FUT": 10}
 PER_MINUTE = 60
+CROWD = 20              # 一秒里发到这么多条，新的进场单就等一等；平仓、止损、撤单从不等。盈透每秒最多收 50 条，超了可能被断开
 MAX_LEVERAGE = 2.0
 
 WRITES = {int(OUT.PLACE_ORDER), int(OUT.CANCEL_ORDER)}
@@ -80,6 +81,7 @@ class GuardedClient(EClient):
         self.accounts: list[str] = []
         self._pass = 0
         self._sent: deque[float] = deque()
+        self._wrote: deque[float] = deque(maxlen=200)
 
     # ---------- 身份 ----------
     def connect(self, host: str, port: int, clientId: int) -> None:  # noqa: N803
@@ -185,10 +187,17 @@ class GuardedClient(EClient):
         if base in WRITES and (error := self.identity_error()):
             raise Refused(error)
 
+    def recent(self) -> int:
+        """这一秒往盈透发了几条。"""
+        now = time.monotonic()
+        return sum(now - x < 1 for x in self._wrote)
+
     def sendMsg(self, msgId: int, msg: str) -> None:  # noqa: N802, N803
         self._gate(msgId)
+        self._wrote.append(time.monotonic())
         super().sendMsg(msgId, msg)
 
     def sendMsgProtoBuf(self, msgId: int, msg: bytes) -> None:  # noqa: N802, N803
         self._gate(msgId)
+        self._wrote.append(time.monotonic())
         super().sendMsgProtoBuf(msgId, msg)

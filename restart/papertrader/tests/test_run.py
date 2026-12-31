@@ -210,7 +210,8 @@ def test_one_way_strategy_decides_before_placing(tmp_path, trend, short):
     rig.go(103.9)
     at_first = [x for x in entries(rig) if x[1] in SELLS + BUYS]
     assert at_first == sorted([("SELL", x, short) for x in SELLS if short] + [("BUY", x, 140) for x in BUYS])
-    assert rig.by_book() == ({k: (-short, short) for k in ("s0", "s1")} if short else {})
+    held = {k: (-short, short) for k in ("s0", "s1")} if short else {}
+    assert rig.by_book() == {**held, **({} if trend else {k: (-45, 45) for k in ("g3", "g4")})}  # 没有趋势才有格子，越过的也直接挂
 
 
 def rising(n, end=T0):
@@ -232,13 +233,15 @@ def test_one_way_strategy_never_waits_for_the_minutes_before(tmp_path, before):
         return
     assert rig.r.state == "运行" and ends == all_six(140)
     held = {"s0": (-140, 140), "s1": (-140, 140)}
-    assert rig.by_book() == held and 104.0 in [x.price for x in rig.live("entry")]
+    assert rig.by_book() == {**held, "g3": (-45, 45), "g4": (-45, 45)} and 104.0 in [x.price for x in rig.live("entry")]
     rig.t.on_minutes("ABCD", rising(30))
     rig.wait(55, 103.9)
     assert not rig.r.rules.off[-1]
     rig.wait(65, 103.95)
     assert rig.r.rules.off[-1] and not [x for x in rig.live("entry") if x.side < 0 and x.price in SELLS]
-    assert rig.by_book() == held and not rig.r.holds
+    books = rig.by_book()
+    assert books.pop("flat")[0] == 90 == -sum(books.pop(k)[0] for k in ("g3", "g4"))  # 格子收掉，手里的一起平了
+    assert books == held and rig.r.net == rig.ib.pos == -280 and not rig.r.holds
 
 
 def test_one_way_strategy_uses_the_latest_minute_when_it_starts_late(tmp_path):
@@ -890,7 +893,7 @@ def grid_rig(tmp_path, strategy="2"):
     for k in range(60):
         rig.t.feeds["ABCD"].minutes.append([T0 - 60 * (61 - k), 102, 102, 102, 102, 9000, 102.0])
     rig.go()
-    rig.bar(102.0)  # 格子在开始后第一根 5 秒线挂出
+    rig.bar(102.0)
     return rig
 
 

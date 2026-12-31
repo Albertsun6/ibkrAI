@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS commands (
     price REAL NOT NULL DEFAULT 0, token TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', reply TEXT
 );
 CREATE TABLE IF NOT EXISTS confirmed (plan_id TEXT PRIMARY KEY, mark TEXT NOT NULL, at REAL NOT NULL, actor TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS told (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, num INTEGER NOT NULL, bad INTEGER NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sent (at REAL NOT NULL, oid INTEGER NOT NULL, what TEXT NOT NULL, body TEXT NOT NULL);
 """
 SOURCES = [*sorted(Path(__file__).parent.glob("*.py")), *(Path(m.__file__) for m in (rules, signals, spec))]  # 和模拟共用的规则也算
@@ -50,6 +51,9 @@ class Store:
         row = self.conn.execute("SELECT data FROM book").fetchone()
         if row:
             code, t.runners, t.orders, t.seen, t.next_id = pickle.loads(row[0])  # noqa: S301  自己写的本机文件
+            for r in t.runners.values():
+                if r.away and r.running:
+                    r.away["back"] = 0.0  # 查到一半重开的，并进这一次
             if code != CODE:
                 for r in t.runners.values():
                     if r.running and not r.kept:
@@ -57,6 +61,10 @@ class Store:
 
     def log(self, oid: int, what: str, body: dict[str, Any]) -> None:
         self.conn.execute("INSERT INTO sent VALUES (?,?,?,?)", (time.time(), oid, what, json.dumps(body, ensure_ascii=False)))
+
+    def tell(self, at: float, num: int, bad: bool, body: str) -> None:
+        """一条给用户的提醒，合天来取（grid/paper.py 的 told）。"""
+        self.conn.execute("INSERT INTO told (at, num, bad, body) VALUES (?,?,?,?)", (at, num, int(bad), body))
 
     def plans(self) -> list[dict[str, Any]]:
         conn = sqlite3.connect(f"file:{self.dir / 'engine.db'}?mode=ro", uri=True, timeout=5)

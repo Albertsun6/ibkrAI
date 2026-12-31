@@ -120,6 +120,13 @@ class Paper(Rules):
         self.calls.append("改")
 
 
+MIDDLE = [(1, 151.42, 45), (1, 151.83, 45), (-1, 152.67, 45), (-1, 153.08, 45)]  # 600 股：两头内侧档 151 和 153.5 之间六等分，中间四格
+
+
+def sent(r):
+    return [(d, round(p, 2), q) for d, p, q in (c for c in r.calls if isinstance(c, tuple))]
+
+
 def ends(buy=100, sell=100):
     return [(1, x, buy) for x in BUYS if buy] + [(-1, x, sell) for x in SELLS if sell]
 
@@ -151,7 +158,8 @@ def test_passed_levels_fill_at_once(start, passed):
 def test_one_way_strategy_decides_before_placing(signals, short):
     """先看趋势再挂：减半直接挂一半，停手一张都不发。数和 papertrader 的测试一样。"""
     sig = {T0: (None, *signals)}
-    assert sorted(Paper(154.2, 3, 600, sig).calls) == sorted(ends(140, short))
+    r = Paper(154.2, 3, 600, sig)
+    assert sent(r) == ends(140, short) + ([] if any(signals) else MIDDLE) and len(r.calls) == len(sent(r))  # 没有撤、没有改
     r = play(session([(0, 154.2), (120, 154.2)]), version=3, shares=600, sig=sig)
     assert [t["qty"] for t in r["trades"] if not t["grid"]] == [2 * short] * bool(short)
 
@@ -160,11 +168,74 @@ def test_no_trend_yet_places_everything_and_judges_later():
     """开始时没有前面的行情：照挂，不等；之后看出来了再减半、停手。和 papertrader 的测试一样。"""
     r = Paper(154.2, 3, 600, {T0 + 60: (None, 1, 0), T0 + 120: (None, 1, 1)})
     r.filled = lambda o: 0
-    assert r.calls == ends(140, 140)
+    assert sent(r) == ends(140, 140) + MIDDLE
     r.step(T0 + 60, True, 152.0, 152.0, 152.0)
-    assert r.calls[6:] == ["改"] * 3 and r.frac[-1] == 0.5
+    assert r.calls[10:] == ["改"] * 3 + ["撤"] * 4 and r.frac[-1] == 0.5 and r.grid is None
     r.step(T0 + 120, True, 152.0, 152.0, 152.0)
-    assert r.calls[9:12] == ["撤"] * 3 and r.off[-1]
+    assert r.calls[17:20] == ["撤"] * 3 and r.off[-1]
+
+
+# ---------- 网格：开始时越过的格子直接挂（用户 2026-12-31 定） ----------
+@pytest.mark.parametrize("version", [2, 3])
+@pytest.mark.parametrize("sig", [{}, {T0: (None, 0, 0)}])
+@pytest.mark.parametrize("price", [150, 150.7, 151.2, 151.42, 151.6, 151.83, 152, 152.67, 152.9, 153.08, 153.3, 154.2, 154.5])
+def test_grid_places_every_cell_at_the_start(price, sig, version):
+    """现价在最低最高之间（等于也算），四格全挂，不管越过没有；看不出趋势时也照挂。之后来回走不会再挂第二遍。"""
+    r = Paper(price, version, 600, sig)
+    assert sent(r) == ends(140, 140) + MIDDLE
+    for p in (price, 155.0, 152.0, 149.5, 152.0):
+        r.step(T0 + 5, False, p, p, p)
+    assert sent(r) == ends(140, 140) + MIDDLE and len(r.calls) == 10
+
+
+@pytest.mark.parametrize(("price", "side"), [(154.51, -1), (149.99, 1)])
+def test_grid_started_outside_waits_for_each_line(price, side):
+    """在外面开始：越过的格子不挂，回到里面也不补，价格回到格线的另一边才挂。"""
+    r = Paper(price, 2, 600)
+    r.step(T0 + 5, False, price, price, price)
+    cells = lambda: sorted(c for c in sent(r) if c in MIDDLE)  # noqa: E731
+    assert cells() == sorted(c for c in MIDDLE if c[0] != side)
+    inside = 153.2 if side < 0 else 151.3  # 回到最低最高之间，格子还是越过的
+    r.step(T0 + 10, False, inside, inside, inside)
+    assert cells() == sorted(c for c in MIDDLE if c[0] != side)
+    r.step(T0 + 15, False, 152.2, 152.2, 152.2)
+    assert cells() == sorted(MIDDLE)
+
+
+def test_grid_held_back_by_a_trend_never_catches_up():
+    """防单边：开始时趋势不让做格子，后来解除，越过的照旧等价格回来。"""
+    r = Paper(151.2, 3, 600, {T0: (None, 1, 0), T0 + 60: (None, 0, 0)})
+    r.filled = lambda o: 0
+    assert sent(r) == ends(140, 70)
+    for ts in (60, 120):
+        r.step(T0 + ts, True, 151.2, 151.2, 151.2)
+    assert [c for c in sent(r) if c in MIDDLE] == MIDDLE[2:]
+
+
+def test_late_start_never_opens_cells():
+    """离截止不到 1 分钟不开格子；防单边是 20 分钟。"""
+    for version, left, n in ((2, 60, 0), (2, 65, 4), (3, 1200, 0), (3, 1260, 4)):
+        r = Rules.__new__(Paper)
+        r.calls = []
+        r.setup(SPCX, [dict(plan=plan(version, 600), start=T0, end=T0 + left, sig={})], version)
+        r.step(T0, True, 151.2, 151.2, 151.2)
+        assert len(r.calls) == 6 + n
+
+
+@pytest.mark.parametrize(("price", "trades"), [(151.6, [(1, 45)]), (151.2, [(1, 90)]), (152.2, []), (152.9, [(-1, 45)]), (153.3, [(-1, 90)])])
+def test_passed_cells_fill_at_once(price, trades):
+    r = play(session([(0, price), (120, price)]), version=2, shares=600)
+    assert [(t["side"], t["qty"], t["open"]) for t in r["trades"] if t["grid"]] == [(*t, price) for t in trades]
+    assert not [t for t in r["trades"] if not t["grid"]]
+
+
+def test_old_box_grid_does_not_catch_up(monkeypatch):
+    """重放旧回测的开法不受影响。"""
+    r = Rules.__new__(Paper)
+    r.calls = []
+    r.setup(SPCX, [dict(plan=plan(2, 4000), start=T0, end=T0 + 7200, sig={T0: ((151.3, 152.1), 0, 0)})], 2, grid_rule=box_grid)
+    r.step(T0, True, 151.4, 151.4, 151.4)
+    assert r.grid and len(r.calls) == 6
 
 
 @pytest.mark.parametrize("late", [0, 17])

@@ -1,6 +1,6 @@
 # 合天核心主干调用链活地图（FLOW_MAP）
 
-- **基线版本**：`v1.38.0` · **ADR 水位上限**：`ADR-0044` · **更新日期**：2026-12-31
+- **基线版本**：`v1.39.0` · **ADR 水位上限**：`ADR-0044` · **更新日期**：2026-12-31
 - **定位与分工**：本页为跨模块主干调用链的 **L0 首读活地图**，仅记录「前端入口 -> 路由 -> 核心分发函数（`路径::符号`）-> 终态安全边界」与生效 ADR；严禁抄写具体阈值、超时或正则实现细节。单文件零件索引见 `.agents/CODE_MAP.md`，运行拓扑见 `docs/现行架构.md`，架构取舍见 `docs/adr/README.md`。
 - **防漂移门禁**：`python3 scripts/code_index.py check-flows`（已接入 CI 单测，校验总行数 `<= 200`、全部 `路径::符号`/文件/路由真实存在，及本文与 `docs/现行架构.md` 的 ADR 水位上限等于 `docs/adr/` 最大编号）。
 
@@ -114,7 +114,7 @@
 
 ### 5.2 下单程序（单独进程）
 - `restart/papertrader/src/papertrader/__main__.py`（`App.once`） -> `restart/papertrader/src/papertrader/trader.py`（`Trader.tick`） -> `restart/papertrader/src/papertrader/runner.py`（`Runner.sync`）（把计划要的单和手里有的单对齐，挂单规则来自 `restart/autotrade`） -> `restart/papertrader/src/papertrader/gateway.py`（`Gateway.place`）
-- 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管。
+- 断线重连后先由 `restart/papertrader/src/papertrader/trader.py`（`Trader.on_snapshot`） 对账，再接着管；`restart/papertrader/src/papertrader/back.py`（`check`） 查一遍成交、持仓、止损，存一条提醒给合天。
 - 留仓：`restart/papertrader/src/papertrader/keep.py`（`step` 只撤单，`proved` 核对完才结束），重新查一轮在 `restart/papertrader/src/papertrader/gateway.py`（`Gateway.prove`）。
 
 ### 5.3 终态安全边界
