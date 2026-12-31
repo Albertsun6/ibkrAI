@@ -22,7 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOW_PLACEORDER = {
     ROOT / "src" / "ibkr_engine" / "trading" / "submit.py",
     ROOT / "src" / "ibkr_engine" / "ib" / "fake.py",
+    ROOT / "src" / "ibkr_engine" / "orderd" / "wire.py",
     ROOT / "tests" / "test_no_place_order.py",
+    ROOT / "tests" / "test_orderd_basics.py",
 }
 CALL_RE = re.compile(r"""(?<![A-Za-z_])placeOrder\s*\(""")
 GLOBAL_CANCEL_RE = re.compile(r"""(?<![A-Za-z_])reqGlobalCancel\s*\(""")

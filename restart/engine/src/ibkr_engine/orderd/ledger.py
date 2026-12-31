@@ -1,0 +1,201 @@
+"""手动单的账：合天往里写指令，下单程序领走、逐张记、写回结果。
+
+「没发」只能由这里说。两边各开各的连接，领取和作废都是一条带条件的更新，只会有一个成功。
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS commands (
+    n INTEGER PRIMARY KEY AUTOINCREMENT,
+    cmd_id TEXT NOT NULL UNIQUE,
+    draft_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS commands_state ON commands(state);
+CREATE INDEX IF NOT EXISTS commands_draft ON commands(draft_id);
+CREATE TABLE IF NOT EXISTS legs (
+    cmd_id TEXT NOT NULL REFERENCES commands(cmd_id),
+    idx INTEGER NOT NULL,
+    client_id INTEGER NOT NULL,
+    order_id INTEGER NOT NULL,
+    perm_id INTEGER NOT NULL DEFAULT 0,
+    order_ref TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    filled REAL NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL,
+    PRIMARY KEY (cmd_id, idx)
+);
+CREATE INDEX IF NOT EXISTS legs_order ON legs(client_id, order_id);
+CREATE TABLE IF NOT EXISTS events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    at REAL NOT NULL,
+    kind TEXT NOT NULL,
+    cmd_id TEXT NOT NULL DEFAULT '',
+    client_id INTEGER NOT NULL DEFAULT -1,
+    order_id INTEGER NOT NULL DEFAULT 0,
+    perm_id INTEGER NOT NULL DEFAULT 0,
+    body TEXT NOT NULL DEFAULT '{}'
+);
+"""
+
+# 指令：等着 → 领走了 → 办完；等着的还能变成作废、过期。
+WAITING, TAKEN, DONE, VOID, EXPIRED = "waiting", "taken", "done", "void", "expired"
+# 逐张。没发、说不清以外，越往后越确定。
+SENDING, SENT, ACKED = "sending", "sent", "acked"
+FILLED, CANCELLED, REJECTED = "filled", "cancelled", "rejected"
+NOT_SENT, UNSURE = "not_sent", "unsure"
+
+_NEXT = {
+    SENDING: {SENT, ACKED, FILLED, CANCELLED, REJECTED, NOT_SENT, UNSURE},
+    SENT: {ACKED, FILLED, CANCELLED, REJECTED, UNSURE},
+    UNSURE: {ACKED, FILLED, CANCELLED, REJECTED},
+    ACKED: {FILLED, CANCELLED, REJECTED},
+    CANCELLED: {FILLED},  # 撤单和成交撞上，以成交为准
+}
+
+
+class SameIdOtherBody(RuntimeError):
+    """同一个指令号，内容却不一样。"""
+
+
+class Ledger:
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.clock = clock
+        self.db = sqlite3.connect(self.path, isolation_level=None, timeout=5.0, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=FULL")
+        self.db.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self.db.close()
+
+    # ---------- 合天这边 ----------
+    def put(self, cmd_id: str, draft_id: str, kind: str, body: dict[str, Any], ttl_sec: float) -> bool:
+        """写进去才算交出去。同一个指令号再写一次不算新的，返回 False。"""
+        text = json.dumps(body, ensure_ascii=False, sort_keys=True)
+        now = self.clock()
+        cur = self.db.execute(
+            "INSERT INTO commands(cmd_id, draft_id, kind, body, state, created_at, expires_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(cmd_id) DO NOTHING",
+            (cmd_id, draft_id, kind, text, WAITING, now, now + ttl_sec, now),
+        )
+        if cur.rowcount:
+            return True
+        old = self.command(cmd_id)
+        if old is None or (old["draft_id"], old["kind"], old["body"]) != (draft_id, kind, text):
+            raise SameIdOtherBody(cmd_id)
+        return False
+
+    def void(self, cmd_id: str, note: str = "") -> bool:
+        """还没被领走才能作废。返回 True 就是肯定没发。"""
+        return self._move(cmd_id, WAITING, VOID, note)
+
+    # ---------- 下单程序这边 ----------
+    def claim(self) -> sqlite3.Row | None:
+        """领最早的一条。过期的顺手标掉，不会被领走。"""
+        now = self.clock()
+        self.db.execute("UPDATE commands SET state=?, updated_at=? WHERE state=? AND expires_at<=?", (EXPIRED, now, WAITING, now))
+        rows = self.db.execute(
+            "UPDATE commands SET state=?, updated_at=? WHERE state=? AND expires_at>?"
+            " AND n=(SELECT min(n) FROM commands WHERE state=? AND expires_at>?) RETURNING *",
+            (TAKEN, now, WAITING, now, WAITING, now),
+        ).fetchall()
+        return rows[0] if rows else None
+
+    def expired(self, cmd: sqlite3.Row) -> bool:
+        return self.clock() >= cmd["expires_at"]
+
+    def finish(self, cmd_id: str, note: str = "") -> bool:
+        return self._move(cmd_id, TAKEN, DONE, note)
+
+    def sending(self, cmd_id: str, idx: int, client_id: int, order_id: int, order_ref: str = "") -> None:
+        """发之前先记。这一行存下去了，崩了也知道可能发过。"""
+        self.db.execute(
+            "INSERT INTO legs(cmd_id, idx, client_id, order_id, order_ref, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (cmd_id, idx, client_id, order_id, order_ref, SENDING, self.clock()),
+        )
+
+    def leg(self, cmd_id: str, idx: int, state: str, note: str = "", perm_id: int = 0, filled: float = 0) -> bool:
+        """改一张的状态。晚到的旧消息推不回去；成交量只增不减。返回状态有没有变。"""
+        froms = [s for s, to in _NEXT.items() if state in to]
+        marks = ",".join("?" * len(froms))
+        now = self.clock()
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            moved = self.db.execute(
+                f"UPDATE legs SET state=?, note=?, updated_at=? WHERE cmd_id=? AND idx=? AND state IN ({marks})",
+                (state, note, now, cmd_id, idx, *froms),
+            ).rowcount
+            self.db.execute(
+                "UPDATE legs SET filled=max(filled, ?), perm_id=CASE WHEN perm_id=0 THEN ? ELSE perm_id END WHERE cmd_id=? AND idx=?",
+                (filled, perm_id, cmd_id, idx),
+            )
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        return bool(moved)
+
+    def recover(self) -> list[str]:
+        """下单程序刚起来：上次领走没办完的，没有逐张记录的肯定没发，其余说不清。返回要去核对的指令。"""
+        now, unsure = self.clock(), []
+        for cmd in self.db.execute("SELECT * FROM commands WHERE state=? ORDER BY n", (TAKEN,)).fetchall():
+            if not self.legs(cmd["cmd_id"]):
+                self.finish(cmd["cmd_id"], "下单程序重启，没发出去")
+                continue
+            self.db.execute(
+                "UPDATE legs SET state=?, updated_at=? WHERE cmd_id=? AND state IN (?, ?)", (UNSURE, now, cmd["cmd_id"], SENDING, SENT)
+            )
+            unsure.append(cmd["cmd_id"])
+        return unsure
+
+    # ---------- 两边都看 ----------
+    def command(self, cmd_id: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM commands WHERE cmd_id=?", (cmd_id,)).fetchone()
+
+    def legs(self, cmd_id: str) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT * FROM legs WHERE cmd_id=? ORDER BY idx", (cmd_id,)).fetchall()
+
+    def surely_not_sent(self, cmd_id: str) -> bool:
+        """唯一能说「没发」的地方。还等着的不算，先作废再问。"""
+        cmd = self.command(cmd_id)
+        if cmd is None or cmd["state"] in (WAITING, TAKEN):
+            return False
+        return all(leg["state"] == NOT_SENT for leg in self.legs(cmd_id))
+
+    def busy(self) -> bool:
+        return self.db.execute("SELECT 1 FROM commands WHERE state IN (?, ?) LIMIT 1", (WAITING, TAKEN)).fetchone() is not None
+
+    def tell(self, kind: str, body: dict[str, Any], *, cmd_id: str = "", client_id: int = -1, order_id: int = 0, perm_id: int = 0) -> int:
+        cur = self.db.execute(
+            "INSERT INTO events(at, kind, cmd_id, client_id, order_id, perm_id, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (self.clock(), kind, cmd_id, client_id, order_id, perm_id, json.dumps(body, ensure_ascii=False)),
+        )
+        return int(cur.lastrowid or 0)
+
+    def events_after(self, seq: int, limit: int = 500) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT ?", (seq, limit)).fetchall()
+
+    def _move(self, cmd_id: str, old: str, new: str, note: str) -> bool:
+        cur = self.db.execute(
+            "UPDATE commands SET state=?, note=?, updated_at=? WHERE cmd_id=? AND state=?", (new, note, self.clock(), cmd_id, old)
+        )
+        return bool(cur.rowcount)
