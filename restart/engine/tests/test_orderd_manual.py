@@ -168,7 +168,7 @@ def test_chinese_gateway_echo_is_cleaned_before_resending(rig, gw):
     perm = hand(gw, 5, tif="GTC", ocaGroup="g", ocaType=1, orderRef="keep-me", account="DU0000000", orderType="STP LMT", auxPrice=1.1)
     assert rig.put("z", "zero_amend", amend(perm)).done("z") == [L.ACKED], rig.led.command("z")["note"]
     o = gw.book[0, 5].order
-    assert (o.lmtPrice, o.auxPrice, o.ocaGroup, o.orderRef, o.account) == (2.0, 1.1, "g", "keep-me", "DU0000000")
+    assert (o.lmtPrice, o.auxPrice, o.tif, o.ocaGroup, o.orderRef, o.account) == (2.0, 1.1, "GTC", "g", "keep-me", "DU0000000")
     assert not (o.deltaNeutralOrderType or o.adjustedOrderType or o.shareholder)
 
 

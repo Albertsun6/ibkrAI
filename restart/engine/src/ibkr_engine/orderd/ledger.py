@@ -202,12 +202,12 @@ class Ledger:
         return self.db.execute("SELECT l.*, c.kind, c.n FROM legs l JOIN commands c USING(cmd_id) WHERE l.state=? ORDER BY c.n, l.idx", (UNSURE,)).fetchall()
 
     def halves(self) -> list[str]:
-        """一组没发全、已发的还没到头的指令。盈透先认了主单再断线也算；本人后来改过的不算，那时已经放行。"""
+        """一组没发全、已发的还没到头的指令。盈透先认了主单再断线也算；组里有一张本人后来改过就不算，那时可能已经放行。"""
         rows = self.db.execute(
             "SELECT DISTINCT l.cmd_id FROM legs l JOIN commands c USING(cmd_id) WHERE c.kind='place' AND l.state IN (?, ?)"
             " AND (SELECT count(*) FROM legs x WHERE x.cmd_id=l.cmd_id AND x.state<>?) < json_array_length(c.body, '$.legs')"
-            " AND NOT EXISTS (SELECT 1 FROM legs x JOIN commands a USING(cmd_id) WHERE a.kind='amend' AND x.client_id=l.client_id"
-            " AND x.order_id=l.order_id AND x.state<>?) ORDER BY c.n",
+            " AND NOT EXISTS (SELECT 1 FROM legs x JOIN commands a USING(cmd_id) WHERE a.kind='amend' AND x.state<>?"
+            " AND EXISTS (SELECT 1 FROM legs y WHERE y.cmd_id=l.cmd_id AND y.client_id=x.client_id AND y.order_id=x.order_id)) ORDER BY c.n",
             (UNSURE, ACKED, NOT_SENT, NOT_SENT),
         )
         return [r["cmd_id"] for r in rows]

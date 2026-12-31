@@ -1217,6 +1217,17 @@ class IbapiBroker(
     def account_asof(self) -> str:
         return self._account_asof
 
+    def request_positions(self) -> bool:
+        """让盈透把持仓整份再报一遍，报完 positions_fresh 为真。平仓算数量前用。"""
+        with self._lock:
+            self._positions_seen = set()
+            self._positions_asked_at = time.monotonic()
+        return bool(self._send("reqPositions", now=time.monotonic()))
+
+    def positions_fresh(self) -> bool:
+        with self._lock:
+            return self._positions_seen is None
+
     def positions_ready(self) -> bool:
         """重连后持仓有没有读完。最多等 10 秒，盈透一直不回也不能挡住平仓。"""
         with self._lock:

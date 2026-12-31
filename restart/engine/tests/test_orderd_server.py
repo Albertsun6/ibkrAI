@@ -340,3 +340,38 @@ def test_filled_leg_keeps_how_many(rig, gw):
     gw._open(71, (71, oid))
     assert rig.until(lambda: rig.led.legs("c1")[0]["state"] == L.FILLED)
     assert rig.led.legs("c1")[0]["filled"] == float(gw.book[71, oid].order.totalQuantity)
+
+
+@pytest.mark.parametrize("touched", [False, True])
+def test_half_group_with_one_amended_leg_is_left_alone(rig, touched):
+    """三张发了两张。本人改过其中一张，整组都不能再清。"""
+    rig.led.put("h", "d1", "place", bracket(), 60)
+    for i in (0, 1):
+        rig.led.sending("h", i, 71, 500 + i)
+        rig.led.leg("h", i, L.ACKED)
+    if touched:
+        rig.led.put("m", "d1", "amend", {}, 60)
+        rig.led.sending("m", 0, 71, 500)
+        rig.led.leg("m", 0, L.ACKED)
+    assert rig.led.halves() == ([] if touched else ["h"])
+
+
+@pytest.mark.parametrize("seen_in", ["成交", "已完成"])
+def test_part_filled_then_cancelled_while_offline_keeps_the_count(rig, gw, monkeypatch, seen_in):
+    """断线那会儿成交了 4 股又被撤。账上记成 0 股，页面就会说没生效、可以重下。"""
+    monkeypatch.setattr(S, "RETRY_SEC", 0.3)
+    rig.put("c1", "place", group(one(qty=10)))
+    assert rig.until(lambda: rig.led.legs("c1") and rig.led.legs("c1")[0]["state"] == L.ACKED)
+    key = (71, rig.led.legs("c1")[0]["order_id"])
+    counts = []
+    real = rig.srv._mark
+    monkeypatch.setattr(rig.srv, "_mark", lambda leg, state, *a: (real(leg, state, *a), counts.append((state, rig.led.legs("c1")[0]["filled"]))))
+    gw.kick()
+    gw.state[key] = "Cancelled"
+    gw.done.append(key)
+    if seen_in == "成交":
+        gw.execs.append((*key, 4))
+    else:
+        gw.filled[key] = 4
+    assert rig.until(lambda: rig.led.legs("c1")[0]["state"] == L.CANCELLED)
+    assert next(n for state, n in counts if state == L.CANCELLED) == 4  # 记「已撤」那一刻数量就得在

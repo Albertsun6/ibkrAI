@@ -123,8 +123,8 @@ class OrderDesk:
                 log.exception("拉挂单和成交失败")
             time.sleep(PULL_GAP_SEC)
 
-    def fresh(self, timeout: float = PULL_WAIT_SEC) -> bool:
-        """现在就拉一份，等两样都给全。没给全返回 False，不能拿来平仓。"""
+    def fresh(self, timeout: float = PULL_WAIT_SEC, *, positions: bool = False) -> bool:
+        """现在就拉一份，等都给全。没给全返回 False，不能拿来平仓。平仓时连持仓一起要，放最后：成交到了，持仓可能还是旧的。"""
         b, end = self.broker, time.monotonic() + timeout
         with self.pull_lock:
             while b.orders_pulling():
@@ -141,6 +141,12 @@ class OrderDesk:
                 if now >= again and not b.orders_pulling():  # 一秒里问得太多会被限速挡下，过一会儿补问
                     b.reconcile(force=True, bypass_dedup=True)
                     again = now + 0.6
+                time.sleep(0.01)
+            if positions and not b.request_positions():
+                return False
+            while positions and not b.positions_fresh():
+                if time.monotonic() >= end:
+                    return False
                 time.sleep(0.01)
             return True
 

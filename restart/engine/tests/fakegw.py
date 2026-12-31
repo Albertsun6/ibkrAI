@@ -148,6 +148,7 @@ class Gw:
                 m.contract.CopyFrom(self.book[key].contract)
                 m.order.CopyFrom(self.book[key].order)
                 m.order.permId = self.perm(key)
+                m.order.filledQuantity = str(self.filled.get(key, 0))
                 m.orderState.status = self.state[key]
                 self.say(cid, IN.COMPLETED_ORDER, m)
             self.say(cid, IN.COMPLETED_ORDERS_END, CompletedOrdersEnd_pb2.CompletedOrdersEnd())

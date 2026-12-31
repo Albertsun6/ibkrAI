@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ibapi.const import UNSET_DOUBLE
+from ibapi.const import UNSET_DECIMAL, UNSET_DOUBLE
 from ibapi.execution import ExecutionFilter
 from ibapi.wrapper import EWrapper
 
@@ -225,13 +225,13 @@ class Server:
 
     def _on_open_end(self) -> None:
         if self.client is not None and self.up and not self.ready:
+            self.client.reqExecutions(EXEC_REQ, ExecutionFilter())
+
+    def _on_exec_end(self) -> None:  # 先有成交再看已完成：成交一部分又撤掉的，记「已撤」时数量已经在账上
+        if self.client is not None and self.up and not self.ready:
             self.client.reqCompletedOrders(False)
 
     def _on_completed_end(self) -> None:
-        if self.client is not None and self.up and not self.ready:
-            self.client.reqExecutions(EXEC_REQ, ExecutionFilter())
-
-    def _on_exec_end(self) -> None:
         if self.client is None or not self.up or self.ready:
             return
         self.ready, self.why = True, ""
@@ -432,13 +432,13 @@ class Server:
     def _on_completed(self, order: Any, state: Any) -> None:
         perm = int(order.permId or 0)
         for leg in self.ledger.open_legs(self.cid, 0, perm, str(order.orderRef or "")):
-            self._apply(leg, str(state.status or ""), perm, 0.0)
+            self._apply(leg, str(state.status or ""), perm, _count(order.filledQuantity))
 
     def _on_exec(self, e: Any) -> None:
         self._saw(int(e.clientId), int(e.orderId))
         if int(e.clientId) == self.cid:
             for leg in self.ledger.open_legs(self.cid, int(e.orderId)):
-                if leg["state"] == L.UNSURE and leg["kind"] == "place":
+                if leg["kind"] == "place":
                     self._mark(leg, L.ACKED, "", int(e.permId or 0), float(e.cumQty))
         if e.execId not in self.execs:
             self.execs.add(e.execId)
@@ -528,6 +528,10 @@ class Server:
             "at": time.time(), "ready": self.ready, "why": self.why, "kind": self.rules.kind if self.ready else "",
             "client_id": self.cid, "port": self.port, "server_version": version or 0, "code": self.code, "stopped": self.why == "已退出",
         })  # fmt: skip
+
+
+def _count(v: Any) -> float:
+    return 0.0 if v in (None, UNSET_DECIMAL) else float(v)
 
 
 def _terms(order: Any) -> tuple[float, float, float]:

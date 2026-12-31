@@ -335,6 +335,33 @@ def test_flatten_counts_what_filled_while_cancelling(held):
     assert done is None and not early["ok"] and "成交" in early["message"]
 
 
+def test_flatten_asks_for_positions_again(held):
+    """平仓之前就成交了 4 股，成交已经看到，持仓还是旧的。"""
+    held.gw.positions[NVDA] = ("NVDA", 6)
+    assert sum(p.qty for p in held.eng.broker.positions()) == 10
+    done, early = flat(held)
+    assert early is None and done.qty == 6
+
+
+def test_flatten_stops_when_another_order_shows_up(held):
+    """撤单那会儿自动交易又挂了一张。"""
+    from ibapi.client_utils import createPlaceOrderRequestProto
+    from test_orderd_server import one
+
+    real = held.gw.finish
+
+    def finish(key, status):
+        real(key, status)
+        if key[0] == 0:
+            held.gw.book[75, 9] = createPlaceOrderRequestProto(9, *one(action="SELL", totalQuantity=3))
+            held.gw.book[75, 9].contract.conId, held.gw.book[75, 9].contract.symbol = NVDA, "NVDA"
+            held.gw.state[75, 9] = "Submitted"
+
+    held.gw.finish = finish
+    done, early = flat(held)
+    assert done is None and not early["ok"] and "多了别的挂单" in early["message"] and held.gw.live(75) == [9]
+
+
 def test_flatten_subtracts_fills_the_position_has_not_shown(held):
     held.eng.broker._inner._note_exec_watermark(datetime.now(timezone.utc))  # 今天已经有过成交，之后只问新的
 
@@ -353,7 +380,7 @@ def test_flatten_subtracts_fills_the_position_has_not_shown(held):
 
 
 def test_flatten_stops_when_fills_are_not_all_in(held, monkeypatch):
-    done, early = flat(held, meanwhile=lambda _: monkeypatch.setattr(held.eng.order_desk, "fresh", lambda *a: False))
+    done, early = flat(held, meanwhile=lambda _: monkeypatch.setattr(held.eng.order_desk, "fresh", lambda *a, **k: False))
     assert done is None and "没有发" in early["message"] and "请重新挂上" in early["message"]
     monkeypatch.setattr(order_desk, "QUIET_SEC", 0.0)
     assert any("NVDA 平仓停在一半" in a["message"] for a in held.eng.order_desk.alarms())
@@ -513,3 +540,14 @@ def test_upgrade_waits_for_the_new_order_program(desk, monkeypatch):
     assert desk.eng.desk_healthy()
     monkeypatch.setattr(k, "status", lambda: {"running": False, "code": K.fingerprint()})
     assert not desk.eng.desk_healthy()
+
+
+def test_unanswered_stop_is_said_out_loud(store, clock):
+    from types import SimpleNamespace
+
+    from ibkr_engine.trading.order_ack import finalize_place_ack
+
+    d = _make_pending(store, clock, key="quiet", extra={})
+    broker = SimpleNamespace(wait_order_ack=lambda oid, timeout: {"accepted": oid == 1, "warnings": []})
+    out = finalize_place_ack(broker, store, draft_id=d.id, order_id=1, actor="x", channel="panel", outcome_dict={"ok": True, "status": "submitted"}, child_ids=[2, 3], timeout_sec=0.01)
+    assert out["ok"] and sum("还没确认" in w for w in out["warnings"]) == 2

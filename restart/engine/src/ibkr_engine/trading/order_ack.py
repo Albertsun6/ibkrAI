@@ -271,23 +271,26 @@ def disarm_order_acks(broker: Any, client: Any, order_ids: list[int]) -> None:
         disarm_order_ack(broker, client, int(oid))
 
 
-def _child_rejects(broker: Any, store: Any, draft_id: str, child_ids: list[int], timeout_sec: float) -> list[str]:
-    """止盈、止损单的回执：被拒的列出来，原因记到草稿上。没等到回执不算被拒。"""
+def _child_rejects(broker: Any, store: Any, draft_id: str, child_ids: list[int], timeout_sec: float) -> tuple[list[str], list[str]]:
+    """止盈、止损单的回执：被拒的列出来，原因记到草稿上。没等到回执不算被拒，另外列出来。"""
     from ibkr_engine.trading.bracket import read_record
 
     draft = store.get_draft(draft_id)
     record = (read_record(store.conn, draft) if draft is not None else None) or {}
     out: list[str] = []
+    quiet: list[str] = []
     for oid in child_ids:
         ack = broker.wait_order_ack(int(oid), timeout=timeout_sec) or {}
         why = str(ack.get("hard_reject") or "").strip()
-        if not why:
-            continue
         name = "止损单" if int((record.get("stop_loss") or {}).get("order_id") or 0) == int(oid) else "止盈单"
+        if not why:
+            if not ack.get("accepted"):
+                quiet.append(f"{name}盈透还没确认，请在挂单里核对")
+            continue
         out.append(f"{name}被盈透拒了：{format_ibkr_error_zh(why, bare=True)}")
     if out and draft is not None:
         store.set_extra(draft_id, {**(draft.extra or {}), "child_reject": out})
-    return out
+    return out, quiet
 
 
 def finalize_place_ack(
@@ -356,7 +359,8 @@ def finalize_place_ack(
             result["ib_status"] = str(obs["status"])
         result["ack_state"] = "accepted"
         result["message"] = _pmsg("submit.ack_accepted")
-        rejected = _child_rejects(broker, store, draft_id, child_ids or [], timeout_sec)
+        rejected, quiet = _child_rejects(broker, store, draft_id, child_ids or [], timeout_sec)
+        result["warnings"] = [*result["warnings"], *quiet]
         if rejected:
             result["child_reject"] = True
             result["message"] = f"主单已挂，但{'；'.join(rejected)}。请尽快补挂或撤掉主单"
