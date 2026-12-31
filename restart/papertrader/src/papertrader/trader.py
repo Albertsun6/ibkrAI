@@ -44,6 +44,10 @@ class Feed:
     tick_at: float = 0.0
     made: int = 0       # 拼到哪一根
 
+    def forget(self) -> None:
+        """退订了：留着的分钟线和报价会过时，下次再做这只时不能用。"""
+        self.minutes, self.trades, self.bid, self.ask, self.price = [], [], 0.0, 0.0, 0.0
+
     def quote(self, kind: str, price: float, now: float) -> None:
         self.tick_at = now
         if kind != "trade":
@@ -70,6 +74,8 @@ class Trader:
         self.renumbers: list[float] = []
         self.feeds: dict[str, Feed] = {}
         self.held: dict[int, int] = {}                  # 盈透那边的持仓：合约 → 数量
+        self.told: dict[int, float] = {}                # 上次报持仓是什么时候
+        self.traded: dict[int, float] = {}              # 上次收到成交是什么时候
         self.others: dict[int, dict[str, Any]] = {}     # 盈透那边不是自己的挂单：永久编号 → 合约、来源
         self.account: dict[str, float] = {}
         self.connected = False
@@ -168,7 +174,7 @@ class Trader:
     def change(self, o: Order, **new: Any) -> None:
         if o.ending or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
-        if was := {k: getattr(o, k) for k in new if k != "qty"}:  # 数量以盈透报回来的为准
+        if was := {k: getattr(o, k) for k in new if k != "qty" or new[k] > o.qty}:  # 数量以盈透报回来的为准；改大的被拒要马上改回，不然以为都有止损了
             o.before = {**was, **(o.before or {})}
         elif o.before is None:
             o.before = {}
@@ -184,9 +190,9 @@ class Trader:
         self.outbox.append(("cancel", o))
 
     def closable(self, r: Runner, net: int) -> int:
-        """盈透那边同方向实际有多少。刚成交、持仓消息还没到的那几秒，信自己的账。"""
+        """盈透那边同方向实际有多少。成交以后持仓消息还没来过，信自己的账。"""
         have = self.held.get(r.con_id, 0)
-        if have == r.net or self.now() - self.off_since.get(r.plan["plan_id"], self.now()) < OFF_WAIT:
+        if have == r.net or self.told.get(r.con_id, 0.0) < self.traded.get(r.con_id, 0.0) or self.now() - self.off_since.get(r.plan["plan_id"], self.now()) < OFF_WAIT:
             return abs(net)
         return min(abs(net), abs(have)) if have * net > 0 else 0
 
@@ -220,7 +226,7 @@ class Trader:
                     log.warning("没发：%s %s", o.ref, exc)
                     if what == "place" and o.state == "new":
                         self._unsent_group(o)
-                        r.retry_at = self.now() + 5
+                        r.hold_off(self, o)
                     elif what == "place":
                         self._undo(o)
                     r.trouble(str(exc))
@@ -356,6 +362,9 @@ class Trader:
         else:
             r.sync(self)
 
+    def on_position(self, con_id: int, qty: int) -> None:
+        self.held[con_id], self.told[con_id] = qty, self.now()
+
     def on_exec(self, oid: int, exec_id: str, side: int, qty: int, price: float, ts: float) -> None:
         if exec_id in self.seen:
             return
@@ -369,6 +378,7 @@ class Trader:
             self.seen[exec_id] = (oid, qty)
             return
         self.seen[exec_id] = (oid, qty)
+        self.traded[r.con_id] = self.now()
         kind = {"solo": "stop", "guard": "stop", "clock": "close"}.get(o.kind, o.kind)
         f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"), oid=o.oid)
         r.on_fill(self, o, f)
@@ -400,6 +410,8 @@ class Trader:
         """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
         fresh, self.synced = not self.synced, True
         for r in self.runners.values():
+            if fresh:  # 刚问过一遍，没提到的就是没有
+                self.told[r.con_id] = self.now()
             just = any(abs(self.now() - f.ts) < OFF_WAIT for f in r.fills)  # 同步这几秒里刚成交的，持仓可能晚一步到
             if fresh and not just and self.held.get(r.con_id, 0) != r.net:
                 self.off_since[r.plan["plan_id"]] = self.now() - OFF_WAIT - 1

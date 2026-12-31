@@ -228,6 +228,7 @@ class Gateway(EWrapper):
 
     def unwatch(self, symbol: str) -> None:
         ids = self.watching.pop(symbol, None)
+        self.asking.update((i, ("old", "")) for i in ids or ())  # 晚到的回话不再当真；号留着，免得被认成单号
         if ids and self.alive():
             self.client.cancelMktData(ids[0])
             self.client.cancelRealTimeBars(ids[1])
@@ -319,7 +320,7 @@ class Gateway(EWrapper):
             self._put(self.t.on_fee, str(report.execId), fee)
 
     def position(self, account, contract, position, avgCost) -> None:  # noqa: N803
-        self._put(self.t.held.__setitem__, int(contract.conId), int(position))
+        self._put(self.t.on_position, int(contract.conId), int(position))
 
     def positionEnd(self) -> None:  # noqa: N802
         self._put(self._done, "positions")

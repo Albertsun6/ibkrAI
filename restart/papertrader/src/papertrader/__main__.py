@@ -64,7 +64,7 @@ class App:
             self.gw.watch(symbol, r.con_id, r.sec_type)
         for symbol in [s for s in self.gw.watching if s not in live]:
             self.gw.unwatch(symbol)
-            t.feeds[symbol].minutes = []  # 下次再做这只时已经旧了，不能拿来看趋势
+            t.feeds[symbol].forget()
         self.idle = 0.0 if live or any(p["start_ts"] + LATE > now and pid not in t.runners for pid, p in rows.items()) else self.idle or now
         if self.idle and now - self.idle > LINGER:
             self.quit = True

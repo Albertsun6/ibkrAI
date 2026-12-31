@@ -101,7 +101,8 @@ class Rules:
         return int(o.quantity.as_double())
 
     # ---------- 一轮的开始和结束 ----------
-    def begin(self, price):
+    def begin(self, price, t=None):
+        """t：真正开始的时刻，不给就是计划的开始时间。"""
         r = self.rounds[self.k]
         p = r["plan"]
         self.p, self.r, self.start_px = p, r, price
@@ -118,7 +119,7 @@ class Rules:
         self.beyond, self.block_grid = 0, False
         self.st = self.info[p.day] = dict(tp=0, stop=0, timed=0, boxes=0, cells=0.0, trend1=0, trend2=0)
         self.active = True
-        self.minute(r["start"], price, first=True)      # 先看趋势：该停手、减半的，不能先挂出去
+        self.minute(t or r["start"], price, first=True)      # 先看趋势：该停手、减半的，不能先挂出去
         self.arm(B, price, first=True)
         self.arm(S, price, first=True)
 

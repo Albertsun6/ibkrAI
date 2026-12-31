@@ -118,7 +118,7 @@ def test_start_filled_in_part_is_covered_level_by_level(rig, price, passed, cap)
     rig.wait(60, price)
     assert seen and all(have == abs(pos) for one in seen for pos, have in one.values())  # 不少也不多
     assert rig.by_book() == {k: (100 * side, 100) for k in books}
-    assert not rig.live("solo") and not rig.r.holds and entries(rig) == all_six()
+    assert not rig.live("solo") and not rig.r.holds and len(rig.live("entry")) == 6 - passed
 
 
 FIRST = [("execDetails", "position"), ("orderStatus",), ("position", "orderStatus", "execDetails"), ("openOrder", "position")]
@@ -139,7 +139,7 @@ def test_start_fill_messages_in_any_order(rig, price, cap, first):
     assert rig.by_book() == want and rig.r.net == rig.ib.pos == 2 * q * side
     rig.ib.cap = 10**9
     rig.wait(60, price)
-    assert rig.by_book() == {k: (100 * side, 100) for k in want} and not rig.r.holds and entries(rig) == all_six()
+    assert rig.by_book() == {k: (100 * side, 100) for k in want} and not rig.r.holds and len(rig.live("entry")) == 4
 
 
 @pytest.mark.parametrize("price", [103.9, 100.1])
@@ -311,9 +311,11 @@ def test_everything_works_while_the_program_is_gone(rig):
     assert rig.ib.pos == 0 and not [x for x in rig.ib.active() if not x.ref.endswith("entry")]
 
 
-def test_half_filled_then_offline_never_reverses(rig):
-    """只买到一半时断线，剩下的后来成交、又涨到止盈价：最多卖掉手里的。"""
+@pytest.mark.parametrize("late", [False, True])
+def test_half_filled_then_offline_never_reverses(rig, late):
+    """只买到一半时断线，剩下的后来成交、又涨到止盈价：最多卖掉手里的。late：撤单还没撤成就断了。"""
     rig.go()
+    rig.ib.hang_cancel = late
     rig.ib.cap = 40
     rig.ib.trade(100.4)
     rig.gw.pump(0)
@@ -321,7 +323,7 @@ def test_half_filled_then_offline_never_reverses(rig):
     rig.drop()
     rig.ib.cap = 10**9
     rig.ib.trade(100.4)
-    assert rig.ib.pos == 100
+    assert rig.ib.pos == (100 if late else 40)
     rig.ib.trade(103.59)
     rig.ib.trade(103.6)
     entry = -100  # 卖出的 103.6 进场单也成交
@@ -565,12 +567,12 @@ def test_entry_is_pulled_when_an_attached_order_is_rejected(tmp_path, kind):
 
 
 def test_entry_filled_in_pieces_leaves_the_group_alone(rig):
-    """2026-12-29 模拟盘实况：进场单几笔才买齐，附带单的数量盈透自己会调回来，不能抢着去改。"""
+    """2026-12-29 模拟盘实况：进场单几笔才买齐，附带单的数量盈透自己会调回来，不能抢着去改。剩下的去撤，没撤成就买齐了。"""
     rig.go()
     rig.wait(5, 102.0)
-    rig.ib.cap = 60
+    rig.ib.cap, rig.ib.hang_cancel = 60, True
     rig.wait(10, 100.4)
-    rig.ib.cap = 10**9
+    rig.ib.cap, rig.ib.hang_cancel = 10**9, False
     rig.wait(10, 101.6)
     assert not rig.r.holds.get("trouble") and rig.ib.pos == 100
     assert len(rig.live("entry")) == 5 and rig.covered() == 100
@@ -1055,11 +1057,11 @@ def test_fill_that_is_reported_late_is_not_taken_for_a_missing_order(rig):
 def test_waits_for_old_attached_orders_before_new_ones(rig):
     """进场单成交一半被撤：它带的几张还没撤掉时不配新的止盈，只用单独的止损护着。"""
     rig.go()
-    rig.ib.cap = 40
+    rig.ib.cap, rig.ib.hang_cancel = 40, True
     rig.ib.trade(100.4)
     rig.gw.pump(0)
     entry = next(x for x in rig.live("entry") if x.filled)
-    rig.ib.cap, rig.ib.hang_cancel = 0, True
+    rig.ib.cap = 0
     rig.ib.kill(entry)
     rig.gw.pump(0)
     rig.wait(10, 100.6)
@@ -1204,7 +1206,7 @@ def test_oversize_close_is_pulled_even_while_cooling_down(rig):
     rig.ib.cap = 0
     rig.t.command("p" * 32, "flat", 101.5)
     rig.wait(5, 100.6)
-    rig.r.retry_at = rig.ib.now + 60
+    rig.r.job.retry_at = rig.ib.now + 60
     rig.t.off_since[rig.r.plan["plan_id"]] = rig.ib.now - 60
     rig.ib.pos = 60
     rig.ib.positions()
