@@ -166,10 +166,6 @@ def test_trend_at_the_start_is_known_between_minutes(late):
     assert per_minute(s)[start][1:] == (1, 1)
 
 
-def test_half_of_one_share_is_still_one():
-    assert sorted(Paper(154.2, 3, 5, {T0: (None, 1, 0)}).calls) == sorted(ends(1, 1))  # 每档 1 股没法再减，照旧挂 1 股
-
-
 def test_gap_through_stop_fills_at_open():
     s = session([(0, 152), (30, 149.9), (120, 149.9)])
     s.bars[60:, 1:5] = 147.0

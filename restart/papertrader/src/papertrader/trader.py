@@ -433,7 +433,7 @@ class Trader:
                 continue
             closed = [m for m in f.minutes if m[0] + 60 <= end]
             if r.state == "待开" and end >= r.plan["start_ts"]:
-                self._start(r, [m for m in closed if m[0] + 60 <= r.plan["start_ts"]], c)
+                self._start(r, closed, c)  # 晚了一会儿才开始的，趋势看到现在为止
             elif r.running:
                 if self.venue.brakes:
                     self._jump(r, f)

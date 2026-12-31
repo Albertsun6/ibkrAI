@@ -143,7 +143,7 @@ class Rules:
         if self.off[side]:
             return
         now = first and self.p.L <= price <= self.p.H
-        q = int(self.base * self.frac[side]) or (self.base if first else 0)    # 每档只有 1 股时减不了半，照挂
+        q = int(self.base * self.frac[side])
         for i, x in enumerate(self.ent_px[side]):
             if self.E[side][i] is not None or q <= 0:
                 continue

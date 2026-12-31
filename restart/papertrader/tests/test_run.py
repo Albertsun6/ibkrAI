@@ -231,6 +231,19 @@ def test_one_way_strategy_waits_for_the_minutes_before(tmp_path):
         assert not [x for x in entries(rig) if x[0] == "SELL" and x[1] in SELLS] and bool(rig.ib.sent) is comes
 
 
+def test_one_way_strategy_uses_the_latest_minute_when_it_starts_late(tmp_path):
+    """等前面的行情时又走完了一分钟，趋势刚好在这一分钟成形：按现在的看，不按提交那一刻的。"""
+    rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
+    rig.t.feeds["ABCD"].past, rig.ib.instant = False, True
+    rig.go(103.9)
+    rig.wait(65, 103.9)
+    rows = [[T0 - 60 * (29 - k), c, c + 0.01, c - 0.01, c, 9000, 101.0] for k in range(29) for c in [102.0 + 0.05 * k - (0.1 if k == 15 else 0)]]
+    rig.t.on_minutes("ABCD", rows)  # 提交时只有 29 根，不够看趋势
+    rig.bar(103.9)
+    assert rig.r.state == "运行" and rig.r.rules.off[-1]
+    assert not [x for x in entries(rig) if x[0] == "SELL" and x[1] in SELLS]
+
+
 def test_passed_levels_come_back_even_after_other_side_fills(rig):
     rig.go(104.5)
     rig.bar(100.4)  # 一下子掉到买入价：买入成交，卖出那头照样挂上
