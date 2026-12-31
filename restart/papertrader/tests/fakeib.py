@@ -77,6 +77,7 @@ class FakeIB:
         self.hang: set[str] = set()         # 这几种撤单不回话，单子还活着
         self.unknown: set[str] = set()      # 这几种撤单回「找不到这张单」，其实还活着
         self.missed: set[str] = set()       # 成交明细里漏掉的成交编号
+        self.says: dict[int, str] = {}      # 挂单列表里把这张单报成什么状态
         self.perm: dict[int, int] = {}      # 永久编号和我们记的不一样的
         self.taken = self.fresh = 0         # 别的程序用到的号；问新号时答什么（0 = 照实答）
         self.answers = False                # 连上那一次由 answer_all 一起给，之后随问随答
@@ -199,7 +200,7 @@ class FakeIB:
                 self.kill(y)
 
     def _open(self, x: NS, qty: int = 0) -> None:
-        s = "Submitted" if not x.trigger else "PreSubmitted"
+        s = self.says.get(x.oid) or ("Submitted" if not x.trigger else "PreSubmitted")
         self.say("openOrder", x.oid, NS(conId=x.con), NS(clientId=self.gw.t.venue.client_id, permId=self.perm.get(x.oid, 9000 + x.oid), totalQuantity=Decimal(qty or x.qty),
                  ocaGroup=x.oca, auxPrice=x.trigger, lmtPrice=x.price, goodTillDate=self.said(x.gtd), goodAfterTime=self.said(x.gat)), NS(status=s, rejectReason=""))  # fmt: skip
         self.say("orderStatus", x.oid, s, Decimal(x.filled), Decimal(x.qty - x.filled), 0.0, 0, x.parent, 0.0, self.gw.t.venue.client_id, "", 0.0)

@@ -27,14 +27,11 @@ def accept(t: Any, r: Any) -> None:
     """记下标记。排着队还没发的一律不发了。撤单由 step 做。"""
     r.kept = {"at": t.now(), "was": r.net, "turn": 0, "asked": 0.0, "late": 0, "done": None}
     r.rules.active, r.note = False, ""
-    r.rules.asked.clear()
     r.holds.pop("user", None)
     r.holds.pop("feed", None)
-    mine = {o.oid for what, o in t.outbox if what == "place" and o.plan_id == r.plan["plan_id"]}
-    fresh = {i for i in mine if t.orders[i].state == "new"}
-    for i in mine:
-        drop(t, t.orders[i])
-    t.outbox = [(what, o) for what, o in t.outbox if o.oid not in (mine if what == "place" else fresh)]
+    for what, o in t.outbox:
+        if what == "place" and o.plan_id == r.plan["plan_id"]:
+            drop(t, o)
 
 
 def drop(t: Any, o: Any) -> None:

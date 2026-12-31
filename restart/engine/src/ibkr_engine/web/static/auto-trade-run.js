@@ -107,7 +107,7 @@
   function levels(p) {
     var TAG = { stop: "止损", take: "止盈", close: "平仓" };
     if (!p.run || p.run.state !== "运行") return null;
-    if (p.run.kept) return [];
+    if (p.run.kept && !p.run.orders.length) return [];
     if (!p.run.orders.length) return root.AutoTradeMath.levels(p).map(function (l) { return { p: l.p, kind: l.kind, qty: 0, tag: "没挂" }; });
     var drawn = {}, stops = [];
     p.run.orders.forEach(function (o) { if (o.kind === "stop") drawn[o.price] = true; });
@@ -294,7 +294,7 @@
       badge: r.pos ? (r.pos > 0 ? "多 " : "空 ") + count(r.pos) : "没有持仓", symbol: p.symbol, amount: r.last ? ctx.money(r.last) : "--", note: "现价",
       subHtml: r.pos ? "均价 " + ctx.money(r.avg) : "挂单 " + r.orders.length,
       footHtml: "<span>" + note + "</span>" + (r.pos ? '<span>浮动 <b class="' + root.DeskUI.pnlCls(r.floating) + '">' + ctx.signed(r.floating) + "</b></span>" : "")
-    }) + (kept ? '<div class="dui-muted">以撤完为准。撤完前到点单或止损先成交，盈透照样平</div>' : "") + (asking.action === "resume" ? "" : '<div class="dui-sub"><b>撤单 <span class="dui-muted">' + gone.length + "</span></b>" + (gone.length ? orderList(p, gone) : "") + "</div>");
+    }) + (kept ? '<div class="dui-sub dui-muted">以撤完为准，撤完前到点单、止损先成交，照样平</div>' : "") + (asking.action === "resume" ? "" : '<div class="dui-sub"><b>撤单 <span class="dui-muted">' + gone.length + "</span></b>" + (gone.length ? orderList(p, gone) : "") + "</div>");
   }
   /* ---------- 盘中修改 ----------
      能改价位、止损、截止、股数；标的、策略、开始不能改；带网格的只能改截止。容差和止损默认跟着高低点按原来的比例走，自己填过止损就用填的 */

@@ -419,7 +419,7 @@ class Runner:
     def sync(self, t: Any) -> None:
         if self.kept and self.running and t.ready:
             return keep.step(t, self)
-        if self.kept or not self.running or self.rules is None or not t.ready or t.now() < t.renumber_until:
+        if not self.running or self.rules is None or not t.ready or t.now() < t.renumber_until:
             return
         r = self.rules
         for what in list(r.asked):

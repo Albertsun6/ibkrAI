@@ -212,11 +212,11 @@ def test_leftovers_ignore_options_and_done_orders():
 
 
 def test_ai_cannot_press_the_buttons():
-    """停止、平仓都标了不许 AI 点；提交等于同意下单，AI 的工具里没有这几个接口，确认框也只认鼠标和触控。"""
+    """停止、留仓、平仓都标了不许 AI 点；提交等于同意下单，AI 的工具里没有这几个接口，确认框也只认鼠标和触控。"""
     js = (SRC / "web/static/auto-trade-run.js").read_text(encoding="utf-8")
     assert 'ATTR = \' data-ai-exempt="destructive"\'' in js
     for line in js.splitlines():
-        if re.search(r"attr: .*data-atr-(hold|flat|edit)", line):
+        if re.search(r"attr: .*data-atr-(hold|flat|edit|keep)", line):
             assert "ATTR" in line, line
     for path in (*SRC.glob("ai_*.py"), *SRC.glob("voice_*.py")):
         text = path.read_text(encoding="utf-8")
@@ -274,6 +274,14 @@ REAL = NS(is_paper=False, ib_port=4001)
 @pytest.fixture
 def opened(monkeypatch):
     monkeypatch.setattr("ibkr_engine.grid.paper.LIVE_OPEN", True)
+
+
+def test_keep_goes_through(web, monkeypatch, engine):
+    """留仓的指令原样转给下单程序。"""
+    got = []
+    monkeypatch.setattr(engine.auto_trade_paper, "ask", lambda *a, **k: got.append(a) or "")
+    web[0].post("/api/auto-trade/paper/act", json={"plan_id": "p1", "action": "keep"}, headers=web[1])
+    assert len(got) == 1 and "keep" in got[0]
 
 
 def test_live_can_be_switched_off(tmp_path, monkeypatch):

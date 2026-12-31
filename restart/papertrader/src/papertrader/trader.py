@@ -711,7 +711,7 @@ class Trader:
         nos: dict[tuple, int] = {}
         guards = {o.parent: o.trigger for o in r.open(self) if o.kind == "guard"}
         for o in r.open(self):
-            if o.ending or o.kind == "clock" or (o.parent and not self.orders[o.parent].filled):
+            if o.ending and not r.kept or o.kind == "clock" or (o.parent and not self.orders[o.parent].filled):
                 continue
             kind = {"guard": "stop", "solo": "stop"}.get(o.kind, o.kind)
             key = (o.trigger or o.price, o.side, kind)

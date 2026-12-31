@@ -30,7 +30,7 @@ class Kept:
 
     def ok(self, ib=None):
         ib = ib or self.rig.ib
-        assert len(ib.sent) == self.n and set(ib.cancels[self.c:]) <= set(self.rig.t.orders)
+        assert len(ib.sent) == self.n and set(ib.cancels[self.c:]) <= set(self.rig.t.orders) & {r.orderId for r in ib.sent}  # 没发出去过的也不用撤
         return True
 
 
@@ -182,6 +182,16 @@ def test_one_kind_does_not_go(rig, kind, how):
     assert k.ok() and done(rig, 100, "留仓 100 股")
 
 
+def test_page_lists_what_is_still_there(rig):
+    """没撤掉的照样列在挂单里，不能写「没有」；到点单不列，另写几张。"""
+    hold(rig)
+    rig.ib.hang_cancel = True
+    before = view(rig)["orders"]
+    Kept(rig)
+    rig.wait(10, 101.0)
+    assert view(rig)["orders"] == before and len(before) >= 6 and "到点单" in view(rig)["note"]
+
+
 def test_fill_after_not_found(rig):
     """说找不到的那张随后成交了：记下来，不平仓。"""
     hold(rig)
@@ -226,6 +236,68 @@ def test_an_old_answer_does_not_count(rig):
     assert view(rig)["state"] == "已结束"
 
 
+def test_still_listed_while_being_cancelled(rig):
+    """撤单回「找不到」，挂单列表里却还有它、状态是正在撤：不算撤掉，隔 5 秒再撤。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    rig.ib.unknown, rig.ib.says[x.oid] = {"take"}, "PendingCancel"
+    k = Kept(rig)
+    for _ in range(40):
+        rig.t.tick()
+        rig.t.flush()
+        rig.gw.pump(0)
+        rig.ib.now += 0.5
+    assert view(rig)["state"] == "运行" and rig.t.orders[x.oid].state == "live" and 2 <= rig.ib.cancels.count(x.oid) <= 5
+    rig.ib.unknown, rig.ib.says = set(), {}
+    rig.wait(60, 101.0)
+    assert k.ok() and done(rig, 100)
+
+
+def test_fill_during_the_look_starts_a_new_one(rig):
+    """正在核对时又来一笔成交：这一轮不算，重新查。"""
+    hold(rig)
+    rig.ib.answers = False
+    Kept(rig)
+    rig.settle()
+    rid = rig.gw.proof["rid"]
+    rig.gw.execDetailsEnd(rid)
+    x = next(o for o in rig.t.orders.values() if o.kind == "take" and o.book == "b0")
+    rig.t.on_exec(x.oid, "late.01.01", -1, 40, 103.6, rig.ib.now)
+    rig.gw.position("x", type("C", (), {"conId": 77}), 100, 0.0)
+    rig.gw.positionEnd()
+    rig.gw.pump(0)
+    assert rig.r.net == 60 and view(rig)["state"] == "运行"
+
+
+def test_dropped_during_the_look(rig):
+    """核对到一半断线：连上马上重新查，不用干等。"""
+    hold(rig)
+    rig.ib.answers = False
+    k = Kept(rig)
+    rig.settle()
+    assert rig.r.kept["turn"]
+    rig.drop()
+    rig.gw.wanted, rig.gw.proof = False, None  # 和 Gateway.connect 一样
+    rig.connect()
+    rig.wait(15, 101.0)
+    assert k.ok() and done(rig, 100)
+
+
+def test_killed_elsewhere_while_keeping(rig):
+    """留仓中，单子在别处没了也算没了：不提醒「进场单没了」，也不停在那。"""
+    hold(rig)
+    rig.ib.hang_cancel = True
+    k = Kept(rig)
+    x = rig.live("entry")[0]
+    rig.t.orders[x.oid].ending = False  # 就像撤单还没发出去，它先没了
+    rig.ib.kill(x)
+    rig.gw.pump(0)
+    assert not rig.r.holds
+    rig.ib.hang_cancel = False
+    rig.wait(15, 101.0)
+    assert k.ok() and done(rig, 100, "留仓 100 股") and not rig.r.holds
+
+
 def test_missed_fill_turns_up_in_the_look(rig):
     """撤单途中成交了，明细没推过来：查成交那一步补上，再查一轮才结束。"""
     hold(rig)
@@ -250,6 +322,9 @@ def test_perm_does_not_match(rig):
     rig.wait(30, 101.0)
     v = view(rig)
     assert x.oid not in rig.ib.cancels and v["state"] == "运行" and "1 张和盈透对不上" in v["note"] and "对不上" in v["halt"] and k.ok()
+    rig.gw.orderStatus(x.oid, "Cancelled", 0, 100, 0.0, 4242, 0, 0.0, rig.t.venue.client_id, "", 0.0)  # 那是另一张单的消息
+    rig.gw.pump(0)
+    assert "1 张和盈透对不上" in view(rig)["note"] and not [1 for (b,) in rig.store.conn.execute("SELECT body FROM sent WHERE oid=? AND what='status'", (x.oid,)) if "Cancelled" in b]
     x.state = "dead"  # 用户自己处理掉了
     rig.wait(60, 101.0)
     assert k.ok() and done(rig, 100)
@@ -260,6 +335,8 @@ def test_perm_mismatch_changes_nothing_without_keep(rig):
     x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
     rig.ib.perm[x.oid] = 4242
     rig.wait(60, 101.0)
+    y = next(o for o in rig.r.open(rig.t) if o.kind == "entry")
+    assert rig.t.odd(y.oid, 777) is False  # 不留仓就不拦它的消息
     assert not rig.r.holds and rig.t.command(PID, "flat") == ""
     rig.wait(30, 101.0)
     assert rig.ib.pos == 0 and rig.r.state == "已结束"
@@ -530,7 +607,7 @@ def test_nothing_starts_by_itself(rig, why, over):
     rig.wait(60, 100.4) if over else rig.wait(60, 101.0)
     rig.ib.hang_cancel = False
     rig.wait(40, 101.0)
-    assert k.ok() and done(rig, 100) and not rig.r.job
+    assert k.ok() and done(rig, 100) and not rig.r.job and (why == "单号撞了" or not rig.r.holds)
 
 
 # ---------- 结束以后：9、10 ----------
