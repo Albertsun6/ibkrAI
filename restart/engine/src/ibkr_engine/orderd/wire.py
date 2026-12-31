@@ -16,6 +16,7 @@ from typing import Any
 from ibapi.client import EClient
 from ibapi.common import PROTOBUF_MSG_ID
 from ibapi.message import OUT
+from ibapi.order_cancel import OrderCancel
 
 from ibkr_engine.ib.safe_client import install_ibapi_guard
 
@@ -101,12 +102,24 @@ class WireClient(EClient):
             raise NotSent(error)
         self.through(CANCEL, lambda: EClient.cancelOrder._original(self, orderId, orderCancel))
 
+    def place(self, order_id: int, contract: Any, order: Any) -> None:
+        self.placeOrder(order_id, contract, order)
+
+    def cancel(self, order_id: int) -> None:
+        self.cancelOrder(order_id, OrderCancel())
+
     # ---------- 最底层 ----------
     def through(self, msg_id: int, send: Callable[[], None]) -> None:
         """拿着通行证发一条，发完说清结果。"""
         self._pass, self._wrote, self._broke = msg_id, False, None
         try:
             send()
+        except NotSent:
+            raise
+        except Exception as exc:  # 还没写就出错的，肯定没发；写坏了的下面处理
+            if self._broke is None and not self._wrote:
+                raise NotSent(f"这张单盈透接口不收：{exc}") from exc
+            self._broke = self._broke or exc
         finally:
             self._pass = 0
         if self._broke is not None:

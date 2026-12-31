@@ -174,6 +174,27 @@ class Ledger:
     def legs(self, cmd_id: str) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM legs WHERE cmd_id=? ORDER BY idx", (cmd_id,)).fetchall()
 
+    def open_legs(self, client_id: int, order_id: int, perm_id: int = 0, order_ref: str = "") -> list[sqlite3.Row]:
+        """这张盈透单对应的、还没到头的记录，新的在前。先按编号加单号；已完成的单不带单号，才按永久编号、草稿号认。"""
+        if order_id > 0:
+            where, args = "l.client_id=? AND l.order_id=?", (client_id, order_id)
+        elif perm_id > 0 and self.db.execute("SELECT 1 FROM legs WHERE perm_id=? LIMIT 1", (perm_id,)).fetchone():
+            where, args = "l.perm_id=?", (perm_id,)
+        elif order_ref:  # 一组几张同一个草稿号，分不清是哪张，只有一张时才算
+            where, args = "l.order_ref=? AND l.perm_id=0 AND (SELECT count(*) FROM legs x WHERE x.order_ref=l.order_ref AND x.perm_id=0)=1", (order_ref,)
+        else:
+            return []
+        return self.db.execute(
+            f"SELECT l.*, c.kind, c.n FROM legs l JOIN commands c USING(cmd_id) WHERE {where} AND l.state NOT IN (?, ?, ?) ORDER BY c.n DESC, l.idx",
+            (*args, FILLED, REJECTED, NOT_SENT),
+        ).fetchall()
+
+    def max_order_id(self, client_id: int) -> int:
+        return int(self.db.execute("SELECT coalesce(max(order_id), 0) FROM legs WHERE client_id=?", (client_id,)).fetchone()[0])
+
+    def unsure(self) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT l.*, c.kind, c.n FROM legs l JOIN commands c USING(cmd_id) WHERE l.state=? ORDER BY c.n, l.idx", (UNSURE,)).fetchall()
+
     def surely_not_sent(self, cmd_id: str) -> bool:
         """唯一能说「没发」的地方。还等着的不算，先作废再问。"""
         cmd = self.command(cmd_id)
