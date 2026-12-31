@@ -183,6 +183,62 @@ def test_newer_of_position_and_fill_wins(rig, held_at, traded_at, can):
     assert rig.t.closable(r, 100) == can
 
 
+def test_two_fills_in_one_second_with_only_the_first_position(tmp_path):
+    """同一秒成交两档，持仓只报到第一笔：分两次也要平干净，不反手。"""
+    _, rig = ready(tmp_path, before=50)
+    rig.ib.instant = True
+    real, told = rig.ib.positions, []
+    rig.ib.positions = lambda: told or (told.append(1), real())
+    rig.go(100.1)
+    assert rig.ib.pos == 200 and rig.t.held[77] == 100
+    while rig.ts < STOP:
+        rig.bar(100.1)
+        assert rig.ib.pos >= 0
+    assert rig.ib.pos == 0 == rig.r.net
+
+
+def test_fill_right_after_the_reconnect_positions_is_never_silent(tmp_path):
+    """重连时持仓刚给全、同一秒又成交，之后持仓一直不来：不敢平，但停盘提醒必须在。"""
+    _, rig = ready(tmp_path, before=50)
+    rig.go()
+    rig.drop()
+    end = rig.gw.positionEnd
+
+    def then_fill():
+        end()
+        rig.gw.positionEnd, rig.ib.lag_pos = end, True
+        rig.ib.fill(next(x for x in rig.live("entry") if x.price == 100.4), 100, 100.4)
+
+    rig.gw.positionEnd = then_fill
+    rig.connect()
+    while rig.ts < STOP:
+        rig.bar(101.0)
+    assert rig.ib.pos == 100 and "请核对" in rig.t._left(rig.r)
+
+
+@pytest.mark.parametrize("status_late", [False, True])
+def test_a_fill_during_the_cancel_never_buys_too_much(rig, status_late):
+    """撤单途中又成交 20 股，成交明细（甚至状态）晚 30 秒才到：总数不超过计划。"""
+    rig.go()
+    rig.ib.cap, rig.ib.hang_cancel = 40, True
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.settle()
+    e = next(x for x in rig.live("entry") if x.filled)
+    say, late = rig.ib.say, []
+    slow = ("execDetails", "commissionAndFeesReport")
+    rig.ib.say = lambda n, *a: late.append((n, a)) if n in slow or status_late and n == "orderStatus" and a[0] == e.oid else say(n, *a)
+    rig.ib.fill(e, 20, 100.4)
+    rig.ib.kill(e)
+    rig.ib.hang_cancel, rig.ib.cap = False, 10**9
+    rig.wait(30, 100.4)
+    rig.ib.say = say
+    for n, a in late:
+        say(n, *a)
+    rig.wait(60, 100.4)
+    assert rig.by_book()["b0"][0] <= 100 and rig.ib.pos == rig.r.net == rig.covered()
+
+
 def test_closed_elsewhere_is_still_not_closed_again(tmp_path):
     """在别处平掉的，盈透会报 0：不能照自己的账再平一遍。"""
     _, rig = ready(tmp_path)

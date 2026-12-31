@@ -626,9 +626,9 @@ class Trader:
         if not r.running or not (r.job and r.job.what == "all" or self.now() >= r.plan["end_ts"]):
             return ""
         n = self.closable(r, r.net) if self.ready else abs(r.net)
-        if not n:
-            return ""
         unit = "手" if r.sec_type == "FUT" else "股"
+        if not n:  # 盈透说没有、自己的账上还有：不敢平，但不能不吭声
+            return f"账上还有 {abs(r.net):,} {unit}，盈透那边没有，请核对" if r.net else ""
         stops = [o for o in r.open(self) if o.trigger and o.side * r.net < 0 and not (o.parent and self.orders[o.parent].left)]
         kept = sum(o.left for o in stops if o.state == "live" and not o.ending)
         how = "止损还在" if kept >= n else f"只有 {kept:,} {unit}有止损" if kept else "止损在撤，还没确认" if any(o.ending for o in stops) else "止损已经撤了"
