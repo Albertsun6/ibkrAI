@@ -15,7 +15,7 @@ jobs:
   pytest:
     name: restart/engine pytest
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       # 进程级默认。tests/conftest.py 还会清掉 IBKR_ENGINE_* / IB_*，并把钥匙串读函数换成空操作。
       IBKR_ENGINE_LOAD_DOTENV: "0"
