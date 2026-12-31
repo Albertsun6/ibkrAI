@@ -110,6 +110,16 @@ def book_orders_strict(book: Any) -> tuple[list | None, str]:
         return None, "读取实时活动挂单失败，拒绝操作"
 
 
+def _own_row(orders: list, order_id: int, engine_cid: int) -> Any:
+    """自己那张单。别的程序会用同一个单号，编号要对上；自己的编号还没到（0）时才认 0 的。"""
+    rows = [o for o in orders if int(getattr(o, "ib_order_id", 0) or 0) == int(order_id)]
+    for cid in (int(engine_cid), 0):
+        for o in rows:
+            if int(getattr(o, "client_id", 0) or 0) == cid:
+                return o
+    return None
+
+
 def still_working(
     book: Any,
     order_id: int,
@@ -132,18 +142,12 @@ def still_working(
                 orders = list(book.open_orders())
             except Exception:
                 return None
-    for order in orders:
-        if (int(getattr(order, "client_id", 0) or 0), int(getattr(order, "ib_order_id", 0) or 0)) != (int(engine_cid), int(order_id)):
-            continue
-        status = str(getattr(order, "status", "") or "").lower()
-        if status in DONE_ORDER_STATUS:
-            return False
-        qty = float(getattr(order, "qty", 0) or 0)
-        filled = float(getattr(order, "filled", 0) or 0)
-        if qty > 0 and filled + 1e-9 >= qty:
-            return False
-        return True
-    return False
+    order = _own_row(orders, order_id, engine_cid)
+    if order is None or str(getattr(order, "status", "") or "").lower() in DONE_ORDER_STATUS:
+        return False
+    qty = float(getattr(order, "qty", 0) or 0)
+    filled = float(getattr(order, "filled", 0) or 0)
+    return not (qty > 0 and filled + 1e-9 >= qty)
 
 
 def parent_already_filled(
@@ -175,17 +179,14 @@ def parent_already_filled(
                 orders = list(book.open_orders())
             except Exception:
                 orders = []
-    for order in orders or []:
-        if (int(getattr(order, "client_id", 0) or 0), int(getattr(order, "ib_order_id", 0) or 0)) != (int(engine_cid), int(parent_id)):
-            continue
-        status = str(getattr(order, "status", "") or "").lower()
-        if status == "filled":
-            return True
-        qty = float(getattr(order, "qty", 0) or 0)
-        filled = float(getattr(order, "filled", 0) or 0)
-        if qty > 0 and filled + 1e-9 >= qty:
-            return True
-    return False
+    order = _own_row(orders or [], parent_id, engine_cid)
+    if order is None:
+        return False
+    if str(getattr(order, "status", "") or "").lower() == "filled":
+        return True
+    qty = float(getattr(order, "qty", 0) or 0)
+    filled = float(getattr(order, "filled", 0) or 0)
+    return qty > 0 and filled + 1e-9 >= qty
 
 
 def bracket_cancel_plan(

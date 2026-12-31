@@ -185,6 +185,7 @@ def test_auto_trade_fill_does_not_fill_our_pair(tmp_path):
     st = EngineStore.open(tmp_path / "pair.db")
     did = _make_oca_draft(st, qty=10.0, tp_id=101, sl_id=102)
     st.observe_execution(ObservedExecution(exec_id="AUTO-1", ib_order_id=101, symbol="AAPL", side="SELL", qty=10.0, price=220.0, client_id=77, client_known=True), engine_client_id=71)
+    st.observe_execution(ObservedExecution(exec_id="AUTO-1", ib_order_id=101, symbol="AAPL", side="SELL", qty=10.0, price=220.0, client_id=0, client_known=True, order_ref="flex"), engine_client_id=71)
     st.observe_order(replace(_order(101, 71), qty=10.0, remaining=10.0, order_ref=did), engine_client_id=71)
     assert st.get_draft(did).state == DraftState.SUBMITTED
     st.observe_execution(ObservedExecution(exec_id="OURS-1", ib_order_id=102, symbol="AAPL", side="SELL", qty=10.0, price=190.0, client_id=71, client_known=True), engine_client_id=71)
@@ -208,6 +209,28 @@ def test_our_own_answers_still_count(cfg):
     b.expect_order_ack(501, "cancel")
     b._on_order_status(501, "Cancelled", 0, 100, perm_id=9501, client_id=71)
     assert b.wait_order_ack(501, timeout=0.05)["ack_cancel_ok"]
+
+
+def test_own_number_not_arrived_yet_still_counts():
+    from ibkr_engine.trading.bracket import make_record
+    from ibkr_engine.trading.order_checks import bracket_cancel_plan, still_working
+
+    draft = NS(state=DraftState.FILLED, qty=100, filled_qty=100, ib_order_id=500)
+    rows = [_order(501, 77, "Cancelled"), _order(501, 0), _order(502, 72)]
+    targets, *_ = bracket_cancel_plan(draft, make_record(500, 501, 502), None, engine_cid=72, orders=rows, fail_closed=True)
+    assert sorted(targets) == [501, 502]
+    assert still_working(None, 501, engine_cid=72, orders=[_order(501, 0, "Cancelled"), _order(501, 72)]) is True
+
+
+def test_status_without_a_client_number_keeps_the_known_one(cfg):
+    b = _broker(cfg, RecordingSession())
+    _listed(b, 501, 71, 9501, "Submitted")
+    _listed(b, 501, 77, 8501, "Submitted")
+    b.expect_order_ack(501, "cancel")
+    b._on_order_status(501, "Cancelled", 0, 100, perm_id=8501, client_id=77)
+    b._on_order_status(501, "Cancelled", 0, 100, perm_id=9501, client_id=2147483647)
+    assert b.wait_order_ack(501, timeout=0.05)["statuses"] == ["Cancelled"]
+    assert {o.perm_id: o.client_id for o in b.open_orders()} == {9501: 71, 8501: 77}
 
 
 @pytest.mark.parametrize("held,want", [(3.9862, 3.0), (3.5761, 3.0), (5.0, 5.0), (-2.7, 2.0)])

@@ -11,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from ibapi.const import UNSET_INTEGER
+
 from ibkr_engine.account_cards import ACCOUNT_NUMBER_TAGS, ACCOUNT_TEXT_TAGS
 from ibkr_engine.constants import (
     ACCOUNT_SUMMARY_HARD_CAP,
@@ -317,13 +319,13 @@ class IbapiOrdersExecsMixin:
         updated: tuple[ObservedOrder, ObservedOrder] | None = None
         obs = None
         with self._lock:
-            for key, rec in list(self._orders.items()):
-                if int(rec.ib_order_id or 0) == oid and int(rec.client_id or 0) in (0, int(self.cfg.ib_client_id)):
-                    merged = replace(rec, reject_reason=reason)
-                    self._orders[key] = merged
-                    updated = (rec, merged)
-                    obs = self._order_observer
-                    break
+            mine = [(key, rec) for key, rec in self._orders.items() if int(rec.ib_order_id or 0) == oid and int(rec.client_id or 0) in (0, int(self.cfg.ib_client_id))]
+            if mine:
+                key, rec = max(mine, key=lambda kv: int(kv[1].client_id or 0))  # 编号对得上的先认，0 是还没到
+                merged = replace(rec, reject_reason=reason)
+                self._orders[key] = merged
+                updated = (rec, merged)
+                obs = self._order_observer
         if updated is not None and callable(obs):
             try:
                 obs("delta", updated[0], updated[1], False)
@@ -503,7 +505,7 @@ class IbapiOrdersExecsMixin:
             limit_price=None,
             status=status or "",
             perm_id=int(perm_id or 0),
-            client_id=int(client_id or 0),
+            client_id=0 if client_id == UNSET_INTEGER else int(client_id or 0),  # 盈透没带编号，留着已知的
             avg_fill_price=avg_fill_price if (avg_fill_price is not None and avg_fill_price > 0) else None,
             last_fill_price=last_fill_price if (last_fill_price is not None and last_fill_price > 0) else None,
             why_held=str(why_held or "").strip(),

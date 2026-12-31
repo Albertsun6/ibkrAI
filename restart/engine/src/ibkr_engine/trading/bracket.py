@@ -351,7 +351,6 @@ def note_observed_leg(store, draft, order) -> str | None:
 def reconcile_oca_pair_state(store, draft, *, last_order: Any = None):
     """独立持仓 OCA 组（parent_order_id=0）按双腿成交与终态聚合驱动草稿状态机。"""
     from ibkr_engine.constants import DraftState, TERMINAL_STATES
-    from ibkr_engine.models import AUTO_TRADE_CLIENT_IDS
 
     fresh = store.get_draft(draft.id) or draft
     extra = dict(fresh.extra or {})
@@ -375,8 +374,8 @@ def reconcile_oca_pair_state(store, draft, *, last_order: Any = None):
         leg_filled = _as_float(leg.get("filled"))
         try:
             erows = store.conn.execute(
-                "SELECT qty, price FROM observed_executions WHERE ib_order_id = ? AND (draft_id = ? OR (draft_id IS NULL AND client_id NOT IN (?, ?)))",
-                (oid, fresh.id, *AUTO_TRADE_CLIENT_IDS),
+                "SELECT qty, price FROM observed_executions WHERE ib_order_id = ? AND draft_id = ?",
+                (oid, fresh.id),
             ).fetchall()
         except sqlite3.OperationalError:
             erows = []
