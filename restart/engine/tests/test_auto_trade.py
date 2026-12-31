@@ -162,14 +162,58 @@ def test_first_version_rows_are_kept(tmp_path):
         assert (plan["plan_id"], plan["low"], plan["strategy"], plan["num"], plan["shares"]) == ("SPCX-100", 151, "", 1, 0)
 
 
-def test_page_and_api(engine):
+def priced(engine, monkeypatch, last=152.0, source="session", **more):
+    """面板那份行情里这只股票的现价。"""
+    row = {"symbol": "SPCX", "last": last, "price_source": source, "stale": False, "delayed": False, **more}
+    monkeypatch.setattr(engine, "desk_quotes", lambda extra_symbols=None: {"rows": [row]})
+
+
+@pytest.mark.parametrize(
+    ("quote", "word"),
+    [
+        ({"last": 154.51}, "高过最高价"), ({"last": 149.99}, "低过最低价"), ({"last": 154.5}, ""), ({"last": 150}, ""),
+        ({"last": None}, "没拿到现价"), ({"source": "bar_close"}, "没拿到现价"), ({"stale": True}, "没拿到现价"), ({"delayed": True}, ""),
+    ],
+)  # fmt: skip
+def test_price_outside_the_range_is_refused(engine, monkeypatch, quote, word):
+    """绕过页面直接发请求也一样：现价在最高最低价之外，或拿不到，就不存。"""
+    engine.clock = FrozenClock(START)
+    priced(engine, monkeypatch, **quote)
+    client = TestClient(create_app(engine))
+    res = client.post("/api/auto-trade/plans", json={**item(), "now": True}, headers={"X-CSRF-Token": panel_csrf_token(engine)})
+    assert res.status_code == (400 if word else 200) and word in res.json().get("error", "")
+    assert len(latest(engine.store.conn)) == (0 if word else 1)
+
+
+def test_new_ones_start_now_and_old_waiting_ones_stay(engine, monkeypatch):
+    """新建只能从现在开始；以前建好还没开始的照旧能改，不看现价。"""
+    engine.clock = FrozenClock(BEFORE)
+    priced(engine, monkeypatch, last=200)
+    client, headers = TestClient(create_app(engine)), {"X-CSRF-Token": panel_csrf_token(engine)}
+    send = lambda **b: client.post("/api/auto-trade/plans", json={**item(), **b}, headers=headers)  # noqa: E731
+    res = send()
+    assert res.status_code == 400 and "从现在开始" in res.json()["error"]
+    pid = save(engine.store.conn, engine.cfg.data_dir, BEFORE, item())
+    assert send(plan_id=pid, shares=30).status_code == 200
+    assert send(plan_id=pid, now=True).status_code == 400
+    [plan] = latest(engine.store.conn)
+    assert (plan["shares"], plan["start_ts"]) == (30, int(START.timestamp()))
+
+
+def test_page_and_api(engine, monkeypatch):
+    priced(engine, monkeypatch)
     engine.clock = FrozenClock(BEFORE)
     client = TestClient(create_app(engine))
     url = "/api/auto-trade/plans"
     assert client.post(url, json=item()).status_code == 403
     assert client.post(url + "/cancel", json={"plan_id": "x"}).status_code == 403
     headers = {"X-CSRF-Token": panel_csrf_token(engine)}
-    saved = client.post(url, json=item(), headers=headers).json()
+    assert client.post(url, json={**item(), "now": True}, headers=headers).json()["ok"]
+    [plan] = latest(engine.store.conn)
+    assert plan["start_ts"] == int(BEFORE.timestamp())
+    engine.store.conn.execute("DELETE FROM grid_window_forecasts")
+    save(engine.store.conn, engine.cfg.data_dir, BEFORE, item())  # 以前建的，还没开始
+    saved = client.post(url, json=item(plan_id=latest(engine.store.conn)[0]["plan_id"]), headers=headers).json()
     assert saved == {"ok": True, "plan_id": client.get(url).json()["plans"][0]["plan_id"]}
     for old in ("/grid-forecast", "/auto-trade"):  # 老地址跳到面板里的页
         assert client.get(old, follow_redirects=False).headers["location"] == "/#auto-trade"

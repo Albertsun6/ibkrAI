@@ -77,6 +77,7 @@ def test_silence_is_not_called_fine_and_price_trouble_is_not_the_account(ask):
 def test_the_confirm_box_shows_it_and_still_lets_you_go_on(reply, shown, cls):
     out = stage("""
       await open({}, {});
+      routes["/api/picks/quotes"] = () => ({ ok: true, rows: [{ symbol: "ABCD", last: 102, price_source: "session" }] });
       routes["/api/auto-trade/check"] = (u, o) => { out.sent = o.json; return %s; };
       el("at-high").value = "104"; el("at-low").value = "100"; el("at-shares").value = "30"; el("at-strategy").value = "1";
       w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 100, high: 104, shares: 30, live: true, now: true, ai: true });

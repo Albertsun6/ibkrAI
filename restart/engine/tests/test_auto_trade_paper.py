@@ -16,6 +16,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from ibkr_engine.auto_updater import AutoUpdater
+from ibkr_engine.clock import FrozenClock
 from ibkr_engine.db import init_db
 from ibkr_engine.grid import auto_trade
 from ibkr_engine.grid.auto_trade import PlanError, latest, mark, session_error
@@ -30,6 +31,11 @@ def item(symbol="ABCD", start=START, minutes=120, **more):
     ts = int(start.timestamp())
     return {"symbol": symbol, "start": ts, "end": ts + minutes * 60, "low": 100, "high": 104, "strategy": "1", "shares": 300, "dev": 0.4,
             "stop_low": 98, "stop_high": 106, "live": True, **more}  # fmt: skip
+
+
+def priced(engine, monkeypatch, last=102.0):
+    row = {"symbol": "ABCD", "last": last, "price_source": "session", "stale": False}
+    monkeypatch.setattr(engine, "desk_quotes", lambda extra_symbols=None: {"rows": [row]})
 
 
 def save(conn, tmp, body, paper=True):
@@ -236,8 +242,8 @@ def test_live_engine_refuses_over_http(engine, web, monkeypatch):
     client, headers = web
     monkeypatch.setattr(engine.auto_trade_paper, "ready", lambda cfg: Paper.ready(NS(is_paper=False, ib_port=4001)))
     assert client.get("/api/auto-trade/plans").json()["paper"]["ready"] is False
-    start = engine.clock.now_utc() + timedelta(hours=1)
-    res = client.post("/api/auto-trade/plans", json=item(start=start.replace(minute=0, second=0, microsecond=0)), headers=headers)
+    priced(engine, monkeypatch)
+    res = client.post("/api/auto-trade/plans", json={**item(start=engine.clock.now_utc()), "now": True}, headers=headers)
     assert res.status_code == 400 and "还没开放" in res.json()["error"]
 
 
@@ -378,10 +384,14 @@ def test_live_over_http(engine, web, monkeypatch, opened, started):
     client, headers = web
     monkeypatch.setattr(type(engine.cfg), "is_paper", property(lambda self: False))
     monkeypatch.setattr(engine.auto_trade_live, "ready", lambda cfg: True)
-    start = (engine.clock.now_utc() + timedelta(days=1)).replace(hour=15, minute=0, second=0, microsecond=0)
+    priced(engine, monkeypatch)
+    start = engine.clock.now_utc().replace(hour=15, minute=0, second=0, microsecond=0)
     while session_error({"symbol": "ABCD", "start_ts": int(start.timestamp()), "end_ts": int(start.timestamp()) + 7200}):
         start += timedelta(days=1)
-    send = lambda **b: client.post("/api/auto-trade/plans", json={**item(start=start, shares=300), **b}, headers=headers)  # noqa: E731
+    engine.clock = FrozenClock(start)
+    woken = []
+    monkeypatch.setattr(engine.auto_trade_live, "wake", lambda cfg, plans, ts: woken.append([p["plan_id"] for p in plans if p["live"]]))
+    send = lambda **b: client.post("/api/auto-trade/plans", json={**item(start=start, shares=300), "now": True, **b}, headers=headers)  # noqa: E731
     page = lambda: client.get("/api/auto-trade/plans").json()  # noqa: E731
     logged = []
     monkeypatch.setattr(engine.broker._inner, "managed_accounts", lambda: logged)
@@ -392,7 +402,7 @@ def test_live_over_http(engine, web, monkeypatch, opened, started):
         assert res.status_code == 400 and "连的是实盘" in res.json()["error"] and not page()["plans"]
     assert send(book="live").status_code == 200
     [p] = page()["plans"]
-    assert p["sure"] is True and page()["paper"]["real"] is True and not started  # 明天的，还不到时候
+    assert p["sure"] is True and page()["paper"]["real"] is True and woken == [[p["plan_id"]]] and not started  # 马上去叫下单程序
     assert send(live=False).status_code == 200 and [x["sure"] for x in page()["plans"] if x["live"]] == [True]
     assert "U00000000" not in client.get("/api/auto-trade/plans").text
 

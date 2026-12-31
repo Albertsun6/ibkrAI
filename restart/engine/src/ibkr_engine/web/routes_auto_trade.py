@@ -1,6 +1,6 @@
 """自动交易页：记预测、选策略、改设置，给下单程序传话。这里不发单，也不碰订单与草稿。
 
-提交一条真下单的计划就等于同意它到时间自己下单（ADR-0043），所以这个接口只给用户点的确认框用，AI 和语音不能调。
+提交一条真下单的计划就等于同意它自己下单（ADR-0043），所以这个接口只给用户点的确认框用，AI 和语音不能调。
 """
 
 from __future__ import annotations
@@ -99,6 +99,9 @@ def register_auto_trade_routes(
         def save(body: dict[str, Any]) -> str:
             if body.get("live") and body.get("book", "paper") != ("paper" if paper else "live"):  # 没带的是旧页面，不当实盘
                 raise auto_trade.PlanError("合天现在连的是" + ("模拟盘" if paper else "实盘") + "，和页面上的不一样。刷新页面再提交")
+            symbol = str(body.get("symbol") or "").strip().upper()
+            rows = engine.desk_quotes(extra_symbols=[symbol])["rows"] if symbol and body.get("now") else []
+            auto_trade.check_new(body, next((r for r in rows if r["symbol"] == symbol), None))
             real = bool(body.get("live")) and ok and not paper
             if real:
                 engine.auto_trade_live.set_account(engine.cfg, engine.broker.managed_accounts())

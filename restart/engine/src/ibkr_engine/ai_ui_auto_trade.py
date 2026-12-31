@@ -37,16 +37,16 @@ SPEC: dict[str, Any] = {
 SCHEMA_PROPS: dict[str, Any] = {
     "high": {"type": "number", "description": "自动交易：预测最高价"},
     "low": {"type": "number", "description": "自动交易：预测最低价"},
-    "start_time": {"type": "string", "description": "自动交易：开始，用户本机时间 24 小时制，如 21:30。用户说从现在开始，或没说几点开始，就不填"},
-    "end_time": {"type": "string", "description": "自动交易：截止，写法同上，可以过半夜。没说就不填，默认到零点"},
+    "start_time": {"type": "string", "description": "自动交易：用户说了以后几点才开始时填，24 小时制，如 21:30；现在只能从现在开始，会退回来。用户说从现在开始，或没说，就不填"},
+    "end_time": {"type": "string", "description": "自动交易：截止，用户本机时间 24 小时制，如 23:30，可以过半夜。没说就不填，默认到零点"},
     "hours": {"type": "number", "description": "自动交易：做几个小时，如一个半小时写 1.5；用户说的是时长才填，和 end_time 只填一个"},
     "shares": {"type": "number", "description": "自动交易：股数，MNQ 是手数，要是 3 的倍数。没说就不填，默认用推荐的"},
-    "day": {"type": "string", "enum": ["today", "tomorrow", "day_after"], "description": "自动交易：开始那天，用户说了才填"},
+    "day": {"type": "string", "enum": ["today", "tomorrow", "day_after"], "description": "自动交易：开始那天，用户说了才填；不是今天会退回来"},
 }
 
 TOOL_HINT = (
     "用户说「自动交易」并且在说某只股票时用 auto_trade.prefill：只说名字就只传 symbol，切到这只的计划；"
-    "说了高低点或时间就把说过的都传：symbol、high、low，截止用 end_time 或 hours，开始用 start_time，股数用 shares；时间和股数没说就不传，有默认，不要问；填好后会弹出确认框，由用户自己点「确认提交」，不能说已提交或已开始。"
+    "说了高低点或时间就把说过的都传：symbol、high、low，截止用 end_time 或 hours，股数用 shares；只能从现在开始，用户说了以后几点或哪天开始才传 start_time、day；时间和股数没说就不传，有默认，不要问；填好后会弹出确认框，由用户自己点「确认提交」，不能说已提交或已开始。"
     "没说股票时，只有当前页面是 #stock 才用「当前浏览个股」，其他页面先问是哪只；缺高低点就问，不要自己补。"
 )
 
@@ -90,9 +90,10 @@ def check(engine: Any, params: dict[str, Any], context: dict[str, Any] | None) -
     params["symbol"] = symbol.upper()
     if not set(params) - {"symbol"}:
         return None
+    if "start_time" in params or params.get("day", "today") != "today":
+        return bad("invalid_param", "自动交易现在只能从现在开始，不能定以后的时间，请告诉用户，问要不要现在就开始")
+    params.pop("day", None)
     missing = [name for k, name in _NEEDED if k not in params]
-    if "day" in params and "start_time" not in params:
-        missing.append("开始时间")
     if missing:
         return bad("missing_param", f"还缺{'、'.join(missing)}，请问用户，问到后连同已说过的一起重新传")
     if params["high"] <= params["low"]:
@@ -103,6 +104,4 @@ def check(engine: Any, params: dict[str, Any], context: dict[str, Any] | None) -
         return bad("invalid_param", "最长 24 小时，请和用户核对")
     if params.get("shares", 3) % 3:
         return bad("invalid_param", "股数要是 3 的倍数，因为分三档挂单，请问用户改成多少")
-    if "end_time" in params and params.get("start_time", "").zfill(5) == params["end_time"].zfill(5):
-        return bad("invalid_param", "开始和截止不能一样，请和用户核对")
     return None

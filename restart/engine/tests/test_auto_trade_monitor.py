@@ -34,6 +34,7 @@ async function open(p, r, prog) {
   routes["/api/auto-trade/plans"] = () => ({ ok: true, plans: [JSON.parse(JSON.stringify(full))], strategies: [["1", "区间"]], settings: { tol: 12.5, stop: "levels", ratio: 3, floor: 2 }, funds: 100000, sim: {}, now, paper: state });
   routes["/api/auto-trade/paper"] = () => ({ ok: true, paper: state, runs: { p1: JSON.parse(JSON.stringify(full.run)) } });
   routes["/api/picks/quotes"] = () => ({ ok: true, rows: [] });
+  routes["/api/auto-trade/check"] = () => ({ ok: true, notes: [] });
   routes["/api/stock/"] = () => ({ ok: true, chart: { bars: [], status: "loading", view: "day" } });
   w.location.hash = "#auto-trade/p1";
   await w.AutoTradePage.refresh(); await wait();
@@ -136,3 +137,50 @@ def test_quotes_come_over_the_panel_connection_and_polling_is_only_a_fallback():
     assert out["first"] == "102.00" and out["second"] == "103.00" and "+160" in out["net"].replace(" ", "")
     assert out["other"] is False
     assert out["live"] == 0 and out["down"] == 1
+
+
+def test_price_outside_the_range_cannot_be_submitted():
+    """现价在最高最低之外或没拿到，提交点不了、写明原因；回到里面就能点；确认框开着时跑出去也不收。"""
+    out = stage("""
+      await open({}, {});
+      let q = null; routes["/api/picks/quotes"] = () => ({ ok: true, rows: q ? [{ symbol: "ABCD", price_source: "session", ...q }] : [] });
+      const see = async (next) => { q = next; await ctx.pull("ABCD"); return [el("at-save").disabled, el("at-err").textContent]; };
+      w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 100, high: 104, shares: 30, live: true });
+      el("at-high").value = "104"; el("at-low").value = "100"; el("at-shares").value = "30"; el("at-strategy").value = "1"; await wait();
+      out.none = await see(null); out.high = await see({ last: 104.01 }); out.low = await see({ last: 99.99 });
+      out.edge = [await see({ last: 104 }), await see({ last: 100 })]; out.old = await see({ last: 102, price_source: "bar_close" }); out.delayed = await see({ last: 102, delayed: true });
+      const save = () => w.AutoTradeForm.onClick({ target: el("x") }, (n) => n === "save" ? "1" : null);
+      await see({ last: 105 }); save(); out.asked = !!dialog;
+      await see({ last: 102 }); save(); out.fine = dialog.check(); await see({ last: 99 }); out.left = dialog.check();""")
+    assert out["none"] == [True, "没拿到现价，不能挂"] and out["old"] == out["none"]
+    assert out["high"] == [True, "现价 104.01 高过最高价 104.00，不能挂"] and out["low"] == [True, "现价 99.99 低过最低价 100.00，不能挂"]
+    assert out["edge"] == [[False, ""], [False, ""]] and out["delayed"] == [False, ""]
+    assert out["asked"] is False and out["fine"] == "" and "低过最低价" in out["left"]
+
+
+def test_voice_waits_for_a_price_then_opens_the_confirm_box():
+    """AI 填完时还没有现价：等到了再弹确认框；价在外面就不弹，回来了也不再自己弹。"""
+    script = """
+      await open({}, {});
+      let q = null; routes["/api/picks/quotes"] = () => ({ ok: true, rows: q ? [{ symbol: "ABCD", price_source: "session", last: q }] : [] });
+      el("at-high").value = "104"; el("at-low").value = "100"; el("at-shares").value = "30"; el("at-strategy").value = "1";
+      w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 100, high: 104, shares: 30, live: true, ai: true });
+      await wait(); await wait(); out.first = !!dialog;
+      q = FIRST; await ctx.pull("ABCD"); out.second = !!dialog; q = 102; await ctx.pull("ABCD"); out.third = !!dialog"""
+    assert stage(script.replace("FIRST", "102")) == {"first": False, "second": True, "third": True}
+    assert stage(script.replace("FIRST", "105")) == {"first": False, "second": False, "third": False}
+
+
+def test_a_waiting_plan_keeps_its_start_when_edited():
+    """以前建好、还没开始的：开始时间不变，也不看现价；新建的带「现在」。"""
+    out = stage("""
+      await open({ state: "待开", start_ts: now + 7200, end_ts: now + 14400 }, {});
+      const save = () => w.AutoTradeForm.onClick({ target: el("x") }, (n) => n === "save" ? "1" : null), sent = [];
+      const put = () => { el("at-high").value = "104"; el("at-low").value = "100"; el("at-shares").value = "30"; el("at-strategy").value = "1"; };
+      const go = async () => { save(); dialog.onOk(); await wait(); };
+      w.AutoTradeForm.openPlan(ctx, ctx.plans()[0], null); put(); await wait();
+      const all = routes["/api/auto-trade/plans"]; routes["/api/auto-trade/plans"] = (u, o) => { if (o && o.json) { sent.push(o.json); return { ok: true, plan_id: "p1" }; } return all(); };
+      await go(); routes["/api/picks/quotes"] = () => ({ ok: true, rows: [{ symbol: "ABCD", price_source: "session", last: 102 }] });
+      w.AutoTradeForm.openPlan(ctx, null, ctx.plans()[0]); put(); await wait(); await go();
+      out.old = [sent[0].plan_id, sent[0].start - now, !!sent[0].now]; out.copy = [sent[1].plan_id, sent[1].now, sent[1].start <= now + 60, sent[1].end - now]""")
+    assert out == {"old": ["p1", 7200, False], "copy": ["", True, True, 14400]}
