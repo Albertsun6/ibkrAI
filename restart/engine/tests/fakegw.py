@@ -20,6 +20,18 @@ from ibapi.protobuf import (
 )
 
 PLACE, CANCEL = int(OUT.PLACE_ORDER), int(OUT.CANCEL_ORDER)
+ZH_ECHO = {"deltaNeutralOrderType": "无", "adjustedOrderType": "无", "shareholder": "非内部人士或大股东"}
+
+
+def not_ascii(msg: Any, at: str = "") -> str:
+    """报文里第一个带中文的字段，像真网关那样写出它在哪。"""
+    for f, v in msg.ListFields():
+        for x in v if isinstance(v, (list, tuple)) or hasattr(v, "add") else [v]:
+            if isinstance(x, str) and not x.isascii():
+                return at + f.name
+            if hasattr(x, "ListFields") and (name := not_ascii(x, f"{at}{f.name}.")):
+                return name
+    return ""
 
 
 class Gw:
@@ -145,6 +157,9 @@ class Gw:
         self.places += 1
         self.got.append((cid, PLACE, r.orderId))
         key = (cid, r.orderId)
+        if name := not_ascii(r):
+            self.error(cid, r.orderId, 10363, f"字段PlaceOrderRequest.{name}中包含非ASCII符号。")
+            return
         if self.places in self.reject:
             self.error(cid, r.orderId, *self.reject[self.places])
             return
@@ -198,6 +213,9 @@ class Gw:
         m.order.CopyFrom(self.book[key].order)
         m.order.clientId, m.order.permId = key[0], self.perm(key)
         m.orderState.status = self.state[key]
+        for name, text in ZH_ECHO.items():  # 中文网关把「没填」回成中文，2026-12-31 模拟盘实测
+            if not getattr(m.order, name):
+                setattr(m.order, name, text)
         self.say(to, IN.OPEN_ORDER, m)
         self.status(to, key, self.state[key], self.filled.get(key, 0))
 

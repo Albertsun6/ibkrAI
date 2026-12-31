@@ -161,3 +161,19 @@ def test_zero_rules_never_send_what_was_not_recorded(gw):
     rules = M.ZeroRules("模拟盘", gw.port, "paper")
     for oid in (0, 5, -3):
         assert rules.place_error(oid, None, None) and rules.cancel_error(oid)
+
+
+def test_chinese_gateway_echo_is_cleaned_before_resending(rig, gw):
+    """中文网关把没填的字段回成中文，原样发回会被 10363 拒。条件、止损、组别这些要留着。"""
+    perm = hand(gw, 5, tif="GTC", ocaGroup="g", ocaType=1, orderRef="keep-me", account="DU0000000", orderType="STP LMT", auxPrice=1.1)
+    assert rig.put("z", "zero_amend", amend(perm)).done("z") == [L.ACKED], rig.led.command("z")["note"]
+    o = gw.book[0, 5].order
+    assert (o.lmtPrice, o.auxPrice, o.ocaGroup, o.orderRef, o.account) == (2.0, 1.1, "g", "keep-me", "DU0000000")
+    assert not (o.deltaNeutralOrderType or o.adjustedOrderType or o.shareholder)
+
+
+@pytest.mark.parametrize("over", [{"orderRef": "我的单"}, {"adjustedOrderType": "止损"}])
+def test_other_chinese_text_is_never_dropped_silently(rig, gw, over):
+    perm = hand(gw, 5, **over)
+    assert rig.put("z", "zero_amend", amend(perm)).done("z") == []
+    assert next(iter(over)) in rig.led.command("z")["note"] and zero(gw) == [(BIND, 0)] and rig.led.surely_not_sent("z")

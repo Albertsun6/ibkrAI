@@ -22,6 +22,7 @@ from ibkr_engine.account_ledger import classify_accounts
 from ibkr_engine.ib.readonly import parse_ib_error
 from ibkr_engine.orderd import ledger as L
 from ibkr_engine.orderd import wire
+from ibkr_engine.orderd.codec import ready_to_resend
 from ibkr_engine.trading.order_ack import ERR_KIND_CANCELLED, classify_order_error
 from ibkr_engine.trading.order_checks import negotiate_early_fields, verify_bound_manual_order_terms
 
@@ -240,6 +241,8 @@ class ZeroJob:
         b, perm = self.body, int(self.body["perm_id"])
         oid, contract, order = self._target(perm)
         if error := verify_bound_manual_order_terms(contract, order, perm_id=perm, target_con_id=int(b["con_id"]), qty=b["qty"], expected_terms=b["expected"]):
+            raise _Stop(error)
+        if error := ready_to_resend(contract, order):
             raise _Stop(error)
         order.eTradeOnly = order.firmQuoteOnly = False
         for name, key in (("totalQuantity", "qty"), ("lmtPrice", "limit"), ("auxPrice", "stop")):

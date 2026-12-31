@@ -40,3 +40,26 @@ def unpack(v: Any) -> Any:
     out = cls() if name in ("Contract", "Order") else cls.__new__(cls)  # 这两个先填默认值，旧指令缺字段也能发
     out.__dict__.update({k: unpack(x) for k, x in v["v"].items()})
     return out
+
+
+# 中文网关把没填的字段回成这几个中文，原样发回会被 10363 拒。2026-12-31 在模拟盘逐字段查过，只有这三个。
+_ZH_BLANK = {"deltaNeutralOrderType": "无", "adjustedOrderType": "无", "shareholder": "非内部人士或大股东"}
+
+
+def ready_to_resend(contract: Any, order: Any) -> str:
+    """盈透回显的单要再发回去之前过一遍。没填的清成空；别处还有中文的不敢替人删，返回原因，不发。"""
+    for name, blank in _ZH_BLANK.items():
+        if getattr(order, name) == blank:
+            setattr(order, name, "")
+    name = _not_ascii(order) or _not_ascii(contract)
+    return f"这张单的 {name} 里有中文，盈透接口不收，请在盈透软件里改" if name else ""
+
+
+def _not_ascii(v: Any, name: str = "") -> str:
+    if isinstance(v, str):
+        return "" if v.isascii() else name
+    if isinstance(v, list | tuple):
+        return next((hit for x in v if (hit := _not_ascii(x, name))), "")
+    if type(v).__module__ in _MODULES:
+        return next((hit for k, x in vars(v).items() if (hit := _not_ascii(x, k))), "")
+    return ""
