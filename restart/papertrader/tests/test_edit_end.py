@@ -726,7 +726,7 @@ def test_refusal_just_before_the_old_deadline(tmp_path, why):
     rig.t.flush()
     o = rig.t.orders[e.oid]
     assert o.until == OLD and not o.ending and e.state == "live"
-    rig.gw.orderStatus(e.oid, "Cancelled", 0, 100, 0.0, 0, 0, 0.0, 0, "", 0.0) if not why else rig.gw.error(e.oid, 0, 202, f"Order Canceled - reason:{why}", "")
+    rig.gw.orderStatus(e.oid, "Cancelled", 0, 100, 0.0, 0, 0, 0.0, rig.t.venue.client_id, "", 0.0) if not why else rig.gw.error(e.oid, 0, 202, f"Order Canceled - reason:{why}", "")
     rig.gw.pump(0)
     assert ("margin" in rig.r.holds.get("trouble", "")) == bool(why)
 
