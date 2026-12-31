@@ -73,6 +73,20 @@ def test_hours(symbol, start, minutes, ok):
     assert (session_error({"symbol": symbol, "start_ts": ts, "end_ts": ts + minutes * 60}) == "") is ok
 
 
+@pytest.mark.parametrize(
+    ("start", "why"),
+    [
+        (datetime(2026, 12, 29, 23, 0, tzinfo=UTC), "香港时间 09:00–10:00 不开放"),   # 冬令时
+        (datetime(2026, 7, 7, 22, 0, tzinfo=UTC), "香港时间 08:00–09:00 不开放"),     # 夏令时
+        (datetime(2027, 1, 2, 15, 0, tzinfo=UTC), "周末、休市日、提前收盘后不开放"),
+        (datetime(2027, 1, 1, 15, 0, tzinfo=UTC), "周末、休市日、提前收盘后不开放"),
+    ],
+)  # fmt: skip
+def test_closed_hours_are_told_in_hong_kong_time(start, why):
+    ts = int(start.timestamp())
+    assert session_error({"symbol": "ABCD", "start_ts": ts, "end_ts": ts + 150 * 60}) == why
+
+
 @pytest.mark.parametrize("cfg", [NS(is_paper=False, ib_port=4002), NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4001), NS(is_paper=True, ib_port=7496)])
 def test_never_starts_off_paper(tmp_path, monkeypatch, cfg):
     monkeypatch.setattr("ibkr_engine.grid.paper.subprocess.Popen", lambda *a, **k: pytest.fail("启动了"))

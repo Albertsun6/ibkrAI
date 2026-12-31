@@ -189,7 +189,10 @@ def _halt(mnq: bool, hour: int) -> str:
         if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
             return "这段时间里 MNQ 会停盘"
     elif s["closed"] or s["ats_only"]:
-        return "这段时间里有不开放的时段（美东 20:00–21:00、周末、休市日、提前收盘后）"
+        if s["kind"] == "early":
+            a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
+            return f"香港时间 {a:%H:%M}–{b:%H:%M} 不开放"
+        return "周末、休市日、提前收盘后不开放"
     return ""
 
 
@@ -212,7 +215,7 @@ def cut(symbol: str, start: int, end: int, lead: int, was: int = 0) -> int:
 
 
 def session_error(plan: dict[str, Any]) -> str:
-    """这段时间能不能真下单。股票不做 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
+    """这段时间能不能真下单。股票不做美东 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
     mnq, start, stop = plan["symbol"] == "MNQ", plan["start_ts"], next_stop(plan["symbol"], plan["start_ts"])
     return _halt(mnq, start // 3600) or (_halt(mnq, stop // 3600) if stop < plan["end_ts"] else "")
 
