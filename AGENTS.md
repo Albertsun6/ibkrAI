@@ -63,8 +63,9 @@
 python3 scripts/check_ai_entry.py
 python3 scripts/code_index.py sync --check
 python3 scripts/code_index.py check-flows
-PYTHONPATH="$PWD/restart/engine/src" ~/code/ibkrAI/restart/engine/.venv/bin/pytest restart/engine/tests -q
-(cd restart/engine && PYTHONPATH="$PWD/src" ~/code/ibkrAI/restart/engine/.venv/bin/pytest ../papertrader/tests -q)
+cd restart/engine && export PYTHONPATH="$PWD/src"
+~/code/ibkrAI/restart/engine/.venv/bin/python -m pytest -q
+~/code/ibkrAI/restart/engine/.venv/bin/python -m pytest ../gateway/tests ../papertrader/tests -q
 ```
 
 ## 4. 技能与冲突
