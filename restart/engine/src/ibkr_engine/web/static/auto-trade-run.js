@@ -58,7 +58,7 @@
         (left.orders ? '<a href="#orders" data-ai-exempt="route-nav">挂单 ' + left.orders + "</a>" : "") + "，不清零到点不会做" };
     }
     if (r && r.state === "没跑") return { warn: true, html: "没做：" + esc(r.note) };
-    if (r && r.state === "已结束") return { warn: !!r.kept && /请核对|没留住/.test(r.note), html: "已收工" + (r.note ? "：" + esc(r.note) : "") };
+    if (r && r.state === "已结束") return { warn: !!r.kept && /请核对|没留住|反了方向/.test(r.note), html: "已收工" + (r.note ? "：" + esc(r.note) : "") };
     if (r && r.state === "运行") {
       if (!on) return { warn: true, html: "程序停了，正在自动重开，" + esc(r.left || "止损还在盈透") + (paper().error ? "。" + esc(paper().error) : "") };
       return { warn: !!(r.why || r.doing || r.note), html: esc([r.doing || "进行中", r.why, r.note].filter(Boolean).join("：")) };

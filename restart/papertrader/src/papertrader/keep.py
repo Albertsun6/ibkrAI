@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+WAIT = 60  # 成交明细等多久没来就提醒
 NAMES = {"entry": "进场单", "take": "止盈", "stop": "止损", "close": "到点单"}
 
 
@@ -24,7 +25,7 @@ def refuse(t: Any, r: Any) -> str:
 
 def accept(t: Any, r: Any) -> None:
     """记下标记。排着队还没发的一律不发了。撤单由 step 做。"""
-    r.kept = {"at": t.now(), "was": r.net, "turn": 0, "asked": 0.0, "late": 0, "done": None}
+    r.kept = {"at": t.now(), "was": r.net, "turn": 0, "asked": 0.0, "late": 0, "wait": 0.0, "done": None}
     r.rules.active, r.note = False, ""
     r.holds.pop("user", None)
     r.holds.pop("feed", None)
@@ -47,6 +48,7 @@ def step(t: Any, r: Any) -> None:
     for o in left:
         if o.state != "dead" and not o.alien:
             t.cancel(o)
+    k["wait"] = (k["wait"] or t.now()) if left and all(o.state == "dead" for o in left) else 0.0
     if left:
         k["turn"] = 0
     elif not k["turn"] and t.now() - k["asked"] >= 1:
@@ -65,6 +67,7 @@ def proved(t: Any, turn: int, alive: set[int], held: dict[int, int]) -> None:
             o.state, o.alien = "live", True
         if back := [o for o in r.mine(t) if o.oid in alive]:  # 说撤了其实还在
             for o in back:
+                o.qty = max(o.qty, o.filled + 1)  # 还在就是没做完
                 o.state, o.ending, o.lost = "live", True, False  # 照样隔 5 秒才再撤，不然一来一回停不下来
             r.sync(t)
         elif not moved and not r.open(t):
@@ -98,6 +101,8 @@ def left(t: Any, r: Any) -> str:
     work = r.open(t)
     if not work:
         return "核对中"
+    if all(o.state == "dead" for o in work):  # 盈透说成交了，明细还没到
+        return f"等 {len(work)} 张的成交明细，账上 {count(r, r.net)}，盈透 {count(r, t.held.get(r.con_id, 0))}"
     clocks, odd = sum(o.kind == "clock" for o in work), sum(o.alien for o in work)
     out = f"还有 {len(work)} 张没撤掉"
     if clocks:
@@ -109,6 +114,8 @@ def alarm(t: Any, r: Any) -> str:
     """要弹提醒的。"""
     if turned(r):
         return f"留仓时反了方向，现在{'多 ' if r.net > 0 else ''}{count(r, r.net)}，请核对"
+    if r.running and r.kept["wait"] and t.now() - r.kept["wait"] >= WAIT:
+        return "留仓" + left(t, r) + "，请核对"
     if r.running and (any(o.alien for o in r.open(t)) or t.now() >= r.plan["end_ts"] and r.open(t)):
         return "留仓" + left(t, r)
     return ""

@@ -284,6 +284,65 @@ def test_late_list_end_after_giving_up(rig):
     assert k.ok() and done(rig, 100)
 
 
+def test_book_says_fewer_than_the_broker(rig):
+    """账上改小了、盈透没改：成交到账上那个数还没做完，剩下的要接着撤，不然会把留下的股卖掉。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    o = rig.t.orders[x.oid]
+    rig.ib.refuse_change = {"take": (201, "no")}
+    rig.t.change(o, qty=60)
+    rig.t.flush()
+    rig.ib.hang = {"take"}
+    k = Kept(rig)
+    assert o.qty == 60 and x.qty == 100
+    rig.ib.fill(x, 60, x.price)
+    rig.gw.pump(0)
+    rig.ib.hang = set()
+    rig.wait(60, 101.0)
+    assert k.ok() and x.state == "dead" and rig.ib.pos == 40 and view(rig)["state"] == "已结束"
+
+
+def test_book_got_smaller_when_partly_filled(rig):
+    """进场单分两次成交，止盈账上记的是头一次的数；回「找不到」其实还在。成交到那个数以后也要接着撤。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    o = rig.t.orders[x.oid]
+    o.qty = 40
+    rig.ib.unknown = {"take"}
+    k = Kept(rig)
+    rig.ib.fill(x, 40, x.price)
+    rig.gw.pump(0)
+    rig.ib.unknown = set()
+    rig.wait(60, 101.0)
+    assert k.ok() and x.state == "dead" and rig.ib.pos == 60 and view(rig)["state"] == "已结束"
+
+
+def test_fill_details_never_come(rig):
+    """盈透说成交了、明细一直不来：写在等明细和两边的股数，一分钟后提醒，不写「没撤掉」。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    k = Kept(rig)
+    rig.gw.orderStatus(x.oid, "Cancelled", 40, 60, 0.0, 9000 + x.oid, 0, 0.0, rig.t.venue.client_id, "", 0.0)
+    rig.gw.pump(0)
+    rig.wait(5, 101.0)
+    v = view(rig)
+    assert v["state"] == "运行" and v["note"].startswith("等 1 张的成交明细，账上 100 股") and not v["halt"]
+    rig.wait(65, 101.0)
+    assert "成交明细" in view(rig)["halt"] and "请核对" in view(rig)["halt"] and not view(rig)["note"] and k.ok()
+
+
+def test_dropped_right_before_the_cancel(rig):
+    """撤单时正好断线：连上接着撤，不留着一句「没连上」。"""
+    hold(rig)
+    assert rig.t.command(PID, "keep") == ""
+    rig.drop()
+    rig.t.flush()
+    assert not rig.r.holds
+    rig.connect()
+    rig.wait(30, 101.0)
+    assert done(rig, 100) and not view(rig)["why"]
+
+
 def test_said_cancelled_but_still_listed(rig):
     """回了「已撤」，挂单列表里却还在：以列表为准，隔 5 秒再撤，不刷屏。"""
     hold(rig)
@@ -351,7 +410,7 @@ def test_same_order_under_a_new_number(rig):
     rig.ib.book[7000], rig.ib.perm[7000] = moved, 9000 + x.oid
     rig.wait(60, 101.0)
     v = view(rig)
-    assert k.ok() and v["state"] == "运行" and "1 张和盈透对不上" in v["note"] and 7000 not in rig.ib.cancels
+    assert k.ok() and v["state"] == "运行" and "1 张和盈透对不上" in v["halt"] and 7000 not in rig.ib.cancels
     moved.state = "dead"
     rig.wait(60, 101.0)
     assert k.ok() and done(rig, 100)
@@ -479,10 +538,10 @@ def test_perm_does_not_match(rig):
     k = Kept(rig)
     rig.wait(30, 101.0)
     v = view(rig)
-    assert x.oid not in rig.ib.cancels and v["state"] == "运行" and "1 张和盈透对不上" in v["note"] and "对不上" in v["halt"] and k.ok()
+    assert x.oid not in rig.ib.cancels and v["state"] == "运行" and "1 张和盈透对不上" in v["halt"] and k.ok()
     rig.gw.orderStatus(x.oid, "Cancelled", 0, 100, 0.0, 4242, 0, 0.0, rig.t.venue.client_id, "", 0.0)  # 那是另一张单的消息
     rig.gw.pump(0)
-    assert "1 张和盈透对不上" in view(rig)["note"] and not [1 for (b,) in rig.store.conn.execute("SELECT body FROM sent WHERE oid=? AND what='status'", (x.oid,)) if "Cancelled" in b]
+    assert "1 张和盈透对不上" in view(rig)["halt"] and not [1 for (b,) in rig.store.conn.execute("SELECT body FROM sent WHERE oid=? AND what='status'", (x.oid,)) if "Cancelled" in b]
     x.state = "dead"  # 用户自己处理掉了
     rig.wait(60, 101.0)
     assert k.ok() and done(rig, 100)
@@ -550,7 +609,7 @@ def test_clock_wins(rig):
     rig.ts = END - 5
     rig.ib.cap = 0
     rig.wait(10, 101.0)
-    assert "可能被盈透平掉" in view(rig)["note"] and "可能被盈透平掉" in view(rig)["halt"]
+    assert "可能被盈透平掉" in view(rig)["halt"] and not view(rig)["note"]  # 同一句不写两遍
     rig.ib.cap = 10**9
     rig.wait(10, 101.0)
     rig.ib.hang_cancel = False

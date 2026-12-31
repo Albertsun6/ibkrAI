@@ -242,7 +242,8 @@ class Trader:
                         continue
                     elif what == "place":
                         self._undo(o)
-                    r.trouble(str(exc))
+                    if not r.kept:  # 留仓只有撤单，断线时没撤成，连上接着撤
+                        r.trouble(str(exc))
         self.store.save(self)
 
     @staticmethod
@@ -315,6 +316,8 @@ class Trader:
         o.ib_filled = max(o.ib_filled, filled)
         o.group = group or o.group
         r = self.runners[o.plan_id]
+        if r.kept:
+            o.qty = max(o.qty, qty)  # 账上的数可能比盈透小（刚改小被拒、部分成交时报小的），按小的算会当成做完、漏撤
         if status in ("PreSubmitted", "Submitted") and o.state == "dead" and (o.lost or r.kept) and o.filled < o.qty:  # 没回音的单又冒出来了
             log.warning("%s 晚到了", o.ref)
             o.state, o.lost, o.ending = "live", False, bool(r.kept) and o.ending
@@ -742,6 +745,7 @@ class Trader:
         if r.kept:
             doing, halt, last = "留仓中", keep.alarm(self, r), end["price"] if end else last
             alone, note = r.holds.get("trouble", ""), keep.result(r) if end else keep.left(self, r)
+            note = "" if note in halt else note  # 提醒里写过的不再写一遍
         return {
             "kept": bool(r.kept), "unpriced": bool(end and r.net and not last),
             "num": r.plan["num"], "left": left, "halt": halt, "stuck": stuck,
