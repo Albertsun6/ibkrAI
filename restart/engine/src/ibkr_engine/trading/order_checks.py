@@ -114,6 +114,7 @@ def still_working(
     book: Any,
     order_id: int,
     *,
+    engine_cid: int,
     orders: list | None = None,
     fail_closed: bool = False,
 ) -> bool | None:
@@ -132,7 +133,7 @@ def still_working(
             except Exception:
                 return None
     for order in orders:
-        if int(getattr(order, "ib_order_id", 0) or 0) != int(order_id):
+        if (int(getattr(order, "client_id", 0) or 0), int(getattr(order, "ib_order_id", 0) or 0)) != (int(engine_cid), int(order_id)):
             continue
         status = str(getattr(order, "status", "") or "").lower()
         if status in DONE_ORDER_STATUS:
@@ -151,6 +152,7 @@ def parent_already_filled(
     book: Any,
     parent_id: int,
     *,
+    engine_cid: int,
     orders: list | None = None,
     fail_closed: bool = False,
 ) -> bool:
@@ -174,7 +176,7 @@ def parent_already_filled(
             except Exception:
                 orders = []
     for order in orders or []:
-        if int(getattr(order, "ib_order_id", 0) or 0) != int(parent_id):
+        if (int(getattr(order, "client_id", 0) or 0), int(getattr(order, "ib_order_id", 0) or 0)) != (int(engine_cid), int(parent_id)):
             continue
         status = str(getattr(order, "status", "") or "").lower()
         if status == "filled":
@@ -191,6 +193,7 @@ def bracket_cancel_plan(
     record: dict | None,
     book: Any,
     *,
+    engine_cid: int,
     orders: list | None = None,
     fail_closed: bool = False,
 ) -> tuple[list[int], bool, int, str]:
@@ -210,12 +213,12 @@ def bracket_cancel_plan(
             return [int(draft.ib_order_id)], False, int(draft.ib_order_id), ""
         return [], False, 0, ""
 
-    filled = parent_already_filled(draft, record, book, parent_id, orders=live_orders, fail_closed=fail_closed)
+    filled = parent_already_filled(draft, record, book, parent_id, engine_cid=engine_cid, orders=live_orders, fail_closed=fail_closed)
     targets: list[int] = []
     if not filled and parent_id:
         targets.append(parent_id)
     for child_id in children:
-        working = still_working(book, child_id, orders=live_orders, fail_closed=fail_closed)
+        working = still_working(book, child_id, engine_cid=engine_cid, orders=live_orders, fail_closed=fail_closed)
         if fail_closed and working is None:
             return [], filled, parent_id, "无法确认关联子腿实时状态，拒绝生成撤单计划"
         if working is not False:
@@ -1034,12 +1037,13 @@ def manual_order_reject(
     engine_id = int(engine_client_id)
     manuals = [order for order in orders if is_manual_order(order, engine_id)]
     engines = [order for order in orders if not is_manual_order(order, engine_id)]
+    engine_oids = {int(getattr(order, "ib_order_id", 0) or 0) for order in engines}
     manual_zh = "这是手动单，不能在面板或助手里撤单、改价。请到 IBKR 网页、App 或 TWS 里处理。"
     for order in manuals:
         ids: set[str] = set()
         if int(getattr(order, "perm_id", 0) or 0) > 0:
             ids.add(str(int(order.perm_id)))
-        if int(getattr(order, "ib_order_id", 0) or 0) > 0:
+        if int(getattr(order, "ib_order_id", 0) or 0) > 0 and int(order.ib_order_id) not in engine_oids:  # 两边同号时，说的是自己的
             ids.add(str(int(order.ib_order_id)))
         if ident and ident in ids:
             return manual_zh

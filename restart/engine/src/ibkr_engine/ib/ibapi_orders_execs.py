@@ -50,6 +50,7 @@ from ibkr_engine.ib.detail_feed import ib_symbol
 from ibkr_engine.ib_time import parse_ib_time
 from ibkr_engine.personal import system_timezone_name
 from ibkr_engine.models import (
+    AUTO_TRADE_CLIENT_IDS,
     AccountPnL,
     ObservedExecution,
     ObservedOrder,
@@ -398,7 +399,8 @@ class IbapiOrdersExecsMixin:
 
     def _on_open_order(self, order_id: int, contract: Any, order: Any, order_state: Any) -> None:
         if bool(getattr(order, "whatIf", False)):
-            self._store_what_if(int(order_id), order_state)
+            if int(getattr(order, "clientId", 0) or 0) not in AUTO_TRADE_CLIENT_IDS:
+                self._store_what_if(int(order_id), order_state)
             return
         self.note_seen_order_id(order_id)
         incoming = self._build_observed_order(order_id, contract, order, order_state, completed=False)

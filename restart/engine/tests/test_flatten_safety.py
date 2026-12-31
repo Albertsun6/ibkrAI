@@ -152,11 +152,62 @@ def test_answer_for_auto_trade_order_does_not_count_as_ours(cfg):
     _listed(b, 501, 77, 8501, "Submitted", warning="别人的警告")
     b._on_order_status(501, "Submitted", 0, 100, perm_id=8501, client_id=77)
     ack = b.wait_order_ack(501, timeout=0.05)
-    assert not ack or not ack.get("status_received", ack.get("accepted")), ack
+    assert ack["timed_out"] and not ack["accepted"], ack
     assert 501 not in b.order_warnings()
     _listed(b, 501, 71, 9501, "Submitted")
     b._attach_order_reject(501, "拒了")
     assert {o.client_id: o.reject_reason for o in b.open_orders()} == {71: "拒了", 77: ""}
+
+
+def _order(oid, client, status="Submitted", filled=0.0, ref="d"):
+    return ObservedOrder(ib_order_id=oid, symbol="AAPL", side="SELL", qty=100, filled=filled, remaining=100 - filled, limit_price=200, status=status, client_id=client, perm_id=client * 1000 + oid, order_ref=ref)
+
+
+def test_same_numbers_from_auto_trade_do_not_shrink_the_cancel_plan():
+    """自动交易的同号主单成交了、子单撤了，我们这一组三张都还要撤。"""
+    from ibkr_engine.trading.bracket import make_record
+    from ibkr_engine.trading.order_checks import bracket_cancel_plan, manual_order_reject
+
+    draft = NS(state=DraftState.SUBMITTED, qty=100, filled_qty=0, ib_order_id=500)
+    others = [_order(500, 75, "Filled", 100), _order(501, 77, "Cancelled")]
+    rows = others + [_order(o, 71) for o in (500, 501, 502)]
+    targets, filled, _, err = bracket_cancel_plan(draft, make_record(500, 501, 502), None, engine_cid=71, orders=rows, fail_closed=True)
+    assert (sorted(targets), filled, err) == ([500, 501, 502], False, "")
+    assert manual_order_reject(None, 71, "d", {"order_id": 500}, orders=rows) is None
+    assert manual_order_reject(None, 71, "d", {"order_id": 500}, orders=others)
+
+
+def test_auto_trade_fill_does_not_fill_our_pair(tmp_path):
+    from test_oca_protection_and_monolith_split import _make_oca_draft
+
+    from ibkr_engine.state_machine import EngineStore
+
+    st = EngineStore.open(tmp_path / "pair.db")
+    did = _make_oca_draft(st, qty=10.0, tp_id=101, sl_id=102)
+    st.observe_execution(ObservedExecution(exec_id="AUTO-1", ib_order_id=101, symbol="AAPL", side="SELL", qty=10.0, price=220.0, client_id=77, client_known=True), engine_client_id=71)
+    st.observe_order(replace(_order(101, 71), qty=10.0, remaining=10.0, order_ref=did), engine_client_id=71)
+    assert st.get_draft(did).state == DraftState.SUBMITTED
+    st.observe_execution(ObservedExecution(exec_id="OURS-1", ib_order_id=102, symbol="AAPL", side="SELL", qty=10.0, price=190.0, client_id=71, client_known=True), engine_client_id=71)
+    assert st.get_draft(did).state == DraftState.FILLED
+
+
+def test_waiting_action_not_ended_by_auto_trade_order():
+    from ibkr_engine.order_action_preview import OrderActionPreviewStore
+
+    st = OrderActionPreviewStore()
+    st._pending_actions["cid:71:oid:501"] = {"order_id": 501, "draft_id": "d", "prev_status": "Submitted", "prev_limit_price": 200, "prev_aux_price": None, "prev_filled": 0.0, "expires_mono": st._now_mono() + 60}
+    st.reconcile_pending_actions([_order(501, 71), _order(501, 77, "Cancelled", ref="")], 71)
+    assert "cid:71:oid:501" in st._pending_actions
+
+
+def test_our_own_answers_still_count(cfg):
+    b = _broker(cfg, RecordingSession())
+    b.expect_order_ack(501, "cancel")
+    b._on_order_status(501, "Cancelled", 0, 100, perm_id=8501, client_id=77)
+    assert not b.wait_order_ack(501, timeout=0.05)["ack_cancel_ok"]
+    b.expect_order_ack(501, "cancel")
+    b._on_order_status(501, "Cancelled", 0, 100, perm_id=9501, client_id=71)
+    assert b.wait_order_ack(501, timeout=0.05)["ack_cancel_ok"]
 
 
 @pytest.mark.parametrize("held,want", [(3.9862, 3.0), (3.5761, 3.0), (5.0, 5.0), (-2.7, 2.0)])

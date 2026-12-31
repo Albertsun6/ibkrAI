@@ -188,7 +188,7 @@ class IbapiWhatIfContractsMixin:
         qty: float | None = None,
     ) -> None:
         oid = int(order_id or 0)
-        if oid <= 0 or client_id not in (0, int(self.cfg.ib_client_id)):  # 别的程序的同号单，不是这张的回话
+        if oid <= 0 or client_id != int(self.cfg.ib_client_id):  # 别的程序的同号单，不是这张的回话
             return
         st = str(status or "").strip()
         with self._lock:
