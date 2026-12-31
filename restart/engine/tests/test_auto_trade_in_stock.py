@@ -68,6 +68,12 @@ def test_length_can_be_said_loosely():
     assert not call({"symbol": "AAPL", "shares": 30})[0]["ok"]
 
 
+def test_mnq_has_no_price_here_so_it_is_refused():
+    res, event = call({"symbol": "MNQ", "high": 25100, "low": 25000})
+    assert not res["ok"] and event is None and "没有现价" in res["error"]
+    assert call({"symbol": "MNQ"})[0]["ok"]
+
+
 def test_refused_when_turned_off(monkeypatch):
     monkeypatch.setattr(features, "on", lambda name: name != "grid")
     assert not call(FULL)[0]["ok"]

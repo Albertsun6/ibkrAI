@@ -171,7 +171,7 @@ def priced(engine, monkeypatch, last=152.0, source="session", **more):
 @pytest.mark.parametrize(
     ("quote", "word"),
     [
-        ({"last": 154.51}, "高过最高价"), ({"last": 149.99}, "低过最低价"), ({"last": 154.5}, ""), ({"last": 150}, ""),
+        ({"last": 154.51}, "高过最高价"), ({"last": 149.99}, "低过最低价"), ({"last": 154.5}, ""), ({"last": 154.5049}, ""), ({"last": 150}, ""),
         ({"last": None}, "没拿到现价"), ({"source": "bar_close"}, "没拿到现价"), ({"stale": True}, "没拿到现价"), ({"delayed": True}, ""),
     ],
 )  # fmt: skip
@@ -196,8 +196,12 @@ def test_new_ones_start_now_and_old_waiting_ones_stay(engine, monkeypatch):
     pid = save(engine.store.conn, engine.cfg.data_dir, BEFORE, item())
     assert send(plan_id=pid, shares=30).status_code == 200
     assert send(plan_id=pid, now=True).status_code == 400
+    moved = send(plan_id=pid, start=int(BEFORE.timestamp()) + 1800)
+    assert moved.status_code == 400 and "开始时间不能改" in moved.json()["error"]
     [plan] = latest(engine.store.conn)
     assert (plan["shares"], plan["start_ts"]) == (30, int(START.timestamp()))
+    engine.clock = FrozenClock(START + timedelta(seconds=5))
+    assert "已经开始" in send(plan_id=pid, shares=60).json()["error"]
 
 
 def test_page_and_api(engine, monkeypatch):

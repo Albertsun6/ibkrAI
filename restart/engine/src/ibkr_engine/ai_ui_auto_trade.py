@@ -90,6 +90,8 @@ def check(engine: Any, params: dict[str, Any], context: dict[str, Any] | None) -
     params["symbol"] = symbol.upper()
     if not set(params) - {"symbol"}:
         return None
+    if params["symbol"] == "MNQ":
+        return bad("invalid_symbol", "MNQ 在合天里没有现价，暂时不能建自动交易，请告诉用户")
     if "start_time" in params or params.get("day", "today") != "today":
         return bad("invalid_param", "自动交易现在只能从现在开始，不能定以后的时间，请告诉用户，问要不要现在就开始")
     params.pop("day", None)

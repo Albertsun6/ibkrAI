@@ -258,7 +258,8 @@
   function blocked(p) {
     if (!form.now) return "";
     var last = ctx.priceNow(p.symbol);
-    if (last == null) return "没拿到现价，不能挂";
+    if (last == null) return p.symbol === "MNQ" ? "MNQ 在这里没有现价，暂时不能建" : "没拿到现价，不能挂";
+    last = Math.round(last * 100) / 100;
     return last > p.high ? "现价 " + ctx.money(last) + " 高过最高价 " + ctx.money(p.high) + "，不能挂" : last < p.low ? "现价 " + ctx.money(last) + " 低过最低价 " + ctx.money(p.low) + "，不能挂" : "";
   }
   function guard(p) {
@@ -345,10 +346,10 @@
     followClock();
     var p = values();
     if (!p) { say(crossed() ? CROSSED : "最高、最低都要填"); return focusOn("at-high"); }
-    if (!(p.shares > 0) || p.shares % 3) { say("数量要是 3 的倍数，因为分三档挂单"); return focusOn("at-shares"); }
     var why = blocked(p);
     form.waiting = !!why && ctx.priceNow(p.symbol) == null;
     if (why) return say(why);
+    if (!(p.shares > 0) || p.shares % 3) { say("数量要是 3 的倍数，因为分三档挂单"); return focusOn("at-shares"); }
     Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.wasOwn || (form.setLow && form.setHigh) });
     if (form.live) { p.live = true; p.book = ctx.real() ? "live" : "paper"; }  // 页面上写的是哪个盘，和现在连的对不上就不收
     if (form.now) p.now = true;

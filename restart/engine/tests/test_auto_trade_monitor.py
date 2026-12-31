@@ -184,3 +184,28 @@ def test_a_waiting_plan_keeps_its_start_when_edited():
       w.AutoTradeForm.openPlan(ctx, null, ctx.plans()[0]); put(); await wait(); await go();
       out.old = [sent[0].plan_id, sent[0].start - now, !!sent[0].now]; out.copy = [sent[1].plan_id, sent[1].now, sent[1].start <= now + 60, sent[1].end - now]""")
     assert out == {"old": ["p1", 7200, False], "copy": ["", True, True, 14400]}
+
+
+def test_voice_without_shares_also_waits_for_a_price():
+    """实盘、没说股数、一开始没有现价：价到了填上推荐的股数，再弹确认框。"""
+    out = stage("""
+      await open({}, {});
+      let q = null; routes["/api/picks/quotes"] = () => ({ ok: true, rows: q ? [{ symbol: "ABCD", price_source: "session", last: q }] : [] });
+      el("at-high").value = "104"; el("at-low").value = "100"; el("at-strategy").value = "1";
+      w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 100, high: 104, live: true, ai: true }); el("at-shares").value = "";
+      await wait(); await wait(); out.first = [!!dialog, el("at-err").textContent];
+      q = 102; await ctx.pull("ABCD"); out.second = !!dialog""")
+    assert out == {"first": [False, "没拿到现价，不能挂"], "second": True}
+
+
+def test_new_price_does_not_wake_the_button_while_submitting():
+    out = stage("""
+      await open({}, {});
+      routes["/api/picks/quotes"] = () => ({ ok: true, rows: [{ symbol: "ABCD", price_source: "session", last: 102 }] });
+      w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 100, high: 104, shares: 30, live: true });
+      el("at-high").value = "104"; el("at-low").value = "100"; el("at-shares").value = "30"; el("at-strategy").value = "1"; await wait();
+      w.AutoTradeForm.onClick({ target: el("x") }, (n) => n === "save" ? "1" : null);
+      let answer; routes["/api/auto-trade/plans"] = () => new Promise((r) => { answer = r; });
+      dialog.onOk(); await wait(); await ctx.pull("ABCD"); out.busy = el("at-save").disabled;
+      answer({ ok: false, error: "没存上" }); await wait(); await ctx.pull("ABCD"); out.after = el("at-save").disabled""")
+    assert out == {"busy": True, "after": False}

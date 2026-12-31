@@ -101,7 +101,7 @@ def register_auto_trade_routes(
                 raise auto_trade.PlanError("合天现在连的是" + ("模拟盘" if paper else "实盘") + "，和页面上的不一样。刷新页面再提交")
             symbol = str(body.get("symbol") or "").strip().upper()
             rows = engine.desk_quotes(extra_symbols=[symbol])["rows"] if symbol and body.get("now") else []
-            auto_trade.check_new(body, next((r for r in rows if r["symbol"] == symbol), None))
+            auto_trade.check_new(body, next((r for r in rows if r["symbol"] == symbol), None), auto_trade.latest(conn))
             real = bool(body.get("live")) and ok and not paper
             if real:
                 engine.auto_trade_live.set_account(engine.cfg, engine.broker.managed_accounts())
