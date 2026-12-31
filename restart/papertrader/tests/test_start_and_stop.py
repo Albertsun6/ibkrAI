@@ -64,7 +64,7 @@ def test_the_rest_keeps_waiting_and_fills_up(rig, price, cap):
 
 
 def test_a_slow_drip_is_not_an_order_storm(rig, monkeypatch):
-    """一股一股地成交，也不会把一分钟的次数用光；后来到手的并进原来那组，挂单不会越堆越多。"""
+    """一股一股地成交，也不会把一分钟的次数用光；隔的时间每次翻倍，挂单不会越堆越多。"""
     monkeypatch.setattr(guard, "time", NS(monotonic=lambda: rig.ib.now))
     partly(rig, 100.0, 1)
     most = 0
@@ -72,29 +72,69 @@ def test_a_slow_drip_is_not_an_order_storm(rig, monkeypatch):
         rig.wait(5, 100.0)
         most = max(most, sum(x.state == "live" and x.side < 0 for x in rig.ib.book.values()))
         assert rig.covered() == rig.ib.pos
-    assert not rig.r.holds and rig.r.state == "运行" and rig.ib.pos == rig.r.net > 3 and most <= 21
+    assert not rig.r.holds and rig.r.state == "运行" and rig.ib.pos == rig.r.net > 3 and most <= 48
 
 
-@pytest.mark.parametrize("bad", [("stop",), ("take", "stop", "clock")])
-def test_refused_growth_still_leaves_every_share_covered(rig, bad):
-    """并进原来那组时改单被拒：差的几股马上另有止损护着，也不反复重试。"""
-    partly(rig, 100.3, 40)
-    rig.wait(5, 100.3)
-    place = rig.ib._place
+def test_no_extra_stops_when_the_rest_fills_before_the_cancel(rig):
+    """撤单还没到，剩下的已经成交：附带的止损按整张算，不再多补，也不会反手。"""
+    rig.go()
+    rig.wait(5, 102.0)
+    rig.ib.hang_cancel, rig.ib.cap = True, 40
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.settle()
+    assert rig.ib.pos == 40 == rig.covered()
+    rig.ib.hang_cancel, rig.ib.cap = False, 10**9
+    rig.ib.trade(100.4)
+    rig.gw.pump(0)
+    rig.settle()
+    assert rig.ib.pos == 100 == rig.covered()
+    rig.ib.trade(97.9)
+    assert rig.ib.pos == 200  # 另外两档照常买进，手里这 100 股只平一次
 
-    def refuse(m):
-        if m.orderId in rig.ib.book and m.order.orderRef.endswith(bad):
-            return rig.ib.say("error", m.orderId, 0, 201, "no", "")
-        place(m)
 
-    rig.ib._place = refuse
-    while rig.ib.pos == 40:
-        rig.wait(5, 100.3)
-    n = len(rig.ib.sent)
-    for _ in range(8):
-        assert rig.covered() == rig.ib.pos == 80
-        rig.wait(5, 100.3)
-    assert "改单被拒" in rig.r.holds["trouble"] and len(rig.ib.sent) - n <= 3
+@pytest.mark.parametrize("kind", ["E", "GE"])
+def test_the_rest_does_not_go_back_in_after_a_stop(tmp_path, kind):
+    """只成交一部分，剩下的还没重挂就打了止损：行情线断着、规则没来得及收回，也不能再进场。"""
+    grid = kind == "GE"
+    rig = Rig(Store(tmp_path), plans=[plan(strategy="2", shares=600)] if grid else None)
+    if grid:
+        rig.go()
+        rig.wait(70, 102.0)
+        price = max(x.price for x in rig.live("entry") if rig.t.orders[x.oid].book[0] == "g" and x.side > 0)
+        rig.ib.cap = 1
+        rig.bar(price)
+        assert any(k[0] == "g" and v for k, v in rig.r.pos.items())
+    else:
+        partly(rig, 100.0)
+    rig.ib.cap = 10**9
+    was = set(rig.ib.book)
+    rig.ib.trade(97.9)
+    rig.gw.pump(0)
+    rig.ib.now += 20  # 没有新的行情线，规则一步没走
+    for f in rig.t.feeds.values():
+        f.bar_at = rig.ib.now
+    rig.settle()
+    fresh = [x for x in rig.ib.book.values() if x.oid not in was and x.ref.endswith("entry") and x.side > 0 and rig.t.orders[x.oid].book[0] == ("g" if grid else "b")]
+    assert not fresh
+
+
+def test_the_rest_waits_for_every_fill_message(rig):
+    """撤单确认先到、最后几笔成交明细迟到很久：数清楚之前不重挂，加起来不超过计划。"""
+    partly(rig, 100.4)
+    e = next(o for o in rig.t.orders.values() if o.kind == "entry" and o.filled)
+    e.ib_filled = 60
+    rig.wait(60, 100.4)
+    assert sum(o.want == e.want for o in rig.t.orders.values() if o.kind == "entry") == 1
+
+
+def test_attached_orders_gone_with_our_cancel_are_not_counted_as_lost(rig):
+    partly(rig, 100.0)
+    rig.r.lost = []
+    e = next(o for o in rig.t.orders.values() if o.kind == "entry" and o.filled)
+    for x in [x for x in rig.r.mine(rig.t) if x.parent == e.oid]:
+        rig.r.on_dead(rig.t, x, "")
+    assert e.ending and not rig.r.lost
 
 
 # ---------- 到点平仓 ----------
@@ -126,6 +166,21 @@ def test_a_late_position_report_does_not_stop_the_close(tmp_path):
     while rig.ts < STOP:
         rig.bar(100.1)
     assert rig.ib.pos == 0 and rig.r.state == "已结束"
+
+
+@pytest.mark.parametrize(("held_at", "traded_at", "can"), [(50, 40, 0), (40, 50, 100)])
+def test_newer_of_position_and_fill_wins(rig, held_at, traded_at, can):
+    """比的是成交发生的时间，不是收到的时间：别处平掉的 0 先到、旧成交后到，照 0 算；持仓给全以后才成交的，信自己的账。"""
+    rig.go()
+    r = rig.r
+    rig.ib.now = float(T0 + held_at)
+    rig.t.on_position(77, 0)
+    rig.t.on_positions()
+    rig.ib.now = float(T0 + 60)
+    e = next(o for o in rig.t.orders.values() if o.kind == "entry" and o.side > 0)
+    rig.t.on_exec(e.oid, "z1.01.01", 1, 100, 100.4, float(T0 + traded_at))
+    rig.t.off_since[r.plan["plan_id"]] = 0.0
+    assert rig.t.closable(r, 100) == can
 
 
 def test_closed_elsewhere_is_still_not_closed_again(tmp_path):

@@ -323,6 +323,7 @@ class Gateway(EWrapper):
         self._put(self.t.on_position, int(contract.conId), int(position))
 
     def positionEnd(self) -> None:  # noqa: N802
+        self._put(self.t.on_positions)
         self._put(self._done, "positions")
 
     def accountSummary(self, reqId, account, tag, value, currency) -> None:  # noqa: N802, N803

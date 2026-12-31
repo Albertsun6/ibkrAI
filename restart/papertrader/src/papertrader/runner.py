@@ -36,7 +36,7 @@ STOP_WAIT = 5       # 过了止损价多久还没平掉，就改由程序平
 BARE_WAIT = 15      # 手里有股票没有止损，最多忍多久
 SLACK = 0.01        # 止损限价单的限价比触发价再让 1%
 ECHO = 10           # 进场单或同组的一张成交后，另外几张的数量由盈透自己调，等它几秒再说
-AGAIN = 15          # 只成交一部分的进场单撤掉后，剩下的隔这么久再挂，免得一股一股成交时撤了又挂
+AGAIN = 15          # 只成交一部分的进场单撤掉后，剩下的隔这么久再挂，之后每次翻倍，免得一股一股成交时越挂越多
 GRACE = 10          # 到截止时间后，等盈透那边的到点单几秒
 TRIO = {"stop": "stop", "guard": "stop", "take": "take", "clock": "clock"}  # 一组三张
 EDITABLE = {"low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts"}  # 盘中能改的
@@ -294,6 +294,10 @@ class Runner:
     def on_fill(self, t: Any, o: Order, f: Fill) -> None:
         o.filled += f.qty
         o.changed = t.now()
+        if o.kind == "entry" and o.done:  # 分几笔买齐的，附带的几张之前报小过，现在都按整张生效；不等盈透报回来，免得多补止损
+            for x in self.mine(t):
+                if x.parent == o.oid and not x.filled and not x.done:
+                    x.qty, x.changed = x.size, t.now()
         self.fills.append(f)
         r = self.rules
         w = r.wants.get(o.want) if r else None
@@ -429,11 +433,17 @@ class Runner:
             if o is not None:
                 if not go or o.left != w.quantity - w.got or self._outdated(t, o, w):
                     t.cancel(o)
-            elif go and self.plan["end_ts"] - now > 5 and not any(x.want == w.client_order_id and x.filled and now - x.asked < AGAIN for x in self.mine(t)):
+            elif go and self.plan["end_ts"] - now > 5 and not self._resting(t, w):
                 q = w.quantity - w.got
                 stop, goal = self.rules.levels(w.book, w.side)
                 e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])
                 t.send(e, *self._trio(t, w.book, w.side, q, stop, goal, parent=e.oid))
+
+    def _resting(self, t: Any, w: Want) -> bool:
+        """这张先不（重新）挂：刚打过止损、规则还没来得及收回；或者只成交一部分，还没隔够时间。"""
+        r = self.rules
+        old = [x for x in self.mine(t) if x.want == w.client_order_id and x.filled]
+        return (r.off[w.side] if w.role[0] == "E" else r.broke) or bool(old) and t.now() - max(x.asked for x in old) < AGAIN * 2 ** (len(old) - 1)
 
     def _outdated(self, t: Any, o: Order, w: Want) -> bool:
         """改过计划后，这张进场单或它带的几张还是老的。"""
@@ -514,9 +524,6 @@ class Runner:
             sizes[oca] = min(room, max(0, max(x.size for x in xs) - sum(x.filled for x in xs)))
             room -= sizes[oca]
         room -= sum(o.filled for o in partial) + sum(leaving.values())  # 旧的撤掉之前不配新的，免得两张都成交；这几股先由单独的止损护着
-        whole = (k for k, xs in groups.items() if sizes[k] and all(x.state == "live" and not (x.parent or x.filled or x.ending or x.refused) for x in xs))
-        if room > 0 and not wait and (oca := next(whole, "")):  # 并进已经配好的那组，免得一笔配一组，挂单越堆越多
-            sizes[oca], room = sizes[oca] + room, 0
         stops = [o for o in work if o.kind == "solo" or TRIO[o.kind] == "stop"]
         for oca, q in sizes.items():
             have = {TRIO[o.kind]: o for o in work if o.oca == oca}
@@ -529,7 +536,7 @@ class Runner:
                     new_terms = {}
                     if o.rev != self.rev:  # 盘中改过计划，在原单上改
                         new_terms, o.rev = self._new_terms(o, stop, goal), self.rev
-                    if o.left != q and not (o.refused and o.left < q) or new_terms:  # 改大被拒过就不再试，差的由单独的止损补
+                    if o.left != q or new_terms:
                         t.change(o, qty=o.filled + q, **new_terms)
             if q and not wait:
                 new = self._trio(t, key, s, q, stop, goal, oca=oca, skip=have)
@@ -711,7 +718,7 @@ class Runner:
                 self.trouble(f"{NAMES[o.kind]}单被拒：{why}")
             elif not e.ending and not e.done and now < self.plan["end_ts"] - 5:  # 没给原因也一样；进场单自己也没了的，原因随后补上
                 self.trouble(GONE)
-        else:
+        elif why or not (o.parent and t.orders[o.parent].ending and t.orders[o.parent].left):  # 进场单是我们撤的，附带的跟着没了是正常的
             self.lost = [x for x in self.lost if now - x < 60] + [now]
             if why:  # 同一组的另一张成交后，这张自动撤掉是正常的，没有原因
                 self.hold_off(t, o)

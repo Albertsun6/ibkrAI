@@ -571,8 +571,10 @@ def test_entry_filled_in_pieces_leaves_the_group_alone(rig):
     rig.go()
     rig.wait(5, 102.0)
     rig.ib.cap, rig.ib.hang_cancel = 60, True
-    rig.wait(10, 100.4)
-    rig.ib.cap, rig.ib.hang_cancel = 10**9, False
+    rig.wait(5, 100.4)
+    rig.ib.hang_cancel = False
+    rig.wait(5, 100.4)
+    rig.ib.cap = 10**9
     rig.wait(10, 101.6)
     assert not rig.r.holds.get("trouble") and rig.ib.pos == 100
     assert len(rig.live("entry")) == 5 and rig.covered() == 100
