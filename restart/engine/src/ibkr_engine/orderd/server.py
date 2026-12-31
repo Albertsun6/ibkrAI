@@ -286,7 +286,7 @@ class Server:
                     order.orderId, order.clientId = nums[i], self.cid
                     if parent is not None:
                         order.parentId = nums[parent]
-                    if not self._send(cmd_id, i, nums[i], lambda c=contract, o=order: self.client.place(o.orderId, c, o), order.orderRef):
+                    if not self._send(cmd_id, i, nums[i], lambda c=contract, o=order: self.client.place(o.orderId, c, o), "" if order.whatIf else order.orderRef):
                         break
             self.next_id = max(self.next_id, taker.next)
         except NoLock as exc:

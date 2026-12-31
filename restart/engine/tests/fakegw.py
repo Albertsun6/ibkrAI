@@ -16,7 +16,8 @@ from ibapi.common import PROTOBUF_MSG_ID
 from ibapi.message import IN, OUT
 from ibapi.protobuf import (
     CancelOrderRequest_pb2, CompletedOrder_pb2, CompletedOrdersEnd_pb2, ErrorMessage_pb2, ExecutionDetails_pb2, ExecutionDetailsEnd_pb2,
-    ManagedAccounts_pb2, NextValidId_pb2, OpenOrder_pb2, OpenOrdersEnd_pb2, OrderStatus_pb2, PlaceOrderRequest_pb2, StartApiRequest_pb2,
+    ManagedAccounts_pb2, NextValidId_pb2, OpenOrder_pb2, OpenOrdersEnd_pb2, OrderStatus_pb2, PlaceOrderRequest_pb2, Position_pb2, PositionEnd_pb2,
+    StartApiRequest_pb2,
 )
 
 PLACE, CANCEL = int(OUT.PLACE_ORDER), int(OUT.CANCEL_ORDER)
@@ -45,6 +46,7 @@ class Gw:
         self.done: list[tuple[int, int]] = []
         self.execs: list[tuple[int, int, int]] = []
         self.got: list[tuple[int, int, int]] = []    # (编号, 动作, 单号)，按到达先后
+        self.positions: dict[int, tuple[str, float]] = {}  # 合约号 → (代码, 股数)
         self.quiet = False                           # 收了不回话
         self.cut_after = 0                           # 收到第几张下单后断线
         self.reject: dict[int, tuple[int, str]] = {} # 第几张下单 → 报错
@@ -147,6 +149,12 @@ class Gw:
             for e in self.execs:
                 self._exec(cid, e)
             self.say(cid, IN.EXECUTION_DATA_END, ExecutionDetailsEnd_pb2.ExecutionDetailsEnd(reqId=1))
+        elif mid == int(OUT.REQ_POSITIONS):
+            for con, (symbol, qty) in self.positions.items():
+                m = Position_pb2.Position(account=self.accounts, position=str(qty), avgCost=100.0)
+                m.contract.conId, m.contract.symbol, m.contract.secType, m.contract.currency = con, symbol, "STK", "USD"
+                self.say(cid, IN.POSITION_DATA, m)
+            self.say(cid, IN.POSITION_END, PositionEnd_pb2.PositionEnd())
         return cid
 
     @staticmethod
@@ -224,6 +232,7 @@ class Gw:
         m.contract.CopyFrom(self.book[e[:2]].contract)
         m.execution.clientId, m.execution.orderId, m.execution.execId = e[0], e[1], f"e{e[0]}.{e[1]}"
         m.execution.shares = m.execution.cumQty = str(e[2])
+        m.execution.side = "SLD" if self.book[e[:2]].order.action == "SELL" else "BOT"
         m.execution.permId = self.perm(e[:2])
         self.say(to, IN.EXECUTION_DATA, m)
 

@@ -31,7 +31,6 @@ def ask(engine, monkeypatch):
     engine.cfg = replace(engine.cfg, trading_enabled=True)
     monkeypatch.setattr(engine, "_resolve_one_stock", lambda s: ({"con_id": 1, "primary_exchange": "NASDAQ"}, ""))
     monkeypatch.setattr("ibkr_engine.trading.submit.paper_account_guard_error", lambda *a, **k: "")
-    monkeypatch.setattr("ibkr_engine.trading.submit._await_what_if", lambda b, c, oid: c.what_if_result)
 
     def run(refuse, body=BODY):
         engine.order_client = _Account(refuse)

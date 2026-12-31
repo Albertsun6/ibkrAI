@@ -127,6 +127,8 @@ def test_claim_and_void_race_has_one_winner(tmp_path):
     for i in range(rounds):  # 每条都两边同时抢
         led.put(f"c{i}", "d", "place", {}, 60)
         gun.wait(20)
+        if i % 3 == 0:  # 电脑忙时总是同一边快，让它几次
+            time.sleep(0.002)
         if led.void(f"c{i}"):
             voided.add(f"c{i}")
         gun.wait(20)

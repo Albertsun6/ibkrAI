@@ -311,7 +311,10 @@ def orchestrate_flatten_pre_submit(
                     }
                 manual_perm_ids.append(pid)
 
+        desk = getattr(rt, "order_desk", None)
         if engine_targets or manual_perm_ids:
+            if desk is not None:
+                desk.flatten_begin(prepared.symbol, int(prepared.con_id or 0))
             cancel_res = execute_panel_bind_cancel(
                 rt.store,
                 rt.cfg,
@@ -348,6 +351,14 @@ def orchestrate_flatten_pre_submit(
                     req_open(force=True)
                 except Exception:
                     pass
+
+        # 撤单时可能已经成交了一些。挂单和成交没拉齐，就算不准还剩多少，不能平。
+        if desk is not None and not desk.fresh():
+            return None, {
+                "ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet,
+                "message": "没拿到最新的成交，算不准还剩多少，平仓单没有发" + cancelled_note(list(prepared.sheet.get("cancelled_orders") or [])),
+                "toast": "平仓单没发",
+            }  # fmt: skip
 
         # 撤单完成后强制重读最新净持仓，严防部分成交后超卖反手
         live_qty = position_qty(rt, prepared)

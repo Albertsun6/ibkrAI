@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ibkr_engine.trading.submit import OutboundContract, OutboundOrder, SubmitPermit, _send_cancel
+from ibkr_engine.trading.submit import OutboundContract, OutboundOrder
 
 
 def _draft():
@@ -35,37 +35,6 @@ def test_outbound_objects_have_encoder_fields_and_no_account():
     assert getattr(order, "firmQuoteOnly", False) is False
     assert order.account == ""
     assert not getattr(contract, "account", "")
-
-
-def test_cancel_sends_order_cancel_when_client_takes_two_arguments():
-    pytest.importorskip("ibapi")
-    from ibapi.order_cancel import OrderCancel
-
-    class NewClient:
-        def __init__(self) -> None:
-            self.args = None
-
-        def cancelOrder(self, order_id, order_cancel):  # noqa: N802
-            self.args = (order_id, order_cancel)
-
-    client = NewClient()
-    _send_cancel(client, SubmitPermit("draft-1", "cancel", 42, True))
-    assert client.args[0] == 42
-    assert isinstance(client.args[1], OrderCancel)
-    assert client.args[1].manualOrderCancelTime == ""
-
-
-def test_cancel_falls_back_when_ibapi_takes_one_argument():
-    class OldClient:
-        def __init__(self) -> None:
-            self.calls: list[int] = []
-
-        def cancelOrder(self, order_id):
-            self.calls.append(order_id)
-
-    client = OldClient()
-    _send_cancel(client, SubmitPermit("draft-1", "cancel", 42, True))
-    assert client.calls == [42]
 
 
 def test_ibapi_encodes_outbound_order_without_attribute_error():

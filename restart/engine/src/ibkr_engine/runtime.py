@@ -107,7 +107,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         self.cfg = cfg
         self.store = store
         self.broker = broker
-        self.order_client = None
+        self.order_client = None  # 下单程序的接头。空着就不能下单
+        self.order_desk = None
         self.strategy = strategy
         self.notifier = notifier
         self.grokbot = grokbot if grokbot is not None else GrokBotNotifier(
@@ -209,7 +210,11 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         return cls(cfg, store, make_broker(cfg, broker), strat, hook, clock=clock)
 
     def start(self) -> None:
+        self._open_order_desk()
         try:
+            from ibkr_engine.trading import handover
+
+            handover.settle(self.store, self.order_desk.client.ledger if self.order_desk else None, startup=True)
             self.store.recover_stuck_submits()
         except Exception:
             log.exception("恢复卡在正在提交的草稿失败")
@@ -227,6 +232,18 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         from ibkr_engine.web.tailscale import warn_if_funnel_on
 
         warn_if_funnel_on(panel_auth=self.cfg.panel_auth)
+
+    def _open_order_desk(self) -> None:
+        from ibkr_engine import order_desk
+
+        if not order_desk.wanted(self.cfg, self.broker):
+            return
+        try:
+            self.order_desk = order_desk.OrderDesk(self)
+            self.order_client = self.order_desk.client
+            self.order_desk.tick()
+        except Exception:
+            log.exception("下单程序没接上，先不能下单")
 
     def _start_news_monitor(self) -> None:
         from ibkr_engine import features
@@ -267,6 +284,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 self.news_monitor.stop()
             except Exception:
                 pass
+        if self.order_desk is not None:
+            self.order_desk.close()
         try:
             self.broker.disconnect()
         except Exception:
@@ -532,6 +551,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                         self._retire_failed_panel_audit(draft_id, {**early, "ok": False})
                     return early
             res = self._confirm_locked(draft_id, credential, ack_warnings=ack_warnings)
+        if self.order_desk is not None and res.get("ok"):
+            self.order_desk.flatten_end()
         if gone and not res.get("ok") and res.get("status") not in {"reconcile_required", "partial_rejected"}:
             res["message"] = f"{res.get('message') or '平仓单没发出去'}{cancelled_note(gone)}"
         return res
@@ -1074,6 +1095,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
         if leaving:
             self._after_maintenance()
+        if self.order_desk is not None:
+            self._step(self.order_desk.tick)
         self._step(self._maybe_backup)  # 没连上 Gateway 的日子也要备份
 
         if not self.broker.is_connected():
@@ -1535,30 +1558,36 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
         bdir = resolve_db_backups_dir(self.store.conn)
         maybe_daily_backup(self.store, bdir.parent if bdir else getattr(self.cfg, "data_dir", None), (self.cfg.root / "config") if getattr(self.cfg, "root", None) else None, day)
 
+    def observe_order(self, order: Any) -> None:
+        """一张单现在什么样，照着更新草稿、发通知。"""
+        before = self.store.match_open_order(order, engine_client_id=self.cfg.ib_client_id)
+        prev = before.state if before is not None else None
+        try:
+            updated = self.store.observe_order(order, engine_client_id=self.cfg.ib_client_id)
+        except IllegalTransition:
+            log.exception("观察订单状态转移失败 ib_order_id=%s", order.ib_order_id)
+            return
+        if updated is not None:
+            self._remember_ib_warnings(updated, int(order.ib_order_id))
+            updated = self.store.get_draft(updated.id) or updated
+        if (
+            updated is not None
+            and prev == DraftState.PENDING_CONFIRM
+            and updated.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}
+        ):
+            self._grok(EVENT_DRAFT_MATCHED, updated)
+        if updated is not None and prev != updated.state:
+            if updated.state == DraftState.PARTIAL_FILL:
+                self._grok(EVENT_DRAFT_PARTIAL, updated)
+            elif updated.state == DraftState.FILLED:
+                self._grok(EVENT_DRAFT_FILLED, updated)
+
     def _observe(self) -> None:
         for order in self.broker.open_orders():
-            before = self.store.match_open_order(order, engine_client_id=self.cfg.ib_client_id)
-            prev = before.state if before is not None else None
-            try:
-                updated = self.store.observe_order(order, engine_client_id=self.cfg.ib_client_id)
-            except IllegalTransition:
-                log.exception("观察订单状态转移失败 ib_order_id=%s", order.ib_order_id)
-                continue
-            if updated is not None:
-                self._remember_ib_warnings(updated, int(order.ib_order_id))
-                updated = self.store.get_draft(updated.id) or updated
-            if (
-                updated is not None
-                and prev == DraftState.PENDING_CONFIRM
-                and updated.state in {DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED}
-            ):
-                self._grok(EVENT_DRAFT_MATCHED, updated)
-            if updated is not None and prev != updated.state:
-                if updated.state == DraftState.PARTIAL_FILL:
-                    self._grok(EVENT_DRAFT_PARTIAL, updated)
-                elif updated.state == DraftState.FILLED:
-                    self._grok(EVENT_DRAFT_FILLED, updated)
-        for ex in self.broker.executions():
+            self.observe_order(order)
+        from ibkr_engine.trading import handover
+
+        for ex in [] if handover.in_hand(self.store) else self.broker.executions():
             try:
                 ask = getattr(self.broker, "execution_from_request", None)
                 from_request = bool(ask(ex.exec_id)) if callable(ask) else False
@@ -1570,6 +1599,8 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
                 )
             except IllegalTransition:
                 log.exception("观察成交状态转移失败 exec=%s", ex.exec_id)
+        if self.order_desk is not None:
+            self.order_desk.settle()
         from ibkr_engine.trading.reconcile import reconcile_pending_drafts
 
         reconcile_pending_drafts(self.store, self.broker, engine_client_id=self.cfg.ib_client_id)

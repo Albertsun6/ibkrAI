@@ -47,6 +47,7 @@ from ibkr_engine.constants import (
 )
 from ibkr_engine.display_tz import LEGACY_DISPLAY_TIMEZONE, resolve_display_timezone
 from ibkr_engine.account_ledger import provisional_mode
+from ibkr_engine.models import AUTO_TRADE_CLIENT_IDS
 from ibkr_engine.personal import (
     DEFAULT_ENGINE_YAML,
     PersonalDirError,
@@ -191,6 +192,8 @@ class EngineConfig:
     display_timezone: str = LEGACY_DISPLAY_TIMEZONE
     # 新安装：模拟盘或实盘跟着 Gateway 登录的账户走，account_mode 是当前账本的种类（见 account_ledger）。
     follow_account: bool = False
+    # 合天自己连盈透用的编号，只看不发。手动单归 ib_client_id，由下单程序占着。
+    ib_view_client_id: int = 0
 
     @property
     def is_paper(self) -> bool:
@@ -394,6 +397,11 @@ def load_config(
     )
     if client_id == 0 or master == 0:
         raise ConfigError("account.client_id / master_client_id 不能是 0（会绑定 TWS 手工单）")
+    taken = {0, 71, 72, *AUTO_TRADE_CLIENT_IDS, client_id}
+    free = next(n for n in range(client_id + 10, client_id + 20) if n not in taken)
+    view = _as_int(os.environ.get("IBKR_ENGINE_IB_VIEW_CLIENT_ID") or _nested(raw, "account", "view_client_id"), free)
+    if view in taken:
+        raise ConfigError(f"account.view_client_id 不能是 {view}：这个编号要留给下单用")
     reconcile = _as_float(
         os.environ.get("IBKR_ENGINE_RECONCILE_SEC") or _nested(raw, "ib", "reconcile_sec"),
         DEFAULT_RECONCILE_SEC,
@@ -439,6 +447,7 @@ def load_config(
         ib_terminal=terminal,
         ib_client_id=client_id,
         master_client_id=master,
+        ib_view_client_id=view,
         cushion_yellow=_as_float(_nested(raw, "risk", "cushion_yellow"), DEFAULT_CUSHION_YELLOW),
         cushion_orange=_as_float(_nested(raw, "risk", "cushion_orange"), DEFAULT_CUSHION_ORANGE),
         cushion_red=_as_float(_nested(raw, "risk", "cushion_red"), DEFAULT_CUSHION_RED),

@@ -387,14 +387,14 @@ def test_construct_before_write_ahead_and_three_state_reconcile_lifecycle(cfg, s
     fake.bump_orders_snapshot_seq()
     clock.advance(35)
     settled = reconcile_pending_drafts(store, eng.broker, engine_client_id=eng.cfg.ib_client_id)
-    assert settled >= 2
+    assert settled == 1
     assert not (store.get_draft(d_net.id).extra or {}).get("reconcile_required")
     assert store.get_draft(d_net.id).state == DraftState.SUBMITTED
 
-    # cm1 生成的草稿在发单后新快照完成 + 过宽限期后仍不在挂单/本引擎成交中 -> 自动收敛为 reconciled_absent + CANCELLED
+    # 盈透那边没看到，不等于没发：只有下单程序的账本能说「没发」，这里留着待对账
     cm1_draft = store.get_draft(cm1["draft_id"])
-    assert cm1_draft.state == DraftState.CANCELLED
-    assert (cm1_draft.extra or {}).get("reconciled_absent") is True
+    assert cm1_draft.state == DraftState.SUBMITTED
+    assert (cm1_draft.extra or {}).get("reconcile_required") is True
 
 
 def test_manual_client0_amend_fail_closed_conid_duplicate_and_echo(cfg, store, clock, fake, monkeypatch):
@@ -670,29 +670,6 @@ def test_dropped_connection_is_never_reported_as_sent(cfg, store, clock, fake):
         assert out["ok"] is False and "没发出去" in out["message"]
     finally:
         broker.disconnect()
-
-
-def _connected(gw, answers) -> None:
-    seq = iter(answers)
-    gw.isConnected = lambda: next(seq)
-
-
-def test_every_leg_checks_the_connection():
-    gw = _TransportFailGateway()
-    _connected(gw, [True, False])
-    order = SimpleNamespace()
-    submit._send_place(gw, submit.SubmitPermit("d", "place", 1, True), None, order)
-    with pytest.raises(OrderSubmitForbidden, match="没发出去"):
-        submit._send_place(gw, submit.SubmitPermit("d", "place", 2, True), None, order)
-    assert [oid for oid, _ in gw.placed] == [1]
-
-
-def test_cancel_while_disconnected_is_not_reported_as_cancelled():
-    gw = _TransportFailGateway()
-    _connected(gw, [False])
-    with pytest.raises(OrderSubmitForbidden, match="没发出去"):
-        submit._send_cancel(gw, submit.SubmitPermit("d", "cancel", 1, True))
-    assert gw.cancelled == []
 
 
 @pytest.mark.parametrize("at_broker", [True, False])

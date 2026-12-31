@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
 import time
 import uuid
@@ -61,9 +62,12 @@ class _Acks(IbapiWhatIfContractsMixin):
         self._whatif_done: dict[int, dict[str, Any]] = {}
         self._whatif_warnings: dict[int, list[str]] = {}
         self._order_messages: dict[int, list[str]] = {}
+        self._last_whatif_states: dict[int, dict[str, Any]] = {}
 
 
 class OrderClient:
+    hands_to_orderd = True  # submit.py 只认这个，合天自己的连接交不出去
+
     def __init__(self, ledger_path: Path, status_path: Path, client_id: int, on_events: Callable[[list[Any]], None] = lambda rows: None, after: int = 0) -> None:
         """on_events 收到一批事件，由它处理并记下看到第几条；抛错就下次从原处重来。after 是上次看到的。"""
         self.path, self.status_path, self.client_id, self.on_events, self.seen = Path(ledger_path), Path(status_path), client_id, on_events, after
@@ -86,17 +90,28 @@ class OrderClient:
     def status(self) -> dict[str, Any]:
         return read_status(self.status_path)
 
+    def guard_error(self, kind: str) -> str:
+        """下单前核对：在跑、连着，而且登录的就是当前账本这种账户。"""
+        got = self.status()
+        if not got["ready"]:
+            return f"{got['why'] or '下单程序还没准备好'}，没发出去"
+        return "" if got["kind"] == kind else "下单程序登录的不是当前账本的账户，没发出去"
+
+    def cancelled(self, order_id: int) -> bool:
+        """盈透已经报了「已撤」。被同组另一张连带撤掉的也算。"""
+        return self.ledger.last_status(self.client_id, int(order_id)) in ("Cancelled", "ApiCancelled")
+
     # ---------- 交出去 ----------
     def place(self, cmd_id: str, draft_id: str, legs: list[tuple[Any, Any, int | None]], *, whatif: bool = False) -> Handed:
         """legs：合约、订单、它的主单是第几张。单号由下单程序领。"""
         body = {"legs": [{"contract": pack(c), "order": pack(o), "parent": parent} for c, o, parent in legs]}
-        return self._hand(cmd_id, draft_id, "whatif" if whatif else "place", body)
+        return self._hand(cmd_id, draft_id, "whatif", body) if whatif else self._heard(self._hand(cmd_id, draft_id, "place", body), "place")
 
     def amend(self, cmd_id: str, draft_id: str, order_id: int, contract: Any, order: Any) -> Handed:
-        return self._hand(cmd_id, draft_id, "amend", {"order_id": int(order_id), "contract": pack(contract), "order": pack(order)})
+        return self._heard(self._hand(cmd_id, draft_id, "amend", {"order_id": int(order_id), "contract": pack(contract), "order": pack(order)}), "amend")
 
     def cancel(self, cmd_id: str, draft_id: str, order_ids: list[int]) -> Handed:
-        return self._hand(cmd_id, draft_id, "cancel", {"order_ids": [int(x) for x in order_ids]})
+        return self._heard(self._hand(cmd_id, draft_id, "cancel", {"order_ids": [int(x) for x in order_ids]}), "cancel")
 
     def wipe(self, cmd_id: str) -> Handed:
         """一键全撤。"""
@@ -110,8 +125,26 @@ class OrderClient:
         body = {"con_id": int(con_id), "perm_id": int(perm_id), "limit": limit, "stop": stop, "qty": qty, "expected": expected}
         return self._hand(cmd_id, draft_id, "zero_amend", body, ZERO_SEC)
 
+    def _heard(self, got: Handed, action: str) -> Handed:
+        for oid, state in zip(got.order_ids, got.states, strict=True):
+            if state != L.NOT_SENT:
+                self.expect_order_ack(oid, action)
+        return got
+
     def _hand(self, cmd_id: str, draft_id: str, kind: str, body: dict[str, Any], extra: float = 2.0) -> Handed:
-        self.ledger.put(cmd_id, draft_id, kind, body, TTL_SEC)
+        try:
+            self.ledger.put(cmd_id, draft_id, kind, body, TTL_SEC)
+            return self._wait(cmd_id, extra)
+        except sqlite3.Error as exc:
+            log.exception("指令表读写失败")
+            try:
+                if self.ledger.command(cmd_id) is None:
+                    return Handed(cmd_id, True, note=f"指令表写不进去，没发出去：{exc}")
+            except sqlite3.Error:
+                pass
+            return Handed(cmd_id, False, note=f"指令表读写失败，发没发出去说不清：{exc}")
+
+    def _wait(self, cmd_id: str, extra: float) -> Handed:
         self.bell.ring()
         end = time.monotonic() + TTL_SEC + extra
         while time.monotonic() < end:
@@ -160,6 +193,9 @@ class OrderClient:
             self.acks.expect_what_if(order_id)
             self._replay(order_id, "whatif")
         return self.acks.wait_what_if(order_id, timeout)
+
+    def what_if_states(self, order_id: int) -> dict[str, Any]:
+        return self.acks.what_if_states(order_id)
 
     def _replay(self, order_id: int, kind: str) -> None:
         for row in self.ledger.events_of(self.client_id, int(order_id), kind):

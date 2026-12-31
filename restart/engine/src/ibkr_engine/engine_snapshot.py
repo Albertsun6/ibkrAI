@@ -280,6 +280,8 @@ class EngineSnapshotMixin:
             program = getattr(self, "auto_trade_paper" if self.cfg.is_paper else "auto_trade_live", None)
             if program is not None:
                 active.extend(program.alarms())
+            if self.order_desk is not None:
+                active.extend(self.order_desk.alarms())
             active_keys = {str(item.get("key") or "") for item in active if isinstance(item, dict) and item.get("key")}
             known_retired = set(tracker.known_retired_unknown_keys()) if tracker is not None else set()
             auto_retirable = {
@@ -302,7 +304,7 @@ class EngineSnapshotMixin:
                 elif (
                     not bool(row["active"])
                     and akey not in active_keys
-                    and (akey in auto_retirable or akey.startswith(("scanner-cancel-", "auto-trade:", FLEX_ALARM_PREFIX)))
+                    and (akey in auto_retirable or akey.startswith(("scanner-cancel-", "auto-trade:", "order-desk:", FLEX_ALARM_PREFIX)))
                 ):
                     # 仅对具备数据库已恢复证据（active=0）且属于显式可自动退役白名单的残留瞬态项执行幂等清理。
                     retired.append(akey)

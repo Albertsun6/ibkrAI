@@ -648,6 +648,14 @@ class IbapiOrdersExecsMixin:
                     self._orders_snapshot = None
         return sent
 
+    def orders_pulling(self) -> bool:
+        with self._lock:
+            return self._orders_snapshot is not None
+
+    def executions_seq(self) -> int:
+        with self._lock:
+            return self._execs_seq
+
     def request_completed_orders(self, now: float | None = None, force: bool = False) -> bool:
         """纯只读拉取当日已完成/已撤/未生效委托（含 TWS 手工单，apiOnly=False），绝不绑单。"""
         if not self.is_connected() or self._session is None:

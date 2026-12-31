@@ -674,7 +674,10 @@ class EngineStore(
         if is_manual_order(order, client):
             return draft
         from ibkr_engine.trading.bracket import CHILD_ROLES, note_observed_leg, read_record, reconcile_oca_pair_state
+        from ibkr_engine.trading.handover import handing
 
+        if handing(draft):
+            return draft
         role = note_observed_leg(self, draft, order)
         if role in CHILD_ROLES:
             if bool((draft.extra or {}).get("oca_pair")):

@@ -16,6 +16,7 @@ from ibkr_engine.notify import WebhookNotifier
 from ibkr_engine.runtime import Engine
 from ibkr_engine.state_machine import EngineStore
 from helpers import enabled_example_strategy
+from old_gateway_desk import wrap
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,14 @@ def isolate_from_deployment_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("ibkr_engine.secrets.read_keychain", lambda *a, **k: None)
     monkeypatch.setattr("ibkr_engine.secrets._keychain_available", lambda: False)
     monkeypatch.setattr("ibkr_engine.secrets.hydrate_keychain_into_environ", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
+def old_gateways_as_desk():
+    """老测试直接塞假网关，这里替它们包成下单程序的接头。自己一份，不会被测试里的 undo 撤掉。"""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("ibkr_engine.trading.submit.resolve_order_client", wrap)
+        yield
 
 
 @pytest.fixture(autouse=True)

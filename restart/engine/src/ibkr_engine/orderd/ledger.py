@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_order ON events(client_id, order_id);
 CREATE INDEX IF NOT EXISTS events_cmd ON events(cmd_id);
+CREATE TABLE IF NOT EXISTS born (at REAL NOT NULL);  -- 这份表哪天建的。表丢了重建过，就不能拿「表里没有」当「没发」
 """
 
 # 指令：等着 → 领走了 → 办完；等着的还能变成作废、过期。
@@ -86,6 +87,7 @@ class Ledger:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript(SCHEMA)
+        self.db.execute("INSERT INTO born SELECT ? WHERE NOT EXISTS (SELECT 1 FROM born)", (clock(),))
 
     def close(self) -> None:
         self.db.close()
@@ -205,6 +207,16 @@ class Ledger:
         if cmd is None or cmd["state"] in (WAITING, TAKEN):
             return False
         return all(leg["state"] == NOT_SENT for leg in self.legs(cmd_id))
+
+    def born(self) -> float:
+        return float(self.db.execute("SELECT min(at) FROM born").fetchone()[0])
+
+    def last_status(self, client_id: int, order_id: int) -> str:
+        """盈透最近一次说这张单是什么状态。没说过就是空。"""
+        row = self.db.execute(
+            "SELECT body FROM events WHERE client_id=? AND order_id=? AND kind='status' ORDER BY seq DESC LIMIT 1", (client_id, order_id)
+        ).fetchone()
+        return str(json.loads(row["body"])["status"]) if row else ""
 
     def busy(self) -> bool:
         return self.db.execute("SELECT 1 FROM commands WHERE state IN (?, ?) LIMIT 1", (WAITING, TAKEN)).fetchone() is not None

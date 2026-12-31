@@ -191,6 +191,7 @@ class IbapiBroker(
         self._last_market_notify_mono = 0.0
         self._last_foreign_order_at = ""
         self._order_messages: dict[int, list[str]] = {}
+        self._execs_seq = 0  # 成交拉完过几次
         self._execs: dict[str, ObservedExecution] = {}
         self._exec_origin: dict[str, str] = {}
         self._pending_commission: dict[str, dict[str, Any]] = {}
@@ -613,6 +614,10 @@ class IbapiBroker(
             def execDetails(self, reqId, contract, execution) -> None:  # noqa: N802
                 broker._on_exec(contract, execution, from_request=execution_is_backfill(reqId))
 
+            def execDetailsEnd(self, reqId) -> None:  # noqa: N802
+                with broker._lock:
+                    broker._execs_seq += 1
+
             def commissionReport(self, commissionReport) -> None:  # noqa: N802
                 # 9.81 的回调名。10.50 改成 commissionAndFeesReport，这里留着以免旧包还在。
                 broker._on_commission(commissionReport)
@@ -811,7 +816,7 @@ class IbapiBroker(
         self._capability_requested = apply_readonly_capability(
             getattr(session, "_inner", session)
         )
-        session.connect(self.cfg.ib_host, self.cfg.ib_port, self.cfg.ib_client_id)
+        session.connect(self.cfg.ib_host, self.cfg.ib_port, self.cfg.ib_view_client_id)
         if self._thread is None or not self._thread.is_alive():
             self._thread = threading.Thread(target=session.run, name="ibapi-loop", daemon=True)
             self._thread.start()
@@ -986,7 +991,13 @@ class IbapiBroker(
             return list(self._orders.values())
 
     def open_orders_strict(self) -> tuple[list[ObservedOrder] | None, str]:
-        """单锁原子读取活动挂单快照：未连接或快照同步中一律 fail-closed。"""
+        """单锁原子读取活动挂单快照：未连接或快照同步中一律 fail-closed。
+
+        单子一有变化就会重拉，通常不到一秒。正好撞上时等一下，不让人再点一次。
+        """
+        end = time.monotonic() + 1.5
+        while self._connected and self._orders_snapshot is not None and time.monotonic() < end:
+            time.sleep(0.02)
         with self._lock:
             if not (self._connected and self._session is not None):
                 return None, "未连接 IB Gateway，拒绝操作（如遇紧急风险请使用面板一键全撤 reqGlobalCancel）"

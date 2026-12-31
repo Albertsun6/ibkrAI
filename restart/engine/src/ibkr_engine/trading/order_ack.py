@@ -173,7 +173,10 @@ def paper_account_guard_error(cfg: Any, broker: Any) -> str | None:
     """paper 模式下运行时硬校验 Gateway managedAccounts 必须全为 DU/DF 纸盘账号。
 
     跟随账户的新安装两个方向都核对：认不出、或和当前账本不是一种账户，一律拒绝。
+    单由下单程序发时，看它登录的是哪种账户，不看合天自己的连接。
     """
+    if getattr(type(broker), "hands_to_orderd", False):
+        return broker.guard_error(str(cfg.account_mode)) or None
     if getattr(cfg, "follow_account", False) is True:
         from ibkr_engine.account_ledger import follow_guard_error
 
