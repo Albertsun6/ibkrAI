@@ -980,7 +980,7 @@ html[data-market-closed="1"] .sq-dot.down {
 .dui-modal-card.is-confirm .dui-modal-foot .dui-btn { flex: 1; height: 42px; }
 .dui-modal-card.is-confirm .dui-modal-foot .dui-btn.is-primary { flex: 2; font-size: 15px; font-weight: var(--fw-semibold); }
 .dui-modal-card.is-confirm.is-warn .dui-btn.is-primary { background: var(--c-trade-sell); border-color: var(--c-trade-sell); color: #fff; }
-.dui-modal-foot .dui-btn:disabled { opacity: .52; cursor: not-allowed; }
+:is(.dui-modal-foot, .dui-dock) .dui-btn:disabled { opacity: .52; cursor: not-allowed; }
 .dui-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

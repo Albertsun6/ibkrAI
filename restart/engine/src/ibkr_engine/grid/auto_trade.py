@@ -185,6 +185,30 @@ def session_error(plan: dict[str, Any]) -> str:
     return ""
 
 
+_OLD_PRICE = ("", "none", "bar_close", "ib_close", "stale_cache", "stale_quote")  # 只有收盘价或断线前的价，和 auto-trade.js 的 isOld 一样
+
+
+def check_new(item: dict[str, Any], quote: dict[str, Any] | None, plans: list[dict[str, Any]]) -> None:
+    """新建的只能从现在开始，而且现价要在最低最高之间（等于也行）。改以前建好、还没开始的不看现价，开始时间不能动。"""
+    if not item.get("now"):
+        if item.get("plan_id"):
+            old = next((p for p in plans if p["plan_id"] == item["plan_id"]), None)
+            if old and item.get("start") != old["start_ts"]:
+                raise PlanError("开始时间不能改")
+            return
+        raise PlanError("只能从现在开始，刷新页面再提交")
+    low, high = _number(item.get("low"), "最低价"), _number(item.get("high"), "最高价")
+    q = quote or {}
+    last = q.get("last")
+    if not last or last <= 0 or q.get("stale") or (q.get("price_source") or "") in _OLD_PRICE:
+        raise PlanError("没拿到现价，不能挂")
+    last = round(last, 2)
+    if last > high:
+        raise PlanError(f"现价 {last:.2f} 高过最高价 {high:.2f}，不能挂")
+    if last < low:
+        raise PlanError(f"现价 {last:.2f} 低过最低价 {low:.2f}，不能挂")
+
+
 def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], actor: str = "", paper: bool = False, real: bool = False) -> str:
     """新建一条，或改一条还没开始的（带 plan_id）。返回 plan_id。paper：现在连着模拟盘，可以存成真下单的；real：现在连着实盘。"""
     live = bool(item.get("live"))
@@ -199,7 +223,7 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
     if type(start) is not int or type(end) is not int:
         raise PlanError("开始和截止时间都要填")
     if start <= ts and not item.get("now"):
-        raise PlanError("开始时间已经过了，要填还没到的时间")
+        raise PlanError("这条已经开始了，去监控页改" if plan_id else "开始时间已经过了")
     if start > ts + AHEAD:
         raise PlanError("开始时间最多提前 14 天填")
     if not 0 < end - start <= LONGEST:

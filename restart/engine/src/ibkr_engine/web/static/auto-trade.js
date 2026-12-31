@@ -86,6 +86,8 @@
   }
   /* 能拿来算赚亏的实时行情；旧价、延迟的不用 */
   function fresh(symbol) { var q = quotes[symbol]; return q && q.last > 0 && !q.delayed && !isOld(symbol) ? q : null; }
+  /* 能不能挂看这个价：旧价不算，延迟的算 */
+  function priceNow(symbol) { return isOld(symbol) ? null : lastOf(symbol); }
   var session = null;
   /* 这一页要盯的股票。监控页只盯那一条 */
   function wanted(extra) {
@@ -559,7 +561,7 @@
 
   var ctx = {
     data: function () { return state.data; }, now: now, clock: clock, day: day, money: money, signed: signed, unit: unit, two: two, editsHtml: editsHtml,
-    nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, fresh: fresh, chartOf: chartOf, chart: function (s) { return charts[s]; },
+    nameOf: nameOf, allNames: allNames, quote: function (s) { return quotes[s]; }, lastOf: lastOf, priceNow: priceNow, fresh: fresh, chartOf: chartOf, chart: function (s) { return charts[s]; },
     pointsOf: pointsOf, timesOf: timesOf, pull: pull, reload: load, toast: toast,
     onOpen: function () { state.formAt = where(); }, plans: plans, strategyName: strategyName, kindName: kindName, real: real, span: span, netHtml: netHtml,
     error: function () { return state.error; }, rest: function () { if (!onPage()) rent([]); }, create: create, openFrom: openFrom, showOnly: showOnly, remove: remove, planCard: planCard,

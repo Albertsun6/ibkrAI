@@ -15,7 +15,7 @@ from ibkr_engine.voice_order.parser import parse_range_voice_query
 STATIC = Path(__file__).resolve().parents[1] / "src/ibkr_engine/web/static"
 ENGINE = SimpleNamespace(cfg=SimpleNamespace(company_names_path=None), broker=None)
 STOCK = {"page": "stock", "symbol": "AAPL"}
-FULL = {"symbol": "AAPL", "high": 249, "low": 242, "start_time": "21:30", "end_time": "0:00"}
+FULL = {"symbol": "AAPL", "high": 249, "low": 242, "end_time": "0:00"}
 
 
 @pytest.fixture(autouse=True)
@@ -49,21 +49,29 @@ def test_missing_part_is_asked_for(left_out, word):
     assert not res["ok"] and event is None and word in res["error"]
 
 
-@pytest.mark.parametrize("change", [{"high": 242}, {"high": 240}, {"end_time": "21:30"}, {"start_time": "21:75"}, {"start_time": "25:00"}, {"hours": 2}, {"shares": 100}, {"start_time": "9:00", "end_time": "09:00"}, {"day": "friday"}])
+@pytest.mark.parametrize("change", [{"high": 242}, {"high": 240}, {"end_time": "21:75"}, {"end_time": "25:00"}, {"hours": 2}, {"shares": 100}, {"day": "friday"}])
 def test_bad_values_are_refused(change):
     res, event = call({**FULL, **change})
     assert not res["ok"] and event is None
 
 
-def test_start_and_length_can_be_said_loosely():
+def test_length_can_be_said_loosely():
     said = {"symbol": "AAPL", "high": 249, "low": 242}
-    for more in ({}, {"end_time": "23:10"}, {"hours": 1.5}, {"start_time": "21:07", "hours": 2, "shares": 30}):
+    for more in ({}, {"end_time": "23:10"}, {"hours": 1.5}, {"hours": 2, "shares": 30}):
         res, event = call({**said, **more})
         assert res["ok"] and event["ui_control"]["params"] == {**said, **more}, res
     assert not call({**said, "hours": 25})[0]["ok"]
-    res, _ = call({**said, "hours": 2, "day": "tomorrow"})
-    assert not res["ok"] and "开始时间" in res["error"]
+    assert call({**said, "day": "today"})[1]["ui_control"]["params"] == said
+    for later in ({"start_time": "21:30"}, {"day": "tomorrow"}, {"start_time": "21:30", "day": "today"}):
+        res, event = call({**said, "hours": 2, **later})
+        assert not res["ok"] and event is None and "只能从现在开始" in res["error"]
     assert not call({"symbol": "AAPL", "shares": 30})[0]["ok"]
+
+
+def test_mnq_has_no_price_here_so_it_is_refused():
+    res, event = call({"symbol": "MNQ", "high": 25100, "low": 25000})
+    assert not res["ok"] and event is None and "没有现价" in res["error"]
+    assert call({"symbol": "MNQ"})[0]["ok"]
 
 
 def test_refused_when_turned_off(monkeypatch):
@@ -84,7 +92,7 @@ def test_high_and_low_for_auto_trade_is_not_an_option_question():
     assert parse_range_voice_query("自动交易，" + said, default_symbol="AAPL") is None
 
 
-def test_spoken_times_use_the_next_one_to_come():
+def test_spoken_end_is_the_next_one_to_come():
     script = """
 const fs = require("fs"); global.window = global;
 eval(fs.readFileSync(process.argv[1], "utf8"));
@@ -92,22 +100,16 @@ const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime() / 1000, now = at(2
 const run = (p) => window.AutoTradePane.times(p, now);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 console.log(JSON.stringify([
-  same(run({ start_time: "22:30", end_time: "23:30" }), [at(28, 22, 30), at(28, 23, 30)]),
-  same(run({ start_time: "22:30", end_time: "4:00" }), [at(28, 22, 30), at(29, 4, 0)]),
-  same(run({ start_time: "21:30", end_time: "23:30" }), [at(29, 21, 30), at(29, 23, 30)]),
-  same(run({ start_time: "21:30", end_time: "0:00", day: "tomorrow" }), [at(29, 21, 30), at(30, 0, 0)]),
-  same(run({ start_time: "21:30", end_time: "0:00", day: "day_after" }), [at(30, 21, 30), at(31, 0, 0)]),
-  run({ start_time: "21:30", end_time: "23:30", day: "today" }) === null,
   same(run({ end_time: "23:10" }), [now, at(28, 23, 10)]),
   same(run({ end_time: "1:00" }), [now, at(29, 1, 0)]),
   same(run({}), [now, at(29, 0, 0)]),
   same(run({ hours: 1.5 }), [now, at(28, 23, 30)]),
-  same(run({ start_time: "22:30", hours: 2 }), [at(28, 22, 30), at(29, 0, 30)]),
+  same(run({ end_time: "22:00" }), [now, at(29, 22, 0)]),
 ]));
 """
     out = subprocess.run(["node", "-e", script, str(STATIC / "auto-trade-pane.js")], capture_output=True, text=True, timeout=20)
     assert out.returncode == 0, out.stderr
-    assert json.loads(out.stdout) == [True] * 11
+    assert json.loads(out.stdout) == [True] * 5
 
 
 def test_filling_never_saves():
@@ -169,7 +171,7 @@ console.log(JSON.stringify(went));
 def test_defaults_follow_the_live_price_once_it_arrives():
     """先拿到昨收填了默认高低价，实时价一到要按它重填一次；动过的、已经按实时价填过的不再动。"""
     src = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
-    quote = src[src.index("function onQuote()") :].split("\n")[0]
+    quote = src[src.index("function onQuote()") :].split("\n  }\n")[0] + "\n}"
     script = """
 let filled = 0, live = null, form = { symbol: "AAPL", onOld: true, live: false }, box = { "at-high": { value: "1" }, "at-shares": { value: "3" } };
 const isPlan = () => true, $ = (id) => box[id], calc = () => 0, ctx = { real: () => false, fresh: () => live };
@@ -191,7 +193,7 @@ def test_nothing_is_sent_without_the_confirm_box():
     form = (STATIC / "auto-trade-form.js").read_text(encoding="utf-8")
     assert form.count('"/api/auto-trade/plans"') == 1
     ask = form.split("function ask(")[1].split("\n  }\n")[0]
-    assert 'onOk: function () { send("/api/auto-trade/plans", p); }' in ask
+    assert 'onOk: function () { send("/api/auto-trade/plans", p); }' in ask and "check: function () { return form ? blocked(p)" in ask
     confirm = (STATIC / "desk-ui-plan.js").read_text(encoding="utf-8").split("function confirm(")[1].split("\n  }\n")[0]
     assert confirm.index("if (yes && !ev.detail) return") < confirm.index("if (yes) opts.onOk();")
     assert '(opts.ai ? " disabled" : "")' in confirm
