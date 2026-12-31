@@ -1291,6 +1291,7 @@ def cancel_confirmed_order(
         draft,
         record if bracket else None,
         market,
+        engine_cid=engine_cid,
         orders=live_orders,
         fail_closed=fail_closed_book,
     )
@@ -1305,7 +1306,7 @@ def cancel_confirmed_order(
             item for item in live_orders
             if int(getattr(item, "client_id", 0) or 0) == engine_cid and int(getattr(item, "ib_order_id", 0) or 0) == int(targets[0])
         ]
-        if len(matches) != 1 or still_working(market, targets[0], orders=live_orders, fail_closed=True) is not True:
+        if len(matches) != 1 or still_working(market, targets[0], engine_cid=engine_cid, orders=live_orders, fail_closed=True) is not True:
             return SubmitOutcome(False, "rejected", "委托已不在活动挂单中（可能已成交、已撤或存在单号冲突），请刷新订单工作台核对")
     if expected_targets is not None:
         exp_norm = sorted({int(x) for x in expected_targets if int(x) > 0})
@@ -1454,7 +1455,7 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
     if expected_order_id is not None and int(order_id) != int(expected_order_id):
         return SubmitOutcome(False, "rejected", "待改单订单号自预览后已变化，请重新预览确认")
     parent_oid = int((record.get("parent") or {}).get("order_id") or 0) if bracket else order_id
-    parent_filled = bool(parent_oid) and parent_already_filled(draft, record if bracket else None, market, parent_oid, orders=live_orders)
+    parent_filled = bool(parent_oid) and parent_already_filled(draft, record if bracket else None, market, parent_oid, engine_cid=engine_cid, orders=live_orders)
     if role == "parent" and parent_filled:
         return SubmitOutcome(False, "rejected", "主单已成交，不能改主单限价。要改止盈或止损，请点明那一条腿。")
     child_after_fill = draft.state == DraftState.FILLED and role in {"take_profit", "stop_loss"}
@@ -1515,7 +1516,7 @@ def amend_confirmed_order(store: EngineStore, cfg, broker: Any, draft_id: str, c
             item for item in live_orders
             if int(getattr(item, "client_id", 0) or 0) == engine_cid and int(getattr(item, "ib_order_id", 0) or 0) == int(order_id)
         ]
-        if len(matches) != 1 or still_working(market, order_id, orders=live_orders, fail_closed=True) is not True:
+        if len(matches) != 1 or still_working(market, order_id, engine_cid=engine_cid, orders=live_orders, fail_closed=True) is not True:
             return SubmitOutcome(False, "rejected", "目标委托已不在活动挂单中（或存在单号冲突），请刷新订单工作台核对")
         live_order_match = matches[0]
 
@@ -1842,7 +1843,7 @@ def execute_panel_bind_cancel(
             return {"ok": False, "message": str(exc)}
         wait_fn = getattr(broker, "wait_order_ack", None)
         for oid, ref_did in engine_targets:
-            if order_gone_cancelled(chk_book, int(oid)):
+            if order_gone_cancelled(chk_book, int(oid), int(cfg.ib_client_id)):
                 # 二选一单撤了一张，盈透会把同组另一张也撤掉，不用再撤。
                 cancelled.append(int(oid))
                 if hasattr(chk_book, "drop_open_order"):
@@ -1860,7 +1861,7 @@ def execute_panel_bind_cancel(
                 if ack.get("ack_cancel_fail") or not ack.get("ack_cancel_ok"):
                     ack_fail = str(ack.get("ack_cancel_fail") or "").strip()
                     # 「撤不了」也可能是因为它刚被连带撤掉。以盈透报的最新状态为准，状态稍晚到就等一下。
-                    if wait_cancelled(chk_book, int(oid)):
+                    if wait_cancelled(chk_book, int(oid), int(cfg.ib_client_id)):
                         ack_fail = ""
                         ack = {"ack_cancel_ok": True}
                 if not ack.get("ack_cancel_ok") or ack.get("ack_cancel_fail"):

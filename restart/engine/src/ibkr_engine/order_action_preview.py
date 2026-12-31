@@ -474,14 +474,14 @@ class OrderActionPreviewStore:
                         "expires_mono": now_mono + PENDING_ACTION_MAX_SEC,
                     }
 
-    def reconcile_pending_actions(self, live_orders: list[Any]) -> None:
+    def reconcile_pending_actions(self, live_orders: list[Any], engine_cid: int) -> None:
         now_mono = self._now_mono()
         by_ikey: dict[str, Any] = {}
         by_oid: dict[int, Any] = {}
         for o in live_orders or []:
             by_ikey[order_identity_key(o)] = o
             oid = int(getattr(o, "ib_order_id", 0) or 0)
-            if oid > 0:
+            if oid > 0 and not is_manual_order(o, engine_cid):
                 by_oid[oid] = o
         with self._lock:
             for ikey, rec in list(self._pending_actions.items()):
@@ -723,7 +723,7 @@ def _select_target_order(
                 (d.extra or {}).get("oca_pair")
                 or sum(1 for rk in ("parent", "take_profit", "stop_loss") if int(((rec or {}).get(rk) or {}).get("order_id") or 0) > 0) > 1
             )
-            if is_multi and not parent_already_filled(d, rec, rt.broker, int(((rec or {}).get("parent") or {}).get("order_id") or 0)):
+            if is_multi and not parent_already_filled(d, rec, rt.broker, int(((rec or {}).get("parent") or {}).get("order_id") or 0), engine_cid=engine_cid):
                 return None, None, "", _err("cancel_group_only", "括号单/OCA 撤单按整组提交（主单仍在挂时不能单撤单腿），请不传 leg 后整组预览撤销")
         return o, d, r, None
 
@@ -876,7 +876,7 @@ def create_order_action_preview(
         return _err("broker_unavailable", book_err)
 
     store = _action_store(rt)
-    store.reconcile_pending_actions(live_orders)
+    store.reconcile_pending_actions(live_orders, int(rt.cfg.ib_client_id))
 
     selected_order, draft, leg_role, sel_err = _select_target_order(
         rt,
@@ -933,6 +933,7 @@ def create_order_action_preview(
             draft,
             record if is_multi else None,
             rt.broker,
+            engine_cid=int(rt.cfg.ib_client_id),
             orders=live_orders,
             fail_closed=True,
         )
@@ -1390,6 +1391,7 @@ def _live_toctou_check(rt: Any, rec: dict[str, Any]) -> tuple[Any | None, dict[i
             draft,
             record if is_multi else None,
             rt.broker,
+            engine_cid=engine_cid,
             orders=live_orders,
             fail_closed=True,
         )

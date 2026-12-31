@@ -374,8 +374,8 @@ def reconcile_oca_pair_state(store, draft, *, last_order: Any = None):
         leg_filled = _as_float(leg.get("filled"))
         try:
             erows = store.conn.execute(
-                "SELECT qty, price FROM observed_executions WHERE ib_order_id = ?",
-                (oid,),
+                "SELECT qty, price FROM observed_executions WHERE ib_order_id = ? AND draft_id = ?",
+                (oid, fresh.id),
             ).fetchall()
         except sqlite3.OperationalError:
             erows = []
