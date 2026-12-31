@@ -336,6 +336,22 @@ def test_fill_details_never_come(rig):
     assert "成交明细" in view(rig)["halt"] and "没撤掉" not in view(rig)["halt"] and "请核对" in view(rig)["halt"] and not view(rig)["note"] and k.ok()
 
 
+def test_details_short_of_what_the_broker_filled(rig):
+    """账上 60、盈透成交了 100，明细只来了 60：不能当做完，要等剩下的 40。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    rig.t.orders[x.oid].qty = 60
+    k = Kept(rig)
+    rig.gw.orderStatus(x.oid, "Filled", 100, 0, 0.0, 9000 + x.oid, 0, 0.0, rig.t.venue.client_id, "", 0.0)
+    rig.t.on_exec(x.oid, "part.01.01", -1, 60, 103.6, rig.ib.now)
+    rig.gw.pump(0)
+    rig.wait(30, 101.0)
+    assert view(rig)["state"] == "运行" and "成交明细" in view(rig)["note"] + view(rig)["halt"]
+    rig.t.on_exec(x.oid, "rest.01.01", -1, 40, 103.6, rig.ib.now)
+    rig.wait(10, 101.0)
+    assert k.ok() and rig.r.net == 0 and view(rig)["state"] == "已结束"
+
+
 def test_one_waits_for_details_while_another_hangs(rig):
     """一张等成交明细、另一张撤不掉：分开写，等明细的到一分钟照样提醒。"""
     hold(rig)
