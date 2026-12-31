@@ -96,7 +96,8 @@ class Paper:
         status = self.status()
         if status["running"]:
             late = [f"AT{r.get('num')} {r['halt']}" + ("" if r.get("note") in (None, "", "到点收工") else f"，{r['note']}") for r in status["plans"].values() if r.get("halt")]
-            return [{"key": f"auto-trade:{self.name}", "code": 0, "kind": "severe", "message": "自动交易 " + "；".join(late)}] if late else []
+            tail = ":stuck" if any(r.get("halt") and r.get("stuck") for r in status["plans"].values()) else ":halt"  # 各用各的编号，前一条关掉了，后一条照样弹
+            return [{"key": f"auto-trade:{self.name}{tail}", "code": 0, "kind": "severe", "message": "自动交易 " + "；".join(late)}] if late else []
         half = any(r.get("state") == "运行" for r in status["plans"].values())
         if not half and not (self.trouble and time.monotonic() < self._next):
             return []

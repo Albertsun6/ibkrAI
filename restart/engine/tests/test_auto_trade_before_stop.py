@@ -66,6 +66,17 @@ def test_end_is_moved_before_the_stop(tmp_path, day):
             assert got == want, (lead, end - stop)
 
 
+def test_changing_the_symbol_counts_the_end_again(tmp_path):
+    """待开的股票改成 MNQ，截止没动：离 MNQ 停盘只有 10 秒，也要提前。"""
+    start, stop = et(2026, 1, 6, 15, 0), et(2026, 1, 6, 17, 0)
+    conn = init_db(tmp_path / "engine.db")
+    pid = save(conn, tmp_path, body(start, stop - 10, live=False))
+    assert latest(conn)[0]["end_ts"] == stop - 10
+    price = {"low": 25000, "high": 25100, "dev": 12, "stop_low": 24960, "stop_high": 25140, "shares": 3}
+    save(conn, tmp_path, body(start, stop - 10, "MNQ", live=False, plan_id=pid, **price))
+    assert latest(conn)[0]["end_ts"] == stop - 30
+
+
 def test_far_from_a_stop_nothing_changes(tmp_path):
     conn = init_db(tmp_path / "engine.db")
     save(conn, tmp_path, body(et(2026, 1, 6, 10, 0), et(2026, 1, 6, 12, 0)))

@@ -352,7 +352,7 @@
     form.waiting = !!why && ctx.priceNow(p.symbol) == null;
     if (why) return say(why);
     if (!(p.shares > 0) || p.shares % 3) { say("数量要是 3 的倍数，因为分三档挂单"); return focusOn("at-shares"); }
-    var hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, form.now ? ctx.now() : form.start, form.start + form.len, form.plan && form.plan.end_ts);
+    var hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, form.now ? ctx.now() : form.start, form.start + form.len, form.plan && form.plan.symbol === p.symbol && form.plan.end_ts);
     Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: hit.end, own: form.wasOwn || (form.setLow && form.setHigh) });
     if (form.live) { p.live = true; p.book = ctx.real() ? "live" : "paper"; }  // 页面上写的是哪个盘，和现在连的对不上就不收
     if (form.now) p.now = true;

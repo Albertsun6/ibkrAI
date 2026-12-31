@@ -70,18 +70,25 @@ def test_flat_before_the_stop(tmp_path):
 
 
 @pytest.mark.parametrize("strategy", ["1", "2", "3"])
-@pytest.mark.parametrize("offline", [False, True])
-def test_no_new_entries_after_the_cut(tmp_path, strategy, offline):
-    """收工以后价格再怎么来回，三套策略都不再有进场单；到点那会儿断线、再连上也一样。"""
-    _, rig = ready(tmp_path, before=2400, strategy=strategy, shares=600)
+@pytest.mark.parametrize("what", ["", "断线", "改计划"])
+def test_no_new_entries_after_the_cut(tmp_path, strategy, what):
+    """收工以后价格再怎么来回，三套策略都不再有进场单；到点那会儿断线、再连上，或者截止改到停盘以后，也一样。"""
+    conn, rig = ready(tmp_path, before=2400, end=STOP - 300 if what == "改计划" else STOP, strategy=strategy, shares=600)
     for k in range(60):
         rig.t.feeds["ABCD"].minutes.append([rig.start - 60 * (61 - k), 102, 102, 102, 102, 9000, 102.0])
     rig.go()
     swing = lambda ts: round(102 + 1.7 * math.sin(ts / 40), 2)  # noqa: E731
-    while rig.ts < END - 10:
+    if what == "改计划":
+        while rig.ts < STOP - 600:
+            rig.bar(swing(rig.ts))
+        body = {**{k: rig.r.plan[k] for k in ("plan_id", "low", "high", "dev", "stop_low", "stop_high", "shares")}, "end": STOP + 1800}
+        _, new = auto_trade.edited(conn, datetime.fromtimestamp(rig.ts, UTC), body)
+        assert rig.r.edit(rig.t, new) == "" and new["end_ts"] == END
+    while rig.ts < END - 5:
         rig.bar(swing(rig.ts))
     assert entries(rig) >= 6 and rig.r.fills and rig.live("entry")
-    if offline:
+    n = entries(rig)  # 到点前就开始数，发出去又马上撤的也算
+    if what == "断线":
         rig.drop()
         while rig.ts < END + 10:
             rig.bar(swing(rig.ts))
@@ -91,7 +98,6 @@ def test_no_new_entries_after_the_cut(tmp_path, strategy, offline):
             rig.bar(swing(rig.ts))
     rig.bar(swing(rig.ts))
     assert not rig.live("entry")  # 离停盘还有二十几秒，进场单已经全撤
-    n = entries(rig)
     while rig.ts < STOP + 60:
         rig.bar(swing(rig.ts))
     assert entries(rig) == n and not rig.live("entry")
@@ -191,7 +197,26 @@ def test_leftover_says_so_when_it_gives_up(tmp_path):
         rig.ib.kill(x)
     run(rig, STOP + 200, 101.0)
     [text] = told(rig, tmp_path)
-    assert "还剩 100 股没平" in text and "请用盈透软件平" in text
+    assert "停盘了，还剩 100 股没平" in text and "请用盈透软件平" in text
+    n = len(rig.ib.sent)
+    rig.ts = STOP + 3600  # 21:00 又开了，程序不再试，提醒还得留着
+    rig.ib.now = float(rig.ts)
+    rig.bar(101.0)
+    [text] = told(rig, tmp_path)
+    assert len(rig.ib.sent) == n and text.startswith("自动交易 AT1 还剩 100 股没平") and "请用盈透软件平" in text
+
+
+def test_giving_up_is_told_even_if_the_first_notice_was_closed(tmp_path):
+    """「停盘了还剩」关掉以后，「请用盈透软件平」要另外弹出来。"""
+    rig = leftover(tmp_path)
+    rig.bar(101.0)
+    rig.bar(101.0)
+    told(rig, tmp_path)
+    [first] = Paper(tmp_path).alarms()
+    rig.r.job.tried = 21
+    told(rig, tmp_path)
+    [second] = Paper(tmp_path).alarms()
+    assert first["key"] == "auto-trade:paper:halt" and second["key"] == "auto-trade:paper:stuck"
 
 
 def test_leftover_tells_the_truth_about_stops(tmp_path):
@@ -209,7 +234,7 @@ def test_leftover_tells_the_truth_about_stops(tmp_path):
     run(rig, END - 5, 101.0)
     rig.drop()
     run(rig, STOP + 5, 101.0)
-    assert told(rig, tmp_path / "b") == ["自动交易 AT1 停盘了，断线，还剩 100 股没平，止损还在"]
+    assert told(rig, tmp_path / "b") == ["自动交易 AT1 停盘了，还剩 100 股没平，断线前止损还在"]
 
 
 def test_program_stopped_while_flattening_does_not_claim_a_stop(tmp_path):
@@ -241,3 +266,15 @@ def test_futures_still_wait_for_the_broker():
         r = Runner(p, 77, kind, 0.25, state="运行", pos={"b0": 3})
         o = Order(1, p["plan_id"], "clock", "b0", -1, 3, 0.0, "x", 77, after=END, state="live")
         assert r._clocks_at_work(NS(ready=True, now=lambda: END + 1.0, orders={1: o})) is waits
+
+
+def test_ending_just_before_the_close_still_waits():
+    """15:59:55 到点，等的时候过了 16:00：那张单盘中就触发了，照旧等满，免得两边同时平。"""
+    from papertrader.runner import Order, Runner
+
+    end = int(datetime(2026, 1, 6, 15, 59, 55, tzinfo=ET).timestamp())
+    p = plan(end_ts=end)
+    r = Runner(p, 77, "STK", 0.01, state="运行", pos={"b0": 100})
+    o = Order(1, p["plan_id"], "clock", "b0", -1, 100, 0.0, "x", 77, after=end, state="live")
+    waits = [r._clocks_at_work(NS(ready=True, now=lambda s=s: end + s, orders={1: o})) for s in (1.0, 6.0, 9.0, 10.0)]
+    assert waits == [True, True, True, False]

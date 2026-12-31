@@ -262,7 +262,7 @@ def save(conn: Any, data_dir: Path | str, now: datetime, item: dict[str, Any], a
         raise PlanError("开始时间最多提前 14 天填")
     if not 0 < end - start <= LONGEST:
         raise PlanError("截止要晚于开始，最长 24 小时")
-    asked, was = end, next((p["end_ts"] for p in latest(conn) if p["plan_id"] == plan_id), 0) if plan_id else 0
+    asked, was = end, next((p["end_ts"] for p in latest(conn) if p["plan_id"] == plan_id and p["symbol"] == symbol), 0) if plan_id else 0
     end = cut(symbol, start, end, lead, was)
     if end <= start:
         raise PlanError(f"香港时间 {datetime.fromtimestamp(next_stop(symbol, start), HKT):%H:%M} 停盘，现在不能开始")

@@ -292,6 +292,10 @@ class EngineSnapshotMixin:
                 "gateway-frozen",
                 "auto-trade:paper",
                 "auto-trade:live",
+                "auto-trade:paper:halt",
+                "auto-trade:live:halt",
+                "auto-trade:paper:stuck",
+                "auto-trade:live:stuck",
             }
             for row in self.store.list_alarm_notices():
                 akey = str(row["alarm_key"] or "")
