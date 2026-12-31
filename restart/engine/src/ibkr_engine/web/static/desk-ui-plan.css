@@ -99,7 +99,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-suggest-list { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 210px; border: 1px solid var(--c-border); border-radius: var(--r); background: var(--c-bg); box-shadow: var(--shadow-dropdown); }
 .dui-suggest-list button { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 9px 10px; border: 0; background: none; color: var(--c-text); font: inherit; white-space: nowrap; cursor: pointer; }
 .dui-suggest.is-time::after { content: ""; position: absolute; right: 11px; top: 14px; width: 6px; height: 6px; border: solid var(--c-text-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
-.dui-suggest.is-time .dui-suggest-list { max-height: 260px; min-width: 190px; overflow: auto; }
+.dui-suggest.is-time .dui-suggest-list { max-height: 222px; min-width: 190px; overflow: auto; }
 .dui-suggest-list button:hover, .dui-suggest-list .is-on { background: var(--c-hover); }
 .dui-log summary { cursor: pointer; color: var(--c-text-2); }
 .dui-log div { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--c-line); }

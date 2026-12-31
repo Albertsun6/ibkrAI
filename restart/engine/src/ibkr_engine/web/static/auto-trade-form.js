@@ -47,13 +47,8 @@
 
   /* ---------- 时间：填到分钟。截止不晚于开始就算第二天 ---------- */
   function ymd(ts) { var d = new Date(ts * 1000); return d.getFullYear() + "-" + ctx.two(d.getMonth() + 1) + "-" + ctx.two(d.getDate()); }
-  function hm(ts) { var d = new Date(ts * 1000); return ctx.two(d.getHours()) + ":" + ctx.two(d.getMinutes()); }
-  function clock(id) { return '<span class="dui-suggest is-time">' + box(id, "", 'maxlength="5" placeholder="21:30"') + '<span id="' + id + '-list"></span></span>'; }
-  /* 21:30、2130、9:05 都认；不对就返回空，框里恢复原来的 */
-  function parseTime(text) {
-    var m = /^(\d{1,2})[:：]?(\d{2})$/.exec(text.trim());
-    return m && m[1] < 24 && m[2] < 60 ? ("0" + m[1]).slice(-2) + ":" + m[2] : "";
-  }
+  function hm(ts) { return root.DeskUI.hm(ts); }
+  function clock(id) { return root.DeskUI.timeBox({ id: id, attr: 'maxlength="5"', range: function () { return [form.start, form.start + 86400, form.start + form.len]; }, onPick: pickTime }); }
   function at(date, value) { return new Date(date + "T" + value).getTime() / 1000; }
   function paintTime() {
     var end = form.start + form.len;
@@ -81,19 +76,10 @@
     if (document.activeElement !== $("at-end")) paintTime();
   }
   function lasts(sec) { var m = Math.round(sec / 60), h = Math.floor(m / 60); return [h ? h + " 小时" : "", m % 60 ? m % 60 + " 分钟" : ""].filter(Boolean).join(" "); }
-  /* 点开时间框：整点、半点往下排，也可以直接在框里改到分钟 */
-  function openTimes() {
-    var rows = [], first = Math.floor(form.start / 1800) * 1800 + 1800;
-    for (var i = 0; i < 48; i++) rows.push(first + i * 1800);
-    $("at-end-list").innerHTML = menu(rows.map(function (ts) { return { attr: 'data-at-time="' + ts + '"', name: hm(ts), note: "", on: ts === form.start + form.len }; }));
-    var on = document.querySelector("#at-end-list .is-on");
-    if (on) on.parentElement.scrollTop = on.offsetTop - 80;
-  }
   function pickTime(ts) {
-    $("at-end-list").innerHTML = "";
     retime(function () {
       form.ownEnd = true;
-      form.len = Number(ts) - form.start;
+      form.len = ts - form.start;
     });
   }
 
@@ -329,12 +315,7 @@
   function paintFound(rows, text) {
     var typed = root.DeskCore.cleanSymbol(text), list = rows.slice(0, 7);
     if (typed && !list.some(function (r) { return r[0] === typed; })) list.push([typed, "就用这个代码"]);
-    $("at-found").innerHTML = menu(list.map(function (r, i) { return { attr: 'data-at-pick="' + esc(r[0]) + '"', name: r[0], note: r[1], on: !i }; }));
-  }
-  function menu(rows) {
-    return !rows.length ? "" : '<span class="dui-suggest-list">' + rows.map(function (r) {
-      return '<button type="button" tabindex="-1" class="' + (r.on ? "is-on" : "") + '" ' + r.attr + ' data-ai-exempt="pure-visual"><b>' + esc(r.name) + '</b><span class="dui-muted">' + esc(r.note) + "</span></button>";
-    }).join("") + "</span>";
+    $("at-found").innerHTML = root.DeskUI.suggestList(list.map(function (r, i) { return { attr: 'data-at-pick="' + esc(r[0]) + '"', name: r[0], note: r[1], on: !i }; }));
   }
   function pick(symbol, stay) {
     asked++;
@@ -434,7 +415,6 @@
     var id;
     if (hit("close") || ev.target.hasAttribute("data-at-mask")) close();
     else if ((id = hit("pick"))) pick(id);
-    else if ((id = hit("time"))) pickTime(id);
     else if (hit("kind")) { if (paper()) { setLive(!form.live); if (form.symbol && !form.ownShares) fill(); } else say("实盘还没开放，先用推演"); }
     else if (hit("save")) {
       if (isPlan()) savePlan();
@@ -455,8 +435,7 @@
     if (!form) return;
     if (t.id === "at-high" || t.id === "at-low") return say(crossed() ? CROSSED : "");
     if (t.id !== "at-end") return;
-    $("at-end-list").innerHTML = "";
-    var typed = parseTime(t.value);
+    var typed = root.DeskUI.parseTime(t.value);  // 没填对就恢复原来的
     retime(function () { if (typed) setEnd(typed); });
   });
   document.addEventListener("input", function (ev) {
@@ -484,19 +463,16 @@
     if (ev.target.id === "at-high") return focusOn("at-low");
     $("at-save").focus();
   });
-  /* 焦点离开就收起下拉；标的打完没选、直接去填别的，就用打的这个代码。点候选不会先收：按下时把焦点留在框里 */
+  /* 焦点离开就收起下拉；标的打完没选、直接去填别的，就用打的这个代码 */
   document.addEventListener("focusout", function (ev) {
     var id = ev.target.id;
     if (!isPlan()) return;
-    if (id === "at-end" && $("at-end-list")) $("at-end-list").innerHTML = "";
     if (id !== "at-symbol" || !$("at-found")) return;
     asked++;
     $("at-found").innerHTML = "";
     var typed = form.symbol ? "" : root.DeskCore.cleanSymbol(ev.target.value.trim().toUpperCase());
     if (typed) pick(typed, true);
   });
-  document.addEventListener("click", function (ev) { if (isPlan() && ev.target.id === "at-end") { ev.target.select(); openTimes(); } });
-  document.addEventListener("mousedown", function (ev) { if (ev.target.closest && ev.target.closest(FORMS) && ev.target.closest(".dui-suggest-list")) ev.preventDefault(); });
   document.addEventListener("submit", function (ev) { if (ev.target.id === "at-form") ev.preventDefault(); });
   root.setInterval(function () {
     if (!isPlan()) return;
