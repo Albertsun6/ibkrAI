@@ -345,12 +345,12 @@ def test_filled_leg_keeps_how_many(rig, gw):
 @pytest.mark.parametrize("touched", [False, True])
 def test_half_group_with_one_amended_leg_is_left_alone(rig, touched):
     """三张发了两张。本人改过其中一张，整组都不能再清。"""
-    rig.led.put("h", "d1", "place", bracket(), 60)
+    rig.led.put("h", "d1", "place", bracket(), 0)  # 已过期，正在跑的程序不会去领
     for i in (0, 1):
         rig.led.sending("h", i, 71, 500 + i)
         rig.led.leg("h", i, L.ACKED)
     if touched:
-        rig.led.put("m", "d1", "amend", {}, 60)
+        rig.led.put("m", "d1", "amend", {}, 0)
         rig.led.sending("m", 0, 71, 500)
         rig.led.leg("m", 0, L.ACKED)
     assert rig.led.halves() == ([] if touched else ["h"])
@@ -377,14 +377,16 @@ def test_part_filled_then_cancelled_while_offline_keeps_the_count(rig, gw, monke
     assert next(n for state, n in counts if state == L.CANCELLED) == 4  # 记「已撤」那一刻数量就得在
 
 
-def test_half_group_with_a_fill_is_left_alone(rig, gw):
+@pytest.mark.parametrize("filled", [0, 4])
+def test_half_group_with_a_fill_is_left_alone(rig, monkeypatch, filled):
     """已经成交过，说明放行了，不能当没生效清掉。"""
-    rig.put("c0", "place", group(one())).done("c0")
-    rig.led.put("h", "d1", "place", bracket(), 60)
+    tried = []
+    monkeypatch.setattr(rig.srv.client, "cancel", tried.append)
+    rig.led.put("h", "d1", "place", bracket(), 0)  # 已过期，正在跑的程序不会去领
     rig.led.sending("h", 0, 71, 500)
-    rig.led.leg("h", 0, L.ACKED, filled=4)
+    rig.led.leg("h", 0, L.ACKED, filled=filled)
     rig.srv._half("h", bracket())
-    assert not sent(gw, CANCEL)
+    assert tried == ([] if filled else [500])
 
 
 def test_one_failed_cancel_does_not_stop_the_rest(rig, monkeypatch):

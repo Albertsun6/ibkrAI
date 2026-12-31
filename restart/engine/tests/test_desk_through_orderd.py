@@ -613,3 +613,9 @@ def test_unanswered_stop_is_said_out_loud(store, clock):
     broker = SimpleNamespace(wait_order_ack=lambda oid, timeout: {"accepted": oid == 1, "warnings": []})
     out = finalize_place_ack(broker, store, draft_id=d.id, order_id=1, actor="x", channel="panel", outcome_dict={"ok": True, "status": "submitted"}, child_ids=[2, 3], timeout_sec=0.01)
     assert out["ok"] and out["child_reject"] and out["message"].count("还没确认") == 2
+
+
+def test_normal_bracket_raises_no_alarm(desk):
+    """止盈止损都认了，就不能弹「还没确认」。"""
+    out = desk.go(desk.draft(bracket=True, legs=LEGS))
+    assert out["ok"] and not out.get("child_reject") and "还没确认" not in out["message"], out
