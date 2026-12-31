@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ibkr_engine.grid.auto_trade import session_error
+from ibkr_engine.grid.auto_trade import halted, session_error
 from ibkr_engine.grid.paper import IDLE
 from papertrader import guard
 from papertrader.pnl import summary
@@ -607,6 +607,19 @@ class Trader:
             "plans": {pid: self._view(r) for pid, r in self.runners.items()},
         }  # fmt: skip
 
+    def _left(self, r: Runner) -> str:
+        """收工时手里还剩多少、止损还在不在。没剩、或还没到收工就是空的。"""
+        if not r.running or not (r.job and r.job.what == "all" or self.now() >= r.plan["end_ts"]):
+            return ""
+        n = self.closable(r, r.net) if self.ready else abs(r.net)
+        if not n:
+            return ""
+        unit = "手" if r.sec_type == "FUT" else "股"
+        stops = [o for o in r.open(self) if o.trigger and o.side * r.net < 0 and not (o.parent and self.orders[o.parent].left)]
+        kept = sum(o.left for o in stops if o.state == "live" and not o.ending)
+        how = "止损还在" if kept >= n else f"只有 {kept:,} {unit}有止损" if kept else "止损在撤，还没确认" if any(o.ending for o in stops) else "止损已经撤了"
+        return f"还剩 {n:,} {unit}没平，{how}"
+
     def _view(self, r: Runner) -> dict[str, Any]:
         f = self.feeds.get(r.plan["symbol"], Feed())
         orders: dict[tuple, int] = {}
@@ -630,8 +643,11 @@ class Trader:
         passed = r.running and r.rules is not None and (r.rules.waits or (any(w.parked and not w.is_closed for w in r.rules.wants.values()) and not self.frozen(r)))
         if passed and not doing:
             alone = "，".join(x for x in (alone, "价格已越过，回来再挂") if x)
+        left = self._left(r)
+        halt = f"停盘了，{'' if self.ready else '断线，'}{left}" if left and self.now() >= r.plan["end_ts"] and halted(r.plan["symbol"], self.now()) else ""
         return {
-            "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
+            "num": r.plan["num"], "left": left, "halt": halt,
+            "state": r.state, "doing": doing, "why": halt or alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
             "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
             "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
             **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),

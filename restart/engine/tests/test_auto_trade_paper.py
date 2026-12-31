@@ -439,7 +439,7 @@ def test_edit_a_running_plan(running):
     [
         ({}, 30, "还没改"), ({"high": 105}, -5, "没在跑"), ({"high": 105}, 121, "没在跑"), ({"high": 99}, 30, "小于最高"),
         ({"shares": 100}, 30, "3 的倍数"), ({"stop_low": 101}, 30, "低于最低价"), ({"end": int(START.timestamp()) + 1800}, 30, "晚于现在"),
-        ({"end": "x"}, 30, "晚于现在"), ({"end": int(START.timestamp()) + 86000}, 30, "不开放"), ({"shares": 6003}, 30, "6,000"), ({"plan_id": "zz"}, 30, "找不到"),
+        ({"end": "x"}, 30, "晚于现在"), ({"shares": 6003}, 30, "6,000"), ({"plan_id": "zz"}, 30, "找不到"),
     ],
 )  # fmt: skip
 def test_bad_edits(running, over, minutes, why):

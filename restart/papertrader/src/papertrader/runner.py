@@ -9,7 +9,7 @@
   就撤掉没成交的，给已经到手的另配一组。
 - 一张进场单一本账（两头 b0–b2、s0–s2，网格每格 g1、g2…），互不相干。
 - 盘中改计划（edit）：还没成交的进场单撤掉，按新的整串重挂；手里的那些，止盈、止损、到点平仓都在原单上改，不撤。
-- 到截止时间先等盈透那边的到点单，没平干净的由程序平。
+- 到截止时间先等盈透那边的到点单，没平干净的由程序平。股票的市价单盘外不成交，盘外到点直接由程序平。
 - 平仓（job）：停开新仓 → 撤单 → 等确认 → 重新数 → 按数出来的平 → 数到 0 才算完。
 """
 
@@ -17,11 +17,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from autotrade.rules import B, S, Rules
 from autotrade.signals import at, vwaps
 from autotrade.spec import Plan, lots, spec_for
+from ibkr_engine.clock import UTC
+from ibkr_engine.us_session import session_status
 
 LATE = 120          # 过了开始时间多久就不再启动
 CANCEL_WAIT = 15    # 撤单多久没确认就提醒
@@ -717,6 +720,8 @@ class Runner:
     def _clocks_at_work(self, t: Any) -> bool:
         """刚到截止时间：盈透那边的到点单够平掉手里的，就先等它们几秒，免得两边同时平。"""
         if not t.ready or t.now() >= self.plan["end_ts"] + GRACE or self.flat:
+            return False
+        if self.sec_type == "STK" and session_status(datetime.fromtimestamp(t.now(), UTC))["kind"] != "rth":  # 盘外不成交市价单，等也白等
             return False
         ready = {k: 0 for k in self.pos}
         for o in self.open(t):

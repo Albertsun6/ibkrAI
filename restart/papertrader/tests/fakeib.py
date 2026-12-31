@@ -18,6 +18,7 @@ from ibapi.client import EClient
 from ibapi.message import OUT
 from ibapi.protobuf import CancelOrderRequest_pb2, PlaceOrderRequest_pb2
 
+from ibkr_engine.us_session import session_status
 from papertrader import guard
 from papertrader.gateway import Gateway
 from papertrader.trader import Feed, Trader
@@ -174,6 +175,9 @@ class FakeIB:
 
     def trade(self, price: float) -> None:
         self.price = price
+        s = session_status(datetime.fromtimestamp(self.now, UTC))  # 停盘不撮合；市价单盘外不成交
+        if s["closed"] or s["ats_only"]:
+            return
         grown, self.grown = self.grown, []
         for x in grown:
             if x.state == "live":
@@ -182,7 +186,7 @@ class FakeIB:
             if x.state != "live":
                 continue
             if x.type == "MKT":
-                if datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") >= x.gat:
+                if s["kind"] == "rth" and datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") >= x.gat:
                     self.fill(x, min(self.cap, x.qty - x.filled), price)
                 continue
             if x.trigger and not x.hit:
@@ -254,12 +258,13 @@ class FakeIB:
 class Rig:
     """假盈透 + 真的 Gateway、guard、Trader。时间由测试拨。"""
 
-    def __init__(self, store: Any, ib: FakeIB | None = None, plans: list[dict] | None = None, port: int = 4002, venue: Any = guard.PAPER) -> None:
+    def __init__(self, store: Any, ib: FakeIB | None = None, plans: list[dict] | None = None, port: int = 4002, venue: Any = guard.PAPER, start: int = T0) -> None:
         self.ib = ib or FakeIB()
         self.store = store
         self.t = Trader(store, lambda: self.ib.now, venue)
         self.port, self.asked = port, 0.0
-        self.ts = T0 - 60
+        self.start = start
+        self.ts = start - 60
         self.ib.now = float(self.ts)
         store.load(self.t)
         for r in self.t.runners.values():
@@ -317,7 +322,7 @@ class Rig:
 
     def go(self, price: float = 102.0) -> None:
         """走到开始，挂出六档。"""
-        while self.ts < T0:
+        while self.ts < self.start:
             self.bar(price)
 
     def wait(self, sec: int, price: float) -> None:

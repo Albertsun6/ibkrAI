@@ -180,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
             app.once()
     except Exception as exc:
         log.exception("出错停了")
-        store.publish({**trader.view(), "stopped": True, "error": f"下单程序出错停了（{exc}）。止损还在盈透，合天会再拉起来接着管"[:200]})
+        store.publish({**trader.view(), "stopped": True, "error": f"下单程序出错停了（{exc}）。合天会再拉起来接着管"[:200]})
         raise
     finally:
         gw.close()

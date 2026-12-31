@@ -249,7 +249,11 @@ def test_settings(engine):
     assert client.post(url, json=good, headers=headers).json() == {"ok": True}
     for bad in ({}, {**good, "tol": 25}, {**good, "stop": "x"}, {**good, "ratio": 99}, {**good, "floor": 0}):
         assert client.post(url, json=bad, headers=headers).status_code == 400
-    assert client.get("/api/auto-trade/plans").json()["settings"] == good
+    assert client.get("/api/auto-trade/plans").json()["settings"] == {**good, "lead": 30}  # 旧页面不带「提前平仓」，留着原来的
+    assert client.post(url, json={**good, "lead": "60"}, headers=headers).json() == {"ok": True}
+    assert client.post(url, json=good, headers=headers).json() == {"ok": True} and settings(engine.store)["lead"] == 60
+    for bad in (9, 601, 30.5, -30, "", "x"):
+        assert client.post(url, json={**good, "lead": bad}, headers=headers).status_code == 400
 
 
 def test_page_uses_the_shared_components():
