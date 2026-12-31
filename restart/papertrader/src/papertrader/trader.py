@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ibkr_engine.grid.auto_trade import halted, session_error
+from ibkr_engine.grid.auto_trade import costs_more, halted, session_error
 from ibkr_engine.grid.paper import IDLE
 from papertrader import back, guard, keep
 from papertrader.afford import Gate
@@ -725,7 +725,9 @@ class Trader:
             held = new.pop("held", None)
             if set(new) != EDITABLE:
                 return "指令不对"
-            if held is not None and r.net != held:  # 问保证金的时候又成交了，问的数不对了
+            if held is None and costs_more(r.plan, new):  # 合天拿的是老的一份，以为不用问
+                return "计划刚变过，保证金要重新算，请再改一次"
+            if held is not None and (r.net != held or any(o.ib_filled > o.filled for o in r.mine(self))):  # 问保证金的时候又成交了（明细可能晚到一步），问的数不对了
                 return "刚有成交，保证金要重新算，请再改一次"
             plan = {**r.plan, **new}
             if error := self.venue.plan_error(plan) or session_error(plan) or r.edit(self, plan):

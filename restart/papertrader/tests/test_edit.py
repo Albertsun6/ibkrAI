@@ -29,7 +29,7 @@ def rig(tmp_path):
 
 def edit(rig, **over):
     old = {k: rig.r.plan[k] for k in EDITABLE}
-    return rig.t.command(PID, "edit", token=json.dumps({**old, **over}))
+    return rig.t.command(PID, "edit", token=json.dumps({**old, "held": rig.r.net, **over}))
 
 
 def ends(rig, kind):
@@ -299,6 +299,24 @@ def test_a_fill_while_asking_calls_the_edit_off(tmp_path, monkeypatch):
     monkeypatch.setattr(page, "edit", lambda o, n, record: type(page).edit(page, o, n, record, held=rig.r.net))
     press(page, rig, old, new, lambda: None, monkeypatch)
     assert rig.r.plan["shares"] == 600
+
+
+def test_an_edit_that_needs_more_must_say_what_was_asked(rig):
+    """合天手里是老的一份，以为是减、不用问：其实比正在跑的多，下单程序不收。"""
+    rig.go()
+    assert edit(rig, shares=150) == ""
+    old = {k: rig.r.plan[k] for k in EDITABLE}
+    for more in ({"shares": 240}, {"high": old["high"] + 0.5}, {"end_ts": old["end_ts"] + 60}):
+        assert "重新算" in rig.t.command(PID, "edit", token=json.dumps({**old, **more})) and {k: rig.r.plan[k] for k in EDITABLE} == old
+    assert rig.t.command(PID, "edit", token=json.dumps({**old, "shares": 120})) == ""
+
+
+def test_a_fill_whose_details_are_late_calls_the_edit_off(rig):
+    """盈透说成交了、明细还没到：账上看着还是没有，也不能按没有算。"""
+    rig.go()
+    o = next(o for o in rig.r.open(rig.t) if o.kind == "entry" and o.side > 0)
+    rig.t.on_order(o.oid, "Submitted", 30)
+    assert rig.r.net == 0 and "刚有成交" in edit(rig, shares=600) and rig.r.plan["shares"] == 300
 
 
 def test_page_and_program_agree_on_the_version_and_the_wait():

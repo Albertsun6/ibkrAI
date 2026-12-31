@@ -353,6 +353,54 @@ def test_a_side_that_will_not_be_hung_again_is_not_waited_for(tmp_path):
     assert rig.t.afford._settled(rig.r)
 
 
+def test_three_waiting_take_turns(tmp_path):
+    """三条都一直没问到，第三条的行情每次都晚一步到：也不能一次都轮不上。"""
+    rig, a = rigged(tmp_path)
+    second(rig)
+    rig.t.add(plan(plan_id="z" * 32, num=3, symbol="LMNO"), 79, "STK", 0.01)
+    rig.t.feeds["LMNO"].kind = 1
+    rig.go()
+    a.say = UNKNOWN
+    for _ in range(20):
+        rig.ib.now += 5
+        while a.box:
+            a.box.pop(0)()
+        for symbol in ("ABCD", "WXYZ", "", "LMNO", ""):  # 空的是主循环转一圈
+            if symbol:
+                rig.t.on_bar(symbol, int(rig.ib.now) - 5, 102.0, 102.0, 102.0, 102.0, 1000, 102.0)
+            else:
+                rig.t.tick()
+    times = [sum(p["plan_id"] == pid for p in a.plans) for pid in ("p" * 32, Q, "z" * 32)]
+    assert min(times) >= 5 and max(times) - min(times) <= 1
+
+
+def test_orders_on_the_way_out_or_in_are_waited_for(tmp_path):
+    """有一张在撤、或者刚发还没收下，就不算挂好，哪怕那一头已经不再挂新的。"""
+    rig, a = rigged(tmp_path)
+    rig.go()
+    a.reply(OK)
+    rig.settle()
+    assert rig.t.afford._settled(rig.r)
+    rig.r.rules.off[1] = True
+    o = next(o for o in rig.r.open(rig.t) if o.kind == "entry" and o.side > 0)
+    o.ending = True
+    assert not rig.t.afford._settled(rig.r)
+    o.ending, o.state = False, "new"
+    assert not rig.t.afford._settled(rig.r)
+
+
+def test_closing_one_side_does_not_hold_the_others_back(tmp_path):
+    """只平一部分，另一头的单还好好挂着：后一条不用等它平完。"""
+    rig, a = rigged(tmp_path)
+    rig.go()
+    a.reply(OK)
+    rig.settle()
+    rig.r.job = NS(what="E1")
+    assert rig.t.afford._settled(rig.r)
+    rig.r.job = NS(what="all")
+    assert not rig.t.afford._settled(rig.r)
+
+
 def test_others_keep_trading_while_one_waits(tmp_path):
     """一条的试算一直不回话：另一条照常成交、补止损、平仓。用真的另一条线。"""
     rig, a = rigged(tmp_path)

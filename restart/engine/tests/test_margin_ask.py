@@ -276,3 +276,19 @@ def test_numbers_that_come_a_second_later_still_count(desk, first, then, state):
 
     desk.gw.trial = say
     assert desk.ask(wait=6).state == state and nothing_sent(desk.gw)
+
+
+def test_numbers_across_a_break_at_their_end_are_not_put_together(desk):
+    """买的答了，盈透那头断了又好，卖的才答：两个不能拼。"""
+
+    def say(r):
+        if r.order.action == "BUY":
+            return OK
+        desk.gw.error(71, -1, 1100, "Connectivity between IB and Trader Workstation has been lost.")
+        desk.gw.error(71, -1, 1102, "Connectivity has been restored - data maintained.")
+        return OK
+
+    desk.gw.trial = say
+    assert desk.ask(wait=2).state == "unknown"
+    desk.gw.trial = lambda r: OK
+    assert desk.ask().state == "ok"  # 好了以后重新问，照常

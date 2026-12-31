@@ -321,7 +321,7 @@ def test_any_edit_makes_passed_levels_wait(rig, change):
     """买入 100.4 只成交了 40 股，现价还在 100.3：只改截止、止损，剩下 60 股也要等价格回来。"""
     partly(rig, 100.3)
     keep = {k: rig.r.plan[k] for k in ("low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts")}
-    assert rig.t.command(PID, "edit", token=json.dumps({**keep, **change})) == ""
+    assert rig.t.command(PID, "edit", token=json.dumps({**keep, "held": rig.r.net, **change})) == ""
     rig.ib.cap = 10**9
     rig.wait(60, 100.3)
     assert rig.ib.pos == 40 == rig.covered() and len(rig.live("entry")) == 5

@@ -165,7 +165,7 @@ def register_auto_trade_routes(
                 conn, now, actor = engine.store.conn, engine.clock.now_utc(), actor_of(request)
                 old, new = auto_trade.edited(conn, now, body, not engine.cfg.is_paper, auto_trade.settings(engine.store)["lead"], True)
                 run, held = program().status()["plans"].get(new["plan_id"]) or {}, None
-                if auto_trade.costs_more(run.get("plan") or old, new):  # 和正在跑的那份比：上次可能改成了没存下。挂着没成交的单盈透算没算进占用还没查实，按没算来问，宁可多拦
+                if auto_trade.costs_more(old, new) or auto_trade.costs_more(run.get("plan") or old, new):  # 也和正在跑的那份比：上次可能改成了没存下。挂着没成交的单盈透算没算进占用还没查实，按没算来问，宁可多拦
                     held = int(run.get("pos") or 0)
                     must_afford(new, held)
                 return program().edit(old, new, lambda: auto_trade.record(conn, now, new, actor), actor, held)

@@ -55,6 +55,8 @@ class Gate:
         self.turn = ""          # 正在问哪条
         self.q: Question | None = None
         self.again: dict[str, float] = {}  # 没问到的，几时再问
+        self.last: dict[str, int] = {}     # 上次问的是第几个。等着的里头，最久没问的先问
+        self.count = 0
         self.tried: set[str] = set()  # 到了该问的时候、还没开始的
 
     def check(self, r: Any) -> str | None:
@@ -67,8 +69,10 @@ class Gate:
             self.turn, self.q = pid, None
         key = (mark(r.plan), r.con_id, self.t.epoch, tuple(self.t.gw.client.accounts))
         if self.q is None or self.q.key != key or self.q.answer is not None and now - self.q.at > FRESH:
-            if now < self.again.get(pid, 0.0):
+            if now < self.again.get(pid, 0.0) or self._someone_first(r):
                 return None
+            self.count += 1
+            self.last[pid] = self.count
             self.q = self._put(key, r)
         if self.q.answer is None:
             return None
@@ -136,10 +140,25 @@ class Gate:
                 return True
         return False
 
+    def _someone_first(self, r: Any) -> bool:
+        """有别的到点了、在等着问，而且比这条更久没轮到。"""
+        t, now, mine = self.t, self.t.now(), self.last.get(r.plan["plan_id"], 0)
+        for x in t.runners.values():
+            pid = x.plan["plan_id"]
+            if x is r or x.state != "待开" or pid not in self.tried or x.plan["start_ts"] > now or now < self.again.get(pid, 0.0):
+                continue
+            if self.last.get(pid, 0) < mine and not t.feed_error(x.plan["symbol"]):
+                return True
+        return False
+
     def _settled(self, x: Any) -> bool:
         """这条要挂的进场单，盈透都收下了；停了开仓的，进场单都撤完了。撤了重挂的只看新的那张；眼下本来就不挂的不用等。"""
         mine = [o for o in x.mine(self.t) if o.kind == "entry"]
-        if x.holds or x.job or x.kept or x.rules is None:
+        if x.holds or x.job and x.job.what == "all" or x.kept or x.rules is None:
             return all(o.done for o in mine)
-        got = {o.want for o in mine if not o.done and not o.ending and o.state != "new" and (o.status or o.filled)}
+        if any(not o.done and (o.ending or o.state == "new" or not (o.status or o.filled)) for o in mine):  # 有在撤的、还没收下的
+            return False
+        if x.job:  # 只平一部分，这会儿不挂新的
+            return True
+        got = {o.want for o in mine if not o.done}
         return all(w.is_closed or w.parked or w.client_order_id in got or x._resting(self.t, w) for w in x.rules.wants.values() if w.role[0] in ("E", "GE"))

@@ -485,6 +485,8 @@ class Server:
         if rid <= 0 or rid == EXEC_REQ:
             if code == 326:
                 self._drop(f"编号 {self.cid} 还被另一个程序占着")
+            elif code == 1100:  # 盈透那头断了：断线前后的数字不能拼在一起，正在问的都不算
+                self.trials.clear()
             elif code in (502, 504):
                 self.why = "没连上 IB Gateway"
             return

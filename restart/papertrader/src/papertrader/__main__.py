@@ -20,7 +20,7 @@ from ibkr_engine.orderd.place import Place
 from papertrader import afford, guard, live
 from papertrader.gateway import LOST, Gateway
 from papertrader.runner import LATE
-from papertrader.store import COMMAND_TTL, Store
+from papertrader.store import COMMAND_TTL, Store, replaced
 from papertrader.trader import Trader, same_contract
 
 log = logging.getLogger("papertrader")
@@ -66,7 +66,10 @@ class App:
         for symbol in [s for s in self.gw.watching if s not in live]:
             self.gw.unwatch(symbol)
             t.feeds[symbol].forget()
-        self.idle = 0.0 if live or any(p["start_ts"] + LATE > now and pid not in t.runners for pid, p in rows.items()) else self.idle or now
+        later = [p for pid, p in rows.items() if p["start_ts"] + LATE > now and pid not in t.runners]
+        if not live and later and min(p["start_ts"] for p in later) > now + EARLY and replaced():  # 更新过了：以后的留给新版，快开始时合天会拉起来
+            later = []
+        self.idle = 0.0 if live or later else self.idle or now
         if self.idle and now - self.idle > LINGER:
             self.quit = True
 

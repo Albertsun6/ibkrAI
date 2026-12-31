@@ -299,3 +299,15 @@ def test_held_goes_along_with_the_change(running):
     desk.gw.trial = lambda r: OK
     assert change(shares=old["shares"] * 2).status_code == 200 and sent[0]["held"] == 30
     assert change(shares=old["shares"] // 2).status_code in (200, 400) and "held" not in sent[-1]
+
+
+def test_status_that_is_a_beat_behind_does_not_skip_the_question(running):
+    """连着改两次：账上已经是减过的，状态还是减之前的。再加回来，照样要问。"""
+    engine, desk, old, sent, change, _ = running
+    conn, now = engine.store.conn, engine.clock.now_utc()
+    before = {k: old[k] for k in auto_trade.CHANGEABLE}
+    auto_trade.record(conn, now, {**old, "shares": old["shares"] // 2})
+    engine.auto_trade_paper.status()["plans"][old["plan_id"]] = {"state": "运行", "pos": 0, "plan": before}
+    desk.gw.trial = lambda r: SHORT
+    res = change(shares=old["shares"] - 30)
+    assert res.status_code == 400 and SAID in res.json()["error"] and not sent
