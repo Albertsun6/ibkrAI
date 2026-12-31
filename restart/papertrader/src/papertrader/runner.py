@@ -27,6 +27,7 @@ from ibkr_engine.clock import UTC
 from ibkr_engine.us_session import session_status
 
 LATE = 120          # 过了开始时间多久就不再启动
+GIVE_UP = "平不掉，请用盈透软件平"
 TRIES = 20          # 平仓单最多发几次
 CANCEL_WAIT = 15    # 撤单多久没确认就提醒
 REPRICE = 3         # 平仓单多久没成交就改价
@@ -634,7 +635,7 @@ class Runner:
         elif p := t.cross(self, side, j.wider):
             j.tried += 1
             if j.tried > TRIES:
-                self.note = "平不掉，请用盈透软件平"
+                self.note = GIVE_UP
                 self.trouble(self.note)
                 return
             most = t.max_qty(self)
@@ -722,7 +723,9 @@ class Runner:
         """刚到截止时间：盈透那边的到点单够平掉手里的，就先等它们几秒，免得两边同时平。"""
         if not t.ready or t.now() >= self.plan["end_ts"] + GRACE or self.flat:
             return False
-        if self.sec_type == "STK" and session_status(datetime.fromtimestamp(self.plan["end_ts"] - 1, UTC))["kind"] != "rth":  # 盘外不成交市价单，等也白等；看截止那一刻，等的时候收盘了也照等
+        rth = lambda ts: session_status(datetime.fromtimestamp(ts, UTC))["kind"] == "rth"  # noqa: E731
+        end = self.plan["end_ts"]
+        if self.sec_type == "STK" and not rth(end - 1) and not rth(end + GRACE):  # 盘外不成交市价单，等也白等；挨着开盘、收盘的那几秒可能成交，照等
             return False
         ready = {k: 0 for k in self.pos}
         for o in self.open(t):

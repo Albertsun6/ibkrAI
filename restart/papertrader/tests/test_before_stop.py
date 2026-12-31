@@ -206,6 +206,17 @@ def test_leftover_says_so_when_it_gives_up(tmp_path):
     assert len(rig.ib.sent) == n and text.startswith("自动交易 AT1 还剩 100 股没平") and "请用盈透软件平" in text
 
 
+def test_giving_up_without_a_quote_is_still_told(tmp_path):
+    """第 20 张也没了、接着没报价：不用等下一次报价才说。"""
+    rig = leftover(tmp_path)
+    rig.r.job.tried = 20
+    for x in rig.live("close"):
+        rig.ib.kill(x)
+    rig.t.feeds["ABCD"].bid = rig.t.feeds["ABCD"].ask = rig.t.feeds["ABCD"].last = 0
+    rig.gw.pump(0)
+    assert rig.r.job.tried == 20 and "请用盈透软件平" in told(rig, tmp_path)[0]
+
+
 def test_giving_up_is_told_even_if_the_first_notice_was_closed(tmp_path):
     """「停盘了还剩」关掉以后，「请用盈透软件平」要另外弹出来。"""
     rig = leftover(tmp_path)
@@ -214,9 +225,12 @@ def test_giving_up_is_told_even_if_the_first_notice_was_closed(tmp_path):
     told(rig, tmp_path)
     [first] = Paper(tmp_path).alarms()
     rig.r.job.tried = 21
+    for x in rig.live("close"):
+        rig.ib.kill(x)
+    rig.gw.pump(0)
     told(rig, tmp_path)
     [second] = Paper(tmp_path).alarms()
-    assert first["key"] == "auto-trade:paper:halt" and second["key"] == "auto-trade:paper:stuck"
+    assert first["key"] == "auto-trade:paper:1:halt" and second["key"] == "auto-trade:paper:1:stuck"
 
 
 def test_leftover_tells_the_truth_about_stops(tmp_path):
@@ -268,11 +282,12 @@ def test_futures_still_wait_for_the_broker():
         assert r._clocks_at_work(NS(ready=True, now=lambda: END + 1.0, orders={1: o})) is waits
 
 
-def test_ending_just_before_the_close_still_waits():
-    """15:59:55 到点，等的时候过了 16:00：那张单盘中就触发了，照旧等满，免得两边同时平。"""
+@pytest.mark.parametrize("clock", [(15, 59, 55), (16, 0, 0), (9, 30, 0), (9, 29, 55)])
+def test_ending_next_to_the_open_or_close_still_waits(clock):
+    """挨着开盘、收盘的那几秒，盈透那张单可能已经在成交：照旧等满，免得两边同时平。"""
     from papertrader.runner import Order, Runner
 
-    end = int(datetime(2026, 1, 6, 15, 59, 55, tzinfo=ET).timestamp())
+    end = int(datetime(2026, 1, 6, *clock, tzinfo=ET).timestamp())
     p = plan(end_ts=end)
     r = Runner(p, 77, "STK", 0.01, state="运行", pos={"b0": 100})
     o = Order(1, p["plan_id"], "clock", "b0", -1, 100, 0.0, "x", 77, after=end, state="live")

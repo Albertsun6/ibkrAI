@@ -95,9 +95,11 @@ class Paper:
         """有计划没做完程序却停了、拉不起来、或者停盘了还没平完：放进右上角的提醒。"""
         status = self.status()
         if status["running"]:
-            late = [f"AT{r.get('num')} {r['halt']}" + ("" if r.get("note") in (None, "", "到点收工") else f"，{r['note']}") for r in status["plans"].values() if r.get("halt")]
-            tail = ":stuck" if any(r.get("halt") and r.get("stuck") for r in status["plans"].values()) else ":halt"  # 各用各的编号，前一条关掉了，后一条照样弹
-            return [{"key": f"auto-trade:{self.name}{tail}", "code": 0, "kind": "severe", "message": "自动交易 " + "；".join(late)}] if late else []
+            return [  # 每条计划、每个阶段各用各的编号，前一条关掉了，后一条照样弹
+                {"key": f"auto-trade:{self.name}:{r['num']}:{'stuck' if r.get('stuck') else 'halt'}", "code": 0, "kind": "severe",
+                 "message": f"自动交易 AT{r['num']} {r['halt']}" + ("" if r.get("note") in (None, "", "到点收工") else f"，{r['note']}")}
+                for r in status["plans"].values() if r.get("halt")
+            ]  # fmt: skip
         half = any(r.get("state") == "运行" for r in status["plans"].values())
         if not half and not (self.trouble and time.monotonic() < self._next):
             return []

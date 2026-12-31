@@ -509,6 +509,28 @@ def test_stopped_program_shows_in_the_alarm_list(engine, stopped, state, says):
     assert "auto-trade:paper" not in active()
 
 
+def test_each_leftover_is_told_even_after_the_last_notice_was_closed(engine):
+    """一条的提醒关掉了，它试完放弃、或另一条也没平掉，都要再弹；平完了自己消失。"""
+    p = engine.auto_trade_paper
+    p.folder.mkdir(parents=True, exist_ok=True)
+
+    def shown(**plans):
+        rows = {k: {"state": "运行", "num": int(k[1:]), "halt": "停盘了，还剩 9 股没平", "stuck": v, "note": "到点收工"} for k, v in plans.items()}
+        (p.folder / "paper_status.json").write_text(json.dumps({"at": time.time(), "stopped": False, "plans": rows}))
+        engine._snapshot_cache = None
+        engine.snapshot()
+        return [r["alarm_key"] for r in engine.store.list_alarm_notices() if r["alarm_key"].startswith("auto-trade")]
+
+    assert shown(p1=False) == ["auto-trade:paper:1:halt"]
+    engine.store.dismiss_alarm_notices("auto-trade:paper:1:halt")
+    assert shown(p1=False) == []
+    assert shown(p1=True) == ["auto-trade:paper:1:stuck"]
+    engine.store.dismiss_alarm_notices("auto-trade:paper:1:stuck")
+    assert shown(p1=True, p2=True) == ["auto-trade:paper:2:stuck"]
+    shown()
+    assert shown() == []
+
+
 def test_edit_over_http(engine, web, monkeypatch):
     client, headers = web
     now = engine.clock.now_utc()

@@ -290,12 +290,6 @@ class EngineSnapshotMixin:
                 "farm-down-2105",
                 "farm-down-2157",
                 "gateway-frozen",
-                "auto-trade:paper",
-                "auto-trade:live",
-                "auto-trade:paper:halt",
-                "auto-trade:live:halt",
-                "auto-trade:paper:stuck",
-                "auto-trade:live:stuck",
             }
             for row in self.store.list_alarm_notices():
                 akey = str(row["alarm_key"] or "")
@@ -308,7 +302,7 @@ class EngineSnapshotMixin:
                 elif (
                     not bool(row["active"])
                     and akey not in active_keys
-                    and (akey in auto_retirable or akey.startswith(("scanner-cancel-", FLEX_ALARM_PREFIX)))
+                    and (akey in auto_retirable or akey.startswith(("scanner-cancel-", "auto-trade:", FLEX_ALARM_PREFIX)))
                 ):
                     # 仅对具备数据库已恢复证据（active=0）且属于显式可自动退役白名单的残留瞬态项执行幂等清理。
                     retired.append(akey)
