@@ -97,6 +97,28 @@ def settle(store: Any, ledger: L.Ledger | None, *, startup: bool = False) -> int
 
 
 def _settle_one(store: Any, ledger: L.Ledger | None, draft: Any, startup: bool) -> int:
+    done = _settle_by_ledger(store, ledger, draft, startup)
+    _close_source(store, draft.id)
+    return done
+
+
+def _close_source(store: Any, draft_id: str) -> None:
+    """从另一张草稿来的单，那张跟着走：发出去了就作废，说不清就锁住，没发成就放开。合天崩在中间也不会再点一次。"""
+    draft = store.get_draft(draft_id)
+    old = store.get_draft(str((draft.extra or {}).get("source_draft_id") or ""))
+    if old is None or old.id == draft_id or old.state not in (DraftState.DRAFT, DraftState.PENDING_CONFIRM):
+        return
+    extra = dict(old.extra or {})
+    extra.pop("frozen_by_reconcile_draft", None)
+    if (draft.extra or {}).get("reconcile_required"):
+        extra["frozen_by_reconcile_draft"] = draft_id
+    if extra != old.extra:
+        store.set_extra(old.id, extra)
+    if draft.state in (DraftState.SUBMITTED, DraftState.PARTIAL_FILL, DraftState.FILLED) and not (draft.extra or {}).get("reconcile_required"):
+        store.transition(old.id, DraftState.VETOED, f"superseded:{draft_id}")
+
+
+def _settle_by_ledger(store: Any, ledger: L.Ledger | None, draft: Any, startup: bool) -> int:
     if ledger is None:
         _hold(store, draft.id, "指令表打不开")
         return 0
@@ -125,7 +147,7 @@ def _settle_one(store: Any, ledger: L.Ledger | None, draft: Any, startup: bool) 
         return 1
     if all(s in (L.REJECTED, L.NOT_SENT, L.CANCELLED) for s in states):
         why = next((x["note"] for x in legs if x["note"]), "")
-        store.transition(draft.id, DraftState.CANCELLED, f"账本里已到头：{why}"[:200], ib_order_id=main, filled_qty=float(legs[0]["filled"]))
+        store.transition(draft.id, DraftState.CANCELLED, f"账本里已到头：{why}"[:200], ib_order_id=main, filled_qty=float(legs[0]["filled"] if cmd["roles"][0] == "parent" else sum(x["filled"] for x in legs)))
         _clear(store, draft.id, reject_reason=why)
         return 1
     _hold(store, draft.id, "只发了一半" if any(s in (L.ACKED, L.FILLED) for s in states) else "发没发出去说不清", main)

@@ -101,6 +101,17 @@ def test_second_amend_waits_for_its_own_answer(desk):
     assert desk.c.wait_order_ack(oid, 0.3)["timed_out"]  # 上一次的「改好了」不能算到这一次
 
 
+def test_other_commands_news_is_not_this_ones_answer(desk):
+    """同一张单，前一条指令晚到的「认了」，不能当成这次改单改好了。"""
+    oid = desk.place().order_ids[0]
+    first = desk.c.ledger.latest(71, oid)
+    desk.gw.quiet = True
+    c, o = one(1.7)
+    desk.c.amend(new_command_id(), "d1", oid, c, o)
+    desk.c.ledger.tell("leg", {"idx": 0, "state": "acked", "note": ""}, cmd_id=first, client_id=71, order_id=oid)
+    assert desk.c.wait_order_ack(oid, 0.5)["timed_out"]
+
+
 def test_cancel_and_whatif(desk):
     oid = desk.place().order_ids[0]
     assert not desk.c.cancel(new_command_id(), "d1", [oid]).sure_unsent

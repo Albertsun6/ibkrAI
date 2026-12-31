@@ -310,8 +310,7 @@ class Server:
                 if i == 0:
                     self._refuse(cmd["cmd_id"], "等太久，没发出去，请再点一次")
                 break
-            if not self._send(cmd["cmd_id"], i, int(oid), lambda n=int(oid): self.client.cancel(n)):
-                break
+            self._send(cmd["cmd_id"], i, int(oid), lambda n=int(oid): self.client.cancel(n))  # 一张没撤成，别的照撤
 
     def _wipe(self, cmd: Any, _body: dict[str, Any]) -> None:
         """一键全撤。盈透不会逐条回这一句，发出去就算办完，各张撤没撤看它们自己的状态。"""
@@ -363,7 +362,7 @@ class Server:
         sent = [x for x in legs if x["state"] not in (L.NOT_SENT, L.CANCELLED, L.REJECTED)]
         if not sent or len(sent) == len(body["legs"]):
             return
-        held = all(not unpack(body["legs"][x["idx"]]["order"]).transmit for x in sent)
+        held = not any(x["filled"] for x in legs) and all(not unpack(body["legs"][x["idx"]]["order"]).transmit for x in sent)
         self._tell("half", {"held": held, "sent": len(sent), "of": len(body["legs"])}, cmd_id)
         if not held or self.client is None:
             return

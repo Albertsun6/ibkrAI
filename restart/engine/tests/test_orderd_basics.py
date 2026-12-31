@@ -343,3 +343,34 @@ def test_quits_when_the_book_is_swapped(tmp_path, monkeypatch):
     monkeypatch.setattr(main.signal, "signal", lambda *a: None)
     main.main(["--data-dir", str(tmp_path), "--port", "4002", "--client-id", "72", "--kind", "paper"])
     assert seen == [True, False]
+
+
+def test_many_threads_share_one_ledger(tmp_path):
+    """界面、听消息的线程同时用一份账，谁写的谁马上查得到，也不会说成别人的。"""
+    led, bad, stop = Ledger(tmp_path / "o.db"), [], threading.Event()
+
+    def look():
+        while not stop.is_set():
+            led.command("0-0")
+            led.latest(71, 1)
+
+    def write(n):
+        try:
+            for i in range(60):
+                key = f"{n}-{i}"
+                if not led.put(key, "d", "place", {"n": key}, 60) or led.command(key)["cmd_id"] != key or not led.void(key):
+                    bad.append(key)
+        except Exception as exc:  # noqa: BLE001
+            bad.append(repr(exc))
+
+    lookers = [threading.Thread(target=look) for _ in range(3)]
+    writers = [threading.Thread(target=write, args=(n,)) for n in range(4)]
+    for t in lookers + writers:
+        t.start()
+    for t in writers:
+        t.join()
+    stop.set()
+    for t in lookers:
+        t.join()
+    led.close()
+    assert bad == []

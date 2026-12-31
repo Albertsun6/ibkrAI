@@ -247,6 +247,32 @@ def test_engine_dies_after_handing_over(desk, monkeypatch, extra):
     assert until(lambda: desk.eng._observe() or desk.at(d).state == DraftState.FILLED)
 
 
+@pytest.mark.parametrize("sent", [True, False])
+def test_source_draft_follows_after_a_crash(desk, monkeypatch, sent):
+    """从别的草稿来的单，交出去后合天崩了：原来那张要作废，不能再点一次；没发成的要放开。"""
+
+    class Dead(BaseException):
+        pass
+
+    def die(*a, **k):
+        raise Dead
+
+    src = desk.draft()
+    d = desk.draft(source_draft_id=src.id)
+    if not sent:
+        desk.store.set_extra(src.id, {**(desk.at(src).extra or {}), "frozen_by_reconcile_draft": d.id})
+        monkeypatch.setattr(desk.eng.order_client.ledger, "put", die)
+    with monkeypatch.context() as mp:
+        mp.setattr(handover, "fill_order_ids", die)
+        with pytest.raises(Dead):
+            desk.go(d)
+    desk.shut()
+    desk.open()
+    desk.eng.order_desk.settle(startup=True)
+    assert len(desk.sent()) == sent
+    assert (desk.at(src).state == DraftState.VETOED) == sent and "frozen_by_reconcile_draft" not in desk.at(src).extra
+
+
 def test_engine_dies_before_writing(desk, monkeypatch):
     class Dead(BaseException):
         pass
@@ -343,6 +369,35 @@ def test_flatten_asks_for_positions_again(held):
     assert early is None and done.qty == 6
 
 
+def test_flatten_never_says_flat_while_shares_remain(held):
+    """平仓之前卖了 6 股：持仓已经是 4，成交要去问才看得到。不能减两遍，说成已经平清。"""
+    held.gw.positions[NVDA] = ("NVDA", 4)
+    held.eng.broker.request_positions()
+    assert until(lambda: sum(p.qty for p in held.eng.broker.positions()) == 4)
+    done, early = flat(held, meanwhile=lambda oid: held.gw.execs.append((ME, oid, 6)))
+    assert early is None and done.qty == 4
+
+
+def test_flatten_stops_when_fills_and_position_disagree(held):
+    real = held.gw.finish
+
+    def finish(key, status):
+        real(key, status)
+        if key[0] == ME:
+            held.gw.execs.append((*key, 10))
+
+    held.gw.finish = finish
+    done, early = flat(held)
+    assert done is None and not early["ok"] and "对不上" in early["message"] and "请重新挂上" in early["message"]
+
+
+def test_positions_are_not_asked_twice_at_once(held):
+    b = held.eng.broker._inner
+    b._positions_seen, b._positions_asked_at = set(), time.monotonic()  # 上一份还没报完
+    assert not b.request_positions() and not held.eng.order_desk.fresh(1.0, positions=True)
+    assert len(b.positions()) == 1
+
+
 def test_flatten_stops_when_another_order_shows_up(held):
     """撤单那会儿自动交易又挂了一张。"""
     from ibapi.client_utils import createPlaceOrderRequestProto
@@ -379,8 +434,15 @@ def test_flatten_subtracts_fills_the_position_has_not_shown(held):
     assert early is None and done.qty == 5
 
 
-def test_flatten_stops_when_fills_are_not_all_in(held, monkeypatch):
+def test_flatten_touches_nothing_when_it_cannot_line_up_first(held, monkeypatch):
     done, early = flat(held, meanwhile=lambda _: monkeypatch.setattr(held.eng.order_desk, "fresh", lambda *a, **k: False))
+    assert done is None and "挂单都还在" in early["message"] and len(held.gw.live(ME)) == len(held.gw.live(0)) == 1
+
+
+def test_flatten_stops_when_fills_are_not_all_in(held, monkeypatch):
+    real, n = held.eng.order_desk.fresh, []
+    second_fails = lambda *a, **k: n.append(1) or (len(n) == 1 and real(*a, **k))  # noqa: E731
+    done, early = flat(held, meanwhile=lambda _: monkeypatch.setattr(held.eng.order_desk, "fresh", second_fails))
     assert done is None and "没有发" in early["message"] and "请重新挂上" in early["message"]
     monkeypatch.setattr(order_desk, "QUIET_SEC", 0.0)
     assert any("NVDA 平仓停在一半" in a["message"] for a in held.eng.order_desk.alarms())
@@ -550,4 +612,4 @@ def test_unanswered_stop_is_said_out_loud(store, clock):
     d = _make_pending(store, clock, key="quiet", extra={})
     broker = SimpleNamespace(wait_order_ack=lambda oid, timeout: {"accepted": oid == 1, "warnings": []})
     out = finalize_place_ack(broker, store, draft_id=d.id, order_id=1, actor="x", channel="panel", outcome_dict={"ok": True, "status": "submitted"}, child_ids=[2, 3], timeout_sec=0.01)
-    assert out["ok"] and sum("还没确认" in w for w in out["warnings"]) == 2
+    assert out["ok"] and out["child_reject"] and out["message"].count("还没确认") == 2

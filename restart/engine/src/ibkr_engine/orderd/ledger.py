@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -82,15 +83,38 @@ class Ledger:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock
-        self.db = sqlite3.connect(self.path, isolation_level=None, timeout=5.0, check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA synchronous=FULL")
+        self._mine = threading.local()
+        self._all: list[tuple[threading.Thread, sqlite3.Connection]] = []
+        self._guard, self._closed = threading.Lock(), False
         self.db.executescript(SCHEMA)
         self.db.execute("INSERT INTO born SELECT ? WHERE NOT EXISTS (SELECT 1 FROM born)", (clock(),))
 
+    @property
+    def db(self) -> sqlite3.Connection:
+        """每个线程用自己的连接。几个线程合用一条会读串：刚写进去的指令，回头却查不到。"""
+        got = getattr(self._mine, "db", None)
+        if got is not None:
+            return got
+        with self._guard:
+            if self._closed:
+                raise sqlite3.ProgrammingError("指令表已经关了")
+            for item in [x for x in self._all if not x[0].is_alive()]:  # 线程没了，它的连接收掉
+                item[1].close()
+                self._all.remove(item)
+            db = sqlite3.connect(self.path, isolation_level=None, timeout=5.0, check_same_thread=False)
+            self._all.append((threading.current_thread(), db))
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA synchronous=FULL")
+        self._mine.db = db
+        return db
+
     def close(self) -> None:
-        self.db.close()
+        with self._guard:
+            self._closed = True
+            for _, db in self._all:
+                db.close()
+            self._all.clear()
 
     # ---------- 合天这边 ----------
     def put(self, cmd_id: str, draft_id: str, kind: str, body: dict[str, Any], ttl_sec: float) -> bool:
@@ -200,6 +224,11 @@ class Ledger:
 
     def unsure(self) -> list[sqlite3.Row]:
         return self.db.execute("SELECT l.*, c.kind, c.n FROM legs l JOIN commands c USING(cmd_id) WHERE l.state=? ORDER BY c.n, l.idx", (UNSURE,)).fetchall()
+
+    def latest(self, client_id: int, order_id: int) -> str:
+        """最近一次动这张单的指令。"""
+        row = self.db.execute("SELECT c.cmd_id FROM legs l JOIN commands c USING(cmd_id) WHERE l.client_id=? AND l.order_id=? ORDER BY c.n DESC LIMIT 1", (client_id, order_id)).fetchone()
+        return str(row[0]) if row else ""
 
     def halves(self) -> list[str]:
         """一组没发全、已发的还没到头的指令。盈透先认了主单再断线也算；组里有一张本人后来改过就不算，那时可能已经放行。"""

@@ -640,6 +640,20 @@ class IbapiOrdersExecsMixin:
                     self._orders_snapshot = None
         return sent
 
+    def request_positions(self) -> bool:
+        """让盈透把持仓整份再报一遍，报完 positions_fresh 为真。平仓算数量前用。上一份还没报完就不问，两份混在一起会把持仓误删。"""
+        with self._lock:
+            if self._positions_seen is None:
+                self._positions_seen = set()
+            elif time.monotonic() - self._positions_asked_at <= 10.0:
+                return False
+            self._positions_asked_at = time.monotonic()
+        return bool(self._send("reqPositions", now=time.monotonic()))
+
+    def positions_fresh(self) -> bool:
+        with self._lock:
+            return self._positions_seen is None
+
     def orders_pulling(self) -> bool:
         with self._lock:
             return self._orders_snapshot is not None

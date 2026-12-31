@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import contextlib
 import errno
 import fcntl
 import fnmatch
@@ -877,6 +878,9 @@ def restore_backup(
             for rel, src, dst in planned:
                 tmp_stage = dst.parent / f".{dst.name}.restore-{uuid.uuid4().hex[:8]}"
                 shutil.copy2(src, tmp_stage)
+                if rel.startswith("orderd/"):  # 恢复出来的指令一律不发
+                    with contextlib.closing(sqlite3.connect(tmp_stage)) as db, db:
+                        db.execute("UPDATE commands SET state='void', note='从备份恢复，不发' WHERE state='waiting'")
                 staged.append((rel, tmp_stage, dst))
 
             staged_db = staged[0][1]

@@ -285,7 +285,7 @@ def _child_rejects(broker: Any, store: Any, draft_id: str, child_ids: list[int],
         name = "止损单" if int((record.get("stop_loss") or {}).get("order_id") or 0) == int(oid) else "止盈单"
         if not why:
             if not ack.get("accepted"):
-                quiet.append(f"{name}盈透还没确认，请在挂单里核对")
+                quiet.append(f"{name}盈透还没确认")
             continue
         out.append(f"{name}被盈透拒了：{format_ibkr_error_zh(why, bare=True)}")
     if out and draft is not None:
@@ -360,10 +360,9 @@ def finalize_place_ack(
         result["ack_state"] = "accepted"
         result["message"] = _pmsg("submit.ack_accepted")
         rejected, quiet = _child_rejects(broker, store, draft_id, child_ids or [], timeout_sec)
-        result["warnings"] = [*result["warnings"], *quiet]
-        if rejected:
+        if rejected or quiet:
             result["child_reject"] = True
-            result["message"] = f"主单已挂，但{'；'.join(rejected)}。请尽快补挂或撤掉主单"
+            result["message"] = f"主单已挂，但{'；'.join([*rejected, *quiet])}。" + ("请尽快补挂或撤掉主单" if rejected else "请在挂单里核对")
             store.audit(actor, "child_ack_reject", detail=f"{draft_id}:{result['message']}")
         return result
 

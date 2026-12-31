@@ -259,6 +259,12 @@ def orchestrate_flatten_pre_submit(
         ready = getattr(rt.broker, "positions_ready", None)
         if callable(ready) and not ready():
             return None, {"ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet, "message": "刚重新连上，持仓还没读完，请过几秒再平仓（挂单没有动）", "toast": "持仓还没读完"}
+        desk = getattr(rt, "order_desk", None)
+        if desk is not None and not desk.fresh(positions=True):  # 先对齐成交和持仓，后面才分得清哪些是撤单时新成交的
+            return None, {
+                "ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet,
+                "message": "没拿到最新的成交和持仓，平仓单没有发，挂单都还在，请再点一次", "toast": "平仓单没发",
+            }  # fmt: skip
         qty_before = position_qty(rt, prepared)
         seen_execs = {str(ex.exec_id) for ex in rt.broker.executions() or []}
         live_items, live_err = collect_contract_open_orders_strict(
@@ -311,7 +317,6 @@ def orchestrate_flatten_pre_submit(
                     }
                 manual_perm_ids.append(pid)
 
-        desk = getattr(rt, "order_desk", None)
         if engine_targets or manual_perm_ids:
             if desk is not None:
                 desk.flatten_begin(prepared.symbol, int(prepared.con_id or 0))
@@ -377,6 +382,11 @@ def orchestrate_flatten_pre_submit(
         live_qty = position_qty(rt, prepared)
         # 成交回报常比持仓回报先到：按新成交再推算一次，两个数取小的，宁可少平不可反手。
         by_fills = qty_before + new_fill_qty(rt, prepared, seen_execs)
+        if desk is not None and by_fills * qty_before <= 0 and abs(live_qty) > 1e-9:  # 按成交算已经没了，持仓却说还有：不猜
+            return None, {
+                "ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet,
+                "message": "成交和持仓对不上，平仓单没有发，请再点一次" + cancelled_note(list(prepared.sheet.get("cancelled_orders") or [])), "toast": "平仓单没发",
+            }  # fmt: skip
         if by_fills * qty_before <= 0:
             live_qty = 0.0
         elif by_fills * live_qty > 0 and abs(by_fills) < abs(live_qty):

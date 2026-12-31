@@ -71,7 +71,7 @@ class OrderClient:
     def __init__(self, ledger_path: Path, status_path: Path, client_id: int, on_events: Callable[[list[Any]], None] = lambda rows: None, after: int = 0) -> None:
         """on_events 收到一批事件，由它处理并记下看到第几条；抛错就下次从原处重来。after 是上次看到的。"""
         self.path, self.status_path, self.client_id, self.on_events, self.seen = Path(ledger_path), Path(status_path), client_id, on_events, after
-        self.ledger = L.Ledger(self.path)      # 界面线程用，sqlite3 自己会排队
+        self.ledger = L.Ledger(self.path)      # 每个线程各用一条连接
         self.bell = Bell(self.path, "engine", "orderd")
         self.acks = _Acks(client_id)
         self.cond = threading.Condition()
@@ -235,7 +235,7 @@ class OrderClient:
             return
         if row["kind"] == "status":
             self.acks._note_order_ack_status(oid, client_id=self.client_id, status=body["status"], limit_price=body.get("limit"), aux_price=body.get("aux"), qty=body.get("qty"))
-        elif row["kind"] == "leg" and body["state"] == L.ACKED:  # 改成一模一样的价，盈透不会再报一次状态
+        elif row["kind"] == "leg" and body["state"] == L.ACKED and row["cmd_id"] == self.ledger.latest(self.client_id, oid):  # 改成一模一样的价，盈透不会再报一次状态
             self.acks._note_order_ack_status(oid, client_id=self.client_id, status="Submitted")
         elif row["kind"] == "error":
             if not self.acks._handle_whatif_error(oid, body["code"], body["text"]):

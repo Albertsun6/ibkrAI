@@ -375,3 +375,27 @@ def test_part_filled_then_cancelled_while_offline_keeps_the_count(rig, gw, monke
         gw.filled[key] = 4
     assert rig.until(lambda: rig.led.legs("c1")[0]["state"] == L.CANCELLED)
     assert next(n for state, n in counts if state == L.CANCELLED) == 4  # 记「已撤」那一刻数量就得在
+
+
+def test_half_group_with_a_fill_is_left_alone(rig, gw):
+    """已经成交过，说明放行了，不能当没生效清掉。"""
+    rig.put("c0", "place", group(one())).done("c0")
+    rig.led.put("h", "d1", "place", bracket(), 60)
+    rig.led.sending("h", 0, 71, 500)
+    rig.led.leg("h", 0, L.ACKED, filled=4)
+    rig.srv._half("h", bracket())
+    assert not sent(gw, CANCEL)
+
+
+def test_one_failed_cancel_does_not_stop_the_rest(rig, monkeypatch):
+    tried = []
+
+    def cancel(oid):
+        tried.append(oid)
+        if oid == 5:
+            raise S.wire.NotSent("x")
+
+    monkeypatch.setattr(rig.srv.client, "cancel", cancel)
+    rig.put("x", "cancel", {"order_ids": [5, 6]})
+    assert rig.until(lambda: tried == [5, 6])
+    assert rig.until(lambda: len(rig.led.legs("x")) == 2 and rig.led.legs("x")[0]["state"] == L.NOT_SENT)
