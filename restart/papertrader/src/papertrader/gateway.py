@@ -63,6 +63,12 @@ def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
     return x
 
 
+def _end(text: str) -> int:
+    """盈透回报的截止时间。没写时区的不猜，算读不出来。"""
+    at = parse_ib_time(text) if "-" in text or len(text.split()) > 2 else None
+    return int(at.timestamp()) if at else 0
+
+
 def _set(v: Any) -> float:
     """没填的价格，盈透给的是一个极大的数。"""
     return float(v) if abs(float(v)) < 1e100 else 0.0
@@ -204,7 +210,7 @@ class Gateway(EWrapper):
         c.exchange = "CME" if r.sec_type == "FUT" else "SMART"
         account = self.client.accounts[0] if self.client.accounts else ""
         x = order_of(o, account, transmit)
-        self.t.store.log(o.oid, "place", {"ref": o.ref, "side": x.action, "qty": o.qty, "type": o.type, "price": o.price, "trigger": o.trigger, "filled": o.filled})
+        self.t.store.log(o.oid, "place", {"ref": o.ref, "side": x.action, "qty": o.qty, "type": o.type, "price": o.price, "trigger": o.trigger, "filled": o.filled, "end": o.until or o.after})
         self.client.placeOrder(o.oid, c, x)
 
     def cancel(self, o: Any) -> None:
@@ -285,13 +291,18 @@ class Gateway(EWrapper):
 
     def openOrder(self, orderId, contract, order, orderState) -> None:  # noqa: N802, N803
         self._put(self._open_order, int(orderId), int(order.clientId), int(order.permId), int(contract.conId),
-                  int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""))  # fmt: skip
+                  int(order.totalQuantity), _set(order.auxPrice), _set(order.lmtPrice), str(orderState.status), str(order.ocaGroup or ""), str(orderState.rejectReason or ""),
+                  str(order.goodTillDate or ""), str(order.goodAfterTime or ""))  # fmt: skip
 
-    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str) -> None:
+    def _open_order(self, oid: int, client: int, perm: int, con_id: int, qty: int, trigger: float, price: float, status: str, group: str, why: str, gtd: str = "", gat: str = "") -> None:
         self.t.next_id = max(self.t.next_id, oid + 1 if oid < self.t.next_id + 10_000 else 0)  # 手动下的单用过的号，新单号要比它大
         if client == self.t.venue.client_id and oid in self.t.orders:
             self.mine.add(oid)
-            self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why))
+            o = self.t.orders[oid]
+            text = gat if o.after else gtd
+            if o.moving:  # 改过截止的，盈透回的原话留一份
+                self.t.store.log(oid, "end", {"ref": o.ref, "want": o.until or o.after, "got": text, "status": status})
+            self.t.on_order(oid, status, 0, qty, trigger, price, group, perm, self._masked(why), _end(text))
         elif status not in ("Cancelled", "ApiCancelled", "Filled", "Inactive"):
             self.others[perm or -oid] = {"con_id": con_id, "client": client}
 

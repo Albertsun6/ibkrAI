@@ -1,0 +1,515 @@
+"""只改截止时间：没成交的单在原单上改，不撤不新挂；没改成的退回撤了重挂。看的是假盈透收到的报文和它那边的单。
+
+「盈透肯在原单上改时间、回报里带时间、过点作废」是假盈透的假设，真盈透要在模拟盘验证。
+"""
+
+import json
+import random
+
+import pytest
+from fakeib import CANCEL, T0, FakeIB, Rig, plan
+from papertrader import live
+from papertrader.runner import EDITABLE
+from papertrader.store import Store
+from test_live import ME
+
+from ibkr_engine.grid.auto_trade import mark
+
+PID = "p" * 32
+OLD, LATE, SOON = T0 + 7200, T0 + 9000, T0 + 600
+STAMP = {OLD: "20260106-17:00:00", LATE: "20260106-17:30:00", SOON: "20260106-15:10:00"}
+
+
+@pytest.fixture
+def rig(tmp_path):
+    return watched(Rig(Store(tmp_path)))
+
+
+def watched(rig):
+    """每收到一张单都查：进场单的作废时间不晚于它那张到点平仓的生效时间，不然刚买就会被平掉。"""
+    place = rig.ib._place
+
+    def check(r):
+        place(r)
+        for c in rig.ib.book.values():
+            if c.gat and c.state == "live" and rig.ib.book[c.parent].state == "live" if c.parent else False:
+                assert rig.ib.book[c.parent].gtd <= c.gat, (c.oid, rig.ib.book[c.parent].gtd, c.gat)
+
+    rig.ib._place = check
+    return rig
+
+
+def real(tmp_path, ib=None):
+    """实盘那套规则：断线、行情没了，已经挂着的都留着。模拟盘会撤，测不到断线后接着改。账号是编的。"""
+    store = Store(tmp_path, "live")
+    marks = " ".join(mark(plan(end_ts=e)) for e in (OLD, LATE, SOON))
+    return watched(Rig(store, ib or FakeIB(accounts=ME, port=4001), port=4001, venue=live.Live(ME, lambda: {PID: marks})))
+
+
+def edit(rig, **over):
+    return rig.t.command(PID, "edit", token=json.dumps({**{k: rig.r.plan[k] for k in EDITABLE}, **over}))
+
+
+def ends(rig, *kinds):
+    return {x.gat or x.gtd for k in kinds for x in rig.live(k)}
+
+
+def ids(rig, *kinds):
+    return {x.oid for k in kinds or ("entry", "take", "guard", "clock") for x in rig.live(k)}
+
+
+def kinds(rig, since):
+    return [r.order.orderRef.rsplit("-", 1)[1] for r in rig.ib.sent[since:]]
+
+
+def said(rig, what):
+    return [json.loads(b) for (b,) in rig.store.conn.execute("SELECT body FROM sent WHERE what=?", (what,))]
+
+
+def hold_100(rig):
+    rig.go()
+    rig.bar(100.4)
+    rig.wait(20, 101.0)
+    assert rig.ib.pos == 100 == rig.covered()
+
+
+# ---------- 正常 ----------
+@pytest.mark.parametrize("zone", ["utc", "us"])
+@pytest.mark.parametrize("end", [LATE, SOON])
+@pytest.mark.parametrize("strategy", ["1", "2"])
+def test_same_orders_new_time(tmp_path, strategy, end, zone):
+    rig = watched(Rig(Store(tmp_path), plans=[plan(strategy=strategy)]))
+    rig.ib.zone = zone
+    rig.go()
+    rig.wait(120, 102.0)  # 网格的四格也挂出来
+    before, sent, wire = ids(rig), len(rig.ib.sent), len(rig.ib.wire)
+    n = len(rig.live("entry"))
+    assert n >= 4 and edit(rig, end_ts=end) == ""
+    rig.wait(30, 102.0)
+    assert ids(rig) == before and CANCEL not in rig.ib.wire[wire:]
+    assert ends(rig, "entry", "clock") == {STAMP[end]}
+    first, second = ("clock", "entry") if end == LATE else ("entry", "clock")
+    assert sorted(kinds(rig, sent)) == sorted([first, second] * n)  # 止盈、止损一条都不发
+    for e in rig.live("entry"):
+        mine = [r.order for r in rig.ib.sent[sent:] if e.oid in (r.orderId, r.order.parentId)]
+        assert [o.orderRef.rsplit("-", 1)[1] for o in mine] == [first, second]
+        clock = next(o for o in mine if o.goodAfterTime)
+        assert all(o.transmit for o in mine) and clock.parentId == e.oid and clock.ocaGroup == str(720000000 + e.oid) and clock.ocaType == 2
+    assert not rig.r.holds and not said(rig, "not_moved")
+
+
+def test_earlier_holds_even_if_we_drop(rig):
+    rig.go()
+    assert edit(rig, end_ts=SOON) == ""
+    rig.wait(10, 102.0)
+    rig.drop()
+    rig.wait(SOON - T0 + 60, 102.0)
+    rig.wait(20, 100.0)
+    assert rig.ib.pos == 0 and not rig.live("entry")
+
+
+def test_later_holds_even_if_we_drop(rig):
+    hold_100(rig)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.wait(10, 101.0)
+    rig.drop()
+    rig.wait(OLD - T0 + 120, 101.0)
+    assert rig.ib.pos == 100 == rig.covered()
+    rig.wait(LATE - OLD, 101.0)
+    assert rig.ib.pos == 0
+
+
+def test_price_sitting_on_the_level_keeps_its_place(rig):
+    """价格正贴着挂单价、还没轮到成交：这时最不能撤。"""
+    rig.go()
+    rig.ib.cap = 0
+    rig.bar(100.4)
+    before, wire = ids(rig), len(rig.ib.wire)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.wait(30, 100.4)
+    assert ids(rig) == before and CANCEL not in rig.ib.wire[wire:]
+
+
+def test_price_or_shares_changed_still_replaces(rig):
+    rig.go()
+    before = ids(rig, "entry")
+    assert edit(rig, end_ts=LATE, shares=150) == ""
+    rig.wait(20, 102.0)
+    assert not before & ids(rig, "entry") and len(rig.live("entry")) == 6
+    before = ids(rig, "entry")
+    assert edit(rig, end_ts=SOON, stop_high=106.5) == ""  # 只动了卖出那头的止损，买入那头的截止也照旧撤了重挂
+    rig.wait(20, 102.0)
+    assert not before & ids(rig, "entry") and ends(rig, "entry", "clock") == {STAMP[SOON]}
+
+
+# ---------- 盈透不肯 ----------
+@pytest.mark.parametrize("end", [LATE, SOON])
+@pytest.mark.parametrize("kind", ["entry", "clock"])
+@pytest.mark.parametrize("no", [(201, "no"), (105, "Order being modified does not match original order."), (2102, "still being processed")])
+def test_refused_falls_back_once(rig, no, kind, end):
+    rig.go()
+    before = ids(rig, "entry")
+    rig.ib.refuse_change[kind] = no
+    assert edit(rig, end_ts=end) == ""
+    rig.wait(20, 102.0)
+    assert len(rig.live("entry")) == 6 and not before & ids(rig, "entry")
+    assert ends(rig, "entry", "clock") == {STAMP[end]} and len(rig.live("clock")) == 6
+    assert not rig.r.holds and said(rig, "not_moved")
+    sent = len(rig.ib.sent)
+    rig.wait(60, 102.0)
+    assert len(rig.ib.sent) == sent  # 不反复去撞
+
+
+@pytest.mark.parametrize("kind", ["entry", "clock"])
+def test_still_processing_is_tried_again(rig, kind):
+    rig.go()
+    before = ids(rig)
+    rig.ib.refuse_change[kind] = (2102, "still being processed")
+    assert edit(rig, end_ts=LATE) == ""
+    rig.t.flush()
+    rig.gw.pump(0)
+    if kind == "entry":
+        rig.settle()
+    assert said(rig, "error") and ends(rig, kind) == {STAMP[OLD]}
+    rig.ib.refuse_change.clear()
+    rig.wait(20, 102.0)
+    assert ids(rig) == before and ends(rig, "entry", "clock") == {STAMP[LATE]} and not rig.r.holds
+
+
+@pytest.mark.parametrize("end", [LATE, SOON])
+@pytest.mark.parametrize("kind", ["entry", "clock"])
+def test_silence_is_not_a_yes(rig, kind, end):
+    """收了修改，不改也不吭声：没有报错不等于改好了。"""
+    rig.go()
+    rig.ib.deaf = {kind}
+    before = ids(rig, "entry")
+    assert edit(rig, end_ts=end) == ""
+    rig.wait(5, 102.0)
+    assert ids(rig, "entry") == before
+    rig.wait(30, 102.0)
+    assert not before & ids(rig, "entry") and ends(rig, "entry", "clock") == {STAMP[end]} and not rig.r.holds
+
+
+def test_refused_a_little_late(rig):
+    """先回报了新的时间，几秒后又说不行。"""
+    rig.go()
+    assert edit(rig, end_ts=LATE) == ""
+    rig.settle()
+    e = rig.live("entry")[0]
+    e.gtd = STAMP[OLD]
+    rig.gw.error(e.oid, 0, 201, "no", "")
+    rig.wait(20, 102.0)
+    assert e.state == "dead" and len(rig.live("entry")) == 6 and ends(rig, "entry", "clock") == {STAMP[LATE]} and not rig.r.holds
+
+
+def test_fallback_waits_for_a_passed_level(rig):
+    rig.go()
+    rig.ib.cap, rig.ib.refuse_change["entry"] = 0, (201, "no")
+    rig.bar(100.4)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.wait(20, 100.3)
+    assert sorted(x.price for x in rig.live("entry") if x.side > 0) == [100.0, 100.2]
+    rig.wait(10, 101.0)
+    assert sorted(x.price for x in rig.live("entry") if x.side > 0) == [100.0, 100.2, 100.4]
+
+
+# ---------- 回报里读不出时间 ----------
+@pytest.mark.parametrize("zone", ["none", "bare"])
+def test_unreadable_time(rig, zone):
+    """没成交的退回撤了重挂；手里的到点单照旧当改好了，不去撤它。"""
+    hold_100(rig)
+    rig.ib.zone = zone
+    held = {x.oid for x in rig.ib.active() if x.gat}
+    before = ids(rig, "entry")
+    assert edit(rig, end_ts=LATE) == ""
+    rig.wait(40, 101.0)
+    assert not before & ids(rig, "entry") and ends(rig, "entry", "clock") == {STAMP[LATE]}
+    assert held <= ids(rig, "clock") and rig.covered() == 100 and not rig.r.holds
+    sent = len(rig.ib.sent)
+    rig.wait(60, 101.0)
+    assert len(rig.ib.sent) == sent
+
+
+# ---------- 手里已有持仓 ----------
+@pytest.mark.parametrize("how", ["refuse", "deaf"])
+@pytest.mark.parametrize("oca_all", [False, True])
+def test_held_clock_never_fires_at_the_old_time(rig, how, oca_all):
+    hold_100(rig)
+    rig.ib.oca_all = oca_all
+    old = {x.oid for x in rig.ib.active() if x.gat}
+    if how == "refuse":
+        rig.ib.refuse_change["clock"] = (201, "no")
+    else:
+        rig.ib.deaf = {"clock"}
+    assert edit(rig, end_ts=LATE) == ""
+    for _ in range(12):
+        rig.bar(101.0)
+        assert rig.ib.pos == 100 == rig.covered()
+    assert not old & ids(rig, "clock") and {x.gat for x in rig.ib.active() if x.gat} == {STAMP[LATE]}
+    assert not rig.r.holds and len([x for x in rig.ib.active() if x.side < 0 and x.parent in (0, *old) or x.gat]) >= 1
+    rig.drop()
+    rig.wait(OLD - T0 + 60, 101.0)
+    assert rig.ib.pos == 100 == rig.covered()
+
+
+def test_editing_again_and_again_with_oca_all(rig):
+    """三档都在手里，盈透每次都不肯改、撤一张又同组全撤：不算「止盈止损单反复被撤」。"""
+    rig.go()
+    rig.ib.oca_all = True
+    rig.ib.refuse_change["clock"] = (201, "no")
+    rig.bar(100.0)
+    rig.wait(20, 101.0)
+    assert rig.ib.pos == 300
+    for end in (LATE, LATE + 60, LATE + 120, LATE + 180):
+        assert edit(rig, end_ts=end) == ""
+        rig.wait(15, 101.0)
+        assert rig.ib.pos == 300 == rig.covered() and not rig.r.holds, end
+
+
+def test_trickling_profit_does_not_hold_it_up(rig):
+    """止盈每 5 秒成交一股，改截止也要马上发出去，不能拖到旧的截止。"""
+    hold_100(rig)
+    rig.wait(OLD - 60 - rig.ts, 101.0)
+    rig.ib.cap = 1
+    rig.bar(103.6)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.settle()
+    left = rig.r.pos["b0"]
+    assert 0 < left < 100
+    held = [x for x in rig.ib.active() if x.gat and x.side < 0]
+    assert [(x.gat, x.qty - x.filled) for x in held] == [(STAMP[LATE], left)]
+    for _ in range(20):
+        rig.bar(103.6)
+    assert rig.r.pos["b0"] > 0 and rig.r.net == rig.ib.pos
+
+
+def test_new_deadline_does_not_wait_for_an_unmoved_clock(rig):
+    hold_100(rig)
+    o = next(o for o in rig.r.open(rig.t) if o.kind == "clock" and rig.t.orders[o.parent].filled)
+    rig.r.plan["end_ts"] = int(rig.ib.now)
+    assert o.after == OLD and not rig.r._clocks_at_work(rig.t)
+    o.after = rig.r.plan["end_ts"]
+    assert rig.r._clocks_at_work(rig.t)
+
+
+# ---------- 途中成交 ----------
+@pytest.mark.parametrize("deaf", [set(), {"clock"}, {"entry"}])
+@pytest.mark.parametrize("cap", [40, 10**9])
+@pytest.mark.parametrize("end", [LATE, SOON])
+def test_filled_halfway(rig, end, cap, deaf):
+    rig.go()
+    rig.ib.deaf, rig.ib.cap = deaf, cap
+    assert edit(rig, end_ts=end) == ""
+    rig.t.flush()
+    rig.ib.trade(100.4)  # 改到一半，盈透那边成交了，消息还没来
+    rig.gw.pump(0)
+    rig.ib.cap = 10**9
+    got = rig.ib.pos
+    for _ in range(12):
+        rig.bar(101.0)
+        assert rig.ib.pos == got == rig.covered() == rig.r.net
+    assert got == min(cap, 100) and not rig.r.holds
+    assert ends(rig, "clock", "entry") == {STAMP[end]}
+    rig.wait(end - rig.ts - 5, 101.0)
+    assert rig.ib.pos == got
+    rig.wait(30, 101.0)
+    assert rig.ib.pos == 0 and rig.r.state == "已结束"
+
+
+# ---------- 断线、重启 ----------
+@pytest.mark.parametrize("restart", [False, True])
+def test_old_deadline_passes_while_away(tmp_path, restart):
+    """只改好到点单就断了，进场单在旧截止作废：回来重新挂上，不算意外撤单。"""
+    a = real(tmp_path)
+    a.go()
+    a.ib.deaf = {"entry"}
+    a.wait(OLD - 60 - a.ts, 102.0)
+    assert edit(a, end_ts=LATE) == ""
+    a.settle()
+    a.drop()
+    a.wait(120, 102.0)
+    assert not a.live("entry")
+    a.ib.deaf = set()
+    b = a
+    if restart:
+        b = real(tmp_path, a.ib)
+        b.ts, b.ib.now = a.ts, float(a.ts)
+    else:
+        a.connect()
+    b.wait(30, 102.0)
+    assert len(b.live("entry")) == 6 and ends(b, "entry", "clock") == {STAMP[LATE]} and not b.r.holds
+
+
+@pytest.mark.parametrize("lost", [True, False])
+@pytest.mark.parametrize("restart", [True, False])
+@pytest.mark.parametrize("end", [LATE, SOON])
+def test_dropped_right_after_sending(tmp_path, end, restart, lost):
+    """发出去就断了：回来看盈透那边到底改没改。"""
+    a = real(tmp_path)
+    a.go()
+    before = ids(a, "entry")
+    a.ib.deaf, a.ib.mute = ({"entry", "clock"} if lost else set()), True
+    assert edit(a, end_ts=end) == ""
+    a.t.flush()
+    a.drop()
+    a.ib.deaf = set()
+    a.wait(30, 102.0)
+    b = a
+    if restart:
+        b = real(tmp_path, a.ib)
+        b.ts, b.ib.now = a.ts, float(a.ts)
+    else:
+        a.connect()
+    b.wait(30, 102.0)
+    assert len(b.live("entry")) == 6 and ends(b, "entry", "clock") == {STAMP[end]} and not b.r.holds
+    if lost or end == LATE:  # 往前改、只改好一半的，重连那几秒没有现价，直接撤了重挂
+        assert (before == ids(b, "entry")) is not lost
+
+
+def test_line_already_dead_when_sending(tmp_path):
+    """连接已断、程序还不知道：不算被拒，连上再改。"""
+    rig = real(tmp_path)
+    rig.go()
+    before = ids(rig)
+    rig.gw.client.conn.up = False
+    assert edit(rig, end_ts=LATE) == ""
+    rig.t.flush()
+    rig.drop()
+    rig.connect()
+    rig.wait(20, 102.0)
+    assert ids(rig) == before and ends(rig, "entry", "clock") == {STAMP[LATE]} and not rig.r.holds
+
+
+# ---------- 连着改、改到一半别的事来了 ----------
+@pytest.mark.parametrize("ends_", [(LATE, SOON), (SOON, LATE), (LATE, OLD), (LATE, OLD + 600), (SOON, OLD, LATE)])
+@pytest.mark.parametrize("gap", [1, 2])
+def test_twice_in_a_row(rig, ends_, gap):
+    rig.go()
+    before = ids(rig)
+    for end in ends_:
+        assert edit(rig, end_ts=end) == ""
+        rig.t.flush()  # 每条指令办完就发，见 __main__.App.commands
+        if gap == 2:
+            rig.gw.pump(0)
+    rig.wait(30, 102.0)
+    assert ids(rig) == before and len({*ends(rig, "entry", "clock")}) == 1 and not rig.r.holds
+    o = next(o for o in rig.r.open(rig.t) if o.kind == "entry")
+    assert o.until == ends_[-1] == o.seen
+
+
+def test_then_the_price_changes(rig):
+    rig.go()
+    before = ids(rig, "entry")
+    assert edit(rig, end_ts=LATE) == ""
+    rig.t.flush()
+    assert edit(rig, low=99.0, stop_low=97.0) == ""
+    rig.wait(30, 102.0)
+    assert not before & ids(rig, "entry") and ends(rig, "entry", "clock") == {STAMP[LATE]}
+    assert min(x.price for x in rig.live("entry")) == 99.0 and {x.trigger for x in rig.live("guard")} == {97.0, 106.0}
+
+
+@pytest.mark.parametrize("action", ["hold", "flat"])
+def test_then_stopped(rig, action):
+    hold_100(rig)
+    assert edit(rig, end_ts=LATE) == ""
+    rig.t.flush()
+    assert rig.t.command(PID, action) == ""
+    rig.wait(30, 101.0)
+    assert not rig.live("entry") and rig.ib.pos == (100 if action == "hold" else 0) == rig.covered()
+
+
+@pytest.mark.parametrize("end", [LATE, SOON])
+def test_quotes_stop_right_after(tmp_path, end):
+    """实盘：改截止排着队，行情正好没了。盈透那边还活着的单，不能被记成没了。"""
+    rig = real(tmp_path)
+    rig.go()
+    assert len(rig.live("entry")) == 6
+    assert edit(rig, end_ts=end) == ""
+    rig.ib.now += 20
+    rig.ts += 20
+    for _ in range(3):
+        rig.t.flush()
+        rig.gw.pump(0)
+        rig.t.tick()
+    known = {o.oid for o in rig.r.open(rig.t)}
+    assert ids(rig) <= known
+    rig.wait(30, 102.0)
+    assert len(rig.live("entry")) == 6 and ends(rig, "entry", "clock") == {STAMP[end]}
+
+
+def test_no_quotes_until_the_old_deadline(tmp_path):
+    """没有现价，改不了进场单，拖到旧截止前 10 秒：撤掉，不能让它这时成交、马上又被旧的到点单平掉。"""
+    rig = real(tmp_path)
+    rig.go()
+    rig.wait(OLD - 60 - rig.ts, 102.0)
+    before = ids(rig)
+    rig.ib.now += 20
+    assert edit(rig, end_ts=LATE) == ""
+    rig.settle()
+    assert ids(rig) == before
+    rig.ib.now = OLD - 8.0
+    rig.settle()
+    assert not rig.live("entry") and not rig.r.holds
+
+
+def test_old_books_still_load(tmp_path):
+    a = Rig(Store(tmp_path))
+    hold_100(a)
+    for o in a.t.orders.values():
+        for k in ("seen", "stuck", "again"):
+            o.__dict__.pop(k)
+    a.r.__dict__.pop("only_end")
+    a.store.save(a.t)
+    a.drop()
+    b = Rig(Store(tmp_path), a.ib)
+    b.ts, b.ib.now = a.ts, float(a.ts)
+    b.wait(10, 101.0)
+    before = ids(b)
+    assert edit(b, end_ts=LATE) == ""
+    b.wait(20, 101.0)
+    assert ids(b) == before and ends(b, "entry", "clock") == {STAMP[LATE]}
+
+
+def test_what_the_broker_said_is_kept(rig):
+    rig.ib.zone = "us"
+    rig.go()
+    assert edit(rig, end_ts=LATE) == ""
+    rig.wait(20, 102.0)
+    assert {x["got"] for x in said(rig, "end")} >= {"20260106 12:30:00 US/Eastern"}
+    assert {x["end"] for x in said(rig, "place") if "clock" in x["ref"]} == {OLD, LATE}
+
+
+# ---------- 乱来 ----------
+@pytest.mark.parametrize("seed", range(12))
+def test_anything_can_go_wrong(tmp_path, seed):
+    """随机改截止、随机不肯改、不吭声、断线、零碎成交：到最后的截止之前不被平掉，持仓都有止损，最后清零。"""
+    rnd = random.Random(seed)
+    rig = watched(Rig(Store(tmp_path)))
+    rig.go()
+    end, down = OLD, 0
+    while rig.ts < T0 + 1500:
+        rig.ib.refuse_change = {k: rnd.choice([(201, "no"), (2102, "wait")]) for k in ("entry", "clock") if rnd.random() < 0.2}
+        rig.ib.deaf = {k for k in ("entry", "clock") if rnd.random() < 0.2}
+        rig.ib.cap = rnd.choice([7, 40, 10**9])
+        rig.ib.oca_all = rnd.random() < 0.3
+        if down:
+            down -= 1
+            if not down:
+                rig.connect()
+        elif rnd.random() < 0.05:
+            rig.drop()
+            down = 3
+        elif rnd.random() < 0.2:
+            end = T0 + 1500 + 60 * rnd.randint(2, 60)
+            assert edit(rig, end_ts=end) == ""
+        rig.bar(rnd.choice([101.0, 102.0, 103.0, 100.4, 103.6]))
+        assert rig.r.net == rig.ib.pos or down
+        assert not any(k == "close" for k in kinds(rig, 0)), rig.r.holds
+        assert not [e for e in rig.ib.execs if rig.t.orders[e[0]].kind == "clock"]
+    rig.ib.refuse_change, rig.ib.deaf, rig.ib.oca_all, rig.ib.cap = {}, set(), False, 10**9
+    if down:
+        rig.connect()
+    rig.wait(60, 102.0)
+    assert rig.covered() >= abs(rig.ib.pos) and ends(rig, "clock", "entry") <= {rig.ib.book[max(ids(rig, "clock"), default=0)].gat if ids(rig, "clock") else ""}
+    rig.wait(end - rig.ts + 60, 102.0)
+    assert rig.ib.pos == 0 and not rig.ib.active() and rig.r.state == "已结束"

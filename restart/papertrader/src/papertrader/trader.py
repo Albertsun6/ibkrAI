@@ -21,6 +21,7 @@ STALE = 15          # 行情多久没动静算过期
 CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
 GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
+TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
 
@@ -175,7 +176,9 @@ class Trader:
         if o.ending or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
         if was := {k: getattr(o, k) for k in new if k != "qty"}:  # 数量以盈透报回来的为准
-            o.before = {**was, **(o.before or {})}
+            o.before = {**was, **(o.before or {}), **{k: v for k, v in was.items() if k in ("until", "after")}}  # 时间是确认过一次才改下一次的
+            if o.retimed and new.keys() & {"until", "after"}:
+                o.seen = 0
         elif o.before is None:
             o.before = {}
         for k, v in new.items():
@@ -214,7 +217,7 @@ class Trader:
             self.store.save(self)
             for what, o in box:
                 r = self.runners[o.plan_id]
-                if what == "place" and o.kind == "entry" and (r.holds or r.job or self.frozen(r)):  # 排队时刚好停了开仓
+                if what == "place" and o.kind == "entry" and o.state == "new" and (r.holds or r.job or self.frozen(r)):  # 排队时刚好停了开仓
                     self._unsent(o)
                     continue
                 try:
@@ -227,6 +230,9 @@ class Trader:
                     if what == "place" and o.state == "new":
                         self._unsent_group(o)
                         r.hold_off(self, o)
+                    elif what == "place" and o.retimed:
+                        self._not_moved(o, str(exc), self.gw.alive())  # 刚断线的不算被拒，连上再改
+                        continue
                     elif what == "place":
                         self._undo(o)
                     r.trouble(str(exc))
@@ -238,6 +244,13 @@ class Trader:
         for k, v in (o.before or {}).items():
             setattr(o, k, v)
         o.before, o.refused = None, True
+
+    def _not_moved(self, o: Order, why: str, final: bool = True) -> None:
+        """截止时间没改成，盈透那边还是旧的。final：不再试，由 Runner 撤掉换新的，不用停开新仓。"""
+        log.warning("%s 截止没改成：%s", o.ref, why)
+        self.store.log(o.oid, "not_moved", {"ref": o.ref, "end": o.until or o.after, "why": why, "final": final})
+        self._undo(o)
+        o.refused, o.stuck = False, final
 
     def _renumber(self) -> bool:
         """问盈透要新号。一分钟里换了好几次还撞，就不是这个原因，照被拒处理。"""
@@ -278,7 +291,7 @@ class Trader:
         for f in self.feeds.values():
             f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
 
-    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "") -> None:
+    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "", end: int = 0) -> None:
         o = self.orders.get(oid)
         if o is None:
             return
@@ -300,7 +313,11 @@ class Trader:
             o.state = "live"
             if qty and not o.ending and self.now() - o.changed > 1:
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
-            if qty and o.before is not None and self.now() - o.amended > 5 and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6):
+            o.seen = end or o.seen
+            if o.retimed and not o.moving:
+                o.again = 0.0
+            blind = o.after and not end and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
+            if qty and o.before is not None and self.now() - o.amended > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
                 o.before = None  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
         elif status in GONE_STATES and o.state != "dead":
             self._dead(o, o.why)
@@ -321,6 +338,10 @@ class Trader:
             self._dead(o, o.why)
         elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
             log.info("%s 改不了或撤不了 %s %s", o.ref, code, text)
+        elif o.retimed and o.state == "live" and (code == 2102 or code not in (399, 404) and not 2100 <= code < 2200):
+            again, o.again = code == 2102 and not o.again, self.now() + 2
+            self._not_moved(o, why, not again)
+            self.runners[o.plan_id].sync(self)
         elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
             log.info("%s 提示 %s %s", o.ref, code, text)
         elif code == 103 and o.state == "new" and self._renumber():  # 单号被手动下的单用过了，这张没进去，换号重发
@@ -354,6 +375,8 @@ class Trader:
 
     def _dead(self, o: Order, why: str) -> None:
         mine, o.state = o.ending, "dead"
+        if o.stuck:
+            o.again = self.now() + TEAR_WAIT
         if not mine and (why or o.kind == "entry"):
             log.warning("%s 没了：%s", o.ref, why or "盈透没给原因")
         r = self.runners[o.plan_id]
