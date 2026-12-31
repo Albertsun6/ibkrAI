@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from ibapi.client import EClient
 from ibapi.message import OUT
-from ibapi.protobuf import CancelOrderRequest_pb2, ExecutionRequest_pb2, PlaceOrderRequest_pb2
+from ibapi.protobuf import CancelOrderRequest_pb2, ExecutionRequest_pb2, PlaceOrderRequest_pb2, PositionsMultiRequest_pb2
 
 from ibkr_engine.us_session import session_status
 from papertrader import guard
@@ -121,6 +121,12 @@ class FakeIB:
             if self.pos:
                 self.positions()
             self.say("positionEnd")
+        elif mid == int(OUT.REQ_POSITIONS_MULTI) and self.answers:  # 假设：和 reqPositions 一样只报手里有的
+            q = PositionsMultiRequest_pb2.PositionsMultiRequest()
+            q.ParseFromString(body)
+            if self.pos:
+                self.say("positionMulti", q.reqId, q.account, "", NS(conId=77), self.pos, 0.0)
+            self.say("positionMultiEnd", q.reqId)
         elif mid == int(OUT.REQ_ACCOUNT_SUMMARY) and self.answers:
             self.say("accountSummaryEnd", 1)
 
@@ -364,7 +370,7 @@ class Rig:
         if self.t.ready and self.ib.now - self.asked >= 20:  # 和 __main__.App 一样定时要一份全部挂单
             self.asked = self.ib.now
             self.gw.refresh()
-        if self.gw.stalled():  # 也和 App 一样：核对一直没给全，断开重来
+        if self.gw.stalled():  # 也和 App 一样：一直没给全，断开重来
             self.drop()
             self.connect()
         for _ in range(4):

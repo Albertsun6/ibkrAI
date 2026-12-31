@@ -48,7 +48,7 @@ def step(t: Any, r: Any) -> None:
     for o in left:
         if o.state != "dead" and not o.alien:
             t.cancel(o)
-    k["wait"] = (k["wait"] or t.now()) if left and all(o.state == "dead" for o in left) else 0.0
+    k["wait"] = (k["wait"] or t.now()) if any(o.state == "dead" for o in left) else 0.0
     if left:
         k["turn"] = 0
     elif not k["turn"] and t.now() - k["asked"] >= 1:
@@ -101,13 +101,17 @@ def left(t: Any, r: Any) -> str:
     work = r.open(t)
     if not work:
         return "核对中"
-    if all(o.state == "dead" for o in work):  # 盈透说成交了，明细还没到
-        return f"等 {len(work)} 张的成交明细，账上 {count(r, r.net)}，盈透 {count(r, t.held.get(r.con_id, 0))}"
+    said, n = "", sum(o.state == "dead" for o in work)  # 盈透说成交了，明细还没到
+    if n:
+        said = f"等 {n} 张的成交明细，账上 {count(r, r.net)}，盈透 {count(r, t.held.get(r.con_id, 0))}"
+    if n == len(work):
+        return said
+    work = [o for o in work if o.state != "dead"]
     clocks, odd = sum(o.kind == "clock" for o in work), sum(o.alien for o in work)
     out = f"还有 {len(work)} 张没撤掉"
     if clocks:
         out += f"，到点单 {clocks} 张" + ("，可能被盈透平掉" if t.now() >= r.plan["end_ts"] else "")
-    return out + (f"，{odd} 张和盈透对不上，没撤，请核对" if odd else "")
+    return out + (f"，{odd} 张和盈透对不上，没撤，请核对" if odd else "") + (f"，{said}" if said else "")
 
 
 def alarm(t: Any, r: Any) -> str:

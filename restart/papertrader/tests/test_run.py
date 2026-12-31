@@ -1152,10 +1152,9 @@ def test_lost_list_is_asked_again(rig):
     rig.gw.refresh()
     rig.ib.mute = False
     rig.ib.now += 61
-    rig.gw.refresh()
-    assert not rig.gw.again
-    rig.gw.pump(0)
-    assert not rig.gw.busy
+    assert rig.gw.stalled()  # 断开重来，不在同一条连接上再问
+    rig.settle()
+    assert rig.t.ready and not rig.gw.phase
 
 
 def test_stop_while_one_side_is_closing_pulls_the_other_entries(rig):

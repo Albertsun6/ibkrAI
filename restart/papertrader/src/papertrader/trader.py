@@ -304,11 +304,11 @@ class Trader:
         for f in self.feeds.values():
             f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
 
-    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "", end: int = 0) -> None:
+    def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "", end: int = 0, total: int = 0) -> None:
         o = self.orders.get(oid)
         if o is None:
             return
-        o.perm, o.why = perm or o.perm, o.why or why
+        o.perm, o.why = o.perm or perm, o.why or why  # 永久编号认第一次的，对不上的见 odd
         if status != o.status:
             o.status = status
             gone = {"by": "合天" if o.ending else "盈透或别处", "why": o.why} if status in GONE_STATES else {}
@@ -317,8 +317,8 @@ class Trader:
         o.group = group or o.group
         r = self.runners[o.plan_id]
         if r.kept:
-            o.qty = max(o.qty, qty)  # 账上的数可能比盈透小（刚改小被拒、部分成交时报小的），按小的算会当成做完、漏撤
-        if status in ("PreSubmitted", "Submitted") and o.state == "dead" and (o.lost or r.kept) and o.filled < o.qty:  # 没回音的单又冒出来了
+            o.qty = max(o.qty, qty, total)  # 账上的数可能比盈透小（刚改小被拒、部分成交时报小的），按小的算会当成做完、漏撤
+        if status in (("PreSubmitted", "Submitted", "PendingSubmit", "PendingCancel") if r.kept else ("PreSubmitted", "Submitted")) and o.state == "dead" and (o.lost or r.kept) and o.filled < o.qty:  # 没回音的单又冒出来了
             log.warning("%s 晚到了", o.ref)
             o.state, o.lost, o.ending = "live", False, bool(r.kept) and o.ending
             if r.kept:
@@ -365,7 +365,7 @@ class Trader:
             if o.state == "dead" and not o.ending and code not in QUIET and not 2100 <= code < 2200 or code == 202 and o.why == why:
                 self._late_why(o, why)
         elif code in (10147, 135) and self.runners[o.plan_id].kept:  # 留仓时不当它没了，看过挂单列表才算
-            self.gw.refresh()
+            self.gw.refresh(later=True)
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
             self._dead(o, o.why)
         elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
@@ -453,6 +453,8 @@ class Trader:
         """盈透那边在 at 这一刻的全部挂单。自己账上有、那边没有的，算结束。"""
         self.others, at = others, at or self.now()
         for o in list(self.orders.values()):
+            if o.alien and o.perm in others and self.runners[o.plan_id].kept:  # 换了单号，还挂着
+                continue
             if not o.done and o.state != "dead" and o.oid not in mine and at - o.changed > 5:
                 o.lost = o.state == "new"
                 if o.lost:
@@ -474,7 +476,6 @@ class Trader:
         return o.alien and bool(self.runners[o.plan_id].kept)
 
     def on_proof(self, turn: int, alive: set[int], held: dict[int, int]) -> None:
-        self.held.update((r.con_id, held.get(r.con_id, 0)) for r in self.runners.values() if r.kept)
         keep.proved(self, turn, alive, held)
 
     def on_synced(self) -> None:

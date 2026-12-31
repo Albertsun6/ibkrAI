@@ -204,6 +204,12 @@ def test_fill_after_not_found(rig):
     assert k.ok() and done(rig, 0, "没留住，止盈成交 100 股")
 
 
+def told(rig, qty):
+    """这一轮问的持仓给全了。"""
+    rig.gw.positionMulti(rig.gw.rid, "x", "", type("C", (), {"conId": 77}), qty, 0.0)
+    rig.gw.positionMultiEnd(rig.gw.rid)
+
+
 def test_not_done_until_a_fresh_look(rig):
     """都说撤了，还要重新查一轮挂单、成交、持仓。"""
     hold(rig)
@@ -225,12 +231,11 @@ def test_an_old_answer_does_not_count(rig):
     rig.gw.execDetailsEnd(rid - 1)
     rig.gw.positionEnd()
     rig.gw.pump(0)
-    assert view(rig)["state"] == "运行" and rig.gw.proof["held"] is None
+    assert view(rig)["state"] == "运行" and rig.gw.phase == "execs"
     rig.gw.execDetailsEnd(rid)
     rig.gw.pump(0)
     assert view(rig)["state"] == "运行"
-    rig.gw.position("x", type("C", (), {"conId": 77}), 100, 0.0)
-    rig.gw.positionEnd()
+    told(rig, 100)
     rig.gw.pump(0)
     assert view(rig)["state"] == "已结束"
 
@@ -260,7 +265,7 @@ def test_slow_answers_are_waited_for(rig):
     rig.settle()
     rid = rig.gw.rid
     rig.wait(45, 101.0)
-    assert rid and rig.gw.rid == rid and rig.gw.proof
+    assert rid and rig.gw.rid == rid and not rig.gw.again
     rig.ib.answers = True
     rig.gw.execDetailsEnd(rid)
     rig.gw.pump(0)
@@ -278,7 +283,7 @@ def test_late_list_end_after_giving_up(rig):
     rig.ts += 65
     rig.ib.now = float(rig.ts)
     rig.gw.refresh()
-    assert rig.gw.stalled() and rig.gw.again and rig.gw.turn == n  # 没有再发一份
+    assert rig.gw.stalled() and rig.gw.turn == n  # 没有再发一份
     rig.ib.snapshot, rig.ib.unknown = real_one, set()
     rig.wait(60, 101.0)
     assert k.ok() and done(rig, 100)
@@ -328,7 +333,61 @@ def test_fill_details_never_come(rig):
     v = view(rig)
     assert v["state"] == "运行" and v["note"].startswith("等 1 张的成交明细，账上 100 股") and not v["halt"]
     rig.wait(65, 101.0)
-    assert "成交明细" in view(rig)["halt"] and "请核对" in view(rig)["halt"] and not view(rig)["note"] and k.ok()
+    assert "成交明细" in view(rig)["halt"] and "没撤掉" not in view(rig)["halt"] and "请核对" in view(rig)["halt"] and not view(rig)["note"] and k.ok()
+
+
+def test_one_waits_for_details_while_another_hangs(rig):
+    """一张等成交明细、另一张撤不掉：分开写，等明细的到一分钟照样提醒。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    rig.ib.hang = {"clock"}
+    k, n = Kept(rig), len(rig.live("clock"))
+    rig.gw.orderStatus(x.oid, "Cancelled", 40, 60, 0.0, 9000 + x.oid, 0, 0.0, rig.t.venue.client_id, "", 0.0)
+    rig.gw.pump(0)
+    rig.wait(70, 101.0)
+    v = view(rig)
+    assert k.ok() and f"还有 {n} 张没撤掉" in v["halt"] and "等 1 张的成交明细" in v["halt"] and "请核对" in v["halt"]
+
+
+def test_list_from_before_the_break_is_thrown_away(rig):
+    """挂单给到一半闪断：这份可能缺了一截，给全了也不能用，要重新问。"""
+    hold(rig)
+    rig.gw.fresh()
+    rig.ib.snapshot, snap = lambda: None, rig.ib.snapshot
+    rig.gw.refresh()
+    rig.gw.error(-1, 1102, "restored")
+    rig.gw.pump(0)
+    seen = []
+    rig.t.on_snapshot = lambda *a: seen.append(a)
+    rig.gw.openOrderEnd()
+    rig.gw.pump(0)
+    assert not seen and rig.gw.phase == "orders"
+    snap()
+    rig.gw.pump(0)
+    assert len(seen) == 1 and len(seen[0][0]) > 3
+
+
+def test_app_starts_over_when_stalled(world):  # noqa: F811
+    conn, rig, app, turn = world
+    turn()
+    rig.gw.phase, rig.gw.rid, rig.gw.since = "execs", -5, rig.ib.now - 61
+    old = rig.gw.client
+    turn()
+    app.next_connect = 0
+    turn(2)
+    assert rig.gw.client is not old and rig.t.ready and not rig.gw.stalled()
+
+
+def test_stalled_while_the_broker_is_away(world):  # noqa: F811
+    """盈透那头断了（1100），没给全是正常的：不重连本机的 Gateway，不然会当成又连上了。"""
+    conn, rig, app, turn = world
+    turn()
+    rig.gw.phase, rig.gw.rid, rig.gw.since = "execs", -5, rig.ib.now - 61
+    old = rig.gw.client
+    rig.gw.error(-1, 1100, "lost")
+    app.next_connect = 0
+    turn(3)
+    assert rig.gw.client is old and rig.gw.alive() and not rig.t.connected
 
 
 def test_dropped_right_before_the_cancel(rig):
@@ -343,12 +402,13 @@ def test_dropped_right_before_the_cancel(rig):
     assert done(rig, 100) and not view(rig)["why"]
 
 
-def test_said_cancelled_but_still_listed(rig):
+@pytest.mark.parametrize("says", ["PendingCancel", "Inactive"])
+def test_said_cancelled_but_still_listed(rig, says):
     """回了「已撤」，挂单列表里却还在：以列表为准，隔 5 秒再撤，不刷屏。"""
     hold(rig)
     x = rig.live("take")[0]
     rig.ib.hang = {"take"}
-    rig.ib.says.update((y.oid, "PendingCancel") for y in rig.live("take"))
+    rig.ib.says.update((y.oid, says) for y in rig.live("take"))
     k = Kept(rig)
     rig.settle()
     for _ in range(12):
@@ -370,35 +430,154 @@ def test_asked_again_while_waiting_for_positions(rig):
     rig.settle()
     rig.gw.execDetailsEnd(rig.gw.rid)
     rig.gw.pump(0)
-    assert rig.gw.proof["held"] == {}
+    assert rig.gw.phase == "held"
     rig.r.kept["turn"] = 0  # 中间有动静
     rig.wait(5, 101.0)
     assert rig.gw.again and rig.gw.turn == 2
     rig.ib.answers = True
-    rig.gw.position("x", type("C", (), {"conId": 77}), 100, 0.0)
-    rig.gw.positionEnd()
+    told(rig, 100)
     rig.gw.pump(0)
     rig.wait(10, 101.0)
     assert k.ok() and done(rig, 100)
 
 
-def test_two_position_lists_do_not_mix(rig):
-    """以前要的持仓还没给全，又要一份：旧的「给全了」不能当新的，别的计划的股数也不能被写成 0。"""
+def test_old_positions_do_not_count(rig):
+    """以前问的持仓晚到，不能当这一轮的；别的计划的持仓不受影响。"""
     hold(rig)
-    other = rig.t.add(plan(plan_id="q" * 32, num=2, symbol="WXYZ", start_ts=T0 + 90000), 78, "STK", 0.01)
     rig.t.held[78] = 90
     rig.ib.answers = False
-    rig.gw._positions()
     Kept(rig)
     rig.settle()
     rig.gw.execDetailsEnd(rig.gw.rid)
     rig.gw.positionEnd()
+    rig.gw.positionMulti(rig.gw.rid - 1, "x", "", type("C", (), {"conId": 77}), 40, 0.0)
+    rig.gw.positionMultiEnd(rig.gw.rid - 1)
     rig.gw.pump(0)
-    assert view(rig)["state"] == "运行" and rig.t.held[78] == 90
-    rig.gw.position("x", type("C", (), {"conId": 77}), 100, 0.0)
-    rig.gw.positionEnd()
+    assert rig.gw.phase == "held" and view(rig)["state"] == "运行"
+    rig.gw.positionMultiEnd(rig.gw.rid)  # 这一轮说手里没有
     rig.gw.pump(0)
-    assert done(rig, 100, "留仓 100 股") and rig.t.held[78] == 90 and not other.kept
+    assert view(rig)["note"] == "留仓 100 股，盈透那边是 0 股，请核对" and rig.t.held[78] == 90
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_lost_list_starts_over_on_a_new_connection(rig, keep):
+    """挂单列表 60 秒没给全：谁都不能在同一条连接上再问，旧的「给全了」会配上空名单，把别的计划活着的平仓单当没了。"""
+    hold(rig)
+    rig.ib.hang = {"take"}
+    if keep:
+        Kept(rig)
+        rig.settle()
+    rig.gw.fresh()
+    rig.ib.snapshot, real_one, asked = lambda: asked.append(1), rig.ib.snapshot, []
+    rig.gw.refresh()
+    rig.ib.now += 61
+    rig.gw.refresh()
+    rig.gw.refresh(later=True)
+    assert len(asked) == 1 and rig.gw.stalled()
+    rig.ib.snapshot = real_one
+
+
+def test_slow_lists_still_finish(rig):
+    """挂单每 25 秒才给全、「找不到」一直催：每一份都用上，不会一份份丢掉、永远对不了账。"""
+    hold(rig)
+    rig.gw.fresh()
+    seen, real_one = [], rig.t.on_snapshot
+    rig.t.on_snapshot = lambda *a: (seen.append(a), real_one(*a))
+    rig.ib.snapshot, snap = lambda: None, rig.ib.snapshot
+    for _ in range(4):
+        rig.gw.refresh()
+        for _ in range(5):
+            rig.gw.refresh(later=True)
+            rig.wait(5, 101.0)
+        snap()
+        rig.gw.pump(0)
+    assert len(seen) == 4 and not rig.r.holds
+
+
+def test_each_wait_has_its_own_clock(rig):
+    """成交等 40 秒、持仓等 25 秒：每一步各算各的，不因为加起来过了 60 秒就断线。"""
+    hold(rig)
+    rig.ib.answers = False
+    k, drops = Kept(rig), []
+    rig.drop, real_one = lambda: drops.append(1), rig.drop
+    rig.settle()
+    rig.wait(40, 101.0)
+    rig.gw.execDetailsEnd(rig.gw.rid)
+    rig.gw.pump(0)
+    rig.wait(25, 101.0)
+    told(rig, 100)
+    rig.gw.pump(0)
+    assert not drops and k.ok() and done(rig, 100)
+
+
+def test_list_misses_one_then_shows_it_again(rig):
+    """有一份列表漏了它，后来又以「正在撤」冒出来：照样当没撤掉、接着撤；已经结束的也一样。"""
+    hold(rig)
+    x = rig.live("clock")[0]
+    rig.ib.hang = {"take"}
+    k = Kept(rig)
+    rig.settle()
+    assert rig.t.orders[x.oid].state == "dead"
+    x.state = "live"
+    rig.ib.says[x.oid] = "PendingCancel"
+    rig.ib.hang = {"take", "clock"}
+    n = rig.ib.cancels.count(x.oid)
+    rig.wait(60, 101.0)
+    assert k.ok() and rig.ib.cancels.count(x.oid) >= n + 5 and "到点单" in view(rig)["note"]
+    rig.ib.hang, rig.ib.says = set(), {}
+    rig.wait(60, 101.0)
+    assert done(rig, 100)
+    x.state = "live"
+    rig.ib.says[x.oid] = "PendingCancel"
+    rig.wait(30, 101.0)
+    assert k.ok() and x.state == "dead" and done(rig, 100)
+
+
+def test_perm_was_wrong_before_keep(rig):
+    """点之前就报过一次对不上的永久编号：认第一次的，不能被盖掉，不然换了单号还挂着的那张找不到。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    was = rig.t.orders[x.oid].perm
+    rig.gw.orderStatus(x.oid, "Submitted", 0, 100, 0.0, 4242, 0, 0.0, rig.t.venue.client_id, "", 0.0)
+    rig.gw.pump(0)
+    assert was and rig.t.orders[x.oid].perm == was
+    k = Kept(rig)
+    moved = type(x)(**{**vars(x), "oid": 7000, "state": "live"})
+    x.state = "dead"
+    rig.ib.book[7000], rig.ib.perm[7000] = moved, was
+    rig.wait(60, 101.0)
+    assert k.ok() and view(rig)["state"] == "运行" and "对不上" in view(rig)["halt"]
+
+
+def test_status_alone_tells_the_real_size(rig):
+    """账上 60、盈透 100，成交 60 后只来了「还剩 40」：不等下一份列表就接着撤。"""
+    hold(rig)
+    x = next(x for x in rig.live("take") if rig.t.orders[x.oid].book == "b0")
+    o = rig.t.orders[x.oid]
+    o.qty, rig.ib.hang = 60, {"take", "clock"}
+    Kept(rig)
+    rig.gw.orderStatus(x.oid, "Submitted", 60, 40, 0.0, 9000 + x.oid, 0, 0.0, rig.t.venue.client_id, "", 0.0)
+    rig.t.on_exec(x.oid, "part.01.01", -1, 60, 103.6, rig.ib.now)
+    rig.gw.pump(0)
+    assert o.qty == 100 and o in rig.r.open(rig.t)
+
+
+def test_asked_twice_and_the_disk_fails(world, monkeypatch):  # noqa: F811
+    """已经在留仓，重复的指令没存成：还是在留仓。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].kind = 1
+    hold(rig)
+    rig.ib.hang = {"take"}
+    ask(rig, "keep")
+    turn()
+    assert rig.r.kept
+    ask(rig, "keep")
+    monkeypatch.setattr(rig.store, "reply", lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        app.commands()
+    assert rig.r.kept and rig.t.view()["plans"][PID]["kept"]
 
 
 def test_same_order_under_a_new_number(rig):
@@ -411,6 +590,10 @@ def test_same_order_under_a_new_number(rig):
     rig.wait(60, 101.0)
     v = view(rig)
     assert k.ok() and v["state"] == "运行" and "1 张和盈透对不上" in v["halt"] and 7000 not in rig.ib.cancels
+    seen, real_one = [], rig.t.on_snapshot
+    rig.t.on_snapshot = lambda *a: (real_one(*a), seen.append(rig.t.orders[x.oid].state))
+    rig.wait(60, 101.0)
+    assert len(seen) >= 2 and set(seen) == {"live"}  # 每来一份列表，提醒都还在，不一闪一闪
     moved.state = "dead"
     rig.wait(60, 101.0)
     assert k.ok() and done(rig, 100)
@@ -478,10 +661,11 @@ def test_fill_during_the_look_starts_a_new_one(rig):
     Kept(rig)
     rig.settle()
     rig.gw.execDetailsEnd(rig.gw.rid)
+    rig.gw.pump(0)
+    assert rig.gw.phase == "held"
     x = next(o for o in rig.t.orders.values() if o.kind == "take" and o.book == "b0")
     rig.t.on_exec(x.oid, "late.01.01", -1, 40, 103.6, rig.ib.now)
-    rig.gw.position("x", type("C", (), {"conId": 77}), 100, 0.0)
-    rig.gw.positionEnd()
+    told(rig, 100)
     rig.gw.pump(0)
     assert rig.r.net == 60 and view(rig)["state"] == "运行"
 
@@ -494,7 +678,7 @@ def test_dropped_during_the_look(rig):
     rig.settle()
     assert rig.r.kept["turn"]
     rig.drop()
-    rig.gw.wanted, rig.gw.proof = False, None  # 和 Gateway.connect 一样
+    rig.gw.fresh()  # 和 Gateway.connect 一样
     rig.connect()
     rig.wait(15, 101.0)
     assert k.ok() and done(rig, 100)

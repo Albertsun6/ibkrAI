@@ -98,6 +98,8 @@ class App:
         late = self.t.now() - at > COMMAND_TTL
         if not self.t.ready and not late:  # 刚重启还没核对完。页面等不及会自己作废，不会过一会儿又做
             return
+        r = self.t.runners.get(plan_id)
+        was = r and r.kept
         try:
             with self.store.together():
                 if not self.store.claim(cid):
@@ -107,8 +109,8 @@ class App:
                 self.store.save(self.t)
                 self.store.reply(cid, said)
         except BaseException:  # 没存成就是没留仓，页面别写成在留仓
-            if r := self.t.runners.get(plan_id):
-                r.kept = None
+            if r:
+                r.kept = was
             raise
         self.t.flush()
 
@@ -127,11 +129,11 @@ class App:
             self.gw.connect()
         elif self.gw.alive() and not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
             self._reset(now)
-        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.again else LOST):  # 要的一直没给全
-            self._reset(now)
-        elif self.gw.alive() and self.gw.up and self.gw.stalled():
+        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.torn else LOST):  # 要的一直没给全
             self._reset(now)
         self.gw.pump(wait)
+        if self.gw.alive() and self.gw.up and self.t.connected and self.gw.stalled():  # 先看排着的回话，电脑睡醒时不算卡住
+            self._reset(now)
         if self.gw.fatal:
             self.quit, self.t.error = True, self.gw.fatal
         self.commands()
