@@ -82,6 +82,19 @@ def test_commands(world):
     assert not app.quit and not rig.live("entry")
 
 
+def test_old_minutes_are_dropped_when_the_stock_is_done(world):
+    """这只做完退订后，留着的分钟线会过时，下次再做不能拿来看趋势；还在做的不清。"""
+    conn, rig, app, turn = world
+    put(conn)
+    turn()
+    rig.t.feeds["ABCD"].minutes = [[T0 - 60, 102, 102, 102, 102, 1, 102.0]]
+    turn()
+    assert rig.t.feeds["ABCD"].minutes
+    rig.t.runners["p" * 32].state = "已结束"
+    turn()
+    assert "ABCD" not in rig.gw.watching and rig.t.feeds["ABCD"].minutes == []
+
+
 def test_stop_before_it_starts(world):
     """接手了还没开始就点停止：一张都不挂，也不会再接一次。"""
     conn, rig, app, turn = world

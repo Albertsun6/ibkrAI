@@ -276,7 +276,7 @@ class Rig:
             if p["plan_id"] not in self.t.runners:
                 self.t.add(p, 77, "STK", 0.01)
         for f in self.t.feeds.values():
-            f.kind, f.past = 1, True
+            f.kind = 1
 
     def connect(self) -> None:
         c = self.gw.client = guard.GuardedClient(self.gw, self.t, self.t.venue)

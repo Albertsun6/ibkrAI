@@ -213,48 +213,43 @@ def test_one_way_strategy_decides_before_placing(tmp_path, trend, short):
     assert rig.by_book() == ({k: (-short, short) for k in ("s0", "s1")} if short else {})
 
 
-def test_one_way_strategy_waits_for_the_minutes_before(tmp_path):
-    """前面的分钟线比实时行情晚到：先不挂，到了再看趋势；一直不来就不做。"""
-    rows = [[T0 - 60 * (31 - k), c, c + 0.01, c - 0.01, c, 9000, 101.0] for k in range(30) for c in [102.0 + 0.05 * k - (0.1 if k == 15 else 0)]]
-    for comes in (True, False):
-        d = tmp_path / str(comes)
-        d.mkdir()
-        rig = Rig(Store(d), plans=[plan(strategy="3", shares=600)])
-        rig.t.feeds["ABCD"].past, rig.ib.instant = False, True
-        rig.go(103.9)
-        rig.wait(10, 103.9)
-        assert rig.r.state == "待开" and not rig.ib.sent
-        if comes:
-            rig.t.on_minutes("ABCD", rows)
-        rig.wait(120, 103.9)
-        assert rig.r.state == ("运行" if comes else "没跑")
-        assert not [x for x in entries(rig) if x[0] == "SELL" and x[1] in SELLS] and bool(rig.ib.sent) is comes
+def rising(n, end=T0):
+    """到 end 为止走完的 n 根分钟线，一路往上，满 30 根就是两个信号。"""
+    return [[end - 60 * (n - k), c, c + 0.01, c - 0.01, c, 9000, 101.0] for k in range(n) for c in [102.0 + 0.05 * k - (0.1 if k == 15 else 0)]]
 
 
-def test_second_plan_on_the_same_stock_waits_for_new_minutes(tmp_path):
-    """上一条做完退订了，同一只再来一条：上次留下的分钟线是旧的，要等新的到。"""
+@pytest.mark.parametrize("before", [False, True])
+def test_one_way_strategy_never_waits_for_the_minutes_before(tmp_path, before):
+    """拿不到开始前的行情就照挂，不等；行情晚到了，下一个整分钟照常判断：没成交的撤掉，手里的止损还在。"""
     rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
-    rig.gw.client.reqMktData = rig.gw.client.reqRealTimeBars = rig.gw.client.reqHistoricalData = lambda *a: None
-    rig.gw.watch("ABCD", 77, "STK")
-    assert not rig.t.feeds["ABCD"].past
-    rig.t.on_minutes("ABCD", [])
-    rig.gw.watch("ABCD", 77, "STK")  # 已经订着的不重新要，标记也不动
-    assert rig.t.feeds["ABCD"].past
-    rig.gw.client.cancelMktData = rig.gw.client.cancelRealTimeBars = lambda *a: None
-    rig.gw.unwatch("ABCD")
-    rig.gw.watch("ABCD", 77, "STK")
+    rig.ib.instant = True
+    if before:
+        rig.t.on_minutes("ABCD", rising(30))
     rig.go(103.9)
-    assert rig.r.state == "待开" and not rig.ib.sent
+    ends = [x for x in entries(rig) if x[1] in SELLS + BUYS]
+    if before:
+        assert ends == [("BUY", x, 140) for x in sorted(BUYS)] and not rig.ib.execs
+        return
+    assert rig.r.state == "运行" and ends == all_six(140)
+    held = {"s0": (-140, 140), "s1": (-140, 140)}
+    assert rig.by_book() == held and 104.0 in [x.price for x in rig.live("entry")]
+    rig.t.on_minutes("ABCD", rising(30))
+    rig.wait(55, 103.9)
+    assert not rig.r.rules.off[-1]
+    rig.wait(65, 103.95)
+    assert rig.r.rules.off[-1] and not [x for x in rig.live("entry") if x.side < 0 and x.price in SELLS]
+    assert rig.by_book() == held and not rig.r.holds
 
 
 def test_one_way_strategy_uses_the_latest_minute_when_it_starts_late(tmp_path):
-    """等前面的行情时又走完了一分钟，趋势刚好在这一分钟成形：按现在的看，不按提交那一刻的。"""
+    """开始时没连上，连上时又走完了一分钟，趋势刚好在这一分钟成形：按现在的看，不按提交那一刻的。"""
     rig = Rig(Store(tmp_path), plans=[plan(strategy="3", shares=600)])
-    rig.t.feeds["ABCD"].past, rig.ib.instant = False, True
+    rig.ib.instant, rig.t.synced = True, False
+    rig.t.on_minutes("ABCD", rising(30, T0 + 60))
     rig.go(103.9)
-    rig.wait(65, 103.9)
-    rows = [[T0 - 60 * (29 - k), c, c + 0.01, c - 0.01, c, 9000, 101.0] for k in range(29) for c in [102.0 + 0.05 * k - (0.1 if k == 15 else 0)]]
-    rig.t.on_minutes("ABCD", rows)  # 提交时只有 29 根，不够看趋势
+    rig.wait(60, 103.9)
+    assert rig.r.state == "待开" and not rig.ib.sent
+    rig.t.synced = True
     rig.bar(103.9)
     assert rig.r.state == "运行" and rig.r.rules.off[-1]
     assert not [x for x in entries(rig) if x[0] == "SELL" and x[1] in SELLS]

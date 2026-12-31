@@ -156,6 +156,17 @@ def test_one_way_strategy_decides_before_placing(signals, short):
     assert [t["qty"] for t in r["trades"] if not t["grid"]] == [2 * short] * bool(short)
 
 
+def test_no_trend_yet_places_everything_and_judges_later():
+    """开始时没有前面的行情：照挂，不等；之后看出来了再减半、停手。和 papertrader 的测试一样。"""
+    r = Paper(154.2, 3, 600, {T0 + 60: (None, 1, 0), T0 + 120: (None, 1, 1)})
+    r.filled = lambda o: 0
+    assert r.calls == ends(140, 140)
+    r.step(T0 + 60, True, 152.0, 152.0, 152.0)
+    assert r.calls[6:] == ["改"] * 3 and r.frac[-1] == 0.5
+    r.step(T0 + 120, True, 152.0, 152.0, 152.0)
+    assert r.calls[9:12] == ["撤"] * 3 and r.off[-1]
+
+
 @pytest.mark.parametrize("late", [0, 17])
 def test_trend_at_the_start_is_known_between_minutes(late):
     """提交就开始，多半不是整分钟：用已经走完的那些分钟看趋势，正在走的那一分钟不能偷看。"""

@@ -43,7 +43,6 @@ class Feed:
     price: float = 0.0
     tick_at: float = 0.0
     made: int = 0       # 拼到哪一根
-    past: bool = False  # 开始前的分钟线到了没有
 
     def quote(self, kind: str, price: float, now: float) -> None:
         self.tick_at = now
@@ -271,7 +270,7 @@ class Trader:
         self.connected = self.synced = False
         self.error = why or "和 Gateway 断开了"
         for f in self.feeds.values():
-            f.bar_at, f.bid, f.ask, f.past = 0.0, 0.0, 0.0, False  # 重连后分钟线会重新下载
+            f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
 
     def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "") -> None:
         o = self.orders.get(oid)
@@ -409,7 +408,6 @@ class Trader:
     # ---------- 行情 ----------
     def on_minutes(self, symbol: str, rows: list[list[float]]) -> None:
         f = self.feeds[symbol]
-        f.past = True
         first = rows[-1][0] if rows else 0
         f.minutes = rows + [m for m in f.minutes if m[0] > first]
 
@@ -513,8 +511,6 @@ class Trader:
             return
         if error:
             r.state, r.note = "没跑", error
-            return
-        if r.plan["strategy"] == "3" and not self.feeds[r.plan["symbol"]].past:  # 看不出趋势就先不挂，等前面的行情；过了 LATE 还没到就不做
             return
         r.begin(self, minutes, price)
 
