@@ -22,11 +22,14 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOW_PLACEORDER = {
     ROOT / "src" / "ibkr_engine" / "trading" / "submit.py",
     ROOT / "src" / "ibkr_engine" / "ib" / "fake.py",
+    ROOT / "src" / "ibkr_engine" / "orderd" / "wire.py",
     ROOT / "tests" / "test_no_place_order.py",
+    ROOT / "tests" / "test_orderd_basics.py",
 }
 CALL_RE = re.compile(r"""(?<![A-Za-z_])placeOrder\s*\(""")
 GLOBAL_CANCEL_RE = re.compile(r"""(?<![A-Za-z_])reqGlobalCancel\s*\(""")
 ALLOW_GLOBAL_CANCEL = {
+    ROOT / "src" / "ibkr_engine" / "orderd" / "manual_wire.py",
     ROOT / "src" / "ibkr_engine" / "trading" / "submit.py",
     ROOT / "tests" / "test_no_place_order.py",
     ROOT / "tests" / "test_confirmed_submit.py",
@@ -35,6 +38,7 @@ ALLOW_GLOBAL_CANCEL = {
 TRANSMIT_RE = re.compile(r"""\btransmit\s*=\s*True\b|\.transmit\s*=\s*True\b""")
 BIND_CALL_RE = re.compile(r"""(?<![A-Za-z_])req(?:OpenOrders|AutoOpenOrders)\s*\(""")
 ALLOW_BIND = {
+    ROOT / "src" / "ibkr_engine" / "orderd" / "manual_wire.py",
     ROOT / "src" / "ibkr_engine" / "ib" / "safe_client.py",
     ROOT / "tests" / "test_no_place_order.py",
 }
@@ -89,7 +93,10 @@ def test_new_modules_are_checked_too():
 
 def test_no_transmit_true_outside_submit_entry():
     """正式报单的传送标志只允许写在确认后的报单入口。"""
-    allowed = { (ROOT / "src" / "ibkr_engine" / "trading" / "submit.py").resolve() }
+    allowed = {
+        (ROOT / "src" / "ibkr_engine" / "trading" / "submit.py").resolve(),
+        (ROOT / "src" / "ibkr_engine" / "orderd" / "manual_wire.py").resolve(),  # 0 号改单搬过来了
+    }
     offenders: list[str] = []
     for path in _py_files():
         if path.resolve() in allowed:

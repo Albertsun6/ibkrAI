@@ -30,7 +30,7 @@ from ibkr_engine.grid.bars_store import (
 )
 
 SAMPLES = ("TSLA", "NVDA", "AMD", "PLTR", "COIN")
-RESERVED_CLIENT_IDS = frozenset({0, 71, 72})
+RESERVED_CLIENT_IDS = frozenset({0, 71, 72, 81, 82})
 # us_session 的休市表从 2025 年开始；再往前的 2024-12-25 不在表里。
 CALENDAR_FLOOR = date(2024, 12, 26)
 # 这些是连接状态通知，不对应某个请求的失败。

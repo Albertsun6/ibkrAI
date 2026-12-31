@@ -549,6 +549,8 @@ def reconcile_pending_drafts(
                 continue
             if not (seq_ok and completed_ok and execs_ok and (seen_on_broker or age_ok)):
                 continue
+            if not seen_on_broker and extra.get("order_cmd"):
+                continue
             next_extra = dict(extra)
             for k in ("reconcile_required", "reconcile_reason", "reconcile_since", "reconcile_base_seq", "submit_transport_error"):
                 next_extra.pop(k, None)
@@ -570,7 +572,8 @@ def reconcile_pending_drafts(
             continue
 
         # 阴性缺席判定必须同时满足：完成/成交可读 + 发单后新权威快照完成 + 超过宽限期
-        if completed_ok and execs_ok and seq_ok and age_ok:
+        # 经下单程序发的不在这里判「没发」：只有它那份账说了才算（见 trading/handover.py）
+        if completed_ok and execs_ok and seq_ok and age_ok and not extra.get("order_cmd"):
             next_extra = dict(extra)
             for k in ("reconcile_required", "reconcile_reason", "reconcile_since", "reconcile_base_seq", "submit_transport_error"):
                 next_extra.pop(k, None)

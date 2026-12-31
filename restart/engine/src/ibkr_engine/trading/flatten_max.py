@@ -259,6 +259,12 @@ def orchestrate_flatten_pre_submit(
         ready = getattr(rt.broker, "positions_ready", None)
         if callable(ready) and not ready():
             return None, {"ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet, "message": "刚重新连上，持仓还没读完，请过几秒再平仓（挂单没有动）", "toast": "持仓还没读完"}
+        desk = getattr(rt, "order_desk", None)
+        if desk is not None and not desk.fresh(positions=True):  # 先对齐成交和持仓，后面才分得清哪些是撤单时新成交的
+            return None, {
+                "ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet,
+                "message": "没拿到最新的成交和持仓，平仓单没有发，挂单都还在，请再点一次", "toast": "平仓单没发",
+            }  # fmt: skip
         qty_before = position_qty(rt, prepared)
         seen_execs = {str(ex.exec_id) for ex in rt.broker.executions() or []}
         live_items, live_err = collect_contract_open_orders_strict(
@@ -312,6 +318,8 @@ def orchestrate_flatten_pre_submit(
                 manual_perm_ids.append(pid)
 
         if engine_targets or manual_perm_ids:
+            if desk is not None:
+                desk.flatten_begin(prepared.symbol, int(prepared.con_id or 0))
             cancel_res = execute_panel_bind_cancel(
                 rt.store,
                 rt.cfg,
@@ -349,10 +357,36 @@ def orchestrate_flatten_pre_submit(
                 except Exception:
                     pass
 
+        # 撤单时可能已经成交了一些。挂单、成交、持仓没拉齐，就算不准还剩多少，不能平。
+        if desk is not None and not desk.fresh(positions=True):
+            return None, {
+                "ok": False, "placed": False, "status": "rejected", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet,
+                "message": "没拿到最新的成交，算不准还剩多少，平仓单没有发" + cancelled_note(list(prepared.sheet.get("cancelled_orders") or [])),
+                "toast": "平仓单没发",
+            }  # fmt: skip
+
+        if desk is not None:  # 撤单那会儿又冒出来的挂单（多半是自动交易的），一起成交会平过头
+            now_items, now_err = collect_contract_open_orders_strict(
+                rt, symbol=prepared.symbol, sec_type=prepared.sec_type, con_id=int(prepared.con_id or 0),
+                expiry=prepared.expiry, strike=float(prepared.strike or 0), right=prepared.right,
+            )  # fmt: skip
+            known = {item["key"] for item in live_items}
+            if now_items is None or any(item["key"] not in known for item in now_items):
+                return None, {
+                    "ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet,
+                    "message": (now_err or "刚才又多了别的挂单，平仓单没有发，请重新核对") + cancelled_note(list(prepared.sheet.get("cancelled_orders") or [])),
+                    "toast": "平仓单没发",
+                }  # fmt: skip
+
         # 撤单完成后强制重读最新净持仓，严防部分成交后超卖反手
         live_qty = position_qty(rt, prepared)
         # 成交回报常比持仓回报先到：按新成交再推算一次，两个数取小的，宁可少平不可反手。
         by_fills = qty_before + new_fill_qty(rt, prepared, seen_execs)
+        if desk is not None and by_fills * qty_before <= 0 and abs(live_qty) > 1e-9:  # 按成交算已经没了，持仓却说还有：不猜
+            return None, {
+                "ok": False, "placed": False, "status": "conflict", "status_code": 409, "confirmation_waived": False, "draft_id": "", "sheet": prepared.sheet,
+                "message": "成交和持仓对不上，平仓单没有发，请再点一次" + cancelled_note(list(prepared.sheet.get("cancelled_orders") or [])), "toast": "平仓单没发",
+            }  # fmt: skip
         if by_fills * qty_before <= 0:
             live_qty = 0.0
         elif by_fills * live_qty > 0 and abs(by_fills) < abs(live_qty):

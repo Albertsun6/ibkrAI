@@ -1287,6 +1287,7 @@ def confirm_global_cancel(rt: Any, token: str, *, actor: str = "panel", channel:
             "confirmed_at": rt.clock.now_utc().isoformat(),
             "utterance": "",
         },
+        book=rt.broker,
     )
     out = {"ok": outcome.ok, "status": outcome.status, "message": outcome.message}
     if outcome.ok:

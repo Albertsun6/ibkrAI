@@ -9,7 +9,6 @@ import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from ibapi.const import UNSET_INTEGER
 
@@ -50,7 +49,6 @@ from ibkr_engine.expected_range import normalize_iv
 from ibkr_engine.ib.decimals import ib_size
 from ibkr_engine.ib.detail_feed import ib_symbol
 from ibkr_engine.ib_time import parse_ib_time
-from ibkr_engine.personal import system_timezone_name
 from ibkr_engine.models import (
     AUTO_TRADE_CLIENT_IDS,
     AccountPnL,
@@ -212,17 +210,11 @@ def execution_is_backfill(req_id: Any) -> bool:
     except (TypeError, ValueError):
         return False
 
-def execution_filter_time(moment: datetime, zone: ZoneInfo) -> str:
-    """IB reqExecutions 的 time 字段。yyyymmdd-hh:mm:ss，钟面是 Gateway 时区。"""
+def execution_filter_time(moment: datetime) -> str:
+    """IB reqExecutions 的 time 字段。中间带横线的写法，盈透一律当 UTC（2026-12-31 模拟盘实测）。"""
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(zone).strftime("%Y%m%d-%H:%M:%S")
-
-def gateway_zone(name: str) -> ZoneInfo:
-    try:
-        return ZoneInfo((name or "").strip() or system_timezone_name())
-    except Exception:
-        return ZoneInfo(system_timezone_name())
+    return moment.astimezone(timezone.utc).strftime("%Y%m%d-%H:%M:%S")
 
 def execution_since(
     watermark: datetime | None,
@@ -244,7 +236,7 @@ def execution_since(
         watermark = watermark.replace(tzinfo=timezone.utc)
     return watermark.astimezone(timezone.utc) - timedelta(seconds=overlap_sec)
 
-def _execution_filter(since: datetime | None = None, zone: ZoneInfo | None = None) -> Any:
+def _execution_filter(since: datetime | None = None) -> Any:
     try:
         from ibapi.execution import ExecutionFilter
 
@@ -259,7 +251,7 @@ def _execution_filter(since: datetime | None = None, zone: ZoneInfo | None = Non
         filt.exchange = ""
         filt.side = ""
     if since is not None:
-        filt.time = execution_filter_time(since, zone or gateway_zone(""))
+        filt.time = execution_filter_time(since)
     return filt
 
 
@@ -648,6 +640,28 @@ class IbapiOrdersExecsMixin:
                     self._orders_snapshot = None
         return sent
 
+    def request_positions(self) -> bool:
+        """让盈透把持仓整份再报一遍，报完 positions_fresh 为真。平仓算数量前用。上一份还没报完就不问，两份混在一起会把持仓误删。"""
+        with self._lock:
+            if self._positions_seen is None:
+                self._positions_seen = set()
+            elif time.monotonic() - self._positions_asked_at <= 10.0:
+                return False
+            self._positions_asked_at = time.monotonic()
+        return bool(self._send("reqPositions", now=time.monotonic()))
+
+    def positions_fresh(self) -> bool:
+        with self._lock:
+            return self._positions_seen is None
+
+    def orders_pulling(self) -> bool:
+        with self._lock:
+            return self._orders_snapshot is not None
+
+    def executions_seq(self) -> int:
+        with self._lock:
+            return self._execs_seq
+
     def request_completed_orders(self, now: float | None = None, force: bool = False) -> bool:
         """纯只读拉取当日已完成/已撤/未生效委托（含 TWS 手工单，apiOnly=False），绝不绑单。"""
         if not self.is_connected() or self._session is None:
@@ -702,7 +716,6 @@ class IbapiOrdersExecsMixin:
             if self.request_completed_orders(now=t, force=force):
                 self._last_completed_reconcile = t
         since = None
-        zone = gateway_zone(str(getattr(self.cfg, "gateway_timezone", "") or ""))
         if not full_replay and not bool(getattr(self.cfg, "executions_full_replay", False)):
             clock = wall if wall is not None else datetime.now(timezone.utc)
             lookback = float(getattr(self.cfg, "executions_lookback_hours", 24.0) or 24.0)
@@ -710,7 +723,7 @@ class IbapiOrdersExecsMixin:
         sent = self._send(
             "reqExecutions",
             self._next_req(),
-            _execution_filter(since, zone),
+            _execution_filter(since),
             now=t,
             skippable=not force,
         )
@@ -719,7 +732,7 @@ class IbapiOrdersExecsMixin:
             if since is None:
                 log.info("reqExecutions 全量回放")
             else:
-                log.info("reqExecutions 增量 since=%s", execution_filter_time(since, zone))
+                log.info("reqExecutions 增量 since=%s UTC", execution_filter_time(since))
         else:
             self._reconcile_exec_pending = True
         if open_sent or sent:

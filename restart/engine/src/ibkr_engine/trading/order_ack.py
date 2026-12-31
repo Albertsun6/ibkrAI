@@ -173,7 +173,10 @@ def paper_account_guard_error(cfg: Any, broker: Any) -> str | None:
     """paper 模式下运行时硬校验 Gateway managedAccounts 必须全为 DU/DF 纸盘账号。
 
     跟随账户的新安装两个方向都核对：认不出、或和当前账本不是一种账户，一律拒绝。
+    单由下单程序发时，看它登录的是哪种账户，不看合天自己的连接。
     """
+    if getattr(type(broker), "hands_to_orderd", False):
+        return broker.guard_error(str(cfg.account_mode)) or None
     if getattr(cfg, "follow_account", False) is True:
         from ibkr_engine.account_ledger import follow_guard_error
 
@@ -268,23 +271,31 @@ def disarm_order_acks(broker: Any, client: Any, order_ids: list[int]) -> None:
         disarm_order_ack(broker, client, int(oid))
 
 
-def _child_rejects(broker: Any, store: Any, draft_id: str, child_ids: list[int], timeout_sec: float) -> list[str]:
-    """止盈、止损单的回执：被拒的列出来，原因记到草稿上。没等到回执不算被拒。"""
+def _child_rejects(broker: Any, store: Any, draft_id: str, child_ids: list[int], timeout_sec: float) -> tuple[list[str], list[str]]:
+    """止盈、止损单的回执：被拒的列出来，原因记到草稿上。没等到回执不算被拒，另外列出来。"""
     from ibkr_engine.trading.bracket import read_record
 
     draft = store.get_draft(draft_id)
     record = (read_record(store.conn, draft) if draft is not None else None) or {}
     out: list[str] = []
+    quiet: list[str] = []
     for oid in child_ids:
         ack = broker.wait_order_ack(int(oid), timeout=timeout_sec) or {}
         why = str(ack.get("hard_reject") or "").strip()
-        if not why:
-            continue
         name = "止损单" if int((record.get("stop_loss") or {}).get("order_id") or 0) == int(oid) else "止盈单"
+        if not why:
+            if not ack.get("accepted"):
+                quiet.append(f"{name}盈透还没确认")
+            continue
         out.append(f"{name}被盈透拒了：{format_ibkr_error_zh(why, bare=True)}")
     if out and draft is not None:
         store.set_extra(draft_id, {**(draft.extra or {}), "child_reject": out})
-    return out
+    return out, quiet
+
+
+def _lost(broker: Any, order_id: int) -> bool:
+    """写出去了却断了线，下单程序已经记成说不清。写进网线不等于盈透收到。"""
+    return getattr(type(broker), "hands_to_orderd", False) and broker.lost(int(order_id))
 
 
 def finalize_place_ack(
@@ -353,10 +364,10 @@ def finalize_place_ack(
             result["ib_status"] = str(obs["status"])
         result["ack_state"] = "accepted"
         result["message"] = _pmsg("submit.ack_accepted")
-        rejected = _child_rejects(broker, store, draft_id, child_ids or [], timeout_sec)
-        if rejected:
+        rejected, quiet = _child_rejects(broker, store, draft_id, child_ids or [], timeout_sec)
+        if rejected or quiet:
             result["child_reject"] = True
-            result["message"] = f"主单已挂，但{'；'.join(rejected)}。请尽快补挂或撤掉主单"
+            result["message"] = f"主单已挂，但{'；'.join([*rejected, *quiet])}。" + ("请尽快补挂或撤掉主单" if rejected else "请在挂单里核对")
             store.audit(actor, "child_ack_reject", detail=f"{draft_id}:{result['message']}")
         return result
 
@@ -371,6 +382,9 @@ def finalize_place_ack(
         )
     result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.ack_pending", sec=int(timeout_sec))])
     result["ack_state"] = "pending_ack"
+    if _lost(broker, order_id):
+        result.update(ok=False, status="reconcile_required", message=f"发没发出去说不清（#{int(order_id)}）：连接断了。已锁定防重发，正在和盈透核对")
+        store.audit(actor, "place_ack_lost", detail=f"{draft_id}:oid={order_id}")
     return result
 
 
@@ -529,6 +543,8 @@ def finalize_amend_ack(
 
     result["warnings"] = _dedupe_warnings(warnings, [_pmsg("submit.amend_pending", sec=int(timeout_sec))])
     result["ack_state"] = "pending_ack"
+    if _lost(broker, order_id):
+        result["message"] = "改没改成说不清：连接断了，请看挂单上的价"
     return result
 
 

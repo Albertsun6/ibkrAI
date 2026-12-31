@@ -20,6 +20,7 @@ from ibkr_engine.stock_dossier import load_stock_dossiers
 from ibkr_engine.trading.bracket import make_record, read_record, save_record
 from ibkr_engine.trading.order_checks import prove_engine_order_draft
 from ibkr_engine.trading.submit import _submit_oca_pair
+from old_gateway_desk import wrap
 
 
 def _new_draft(
@@ -199,8 +200,7 @@ def test_probe2_crash_recovery_role_binding_precompile_and_partial_cancel(tmp_pa
     store.transition(d_rev.id, DraftState.SUBMITTING, "test")
     out_rev = _submit_oca_pair(
         store,
-        None,
-        spy,
+        wrap(spy),
         store.get_draft(d_rev.id),
         legs_rev,
         actor="owner",
@@ -231,8 +231,7 @@ def test_probe2_crash_recovery_role_binding_precompile_and_partial_cancel(tmp_pa
     store.transition(d_bad.id, DraftState.SUBMITTING, "test")
     out_bad = _submit_oca_pair(
         store,
-        None,
-        spy_fail,
+        wrap(spy_fail),
         store.get_draft(d_bad.id),
         legs_bad,
         actor="owner",

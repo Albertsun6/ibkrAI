@@ -443,9 +443,10 @@
             warnBox.textContent = (out && (out.message || out.toast)) || "提交未成功";
           }
           b.disabled = true;
-          b.textContent = "提交被拒";
+          b.textContent = out.reconcile_required ? "正在核对" : "提交被拒";
           var editBtn = m.querySelector("[data-m='edit']");
-          if (editBtn) {
+          if (out.reconcile_required) root.OrderFollowUp.start(out.draft_id, warnBox, b, editBtn, function () { return myEpoch === modalEpoch; });
+          else if (editBtn) {
             editBtn.setAttribute("data-m", "editfail");
             editBtn.textContent = "回票据修改";
           }

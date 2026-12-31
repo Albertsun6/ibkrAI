@@ -175,6 +175,7 @@ def _draft(d, *, now=None, cfg=None, cushion=None) -> dict:
         "order_type": d.order_type,
         "state": d.state.value,
         "state_zh": d.state_zh,
+        "unsure": bool(extra.get("reconcile_required")),
         "reason": d.reason,
         "filled_qty": d.filled_qty,
         "avg_fill_price": d.avg_fill_price,

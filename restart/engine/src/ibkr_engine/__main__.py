@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> None:
                         await asyncio.to_thread(engine.tick)
                         with contextlib.suppress(Exception):  # 写不出去不能连累这一轮
                             await asyncio.to_thread(updater.report_busy, engine)
-                        if not startup_confirmed:
+                        if not startup_confirmed and engine.desk_healthy():
                             startup_confirmed = True
                             updater.confirm_startup_upgrade_healthy()
                             if updater.settings().get("auto_upgrade_on_startup"):

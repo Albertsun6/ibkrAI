@@ -80,9 +80,15 @@ def register_setup_routes(
             cfg = engine.cfg
             # 写死了模式的才要核对账户对不对得上；跟随账户的，登录什么就是什么。
             want = "" if cfg.follow_account else cfg.account_mode
-            if engine.broker.is_connected() and (port, client_id) == (cfg.ib_port, cfg.ib_client_id):
-                # 面板正占着这个 client id，再连一次只会被拒。
-                return {"ok": True, "passed": True, "code": "in_use_by_panel", "title": "面板现在就连着它，一切正常", "hint": "", "account": connected_kind(engine.broker)}
+            mine = (port, client_id) == (cfg.ib_port, cfg.ib_client_id)
+            if engine.broker.is_connected() and mine:
+                # 合天和下单程序正占着这两个编号，再连一次只会被拒。看得到行情不等于能下单，分开说。
+                desk = engine.order_desk
+                why = desk.client.guard_error(cfg.account_mode) if desk is not None else ""
+                title = "看得到行情，但现在不能下单" if why else "面板现在就连着它，一切正常"
+                return {"ok": True, "passed": True, "code": "in_use_by_panel", "title": title, "hint": why, "account": connected_kind(engine.broker)}
+            if mine:  # 这个编号归下单程序，它可能正占着，换只看不发的那个去试
+                client_id = cfg.ib_view_client_id
             if not limiter.allow(ip_of(request)) or not probing.acquire(blocking=False):
                 raise wizard.SetupError("测得太频繁了，等一会儿再试。")
             try:
