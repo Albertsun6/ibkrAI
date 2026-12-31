@@ -219,12 +219,11 @@ def test_edit_at_any_moment_never_reverses(tmp_path, cap):
 def test_lone_stop_moves_too(rig):
     """只买到一部分时补的那张止损：进场单还没撤掉的那几秒，它也要先改到新价。"""
     rig.go()
-    rig.ib.cap = 40
+    rig.ib.cap, rig.ib.hang_cancel = 40, True
     rig.bar(100.4)
     rig.ib.cap = 10**9
     rig.wait(5, 101.0)
     assert [x.trigger for x in rig.live("solo")] == [98.0]
-    rig.ib.hang_cancel = True
     assert edit(rig, stop_low=97.0) == ""
     rig.wait(5, 101.0)
     assert [x.trigger for x in rig.live("solo")] == [97.0] and rig.covered() == 40

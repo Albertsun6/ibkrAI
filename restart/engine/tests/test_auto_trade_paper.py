@@ -73,6 +73,20 @@ def test_hours(symbol, start, minutes, ok):
     assert (session_error({"symbol": symbol, "start_ts": ts, "end_ts": ts + minutes * 60}) == "") is ok
 
 
+@pytest.mark.parametrize(
+    ("start", "why"),
+    [
+        (datetime(2026, 12, 29, 23, 0, tzinfo=UTC), "香港时间 09:00–10:00 不开放"),   # 冬令时
+        (datetime(2026, 7, 7, 22, 0, tzinfo=UTC), "香港时间 08:00–09:00 不开放"),     # 夏令时
+        (datetime(2027, 1, 2, 15, 0, tzinfo=UTC), "周末、休市日、提前收盘后不开放"),
+        (datetime(2027, 1, 1, 15, 0, tzinfo=UTC), "周末、休市日、提前收盘后不开放"),
+    ],
+)  # fmt: skip
+def test_closed_hours_are_told_in_hong_kong_time(start, why):
+    ts = int(start.timestamp())
+    assert session_error({"symbol": "ABCD", "start_ts": ts, "end_ts": ts + 150 * 60}) == why
+
+
 @pytest.mark.parametrize("cfg", [NS(is_paper=False, ib_port=4002), NS(is_paper=True, ib_port=4001), NS(is_paper=False, ib_port=4001), NS(is_paper=True, ib_port=7496)])
 def test_never_starts_off_paper(tmp_path, monkeypatch, cfg):
     monkeypatch.setattr("ibkr_engine.grid.paper.subprocess.Popen", lambda *a, **k: pytest.fail("启动了"))
@@ -439,7 +453,7 @@ def test_edit_a_running_plan(running):
     [
         ({}, 30, "还没改"), ({"high": 105}, -5, "没在跑"), ({"high": 105}, 121, "没在跑"), ({"high": 99}, 30, "小于最高"),
         ({"shares": 100}, 30, "3 的倍数"), ({"stop_low": 101}, 30, "低于最低价"), ({"end": int(START.timestamp()) + 1800}, 30, "晚于现在"),
-        ({"end": "x"}, 30, "晚于现在"), ({"end": int(START.timestamp()) + 86000}, 30, "不开放"), ({"shares": 6003}, 30, "6,000"), ({"plan_id": "zz"}, 30, "找不到"),
+        ({"end": "x"}, 30, "晚于现在"), ({"shares": 6003}, 30, "6,000"), ({"plan_id": "zz"}, 30, "找不到"),
     ],
 )  # fmt: skip
 def test_bad_edits(running, over, minutes, why):
@@ -507,6 +521,28 @@ def test_stopped_program_shows_in_the_alarm_list(engine, stopped, state, says):
     engine._snapshot_cache = None
     engine.snapshot()
     assert "auto-trade:paper" not in active()
+
+
+def test_each_leftover_is_told_even_after_the_last_notice_was_closed(engine):
+    """一条的提醒关掉了，它试完放弃、或另一条也没平掉，都要再弹；平完了自己消失。"""
+    p = engine.auto_trade_paper
+    p.folder.mkdir(parents=True, exist_ok=True)
+
+    def shown(**plans):
+        rows = {k: {"state": "运行", "num": int(k[1:]), "halt": "停盘了，还剩 9 股没平", "stuck": v, "note": "到点收工"} for k, v in plans.items()}
+        (p.folder / "paper_status.json").write_text(json.dumps({"at": time.time(), "stopped": False, "plans": rows}))
+        engine._snapshot_cache = None
+        engine.snapshot()
+        return [r["alarm_key"] for r in engine.store.list_alarm_notices() if r["alarm_key"].startswith("auto-trade")]
+
+    assert shown(p1=False) == ["auto-trade:paper:1:halt"]
+    engine.store.dismiss_alarm_notices("auto-trade:paper:1:halt")
+    assert shown(p1=False) == []
+    assert shown(p1=True) == ["auto-trade:paper:1:stuck"]
+    engine.store.dismiss_alarm_notices("auto-trade:paper:1:stuck")
+    assert shown(p1=True, p2=True) == ["auto-trade:paper:2:stuck"]
+    shown()
+    assert shown() == []
 
 
 def test_edit_over_http(engine, web, monkeypatch):

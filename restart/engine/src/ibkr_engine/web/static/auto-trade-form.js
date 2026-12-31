@@ -257,6 +257,8 @@
   /* 现价在最高最低之外（等于不算），或没拿到现价，就不让挂；能挂返回空。改还没开始的不看 */
   function blocked(p) {
     if (!form.now) return "";
+    var hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, ctx.now(), form.start + form.len);
+    if (hit.stop && hit.end <= ctx.now()) return "停盘 " + ctx.clock(hit.stop) + "，现在不能开始";
     var last = ctx.priceNow(p.symbol);
     if (last == null) return p.symbol === "MNQ" ? "MNQ 在这里没有现价，暂时不能建" : "没拿到现价，不能挂";
     last = Math.round(last * 100) / 100;
@@ -350,30 +352,32 @@
     form.waiting = !!why && ctx.priceNow(p.symbol) == null;
     if (why) return say(why);
     if (!(p.shares > 0) || p.shares % 3) { say("数量要是 3 的倍数，因为分三档挂单"); return focusOn("at-shares"); }
-    Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: form.start + form.len, own: form.wasOwn || (form.setLow && form.setHigh) });
+    var hit = root.AutoTradeMath.cut(ctx.data(), p.symbol, form.now ? ctx.now() : form.start, form.start + form.len, form.plan && form.plan.symbol === p.symbol && form.plan.end_ts);
+    Object.assign(p, { plan_id: form.plan ? form.plan.plan_id : "", start: form.start, end: hit.end, own: form.wasOwn || (form.setLow && form.setHigh) });
     if (form.live) { p.live = true; p.book = ctx.real() ? "live" : "paper"; }  // 页面上写的是哪个盘，和现在连的对不上就不收
     if (form.now) p.now = true;
-    ask(p, form.ai);
+    ask(p, form.ai, hit.stop);
     form.ai = false;
   }
   /* 卡片上是预测的最低最高，这里是按容差真正挂的价 */
-  function orderRows(p) {
+  function orderRows(p, stop) {
     var all = root.AutoTradeMath.levels(p);
     var row = function (name, kind, side) {
       var rows = all.filter(function (l) { return l.kind === kind && (!side || l.side === side); }).sort(function (a, b) { return a.p - b.p; });
       return "<span>" + name + "</span><b>" + rows.map(function (l) { return ctx.money(l.p); }).join(" / ") + "</b>";
     };
     return '<div class="dui-rows is-pair num">' + row("挂买", "buy") + row("挂卖", "sell") +
-      (p.strategy === "1" ? "" : root.AutoTradeMath.narrow(p) ? "<span>网格</span><b>格子太窄，不开</b>" : row("网格买", "grid", 1) + row("网格卖", "grid", -1)) + "</div>";
+      (p.strategy === "1" ? "" : root.AutoTradeMath.narrow(p) ? "<span>网格</span><b>格子太窄，不开</b>" : row("网格买", "grid", 1) + row("网格卖", "grid", -1)) +
+      (stop ? "<span>停盘</span><b>" + ctx.clock(stop) + "，" + ctx.clock(p.end_ts, p.end_ts % 60 !== 0) + " 开始平仓</b>" : "") + "</div>";
   }
   /* 点「提交」或 AI 填完都先弹确认框，点确认才存 */
-  function ask(p, ai) {
+  function ask(p, ai, stop) {
     var o = root.AutoTradeMath.outcome(p), full = Object.assign({}, p, { start_ts: p.start, end_ts: p.end });
     closeAsk();
     asking = root.DeskUI.confirm({
       real: !!(p.live && ctx.real()),
       title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
-      bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") + orderRows(full) + (p.live && p.symbol !== "MNQ" ? '<div id="at-check" class="dui-muted" aria-live="polite">正在问盈透能不能买卖…</div>' : ""),
+      bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") + orderRows(full, stop) + (p.live && p.symbol !== "MNQ" ? '<div id="at-check" class="dui-muted" aria-live="polite">正在问盈透能不能买卖…</div>' : ""),
       check: function () { return form ? blocked(p) : ""; },
       onOk: function () { send("/api/auto-trade/plans", p); }
     });
@@ -412,6 +416,7 @@
       '<label for="at-tol" data-tip="离最高、最低还差多少就动手，占区间的百分比">容差</label><span>' + box("at-tol", "is-short", 'inputmode="decimal"', set.tol) + " %</span>" +
       '<label for="at-stop">止损</label>' + U.select({ id: "at-stop", value: set.stop, tip: "固定：按盈亏比算；微调：再躲开旁边的高低点", options: [{ id: "fixed", label: "固定" }, { id: "levels", label: "微调" }] }) +
       '<label for="at-ratio" data-tip="打到一次止损亏 1，做成一轮赚几">盈亏比</label><span>' + box("at-ratio", "is-short", 'inputmode="decimal"') + " : 1</span>" +
+      '<label for="at-lead" data-tip="停盘前多久撤单、平仓，截止碰上停盘才用">提前平仓</label><span>' + box("at-lead", "is-short", 'inputmode="numeric"', set.lead) + " 秒</span>" +
       '<div class="is-full dui-muted" id="at-example"></div><div class="is-full dui-error-text" id="at-err" aria-live="polite"></div></form>');
     $("at-ratio").value = set.ratio;
     form.floor = set.floor;  // 旧设置，留着原样存回去
@@ -433,7 +438,7 @@
     else if (hit("kind")) { if (paper()) { setLive(!form.live); if (form.symbol && !form.ownShares) fill(); } else say("实盘还没开放，先用推演"); }
     else if (hit("save")) {
       if (isPlan()) savePlan();
-      else send("/api/auto-trade/settings", { tol: $("at-tol").value, stop: $("at-stop").value, ratio: $("at-ratio").value, floor: form.floor });
+      else send("/api/auto-trade/settings", { tol: $("at-tol").value, stop: $("at-stop").value, ratio: $("at-ratio").value, floor: form.floor, lead: $("at-lead").value });
     } else return false;
     return true;
   }

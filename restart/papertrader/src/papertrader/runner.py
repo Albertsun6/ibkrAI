@@ -5,11 +5,11 @@
 
 - 每张进场单（entry）带三张单一起交给盈透：止盈（take）、止损（guard）、到点按市价平（clock）。
   整张成交后三张才生效，配成一组：一张成交多少，另外两张就少多少。程序断了它们照样管用。
-- 只成交了一部分时，附带的三张还没生效，先补一张单独的止损（solo）；价格到了止盈价还没买全，
-  就撤掉没成交的，给已经到手的另配一组。
+- 只成交了一部分时，附带的三张还没生效，先补一张单独的止损（solo），同时撤掉没成交的：留着它，它一补满，
+  附带的止损也生效，两份止损一起成交就平成反方向了。撤完给到手的另配一组，剩下的隔一会儿重新挂一串。
 - 一张进场单一本账（两头 b0–b2、s0–s2，网格每格 g1、g2…），互不相干。
 - 盘中改计划（edit）：还没成交的进场单撤掉，按新的整串重挂；手里的那些，止盈、止损、到点平仓都在原单上改，不撤。
-- 到截止时间先等盈透那边的到点单，没平干净的由程序平。
+- 到截止时间先等盈透那边的到点单，没平干净的由程序平。股票的市价单盘外不成交，盘外到点直接由程序平。
 - 平仓（job）：停开新仓 → 撤单 → 等确认 → 重新数 → 按数出来的平 → 数到 0 才算完。
 """
 
@@ -17,19 +17,26 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from autotrade.rules import B, S, Rules
 from autotrade.signals import at, vwaps
 from autotrade.spec import Plan, lots, spec_for
+from ibkr_engine.clock import UTC
+from ibkr_engine.grid.auto_trade import next_stop
+from ibkr_engine.us_session import session_status
 
 LATE = 120          # 过了开始时间多久就不再启动
+GIVE_UP = "平不掉，请用盈透软件平"
+TRIES = 20          # 平仓单最多发几次
 CANCEL_WAIT = 15    # 撤单多久没确认就提醒
 REPRICE = 3         # 平仓单多久没成交就改价
 STOP_WAIT = 5       # 过了止损价多久还没平掉，就改由程序平
 BARE_WAIT = 15      # 手里有股票没有止损，最多忍多久
 SLACK = 0.01        # 止损限价单的限价比触发价再让 1%
 ECHO = 10           # 进场单或同组的一张成交后，另外几张的数量由盈透自己调，等它几秒再说
+AGAIN = 15          # 只成交一部分的进场单撤掉后，剩下的隔这么久再挂，之后每次翻倍，免得一股一股成交时越挂越多
 GRACE = 10          # 到截止时间后，等盈透那边的到点单几秒
 TRIO = {"stop": "stop", "guard": "stop", "take": "take", "clock": "clock"}  # 一组三张
 EDITABLE = {"low", "high", "dev", "stop_low", "stop_high", "shares", "end_ts"}  # 盘中能改的
@@ -151,9 +158,11 @@ class LiveRules(Rules):
         self.ent_px = {B: [plan.L + plan.eL, plan.L + plan.eL / 2, plan.L], S: [plan.H - plan.eH, plan.H - plan.eH / 2, plan.H]}
         self.stop_px = {B: plan.stop_low, S: plan.stop_high}
         for w in self.wants.values():
-            if w.role[0] == "E" and not w.is_closed:
-                price = round(self.px(self.ent_px[w.side][w.role[2]]), 4)
-                w.price, w.parked = price, w.parked or price != w.price  # 新价要是已经被越过，等价格回来再挂
+            if w.is_closed:
+                continue
+            w.parked = True  # 改什么都要撤了重挂；已经被越过的，等价格回来再挂
+            if w.role[0] == "E":
+                w.price = round(self.px(self.ent_px[w.side][w.role[2]]), 4)
                 w.quantity = w.quantity if w.got else int(plan.edge * self.frac[w.side])
 
     def do_limit(self, side, q, p, role):
@@ -189,6 +198,7 @@ class Job:
     since: float = 0.0
     tried: int = 0
     wider: int = 0                  # 行情延迟时改过几次价，每次再放宽一点
+    retry_at: float = 0.0           # 盈透拒了平仓单，隔几秒再发
 
 
 @dataclass
@@ -219,7 +229,7 @@ class Runner:
     fills: list[Fill] = field(default_factory=list)
     past_stop: dict[str, float] = field(default_factory=dict)
     bare_since: float = 0.0
-    retry_at: float = 0.0           # 盈透拒了保护单或平仓单，隔几秒再发
+    retry_at: float = 0.0           # 盈透拒了保护单，隔几秒再发
     rev: int = 0                    # 盘中改过几次
     lost: list[float] = field(default_factory=list)  # 没让撤却没了的保护单，太多就停
 
@@ -259,13 +269,13 @@ class Runner:
         return Plan(p["day"], p["low"], p["high"], p["dev"], p["dev"], p["stop_low"], p["stop_high"], edge, cell)
 
     def begin(self, t: Any, minutes: list, price: float) -> None:
-        p = self.plan
+        p, now = self.plan, max(self.plan["start_ts"], int(t.now()))  # 晚了才开始的，剩多少时间按现在算
         round_ = {"plan": self.shape(p), "start": p["start_ts"], "end": p["end_ts"], "sig": {}}
         self.rules = LiveRules(self.spec, round_, int(p["strategy"]))
         self.rules.k = 0
-        self.signal(p["start_ts"], minutes)
+        self.signal(now, minutes)
         self.state = "运行"
-        self.rules.begin(price)
+        self.rules.begin(price, now)
         self.sync(t)
 
     def signal(self, ts: int, minutes: list) -> None:
@@ -284,6 +294,10 @@ class Runner:
     def on_fill(self, t: Any, o: Order, f: Fill) -> None:
         o.filled += f.qty
         o.changed = t.now()
+        if o.kind == "entry" and o.done:  # 分几笔买齐的，附带的几张之前报小过，现在都按整张生效；不等盈透报回来，免得多补止损
+            for x in self.mine(t):
+                if x.parent == o.oid and not x.filled and not x.done:
+                    x.qty, x.changed = x.size, t.now()
         self.fills.append(f)
         r = self.rules
         w = r.wants.get(o.want) if r else None
@@ -331,6 +345,11 @@ class Runner:
             key = "b0" if signed > 0 else "s0"
             self.pos[key] = self.pos.get(key, 0) + signed
             self.trouble("平仓多平了")
+
+    def hold_off(self, t: Any, o: Order) -> None:
+        """这张单被拒了，同一类的隔几秒再发。平仓单和保护单各算各的，止盈被拒不能拖住平仓。"""
+        who = self.job if self.job and o.book == "flat" else self
+        who.retry_at = t.now() + 5
 
     # ---------- 用户的动作 ----------
     def close(self, what: str, price: float = 0.0) -> None:
@@ -414,11 +433,17 @@ class Runner:
             if o is not None:
                 if not go or o.left != w.quantity - w.got or self._outdated(t, o, w):
                     t.cancel(o)
-            elif go and self.plan["end_ts"] - now > 5:
+            elif go and self.plan["end_ts"] - now > 5 and not self._resting(t, w):
                 q = w.quantity - w.got
                 stop, goal = self.rules.levels(w.book, w.side)
                 e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])
                 t.send(e, *self._trio(t, w.book, w.side, q, stop, goal, parent=e.oid))
+
+    def _resting(self, t: Any, w: Want) -> bool:
+        """这张先不（重新）挂：刚打过止损、规则还没来得及收回；或者只成交一部分，还没隔够时间。"""
+        r = self.rules
+        old = [x for x in self.mine(t) if x.want == w.client_order_id and x.filled]
+        return (r.off[w.side] if w.role[0] == "E" else r.broke) or bool(old) and t.now() - max(x.asked for x in old) < AGAIN * 2 ** (len(old) - 1)
 
     def _outdated(self, t: Any, o: Order, w: Want) -> bool:
         """改过计划后，这张进场单或它带的几张还是老的。"""
@@ -491,10 +516,9 @@ class Runner:
             return 0
         s, room = (1 if held > 0 else -1), abs(held)
         stop, goal = self.rules.levels(key, s)
-        last, wait = t.last(self.plan["symbol"]), now < self.retry_at
-        if partial and last and (last - goal) * s >= 0:  # 到止盈价了还没买全，不等剩下的
-            for o in partial:
-                t.cancel(o)
+        wait = now < self.retry_at
+        for o in partial:  # 剩下的由 _entries 另挂一串
+            t.cancel(o)
         sizes: dict[str, int] = {}
         for oca, xs in groups.items():
             sizes[oca] = min(room, max(0, max(x.size for x in xs) - sum(x.filled for x in xs)))
@@ -612,7 +636,7 @@ class Runner:
             return
         if j.price and self._bare(t, max(0, room - sum(x.left for x in flat if x.kind == "stop" and x.state == "live" and not x.ending))):
             return
-        if now < self.retry_at:
+        if now < j.retry_at:
             return
         if j.price:  # 限价平：和止损二选一
             if lone := [o for o in flat if o.oca not in {x.oca for x in live}]:  # 限价那张没了，剩下的止损先撤掉再重新配
@@ -629,8 +653,8 @@ class Runner:
                     t.change(o, price=p)
         elif p := t.cross(self, side, j.wider):
             j.tried += 1
-            if j.tried > 20:
-                self.note = "平不掉，请用盈透软件平"
+            if j.tried > TRIES:
+                self.note = GIVE_UP
                 self.trouble(self.note)
                 return
             most = t.max_qty(self)
@@ -694,10 +718,10 @@ class Runner:
                 self.trouble(f"{NAMES[o.kind]}单被拒：{why}")
             elif not e.ending and not e.done and now < self.plan["end_ts"] - 5:  # 没给原因也一样；进场单自己也没了的，原因随后补上
                 self.trouble(GONE)
-        else:
+        elif why or not (o.parent and t.orders[o.parent].ending and t.orders[o.parent].left):  # 进场单是我们撤的，附带的跟着没了是正常的
             self.lost = [x for x in self.lost if now - x < 60] + [now]
             if why:  # 同一组的另一张成交后，这张自动撤掉是正常的，没有原因
-                self.retry_at = now + 5
+                self.hold_off(t, o)
                 self.trouble(f"{NAMES[o.kind]}单被拒：{why}")
             elif len(self.lost) > 10:
                 self.trouble("止盈止损单反复被撤")
@@ -716,7 +740,11 @@ class Runner:
 
     def _clocks_at_work(self, t: Any) -> bool:
         """刚到截止时间：盈透那边的到点单够平掉手里的，就先等它们几秒，免得两边同时平。"""
-        if not t.ready or t.now() >= self.plan["end_ts"] + GRACE or self.flat:
+        end = self.plan["end_ts"]
+        if not t.ready or self.flat or t.now() >= end + min(GRACE, (next_stop(self.plan["symbol"], end) - end) / 2):  # 停盘前至少留一半时间给程序自己平
+            return False
+        rth = lambda ts: session_status(datetime.fromtimestamp(ts, UTC))["kind"] == "rth"  # noqa: E731
+        if self.sec_type == "STK" and not rth(end - 1) and not rth(end + GRACE):  # 盘外不成交市价单，等也白等；挨着开盘、收盘的那几秒可能成交，照等
             return False
         ready = {k: 0 for k in self.pos}
         for o in self.open(t):

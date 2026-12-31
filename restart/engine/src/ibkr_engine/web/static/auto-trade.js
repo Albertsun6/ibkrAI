@@ -24,6 +24,7 @@
   /* ---------- 写法 ---------- */
   function two(n) { return ("0" + n).slice(-2); }
   function clock(ts, seconds) { var d = new Date(ts * 1000); return two(d.getHours()) + ":" + two(d.getMinutes()) + (seconds ? ":" + two(d.getSeconds()) : ""); }
+  function until(ts) { return clock(ts, ts % 60 !== 0); }  // 截止：提前平仓的带上秒
   function day(ts) { var d = new Date(ts * 1000); return two(d.getMonth() + 1) + "/" + two(d.getDate()); }
   function money(v) { return Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function centsHtml(v) {
@@ -182,7 +183,7 @@
       case "left": return { html: p.state === "进行中" ? span(p.end_ts - now()) : "--" };
       case "day": return { html: day(p.start_ts) };
       case "start": return { html: clock(p.start_ts) };
-      case "end": return { html: clock(p.end_ts) + nextDay(p) };
+      case "end": return { html: until(p.end_ts) + nextDay(p) };
       case "low": case "high": return { html: money(p[col.k]) };
       case "last": return { html: last == null ? "--" : isOld(p.symbol) ? '<span class="dui-muted" data-tip="不是实时价">' + money(last) + "</span>" : money(last) };
       case "pos": return { html: p.state === "进行中" ? U.rangeBar(last, p.low, p.high) : "--" };
@@ -233,7 +234,7 @@
   /* ---------- 监控页 ---------- */
   function editsHtml(p) {
     var names = { symbol: "标的", high: "最高", low: "最低", stop_high: "上止损", stop_low: "下止损", start_ts: "开始", end_ts: "截止", shares: "股数", strategy: "策略" };
-    var show = function (k, v) { return /_ts$/.test(k) ? day(v) + " " + clock(v) : k === "strategy" ? strategyName(v) : k === "symbol" ? v : Number(v).toLocaleString("en-US"); };
+    var show = function (k, v) { return /_ts$/.test(k) ? day(v) + " " + (k === "end_ts" ? until(v) : clock(v)) : k === "strategy" ? strategyName(v) : k === "symbol" ? v : Number(v).toLocaleString("en-US"); };
     if (!p.edits || p.edits.length < 2) return "";
     return '<details class="dui-log"><summary>改过 ' + (p.edits.length - 1) + " 次</summary>" + p.edits.slice().reverse().map(function (e) {
       var at = Date.parse(e.at) / 1000;
@@ -272,7 +273,7 @@
     var twins = plans().filter(function (x) { return x.symbol === p.symbol && x.start_ts === p.start_ts && x.end_ts === p.end_ts; })
       .sort(function (a, b) { return a.num - b.num; });
     var open = foldOpen(), plan = [
-      ["时间", day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")],
+      ["时间", day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + until(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")],
       [p.symbol === "MNQ" ? "数量" : "股数", p.shares ? p.shares.toLocaleString("en-US") : "--"], ["容差", p.dev ? money(p.dev) : "--"]
     ];
     var o = p.shares ? root.AutoTradeMath.outcome(p) : null, same = o && Math.round(o.down) === Math.round(o.up);
@@ -497,7 +498,7 @@
   function planCard(p, footHtml) {
     return root.DeskUI.heroCard({
       badge: (p.shares || 0).toLocaleString("en-US") + " " + unit(p), symbol: p.symbol, amount: money(p.low) + " ~ " + money(p.high), note: "预测 · " + strategyName(p.strategy), footHtml: footHtml,
-      subHtml: day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + clock(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")
+      subHtml: day(p.start_ts) + " " + clock(p.start_ts) + " ~ " + until(p.end_ts) + (day(p.end_ts) !== day(p.start_ts) ? "<sup>+1</sup>" : "")
     });
   }
 

@@ -20,7 +20,7 @@
       return rank[stateOf(a, now)] - rank[stateOf(b, now)] || a.start_ts - b.start_ts || a.num - b.num;
     });
     return !rows.length ? "" : '<div class="ot-ord-sec"><div class="ot-ord-list">' + rows.map(function (p) {
-      var st = stateOf(p, now), id = esc(p.plan_id), when = c.day(p.start_ts) + " " + c.clock(p.start_ts) + " ~ " + c.clock(p.end_ts);
+      var st = stateOf(p, now), id = esc(p.plan_id), when = c.day(p.start_ts) + " " + c.clock(p.start_ts) + " ~ " + c.clock(p.end_ts, p.end_ts % 60 !== 0);
       return '<div class="ot-ord-row is-auto is-' + st + '" tabindex="0" data-at-top="' + id + '" data-tip="' + esc("AT" + p.num + " · " + c.kindName(p) + " · " + c.strategyName(p.strategy) + " · " + when) + '"><div class="ot-ord-l"><span class="ot-ord-role">' + { wait: "待开", run: "进行中", end: "已结束" }[st] + '</span><div class="ot-ord-main num">' +
         '<div class="ot-ord-info"><b>' + c.money(p.low) + " ~ " + c.money(p.high) + "</b></div>" +
         '<div class="ot-ord-meta">' + (p.shares || 0).toLocaleString("en-US") + (p.symbol === "MNQ" ? "手" : "股") + (st === "wait" ? " · " + when : "") + "</div></div></div>" +

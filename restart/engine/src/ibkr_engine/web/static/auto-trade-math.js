@@ -34,6 +34,16 @@
     return i < 0 ? snap(p.symbol, p.low + p.high - price) : lines[i + (side > 0 ? 1 : -1)];
   }
 
+  /* 实际截止，和后端 auto_trade.py 的 cut 一样：碰上停盘就提前几秒。data 是页面数据，里面有往后每次停盘的时刻和设置；was 是这条原来的截止，没动过就不变。
+     碰上了才有 stop */
+  function cut(data, symbol, start, end, was) {
+    var stop = ((data.stops || {})[symbol === "MNQ" ? "MNQ" : ""] || []).filter(function (t) { return t > start; })[0];
+    if (!stop) return { end: end };
+    var lead = data.settings.lead;
+    if (end !== was || end >= stop) end = Math.min(end, stop - lead);
+    return { end: end, stop: end >= stop - lead ? stop : 0 };
+  }
+
   /* 止损超出区间几分之几，由盈亏比反推：赚 =(1-容差)，亏 =(容差/2+超出) */
   function beyond(tol, ratio) { return (1 - tol / 100) / ratio - tol / 200; }
 
@@ -119,5 +129,5 @@
     return funds > 0 && price > 0 ? { buy: Math.floor(funds / (price * 0.25 * n)), sell: Math.floor(funds / (price * 0.3 * n)) } : null;
   }
 
-  root.AutoTradeMath = { levels: levels, mate: mate, swings: swings, stops: stops, loose: LOOSE, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };
+  root.AutoTradeMath = { levels: levels, mate: mate, swings: swings, stops: stops, loose: LOOSE, cut: cut, outcome: outcome, ratioText: ratioText, halfRange: halfRange, clockHalf: clockHalf, most: most, round: round, lots: lots, narrow: narrow };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -105,7 +105,7 @@ def register_auto_trade_routes(
             real = bool(body.get("live")) and ok and not paper
             if real:
                 engine.auto_trade_live.set_account(engine.cfg, engine.broker.managed_accounts())
-            pid = auto_trade.save(conn, data_dir, now, body, actor_of(request), ok and paper, ok and not paper)
+            pid = auto_trade.save(conn, data_dir, now, body, actor_of(request), ok and paper, ok and not paper, auto_trade.settings(engine.store)["lead"], True)
             plans = auto_trade.latest(conn)
             if real:
                 engine.auto_trade_live.approve(next(p for p in plans if p["plan_id"] == pid), actor_of(request))
@@ -138,7 +138,7 @@ def register_auto_trade_routes(
             action, price = body.get("action"), body.get("price") or 0
             if action == "edit":
                 conn, now, actor = engine.store.conn, engine.clock.now_utc(), actor_of(request)
-                old, new = auto_trade.edited(conn, now, body, not engine.cfg.is_paper)
+                old, new = auto_trade.edited(conn, now, body, not engine.cfg.is_paper, auto_trade.settings(engine.store)["lead"], True)
                 return program().edit(old, new, lambda: auto_trade.record(conn, now, new, actor), actor)
             if action not in ACTIONS or type(price) not in (int, float) or not 0 <= price < 1e7:
                 raise auto_trade.PlanError("指令不对")

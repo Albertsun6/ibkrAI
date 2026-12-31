@@ -9,11 +9,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ibkr_engine.grid.auto_trade import session_error
+from ibkr_engine.grid.auto_trade import halted, session_error
 from ibkr_engine.grid.paper import IDLE
 from papertrader import guard
 from papertrader.pnl import summary
-from papertrader.runner import EDITABLE, LATE, NAMES, Fill, Order, Runner, cross_price
+from papertrader.runner import EDITABLE, GIVE_UP, LATE, NAMES, TRIES, Fill, Order, Runner, cross_price
 
 log = logging.getLogger("papertrader")
 DELAYED = 3         # 盈透的延迟行情，晚 10 到 15 分钟，只在模拟盘用
@@ -44,6 +44,10 @@ class Feed:
     tick_at: float = 0.0
     made: int = 0       # 拼到哪一根
 
+    def forget(self) -> None:
+        """退订了：留着的分钟线和报价会过时，下次再做这只时不能用。"""
+        self.minutes, self.trades, self.bid, self.ask, self.price = [], [], 0.0, 0.0, 0.0
+
     def quote(self, kind: str, price: float, now: float) -> None:
         self.tick_at = now
         if kind != "trade":
@@ -70,6 +74,8 @@ class Trader:
         self.renumbers: list[float] = []
         self.feeds: dict[str, Feed] = {}
         self.held: dict[int, int] = {}                  # 盈透那边的持仓：合约 → 数量
+        self.told: dict[int, float] = {}                # 收到持仓是什么时候
+        self.traded: dict[int, float] = {}              # 最近一笔成交发生在什么时候
         self.others: dict[int, dict[str, Any]] = {}     # 盈透那边不是自己的挂单：永久编号 → 合约、来源
         self.account: dict[str, float] = {}
         self.connected = False
@@ -184,9 +190,9 @@ class Trader:
         self.outbox.append(("cancel", o))
 
     def closable(self, r: Runner, net: int) -> int:
-        """盈透那边同方向实际有多少。刚成交、持仓消息还没到的那几秒，信自己的账。"""
+        """盈透那边同方向实际有多少。成交以后持仓消息还没来过，信自己的账。"""
         have = self.held.get(r.con_id, 0)
-        if have == r.net or self.now() - self.off_since.get(r.plan["plan_id"], self.now()) < OFF_WAIT:
+        if have == r.net or self.told.get(r.con_id, 0.0) < self.traded.get(r.con_id, 0.0) or self.now() - self.off_since.get(r.plan["plan_id"], self.now()) < OFF_WAIT:
             return abs(net)
         return min(abs(net), abs(have)) if have * net > 0 else 0
 
@@ -220,7 +226,7 @@ class Trader:
                     log.warning("没发：%s %s", o.ref, exc)
                     if what == "place" and o.state == "new":
                         self._unsent_group(o)
-                        r.retry_at = self.now() + 5
+                        r.hold_off(self, o)
                     elif what == "place":
                         self._undo(o)
                     r.trouble(str(exc))
@@ -356,6 +362,13 @@ class Trader:
         else:
             r.sync(self)
 
+    def on_position(self, con_id: int, qty: int) -> None:
+        self.held[con_id], self.told[con_id] = qty, self.now()
+
+    def on_positions(self) -> None:
+        """持仓给全了，没提到的就是没有。"""
+        self.told.update((r.con_id, self.now()) for r in self.runners.values())
+
     def on_exec(self, oid: int, exec_id: str, side: int, qty: int, price: float, ts: float) -> None:
         if exec_id in self.seen:
             return
@@ -369,6 +382,7 @@ class Trader:
             self.seen[exec_id] = (oid, qty)
             return
         self.seen[exec_id] = (oid, qty)
+        self.traded[r.con_id] = max(self.traded.get(r.con_id, 0.0), ts)
         kind = {"solo": "stop", "guard": "stop", "clock": "close"}.get(o.kind, o.kind)
         f = Fill(ts, exec_id, side, qty, price, kind, o.book.startswith("g"), oid=o.oid)
         r.on_fill(self, o, f)
@@ -431,7 +445,7 @@ class Trader:
                 continue
             closed = [m for m in f.minutes if m[0] + 60 <= end]
             if r.state == "待开" and end >= r.plan["start_ts"]:
-                self._start(r, [m for m in closed if m[0] + 60 <= r.plan["start_ts"]], c)
+                self._start(r, closed, c)  # 晚了一会儿才开始的，趋势看到现在为止
             elif r.running:
                 if self.venue.brakes:
                     self._jump(r, f)
@@ -607,6 +621,19 @@ class Trader:
             "plans": {pid: self._view(r) for pid, r in self.runners.items()},
         }  # fmt: skip
 
+    def _left(self, r: Runner) -> str:
+        """收工时手里还剩多少、止损还在不在。没剩、或还没到收工就是空的。"""
+        if not r.running or not (r.job and r.job.what == "all" or self.now() >= r.plan["end_ts"]):
+            return ""
+        n = self.closable(r, r.net) if self.ready else abs(r.net)
+        unit = "手" if r.sec_type == "FUT" else "股"
+        if not n:  # 盈透说没有、自己的账上还有：不敢平，但不能不吭声
+            return f"账上还有 {abs(r.net):,} {unit}，盈透那边没有，请核对" if r.net else ""
+        stops = [o for o in r.open(self) if o.trigger and o.side * r.net < 0 and not (o.parent and self.orders[o.parent].left)]
+        kept = sum(o.left for o in stops if o.state == "live" and not o.ending)
+        how = "止损还在" if kept >= n else f"只有 {kept:,} {unit}有止损" if kept else "止损在撤，还没确认" if any(o.ending for o in stops) else "止损已经撤了"
+        return f"还剩 {n:,} {unit}没平，{'' if self.ready else '断线前'}{how}"
+
     def _view(self, r: Runner) -> dict[str, Any]:
         f = self.feeds.get(r.plan["symbol"], Feed())
         orders: dict[tuple, int] = {}
@@ -630,8 +657,15 @@ class Trader:
         passed = r.running and r.rules is not None and (r.rules.waits or (any(w.parked and not w.is_closed for w in r.rules.wants.values()) and not self.frozen(r)))
         if passed and not doing:
             alone = "，".join(x for x in (alone, "价格已越过，回来再挂") if x)
+        left = self._left(r)
+        stuck = bool(left and r.job and r.job.tried >= TRIES and not any(o.kind == "close" for o in r.open(self)))  # 试完了，程序不会再发，提醒一直留着
+        halt = "" if not left or self.now() < r.plan["end_ts"] else f"停盘了，{left}" if halted(r.plan["symbol"], self.now()) else left if stuck else ""
+        note = GIVE_UP if stuck else r.note
+        if halt and (odd := r.holds.get("trouble", "")) and odd != note:
+            halt += f"，{odd}"
         return {
-            "state": r.state, "doing": doing, "why": alone, "note": r.note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
+            "num": r.plan["num"], "left": left, "halt": halt, "stuck": stuck,
+            "state": r.state, "doing": doing, "why": halt or alone, "note": note, "pos": r.net, "held": "user" in r.holds or "trouble" in r.holds, "edit": True,
             "last": f.last, "bid": f.bid, "ask": f.ask, "points": f.points, "times": f.times, "feed_error": f.error,
             "orders": [{"price": k[0], "side": k[1], "kind": k[2], "qty": q, "no": nos[k], "stop": guards.get(nos[k], 0.0)} for k, q in sorted(orders.items())],
             **summary(r.fills, f.last, 2 if r.sec_type == "FUT" else 1, r.plan),

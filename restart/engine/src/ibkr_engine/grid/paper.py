@@ -92,14 +92,19 @@ class Paper:
         return {"running": running, "connected": running and bool(raw.get("connected")), "error": "" if running else str(raw.get("error") or self.trouble), "plans": raw.get("plans") or {}, "code": str(raw.get("code") or ""), "minds": raw.get("minds") or []}
 
     def alarms(self) -> list[dict[str, Any]]:
-        """有计划没做完程序却停了、或者拉不起来：放进右上角的提醒。"""
+        """有计划没做完程序却停了、拉不起来、或者停盘了还没平完：放进右上角的提醒。"""
         status = self.status()
         if status["running"]:
-            return []
+            return [  # 每条计划、每个阶段各用各的编号，前一条关掉了，后一条照样弹
+                {"key": f"auto-trade:{self.name}:{r['num']}:{'stuck' if r.get('stuck') else 'halt'}", "code": 0, "kind": "severe",
+                 "message": f"自动交易 AT{r['num']} {r['halt']}" + ("" if r.get("note") in (None, "", "到点收工") else f"，{r['note']}")}
+                for r in status["plans"].values() if r.get("halt")
+            ]  # fmt: skip
         half = any(r.get("state") == "运行" for r in status["plans"].values())
         if not half and not (self.trouble and time.monotonic() < self._next):
             return []
-        what = "自动交易程序停了，正在自动重开，已挂的止损还在盈透" if half else "自动交易程序没启动成，在重试"
+        left = "；".join(f"AT{r.get('num')} {r['left']}" for r in status["plans"].values() if r.get("state") == "运行" and r.get("left"))
+        what = "自动交易程序停了，正在自动重开，" + (left or "已挂的止损还在盈透") if half else "自动交易程序没启动成，在重试"
         return [{"key": f"auto-trade:{self.name}", "code": 0, "kind": "severe", "message": what + (f"。{status['error']}" if status["error"] else "")}]
 
     def wants(self, plan: dict[str, Any]) -> bool:
