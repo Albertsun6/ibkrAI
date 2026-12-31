@@ -22,7 +22,7 @@ from ibkr_engine.account_ledger import classify_accounts
 from ibkr_engine.atomic_json import atomic_write_json
 from ibkr_engine.ib.readonly import parse_ib_error
 from ibkr_engine.orderd import ledger as L
-from ibkr_engine.orderd import wire
+from ibkr_engine.orderd import manual_wire, wire
 from ibkr_engine.orderd.bell import Bell
 from ibkr_engine.orderd.codec import unpack
 from ibkr_engine.orderd.ids import MAX_JUMP, NoLock, OrderIds
@@ -40,7 +40,9 @@ _WAITING_ANSWER = (L.SENDING, L.SENT)
 
 
 class ManualRules(wire.Rules):
-    """手动单的规则。只有主程序刚记过账的那个单号能发。"""
+    """手动单的规则。只有主程序刚记过账的那个单号能发。全撤只有手动能用。"""
+
+    allowed = wire.Rules.allowed | {wire.GLOBAL_CANCEL}
 
     def __init__(self, label: str, port: int, client_id: int, kind: str) -> None:
         self.label, self.ports, self.client_id, self.kind = label, frozenset({port}), client_id, kind
@@ -106,7 +108,8 @@ class Server:
         self.cid, self.code = rules.client_id, code
         self.box: queue.Queue = queue.Queue()
         self.bell = Bell(ledger.path, "orderd", "engine")
-        self.client: wire.WireClient | None = None
+        self.client: manual_wire.ManualWire | None = None
+        self.zero = ""  # 正在用 0 号办的那条指令，一次一件
         self.next_id = self.seen = 0
         self.up = self.ready = self.leaving = False
         self.why = "还没连上盈透"
@@ -123,7 +126,7 @@ class Server:
         self.ledger.recover()
         threading.Thread(target=self._listen, daemon=True, name="orderd-bell").start()
         try:
-            while not (self.leaving and not self.waiting):
+            while not (self.leaving and not self.waiting and not self.zero):
                 self.step(0.5)
         finally:
             self._drop()
@@ -169,7 +172,7 @@ class Server:
 
     # ---------- 连接 ----------
     def _connect(self) -> None:
-        self.client = client = wire.WireClient(Ears(self.box), self.rules)
+        self.client = client = manual_wire.ManualWire(Ears(self.box), self.rules)
         self.up = self.ready = False
         self.next_id = 0
         self.sync_by = time.monotonic() + SYNC_SEC
@@ -244,12 +247,13 @@ class Server:
                 continue
             try:
                 body = json.loads(cmd["body"])
-                run = {"place": self._place, "whatif": self._place, "amend": self._amend, "cancel": self._cancel}[cmd["kind"]]
+                run = {"place": self._place, "whatif": self._place, "amend": self._amend, "cancel": self._cancel,
+                       "wipe": self._wipe, "zero_cancel": self._zero, "zero_amend": self._zero}[cmd["kind"]]
             except (KeyError, ValueError):
                 self._refuse(cmd["cmd_id"], "看不懂这条指令")
                 continue
             run(cmd, body)
-            if not self.ledger.legs(cmd["cmd_id"]):
+            if cmd["cmd_id"] == self.zero or not self.ledger.legs(cmd["cmd_id"]):
                 continue
             self.waiting[cmd["cmd_id"]] = time.monotonic() + ANSWER_SEC
             self._tell("sent", {}, cmd["cmd_id"])
@@ -308,6 +312,31 @@ class Server:
             if not self._send(cmd["cmd_id"], i, int(oid), lambda n=int(oid): self.client.cancel(n)):
                 break
 
+    def _wipe(self, cmd: Any, _body: dict[str, Any]) -> None:
+        """一键全撤。盈透不会逐条回这一句，发出去就算办完，各张撤没撤看它们自己的状态。"""
+        if self.ledger.expired(cmd):
+            self._refuse(cmd["cmd_id"], "等太久，没发出去，请再点一次")
+        elif self._send(cmd["cmd_id"], 0, 0, self.client.wipe):
+            self.ledger.leg(cmd["cmd_id"], 0, L.ACKED)
+
+    def _zero(self, cmd: Any, _body: dict[str, Any]) -> None:
+        """0 号要连、要等，放旁边办，不耽误别的单。"""
+        cmd_id = cmd["cmd_id"]
+        if self.zero:
+            self._refuse(cmd_id, "上一张手动单还在处理，过几秒再试")
+            return
+        self.zero, box = cmd_id, self.box
+        job = manual_wire.ZeroJob(self.ledger.path, cmd, manual_wire.ZeroRules(self.rules.label, self.port, self.rules.kind), self.port)
+        threading.Thread(target=lambda: box.put(("zero_done", cmd_id, job.run())), daemon=True, name="orderd-zero-job").start()
+
+    def _on_zero_done(self, cmd_id: str, note: str) -> None:
+        self.zero = ""
+        legs = self.ledger.legs(cmd_id)
+        if not legs:
+            self._refuse(cmd_id, note)
+        elif self.ledger.finish(cmd_id, note):
+            self._tell("done", {"legs": [x["state"] for x in legs], "note": note}, cmd_id)
+
     def _send(self, cmd_id: str, idx: int, oid: int, go: Callable[[], None], ref: str = "") -> bool:
         """先记「正在发」，再发，发完按实际结果记。"""
         if self.client is None:
@@ -354,7 +383,7 @@ class Server:
             if cmd is not None and cmd["kind"] == "place":
                 self._half(cmd_id, json.loads(cmd["body"]))
         for row in self.ledger.db.execute("SELECT cmd_id FROM commands WHERE state=?", (L.TAKEN,)).fetchall():
-            if row["cmd_id"] not in self.waiting:
+            if row["cmd_id"] not in self.waiting and row["cmd_id"] != self.zero:
                 self._settle(row["cmd_id"])
 
     # ---------- 回话 ----------

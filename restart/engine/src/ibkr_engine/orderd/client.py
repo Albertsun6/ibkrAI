@@ -24,6 +24,7 @@ from ibkr_engine.orderd.codec import pack
 log = logging.getLogger("ibkr_engine.orderd.client")
 
 TTL_SEC = 10.0
+ZERO_SEC = 8.0  # 0 号要现连现断，多等一会儿
 FRESH_SEC = 6.0  # 状态文件每 2 秒写一次，超过这么久没动就当它没在跑
 
 
@@ -97,10 +98,22 @@ class OrderClient:
     def cancel(self, cmd_id: str, draft_id: str, order_ids: list[int]) -> Handed:
         return self._hand(cmd_id, draft_id, "cancel", {"order_ids": [int(x) for x in order_ids]})
 
-    def _hand(self, cmd_id: str, draft_id: str, kind: str, body: dict[str, Any]) -> Handed:
+    def wipe(self, cmd_id: str) -> Handed:
+        """一键全撤。"""
+        return self._hand(cmd_id, "global", "wipe", {})
+
+    def zero_cancel(self, cmd_id: str, draft_id: str, con_id: int, perm_ids: list[int]) -> Handed:
+        """撤盈透软件里手动挂的单。states 逐张对应，note 不空就是没全撤成。"""
+        return self._hand(cmd_id, draft_id, "zero_cancel", {"con_id": int(con_id), "perm_ids": [int(p) for p in perm_ids]}, ZERO_SEC)
+
+    def zero_amend(self, cmd_id: str, draft_id: str, con_id: int, perm_id: int, *, limit: float | None, stop: float | None, qty: int | None, expected: dict[str, Any]) -> Handed:
+        body = {"con_id": int(con_id), "perm_id": int(perm_id), "limit": limit, "stop": stop, "qty": qty, "expected": expected}
+        return self._hand(cmd_id, draft_id, "zero_amend", body, ZERO_SEC)
+
+    def _hand(self, cmd_id: str, draft_id: str, kind: str, body: dict[str, Any], extra: float = 2.0) -> Handed:
         self.ledger.put(cmd_id, draft_id, kind, body, TTL_SEC)
         self.bell.ring()
-        end = time.monotonic() + TTL_SEC + 2
+        end = time.monotonic() + TTL_SEC + extra
         while time.monotonic() < end:
             if (got := self.look(cmd_id)) is not None:
                 return got

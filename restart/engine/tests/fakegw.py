@@ -107,6 +107,16 @@ class Gw:
             else:
                 self.finish(key, "Cancelled")
                 self.error(cid, r.orderId, 202, "Order Canceled - reason:")
+        elif mid == int(OUT.REQ_GLOBAL_CANCEL):
+            self.got.append((cid, mid, 0))
+            for key in [k for k, st in self.state.items() if st == "Submitted"]:
+                self.finish(key, "Cancelled")
+        elif mid == int(OUT.REQ_OPEN_ORDERS):
+            self.got.append((cid, mid, 0))
+            for key, st in list(self.state.items()):
+                if key[0] == cid and st == "Submitted":
+                    self._open(cid, key)
+            self.say(cid, IN.OPEN_ORDER_END, OpenOrdersEnd_pb2.OpenOrdersEnd())
         elif mid == int(OUT.REQ_ALL_OPEN_ORDERS):
             for key, st in self.state.items():
                 if st == "Submitted":
@@ -160,6 +170,11 @@ class Gw:
             return
         if not self.quiet and self.state[key] == "Submitted":
             self._open(cid, key)
+
+    def by_hand(self, oid: int, req: Any) -> int:
+        """用户在盈透软件里手动挂一张，归 0 号。返回永久编号。"""
+        self.book[0, oid], self.state[0, oid] = req, "Submitted"
+        return self.perm((0, oid))
 
     # ---------- 说话 ----------
     def _raw(self, c: socket.socket, mid: int, msg: Any) -> None:
