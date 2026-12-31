@@ -116,6 +116,7 @@ class Server:
         self.cleaning: set[int] = set()           # 没放行的主单，正在清掉
         self.last: dict[tuple, tuple] = {}        # 每张单上次说的，一样的不重复转告
         self.execs: set[str] = set()
+        self.said: tuple = ()
 
     # ---------- 主循环 ----------
     def run(self) -> None:
@@ -486,9 +487,9 @@ class Server:
         self.bell.ring()
 
     def _status(self, force: bool = False) -> None:
-        if not force and time.monotonic() - self.told_at < 2:
+        if not force and (self.ready, self.why) == self.said and time.monotonic() - self.told_at < 2:
             return
-        self.told_at = time.monotonic()
+        self.told_at, self.said = time.monotonic(), (self.ready, self.why)
         version = self.client.serverVersion() if self.client is not None and self.ready else 0
         atomic_write_json(self.status_path, {
             "at": time.time(), "ready": self.ready, "why": self.why, "kind": self.rules.kind if self.ready else "",

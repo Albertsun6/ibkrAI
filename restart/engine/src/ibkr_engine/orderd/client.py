@@ -1,0 +1,191 @@
+"""合天这边的接头：把确认过的整组单交给下单程序，等它回话。合天自己不发单。
+
+等回执、等试算的规则沿用合天原有那套（ib/ibapi_whatif_contracts.py），这里只把下单程序写下的事件喂给它。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from ibkr_engine.ib.ibapi_whatif_contracts import IbapiWhatIfContractsMixin
+from ibkr_engine.orderd import ledger as L
+from ibkr_engine.orderd.bell import Bell
+from ibkr_engine.orderd.codec import pack
+
+log = logging.getLogger("ibkr_engine.orderd.client")
+
+TTL_SEC = 10.0
+FRESH_SEC = 6.0  # 状态文件每 2 秒写一次，超过这么久没动就当它没在跑
+
+
+@dataclass
+class Handed:
+    """交出去以后的结果。sure_unsent 为真才能放开草稿重来，其余一律按可能发了处理。"""
+
+    cmd_id: str
+    sure_unsent: bool
+    order_ids: list[int] = field(default_factory=list)
+    states: list[str] = field(default_factory=list)
+    note: str = ""
+
+
+def new_command_id() -> str:
+    return uuid.uuid4().hex
+
+
+class _Acks(IbapiWhatIfContractsMixin):
+    def __init__(self, client_id: int) -> None:
+        self._lock = threading.RLock()
+        self.cfg = SimpleNamespace(ib_client_id=client_id)
+        self._whatif_events: dict[int, threading.Event] = {}
+        self._whatif_done: dict[int, dict[str, Any]] = {}
+        self._whatif_warnings: dict[int, list[str]] = {}
+        self._order_messages: dict[int, list[str]] = {}
+
+
+class OrderClient:
+    def __init__(self, ledger_path: Path, status_path: Path, client_id: int, on_events: Callable[[list[Any]], None] = lambda rows: None, after: int = 0) -> None:
+        """on_events 收到一批事件，由它处理并记下看到第几条；抛错就下次从原处重来。after 是上次看到的。"""
+        self.path, self.status_path, self.client_id, self.on_events, self.seen = Path(ledger_path), Path(status_path), client_id, on_events, after
+        self.ledger = L.Ledger(self.path)      # 界面线程用，sqlite3 自己会排队
+        self.bell = Bell(self.path, "engine", "orderd")
+        self.acks = _Acks(client_id)
+        self.cond = threading.Condition()
+        self.fed = after                       # 已经喂给等回执那套的
+        self.closing = False
+        self.pump = threading.Thread(target=self._pump, daemon=True, name="orderd-events")
+        self.pump.start()
+
+    def close(self) -> None:
+        self.closing = True
+        self.bell.close()
+        self.pump.join(3)
+        self.ledger.close()
+
+    # ---------- 它在不在 ----------
+    def status(self) -> dict[str, Any]:
+        try:
+            got = json.loads(self.status_path.read_text())
+        except (OSError, ValueError):
+            got = {}
+        if not got or not -5 < time.time() - float(got.get("at") or 0) < FRESH_SEC:
+            return {"ready": False, "why": "下单程序没在运行", "kind": "", "server_version": 0}
+        return got
+
+    # ---------- 交出去 ----------
+    def place(self, cmd_id: str, draft_id: str, legs: list[tuple[Any, Any, int | None]], *, whatif: bool = False) -> Handed:
+        """legs：合约、订单、它的主单是第几张。单号由下单程序领。"""
+        body = {"legs": [{"contract": pack(c), "order": pack(o), "parent": parent} for c, o, parent in legs]}
+        return self._hand(cmd_id, draft_id, "whatif" if whatif else "place", body)
+
+    def amend(self, cmd_id: str, draft_id: str, order_id: int, contract: Any, order: Any) -> Handed:
+        return self._hand(cmd_id, draft_id, "amend", {"order_id": int(order_id), "contract": pack(contract), "order": pack(order)})
+
+    def cancel(self, cmd_id: str, draft_id: str, order_ids: list[int]) -> Handed:
+        return self._hand(cmd_id, draft_id, "cancel", {"order_ids": [int(x) for x in order_ids]})
+
+    def _hand(self, cmd_id: str, draft_id: str, kind: str, body: dict[str, Any]) -> Handed:
+        self.ledger.put(cmd_id, draft_id, kind, body, TTL_SEC)
+        self.bell.ring()
+        end = time.monotonic() + TTL_SEC + 2
+        while time.monotonic() < end:
+            if (got := self.look(cmd_id)) is not None:
+                return got
+            with self.cond:
+                self.cond.wait(0.2)
+        if self.ledger.void(cmd_id, "下单程序没接"):
+            return Handed(cmd_id, True, note="下单程序没有接，没发出去")
+        return self.look(cmd_id) or self._read(cmd_id, "下单程序没回话，发没发出去说不清")
+
+    def look(self, cmd_id: str) -> Handed | None:
+        """办到能下结论了没有：整组发完，或者已经收尾。"""
+        cmd = self.ledger.command(cmd_id)
+        if cmd is None or cmd["state"] == L.WAITING:
+            return None
+        if cmd["state"] != L.TAKEN or self.ledger.told(cmd_id, "sent"):
+            return self._read(cmd_id, cmd["note"])
+        return None
+
+    def _read(self, cmd_id: str, note: str) -> Handed:
+        legs = self.ledger.legs(cmd_id)
+        note = note or next((x["note"] for x in legs if x["note"]), "")
+        cmd = self.ledger.command(cmd_id)
+        if cmd is not None and cmd["state"] == L.EXPIRED:
+            note = "等太久，没发出去，请再点一次"
+        # 一组里别的张还在处理时，指令还算「领走了」，只要每张都写明没发也算
+        unsent = self.ledger.surely_not_sent(cmd_id) or bool(legs) and all(x["state"] == L.NOT_SENT for x in legs)
+        return Handed(cmd_id, unsent, [x["order_id"] for x in legs], [x["state"] for x in legs], note)
+
+    # ---------- 等回话 ----------
+    def expect_order_ack(self, order_id: int, action: str = "place") -> None:
+        """交出去之后再叫也行：已经到了的回话会补喂一遍。"""
+        with self.cond:
+            self.acks.expect_order_ack(order_id, action)
+            self._replay(order_id, {"place": "place", "amend": "amend", "cancel": "cancel"}[action])
+
+    def wait_order_ack(self, order_id: int, timeout: float = 3.0, grace_sec: float = 0.35) -> dict[str, Any] | None:
+        return self.acks.wait_order_ack(order_id, timeout, grace_sec)
+
+    def clear_order_ack(self, order_id: int) -> None:
+        self.acks.clear_order_ack(order_id)
+
+    def wait_what_if(self, order_id: int, timeout: float = 8.0) -> dict[str, Any] | None:
+        with self.cond:
+            self.acks.expect_what_if(order_id)
+            self._replay(order_id, "whatif")
+        return self.acks.wait_what_if(order_id, timeout)
+
+    def _replay(self, order_id: int, kind: str) -> None:
+        for row in self.ledger.events_of(self.client_id, int(order_id), kind):
+            if row["seq"] <= self.fed:
+                self._feed(row)
+
+    # ---------- 听事件 ----------
+    def _pump(self) -> None:
+        led = L.Ledger(self.path)
+        try:
+            while not self.closing:
+                try:
+                    self.bell.wait(1.0)
+                except OSError:
+                    break
+                try:
+                    self._drain(led)
+                except Exception:
+                    log.exception("处理下单程序的消息失败，下次从原处再来")
+        finally:
+            led.close()
+
+    def _drain(self, led: L.Ledger) -> None:
+        while rows := led.events_after(self.fed):
+            with self.cond:
+                for row in rows:
+                    self._feed(row)
+                self.fed = rows[-1]["seq"]
+                self.cond.notify_all()
+        while rows := led.events_after(self.seen):
+            self.on_events(rows)
+            self.seen = rows[-1]["seq"]
+
+    def _feed(self, row: Any) -> None:
+        oid, body = int(row["order_id"]), json.loads(row["body"])
+        if oid <= 0 or row["client_id"] != self.client_id:
+            return
+        if row["kind"] == "status":
+            self.acks._note_order_ack_status(oid, client_id=self.client_id, status=body["status"], limit_price=body.get("limit"), aux_price=body.get("aux"), qty=body.get("qty"))
+        elif row["kind"] == "leg" and body["state"] == L.ACKED:  # 改成一模一样的价，盈透不会再报一次状态
+            self.acks._note_order_ack_status(oid, client_id=self.client_id, status="Submitted")
+        elif row["kind"] == "error":
+            if not self.acks._handle_whatif_error(oid, body["code"], body["text"]):
+                self.acks._note_order_ack_error(oid, body["code"], body["text"])
+        elif row["kind"] == "whatif":
+            self.acks._store_what_if(oid, SimpleNamespace(**body))

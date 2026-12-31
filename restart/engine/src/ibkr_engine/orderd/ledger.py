@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS legs (
     state TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT '',
     filled REAL NOT NULL DEFAULT 0,
+    since INTEGER NOT NULL DEFAULT 0,  -- 发之前最后一条事件的序号，之后的才是这次的回话
     updated_at REAL NOT NULL,
     PRIMARY KEY (cmd_id, idx)
 );
@@ -51,6 +52,8 @@ CREATE TABLE IF NOT EXISTS events (
     perm_id INTEGER NOT NULL DEFAULT 0,
     body TEXT NOT NULL DEFAULT '{}'
 );
+CREATE INDEX IF NOT EXISTS events_order ON events(client_id, order_id);
+CREATE INDEX IF NOT EXISTS events_cmd ON events(cmd_id);
 """
 
 # 指令：等着 → 领走了 → 办完；等着的还能变成作废、过期。
@@ -129,7 +132,8 @@ class Ledger:
     def sending(self, cmd_id: str, idx: int, client_id: int, order_id: int, order_ref: str = "") -> None:
         """发之前先记。这一行存下去了，崩了也知道可能发过。"""
         self.db.execute(
-            "INSERT INTO legs(cmd_id, idx, client_id, order_id, order_ref, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO legs(cmd_id, idx, client_id, order_id, order_ref, state, updated_at, since)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(seq), 0) FROM events))",
             (cmd_id, idx, client_id, order_id, order_ref, SENDING, self.clock()),
         )
 
@@ -214,6 +218,18 @@ class Ledger:
 
     def events_after(self, seq: int, limit: int = 500) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT ?", (seq, limit)).fetchall()
+
+    def told(self, cmd_id: str, kind: str) -> bool:
+        return self.db.execute("SELECT 1 FROM events WHERE cmd_id=? AND kind=? LIMIT 1", (cmd_id, kind)).fetchone() is not None
+
+    def events_of(self, client_id: int, order_id: int, kind: str) -> list[sqlite3.Row]:
+        """这张单最近一次这种动作之后的事件。同一张单改过几次，不拿上一次的回话当这一次的。"""
+        row = self.db.execute(
+            "SELECT max(l.since) FROM legs l JOIN commands c USING(cmd_id) WHERE l.client_id=? AND l.order_id=? AND c.kind=?", (client_id, order_id, kind)
+        ).fetchone()
+        return self.db.execute(
+            "SELECT * FROM events WHERE client_id=? AND order_id=? AND seq>? ORDER BY seq", (client_id, order_id, int(row[0] or 0))
+        ).fetchall()
 
     def _move(self, cmd_id: str, old: str, new: str, note: str) -> bool:
         cur = self.db.execute(
