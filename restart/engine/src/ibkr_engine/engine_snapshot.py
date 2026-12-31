@@ -639,7 +639,7 @@ class EngineSnapshotMixin:
         action_store = getattr(self, "_order_action_previews", None)
         if action_store is not None:
             try:
-                action_store.reconcile_pending_actions(orders)
+                action_store.reconcile_pending_actions(orders, int(self.cfg.ib_client_id))
             except Exception:
                 pass
         rows: list[dict] = []

@@ -219,21 +219,21 @@ def _dedupe_warnings(*groups: Any) -> list[str]:
     return out
 
 
-def order_gone_cancelled(book: Any, order_id: int) -> bool:
-    """盈透已经报了「已撤」。查不到或状态不明都不算。"""
+def order_gone_cancelled(book: Any, order_id: int, client_id: int) -> bool:
+    """盈透已经报了「已撤」。查不到或状态不明都不算。别的程序会用同一个单号，编号也要对上。"""
     try:
         rows = list(book.open_orders() or [])
     except Exception:
         return False
     return any(
-        int(getattr(o, "ib_order_id", 0) or 0) == order_id and str(getattr(o, "status", "") or "") in {"Cancelled", "ApiCancelled"}
+        int(getattr(o, "ib_order_id", 0) or 0) == order_id and int(getattr(o, "client_id", 0) or 0) == client_id and str(getattr(o, "status", "") or "") in {"Cancelled", "ApiCancelled"}
         for o in rows
     )
 
 
-def wait_cancelled(book: Any, order_id: int, timeout_sec: float = 1.0) -> bool:
+def wait_cancelled(book: Any, order_id: int, client_id: int, timeout_sec: float = 1.0) -> bool:
     deadline = time.monotonic() + timeout_sec
-    while not order_gone_cancelled(book, order_id):
+    while not order_gone_cancelled(book, order_id, client_id):
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.05)
