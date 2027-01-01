@@ -24,7 +24,7 @@ from papertrader import back, guard
 log = logging.getLogger("papertrader")
 SYNC = {"positions", "account", "execs", "orders"}
 LOST = 60       # 要了多久还没给全，当作丢了
-RUSH = 10       # 平仓等着用的，只等这么久
+RUSH = 10       # 有计划在平仓时，只等这么久；断开重来还不行，下次等两倍，最多到 LOST
 ASKS = 900_000_000  # 查询编号从这里起，和单号分开两段，报错才不会送错地方
 TAGS = "NetLiquidation,ExcessLiquidity"
 
@@ -106,7 +106,7 @@ class Gateway(EWrapper):
         self.alive_ids: set[int] = set()  # 上面那些里真的还挂着的
         self.turn = self.round = 0  # 留仓要到第几次；正在查的这一轮从第几次开始
         self.proved = 0         # 已经查完到第几次
-        self.rush = 0           # 到第几次为止是平仓等着用的
+        self.slips = 0          # 连着几次没等齐、断开重来
         self.held: dict[int, int] = {}  # 这一轮问来的持仓
         self.others: dict[int, dict[str, Any]] = {}
         self.found: dict[int, list[Any]] = {}
@@ -214,16 +214,21 @@ class Gateway(EWrapper):
         self.rid = self._next(phase) if phase in ("execs", "held") else 0
         return self.rid
 
-    def prove(self, rush: bool = False) -> int:
+    def prove(self) -> int:
         """留仓撤完后、平仓前后，从现在起重新查一轮挂单、成交、持仓，给全了叫 Trader.on_proof。返回这是第几次。"""
         self.turn += 1
-        self.rush = self.turn if rush else self.rush
         self.refresh(later=True)
         return self.turn
 
     def stalled(self) -> bool:
         """有一步一直没给全。同一条连接上再问，会和旧的回话混在一起，要断开重来。"""
-        return bool(self.phase) and self.t.now() - self.since > (RUSH if self.rush > self.proved else LOST)
+        late = bool(self.phase) and self.t.now() - self.since > self.patience
+        self.slips += late
+        return late
+
+    @property
+    def patience(self) -> float:
+        return min(LOST, RUSH * 2**self.slips) if any(r.job and r.running and not r.kept for r in self.t.runners.values()) else LOST
 
     def _done(self, what: str, rid: int = 0) -> None:
         if not self.up or what in ("orders", "execs", "held") and (what != self.phase or rid != self.rid):  # 上一条连接、上一份晚到的
@@ -246,7 +251,7 @@ class Gateway(EWrapper):
         elif what == "held":
             self.client.cancelPositionsMulti(rid)
             self._wait("")
-            self.proved = self.round
+            self.proved, self.slips = self.round, 0
             self.t.on_proof(self.round, self.alive_ids, self.held)
         if first and not self.missing:
             self.t.on_synced()

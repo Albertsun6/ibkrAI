@@ -193,7 +193,7 @@ class Trader:
         self.outbox.extend(("place", o) for o in orders)
 
     def change(self, o: Order, **new: Any) -> None:
-        if o.ending or o.blocked(self.now()) or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
+        if o.ending or o.missing or o.blocked(self.now()) or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
         if was := {k: getattr(o, k) for k in new if k != "qty"}:  # 数量以盈透报回来的为准
             o.before = {**was, **(o.before or {}), **{k: v for k, v in was.items() if k in ("until", "after")}}  # 时间是确认过一次才改下一次的
@@ -213,7 +213,7 @@ class Trader:
         return self.gw.client.recent() + len(self.outbox) + 4 > guard.CROWD
 
     def cancel(self, o: Order) -> None:
-        if o.done or (o.ending and self.now() - o.asked < 5):
+        if o.done or (o.ending and self.now() - o.asked < 5) or o.state == "dead" and self.runners[o.plan_id].job:
             return
         o.ending, o.asked = True, self.now()
         self.outbox.append(("cancel", o))
@@ -350,7 +350,8 @@ class Trader:
             self.store.log(oid, "status", {"ref": o.ref, "perm": o.perm, "status": status, "filled": filled, **gone})
         if status == "PendingCancel":  # 别处在撤，不能再当止损还在
             back.unsure(self, oid)
-        o.ib_filled = max(o.ib_filled, filled)
+        if filled > o.ib_filled:
+            o.ib_filled, o.changed = filled, self.now()
         o.group = group or o.group
         r = self.runners[o.plan_id]
         if r.kept:
@@ -367,9 +368,12 @@ class Trader:
             back.reported(self, o, qty or total)
             if o.state == "new":
                 log.info("%s 盈透收下了 %s", o.ref, status)
-            o.state = "live"
+            o.state, o.heard = "live", self.now()
             if qty and not o.ending and (o.unsure or self.now() - o.changed > 1):
+                o.shrunk = self.now() if qty < o.qty else o.shrunk
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
+            if qty and o.unsure and not o.after and price:  # 改没改成说不准的，价也以盈透报的为准，再和计划比
+                o.price, o.trigger = price, trigger
             self._heard(o, end)
             blind = o.after and not end and not o.seen and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
             if qty and o.before is not None and self.now() - (o.timed if o.retimed else o.amended) > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
@@ -407,7 +411,7 @@ class Trader:
         elif code in (10147, 135) and self.runners[o.plan_id].kept:  # 留仓时不当它没了，看过挂单列表才算
             self.gw.refresh(later=True)
         elif code in (10147, 135) and self.runners[o.plan_id].job:  # 平仓时：找不到不等于撤掉了，可能刚成交、消息还没到，重新查一轮再定
-            o.unfound = self.gw.prove(rush=True)
+            o.unfound = self.gw.prove()
             closing.doubt(self, self.runners[o.plan_id], o.unfound)
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
             self._dead(o, o.why)
@@ -439,13 +443,14 @@ class Trader:
     def _busy(self, o: Order) -> None:
         """盈透还在处理上一次，这次没改。退回去，重新查一轮，再按那时的数量和计划重算，不照原样重发。"""
         self._undo(o)
-        o.refused, o.rev, o.busy, o.again = False, -1, o.busy + 1, self.now() + 2
-        o.unsure = self.gw.prove(rush=True)
+        o.refused, o.rev, o.busy, o.again = False, -1, o.busy + 1 if self.now() - o.again < 60 else 1, self.now() + 2
+        o.unsure = self.gw.prove()
         closing.doubt(self, self.runners[o.plan_id], o.unsure)
         log.warning("%s 没改成，盈透还在处理上一次（第 %s 次）", o.ref, o.busy)
         if o.busy >= STUBBORN:
             o.refused = True
-            self.runners[o.plan_id].trouble(f"{NAMES[o.kind]}单改了 {STUBBORN} 次都没成，点「恢复」再试")
+            r = self.runners[o.plan_id]
+            r.trouble(f"{NAMES[o.kind]}单改了 {STUBBORN} 次都没成，" + ("撤了重来" if r.job else "点「恢复」再试"))
 
     def _late_why(self, o: Order, why: str) -> None:
         """盈透先说单子没了、后说原因。进场单和还没生效的附带单要补上，别的只记日志。"""
@@ -535,13 +540,13 @@ class Trader:
             if o.oid in mine:
                 o.missing = False
             elif not o.done and o.state == "live" and (closes or o.trigger and not r.kept and not (o.parent and self.orders[o.parent].left)) and not sure and not o.missing:  # 平仓时的单、平时护着持仓的止损，光凭一份名单里没有不算没了：再查一轮
-                if at - o.changed > 5:
+                if at > o.heard:  # 看盈透最近什么时候报过它，不看自己什么时候改过它：改一张早就没了的单，不能证明它还在
                     o.missing = True
                     if closes:
-                        closing.doubt(self, r, self.gw.prove(rush=True))
+                        closing.doubt(self, r, self.gw.prove())
                     else:
                         self.gw.refresh(later=True)
-            elif not o.done and o.state != "dead" and (sure or at - o.changed > 5):
+            elif not o.done and o.state != "dead" and (sure or o.missing or at - o.changed > 5):
                 o.unlisted, o.lost = True, o.state == "new"
                 if o.lost:
                     log.warning("%s 发出去没回音", o.ref)

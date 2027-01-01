@@ -31,7 +31,7 @@ from ibkr_engine.us_session import session_status
 from papertrader import closing, keep
 
 LATE = 120          # 过了开始时间多久就不再启动
-GIVE_UP = "平不掉，请用盈透软件平"
+GIVE_UP = closing.GIVE_UP
 TRIES = 20          # 平仓单最多发几次
 REPRICE = 3         # 平仓单多久没成交就改价
 STOP_WAIT = 5       # 过了止损价多久还没平掉，就改由程序平
@@ -91,6 +91,8 @@ class Order:
     unfound: int = 0    # 撤它时盈透说找不到，第几次核对完才算数
     unsure: int = 0     # 改它时盈透说还在处理，第几次核对完才知道现在是什么样
     busy: int = 0       # 连着几次说还在处理
+    heard: float = 0.0  # 盈透最近一次报它还挂着
+    shrunk: float = 0.0  # 盈透自己把数量改小，是什么时候
     alien: bool = False  # 单号是我们的，盈透那边的永久编号或合约却对不上
     again: float = 0.0  # 盈透说还在处理，到这个时间再改一次；撤掉以后，到这个时间再补
 
@@ -243,7 +245,9 @@ class Job:
     swing: int = 0                  # 要核对那一刻，自己的单一共净成交了多少
     hazy: float = 0.0               # 从什么时候起，外面的平仓单看着比手里的多
     losses: int = 0                 # 平仓单发出去没回音、查了也没有，有过几次
-    told: tuple[str, ...] = ()      # 提醒过什么
+    begun: float = 0.0              # 从什么时候开始平
+    pull: float = 0.0               # 为了发平仓单，从什么时候起在撤补的止损
+    told: dict[str, tuple[str, float]] = field(default_factory=dict)  # 提醒过什么：原因 → 原话、时间
 
 
 @dataclass
@@ -639,8 +643,8 @@ class Runner:
             sure = max(x.size for x in groups[oca]) - sum(x.sold for x in groups[oca])  # 盈透说成交了、明细还没到的也扣掉
             caps[oca] = max(0, sure)
             for o in have.values():
-                near = [x for x in groups[oca] if x is not o and x.filled] + ([t.orders[o.parent]] if o.parent else [])
-                echo = any(now - x.changed < ECHO for x in near)
+                near = [x for x in groups[oca] if x is not o and x.sold] + ([t.orders[o.parent]] if o.parent else [])  # 盈透说成交了就算，明细可能还在后面
+                echo = now - o.shrunk < ECHO or any(now - x.changed < ECHO for x in near)
                 if not q or o.kind == "clock" and self._stuck(t, o):
                     t.cancel(o)
                 elif o.blocked(now):
@@ -738,6 +742,8 @@ class Runner:
         live = [o for o in flat if o.kind == "close"]
         if live and closing.too_many(t, self, net, live):
             return closing.look_again(t, self, flat)
+        if any(o.sold for o in live):  # 有进展就不算一次次白发
+            j.tried = 0
         if silent := [o for o in live if o.state != "live" or o.ending]:  # 发出去、撤了没回音，马上去查
             closing.look_again(t, self, silent)
             closing.silent(t, self, silent)
@@ -764,9 +770,7 @@ class Runner:
                     t.change(o, price=p)
         elif p := t.cross(self, side, j.wider):
             if j.tried >= TRIES:
-                self.note = GIVE_UP
-                self.trouble(self.note)
-                return
+                return closing.give_up(t, self)
             if closing.clear(t, self, net):
                 j.tried += 1
                 t.send(t.new(self, "close", "flat", side, min(closing.room(t, self, net), t.max_qty(self)), p))
@@ -782,8 +786,7 @@ class Runner:
             if o.state == "live" and not o.ending and o.ib_filled <= o.filled and stops and sure and all(x.state == "dead" and not x.filled for x in stops) and closing.ready(t, self):
                 t.send(t.new(self, "stop", "flat", side, o.left, self._slack(side, trigger), trigger=trigger, oca=o.oca, group=o.group))
         if (have < room or not live) and not any(o.state == "new" for o in live) and self.job.tried >= TRIES:
-            self.note = GIVE_UP
-            self.trouble(self.note)
+            closing.give_up(t, self)
         elif (have < room or not live) and not any(o.state == "new" for o in live) and closing.clear(t, self, net):
             self.job.tried += 1
             q, oca = min(closing.room(t, self, net) - have, most), f"{n}-flat-{len(self.mine(t))}"

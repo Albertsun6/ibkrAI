@@ -16,6 +16,8 @@ from papertrader import keep
 COVER = 2           # 没有止损多久就补一张；没动静多久就去查
 SLOW = 5            # 一步卡了多久就提醒
 STALE = 30          # 平仓单多久没确认就撤了重来
+DRAG = 60           # 按市价平，多久没平完就提醒
+AGAIN = 300         # 同一件事隔多久再提醒；说的数变了，隔 DRAG 就再说
 DUE = 10            # 离到点单生效还剩几秒，就当它会成交
 RECHECK = 10        # 对不上时隔多久再核对一次
 TRIES = 20          # 补的止损最多发几次
@@ -25,14 +27,19 @@ NO_SHARES = "盈透那边没有这些股，没有平，请自己核对"
 CROSSES = "平掉这一部分，整只会变成反方向，没有平，请自己核对"
 NO_STOP = "止损一直挂不上，请用盈透软件处理"
 NO_ECHO = "平仓单发出去了，盈透没确认，等着"
+NO_QUOTE = "没有行情，平不了，止盈止损留着"
+NO_DETAIL = "少一笔成交明细，请用盈透软件平"
+CLOCK_LEFT = "手里已空，到点单还没撤掉，到截止会再平一遍，请用盈透软件撤"
+GIVE_UP = "平不掉，请用盈透软件平"
+DRAGS = "平了一分钟还没平完"
 OFF = "持仓和盈透对不上，只平对得上的"
-NOTES = (NO_ANSWER, NO_CANCEL, NO_SHARES, CROSSES, NO_STOP, NO_ECHO)
+NOTES = (NO_ANSWER, NO_CANCEL, NO_SHARES, CROSSES, NO_STOP, NO_ECHO, NO_QUOTE, NO_DETAIL, CLOCK_LEFT, GIVE_UP, DRAGS)
 
 
 def work(t: Any, r: Any) -> None:
     j, now = r.job, t.now()
     books = r.books(j.what)
-    j.since = j.since or now
+    j.since, j.begun = j.since or now, j.begun or now
     mine = [o for o in r.open(t) if j.what == "all" or o.book[0] == j.what[0] or o.book == "flat"]  # 这一边还没成交的进场单也算
     net = sum(r.pos.get(k, 0) for k in books)
     if net == 0:
@@ -40,7 +47,9 @@ def work(t: Any, r: Any) -> None:
             t.cancel(o)
         if mine:
             look_again(t, r, mine)
-            return _slow(t, r, j.since, NO_CANCEL)
+            return _slow(t, r, j.since, CLOCK_LEFT if any(o.kind == "clock" for o in mine) else NO_CANCEL)
+        if not _proved(t, r):  # 名单可能漏报过，收工前再看一遍，外面不能留着活的单
+            return _slow(t, r, j.since, NO_ANSWER)
         r.note = "" if r.note in NOTES else r.note
         return r._closed(t, books)
     _cover(t, r, net, mine)
@@ -52,21 +61,30 @@ def work(t: Any, r: Any) -> None:
             look_again(t, r, entries)
             return _slow(t, r, j.since, NO_CANCEL)
         if not _proved(t, r):
-            return _slow(t, r, j.since, NO_ANSWER)
-        if _crosses(t, r, net):  # 保护单还在，先别动
+            return _slow(t, r, j.since, NO_DETAIL if j.vague > 2 and any(o.ib_filled > o.filled for o in r.mine(t)) else NO_ANSWER)
+        if _crosses(t, r, net):  # 保护单还在，先别动；停在这里时不再开新仓
+            for o in r.open(t):
+                if o.kind == "entry":
+                    t.cancel(o)
             look_again(t, r, every=RECHECK)
             return _say(t, r, CROSSES)
+        if not j.price and not t.cross(r, -1 if net > 0 else 1):  # 算不出价，撤了也发不出平仓单
+            return _slow(t, r, j.since, NO_QUOTE)
         j.phase, j.since = "cancel", now
     if j.phase == "close" and any(o.book != "flat" for o in mine):  # 以为没了的保护单又列出来了，先撤干净
         j.phase, j.since = "cancel", now
     if j.phase == "cancel":
         old = [o for o in mine if not spare(o)]
+        limit = any(o.kind == "close" for o in old)
         for o in old:
-            t.cancel(o)
+            if not (limit and o.book == "flat" and o.kind == "stop"):  # 限价平仓单没撤掉之前，和它二选一的止损留着
+                t.cancel(o)
         if old:
             look_again(t, r, old)
             return _slow(t, r, j.since, NO_CANCEL)
         j.phase, j.since = "close", now
+    if not j.price and now - j.begun > DRAG:
+        _say(t, r, DRAGS)
     r._flatten(t, net, [o for o in mine if o.book == "flat" and not spare(o)])
 
 
@@ -76,8 +94,18 @@ def spare(o: Any) -> bool:
 
 
 # ---------- 核对 ----------
+def _asleep(t: Any, o: Any) -> bool:
+    """附带的单，进场单还没全成交，没生效。盈透说全成交了就算生效，不等明细；持仓多出来的够它全成交，也算。"""
+    if not o.parent:
+        return False
+    p = t.orders[o.parent]
+    more = (t.held.get(p.con_id, 0) - t.runners[p.plan_id].net) * p.side
+    return p.qty > p.sold and more < p.qty - p.filled
+
+
 def _ask(t: Any, r: Any) -> None:
-    r.job.turn, r.job.asked, r.job.proof, r.job.swing = t.gw.prove(rush=True), t.now(), None, t.swing(r.con_id)
+    """再要一轮。上一次核对的还能用：之后成交、持仓、哪张单有变，proof 自己就对不上了。"""
+    r.job.turn, r.job.asked, r.job.swing = t.gw.prove(), t.now(), t.swing(r.con_id)
 
 
 def look_again(t: Any, r: Any, waiting: Any = (), every: float = COVER) -> None:
@@ -96,6 +124,7 @@ def _proved(t: Any, r: Any) -> bool:
     j = r.job
     if j.proof == _now(t, r):
         return True
+    j.proof = None
     if not j.turn and not (j.vague and t.now() - j.asked < min(j.vague, 5)):
         _ask(t, r)
     return False
@@ -132,31 +161,39 @@ def proved(t: Any, turn: int, held: dict[int, int]) -> None:
         r.sync(t)
 
 
+def _agree(t: Any, r: Any) -> bool:
+    """账上、盈透报的、算上自己成交的，三样一个数。"""
+    return r.net == t.held.get(r.con_id, 0) == t.have(r.con_id, 1) == t.have(r.con_id, -1)
+
+
 def room(t: Any, r: Any, net: int) -> int:
-    """这一部分最多能平几股。账上的、盈透报的、盈透报的再算上那以后自己的成交，取最小的；方向相反就是 0。
-    持仓先到、成交后到时会少算，核对完就准了。"""
+    """这一部分最多能平几股。都对得上就是这一部分的净数；对不上时，账上的、盈透报的、盈透报的再算上那以后自己的成交，
+    取最小的，方向相反就是 0。持仓先到、成交后到时会少算，核对完就准了。"""
     s, what = 1 if net > 0 else -1, r.job.what
     gone = sum(o.sold - o.filled for o in r.mine(t) if o.kind != "entry" and o.side == -s and (what == "all" or o.book[0] == what[0] or o.book == "flat"))  # 说平掉了、明细还没到的
+    if not gone and _agree(t, r):
+        return abs(net)
     have = min(t.held.get(r.con_id, 0) * s, t.have(r.con_id, s) * s)
     return max(0, min(abs(net) - gone, have, have - (r.net - net) * s))
 
 
 def _crosses(t: Any, r: Any, net: int) -> bool:
-    """手里多空都有，只平一部分：平完整只股票会反过来。"""
-    have, s = t.held.get(r.con_id, 0), 1 if net > 0 else -1
-    return (r.net - net) * s < 0 and have * s < min(abs(net), (have - (r.net - net)) * s)
+    """手里多空都有，只平一部分：平完整只股票会反过来。本来就和这一部分反方向的，平完不变号，照平。"""
+    have = t.held.get(r.con_id, 0)
+    return net != r.net and have * (have - net) < 0
 
 
 def too_many(t: Any, r: Any, net: int, live: list[Any]) -> bool:
     """外面的平仓单比手里的多。消息先后不齐时也会这样，先核对；核对完还是多、或者等了 2 秒，就撤。"""
     j = r.job
-    if sum(o.qty - o.sold for o in live) <= room(t, r, net):
+    over = sum(o.qty - o.sold for o in live) - room(t, r, net)
+    if over <= 0:
         j.hazy = 0.0
         return False
     j.hazy = j.hazy or t.now()
     if _proved(t, r):
         r.trouble(OFF)
-    elif t.now() - j.hazy < COVER:
+    elif t.now() - j.hazy < COVER or over <= sum(o.sold for o in live):  # 多出来的不超过它自己成交的：多半是同一笔扣了两遍，只核对，不撤正在成交的
         return True
     for o in r.open(t):
         if o.book == "flat":
@@ -172,6 +209,13 @@ def silent(t: Any, r: Any, orders: list[Any]) -> None:
     for o in late:
         if t.now() - o.born > STALE:
             t.cancel(o)
+
+
+def give_up(t: Any, r: Any) -> None:
+    """平仓单试够了，不再发。止损照补，持仓照核对。"""
+    r.trouble(GIVE_UP)
+    look_again(t, r, every=RECHECK)
+    _say(t, r, GIVE_UP)
 
 
 def clear(t: Any, r: Any, net: int) -> bool:
@@ -191,10 +235,15 @@ def clear(t: Any, r: Any, net: int) -> bool:
         return False
     extra = [o for o in r.open(t) if spare(o)]
     for o in extra:
+        if o.state == "live":  # 挂得上，是自己要撤的，不算没挂上
+            r.job.covers = 0
         t.cancel(o)
     if extra:
+        r.job.pull = r.job.pull or t.now()
         look_again(t, r, extra)
+        _slow(t, r, r.job.pull, NO_CANCEL)
         return False
+    r.job.pull = 0.0
     r.note = "" if r.note in NOTES else r.note
     r.job.proof = None  # 一次核对只发一张，要再发就再核对
     return True
@@ -203,9 +252,16 @@ def clear(t: Any, r: Any, net: int) -> bool:
 # ---------- 止损不能断 ----------
 def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
     j, now, side = r.job, t.now(), -1 if net > 0 else 1
-    stops = [o for o in mine if o.state != "dead" and o.trigger and o.side == side and not (o.parent and t.orders[o.parent].left)]
+    stops = [o for o in mine if o.state != "dead" and o.trigger and o.side == side and not _asleep(t, o)]
     lack = room(t, r, net) - sum(max(0, o.qty - o.sold) for o in stops)
-    lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and now >= o.after - DUE and not (o.parent and t.orders[o.parent].left))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
+    lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and now >= o.after - DUE and not _asleep(t, o))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
+    over = sum(o.qty - o.sold for o in stops if not o.ending) - abs(net)  # 平时就重叠着的单独止损：比账上的还多，核对没完也先减掉
+    for o in [x for x in stops if x.kind == "solo" and x.book != "flat" and x.state == "live" and not x.ending]:
+        if over > 0:
+            over -= o.qty - o.sold
+            t.cancel(o)
+    if any(spare(o) and o.state == "live" and not o.ending and now - o.born > SLOW for o in stops):  # 挂住了，以前没挂上的不算
+        j.covers = 0
     closes = [o for o in mine if o.kind == "close" and o.state != "dead"]  # 没回音的、撤了没确认的也可能成交，不能再补止损
     if any(o.state == "live" and not o.ending for o in closes):
         for o in stops:
@@ -216,7 +272,7 @@ def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
     for o in [x for x in stops if spare(x) and x.state == "live" and not x.ending]:  # 手里的变少了，补的跟着减
         if lack >= 0:
             break
-        if o.qty - o.sold <= -lack:
+        if o.qty - o.sold <= -lack or o.blocked(now):  # 改不动的直接撤，缺的再补
             lack += o.qty - o.sold
             t.cancel(o)
         else:
@@ -244,12 +300,15 @@ def _slow(t: Any, r: Any, since: float, why: str) -> None:
 
 
 def _say(t: Any, r: Any, why: str) -> None:
-    """卡住了：页面上写着，右上角每种原因提醒一次。"""
-    r.note = NO_STOP if NO_STOP in r.job.told else why  # 没有止损最要紧，别的不盖掉它
-    if why in r.job.told:
+    """卡住了：页面上写着，右上角提醒；一直卡着就隔久一点再提醒，数变了的早一点。说的是正在平的这一部分。"""
+    j, now = r.job, t.now()
+    r.note = NO_STOP if NO_STOP in j.told and why != NO_STOP else why  # 没有止损最要紧，别的不盖掉它
+    part = [o for o in r.open(t) if j.what == "all" or o.book[0] == j.what[0] or o.book == "flat"]
+    stops = sum(o.qty - o.sold for o in part if o.trigger and o.state == "live" and not _asleep(t, o))
+    unsure = any(o.trigger and o.ending for o in part)
+    body = f"账上还有 {keep.count(r, sum(r.pos.get(k, 0) for k in r.books(j.what)))}，止损{'不确定' if unsure else ' ' + keep.count(r, stops)}"
+    was, at = j.told.get(why, ("", 0.0))
+    if at and now - at < (DRAG if was != body else AGAIN):
         return
-    r.job.told = (*r.job.told, why)
-    r.note = why
-    stops = sum(o.left for o in r.open(t) if o.trigger and o.state == "live" and not (o.parent and t.orders[o.parent].left))
-    unsure = any(o.trigger and o.ending for o in r.open(t))
-    t.store.tell(t.now(), r.plan["num"], True, f"AT{r.plan['num']} 平仓卡住：{why}，账上还有 {keep.count(r, r.net)}，止损{'不确定' if unsure else ' ' + keep.count(r, stops)}")
+    j.told[why] = (body, now)
+    t.store.tell(now, r.plan["num"], True, f"AT{r.plan['num']} 平仓卡住：{why}，{body}")
