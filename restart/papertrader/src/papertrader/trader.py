@@ -24,9 +24,8 @@ CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
 GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
 TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
-APART = 2           # 两份名单隔多久都没有它，就先撤它
-RECHECK = 10        # 当它没了以后，再核多久
-GIVE = 30           # 名单里没有、撤单也没回话的，等多久才算没了：真没了的话盈透会马上回「找不到」
+APART = 2           # 平仓时，两份名单隔多久都没有它，才算没了
+GIVE = 30           # 名单里没有、撤单也没回话的平仓单，等多久才算没了：真没了的话盈透会马上回「找不到」
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
 
@@ -217,7 +216,7 @@ class Trader:
         return self.gw.client.recent() + len(self.outbox) + 4 > guard.CROWD
 
     def cancel(self, o: Order) -> None:
-        if o.done or (o.ending and self.now() - o.asked < 5) or o.state == "dead" and self.runners[o.plan_id].job:
+        if o.done or o.ending and (self.now() - o.asked < 5 or o.unfound) or o.state == "dead" and self.runners[o.plan_id].job:
             return
         o.ending, o.asked = True, self.now()
         self.outbox.append(("cancel", o))
@@ -329,6 +328,7 @@ class Trader:
                 r.kept["turn"] = 0  # 上一条连接、上次运行查的不算
             closing.doubt(self, r, 0)
         for o in self.orders.values():
+            o.pulled, o.asked = 0.0, 0.0 if o.ending else o.asked  # 撤单可能没送到：重新撤，重新计时
             o.unfound, o.unsure, o.heard = 0, 0, 0.0  # 连上先全部查一遍，上次等的那一轮不会再来了。missing 留着：断线前后两份名单都没有，就是没了
         self.span.clear()
         self.next_id = max(self.next_id, next_id)
@@ -543,28 +543,22 @@ class Trader:
             r, sure = self.runners[o.plan_id], bool(o.unfound) and self.gw.round >= o.unfound
             closes = bool(r.job) and not r.kept
             over = not r.running and not r.kept
-            if (closes or over or o.trigger and not r.kept) and o.state == "dead" and o.unlisted and o.oid in self.gw.alive_ids:  # 以前的名单漏报了，其实还在
+            if (closes or over) and o.state == "dead" and o.unlisted and o.oid in self.gw.alive_ids:  # 以前的名单漏报了，其实还在
                 o.state, o.ending, o.lost, o.unlisted = "live", False, False, False
-                if not closes and any(x is not o and x.trigger and x.book == o.book and x.oca == o.oca and not x.done for x in r.mine(self)):  # 平时护着持仓的止损：已经补过一张，这张撤掉，不然两张都成交就反手了
-                    self.cancel(o)
                 if over:  # 已经收工，没人管它了
                     self.store.tell(self.now(), r.plan["num"], True, f"AT{r.plan['num']} 收工后盈透还挂着一张{NAMES[o.kind]}单，正在撤，请核对")
             if over and o.state == "live" and o.oid in self.gw.alive_ids:
                 self.cancel(o)
             if o.oid in mine:
-                o.missing = False
-            elif not o.done and o.state == "live" and (closes or o.trigger and not r.kept and not (o.parent and self.orders[o.parent].left)) and not sure and not o.missing:  # 平仓时的单、平时护着持仓的止损，光凭一份名单里没有不算没了：再查一轮
+                o.missing, o.pulled = False, 0.0
+            elif not o.done and o.state == "live" and closes and not sure and not o.missing:  # 平仓时，光凭一份名单里没有不算没了：再查一轮
                 if at > o.heard:  # 看盈透最近什么时候报过它，不看自己什么时候改过它：改一张早就没了的单，不能证明它还在
                     o.missing, o.missed = True, at
-                    if closes:
-                        closing.doubt(self, r, self.gw.prove())
-                        if o.kind == "close":  # 先撤：还在就撤掉，不在盈透会说找不到，都比光看名单准。两张平仓单都成交就反手了
-                            self.cancel(o)
-            elif not o.done and o.state == "live" and o.missing and not sure and 0 <= at - o.missed < GIVE:  # 前后脚的两份会一起漏，隔一会儿再要一份（tick 里）；还没有就撤它，撤掉了或找不到才另发，不然两张都成交就反手了
-                if o.ending or at - o.missed >= APART:
-                    self.cancel(o)
+                    closing.doubt(self, r, self.gw.prove())
+            elif not o.done and o.state == "live" and o.missing and not sure and (not o.pulled or at - o.pulled < GIVE if o.kind == "close" else 0 <= at - o.missed < APART):  # 前后脚的两份会一起漏，隔一会儿再要一份才算（tick 里）
+                pass
             elif not o.done and o.state != "dead" and (sure or o.missing or at - o.changed > 5):
-                o.unlisted, o.lost, o.missed = True, o.state == "new", at
+                o.unlisted, o.lost = True, o.state == "new"
                 if o.lost:
                     log.warning("%s 发出去没回音", o.ref)
                     if closes and o.kind == "close":  # 先让止损补上，隔一会儿再发，越隔越久
@@ -573,6 +567,9 @@ class Trader:
                     if o.kind == "entry" or o.book == "flat":
                         self.outbox.append(("cancel", o))
                 self._dead(o, "盈透没回音" if o.lost and o.kind == "entry" else o.why if sure else "")
+            if o.missing and o.kind == "close" and o.state == "live":  # 先撤：还在就撤掉，不在盈透会说找不到，都比光看名单准。两张平仓单都成交就反手了
+                o.pulled = o.pulled or self.now()
+                self.cancel(o)
             if sure:
                 o.unfound = 0
         for x in others.values():
@@ -736,7 +733,7 @@ class Trader:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
         self.afford.tick()
-        if self.ready and abs(now - self.asked) >= APART and any(APART <= abs(now - o.missed) and (o.missing and not o.done and o.state == "live" or o.trigger and o.unlisted and o.state == "dead" and abs(now - o.missed) < RECHECK) for o in self.orders.values()):  # 刚当它没了的止损也再核几遍，还在的话马上认回来
+        if self.ready and abs(now - self.asked) >= APART and any(o.missing and abs(now - o.missed) >= APART and not o.done and o.state == "live" for o in self.orders.values()):
             self.asked = now
             self.gw.refresh(later=True)
         for r in self.runners.values():

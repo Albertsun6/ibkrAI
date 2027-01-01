@@ -88,6 +88,7 @@ class Order:
     stuck: float = 0.0  # 改截止没改成、要撤掉，从什么时候起
     unlisted: bool = False  # 只因为挂单列表里没有才当它没了，盈透没亲口说
     missing: bool = False   # 平仓时上一份挂单列表里没有它，再查一轮还没有才当没了
+    pulled: float = 0.0  # 名单里没有它、在这条连接上去撤它，从什么时候起
     unfound: int = 0    # 撤它时盈透说找不到，第几次核对完才算数
     unsure: int = 0     # 改它时盈透说还在处理，第几次核对完才知道现在是什么样
     busy: int = 0       # 连着几次说还在处理
@@ -248,6 +249,7 @@ class Job:
     losses: int = 0                 # 平仓单发出去没回音、查了也没有，有过几次
     begun: float = 0.0              # 从什么时候开始平
     many: float = 0.0               # 止损总数从什么时候起比手里的多
+    pulls: int = 0                  # 补的止损撤过几轮了
     gap: float = 0.0                # 撤单都有了回话、手里还有补的止损没撤，从什么时候起
     pull: float = 0.0               # 为了发平仓单，从什么时候起在撤补的止损
     told: dict[str, tuple[str, float]] = field(default_factory=dict)  # 提醒过什么：原因 → 原话、时间
@@ -413,7 +415,7 @@ class Runner:
             self.job.cover_at = t.now() + 5
             return
         who = self.job if self.job and o.book == "flat" else self
-        who.retry_at = t.now() + 5
+        who.retry_at = max(who.retry_at, t.now() + 5)  # 已经推得更远的不拉回来
 
     # ---------- 用户的动作 ----------
     def close(self, what: str, price: float = 0.0) -> None:

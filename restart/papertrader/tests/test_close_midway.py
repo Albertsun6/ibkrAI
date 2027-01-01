@@ -232,24 +232,72 @@ def test_cancel_lost_in_a_drop_is_sent_again(rig):
     assert rig.covered() == rig.ib.pos == 130, (rig.covered(), rig.ib.pos)
 
 
-def test_entry_just_filled_and_its_stop_missed_by_the_list(rig):
-    """进场单成交了、明细还没到，这时一份名单又漏了它附带的止损：另补一张以后，几秒内认出原来那张、撤掉多的。"""
+def near(rig, here=100.6):
+    return min((x for x in rig.live("entry") if x.side > 0), key=lambda x: abs(x.price - here))
+
+
+@pytest.mark.parametrize("hang", [True, False])
+def test_entry_filled_before_its_details_keeps_the_good_stop(rig, hang):
+    """平仓时一张进场单刚好成交满，明细一直没来：手里原有 100 股的止损不许撤。"""
     bought(rig)
-    entry = min((x for x in rig.live("entry") if x.side > 0), key=lambda x: abs(x.price - 100.6))
-    rig.wait(10, 100.6)
-    child = next(x for x in rig.t.orders.values() if x.parent == entry.oid and x.trigger)
-    say, late = rig.ib.say, []
-    rig.ib.say = lambda n, *a: late.append((n, a)) if n in ("execDetails", "position", "orderStatus") else say(n, *a)
-    rig.ib.fill(entry, 100, entry.price)
-    hide(rig, rig.ib.book[child.oid], 1)
-    rig.gw.refresh()
-    rig.gw.pump(0)
-    rig.asked = rig.ib.now  # 下一份例行名单要隔一阵
-    rig.ib.say = say
-    for n, a in late:
-        say(n, *a)
-    eye, over = Eye(rig), 0
-    for _ in range(40):
+    e, say, bad = near(rig), rig.ib.say, f"e{len(rig.ib.execs) + 1:04d}.01.01"
+    rig.ib.missed = {bad}
+    rig.ib.say = lambda n, *a: None if n == "execDetails" and a[2].execId == bad else say(n, *a)
+    if hang:
+        rig.ib.hang = {"entry"}
+        flat(rig)
+        eye = Eye(rig).go(1)
+        rig.ib.fill(e, 100, e.price)
+        rig.gw.pump(0)
+    else:
+        cancel = rig.ib._cancel
+        rig.ib._cancel = lambda i: (rig.ib.fill(e, 100, e.price) if i == e.oid and e.state == "live" else None, cancel(i))
+        flat(rig)
+        eye = Eye(rig)
+    for _ in range(60):
         eye.go(1)
-        over += rig.covered() > rig.ib.pos
-    assert rig.covered() == rig.ib.pos and over <= 6, (rig.covered(), rig.ib.pos, over)
+        assert rig.covered() >= 100
+
+
+def test_shares_bought_by_hand_do_not_pull_the_good_stop(rig):
+    """自己又买了 100 股再点平仓，进场单撤单没回音：程序那 100 股的止损不许撤。"""
+    bought(rig)
+    rig.ib.pos += 100
+    rig.ib.positions()
+    rig.gw.pump(0)
+    rig.ib.hang = {"entry"}
+    flat(rig)
+    eye = Eye(rig)
+    for _ in range(60):
+        eye.go(1)
+        assert rig.covered() >= 100
+
+
+def test_close_without_an_answer_waits_longer_each_time(rig):
+    """平仓单每次都没回音：越隔越久再发，不能把 20 次很快用光。"""
+    bought(rig)
+    rig.ib.lose = {"close"}
+    flat(rig)
+    eye = Eye(rig).go(240)
+    rig.ib.lose = set()
+    eye.go(120)
+    assert rig.ib.pos == 0, (sent(rig, "close"), told(rig)[-1:])
+
+
+@pytest.mark.parametrize("place, cancel", [(3, 0), (3, 1), (3, 2), (4, 2)])
+def test_receipts_slower_than_cancels_still_closes(rig, place, cancel):
+    """收单的回话比撤单慢：补的止损撤起来有快有慢，也要平得掉，不能一直补了撤、撤了补。"""
+    bought(rig)
+    e = near(rig)
+    rig.ib.hang = {"entry"}
+    flat(rig)
+    eye = Eye(rig).go(1)
+    rig.ib.fill(e, 40, e.price)
+    rig.gw.pump(0)
+    Slow(rig, place=place, cancel=cancel)
+    eye.go(3)
+    rig.ib.fill(e, 30, e.price)
+    rig.gw.pump(0)
+    rig.ib.hang = set()
+    eye.go(120)
+    assert rig.ib.pos == 0, (rig.ib.pos, sent(rig, "solo"), told(rig)[-1:])

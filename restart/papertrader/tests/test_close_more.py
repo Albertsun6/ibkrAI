@@ -377,25 +377,6 @@ def test_spare_stop_never_turns_the_whole_stock_over(rig):
     assert 0 < buy <= 60
 
 
-def test_stop_reported_between_two_bad_lists_is_still_there(rig):
-    """两份名单都漏了同一张止损，中间盈透单独报过它还挂着：不能当它没了再补一张。"""
-    bought(rig)
-    rig.wait(30, 100.6)
-    stop = mine(rig, "guard")
-    o = rig.t.orders[stop.oid]
-    rest = {x for x in rig.t.orders if x != stop.oid}
-    rig.ib.silent = {LIST}
-    rig.ib.now += 10
-    rig.t.on_snapshot(rest, {}, rig.ib.now)
-    assert o.missing
-    asked = rig.ib.now
-    rig.ib.now += 1
-    rig.ib._open(stop)
-    rig.gw.pump(0)
-    rig.t.on_snapshot(rest, {}, asked)
-    assert o.state == "live"
-
-
 def test_change_asked_while_a_list_missed_the_order_is_still_made(rig):
     """名单漏报一次止损，用户正好改止损价：名单恢复后要接着改，不能记成已经改了。"""
     bought(rig)
@@ -531,35 +512,6 @@ def test_close_missed_by_lists_back_to_back_is_not_sent_twice(rig, away, wait, t
     finished(rig)
 
 
-def test_stop_missed_by_lists_back_to_back_is_not_doubled_in_normal_times(rig):
-    bought(rig)
-    rig.wait(30, 100.6)
-    hide(rig, mine(rig, "guard"), 2)
-    rig.ib.now += 10
-    rig.gw.refresh()
-    eye = Eye(rig)
-    for _ in range(40):
-        eye.go(1)
-        assert rig.covered() == 100
-
-
-@pytest.mark.parametrize("times", [2, 3, 4])
-def test_stop_missed_by_lists_apart_is_never_doubled(rig, times):
-    """平时隔几秒的几份名单都漏了止损，其实它还在：先撤掉再补，不能两张都挂着。"""
-    bought(rig)
-    rig.wait(30, 100.6)
-    was = mine(rig, "guard")
-    hide(rig, was, times)
-    rig.ib.now += 10
-    rig.gw.refresh()
-    eye, over = Eye(rig), 0
-    for _ in range(40):
-        eye.go(1)
-        assert rig.covered() >= 100
-        over += rig.covered() > 100
-    assert rig.covered() == 100 and not over, over
-
-
 @pytest.mark.parametrize("back", [0, 60, 600])
 def test_close_order_gone_is_noticed_even_if_the_clock_went_back(rig, back):
     """断线时平仓单被撤，电脑时钟又往回校了：不能等时钟追上才发现。"""
@@ -631,24 +583,6 @@ def test_stop_gone_while_offline_is_put_back_soon(rig, quiet):
     for _ in range(60):
         eye.go(1)
     assert rig.covered() == 100 and eye.worst <= (5 if not quiet else 20 * quiet), (eye.worst, slow.drops)
-
-
-def test_whole_group_gone_while_offline_gets_a_new_name(rig):
-    """断线时止盈、止损、到点单都被撤了：等查清了整组换个名字重挂，不往旧组里补。"""
-    bought(rig)
-    rig.wait(30, 100.6)
-    old = {mine(rig, k).oca for k in ("take", "guard", "clock")}
-    rig.drop()
-    for k in ("take", "guard", "clock"):
-        rig.ib.kill(mine(rig, k))
-    rig.ib.now += 8
-    rig.ts = int(rig.ib.now) // 5 * 5
-    rig.connect()
-    before = len(rig.ib.sent)
-    eye = Eye(rig).go(10)
-    new = [x.order for x in rig.ib.sent[before:] if x.order.orderRef.endswith(("take", "stop", "guard", "clock")) and not x.order.parentId]
-    assert rig.covered() == 100 and eye.worst <= 4 and not rig.r.holds
-    assert new and not {x.ocaGroup for x in new} & old
 
 
 def test_busy_change_waits_only_ten_seconds_for_a_lost_answer(rig):

@@ -249,6 +249,8 @@ def clear(t: Any, r: Any, net: int) -> bool:
     hung, j, now = [o for o in extra if o.ending], r.job, t.now()  # 有一张还没确认撤掉：平仓单反正发不了，后来补的先留着，不然其余的股一直裸着
     j.gap = 0.0 if hung else j.gap or now
     if hung or not extra or not j.pull or now - j.gap > SLOW or sum(o.qty - o.sold for o in extra) >= room(t, r, net):  # 再撤一轮之前先补齐，一起撤：撤到一半又补、补了又撤，撤单慢的时候永远平不掉
+        if extra and not hung:
+            j.pulls += 1
         for o in hung or extra:
             if o.state == "live" and not hung:  # 挂得上，是自己要撤的，不算没挂上
                 j.covers = 0
@@ -270,16 +272,17 @@ def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
     stops = [o for o in mine if o.state != "dead" and o.trigger and o.side == side and not _asleep(t, o)]
     lack = room(t, r, net) - sum(max(0, o.qty - o.sold) for o in stops)
     lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and o.after - DUE <= now < o.after + LAST and _fires(r, o) and not _asleep(t, o))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
-    over = sum(o.qty - o.sold for o in stops if not o.ending) - abs(net)  # 平时就重叠着的单独止损：比账上的还多，核对没完也先减掉
+    real = [o for o in stops if not o.parent or t.orders[o.parent].qty <= t.orders[o.parent].sold]  # 只凭持仓猜它生效了的不算多
+    due = abs(net) + sum(o.sold - o.filled for o in mine if o.kind == "entry" and o.side == -side)  # 说买到了、明细没到的，也要护着
+    over = sum(o.qty - o.sold for o in real if not o.ending) - due  # 平时就重叠着的单独止损：比手里的还多，核对没完也先减掉
     for o in [x for x in stops if x.kind == "solo" and x.book != "flat" and x.state == "live" and not x.ending]:
         if over > 0:
             over -= o.qty - o.sold
             t.cancel(o)
-    hung = sum(o.qty - o.sold for o in stops) - abs(net)  # 撤了一会儿还没回话的也算，它照样会卖
+    hung = sum(o.qty - o.sold for o in real) - due  # 撤了一会儿还没回话的也算，它照样会卖
     j.many = (j.many or now) if hung > 0 else 0.0
-    if hung > 0 and now - j.many >= COVER:
-        over = hung
-    for o in [x for x in stops if not spare(x) and x.parent and x.state == "live" and not x.ending and not x.blocked(now)]:  # 进场单撤不掉又成交满，附带的止损按整张生效：连同组一起改小
+    over = hung if j.many and (now - j.many >= COVER or _agree(t, r)) else 0  # 账上、盈透、成交三样对不上时，可能只是消息先后到，等一下再看
+    for o in [x for x in real if not spare(x) and x.parent and x.state == "live" and not x.ending and not x.blocked(now)]:  # 进场单撤不掉又成交满，附带的止损按整张生效：连同组一起改小
         if over > 0:
             n = max(0, o.qty - o.sold - over)
             over -= o.qty - o.sold - n
@@ -310,7 +313,7 @@ def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
         j.bare = 0.0
         return
     j.bare = j.bare or now
-    if now - j.bare < COVER or now < j.cover_at:
+    if now - j.bare < (min(15, COVER + 3 * max(0, j.pulls - 1)) if j.pull else COVER) or now < j.cover_at:  # 每多撤一轮就多等一会儿再补：回话有快有慢时，补了撤、撤了补，永远平不掉
         return
     if j.covers >= TRIES:
         return _say(t, r, NO_STOP)

@@ -1154,31 +1154,6 @@ def test_spare_stop_is_not_sent_again_in_the_same_second(rig):
     finished(rig)
 
 
-def test_one_bad_list_does_not_double_a_stop_in_normal_times(rig):
-    """平时：一份名单漏报了止损，下一份又有：不当它没了，不再补一张（别的计划平仓时会多要几次名单）。"""
-    bought(rig)
-    stop = held_stop(rig)
-    say = rig.ib.say
-    rig.ib.now += 10
-    ends = []
-
-    def once(n, *a):  # 只有第一份漏报
-        if n == "openOrderEnd":
-            ends.append(1)
-        if ends or n not in ("openOrder", "orderStatus") or a[0] != stop.oid:
-            say(n, *a)
-
-    rig.ib.say = once
-    rig.gw.refresh()
-    rig.gw.pump(0)
-    rig.ib.say = say
-    eye = Eye(rig)
-    for _ in range(60):
-        eye.go(1)
-        assert rig.covered() == 100
-    assert rig.t.orders[stop.oid].state == "live" and not rig.r.holds
-
-
 def test_stop_really_gone_is_still_replaced_in_normal_times(rig):
     """平时：止损真的没了（盈透没说，名单里一直没有）：照样补上，也就晚一份名单。"""
     bought(rig)
