@@ -247,6 +247,7 @@ class Job:
     hazy: float = 0.0               # 从什么时候起，外面的平仓单看着比手里的多
     losses: int = 0                 # 平仓单发出去没回音、查了也没有，有过几次
     begun: float = 0.0              # 从什么时候开始平
+    many: float = 0.0               # 止损总数从什么时候起比手里的多
     pull: float = 0.0               # 为了发平仓单，从什么时候起在撤补的止损
     told: dict[str, tuple[str, float]] = field(default_factory=dict)  # 提醒过什么：原因 → 原话、时间
 
@@ -832,7 +833,7 @@ class Runner:
         if self.kept:
             return self.sync(t)
         now = t.now()
-        if self.job and closing.spare(o):  # 平仓途中补的止损没了，给没给原因都隔几秒再补
+        if self.job and (closing.spare(o) or o.kind == "close" and not o.sold):  # 平仓单、平仓途中补的止损没了，给没给原因都隔几秒再发
             self.hold_off(t, o)
             if why:
                 self.trouble(f"{NAMES[o.kind]}单被拒：{why}")

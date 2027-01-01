@@ -9,8 +9,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
+from ibkr_engine.clock import UTC
+from ibkr_engine.us_session import session_status
 from papertrader import keep
 
 COVER = 2           # 没有止损多久就补一张；没动静多久就去查
@@ -102,6 +105,11 @@ def _asleep(t: Any, o: Any) -> bool:
     p = t.orders[o.parent]
     more = (t.held.get(p.con_id, 0) - t.runners[p.plan_id].net) * p.side
     return p.qty > p.sold and more < p.qty - p.filled
+
+
+def _fires(r: Any, o: Any) -> bool:
+    """到点单是市价单，股票盘外不成交。"""
+    return r.sec_type != "STK" or any(session_status(datetime.fromtimestamp(x, UTC))["kind"] == "rth" for x in (o.after - 1, o.after + LAST))
 
 
 def _ask(t: Any, r: Any) -> None:
@@ -196,7 +204,7 @@ def too_many(t: Any, r: Any, net: int, live: list[Any]) -> bool:
         r.trouble(OFF)
     elif t.now() - j.hazy < COVER:
         return True
-    elif over <= sum(o.sold for o in live):  # 多出来的不超过它自己成交的：多半是同一笔扣了两遍，只核对，不撤正在成交的
+    elif over <= sum(x.sold for x in r.mine(t) if x in live or x.oca and x.oca in {o.oca for o in live}):  # 多出来的不超过它自己成交的：多半是同一笔扣了两遍，只核对，不撤正在成交的
         _slow(t, r, j.hazy, NO_ANSWER)
         return not j.price  # 限价的可能一直不成交，缺止损、过了止损价照样要管
     for o in r.open(t):
@@ -238,8 +246,9 @@ def clear(t: Any, r: Any, net: int) -> bool:
         _say(t, r, NO_SHARES)
         return False
     extra = [o for o in r.open(t) if spare(o)]
-    for o in extra:
-        if o.state == "live":  # 挂得上，是自己要撤的，不算没挂上
+    hung = [o for o in extra if o.ending]  # 有一张还没确认撤掉：平仓单反正发不了，后来补的先留着，不然其余的股一直裸着
+    for o in hung or extra:
+        if o.state == "live" and not hung:  # 挂得上，是自己要撤的，不算没挂上
             r.job.covers = 0
         t.cancel(o)
     if extra:
@@ -258,12 +267,25 @@ def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
     j, now, side = r.job, t.now(), -1 if net > 0 else 1
     stops = [o for o in mine if o.state != "dead" and o.trigger and o.side == side and not _asleep(t, o)]
     lack = room(t, r, net) - sum(max(0, o.qty - o.sold) for o in stops)
-    lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and o.after - DUE <= now < o.after + LAST and not _asleep(t, o))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
+    lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and o.after - DUE <= now < o.after + LAST and _fires(r, o) and not _asleep(t, o))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
     over = sum(o.qty - o.sold for o in stops if not o.ending) - abs(net)  # 平时就重叠着的单独止损：比账上的还多，核对没完也先减掉
     for o in [x for x in stops if x.kind == "solo" and x.book != "flat" and x.state == "live" and not x.ending]:
         if over > 0:
             over -= o.qty - o.sold
             t.cancel(o)
+    hung = sum(o.qty - o.sold for o in stops) - abs(net)  # 撤了一会儿还没回话的也算，它照样会卖
+    j.many = (j.many or now) if hung > 0 else 0.0
+    if hung > 0 and now - j.many >= COVER:
+        over = hung
+    for o in [x for x in stops if not spare(x) and x.parent and x.state == "live" and not x.ending and not x.blocked(now)]:  # 进场单撤不掉又成交满，附带的止损按整张生效：连同组一起改小
+        if over > 0:
+            n = max(0, o.qty - o.sold - over)
+            over -= o.qty - o.sold - n
+            for x in [x for x in mine if x.parent == o.parent and not x.ending]:
+                if n:
+                    t.change(x, qty=min(x.qty, x.sold + n))
+                else:
+                    t.cancel(x)
     if any(spare(o) and o.state == "live" and not o.ending and now - o.born > SLOW for o in stops):  # 挂住了，以前没挂上的不算
         j.covers = 0
     closes = [o for o in mine if o.kind == "close" and o.state != "dead"]  # 没回音的、撤了没确认的也可能成交，不能再补止损

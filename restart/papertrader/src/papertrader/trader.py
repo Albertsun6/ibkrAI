@@ -461,6 +461,8 @@ class Trader:
         o.why = why
         if r.running and (o.kind == "entry" or o.parent and not self.orders[o.parent].filled):
             r.on_dead(self, o, why)
+        elif r.running and r.job and o.book == "flat":
+            r.trouble(f"{NAMES[o.kind]}单被拒：{why}")
 
     def who(self, o: Order) -> str:
         """这张单是为什么撤的，写进日志。"""
