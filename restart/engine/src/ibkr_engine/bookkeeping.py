@@ -723,6 +723,7 @@ def build_bookkeeping_summary(
         end_str,
         cutoff_date=cutoff,
         earliest_date=earliest,
+        today=now_et_day,
     )
 
     pf = str(person_filter if person_filter is not None else "all").strip() or "all"

@@ -13,7 +13,7 @@ from __future__ import annotations
 import csv
 import io
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -37,6 +37,12 @@ SESSION_ORDER: tuple[tuple[str, str, str], ...] = (
 )
 SESSION_LABEL_MAP = {k: lbl for k, lbl, _ in SESSION_ORDER}
 WEEKDAY_LABELS = {1: "周一", 2: "周二", 3: "周三", 4: "周四", 5: "周五"}
+
+
+ROLLING_PRESETS = frozenset({"7d", "30d", "week", "ytd"})  # 从今天往回数的，给 AI 用
+DATE_PRESETS = ROLLING_PRESETS | {"today", "month", "quarter", "all", "custom"}
+SIDE_WORDS = {"BUY": "BOT", "SELL": "SLD"}
+SESSION_GROUPS = {"rth": frozenset({"open_1h", "midday", "power_hour"}), "post": frozenset({"after"})}
 
 
 def _parse_iso_date(raw: str | None) -> date | None:
@@ -69,9 +75,19 @@ def resolve_et_date_range(
     *,
     cutoff_date: date,
     earliest_date: date | None = None,
+    today: date | None = None,
 ) -> tuple[str, str, str]:
-    """解析美东日期快筛（today / month / quarter / all / custom）。"""
+    """解析美东日期快筛（today / month / quarter / all / custom，和从今天往回数的 7d / 30d / week / ytd）。"""
     p = str(preset or "").strip().lower()
+    if p in ROLLING_PRESETS:
+        now = today or cutoff_date
+        start = {
+            "7d": now - timedelta(days=6),
+            "30d": now - timedelta(days=29),
+            "week": now - timedelta(days=now.weekday()),
+            "ytd": date(now.year, 1, 1),
+        }[p]
+        return start.isoformat(), max(now, cutoff_date).isoformat(), p  # 夜盘、周末的成交记在下一个交易日，也要算进来
     if p == "today":
         iso = cutoff_date.isoformat()
         return iso, iso, "today"
@@ -138,6 +154,14 @@ def _has_exact_fill_time(raw_row: dict[str, Any] | None, utc_dt: datetime | None
             if len(parts) >= 3 and len(parts[2]) <= 10:
                 return False
     return True
+
+
+def _symbol_hit(query: str, symbol: str, name_zh: str) -> bool:
+    """「=NVDA」只认这一只，不带等号的是包含。和分账页同一个写法。"""
+    q, sym = str(query or "").strip().upper(), symbol.upper()
+    if q.startswith("="):
+        return not q[1:].strip() or sym == q[1:].strip()
+    return not q or q in sym or q in (name_zh or "").upper()
 
 
 def _order_group_key(fill: dict[str, Any], date_et: str) -> str:
@@ -325,6 +349,7 @@ def build_trades_history(
         end_str,
         cutoff_date=cutoff,
         earliest_date=earliest,
+        today=now_et_day,
     )
 
     # 严格按同一笔挂单聚合分批成交
@@ -401,9 +426,9 @@ def build_trades_history(
 
     orders_all.sort(key=lambda o: (o["date_et"], o["sort_ts"], o["order_key"]), reverse=True)
 
-    sym_q = str(symbol_filter or "").strip().upper()
     sess_q = str(session_filter or "all").strip().lower()
     side_q = str(side_filter or "all").strip().upper()
+    side_q = SIDE_WORDS.get(side_q, side_q)
     trader_q = str(trader_filter or "all").strip()
     tf = str(time_from or "").strip()[:5]
     tt = str(time_to or "").strip()[:5]
@@ -416,7 +441,7 @@ def build_trades_history(
             continue
         if trader_q and trader_q != "all" and o["trader_id"] != trader_q:
             continue
-        if sym_q and (sym_q not in o["symbol"].upper() and sym_q not in (o["name_zh"] or "").upper()):
+        if not _symbol_hit(symbol_filter, o["symbol"], o["name_zh"]):
             continue
         if sess_q == "custom":
             hm = o["time_et"]
@@ -427,7 +452,7 @@ def build_trades_history(
             if tt and hm > tt:
                 continue
         elif sess_q and sess_q != "all":
-            if o["session"] != sess_q:
+            if o["session"] not in SESSION_GROUPS.get(sess_q, {sess_q}):
                 continue
         else:
             if tf or tt:
@@ -442,6 +467,8 @@ def build_trades_history(
 
     stats = {
         "order_count": len(filtered),
+        "buy_count": sum(o["side"] == "BOT" for o in filtered),
+        "sell_count": sum(o["side"] == "SLD" for o in filtered),
         "fill_count": sum(int(o["fill_count"]) for o in filtered),
         "total_qty": sum(float(o["qty"]) for o in filtered),
         "total_amount_usd": sum(float(o["amount_usd"]) for o in filtered),
@@ -527,6 +554,7 @@ def build_pnl_time_report(
     default_history: list[dict[str, Any]] | None = None,
     trader_config: dict[str, Any] | None = None,
     manual_match_groups: list[dict[str, Any]] | None = None,
+    only_execs: set[str] | None = None,
 ) -> dict[str, Any]:
     """构造报告页专用「盈利/亏损分开统计 + 美东最佳交易时间分析」（按账户与合约严格隔离配对）。"""
     people_names = {str(p["id"]): str(p["name"]) for p in people if p.get("id")}
@@ -555,6 +583,7 @@ def build_pnl_time_report(
         end_str,
         cutoff_date=cutoff,
         earliest_date=earliest,
+        today=now_et_day,
     )
 
     # 提取逐笔真实平仓事件（兼容人工匹配组、role=split 反手单与保本平仓，不误判缺历史开仓买单）
@@ -780,7 +809,6 @@ def build_pnl_time_report(
                 }
             )
 
-    sym_q = str(symbol_filter or "").strip().upper()
     trader_q = str(trader_filter or "all").strip()
     basis = "exit" if str(time_basis or "").strip().lower() == "exit" else "entry"
 
@@ -789,7 +817,8 @@ def build_pnl_time_report(
         for ev in closed_events
         if (not ev["date_et"] or start_iso <= ev["date_et"] <= end_iso)
         and (trader_q in {"", "all"} or ev["trader_id"] == trader_q)
-        and (not sym_q or sym_q in ev["symbol"].upper() or sym_q in (ev["name_zh"] or "").upper())
+        and _symbol_hit(symbol_filter, ev["symbol"], ev["name_zh"])
+        and (only_execs is None or ev["exec_id"] in only_execs)
     ]
     win_events.sort(key=lambda x: (x["date_et"], x["sort_ts"], x["exec_id"]), reverse=True)
 
@@ -856,8 +885,11 @@ def build_pnl_time_report(
         st = _summarize_pnl_bucket(bucket)
         by_weekday.append({"weekday": wd, "label": WEEKDAY_LABELS[wd], **st})
 
-    cand_best = [s for s in by_session if s["closed_count"] >= 2] or [s for s in by_session if s["closed_count"] > 0]
-    best_sess = max(cand_best, key=lambda x: x["net_pnl_usd"]) if cand_best else None
+    def best(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+        cand = [s for s in rows if s["closed_count"] >= 2] or [s for s in rows if s["closed_count"] > 0]
+        return max(cand, key=lambda x: x["net_pnl_usd"]) if cand else None
+
+    best_sess = best(by_session)
     cand_worst = [s for s in by_session if s["closed_count"] > 0 and s["net_pnl_usd"] < -1e-9]
     worst_sess = min(cand_worst, key=lambda x: x["net_pnl_usd"]) if cand_worst else None
 
@@ -876,6 +908,7 @@ def build_pnl_time_report(
         "time_analytics": {
             "basis": basis,
             "best_session": best_sess,
+            "best_hour": best(by_hour),
             "worst_session": worst_sess,
             "by_session": by_session,
             "by_hour": by_hour,

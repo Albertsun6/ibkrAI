@@ -1010,10 +1010,13 @@ def stream_tier0_reply(
         tool_ok = bool(res.get("ok", True))
         sm = res.get("summary") or {}
         st = res.get("stats") or {}
-        cnt = res.get("total_orders", st.get("order_count", sm.get("total_trades", 0)))
+        cnt = f"平仓 {sm.get('closed_count', 0)} 笔" if is_best else f"共 {res.get('total_orders', st.get('order_count', 0))} 笔"
+        top, hour = res.get("best_session") or {}, res.get("best_hour") or {}
+        when = f"，赚得最多的是{top['label']}（{top['range_et']}，${_fmt_num(top['net_pnl_usd'])}）" if top.get("net_pnl_usd", 0) > 0 else ""
+        when += f"，按整点是 {hour['label']}" if when and hour.get("net_pnl_usd", 0) > 0 else ""
         pnl_v = sm.get("net_pnl_usd") if sm.get("net_pnl_usd") is not None else sm.get("realized_pnl_usd")
         pnl_txt = f"${_fmt_num(pnl_v)}" if pnl_v is not None else "不可用"
-        reply_md = f"**{'美东最佳交易时间' if is_best else '交易历史汇总'}**（{res.get('start_date')} ~ {res.get('end_date')}）：共 {cnt} 笔，已实现净盈亏 {pnl_txt}。" if tool_ok else str(res.get("error") or "查询失败")
+        reply_md = f"**{'美东最佳交易时间' if is_best else '交易历史汇总'}**（{res.get('start_date')} ~ {res.get('end_date')}）：{cnt}，已实现净盈亏 {pnl_txt}{when}。" if tool_ok else str(res.get("error") or "查询失败")
     elif match.kind == "bookkeeping_summary":
         is_sub = "分账" in clean_prompt
         res = exec_ai_tool(engine, news_service, None, run_id, "bookkeeping_and_subbook", {"mode": "subbook" if is_sub else "bookkeeping"}, session_id=sid, provider="tier0", allowed_tools=TIER0_ALLOWED_TOOLS)

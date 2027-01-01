@@ -29,7 +29,15 @@ from ibkr_engine.picks_manual import add_member, manual_path
 from ibkr_engine.owner_change import _report
 from ibkr_engine.pnl_reports import get_fill_pairing_detail, preview_fill_manual_pairing
 from ibkr_engine.row_numbers import number_executions, number_journal
-from ibkr_engine.trade_time_analytics import build_pnl_time_report, build_trades_history
+from ibkr_engine.trade_time_analytics import (
+    DATE_PRESETS,
+    ET,
+    SESSION_GROUPS,
+    SESSION_LABEL_MAP,
+    build_pnl_time_report,
+    build_trades_history,
+    resolve_et_date_range,
+)
 from ibkr_engine.trader_reports import build_subbook_report
 from ibkr_engine.version_info import version_payload
 
@@ -62,11 +70,24 @@ def _record_panel_audit(engine: Any, actor: str, action: str, detail: str, ip: s
         log.warning("记录 AI 确认卡审计失败: %s", action, exc_info=True)
 
 
+def _word_error(name: str, value: str, known: Any) -> str:
+    """认不出的词直说，不当成默认值算出一个看着对的数。"""
+    return "" if not value or value.lower() in known else f"不支持的 {name}：{value}（可用 {' / '.join(sorted(known))}）"
+
+
 def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, Any]:
     """只读查询挂单级交易历史（#trades）与美东最佳时间盈亏分析（#returns?tab=best_time）。"""
     mode = str(a.get("mode") or "trades").strip().lower() or "trades"
     if mode not in {"trades", "best_time"}:
         return {"ok": False, "error": f"不支持的 mode：{mode}（仅支持 trades | best_time）"}
+    session_f = str(a.get("session") or "all").strip() or "all"
+    side_f = str(a.get("side") or "all").strip() or "all"
+    if error := (
+        _word_error("preset", str(a.get("preset") or "").strip(), DATE_PRESETS)
+        or _word_error("session", session_f, {"all", *SESSION_LABEL_MAP, *SESSION_GROUPS})
+        or _word_error("side", side_f, {"all", "buy", "sell", "bot", "sld"})
+    ):
+        return {"ok": False, "error": error}
     raw_execs, manual = _raw_execs_and_pairings(engine)
     people = list_people(engine.store, include_inactive=True)
     assignments = engine.store.list_ledger_owner_assignments()
@@ -116,11 +137,9 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
             "best_session": ta.get("best_session"),
             "best_hour": ta.get("best_hour"),
             "sessions": ta.get("by_session") or [],
-            "hours": (ta.get("by_hour") or [])[:16],
+            "hours": ta.get("by_hour") or [],
         }
 
-    session_f = str(a.get("session") or "all").strip() or "all"
-    side_f = str(a.get("side") or "all").strip() or "all"
     try:
         limit = max(1, min(int(a.get("limit") or 20), 50))
     except (TypeError, ValueError):
@@ -141,7 +160,9 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         default_history=default_history,
         trader_config=trader_config,
     )
-    orders = list(rep.get("orders") or [])[:limit]
+    every = list(rep.get("orders") or [])
+    orders = every[:limit]
+    narrowed = session_f.lower() != "all" or side_f.lower() != "all"
     firsts = [{"exec_id": (o.get("exec_ids") or [""])[0]} for o in orders]
     number_executions(engine.store, firsts)
     stats = rep.get("stats") or {}
@@ -164,8 +185,13 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
         symbol_filter=symbol,
         default_history=default_history,
         trader_config=trader_config,
+        only_execs={x for o in every for x in o["exec_ids"]} if narrowed else None,  # 挑了时段或方向，盈亏也只算挑出来的
     )
     pnl_sm = pnl_rep.get("summary") or {}
+    earned: dict[str, float] = {}
+    for ev in pnl_rep.get("pnl_rows") or []:
+        earned[ev["exec_id"]] = earned.get(ev["exec_id"], 0.0) + float(ev["net_pnl_usd"])
+    order_pnl = [[earned[x] for x in o["exec_ids"] if x in earned] for o in orders]
     return {
         "ok": True,
         "mode": "trades",
@@ -179,9 +205,9 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
             "sell_count": stats.get("sell_count", 0),
             "net_pnl_usd": pnl_sm.get("net_pnl_usd"),
             "realized_pnl_usd": pnl_sm.get("net_pnl_usd"),
-            "commission_usd": stats.get("commission_usd", 0.0),
+            "commission_usd": stats.get("total_fee_usd", 0.0),
         },
-        "total_orders": len(rep.get("orders") or []),
+        "total_orders": len(every),
         "orders": [
             {
                 "no": first["no"].partition("-")[0],
@@ -193,13 +219,13 @@ def tool_trades_and_time_analytics(engine: Any, a: dict[str, Any]) -> dict[str, 
                 "side": o.get("side"),
                 "qty": o.get("qty"),
                 "avg_price": o.get("avg_price"),
-                "realized_pnl": o.get("realized_pnl"),
-                "commission": o.get("commission"),
+                "realized_pnl": sum(pnl) if pnl else None,
+                "commission": o.get("fee_usd"),
                 "trader_id": o.get("trader_id"),
                 "trader_name": o.get("trader_name"),
                 "exec_ids": o.get("exec_ids") or [],
             }
-            for o, first in zip(orders, firsts, strict=True)
+            for o, first, pnl in zip(orders, firsts, order_pnl, strict=True)
         ],
     }
 
@@ -217,8 +243,10 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
             "default_trader": engine.store.get_default_trade_person(),
         }
 
-    raw_execs, manual = _raw_execs_and_pairings(engine)
     preset = str(a.get("preset") or "").strip()
+    if error := _word_error("preset", preset, DATE_PRESETS):
+        return {"ok": False, "error": error}
+    raw_execs, manual = _raw_execs_and_pairings(engine)
     start_str = str(a.get("start_date") or "").strip()
     end_str = str(a.get("end_date") or "").strip()
 
@@ -269,6 +297,13 @@ def tool_bookkeeping_and_subbook(engine: Any, a: dict[str, Any]) -> dict[str, An
         }
 
     from datetime import date as _date
+    from datetime import datetime as _datetime
+
+    if preset and preset.lower() != "custom":  # 分账报告只认起止日期
+        days = sorted(d for r in raw_execs if (d := str(r.get("trade_date") or "")[:10]))
+        today = _datetime.now(ET).date()
+        first = _date.fromisoformat(days[0]) if days else today
+        start_str, end_str, _ = resolve_et_date_range(preset, start_str, end_str, cutoff_date=today, earliest_date=first, today=today)
 
     navs: list[tuple[_date, float]] = []
     for r in engine.store.list_daily_nav():
