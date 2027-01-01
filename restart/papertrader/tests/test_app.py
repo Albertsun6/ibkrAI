@@ -95,13 +95,49 @@ def test_lost_contract_answer_is_asked_again(world, monkeypatch):
     app.asked["p" * 32] -= main.REASK
     turn(3)
     assert len(asked) == 2
+    asked[0](0, "", 0.0, "找不到这只")  # 前一次的报错晚到，不算
+    assert not rig.t.runners
     asked[1](77, "STK", 0.01, "")
     r = rig.r
     r.state = "运行"
-    asked[0](0, "", 0.0, "找不到这只")
-    assert rig.r is r and r.state == "运行"
+    asked[0](88, "STK", 0.01, "")
+    assert rig.r is r and r.con_id == 77 and r.state == "运行"
     turn(2)
     assert len(asked) == 2
+
+
+def test_answer_for_the_old_symbol_is_dropped(world, monkeypatch):
+    """查合约那几秒里换了标的：旧标的的回话不算，新标的马上重新查。"""
+    conn, rig, app, turn = world
+    asked = []
+    monkeypatch.setattr(rig.gw, "resolve", lambda p, then: asked.append((p["symbol"], then)))
+    put(conn)
+    turn()
+    conn.execute("UPDATE grid_window_forecasts SET symbol='WXYZ'")
+    conn.commit()
+    asked[0][1](77, "STK", 0.01, "")
+    assert not rig.t.runners
+    turn()
+    assert [s for s, _ in asked] == ["ABCD", "WXYZ"]
+    asked[1][1](88, "STK", 0.01, "")
+    assert rig.r.con_id == 88 and rig.r.plan["symbol"] == "WXYZ"
+
+
+def test_never_answered_says_so(world, monkeypatch):
+    conn, rig, app, turn = world
+    monkeypatch.setattr(rig.gw, "resolve", lambda p, then: None)
+    p = put(conn)
+    turn()
+    rig.ib.now = float(p["start_ts"] + main.LATE + 1)
+    turn()
+    assert rig.r.state == "没跑" and "没回合约资料" in rig.r.note and not app.asked
+
+
+def test_contract_answer_from_before_a_reconnect_is_ignored(world):
+    """断线前问的合约，重连后回话才轮到处理：不算，也不能让程序出错退出。"""
+    _, rig, _, _ = world
+    rig.gw.asking.pop(999999, None)
+    rig.gw._resolved(999999)
 
 
 def test_commands(world):
