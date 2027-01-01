@@ -24,6 +24,8 @@ from papertrader import back, guard
 log = logging.getLogger("papertrader")
 SYNC = {"positions", "account", "execs", "orders"}
 LOST = 60       # 要了多久还没给全，当作丢了
+RUSH = 10       # 平仓等着用的，只等这么久
+ASKS = 900_000_000  # 查询编号从这里起，和单号分开两段，报错才不会送错地方
 TAGS = "NetLiquidation,ExcessLiquidity"
 
 
@@ -89,12 +91,13 @@ class Gateway(EWrapper):
         self.client = guard.GuardedClient(self, trader, trader.venue)
         self.fatal = ""
         self.contracts: dict[int, Contract] = {}
-        self.req = 1000
+        self.req = ASKS
         self.asking: dict[int, tuple[str, Any]] = {}
         self.missing: set[str] = set()
         self.phase = ""         # 正在查的这一轮等什么：orders 挂单、execs 成交、held 持仓；空的是没在查
         self.rid = 0            # 等的那份成交、持仓的编号
         self.since = 0.0        # 这一步从什么时候开始等
+        self.held_at = 0.0      # 这一轮的持仓是什么时候要的
         self.listed_at = 0.0    # 这一轮的挂单是什么时候要的
         self.again = self.torn = False  # 查完再查一轮；挂单给到一半断过线，这份不能用
         self.asked = 0.0
@@ -103,6 +106,7 @@ class Gateway(EWrapper):
         self.alive_ids: set[int] = set()  # 上面那些里真的还挂着的
         self.turn = self.round = 0  # 留仓要到第几次；正在查的这一轮从第几次开始
         self.proved = 0         # 已经查完到第几次
+        self.rush = 0           # 到第几次为止是平仓等着用的
         self.held: dict[int, int] = {}  # 这一轮问来的持仓
         self.others: dict[int, dict[str, Any]] = {}
         self.found: dict[int, list[Any]] = {}
@@ -205,18 +209,21 @@ class Gateway(EWrapper):
     def _wait(self, phase: str) -> int:
         """开始等这一步。挂单以外的都带编号，以前那份晚到的不算。"""
         self.phase, self.since = phase, self.t.now()
+        if phase == "held":
+            self.held_at = self.since
         self.rid = self._next(phase) if phase in ("execs", "held") else 0
         return self.rid
 
-    def prove(self) -> int:
-        """留仓撤完后，从现在起重新查一轮挂单、成交、持仓，给全了叫 Trader.on_proof。返回这是第几次。"""
+    def prove(self, rush: bool = False) -> int:
+        """留仓撤完后、平仓前后，从现在起重新查一轮挂单、成交、持仓，给全了叫 Trader.on_proof。返回这是第几次。"""
         self.turn += 1
+        self.rush = self.turn if rush else self.rush
         self.refresh(later=True)
         return self.turn
 
     def stalled(self) -> bool:
         """有一步一直没给全。同一条连接上再问，会和旧的回话混在一起，要断开重来。"""
-        return bool(self.phase) and self.t.now() - self.since > LOST
+        return bool(self.phase) and self.t.now() - self.since > (RUSH if self.rush > self.proved else LOST)
 
     def _done(self, what: str, rid: int = 0) -> None:
         if not self.up or what in ("orders", "execs", "held") and (what != self.phase or rid != self.rid):  # 上一条连接、上一份晚到的
@@ -322,6 +329,8 @@ class Gateway(EWrapper):
             self.t.held.clear()
             self.t.on_connected(self.t.next_id)
             self._ask_all()
+        elif rid in self.t.orders:
+            self.t.on_error(rid, code, text)
         elif rid in self.asking:
             what, key = self.asking[rid]
             if what == "contract":
@@ -331,8 +340,6 @@ class Gateway(EWrapper):
             elif what in ("quote", "bars", "minutes") and not 2100 <= code < 2200 and key in self.t.feeds:
                 self.t.feeds[key].error = f"行情：{code} {text}"[:120]
                 log.warning("%s 行情 %s %s", key, code, text)
-        elif rid in self.t.orders:
-            self.t.on_error(rid, code, text)
         elif code not in (2104, 2106, 2107, 2108, 2119, 2158):
             log.info("盈透 %s %s %s", rid, code, text)
 
@@ -438,6 +445,8 @@ class Gateway(EWrapper):
 
     def _kind(self, rid: int, kind: int) -> None:
         if f := self.t.feeds.get(self._symbol(rid)):
+            if f.kind == 3 and kind == 1:  # 手里的价还是延迟时的，等新价来
+                f.bar_at = f.bid = f.ask = 0.0
             f.kind = kind
 
     def tickPrice(self, reqId, tickType, price, attrib) -> None:  # noqa: N802, N803

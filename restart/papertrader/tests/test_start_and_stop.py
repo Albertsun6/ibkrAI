@@ -198,7 +198,7 @@ def test_two_fills_in_one_second_with_only_the_first_position(tmp_path):
 
 
 def test_fill_right_after_the_reconnect_positions_is_never_silent(tmp_path):
-    """重连时持仓刚给全、同一秒又成交，之后持仓一直不来：不敢平，但停盘提醒必须在。"""
+    """重连时持仓刚给全、同一秒又成交，之后持仓一直不来：平仓前自己再问一次，问到了照样平掉。"""
     _, rig = ready(tmp_path, before=50)
     rig.go()
     rig.drop()
@@ -213,7 +213,7 @@ def test_fill_right_after_the_reconnect_positions_is_never_silent(tmp_path):
     rig.connect()
     while rig.ts < STOP:
         rig.bar(101.0)
-    assert rig.ib.pos == 100 and "请核对" in rig.t._left(rig.r)
+    assert rig.ib.pos == 0 and rig.r.state == "已结束"
 
 
 @pytest.mark.parametrize("status_late", [False, True])

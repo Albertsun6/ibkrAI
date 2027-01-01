@@ -12,10 +12,10 @@ from typing import Any
 
 from ibkr_engine.grid.auto_trade import costs_more, halted, session_error
 from ibkr_engine.grid.paper import IDLE
-from papertrader import back, guard, keep
+from papertrader import back, closing, guard, keep
 from papertrader.afford import Gate
 from papertrader.pnl import summary
-from papertrader.runner import EDITABLE, GIVE_UP, LATE, NAMES, TRIES, Fill, Order, Runner, cross_price
+from papertrader.runner import EDITABLE, GIVE_UP, LATE, NAMES, STUBBORN, TRIES, Fill, Order, Runner, cross_price
 
 log = logging.getLogger("papertrader")
 DELAYED = 3         # 盈透的延迟行情，晚 10 到 15 分钟，只在模拟盘用
@@ -88,6 +88,7 @@ class Trader:
         self.renumbers: list[float] = []
         self.feeds: dict[str, Feed] = {}
         self.held: dict[int, int] = {}                  # 盈透那边的持仓：合约 → 数量
+        self.base: dict[int, int] = {}                  # 收到持仓那一刻，自己的单一共净成交了多少
         self.told: dict[int, float] = {}                # 收到持仓是什么时候
         self.traded: dict[int, float] = {}              # 最近一笔成交发生在什么时候
         self.others: dict[int, dict[str, Any]] = {}     # 盈透那边不是自己的挂单：永久编号 → 合约、来源
@@ -192,7 +193,7 @@ class Trader:
         self.outbox.extend(("place", o) for o in orders)
 
     def change(self, o: Order, **new: Any) -> None:
-        if o.ending or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
+        if o.ending or o.blocked(self.now()) or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
         if was := {k: getattr(o, k) for k in new if k != "qty"}:  # 数量以盈透报回来的为准
             o.before = {**was, **(o.before or {}), **{k: v for k, v in was.items() if k in ("until", "after")}}  # 时间是确认过一次才改下一次的
@@ -322,6 +323,9 @@ class Trader:
         for r in self.runners.values():
             if r.kept:
                 r.kept["turn"] = 0  # 上一条连接、上次运行查的不算
+            closing.doubt(self, r, 0)
+        for o in self.orders.values():
+            o.unfound, o.unsure, o.missing = 0, 0, False  # 连上先全部查一遍，上次等的那一轮不会再来了
         self.next_id = max(self.next_id, next_id)
 
     def on_disconnected(self, why: str = "", own: bool = False) -> None:
@@ -363,13 +367,15 @@ class Trader:
             if o.state == "new":
                 log.info("%s 盈透收下了 %s", o.ref, status)
             o.state = "live"
-            if qty and not o.ending and self.now() - o.changed > 1:
+            if qty and not o.ending and (o.unsure or self.now() - o.changed > 1):
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
             self._heard(o, end)
             blind = o.after and not end and not o.seen and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
             if qty and o.before is not None and self.now() - (o.timed if o.retimed else o.amended) > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
-                o.before = None  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
-        elif status in GONE_STATES and o.state != "dead":
+                o.before, o.busy = None, 0  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
+        elif status in GONE_STATES and o.state == "dead":
+            o.unlisted = False
+        elif status in GONE_STATES:
             self._dead(o, o.why)
         self.runners[o.plan_id].sync(self)
 
@@ -399,6 +405,9 @@ class Trader:
                 self._late_why(o, why)
         elif code in (10147, 135) and self.runners[o.plan_id].kept:  # 留仓时不当它没了，看过挂单列表才算
             self.gw.refresh(later=True)
+        elif code in (10147, 135) and self.runners[o.plan_id].job:  # 平仓时：找不到不等于撤掉了，可能刚成交、消息还没到，重新查一轮再定
+            o.unfound = self.gw.prove(rush=True)
+            closing.doubt(self, self.runners[o.plan_id], o.unfound)
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
             self._dead(o, o.why)
         elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
@@ -408,6 +417,8 @@ class Trader:
             again, o.tried, o.again = code == 2102 and o.tried != end, end, self.now() + 2
             self._not_moved(o, why, not again)
             self.runners[o.plan_id].sync(self)
+        elif code == 2102 and o.state == "live" and o.before is not None and not o.ending:
+            self._busy(o)
         elif code in (399, 404, 2109, 2161) or 2100 <= code < 2200:
             log.info("%s 提示 %s %s", o.ref, code, text)
         elif code == 103 and o.state == "new" and self._renumber():  # 单号被手动下的单用过了，这张没进去，换号重发
@@ -423,6 +434,17 @@ class Trader:
             log.warning("%s 改单被拒 %s %s", o.ref, code, text)
             self._undo(o)
             self.runners[o.plan_id].trouble(f"改单被拒，点「恢复」再改一次：{code} {text}"[:120])
+
+    def _busy(self, o: Order) -> None:
+        """盈透还在处理上一次，这次没改。退回去，重新查一轮，再按那时的数量和计划重算，不照原样重发。"""
+        self._undo(o)
+        o.refused, o.rev, o.busy, o.again = False, -1, o.busy + 1, self.now() + 2
+        o.unsure = self.gw.prove(rush=True)
+        closing.doubt(self, self.runners[o.plan_id], o.unsure)
+        log.warning("%s 没改成，盈透还在处理上一次（第 %s 次）", o.ref, o.busy)
+        if o.busy >= STUBBORN:
+            o.refused = True
+            self.runners[o.plan_id].trouble(f"{NAMES[o.kind]}单改了 {STUBBORN} 次都没成，点「恢复」再试")
 
     def _late_why(self, o: Order, why: str) -> None:
         """盈透先说单子没了、后说原因。进场单和还没生效的附带单要补上，别的只记日志。"""
@@ -452,11 +474,23 @@ class Trader:
             r.sync(self)
 
     def on_position(self, con_id: int, qty: int) -> None:
-        self.held[con_id], self.told[con_id] = qty, self.now()
+        self.held[con_id], self.told[con_id], self.base[con_id] = qty, self.now(), self.swing(con_id)
+
+    def swing(self, con_id: int) -> int:
+        """自己的单在这只上一共净成交了多少，盈透说了、明细没到的也算。"""
+        return sum(o.side * o.sold for o in self.orders.values() if o.con_id == con_id)
+
+    def have(self, con_id: int) -> int:
+        """最近一次报的持仓，加上那以后自己又成交的。持仓先到、成交后到时会算两遍，见 closing.room。"""
+        now = self.swing(con_id)
+        return self.held.get(con_id, 0) + now - self.base.get(con_id, now)
 
     def on_positions(self) -> None:
         """持仓给全了，没提到的就是没有。"""
-        self.told.update((r.con_id, self.now()) for r in self.runners.values())
+        for r in self.runners.values():
+            self.told[r.con_id] = self.now()
+            if r.con_id not in self.held:
+                self.base[r.con_id] = self.swing(r.con_id)
 
     def on_exec(self, oid: int, exec_id: str, side: int, qty: int, price: float, ts: float) -> None:
         if exec_id in self.seen:
@@ -488,13 +522,28 @@ class Trader:
         for o in list(self.orders.values()):
             if o.alien and o.perm in others and self.runners[o.plan_id].kept:  # 换了单号，还挂着
                 continue
-            if not o.done and o.state != "dead" and o.oid not in mine and at - o.changed > 5:
-                o.lost = o.state == "new"
+            r, sure = self.runners[o.plan_id], bool(o.unfound) and self.gw.round >= o.unfound
+            closes = bool(r.job) and not r.kept
+            if closes and o.state == "dead" and o.unlisted and o.oid in self.gw.alive_ids:  # 以前的名单漏报了，其实还在
+                o.state, o.ending, o.lost, o.unlisted = "live", False, False, False
+            if o.oid in mine:
+                o.missing = False
+            elif not o.done and o.state == "live" and closes and not sure and not o.missing:  # 平仓时，光凭一份名单里没有不算没了：再查一轮
+                if at - o.changed > 5:
+                    o.missing = True
+                    closing.doubt(self, r, self.gw.prove(rush=True))
+            elif not o.done and o.state != "dead" and (sure or at - o.changed > 5):
+                o.unlisted, o.lost = True, o.state == "new"
                 if o.lost:
                     log.warning("%s 发出去没回音", o.ref)
-                    if o.kind == "entry":
+                    if closes and o.kind == "close":  # 先让止损补上，隔一会儿再发，越隔越久
+                        r.job.losses += 1
+                        r.job.retry_at = self.now() + min(60, 5 * 2 ** (r.job.losses - 1))
+                    if o.kind == "entry" or o.book == "flat":
                         self.outbox.append(("cancel", o))
-                self._dead(o, "盈透没回音" if o.lost and o.kind == "entry" else "")
+                self._dead(o, "盈透没回音" if o.lost and o.kind == "entry" else o.why if sure else "")
+            if sure:
+                o.unfound = 0
         for x in others.values():
             if x["client"] == self.venue.client_id:
                 for r in self.runners.values():
@@ -510,6 +559,12 @@ class Trader:
 
     def on_proof(self, turn: int, alive: set[int], held: dict[int, int]) -> None:
         keep.proved(self, turn, alive, held)
+        for o in self.orders.values():
+            if o.unsure and turn >= o.unsure:
+                o.unsure = 0
+                if self.told.get(o.con_id, 0.0) < self.gw.held_at:  # 持仓的推送可能丢了，以刚问来的为准
+                    self.on_position(o.con_id, held.get(o.con_id, 0))
+        closing.proved(self, turn, held)
 
     def on_synced(self) -> None:
         """要的都到齐了。刚连上那次持仓是重新问来的，和账上不一样就是真不一样，不用再等几秒。"""
@@ -692,7 +747,9 @@ class Trader:
         if self.held.get(r.con_id, 0) == r.net:
             self.off_since.pop(pid, None)
         elif self.now() - self.off_since.setdefault(pid, self.now()) > OFF_WAIT:
-            r.trouble(f"持仓对不上：程序 {r.net}，盈透 {self.held.get(r.con_id, 0)}")
+            have = self.held.get(r.con_id, 0)
+            over = 0 if r.kept else abs(r.net) - max(0, have * (1 if r.net > 0 else -1))  # 止损触发时会多卖出去的
+            r.trouble(f"持仓对不上：程序 {r.net}，盈透 {have}" + (f"，止损比持仓多 {over:,} {'手' if r.sec_type == 'FUT' else '股'}" if over > 0 else ""))
 
     # ---------- 用户的指令 ----------
     def command(self, plan_id: str, action: str, price: float = 0.0, token: str = "") -> str:
@@ -723,7 +780,7 @@ class Trader:
             r.lost.clear()
             for o in r.open(self):
                 if o.refused:
-                    o.refused, o.rev = False, -1
+                    o.refused, o.rev, o.busy = False, -1, 0
         elif action == "edit":
             new = json.loads(token)  # 合天已经查过填得对不对
             held = new.pop("held", None)
@@ -787,7 +844,7 @@ class Trader:
             nos.setdefault(key, o.oid)
         doing = "正在算保证金" if r.state == "待开" and self.afford.unasked(r) else ""
         if r.job:
-            doing = "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
+            doing = "核对中" if r.job.phase == "check" else "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
         elif "user" in r.holds:
             doing = "已停止"
         elif r.holds:
