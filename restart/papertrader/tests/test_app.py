@@ -4,6 +4,7 @@ import time
 
 import pytest
 from fakeib import T0, Rig, plan
+from papertrader import __main__ as main
 from papertrader import store
 from papertrader.__main__ import App
 from papertrader.store import Store
@@ -77,6 +78,30 @@ def test_restarted_within_the_two_minutes_still_picks_it_up(world, late, taken):
     put(conn, start_ts=T0 - late, end_ts=T0 + 7200)
     turn()
     assert bool(rig.t.runners) is taken
+
+
+def test_lost_contract_answer_is_asked_again(world, monkeypatch):
+    """查合约时断线，回话丢了：重连后再问一次，计划照常接进来。晚到的第二份回话不顶掉已经接进来的。"""
+    conn, rig, app, turn = world
+    asked = []
+    monkeypatch.setattr(rig.gw, "resolve", lambda p, then: asked.append(then))
+    put(conn)
+    turn(5)
+    assert len(asked) == 1  # 没到时候不重复问
+    rig.drop()
+    app.next_connect = 0
+    turn(3)
+    assert rig.t.ready and not rig.t.runners
+    app.asked["p" * 32] -= main.REASK
+    turn(3)
+    assert len(asked) == 2
+    asked[1](77, "STK", 0.01, "")
+    r = rig.r
+    r.state = "运行"
+    asked[0](0, "", 0.0, "找不到这只")
+    assert rig.r is r and r.state == "运行"
+    turn(2)
+    assert len(asked) == 2
 
 
 def test_commands(world):
