@@ -320,9 +320,10 @@
 
     var journal = state.tab === "journal";
     var topHtml = U.pageHead({
+      list: true,
       title: "记账",
       count: journal ? (d.journal || d.entries || []).length : null,
-      actionsHtml: U.button({ label: "导出", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }) +
+      actionsHtml: U.button({ label: "导出 CSV", cls: "dui-csv", href: "/api/bookkeeping/entries.csv?" + buildQuery(), tip: "导出当前区间记账 CSV" }) +
         (journal ? U.button({ label: "+ 记一笔", primary: true, attr: 'data-bk-open-add="1"', tip: "录入运营费用、资金成本或已分配分润" }) : ""),
       filtersHtml:
       U.segmented({
@@ -363,7 +364,7 @@
         ]
       }) : ""),
       toolsHtml: journal
-        ? U.input({ type: "text", dataAttr: 'data-bk-q="1"', placeholder: "代码或备注", value: state.query, tip: "按代码、科目或备注搜索" }) +
+        ? U.searchBox({ ariaLabel: "搜索代码、科目或备注", dataAttr: 'data-bk-q="1"', placeholder: "代码或备注", value: state.query, tip: "按代码、科目或备注搜索" }) +
           U.button({ label: "重置", attr: 'data-bk-reset="1"', tip: "重置过滤条件" }) +
           U.button({ label: "列", attr: 'data-bk-cols-btn="1" data-dt-cols-btn="1"', tip: "列设置" })
         : ""
@@ -372,7 +373,7 @@
     if (state.error) {
       bodyHtml = U.errorBlock({ message: state.error, retryAttr: 'data-bk-retry="1"' });
     } else if (state.loading && !state.data) {
-      bodyHtml = '<div class="dui-empty">加载中…</div>';
+      bodyHtml = U.stateBlock({ kind: "loading" });
     } else if (state.tab === "journal") {
       bodyHtml = renderJournalBody(d, U);
     } else {

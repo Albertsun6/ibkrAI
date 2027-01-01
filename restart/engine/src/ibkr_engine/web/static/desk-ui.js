@@ -71,10 +71,10 @@
   function inlineStats(items) {
     return '<div class="dui-stats">' +
       (items || []).map(function (it) {
-        var badge = it.badge ? ('<span class="dui-stat-badge">' + esc(it.badge) + "</span>") : "";
+        var badge = it.badge != null && it.badge !== "" ? ('<span class="dui-stat-badge">' + esc(it.badge) + "</span>") : "";
         return '<span class="dui-stat"' + tipAttr(it.tip) + ">" +
           '<span class="dui-stat-lbl">' + esc(it.label) + "</span>" +
-          '<span class="dui-stat-val ' + esc(it.cls || "") + '">' + esc(it.value) + "</span>" +
+          '<span class="dui-stat-val ' + esc(it.cls || "") + '">' + esc(it.value == null || it.value === "" ? "--" : it.value) + "</span>" +
           badge +
         "</span>";
       }).join("") +
@@ -82,18 +82,83 @@
   }
 
   /* 收起 / 展开。up：内容在按钮上方展开（页面最底下那条） */
-  function foldButton(open, attr, up) {
-    return '<button type="button" class="dui-fold" ' + attr + ' aria-expanded="' + !!open + '" data-ai-exempt="pure-visual">' + (open ? "收起 " : "展开 ") + (open === !up ? "▴" : "▾") + "</button>";
+  function foldButton(open, attr, up, controls) {
+    var link = controls ? ' aria-controls="' + esc(controls) + '"' : "";
+    return '<button type="button" class="dui-fold" ' + (attr || "") + link + ' aria-expanded="' + !!open + '" data-ai-exempt="pure-visual">' + (open ? "收起 " : "展开 ") + (open === !up ? "▴" : "▾") + "</button>";
   }
 
+  // 单选兼容原来的 value。多选传 values，空集合代表全部。页签由页面维护激活内容。
   function segmented(opts) {
-    var o = opts || {};
-    return '<div class="dui-seg"' + tipAttr(o.tip) + ">" +
-      (o.items || []).map(function (it) {
-        var on = String(o.value) === String(it.id);
-        return '<button type="button" ' + o.attr + '="' + esc(it.id) + '" class="' + (on ? "is-on" : "") + '"' + tipAttr(it.tip) + ">" + esc(it.label) + "</button>";
-      }).join("") +
-    "</div>";
+    var o = opts || {}, items = o.items || [], tabs = o.mode === "tabs", multi = o.mode === "multi";
+    var selected = items.findIndex(function (it) { return !it.disabled && String(o.value) === String(it.id); });
+    if (tabs && selected < 0) selected = items.findIndex(function (it) { return !it.disabled; });
+    var values = multi && Array.isArray(o.values) ? o.values.map(String) : [];
+    var group = tabs ? ' role="tablist"' : (o.label ? ' role="group"' : "");
+    return '<div class="dui-seg"' + group + labelAttr(o.label) + tipAttr(o.tip) + ">" +
+      items.map(function (it, index) {
+        var all = String(it.id) === (o.allId == null ? "all" : String(o.allId));
+        var on = multi ? (all ? !values.length : values.indexOf(String(it.id)) >= 0) : index === selected;
+        var attr = ' aria-pressed="' + on + '"';
+        if (tabs) {
+          attr = ' role="tab" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '"';
+          if (it.tabId) attr += ' id="' + esc(it.tabId) + '"';
+          if (it.panelId) attr += ' aria-controls="' + esc(it.panelId) + '"';
+        }
+        var count = it.count == null ? "" : '<span class="dui-seg-count">' + esc(it.count) + "</span>";
+        return '<button type="button" ' + (o.attr || "data-dui-choice") + '="' + esc(it.id) + '" class="' +
+          (on ? "is-on" : "") + '"' + tipAttr(it.tip) + attr + (it.disabled ? " disabled" : "") +
+          ">" + esc(it.label) + count + "</button>";
+      }).join("") + "</div>";
+  }
+
+  function toggleFilter(values, id, allId) {
+    var key = String(id), all = allId == null ? "all" : String(allId);
+    if (key === all) return [];
+    var set = new Set((values || []).map(String));
+    set.delete(all);
+    if (set.has(key)) set.delete(key);
+    else set.add(key);
+    return Array.from(set);
+  }
+
+  // 委托到稳定容器，重画页签时无需重复绑定。左右键只移焦，回车/空格沿用原生按钮。
+  var tabBindings = new WeakMap();
+  function bindTabs(host) {
+    if (tabBindings.has(host)) return tabBindings.get(host);
+    function move(ev) {
+      if (ev.defaultPrevented || ev.isComposing || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].indexOf(ev.key) < 0) return;
+      var btn = ev.target.closest && ev.target.closest('button[role="tab"]');
+      var group = btn && btn.parentElement;
+      if (!group || !group.matches('.dui-seg[role="tablist"]')) return;
+      var list = Array.prototype.filter.call(group.children, function (el) {
+        return el.matches('button[role="tab"]') && !el.disabled && !el.hidden && el.getAttribute("aria-disabled") !== "true";
+      });
+      var index = list.indexOf(btn);
+      if (index < 0) return;
+      var next = ev.key === "Home" ? 0 : ev.key === "End" ? list.length - 1 :
+        (index + (ev.key === "ArrowRight" ? 1 : -1) + list.length) % list.length;
+      ev.preventDefault();
+      list.forEach(function (el, i) { el.tabIndex = next === i ? 0 : -1; });
+      list[next].focus();
+    }
+    function reset(ev) {
+      var group = ev.target.closest && ev.target.closest('.dui-seg[role="tablist"]');
+      if (!group || group.contains(ev.relatedTarget)) return;
+      Array.prototype.forEach.call(group.children, function (el) {
+        if (el.matches('button[role="tab"]')) el.tabIndex = el.getAttribute("aria-selected") === "true" ? 0 : -1;
+      });
+    }
+    function dispose() {
+      if (tabBindings.get(host) !== dispose) return;
+      host.removeEventListener("keydown", move);
+      host.removeEventListener("focusout", reset);
+      tabBindings.delete(host);
+    }
+    tabBindings.set(host, dispose);
+    host.addEventListener("keydown", move);
+    host.addEventListener("focusout", reset);
+    return dispose;
   }
 
   function dateQuick(opts) {
@@ -115,10 +180,32 @@
       "</span>";
   }
 
+  function labelAttr(label) {
+    return label ? ' aria-label="' + esc(label) + '"' : "";
+  }
+
+  // 计数只表达已载入的范围。总数未知时不编造分母。
+  function resultCount(matched, loaded) {
+    if (!Number.isSafeInteger(matched) || matched < 0) return "--";
+    if (loaded == null || loaded === matched) return String(matched);
+    if (!Number.isSafeInteger(loaded) || loaded < matched) return "--";
+    return matched + " / " + loaded;
+  }
+
+  function searchBox(opts) {
+    var o = opts || {};
+    return input({
+      id: o.id, type: "search", value: o.value, dataAttr: o.dataAttr, disabled: o.disabled,
+      ariaLabel: o.ariaLabel || "搜索", tip: o.tip, placeholder: o.placeholder || "搜索",
+      cls: "dui-inp-find" + (o.cls ? " " + o.cls : "")
+    });
+  }
+
   function select(opts) {
     var o = opts || {};
     var attrs = o.id ? (' id="' + esc(o.id) + '"') : "";
     if (o.dataAttr) attrs += " " + o.dataAttr;
+    attrs += labelAttr(o.ariaLabel) + (o.disabled ? " disabled" : "");
     return '<select' + attrs + ' class="dui-sel ' + esc(o.cls || "") + '"' + tipAttr(o.tip) + ">" +
       (o.options || []).map(function (opt) {
         var sel = String(o.value) === String(opt.id) ? " selected" : "";
@@ -159,6 +246,7 @@
     var o = opts || {};
     var attrs = o.id ? (' id="' + esc(o.id) + '"') : "";
     if (o.dataAttr) attrs += " " + o.dataAttr;
+    attrs += labelAttr(o.ariaLabel) + (o.disabled ? " disabled" : "");
     if (o.step) attrs += ' step="' + esc(o.step) + '"';
     return '<input type="' + esc(o.type || "text") + '"' + attrs +
       ' class="dui-inp ' + esc(o.cls || "") + '"' +
@@ -172,7 +260,8 @@
     var cls = "dui-btn" + (o.primary ? " is-primary" : "") + (o.cls ? " " + o.cls : "");
     var attrs = o.id ? (' id="' + esc(o.id) + '"') : "";
     if (o.attr) attrs += " " + o.attr;
-    if (o.href) {
+    attrs += labelAttr(o.ariaLabel) + (o.disabled ? " disabled" : "");
+    if (o.href && !o.disabled) {
       return '<a href="' + esc(o.href) + '" download class="' + esc(cls) + '"' + attrs + tipAttr(o.tip) + ">" + esc(o.label) + "</a>";
     }
     return '<button type="button" class="' + esc(cls) + '"' + attrs + tipAttr(o.tip) + ">" + esc(o.label) + "</button>";
@@ -237,6 +326,19 @@
     return '<div class="dui-error" role="alert"><span>' + esc(o.message || "加载失败") + "</span>" + btn + "</div>";
   }
 
+  // 使用单一的加载、空数据、筛选为空、读取失败、延迟或断线状态。由页面绑定重试与清空。
+  function stateBlock(opts) {
+    var o = opts || {}, kind = o.kind;
+    var labels = { loading: "加载中", empty: "暂无数据", noMatch: "无匹配", stale: "数据延迟", offline: "已断开" };
+    if (kind === "error") return errorBlock(o);
+    if (!Object.prototype.hasOwnProperty.call(labels, kind)) kind = "empty";
+    var stale = kind === "stale" || kind === "offline";
+    var suffix = stale && o.asOf ? " · " + esc(o.asOf) : "";
+    var action = kind === "noMatch" && o.clearAttr ? button({ label: "清空筛选", attr: o.clearAttr }) : "";
+    return '<div class="dui-state is-' + (stale ? "stale" : kind) + '" role="status">' +
+      "<span>" + esc(o.message || labels[kind]) + suffix + "</span>" + action + "</div>";
+  }
+
   function ownersOn() { return !root.featureOn || root.featureOn("owners"); }
 
   function ownerInlineSelect(opts) {
@@ -264,13 +366,26 @@
   }
 
   /* 第一行：页名、条数 … 设置值、按钮；第二行：筛选 … 搜索、列。哪页用不到就空着，位置不变。 */
+  // 浏览器可能只滚到日期输入框里当前那一段，键盘切入时让整个控件可见。
+  if (root.document && root.document.addEventListener) {
+    root.document.addEventListener("focusin", function (ev) {
+      var el = ev.target, bar = el.closest && el.closest(".dui-list-filters");
+      if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+      var rect = el.getBoundingClientRect(), bounds = bar.getBoundingClientRect();
+      if (rect.left < bounds.left) bar.scrollLeft -= Math.ceil(bounds.left - rect.left);
+      else if (rect.right > bounds.right) bar.scrollLeft += Math.ceil(rect.right - bounds.right);
+    });
+  }
+
   function pageHead(opts) {
     var o = opts || {};
+    var filters = o.filtersHtml || "";
+    if (o.list && filters) filters = '<div class="dui-list-filters">' + filters + '</div>';
     return topPanel([
       '<h1 class="dui-page-title">' + esc(o.title) + "</h1>" +
         (o.count == null ? "" : '<span class="dui-muted" data-tip="' + esc(o.countTip || "总条数") + '"' + (o.countAttr ? " " + o.countAttr : "") + ">" + esc(o.count) + "</span>") +
         '<div class="dui-spacer">' + (o.metaHtml || "") + (o.actionsHtml || "") + "</div>",
-      (o.filtersHtml || "") + '<div class="dui-spacer">' + (o.toolsHtml || "") + "</div>"
+      filters + '<div class="dui-spacer">' + (o.toolsHtml || "") + "</div>"
     ]);
   }
 
@@ -494,7 +609,7 @@
     var closeAttr = o.closeAttr || 'data-dui-close="1"';
     var footHtml = o.footerHtml ? ('<div class="dui-modal-foot">' + o.footerHtml + "</div>") : "";
     return '<div class="dui-modal-mask" ' + maskAttr + ">" +
-      '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + (o.cls ? " " + esc(o.cls) : "") + '" role="dialog" aria-modal="true">' +
+      '<div class="dui-modal-card' + (o.wide ? " is-wide" : "") + (o.cls ? " " + esc(o.cls) : "") + '" role="dialog" aria-modal="true"' + labelAttr(o.ariaLabel || o.title) + '>' +
         '<div class="dui-modal-head">' +
           '<strong class="dui-modal-title">' + esc(o.title || "") + "</strong>" +
           (o.headHtml || "") + '<button type="button" class="dui-modal-x" ' + closeAttr + ' aria-label="关闭">×</button>' +
@@ -505,7 +620,45 @@
     "</div>";
   }
 
+  // 仅供普通查看和填写弹窗显式调用。关闭后调用返回函数。Esc 仍走 DeskCore 的弹层栈。
+  var modalBindings = new WeakMap();
+  function bindModalFocus(card, trigger) {
+    if (modalBindings.has(card)) return modalBindings.get(card);
+    var doc = card.ownerDocument, before = trigger || doc.activeElement;
+    function targets() {
+      var nodes = card.querySelectorAll("button, a[href], input, select, textarea, [tabindex]");
+      return Array.prototype.filter.call(nodes, function (el) {
+        return el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+          el.getClientRects().length && doc.defaultView.getComputedStyle(el).visibility === "visible";
+      });
+    }
+    function cycle(ev) {
+      if (ev.key !== "Tab" || ev.defaultPrevented || ev.isComposing || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      var list = targets(), idx = list.indexOf(doc.activeElement);
+      if (idx >= 0 && (ev.shiftKey ? idx > 0 : idx < list.length - 1)) return;
+      ev.preventDefault();
+      if (list.length) list[ev.shiftKey ? list.length - 1 : 0].focus();
+    }
+    function dispose() {
+      if (modalBindings.get(card) !== dispose) return;
+      card.removeEventListener("keydown", cycle);
+      modalBindings.delete(card);
+      if (before && before.isConnected && !before.disabled && typeof before.focus === "function") before.focus();
+    }
+    modalBindings.set(card, dispose);
+    card.addEventListener("keydown", cycle);
+    var first = targets()[0];
+    if (first) first.focus();
+    return dispose;
+  }
+
   root.DeskUI = {
+    resultCount: resultCount,
+    searchBox: searchBox,
+    toggleFilter: toggleFilter,
+    bindTabs: bindTabs,
+    stateBlock: stateBlock,
+    bindModalFocus: bindModalFocus,
     esc: esc,
     fmtNum: fmtNum,
     fmtQty: fmtQty,

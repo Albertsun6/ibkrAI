@@ -240,9 +240,10 @@ for (const file of process.argv.slice(1)) {
 
 // 1) 持仓概览展开与折叠态：excess_liquidity -> 距强平，cushion -> 缓冲，绝不出现可用资金/安全垫
 w.DeskBooks.open("positions");
-const ovExpanded = el("pos-overview").innerHTML;
-assert(ovExpanded.includes("距强平") && ovExpanded.includes("缓冲"), ovExpanded);
-assert(!ovExpanded.includes("可用资金") && !ovExpanded.includes("安全垫"), ovExpanded);
+const ovCompact = el("pos-overview").innerHTML;
+assert(ovCompact.includes("pos-ov-mini") && ovCompact.includes('aria-expanded="false"'), ovCompact);
+assert(ovCompact.includes("距强平") && ovCompact.includes("缓冲"), ovCompact);
+assert(!ovCompact.includes("可用资金") && !ovCompact.includes("安全垫"), ovCompact);
 w.DeskTable.applyPreset("positions", "risk", w.DeskBooks.posSchema);
 assert(el("books-th").innerHTML.includes(">DTE<") && !el("books-th").innerHTML.includes("离到期天数"), el("books-th").innerHTML);
 
@@ -275,6 +276,7 @@ console.log("BOOKS_GLOSSARY_OK");
             str(STATIC / "page-lifecycle.js"),
             str(STATIC / "desk-core.js"),
             str(STATIC / "desk-table.js"),
+            str(STATIC / "desk-ui.js"),
             str(STATIC / "desk-books-overview.js"),
             str(STATIC / "desk-books-orders.js"),
             str(STATIC / "desk-books.js"),

@@ -420,14 +420,19 @@
       (ctx.followDisplayList ? ctx.followDisplayList() : []).forEach(function (sym) { seen[sym] = 1; });
       total.textContent = String(Object.keys(seen).length);
     }
-    host.innerHTML = names.map(function (name) {
+    if (!window.DeskUI) return;
+    var items = names.map(function (name) {
       var cnt = 0;
       if (name === "关注") cnt = ctx.followDisplayList ? ctx.followDisplayList().length : 0;
       else if (name === "全部") cnt = rows.length;
       else cnt = rows.filter(function (r) { return ctx.rowInGroup ? ctx.rowInGroup(r, name) : (r && r.group === name); }).length;
-      return '<button type="button" class="pill' + (name === group ? " on" : "") + '" data-g="' + esc(name) + '">' +
-        esc(name) + ' <span class="pill-cnt num">' + esc(cnt) + "</span></button>";
-    }).join("");
+      return { id: name, label: name, count: cnt };
+    });
+    var html = window.DeskUI.segmented({ attr: "data-g", label: "选股分组", value: group, items: items });
+    if (window.DeskCore && DeskCore.patchHtmlIfChanged) {
+      DeskCore.bindTableInteraction(host);
+      DeskCore.patchHtmlIfChanged(host, html, { deferWhilePressed: true });
+    } else host.innerHTML = html;
   }
 
   function renderHead(ctx) {

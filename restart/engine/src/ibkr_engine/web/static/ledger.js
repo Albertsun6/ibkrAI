@@ -256,12 +256,13 @@
 
     var listed = d && { pnl: d.round_trips, daily: d.by_day, positions: d.open_lots, symbol: d.by_symbol, fills: d.fills }[activeTab];
     return U.pageHead({
+      list: true,
       title: "报告",
       count: listed ? listed.length : null,
       metaHtml: U.inlineStats(statItems),
       actionsHtml:
         U.button({ label: "日报", attr: 'data-daily-open="1" data-ai-exempt="pure-visual"' }) +
-        U.button({ label: "导出 CSV", href: csvHref(), tip: "导出当前视图 CSV" }) +
+        U.button({ label: "导出 CSV", cls: "dui-csv", href: csvHref(), tip: "导出当前视图 CSV" }) +
         U.button({ label: "导出 HTML", href: "/api/reports/subbook.html?" + buildSubbookQs(), tip: "按当前筛选导出整份报告，断网可看，可直接发给别人" }) +
         U.button({ label: flexSyncing ? "同步中…" : "同步", attr: 'data-sb-sync-flex="1"', tip: "拉取 IBKR Flex 日结对账单" }) +
         U.button({ label: syncing ? "对账中…" : "对账", attr: 'data-sb-sync="1"', tip: "同步当前会话实时成交" }),
@@ -303,9 +304,8 @@
         to: timeTo,
         tip: "按美东交易时段筛选成交明细"
       }),
-      toolsHtml:
-      U.input({
-        type: "text",
+      toolsHtml: U.searchBox({
+        ariaLabel: "搜索代码或公司简称",
         dataAttr: 'data-sb-sym="1"',
         cls: "dui-inp-sym",
         placeholder: "代码",
@@ -583,9 +583,9 @@
     var topHtml = renderTop(d, U);
     var bodyHtml = "";
     if (loadError) {
-      bodyHtml = U.errorBlock({ message: loadError, retryAttr: 'data-sb-retry="1"' });
+      bodyHtml = U.stateBlock({ kind: "error", message: loadError, retryAttr: 'data-sb-retry="1"' });
     } else if (loading && !subData) {
-      bodyHtml = '<div class="dui-empty">加载中…</div>';
+      bodyHtml = U.stateBlock({ kind: "loading" });
     } else if (activeTab === "best_time" && root.LedgerTimeView && root.LedgerTimeView.renderHtml) {
       bodyHtml = root.LedgerTimeView.renderHtml(paint, {
         embedded: true,

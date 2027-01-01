@@ -403,8 +403,17 @@
   }
 
   function setBasis(b, onPaint) {
-    state.basis = b || "entry";
+    var next = b === "exit" ? "exit" : "entry";
+    var focused = document.activeElement && document.activeElement.hasAttribute("data-lt-basis");
+    if (state.basis !== next) state.data = null;
+    state.basis = next;
     load(onPaint);
+    // 异步返回只替换 lt-root，嵌入模式的口径按钮在外层页头。
+    if (typeof onPaint === "function") onPaint();
+    if (focused) {
+      var button = document.querySelector('#ledger-root [data-lt-basis="' + next + '"]');
+      if (button) button.focus();
+    }
   }
 
   function afterMount(host, onPaint) {

@@ -1,0 +1,93 @@
+/* 行情与账本共用两行页头。长指标和筛选单独滚动，右侧操作留在视口内。 */
+.desk-body.desk-legacy .pages:has(> :is(#page-returns, #page-news).is-active) { padding: 0; }
+#page-returns #ledger-panel, #page-news > .panel.grow, #bookkeeping-root {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  gap: 0;
+  background: var(--c-bg);
+}
+#page-returns #ledger-panel { padding-bottom: 40px; }
+:is(#ledger-root, #bookkeeping-root) > .dui-tablewrap, #news-scroll {
+  border: 0;
+  border-radius: 0;
+}
+:is(#ledger-root, #bookkeeping-root, #news-dui-bar) > .dui-top {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 2px 10px 5px;
+  border: 0;
+  border-bottom: 1px solid var(--c-head-line);
+  border-radius: 0;
+}
+:is(#ledger-root, #bookkeeping-root, #news-dui-bar) .dui-top-row {
+  height: var(--search-h);
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+:is(#ledger-root, #bookkeeping-root, #news-dui-bar) .dui-top-row:first-child .dui-spacer {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.dui-list-filters, :is(#ledger-root, #news-dui-bar) .dui-top-row .dui-stats {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.dui-list-filters > *, :is(#ledger-root, #news-dui-bar) .dui-stats > .dui-stat { flex: none; }
+:is(#ledger-root, #news-dui-bar) .dui-top-row .dui-stats { gap: var(--space-4); }
+.dui-top-row .dui-spacer:has(> .dui-inp-find) { position: relative; }
+:is(#ledger-root, #bookkeeping-root, #news-dui-bar, #vList, #vBooks) .dui-seg > .is-on {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dui-top-row .dui-spacer:has(> .dui-inp-find)::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  width: var(--search-icon);
+  height: var(--search-icon);
+  background: var(--c-text-2);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' stroke='black' fill='none' stroke-width='1.6'%3E%3Ccircle cx='9' cy='9' r='5.5'/%3E%3Cpath d='M13 13l3.5 3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+:is(#ledger-root, #bookkeeping-root, #news-dui-bar) .dui-top-row input.dui-inp-find {
+  height: var(--search-h);
+  width: clamp(150px, 17vw, var(--search-w));
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  padding: 0 14px 0 calc(23px + var(--search-icon));
+  font-size: var(--fs-search);
+  background: var(--c-muted);
+}
+.dui-top-row input.dui-inp-find::placeholder { color: var(--c-text-2); }
+:is(#ledger-root, #bookkeeping-root, #news-dui-bar) .dui-top-row input.dui-inp-find:focus {
+  border-color: var(--c-active-line);
+  background: var(--c-bg);
+}
+#books-global-cancel { margin-inline-end: 12px; }
+.dui-btn.dui-csv {
+  display: inline-flex;
+  gap: 5px;
+  height: 28px;
+  font-weight: var(--fw-medium);
+  color: var(--c-text);
+  font-variant-numeric: tabular-nums;
+}
+.dui-btn.dui-csv[hidden] { display: none; }
+.dui-btn.dui-csv::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M10 3.5v8.5M6.5 8.8 10 12.3l3.5-3.5M4 14.5v1.5h12v-1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dui-csv:disabled { opacity: .55; cursor: not-allowed; }

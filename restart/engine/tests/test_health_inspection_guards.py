@@ -728,6 +728,16 @@ setTimeout(() => {
   const btHtml = hostLedger.innerHTML;
   if (countRows(btHtml) !== 2) throw new Error("returns best_time top rows != 2 (double topbar!): " + countRows(btHtml));
   if (!btHtml.includes("data-lt-basis")) throw new Error("returns best_time missing inline basis switch");
+  // 子表刷新并不会重绘外层页头，切换口径时必须同步更新选中态。
+  for (const basis of ["exit", "entry", "exit"]) {
+    hostLedger._listeners.click({
+      target: { closest: sel => sel === "[data-lt-basis]" ? { getAttribute: () => basis } : null }
+    });
+    const button = hostLedger.innerHTML.split('data-lt-basis="' + basis + '"')[1].split(">")[0];
+    if (!button.includes('class="is-on"') || !button.includes('aria-pressed="true"')) {
+      throw new Error("stale embedded time basis: " + basis);
+    }
+  }
 
   // 3) #screener 默认态：严格 2 行顶栏，默认收起 4x2 高级区间网格
   const sState = { source: "picks", preset: 0, sectors: [], cap: ["100", ""], pe: ["", ""], dy: ["", ""], adr20: ["3", ""], ivr: ["", ""], spread: ["", "0.25"], rs: ["", ""], liq: ["6", ""], page: 0 };
