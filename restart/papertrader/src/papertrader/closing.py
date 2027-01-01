@@ -246,13 +246,15 @@ def clear(t: Any, r: Any, net: int) -> bool:
         _say(t, r, NO_SHARES)
         return False
     extra = [o for o in r.open(t) if spare(o)]
-    hung = [o for o in extra if o.ending]  # 有一张还没确认撤掉：平仓单反正发不了，后来补的先留着，不然其余的股一直裸着
-    for o in hung or extra:
-        if o.state == "live" and not hung:  # 挂得上，是自己要撤的，不算没挂上
-            r.job.covers = 0
-        t.cancel(o)
+    hung, j, now = [o for o in extra if o.ending], r.job, t.now()  # 有一张还没确认撤掉：平仓单反正发不了，后来补的先留着，不然其余的股一直裸着
+    j.gap = 0.0 if hung else j.gap or now
+    if hung or not extra or not j.pull or now - j.gap > SLOW or sum(o.qty - o.sold for o in extra) >= room(t, r, net):  # 再撤一轮之前先补齐，一起撤：撤到一半又补、补了又撤，撤单慢的时候永远平不掉
+        for o in hung or extra:
+            if o.state == "live" and not hung:  # 挂得上，是自己要撤的，不算没挂上
+                j.covers = 0
+            t.cancel(o)
     if extra:
-        r.job.pull = r.job.pull or t.now()
+        j.pull = j.pull or now
         look_again(t, r, extra)
         _slow(t, r, r.job.pull, NO_CANCEL)
         return False

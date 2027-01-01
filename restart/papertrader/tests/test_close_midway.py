@@ -8,7 +8,7 @@ from decimal import Decimal as D
 import pytest
 from fakeib import T0, Rig, plan
 from test_close import LIST, Eye, bought, finished, flat, told
-from test_close_more import Slow, sent
+from test_close_more import Slow, hide, sent
 
 from papertrader.store import Store
 
@@ -183,3 +183,73 @@ def test_entry_fills_on_the_way_down_while_its_cancel_hangs(rig, step):
         except AssertionError:
             pytest.fail(f"反手 {rig.ib.pos}，之前止损比持仓多了 {over} 秒")
         over = over + 1 if rig.covered() > rig.ib.pos else 0
+
+
+@pytest.mark.parametrize("dead_for", [0, 7, 40])
+@pytest.mark.parametrize("slow", [0, 2, 3, 4, 6, 12])
+def test_slow_cancels_do_not_keep_it_from_closing(rig, slow, dead_for):
+    """撤单都要 slow 秒才处理，头一张补的止损再多哑一阵：不能补了撤、撤了补，一直平不掉。"""
+    bought(rig)
+    entry = min((x for x in rig.live("entry") if x.side > 0), key=lambda x: abs(x.price - 100.6))
+    s = Slow(rig, cancel=3)
+    flat(rig)
+    eye = Eye(rig).go(1)
+    rig.ib.fill(entry, 40, entry.price)
+    rig.gw.pump(0)
+    while not rig.live("solo"):
+        eye.go(1)
+    s.wait = {"cancel": slow}
+    dead, cancel, until = rig.live("solo")[0].oid, rig.ib._cancel, rig.ib.now + dead_for
+    rig.ib._cancel = lambda i: None if i == dead and rig.ib.now < until else cancel(i)
+    for _ in range(dead_for + 60):
+        eye.go(1)
+        if rig.ib.pos == 0:
+            break
+    assert rig.ib.pos == 0 and eye.worst <= 4 and sent(rig, "solo") <= 5, (rig.ib.pos, eye.worst, sent(rig, "solo"))
+
+
+def test_cancel_lost_in_a_drop_is_sent_again(rig):
+    """平时撤多出来的单独止损时正好断线，撤单丢了：重连后要再撤，不能两份止损一直都在。"""
+    bought(rig)
+    t, o = rig.t, None
+    entry = min((x for x in rig.live("entry") if x.side > 0), key=lambda x: abs(x.price - 100.6))
+    rig.ib.hang = {"solo"}
+    eye = Eye(rig)
+    rig.ib.fill(entry, 30, entry.price)  # 进场单成交一部分：先补一张单独的，撤了进场单再另配一组
+    rig.gw.pump(0)
+    for _ in range(20):
+        eye.go(1)
+        o = next((x for x in t.orders.values() if x.kind == "solo" and x.ending and x.state == "live"), None)
+        if o:
+            break
+    assert o, "没碰到要撤的单独止损"
+    rig.ib.hang = set()
+    rig.drop()
+    rig.ib.now += 5
+    rig.ts = int(rig.ib.now) // 5 * 5
+    rig.connect()
+    eye.go(15)
+    assert rig.covered() == rig.ib.pos == 130, (rig.covered(), rig.ib.pos)
+
+
+def test_entry_just_filled_and_its_stop_missed_by_the_list(rig):
+    """进场单成交了、明细还没到，这时一份名单又漏了它附带的止损：另补一张以后，几秒内认出原来那张、撤掉多的。"""
+    bought(rig)
+    entry = min((x for x in rig.live("entry") if x.side > 0), key=lambda x: abs(x.price - 100.6))
+    rig.wait(10, 100.6)
+    child = next(x for x in rig.t.orders.values() if x.parent == entry.oid and x.trigger)
+    say, late = rig.ib.say, []
+    rig.ib.say = lambda n, *a: late.append((n, a)) if n in ("execDetails", "position", "orderStatus") else say(n, *a)
+    rig.ib.fill(entry, 100, entry.price)
+    hide(rig, rig.ib.book[child.oid], 1)
+    rig.gw.refresh()
+    rig.gw.pump(0)
+    rig.asked = rig.ib.now  # 下一份例行名单要隔一阵
+    rig.ib.say = say
+    for n, a in late:
+        say(n, *a)
+    eye, over = Eye(rig), 0
+    for _ in range(40):
+        eye.go(1)
+        over += rig.covered() > rig.ib.pos
+    assert rig.covered() == rig.ib.pos and over <= 6, (rig.covered(), rig.ib.pos, over)

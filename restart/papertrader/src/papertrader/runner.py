@@ -248,6 +248,7 @@ class Job:
     losses: int = 0                 # 平仓单发出去没回音、查了也没有，有过几次
     begun: float = 0.0              # 从什么时候开始平
     many: float = 0.0               # 止损总数从什么时候起比手里的多
+    gap: float = 0.0                # 撤单都有了回话、手里还有补的止损没撤，从什么时候起
     pull: float = 0.0               # 为了发平仓单，从什么时候起在撤补的止损
     told: dict[str, tuple[str, float]] = field(default_factory=dict)  # 提醒过什么：原因 → 原话、时间
 
@@ -625,6 +626,9 @@ class Runner:
             for o in work:
                 t.cancel(o)
             return 0
+        for o in work:  # 撤单没回话（可能断线时丢了），隔 5 秒再撤，不然两份止损一直都在
+            if o.ending:
+                t.cancel(o)
         s, room = (1 if held > 0 else -1), abs(held)
         stop, goal = self.rules.levels(key, s)
         wait = now < self.retry_at

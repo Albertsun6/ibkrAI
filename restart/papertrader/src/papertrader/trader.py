@@ -25,6 +25,7 @@ GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
 TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
 APART = 2           # 两份名单隔多久都没有它，就先撤它
+RECHECK = 10        # 当它没了以后，再核多久
 GIVE = 30           # 名单里没有、撤单也没回话的，等多久才算没了：真没了的话盈透会马上回「找不到」
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
@@ -563,7 +564,7 @@ class Trader:
                 if o.ending or at - o.missed >= APART:
                     self.cancel(o)
             elif not o.done and o.state != "dead" and (sure or o.missing or at - o.changed > 5):
-                o.unlisted, o.lost = True, o.state == "new"
+                o.unlisted, o.lost, o.missed = True, o.state == "new", at
                 if o.lost:
                     log.warning("%s 发出去没回音", o.ref)
                     if closes and o.kind == "close":  # 先让止损补上，隔一会儿再发，越隔越久
@@ -735,7 +736,7 @@ class Trader:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
         self.afford.tick()
-        if self.ready and abs(now - self.asked) >= APART and any(o.missing and abs(now - o.missed) >= APART and not o.done and o.state == "live" for o in self.orders.values()):
+        if self.ready and abs(now - self.asked) >= APART and any(APART <= abs(now - o.missed) and (o.missing and not o.done and o.state == "live" or o.trigger and o.unlisted and o.state == "dead" and abs(now - o.missed) < RECHECK) for o in self.orders.values()):  # 刚当它没了的止损也再核几遍，还在的话马上认回来
             self.asked = now
             self.gw.refresh(later=True)
         for r in self.runners.values():
