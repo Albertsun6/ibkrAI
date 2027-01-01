@@ -78,7 +78,7 @@
   function buttons(p) {
     var U = root.DeskUI, id = esc(p.plan_id);
     if (p.state === "已结束") return "";
-    var on = active(p) && !p.run.kept, closing = on && /^(平仓中|撤单中)/.test(p.run.doing), off = on ? "" : " disabled", early = starting(p), late = ctx.now() >= p.end_ts - 30, wait = p.run && p.run.kept ? "正在留仓" : "开始后能用";  // 没开始也摆出来，灰的
+    var on = active(p) && !p.run.kept, closing = on && /^(平仓中|撤单中|核对中)/.test(p.run.doing), off = on ? "" : " disabled", early = starting(p), late = ctx.now() >= p.end_ts - 30, wait = p.run && p.run.kept ? "正在留仓" : "开始后能用";  // 没开始也摆出来，灰的
     return (closing ? "" : U.button({ label: on && p.run.held ? "恢复" : "停止", cls: on && p.run.held ? "" : "is-danger", attr: 'data-atr-hold="' + id + '"' + (early ? "" : off) + ATTR, tip: early ? "还没下单，这条直接取消" : !on ? wait : p.run.held ? "重新挂进场单" : "不再挂新单，手里的照常等止盈止损" })) +
       (closing ? "" : U.button({ label: "修改", attr: 'data-atr-edit="' + id + '"' + (late ? " disabled" : off) + ATTR, tip: late ? "到截止时间了，不能再改" : on ? "改价位、股数、截止，在盈透原来的单上改" : wait })) +
       U.button({ label: "留仓", attr: 'data-atr-keep="' + id + '"' + (late || closing || !paper().connected ? " disabled" : off) + ATTR, tip: late ? "到截止时间了，来不及留仓" : on ? "撤掉全部挂单，止损也撤，手里的留着" : wait }) +

@@ -14,6 +14,7 @@ from test_orderd_server import group, one
 from ibkr_engine.orderd import ledger as L
 from ibkr_engine.orderd import server as S
 from ibkr_engine.orderd.ask import account_tag, ask, stock
+from ibkr_engine.orderd.client import read_status
 from ibkr_engine.orderd.ids import OrderIds
 from ibkr_engine.orderd.place import Place
 
@@ -36,9 +37,9 @@ class Desk:
         self.thread = threading.Thread(target=self.srv.run, daemon=True)
         self.thread.start()
         end = time.monotonic() + 6
-        while not self.srv.ready and time.monotonic() < end:
+        while not (self.srv.ready and read_status(self.place.status)["ready"]) and time.monotonic() < end:  # 提问看的是状态文件，它比 ready 晚写一步
             time.sleep(0.02)
-        assert self.srv.ready, self.srv.why
+        assert self.srv.ready and read_status(self.place.status)["ready"], self.srv.why
 
     def off(self):
         self.srv.stop()

@@ -16,6 +16,7 @@ from typing import Any
 from autotrade import rules, signals, spec
 from ibkr_engine.grid.auto_trade import latest
 from ibkr_engine.grid.paper import TAKEN
+from papertrader.runner import Job
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS book (id INTEGER PRIMARY KEY CHECK (id = 1), at REAL NOT NULL, data BLOB NOT NULL);
@@ -65,7 +66,11 @@ class Store:
                 if r.away and r.running:
                     r.away["back"] = 0.0  # 查到一半重开的，并进这一次
             if code != CODE:
+                for o in t.orders.values():  # 旧版没记是不是名单漏报才当没了：平仓时名单里又有就认回来
+                    o.unlisted = o.unlisted or o.state == "dead" and o.filled < o.qty
                 for r in t.runners.values():
+                    if r.job:  # 旧版的平仓做到一半：从核对重新开始
+                        r.job = Job(r.job.what, r.job.price, tried=r.job.tried)
                     if r.running and not r.kept:
                         r.trouble("程序更新过，核对后再恢复")
 

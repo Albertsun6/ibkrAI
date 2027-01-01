@@ -18,7 +18,7 @@ from typing import Any
 from ibkr_engine.grid import paper as switch
 from ibkr_engine.orderd.place import Place
 from papertrader import afford, guard, live
-from papertrader.gateway import LOST, Gateway
+from papertrader.gateway import Gateway
 from papertrader.runner import LATE
 from papertrader.store import COMMAND_TTL, Store, replaced
 from papertrader.trader import Trader, same_contract
@@ -133,7 +133,8 @@ class App:
             self.gw.connect()
         elif self.gw.alive() and not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
             self._reset(now)
-        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.torn else LOST):  # 要的一直没给全
+        elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.torn else self.gw.patience):  # 要的一直没给全
+            self.gw.slips += self.gw._hurry()
             self._reset(now)
         self.gw.pump(wait)
         if self.gw.alive() and self.gw.up and self.t.connected and self.gw.stalled():  # 先看排着的回话，电脑睡醒时不算卡住

@@ -79,6 +79,9 @@ class FakeIB:
         self.hang: set[str] = set()         # 这几种撤单不回话，单子还活着
         self.unknown: set[str] = set()      # 这几种撤单回「找不到这张单」，其实还活着
         self.missed: set[str] = set()       # 成交明细里漏掉的成交编号
+        self.silent: set[int] = set()       # 收到了不回话的请求
+        self.lose: set[str] = set()         # 这几种新单半路丢了，不收也不吭声
+        self.no_trace = False               # 撤一张已经了结的，说「找不到这张单」
         self.says: dict[int, str] = {}      # 挂单列表里把这张单报成什么状态
         self.perm: dict[int, int] = {}      # 永久编号和我们记的不一样的
         self.taken = self.fresh = 0         # 别的程序用到的号；问新号时答什么（0 = 照实答）
@@ -92,6 +95,8 @@ class FakeIB:
     # ---------- 网络那头 ----------
     def receive(self, mid: int, body: bytes, proto: bool) -> None:
         self.wire.append(mid)
+        if mid in self.silent:
+            return
         if mid == PLACE:
             assert proto
             r = PlaceOrderRequest_pb2.PlaceOrderRequest()
@@ -152,6 +157,8 @@ class FakeIB:
         kind = x.ref.rsplit("-", 1)[-1]
         if old is None and x.oid <= self.taken:  # 别的程序用过更大的号
             return self.say("error", x.oid, 0, 103, "Duplicate order id", "")
+        if kind in self.lose and old is None:
+            return None
         if kind in self.reject:
             code, text = self.reject[kind]
             return self.say("error", x.oid, 0, code, text, "")
@@ -188,6 +195,8 @@ class FakeIB:
 
     def _cancel(self, oid: int) -> None:
         x = self.book.get(oid)
+        if self.no_trace and x is not None and x.state in ("dead", "filled"):
+            return self.say("error", oid, 0, 10147, "OrderId that needs to be cancelled is not found.", "")
         if x is None or x.state in ("dead", "filled"):
             return self.say("error", oid, 0, 10148, "OrderId that needs to be cancelled cannot be cancelled", "")
         kind = x.ref.rsplit("-", 1)[-1]
