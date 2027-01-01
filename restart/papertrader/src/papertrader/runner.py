@@ -672,7 +672,7 @@ class Runner:
                 hushed += q
                 for o in have.values():
                     t.cancel(o)
-            if min(q, sure) > 0 and not wait and not torn and not any(o.ending for o in have.values()):  # 有正在撤的，等撤完换个组名重新配；止损先补单独的
+            if min(q, sure) > 0 and not wait and not torn and not any(o.ending or o.missing for o in have.values()):  # 有正在撤的，等撤完换个组名重新配；止损先补单独的
                 new = self._trio(t, key, s, q, stop, goal, oca=oca, skip=have)
                 for o in new:
                     o.group = next((x.group for x in groups[oca] if x.group), "")

@@ -24,7 +24,7 @@ from papertrader import back, guard
 log = logging.getLogger("papertrader")
 SYNC = {"positions", "account", "execs", "orders"}
 LOST = 60       # 要了多久还没给全，当作丢了
-RUSH = 10       # 有计划在平仓时，只等这么久；断开重来还不行，下次等两倍，最多到 LOST
+RUSH = 10       # 有计划在平仓、有单子要查清时，只等这么久；断开重来还不行，下次等两倍，最多到 LOST
 ASKS = 900_000_000  # 查询编号从这里起，和单号分开两段，报错才不会送错地方
 TAGS = "NetLiquidation,ExcessLiquidity"
 
@@ -230,9 +230,12 @@ class Gateway(EWrapper):
     def patience(self) -> float:
         return min(LOST, RUSH * 2**self.slips) if self._hurry() else LOST
 
-    def _hurry(self) -> bool:
-        """有计划在平仓，等着用。平时的超时不算进它的次数。"""
+    def _closing(self) -> bool:
         return any(r.job and r.running and not r.kept for r in self.t.runners.values())
+
+    def _hurry(self) -> bool:
+        """有计划在平仓、有单子要查清，等着用。平时的超时不算进它的次数。"""
+        return self._closing() or any((o.missing or o.unsure) and not o.done and o.state == "live" for o in self.t.orders.values())
 
     def _done(self, what: str, rid: int = 0) -> None:
         if not self.up or what in ("orders", "execs", "held") and (what != self.phase or rid != self.rid):  # 上一条连接、上一份晚到的
@@ -252,6 +255,7 @@ class Gateway(EWrapper):
                 self.client.reqPositionsMulti(self._wait("held"), self.client.accounts[0], "")
             else:
                 self._wait("")
+                self.slips = self.slips if self._closing() else 0
         elif what == "held":
             self.client.cancelPositionsMulti(rid)
             self._wait("")

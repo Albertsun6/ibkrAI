@@ -327,7 +327,7 @@ class Trader:
                 r.kept["turn"] = 0  # 上一条连接、上次运行查的不算
             closing.doubt(self, r, 0)
         for o in self.orders.values():
-            o.unfound, o.unsure, o.missing, o.heard = 0, 0, False, 0.0  # 连上先全部查一遍，上次等的那一轮不会再来了
+            o.unfound, o.unsure, o.heard = 0, 0, 0.0  # 连上先全部查一遍，上次等的那一轮不会再来了。missing 留着：断线前后两份名单都没有，就是没了
         self.span.clear()
         self.next_id = max(self.next_id, next_id)
 

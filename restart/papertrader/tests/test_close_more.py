@@ -586,3 +586,59 @@ def test_limit_close_stuck_on_its_stop_is_told(rig):
     rig.ib.hang = {"stop"}
     eye.go(20)
     assert rig.covered() == 100 and any("撤单没确认" in x for x in told(rig))
+
+
+@pytest.mark.parametrize("quiet", [0, 1, 3])
+def test_stop_gone_while_offline_is_put_back_soon(rig, quiet):
+    """断线时止损被撤了：重连后几秒内补回来；接着要的名单不回音，也只多等一次断开重来。"""
+    bought(rig)
+    rig.wait(30, 100.6)
+    slow = Slow(rig)
+    eye = Eye(rig)
+    rig.drop()
+    rig.ib.kill(mine(rig, "guard"))
+    rig.ib.now += 8
+    rig.ts = int(rig.ib.now) // 5 * 5
+    rig.connect()
+    receive, left = rig.ib.receive, [quiet]
+
+    def lost(mid, body, proto):
+        if mid == LIST and left[0]:
+            left[0] -= 1
+            return
+        receive(mid, body, proto)
+
+    rig.ib.receive = lost
+    for _ in range(60):
+        eye.go(1)
+    assert rig.covered() == 100 and eye.worst <= (5 if not quiet else 20 * quiet), (eye.worst, slow.drops)
+
+
+def test_whole_group_gone_while_offline_gets_a_new_name(rig):
+    """断线时止盈、止损、到点单都被撤了：等查清了整组换个名字重挂，不往旧组里补。"""
+    bought(rig)
+    rig.wait(30, 100.6)
+    old = {mine(rig, k).oca for k in ("take", "guard", "clock")}
+    rig.drop()
+    for k in ("take", "guard", "clock"):
+        rig.ib.kill(mine(rig, k))
+    rig.ib.now += 8
+    rig.ts = int(rig.ib.now) // 5 * 5
+    rig.connect()
+    before = len(rig.ib.sent)
+    eye = Eye(rig).go(10)
+    new = [x.order for x in rig.ib.sent[before:] if x.order.orderRef.endswith(("take", "stop", "guard", "clock")) and not x.order.parentId]
+    assert rig.covered() == 100 and eye.worst <= 4 and not rig.r.holds
+    assert new and not {x.ocaGroup for x in new} & old
+
+
+def test_busy_change_waits_only_ten_seconds_for_a_lost_answer(rig):
+    """没在平仓时，改单说还在处理、接着的核对没回音：10 秒就断开重来。"""
+    bought(rig)
+    rig.wait(30, 100.6)
+    o = rig.t.orders[mine(rig, "guard").oid]
+    rig.ib.silent = {LIST}
+    o.before = {}
+    rig.t.on_error(o.oid, *BUSY)
+    rig.ib.now += 11
+    assert rig.gw.stalled()
