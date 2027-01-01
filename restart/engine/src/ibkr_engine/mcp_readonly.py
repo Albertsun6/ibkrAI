@@ -102,7 +102,7 @@ TOOLS: list[dict[str, Any]] = [
                 "expiry": {"type": "string", "description": "可选到期日 YYYYMMDD 或 YYYY-MM-DD"},
                 "strike": {"type": "number", "description": "可选行权价，如 140"},
                 "right": {"type": "string", "enum": ["C", "P"], "description": "可选期权方向：C(看涨 Call) 或 P(看跌 Put)"},
-                "con_id": {"type": "integer", "description": "可选精确期权合约 conId"},
+                "con_id": {"type": "integer", "description": "可选：同一行权价有几个合约时指定哪一个，要和 expiry、strike、right 一起给"},
                 "center_strike": {"type": "number", "description": "可选中心行权价"},
             },
             "required": ["symbol"],
@@ -262,10 +262,10 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "mode": {"type": "string", "enum": ["trades", "best_time"], "description": "查询模式：trades(交易历史) | best_time(最佳时间盈亏)"},
-                "preset": {"type": "string", "description": "可选时间预设：today / 7d / 30d / ytd / all"},
+                "preset": {"type": "string", "description": "可选时间预设：today(最近一个成交日) / week(本周) / 7d / 30d / month(本月) / quarter / ytd / all"},
                 "start_date": {"type": "string", "description": "可选起始日期 YYYY-MM-DD"},
                 "end_date": {"type": "string", "description": "可选截止日期 YYYY-MM-DD"},
-                "session": {"type": "string", "description": "trades 时可选美东时段过滤：all / overnight / pre / rth / post"},
+                "session": {"type": "string", "description": "trades 时可选美东时段过滤：all / overnight(夜盘) / pre(盘前) / rth(正常盘，可细分 open_1h / midday / power_hour) / post(盘后)"},
                 "side": {"type": "string", "description": "trades 时可选方向过滤：all / BUY / SELL"},
                 "trader": {"type": "string", "description": "可选交易人 ID 过滤（默认 all）"},
                 "symbol": {"type": "string", "description": "可选股票代码过滤"},
@@ -283,7 +283,7 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "mode": {"type": "string", "enum": ["bookkeeping", "subbook", "people"], "description": "查询模式：bookkeeping(多人记账) | subbook(多人分账) | people(成员列表)"},
-                "preset": {"type": "string", "description": "可选时间预设：7d / 30d / ytd / all"},
+                "preset": {"type": "string", "description": "可选时间预设：week(本周) / 7d / 30d / month(本月) / quarter / ytd / all"},
                 "start_date": {"type": "string", "description": "可选起始日期 YYYY-MM-DD"},
                 "end_date": {"type": "string", "description": "可选截止日期 YYYY-MM-DD"},
                 "person": {"type": "string", "description": "bookkeeping 时可选按成员 ID 过滤（默认 all）"},
@@ -647,6 +647,8 @@ def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "position": ctx.get("position"),
                 "message": ctx.get("message") or "",
             }
+        if con_id:
+            return {"ok": False, "error": "只给 con_id 查不到报价，请同时给 expiry、strike、right"}
         qs = f"/api/options/chain?symbol={quote(sym)}&takeover=0&strict_expiry=1"
         if exp:
             qs += f"&expiry={quote(exp)}"

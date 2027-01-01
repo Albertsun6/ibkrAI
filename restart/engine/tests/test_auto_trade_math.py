@@ -188,7 +188,7 @@ def test_entries_merge_into_two_blocks_with_targets():
 
 
 def test_grid_orders_are_listed_in_pairs():
-    """已成交的在最上面；中间四格配旁边那条线；两头两边都挂着的并成一行；止盈单要倒查出当初的进场价。"""
+    """已成交的在最上面，只写止盈价；中间四格配旁边那条线；两头两边都挂着的并成一行。"""
     node = shutil.which("node")
     if not node:
         pytest.skip("本机没有 node")
@@ -206,10 +206,10 @@ def test_grid_orders_are_listed_in_pairs():
     done = subprocess.run([node, "-e", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     held, mid, edge, stop = json.loads(done.stdout)
-    see = lambda rows: [(r["buy"], r["from"], r["to"], r["done"]) for r in rows]
-    assert sorted(see(held)) == [(False, "102.00", "101.50", True), (True, "101.50", "102.00", True)]
-    assert see(mid) == [(False, "103.00", "102.50", False), (True, "101.00", "101.50", False)]
-    assert see(edge) == [(True, "100.00", "104.00", False)] and edge[0]["both"]
+    see = lambda rows: [(r["buy"], r["from"], r["to"]) for r in rows]
+    assert [(r["what"], r["short"], r["buy"], r["price"], r["qty"], r["unit"]) for r in held] == [("止盈", True, False, "102.00", 30, "股"), ("止盈", True, True, "101.50", 30, "股")]
+    assert see(mid) == [(False, "103.00", "102.50"), (True, "101.00", "101.50")]
+    assert see(edge) == [(True, "100.00", "104.00")] and edge[0]["both"]
     assert stop[0]["price"] == "98.00"
 
 

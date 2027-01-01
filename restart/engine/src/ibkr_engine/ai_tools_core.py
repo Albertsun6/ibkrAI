@@ -286,6 +286,8 @@ def _run_tool_inner(
                 "position": ctx.get("position"),
                 "message": ctx.get("message") or "",
             }
+        if con_id:
+            return {"ok": False, "error": "只给 con_id 查不到报价，请同时给 expiry、strike、right"}
         ch = engine.option_chain_view(sym, expiry=exp, center_strike=center, takeover=False, strict_expiry=True)
         slim_rows = []
         for r in (ch.get("rows") or [])[:16]:

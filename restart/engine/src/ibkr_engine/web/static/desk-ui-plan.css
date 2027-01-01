@@ -182,8 +182,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-orders > div { display: grid; grid-template-columns: 28px 62px 78px 46px 1fr; gap: 6px; white-space: nowrap; align-items: baseline; padding: 5px 10px; border: 1px solid var(--c-line); border-radius: var(--r); }
 .dui-orders.is-pairs > div { grid-template-columns: 54px 76px 14px 76px 42px 1fr; }
 .dui-orders.is-pairs b { font-weight: var(--fw-regular); }
-.dui-orders.is-pairs .is-on b, .dui-orders .is-state { font-weight: var(--fw-bold); }
-.dui-orders.is-pairs > .is-done { background: color-mix(in srgb, var(--c-text) 16%, var(--c-bg)); border-color: var(--c-text-2); box-shadow: inset 4px 0 0 var(--c-text); }
+.dui-orders.is-pairs .is-on b { font-weight: var(--fw-bold); }
 .dui-orders + .dui-orders { margin-top: 8px; }
 .dui-order-sets { display: grid; gap: 8px; }
 .dui-order-sets + .dui-orders { margin-top: 8px; }
