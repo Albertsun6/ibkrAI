@@ -1014,17 +1014,22 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     ok = page.evaluate(
                         """([root, route]) => {
                             const q = sel => document.querySelector(root).querySelector(sel);
-                            function hit(el) {
+                            function hit(el, minWidth) {
                                 if (!el) return false;
                                 const r = el.getBoundingClientRect();
-                                if (r.width < (el.matches('.dui-csv') ? 80 : 140) || r.left < 0 ||
+                                if (r.width < minWidth || r.left < 0 ||
                                     r.right > innerWidth || r.bottom > innerHeight || r.top < 0) return false;
                                 return [[10, 8], [r.width - 10, 8], [10, r.height - 8],
                                     [r.width - 10, r.height - 8], [r.width / 2, r.height / 2]]
                                     .every(([x, y]) => el.contains(document.elementFromPoint(r.x + x, r.y + y)));
                             }
-                            return hit(q('.search, .dui-inp-find')) &&
-                                (route === 'news' || hit(q('.dui-csv'))) &&
+                            // 五个已有导出页固定 CSV。新闻保留弹窗、播报、试播、刷新，
+                            // 逐个验证原按钮未被挤出视口，不给新闻新增数据导出功能。
+                            const actionsVisible = route === 'news'
+                                ? ['popup-toggle', 'voice-toggle', 'tts-test', 'refresh'].every(
+                                    name => hit(q('.dui-top-row [data-news-' + name + ']'), 40))
+                                : hit(q('.dui-csv'), 80);
+                            return hit(q('.search, .dui-inp-find'), 140) && actionsVisible &&
                                 q('.titlebar, .dui-top').getBoundingClientRect().height <= 84;
                         }""", [root, route],
                     )
