@@ -91,6 +91,7 @@ class Order:
     unfound: int = 0    # 撤它时盈透说找不到，第几次核对完才算数
     unsure: int = 0     # 改它时盈透说还在处理，第几次核对完才知道现在是什么样
     busy: int = 0       # 连着几次说还在处理
+    missed: float = 0.0  # 头一份没有它的名单是什么时候要的
     heard: float = 0.0  # 盈透最近一次报它还挂着
     shrunk: float = 0.0  # 盈透自己把数量改小，是什么时候
     alien: bool = False  # 单号是我们的，盈透那边的永久编号或合约却对不上
@@ -759,7 +760,9 @@ class Runner:
             if lone := [o for o in flat if o.oca not in {x.oca for x in live}]:  # 限价那张没了，剩下的止损先撤掉再重新配
                 for o in lone:
                     t.cancel(o)
-                return
+                j.pull = j.pull or now
+                closing.look_again(t, self, lone)
+                return closing._slow(t, self, j.pull, closing.NO_CANCEL)
             self._limit_close(t, net, side, room, live)
         elif live:
             for o in live:

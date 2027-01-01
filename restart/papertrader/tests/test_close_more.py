@@ -492,3 +492,97 @@ def test_ordinary_timeout_does_not_make_the_next_close_wait_longer(rig):
     assert rig.gw.stalled() and rig.gw.slips == 0
     rig.r.close("all")
     assert rig.gw.patience == 10
+
+
+def hide(rig, x, times):
+    """接下来几份名单漏掉这张单。"""
+    real, left = type(rig.ib).snapshot, [times]
+
+    def snapshot():
+        was = x.state
+        if left[0] and was == "live":
+            left[0] -= 1
+            x.state = "hidden"
+        real(rig.ib)
+        x.state = was
+
+    rig.ib.snapshot = snapshot
+
+
+@pytest.mark.parametrize("times", [1, 2, 3])
+@pytest.mark.parametrize("away", [3, 8, 30])
+def test_close_missed_by_lists_back_to_back_is_not_sent_twice(rig, away, times):
+    """重连后前后脚的两份名单都漏了平仓单：它其实还在，不能再发一张。"""
+    bought(rig)
+    rig.ib.cap = 0
+    flat(rig)
+    eye = Eye(rig).go(2)
+    close = rig.live("close")[0]
+    rig.drop()
+    rig.ib.now += away
+    rig.ts = int(rig.ib.now) // 5 * 5
+    hide(rig, close, times)
+    rig.connect()
+    eye.go(2, 100.0)
+    rig.ib.cap = 10**9
+    eye.go(20, 100.3)
+    finished(rig)
+
+
+def test_stop_missed_by_lists_back_to_back_is_not_doubled_in_normal_times(rig):
+    bought(rig)
+    rig.wait(30, 100.6)
+    hide(rig, mine(rig, "guard"), 2)
+    rig.ib.now += 10
+    rig.gw.refresh()
+    eye = Eye(rig)
+    for _ in range(40):
+        eye.go(1)
+        assert rig.covered() == 100
+
+
+@pytest.mark.parametrize("back", [0, 60, 600])
+def test_close_order_gone_is_noticed_even_if_the_clock_went_back(rig, back):
+    """断线时平仓单被撤，电脑时钟又往回校了：不能等时钟追上才发现。"""
+    bought(rig)
+    rig.ib.cap = 0
+    flat(rig)
+    eye = Eye(rig).go(2)
+    rig.drop()
+    rig.ib.kill(rig.live("close")[0])
+    for o in rig.t.orders.values():
+        o.heard += back  # 等于时钟往回拨
+    rig.ib.now += 8
+    rig.ts = int(rig.ib.now) // 5 * 5
+    rig.connect()
+    eye.go(10)
+    assert eye.worst <= 5
+
+
+def test_order_still_out_after_finishing_is_pulled_and_told(rig):
+    """收工以后名单里又冒出自己以为没了的止损：撤掉，提醒。"""
+    bought(rig)
+    stop = mine(rig, "guard")
+    flat(rig)
+    Eye(rig).go(10)
+    finished(rig)
+    stop.state = "live"
+    o = rig.t.orders[stop.oid]
+    o.state, o.unlisted = "dead", True
+    rig.ib.now += 25
+    rig.gw.refresh()
+    rig.gw.pump(0)
+    rig.t.flush()
+    rig.gw.pump(0)
+    assert not rig.ib.active() and any("收工后盈透还挂着一张止损单" in x for x in told(rig))
+
+
+def test_limit_close_stuck_on_its_stop_is_told(rig):
+    """限价平仓单没了，剩下的止损撤单没回话：要提醒，不能一直写着平仓中。"""
+    bought(rig)
+    flat(rig, 101.5)
+    eye = Eye(rig).go(3)
+    rig.ib.kill(rig.live("close")[0])
+    rig.ib.hang = {"stop"}
+    eye.go(20)
+    assert rig.covered() == 100 and any("撤单没确认" in x for x in told(rig))

@@ -24,6 +24,7 @@ CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
 GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
 TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
+APART = 2           # 两份名单隔多久都没有它，才算没了
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
 
@@ -88,6 +89,7 @@ class Trader:
         self.renumbers: list[float] = []
         self.feeds: dict[str, Feed] = {}
         self.held: dict[int, int] = {}                  # 盈透那边的持仓：合约 → 数量
+        self.asked = 0.0        # 上次为漏报的单再要名单是什么时候
         self.span: dict[int, tuple[int, int]] = {}      # 持仓减去自己的净成交，上次核对准以后报来过的最小、最大
         self.told: dict[int, float] = {}                # 收到持仓是什么时候
         self.traded: dict[int, float] = {}              # 最近一笔成交发生在什么时候
@@ -325,7 +327,7 @@ class Trader:
                 r.kept["turn"] = 0  # 上一条连接、上次运行查的不算
             closing.doubt(self, r, 0)
         for o in self.orders.values():
-            o.unfound, o.unsure, o.missing = 0, 0, False  # 连上先全部查一遍，上次等的那一轮不会再来了
+            o.unfound, o.unsure, o.missing, o.heard = 0, 0, False, 0.0  # 连上先全部查一遍，上次等的那一轮不会再来了
         self.span.clear()
         self.next_id = max(self.next_id, next_id)
 
@@ -535,17 +537,22 @@ class Trader:
                 continue
             r, sure = self.runners[o.plan_id], bool(o.unfound) and self.gw.round >= o.unfound
             closes = bool(r.job) and not r.kept
-            if closes and o.state == "dead" and o.unlisted and o.oid in self.gw.alive_ids:  # 以前的名单漏报了，其实还在
+            over = not r.running and not r.kept
+            if (closes or over) and o.state == "dead" and o.unlisted and o.oid in self.gw.alive_ids:  # 以前的名单漏报了，其实还在
                 o.state, o.ending, o.lost, o.unlisted = "live", False, False, False
+                if over:  # 已经收工，没人管它了
+                    self.store.tell(self.now(), r.plan["num"], True, f"AT{r.plan['num']} 收工后盈透还挂着一张{NAMES[o.kind]}单，正在撤，请核对")
+            if over and o.state == "live" and o.oid in self.gw.alive_ids:
+                self.cancel(o)
             if o.oid in mine:
                 o.missing = False
             elif not o.done and o.state == "live" and (closes or o.trigger and not r.kept and not (o.parent and self.orders[o.parent].left)) and not sure and not o.missing:  # 平仓时的单、平时护着持仓的止损，光凭一份名单里没有不算没了：再查一轮
                 if at > o.heard:  # 看盈透最近什么时候报过它，不看自己什么时候改过它：改一张早就没了的单，不能证明它还在
-                    o.missing = True
+                    o.missing, o.missed = True, at
                     if closes:
                         closing.doubt(self, r, self.gw.prove())
-                    else:
-                        self.gw.refresh(later=True)
+            elif not o.done and o.state == "live" and o.missing and not sure and 0 <= at - o.missed < APART:  # 前后脚的两份会一起漏，隔一会儿再要一份才算（tick 里）
+                pass
             elif not o.done and o.state != "dead" and (sure or o.missing or at - o.changed > 5):
                 o.unlisted, o.lost = True, o.state == "new"
                 if o.lost:
@@ -719,6 +726,9 @@ class Trader:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
         self.afford.tick()
+        if self.ready and abs(now - self.asked) >= APART and any(o.missing and abs(now - o.missed) >= APART and not o.done and o.state == "live" for o in self.orders.values()):
+            self.asked = now
+            self.gw.refresh(later=True)
         for r in self.runners.values():
             if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and same_contract(row, r.plan):
                 r.plan = row  # 断线时推迟过的，不算过了时间
