@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`251` 个业务模块（共 `109591` 行） · 前端静态 JS：`91` 个文件（共 `56624` 行）
+- 后端 Python：`251` 个业务模块（共 `109601` 行） · 前端静态 JS：`91` 个文件（共 `56624` 行）
 - HTTP/WS 路由：`184` 条 · SQLite 表：`36` 张 · 自动化测试：`235` 个文件 · 架构 ADR：`44` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -252,7 +252,7 @@
 
 ### AI 副驾、MCP 与语音
 - `restart/engine/src/ibkr_engine/ai_actions.py` (1057L) — 合天全功能 AI 受控动作网关（严格物理隔离真实发单/撤单/改单，绑定短期 run_id 凭证 + 破坏性操作二次确认）。
-- `restart/engine/src/ibkr_engine/ai_local_tools.py` (898L) — 本机全栈受控 AI 工具与冻结确认卡执行器（ADR-0022）。
+- `restart/engine/src/ibkr_engine/ai_local_tools.py` (908L) — 本机全栈受控 AI 工具与冻结确认卡执行器（ADR-0022）。
 - `restart/engine/src/ibkr_engine/ai_prompt_catalog.py` (544L) — AI 副驾「指令库」单一真源注册表（能力 ID 1:1 绑定 mcp_readonly.TOOLS 与 ai_tier0.TIER0_KIND…
 - `restart/engine/src/ibkr_engine/ai_router.py` (389L) — AI 副驾确定性本地优先智能路由器（ADR-0022：按业务域动态裁剪 4–9 个受控工具防小模型幻觉，深度投研与多模态锁定云端）。
 - `restart/engine/src/ibkr_engine/ai_store.py` (611L) — AI 副驾会话记忆与受控动作无敏审计持久化模块（复用 SerializedConnection 短事务）。

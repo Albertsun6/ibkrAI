@@ -137,3 +137,26 @@ def test_spoken_best_time_says_when_and_how_many(four_orders):
 
     said = "".join(stream_tier0_reply(match_tier0_command("最佳交易时间"), prompt="最佳交易时间", engine=four_orders))
     assert "平仓 2 笔" in said and "盘前" in said and "共 0 笔" not in said  # AAPL 是盘前开的，赚 98
+
+
+def test_wrong_dates_and_basis_are_refused(engine):
+    for bad in ({"start_date": "2026-02-30", "end_date": "2026-03-02"}, {"end_date": "昨天"}, {"start_date": "20261201"}, {"mode": "best_time", "time_basis": "close"}):
+        assert tool_trades_and_time_analytics(engine, bad)["ok"] is False, bad
+    assert tool_bookkeeping_and_subbook(engine, {"mode": "subbook", "start_date": "2026-13-01"})["ok"] is False
+
+
+def test_subbook_range_reaches_a_night_trade_without_a_trade_date(engine, monkeypatch):
+    """夜盘成交记在下一个交易日，原始记录里没写交易日：「最近 7 天」也要算到那一天，「全部」从最早那笔算起。"""
+    from ibkr_engine import ai_local_tools as m
+
+    now = datetime.now(timezone.utc)
+    days = {"early": (now.date() - timedelta(days=40)).isoformat(), "late": (now.date() + timedelta(days=1)).isoformat()}
+    monkeypatch.setattr(m, "infer_us_trade_date", lambda r: days[r["exec_id"]])
+    _put(engine, "early", 1, "AAA", "BOT", 1, 10.0, now.date() - timedelta(days=40), 15, 0.0)
+    _put(engine, "late", 2, "BBB", "BOT", 1, 10.0, now.date(), 1, 0.0)
+    seen = []
+    real = m.build_subbook_report
+    monkeypatch.setattr(m, "build_subbook_report", lambda **k: (seen.append((k["start_str"], k["end_str"])), real(**k))[1])
+    for preset in ("7d", "all"):
+        assert tool_bookkeeping_and_subbook(engine, {"mode": "subbook", "preset": preset})["ok"]
+    assert seen[0][1] == days["late"] and seen[1] == (days["early"], days["late"])

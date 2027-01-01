@@ -1012,8 +1012,8 @@ def stream_tier0_reply(
         st = res.get("stats") or {}
         cnt = f"平仓 {sm.get('closed_count', 0)} 笔" if is_best else f"共 {res.get('total_orders', st.get('order_count', 0))} 笔"
         top, hour = res.get("best_session") or {}, res.get("best_hour") or {}
-        when = f"，赚得最多的是{top['label']}（{top['range_et']}，${_fmt_num(top['net_pnl_usd'])}）" if top.get("net_pnl_usd", 0) > 0 else ""
-        when += f"，按整点是 {hour['label']}" if when and hour.get("net_pnl_usd", 0) > 0 else ""
+        when = f"，最好的时段是{top['label']}（{top['range_et']}，${_fmt_num(top['net_pnl_usd'])}）" if top.get("net_pnl_usd", 0) > 0 else ""
+        when += f"，最好的整点是 {hour['label']}" if when and hour.get("net_pnl_usd", 0) > 0 else ""
         pnl_v = sm.get("net_pnl_usd") if sm.get("net_pnl_usd") is not None else sm.get("realized_pnl_usd")
         pnl_txt = f"${_fmt_num(pnl_v)}" if pnl_v is not None else "不可用"
         reply_md = f"**{'美东最佳交易时间' if is_best else '交易历史汇总'}**（{res.get('start_date')} ~ {res.get('end_date')}）：{cnt}，已实现净盈亏 {pnl_txt}{when}。" if tool_ok else str(res.get("error") or "查询失败")
