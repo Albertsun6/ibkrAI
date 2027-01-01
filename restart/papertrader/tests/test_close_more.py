@@ -353,3 +353,142 @@ def test_nothing_is_left_behind_when_a_list_missed_an_order(rig):
     flat(rig)
     eye.go(60)
     assert rig.r.state == "已结束" and not rig.ib.active()
+
+
+# ---------- 第二轮评审 ----------
+def test_spare_stop_never_turns_the_whole_stock_over(rig):
+    """多 40、空 100，只平空头：平了会反过来，不平；这时空头的止损没了，补的也不能让整只反过来。"""
+    rig.go()
+    low = max((x for x in rig.live("entry") if x.side > 0), key=lambda x: x.price)
+    high = min((x for x in rig.live("entry") if x.side < 0), key=lambda x: x.price)
+    rig.ib.fill(high, 100, high.price)
+    rig.ib.fill(low, 40, low.price)
+    rig.gw.pump(0)
+    eye = Eye(rig, 102.0)
+    eye.look = lambda: None
+    eye.go(5)
+    assert rig.ib.pos == -60 == rig.r.net
+    rig.r.close("s")
+    eye.go(3)
+    for x in [x for x in rig.ib.active() if x.trigger and x.side > 0 and (not x.parent or rig.ib.book[x.parent].state == "filled")]:
+        rig.ib.kill(x)
+    eye.go(20)
+    buy = sum(x.qty - x.filled for x in rig.ib.active() if x.trigger and x.side > 0 and not x.parent)
+    assert 0 < buy <= 60
+
+
+def test_stop_reported_between_two_bad_lists_is_still_there(rig):
+    """两份名单都漏了同一张止损，中间盈透单独报过它还挂着：不能当它没了再补一张。"""
+    bought(rig)
+    rig.wait(30, 100.6)
+    stop = mine(rig, "guard")
+    o = rig.t.orders[stop.oid]
+    rest = {x for x in rig.t.orders if x != stop.oid}
+    rig.ib.silent = {LIST}
+    rig.ib.now += 10
+    rig.t.on_snapshot(rest, {}, rig.ib.now)
+    assert o.missing
+    asked = rig.ib.now
+    rig.ib.now += 1
+    rig.ib._open(stop)
+    rig.gw.pump(0)
+    rig.t.on_snapshot(rest, {}, asked)
+    assert o.state == "live"
+
+
+def test_change_asked_while_a_list_missed_the_order_is_still_made(rig):
+    """名单漏报一次止损，用户正好改止损价：名单恢复后要接着改，不能记成已经改了。"""
+    bought(rig)
+    rig.wait(30, 100.6)
+    stop = mine(rig, "guard")
+    rig.t.orders[stop.oid].missing = True
+    old = {k: rig.r.plan[k] for k in EDITABLE}
+    assert rig.t.command(PID, "edit", token=json.dumps({**old, "held": rig.r.net, "stop_low": 98.5})) == ""
+    rig.t.flush()
+    rig.gw.pump(0)
+    Eye(rig).go(40)
+    assert mine(rig, "guard").trigger == 98.5
+
+
+def test_limit_close_with_late_details_still_has_a_way_out(rig):
+    """限价平仓成交了 30，持仓先到、明细一直不来，止损也没了：几秒内按少的数补上、提醒，明细来了就平完。"""
+    bought(rig)
+    flat(rig, 101.5)
+    eye = Eye(rig).go(5)
+    say = rig.ib.say
+    later = []
+    rig.ib.say = lambda n, *a: later.append((n, a)) if n in ("execDetails", "orderStatus") else say(n, *a)
+    rig.ib.fill(rig.live("close")[0], 30, 101.5)
+    rig.gw.pump(0)
+    for n, a in later:
+        if n == "orderStatus":
+            say(n, *a)
+    rig.ib.say = lambda n, *a: None if n == "execDetails" else say(n, *a)  # 明细一直不来
+    for x in [x for x in rig.ib.active() if x.trigger and not x.parent]:
+        rig.ib.kill(x)
+    eye.go(10)
+    assert rig.covered() == 40 and any("还没核对完" in x for x in told(rig))
+    rig.ib.say = say
+    eye.go(30)
+    assert rig.covered() == 70  # 限价还没到，止损补齐了
+    eye.go(10, 101.6)
+    finished(rig)
+
+
+def test_last_stop_stays_when_limit_close_gives_up(rig):
+    """限价平仓第 20 次被拒以后，已经挂着的止损留着，不撤了重来。"""
+    bought(rig)
+    rig.ib.reject["close"] = (201, "Order rejected - reason:x")
+    flat(rig, 101.5)
+    eye = Eye(rig)
+    while rig.r.job.tried < 20:
+        eye.go(1)
+    eye.go(3)
+    rig.ib.reject["solo"] = (201, "Order rejected - reason:x")
+    eye.go(60)
+    assert rig.covered() == 100 and any("平不掉" in x for x in told(rig))
+
+
+def test_five_busy_answers_far_apart_still_stop_and_tell(rig):
+    """每次改止损都说还在处理，隔 66 秒才重试一次：也要数到 5 次停手提醒。"""
+    bought(rig)
+    rig.wait(30, 100.6)
+    o = rig.t.orders[mine(rig, "guard").oid]
+    for i in range(5):
+        o.before, o.unsure = {}, 0
+        rig.t.on_error(o.oid, *BUSY)
+        rig.ib.now += 66
+    assert o.busy == 5 and any("改了 5 次都没成" in x for x in rig.r.holds.values())
+
+
+def test_clock_that_did_not_fill_outside_hours_does_not_block_the_stop(tmp_path):
+    """到点单撤不掉，过了截止也没成交（盘外）：不能一直算它会平，止损要补回来。"""
+    rig = Rig(Store(tmp_path), plans=[plan(end_ts=T0 + 60)])
+    bought(rig)
+    rig.ib.hang = {"clock"}
+    rig.ib.reject["close"] = (201, "x")
+    flat(rig)
+    trade = rig.ib.trade
+    clock = mine(rig, "clock")
+
+    def quiet(p):
+        was, clock.state = clock.state, "hidden"
+        trade(p)
+        clock.state = was
+
+    rig.ib.trade = quiet
+    eye = Eye(rig)
+    while rig.ib.now < T0 + 60 + 45:
+        eye.go(1)
+    assert rig.ib.pos == 100 == rig.covered()
+
+
+def test_ordinary_timeout_does_not_make_the_next_close_wait_longer(rig):
+    """平时的核对超时过，不该让下一次平仓头一回就等 20 秒。"""
+    bought(rig)
+    rig.ib.silent = {HELD}
+    rig.gw.prove()
+    rig.ib.now += 61
+    assert rig.gw.stalled() and rig.gw.slips == 0
+    rig.r.close("all")
+    assert rig.gw.patience == 10

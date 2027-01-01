@@ -18,6 +18,7 @@ SLOW = 5            # 一步卡了多久就提醒
 STALE = 30          # 平仓单多久没确认就撤了重来
 DRAG = 60           # 按市价平，多久没平完就提醒
 AGAIN = 300         # 同一件事隔多久再提醒；说的数变了，隔 DRAG 就再说
+LAST = 30           # 到点单过了时间多久还没成交，就当它不会成交了（盘外）
 DUE = 10            # 离到点单生效还剩几秒，就当它会成交
 RECHECK = 10        # 对不上时隔多久再核对一次
 TRIES = 20          # 补的止损最多发几次
@@ -172,7 +173,7 @@ def room(t: Any, r: Any, net: int) -> int:
     s, what = 1 if net > 0 else -1, r.job.what
     gone = sum(o.sold - o.filled for o in r.mine(t) if o.kind != "entry" and o.side == -s and (what == "all" or o.book[0] == what[0] or o.book == "flat"))  # 说平掉了、明细还没到的
     if not gone and _agree(t, r):
-        return abs(net)
+        return abs(r.net) if _crosses(t, r, net) else abs(net)  # 补的止损也不能让整只反过来
     have = min(t.held.get(r.con_id, 0) * s, t.have(r.con_id, s) * s)
     return max(0, min(abs(net) - gone, have, have - (r.net - net) * s))
 
@@ -193,8 +194,11 @@ def too_many(t: Any, r: Any, net: int, live: list[Any]) -> bool:
     j.hazy = j.hazy or t.now()
     if _proved(t, r):
         r.trouble(OFF)
-    elif t.now() - j.hazy < COVER or over <= sum(o.sold for o in live):  # 多出来的不超过它自己成交的：多半是同一笔扣了两遍，只核对，不撤正在成交的
+    elif t.now() - j.hazy < COVER:
         return True
+    elif over <= sum(o.sold for o in live):  # 多出来的不超过它自己成交的：多半是同一笔扣了两遍，只核对，不撤正在成交的
+        _slow(t, r, j.hazy, NO_ANSWER)
+        return not j.price  # 限价的可能一直不成交，缺止损、过了止损价照样要管
     for o in r.open(t):
         if o.book == "flat":
             t.cancel(o)
@@ -254,7 +258,7 @@ def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
     j, now, side = r.job, t.now(), -1 if net > 0 else 1
     stops = [o for o in mine if o.state != "dead" and o.trigger and o.side == side and not _asleep(t, o)]
     lack = room(t, r, net) - sum(max(0, o.qty - o.sold) for o in stops)
-    lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and now >= o.after - DUE and not _asleep(t, o))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
+    lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and o.after - DUE <= now < o.after + LAST and not _asleep(t, o))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
     over = sum(o.qty - o.sold for o in stops if not o.ending) - abs(net)  # 平时就重叠着的单独止损：比账上的还多，核对没完也先减掉
     for o in [x for x in stops if x.kind == "solo" and x.book != "flat" and x.state == "live" and not x.ending]:
         if over > 0:
@@ -305,7 +309,7 @@ def _say(t: Any, r: Any, why: str) -> None:
     r.note = NO_STOP if NO_STOP in j.told and why != NO_STOP else why  # 没有止损最要紧，别的不盖掉它
     part = [o for o in r.open(t) if j.what == "all" or o.book[0] == j.what[0] or o.book == "flat"]
     stops = sum(o.qty - o.sold for o in part if o.trigger and o.state == "live" and not _asleep(t, o))
-    unsure = any(o.trigger and o.ending for o in part)
+    unsure = any(o.trigger and (o.ending or o.parent and t.orders[o.parent].qty > t.orders[o.parent].sold and not _asleep(t, o)) for o in part)  # 正在撤的、只凭持仓猜它生效了的
     body = f"账上还有 {keep.count(r, sum(r.pos.get(k, 0) for k in r.books(j.what)))}，止损{'不确定' if unsure else ' ' + keep.count(r, stops)}"
     was, at = j.told.get(why, ("", 0.0))
     if at and now - at < (DRAG if was != body else AGAIN):

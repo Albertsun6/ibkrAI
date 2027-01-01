@@ -223,12 +223,16 @@ class Gateway(EWrapper):
     def stalled(self) -> bool:
         """有一步一直没给全。同一条连接上再问，会和旧的回话混在一起，要断开重来。"""
         late = bool(self.phase) and self.t.now() - self.since > self.patience
-        self.slips += late
+        self.slips += late and self._hurry()
         return late
 
     @property
     def patience(self) -> float:
-        return min(LOST, RUSH * 2**self.slips) if any(r.job and r.running and not r.kept for r in self.t.runners.values()) else LOST
+        return min(LOST, RUSH * 2**self.slips) if self._hurry() else LOST
+
+    def _hurry(self) -> bool:
+        """有计划在平仓，等着用。平时的超时不算进它的次数。"""
+        return any(r.job and r.running and not r.kept for r in self.t.runners.values())
 
     def _done(self, what: str, rid: int = 0) -> None:
         if not self.up or what in ("orders", "execs", "held") and (what != self.phase or rid != self.rid):  # 上一条连接、上一份晚到的

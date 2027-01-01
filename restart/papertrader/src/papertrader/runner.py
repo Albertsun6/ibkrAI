@@ -121,7 +121,7 @@ class Order:
 
     def blocked(self, now: float) -> bool:
         """改它时盈透说还在处理：没查清楚、没隔够时间、或者试够了，先不改。"""
-        return bool(self.unsure) or self.busy >= STUBBORN or self.busy > 0 and now < self.again
+        return bool(self.unsure) or self.missing or self.busy >= STUBBORN or self.busy > 0 and now < self.again
 
     @property
     def chained(self) -> bool:
@@ -754,6 +754,8 @@ class Runner:
         if now < j.retry_at:
             return
         if j.price:  # 限价平：和止损二选一
+            if j.tried >= TRIES and not live:  # 试够了，剩下的止损留着
+                return closing.give_up(t, self)
             if lone := [o for o in flat if o.oca not in {x.oca for x in live}]:  # 限价那张没了，剩下的止损先撤掉再重新配
                 for o in lone:
                     t.cancel(o)

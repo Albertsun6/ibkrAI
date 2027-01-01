@@ -193,7 +193,7 @@ class Trader:
         self.outbox.extend(("place", o) for o in orders)
 
     def change(self, o: Order, **new: Any) -> None:
-        if o.ending or o.missing or o.blocked(self.now()) or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
+        if o.ending or o.blocked(self.now()) or o.state != "live" or all(getattr(o, k) == v for k, v in new.items()):
             return
         if was := {k: getattr(o, k) for k in new if k != "qty"}:  # 数量以盈透报回来的为准
             o.before = {**was, **(o.before or {}), **{k: v for k, v in was.items() if k in ("until", "after")}}  # 时间是确认过一次才改下一次的
@@ -368,7 +368,7 @@ class Trader:
             back.reported(self, o, qty or total)
             if o.state == "new":
                 log.info("%s 盈透收下了 %s", o.ref, status)
-            o.state, o.heard = "live", self.now()
+            o.state, o.heard, o.missing = "live", self.now(), False
             if qty and not o.ending and (o.unsure or self.now() - o.changed > 1):
                 o.shrunk = self.now() if qty < o.qty else o.shrunk
                 o.qty = qty  # 同一组的另一张成交后，盈透会自己改数量
@@ -443,7 +443,7 @@ class Trader:
     def _busy(self, o: Order) -> None:
         """盈透还在处理上一次，这次没改。退回去，重新查一轮，再按那时的数量和计划重算，不照原样重发。"""
         self._undo(o)
-        o.refused, o.rev, o.busy, o.again = False, -1, o.busy + 1 if self.now() - o.again < 60 else 1, self.now() + 2
+        o.refused, o.rev, o.busy, o.again = False, -1, o.busy + 1, self.now() + 2
         o.unsure = self.gw.prove()
         closing.doubt(self, self.runners[o.plan_id], o.unsure)
         log.warning("%s 没改成，盈透还在处理上一次（第 %s 次）", o.ref, o.busy)

@@ -134,7 +134,7 @@ class App:
         elif self.gw.alive() and not self.gw.up and now - self.gw.hello > HELLO:  # 连上了却一直不打招呼，断开重来
             self._reset(now)
         elif self.gw.alive() and self.gw.up and self.t.connected and not self.t.synced and now - self.gw.asked > (STUCK if self.gw.torn else self.gw.patience):  # 要的一直没给全
-            self.gw.slips += 1
+            self.gw.slips += self.gw._hurry()
             self._reset(now)
         self.gw.pump(wait)
         if self.gw.alive() and self.gw.up and self.t.connected and self.gw.stalled():  # 先看排着的回话，电脑睡醒时不算卡住
