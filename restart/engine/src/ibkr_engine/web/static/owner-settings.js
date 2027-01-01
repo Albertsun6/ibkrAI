@@ -115,11 +115,11 @@
       badge.textContent = "默认：" + (defObj ? defObj.name : (state.defaultOwner || "—"));
     }
     if (state.error) {
-      body.innerHTML = U.errorBlock({ message: state.error, retryAttr: 'data-os-retry="1"' });
+      body.innerHTML = U.stateBlock({ kind: "error", message: state.error, retryAttr: 'data-os-retry="1"' });
       return;
     }
     if (state.loading && !state.people.length) {
-      body.innerHTML = '<div class="small" style="color:var(--muted)">加载中…</div>';
+      body.innerHTML = U.stateBlock({ kind: "loading" });
       return;
     }
 
@@ -132,8 +132,8 @@
 
     var addHtml =
       '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">' +
-        U.input({ type: "text", dataAttr: 'data-os-new="name"', placeholder: "名称", value: state.newName, tip: "新增归属成员名称" }) +
-        U.input({ type: "text", dataAttr: 'data-os-new="role"', placeholder: "角色", value: state.newRole, tip: "可选角色备注" }) +
+        U.input({ type: "text", ariaLabel: "归属名称", dataAttr: 'data-os-new="name"', placeholder: "名称", value: state.newName, tip: "新增归属成员名称" }) +
+        U.input({ type: "text", ariaLabel: "归属角色", dataAttr: 'data-os-new="role"', placeholder: "角色", value: state.newRole, tip: "可选角色备注" }) +
         U.button({ label: "新增归属", primary: true, attr: 'data-os-add="1"', tip: "添加独立归属成员（p_xxx）" }) +
       "</div>";
 

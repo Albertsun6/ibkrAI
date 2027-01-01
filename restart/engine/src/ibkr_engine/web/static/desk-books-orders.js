@@ -116,23 +116,32 @@
 
   function ordersModeBarHtml(rows, mode, fillsCount) {
     var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
-    var activeCnt = Array.isArray(rows) ? rows.length : 0;
-    var activeBadge = ' <span class="pill-cnt num">' + esc(activeCnt) + "</span>";
-    var fillsBadge = typeof fillsCount === "number" ? ' <span class="pill-cnt num">' + esc(fillsCount) + "</span>" : "";
-    return '<button type="button" class="ord-mode-btn' + (curMode === "active" ? " on" : "") + '" data-ord-mode="active">' + esc(gT("order_lifecycle.tab_active", "活动委托")) + activeBadge + "</button>"
-      + '<button type="button" class="ord-mode-btn' + (curMode === "archive" ? " on" : "") + '" data-ord-mode="archive">' + esc(gT("order_lifecycle.tab_archive", "历史归档")) + "</button>"
-      + '<button type="button" class="ord-mode-btn' + (curMode === "fills" ? " on" : "") + '" data-ord-mode="fills">' + esc(gT("order_lifecycle.tab_fills", "成交明细")) + fillsBadge + "</button>";
+    if (!window.DeskUI) return "";
+    return window.DeskUI.segmented({ mode: "tabs", attr: "data-ord-mode", label: "挂单视图", value: curMode, items: [
+      { id: "active", label: gT("order_lifecycle.tab_active", "活动委托"), count: rows.length },
+      { id: "archive", label: gT("order_lifecycle.tab_archive", "历史归档") },
+      { id: "fills", label: gT("order_lifecycle.tab_fills", "成交明细"), count: fillsCount }
+    ].map(function (item) {
+      item.tabId = "orders-tab-" + item.id;
+      item.panelId = "books-wrap";
+      return item;
+    }) });
   }
 
   function syncOrdersTopRow(isOrders, rows, mode, fillsCount) {
     if (typeof document === "undefined" || !document.getElementById) return false;
     var topSlot = document.getElementById("books-top-slot");
-    if (!topSlot || !topSlot.querySelector) return false;
+    if (!topSlot || !topSlot.querySelector || !window.DeskUI) return false;
     var bar = document.getElementById("orders-mode-bar");
     var cancelBtn = document.getElementById("books-global-cancel");
     var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
     if (!isOrders) {
       if (bar) bar.hidden = true;
+      var wrap = document.getElementById("books-wrap");
+      if (wrap && wrap.removeAttribute) {
+        wrap.removeAttribute("role");
+        wrap.removeAttribute("aria-labelledby");
+      }
       if (cancelBtn) cancelBtn.hidden = true;
       return false;
     }
@@ -140,18 +149,30 @@
       bar = document.createElement("div");
       bar.id = "orders-mode-bar";
       bar.className = "ord-mode-bar";
-      bar.setAttribute("role", "tablist");
-      var tabs = document.getElementById("books-tabs");
-      if (tabs && tabs.insertAdjacentElement) tabs.insertAdjacentElement("beforebegin", bar);
+      if (topSlot.insertBefore) topSlot.insertBefore(bar, topSlot.querySelector(".tools"));
       else topSlot.appendChild(bar);
+      window.DeskUI.bindTabs(bar);
     }
     bar.hidden = false;
-    var nextBarHtml = ordersModeBarHtml(rows, curMode, fillsCount);
-    if (typeof window !== "undefined" && window.DeskCore && window.DeskCore.patchHtmlIfChanged) {
-      if (window.DeskCore.bindTableInteraction) window.DeskCore.bindTableInteraction(bar);
-      window.DeskCore.patchHtmlIfChanged(bar, nextBarHtml, { deferWhilePressed: true });
-    } else if (bar.innerHTML !== nextBarHtml) {
-      bar.innerHTML = nextBarHtml;
+    var panel = document.getElementById("books-wrap");
+    if (panel) {
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", "orders-tab-" + curMode);
+    }
+    if (!bar.querySelector("[data-ord-mode]")) {
+      bar.innerHTML = ordersModeBarHtml(rows, curMode, fillsCount);
+    } else {
+      // 不替换页签节点，行情推送期间保留按下状态和键盘焦点。
+      bar.querySelectorAll("[data-ord-mode]").forEach(function (btn) {
+        var id = btn.getAttribute("data-ord-mode"), selected = id === curMode;
+        if (btn.getAttribute("aria-selected") !== String(selected)) {
+          btn.setAttribute("aria-selected", String(selected));
+          btn.classList.toggle("is-on", selected);
+          btn.tabIndex = selected ? 0 : -1;
+        }
+        var badge = btn.querySelector(".dui-seg-count"), count = String(id === "active" ? rows.length : fillsCount);
+        if (badge && badge.textContent !== count) badge.textContent = count;
+      });
     }
     var tools = topSlot.querySelector(".tools");
     if (tools) {
@@ -189,14 +210,7 @@
     var curMode = mode === "archive" ? "archive" : (mode === "fills" ? "fills" : "active");
     var sel = Array.isArray(activeList) ? activeList : [];
     var split = !!(opts && opts.splitTopRow);
-    var fillsBadge = typeof fillsCount === "number" ? ' <span class="pill-cnt num">' + esc(fillsCount) + "</span>" : "";
-    var modeSwitch = split ? "" : (
-      '<button type="button" class="pill' + (curMode === "active" ? " on" : "") + '" data-ord-mode="active">活动委托</button>'
-      + '<button type="button" class="pill' + (curMode === "archive" ? " on" : "") + '" data-ord-mode="archive">历史归档</button>'
-      + '<button type="button" class="pill' + (curMode === "fills" ? " on" : "") + '" data-ord-mode="fills">成交明细' + fillsBadge + "</button>"
-      + '<span class="pill-sep"></span>'
-    );
-
+    var modeSwitch = split ? "" : ordersModeBarHtml(rows, curMode, fillsCount);
     if (curMode === "fills") {
       return modeSwitch
         + '<a class="pill" href="#returns?tab=fills">' + esc(gT("ledger_report.perf_report", "绩效报告")) + " →</a>";
@@ -221,7 +235,10 @@
             var lbl = pair[0] ? gSrc(pair[0], pair[1]) : gT("order_lifecycle.all_sources", pair[1]);
             return '<button type="button" class="pill' + (arcSrc === pair[0] ? " on" : "") + '" data-ord-arch-src="' + esc(pair[0]) + '">' + esc(lbl) + "</button>";
           }).join("");
-      var csvBtn = '<button type="button" class="pill" data-ord-arch-csv="1">导出 CSV</button>';
+      var csvBtn = window.DeskUI ? window.DeskUI.button({
+        label: "导出≤500条", attr: 'data-ord-arch-csv="1"', disabled: opts && opts.disableRange,
+        tip: "按状态和来源导出最近最多500条，可能截断。请先清空关键词"
+      }) : '<button type="button" class="pill" data-ord-arch-csv="1">导出≤500条</button>';
       return modeSwitch + arcPills + '<span class="pill-sep"></span>' + srcHtml + '<span class="pill-sep"></span>' + csvBtn;
     }
 
@@ -236,7 +253,7 @@
       var cnt = counts[k] || 0;
       var lbl = k === "all" ? gT("order_lifecycle.all", pair[1]) : (k === "Partial" ? gT("order_lifecycle.partial", pair[1]) : gStatus(k, pair[1]));
       var ttl = pair[2] ? ' title="' + esc(pair[2]) + '"' : "";
-      return '<button type="button" class="pill' + (on ? " on" : "") + '" data-ord-status="' + esc(k) + '"' + ttl + ">"
+      return '<button type="button" class="pill' + (on ? " on" : "") + '" data-ord-status="' + esc(k) + '" aria-pressed="' + on + '"' + ttl + ">"
         + esc(lbl) + ' <span class="pill-cnt num">' + esc(cnt) + "</span></button>";
     }).join("");
 
@@ -246,6 +263,15 @@
       + '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1" data-ai-exempt="order-boundary" title="' + esc(cancelTip) + '" data-tip="' + esc(cancelTip) + '">' + esc(gT("order_lifecycle.global_cancel_all", "全账户撤单")) + "</button>"
     );
     return modeSwitch + pills + globalBtn;
+  }
+
+  function fillTimeHkt(e) {
+    if (e.time_hkt) return e.time_hkt;
+    var raw = String(e.time || e.exec_time || "").trim();
+    if (!raw) return "";
+    // 与 fills.hkt_text 一致，无时区的快照按 UTC 解释。
+    var ms = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : raw + "Z");
+    return isFinite(ms) ? new Date(ms + 8 * 3600000).toISOString().slice(0, 19).replace("T", " ") : "";
   }
 
   function fmtTimeShort(raw) {
@@ -463,8 +489,9 @@
     return st.dir > 0 ? "ascending" : "descending";
   }
 
-  function sortByMode(list, mode, getters) {
-    var st = modeSort[mode] || {};
+  function sortByMode(list, mode, st) {
+    var getters = {};
+    MODE_COLS[mode].forEach(function (c) { if (c.sort) getters[c.k] = c.sort; });
     var fn = st.key && st.dir && getters[st.key];
     if (!fn) return list;
     var dir = st.dir;
@@ -523,7 +550,7 @@
     ],
     fills: [
       NO_COL,
-      { k: "time", t: "时间(HKT)", w: 172, sort: function (e) { return String(e.time_hkt || e.time || ""); }, html: function (e) { return esc(e.time_hkt || fmtTimeShort(e.time) || "--"); }, csv: function (e) { return e.time || e.exec_time || ""; } },
+      { k: "time", t: "时间(HKT)", w: 172, sort: fillTimeHkt, html: function (e) { return esc(fillTimeHkt(e) || "--"); }, csv: fillTimeHkt },
       { k: "symbol", t: "代码", l: 1, w: 82, sort: function (e) { return String(e.symbol || "").toUpperCase(); }, html: function (e) { return esc(String(e.symbol || "").toUpperCase() || "--"); }, csv: function (e) { return e.symbol || ""; } },
       { k: "side", t: "方向", l: 1, w: 62, sort: function (e) { return String(e.side_zh || e.side || ""); }, html: function (e) { return esc(e.side_zh || e.side || "--"); }, csv: function (e) { return e.side_zh || e.side || ""; } },
       { k: "qty", t: "数量", w: 76, sort: function (e) { return num(e.qty); }, html: function (e) { return esc(e.qty != null ? e.qty : "--"); }, csv: function (e) { return e.qty == null ? "" : String(e.qty); } },
@@ -560,14 +587,12 @@
     }).join("") + "</tr>";
   }
 
-  function modeBodyHtml(mode, rows, emptyText, attrsOf) {
-    var t = modeTable(mode), sorters = {};
-    MODE_COLS[mode].forEach(function (c) { if (c.sort) sorters[c.k] = c.sort; });
-    var list = sortByMode(rows, mode, sorters);
+  function modeBodyHtml(mode, list, emptyText, isSelected, attrsOf) {
+    var t = modeTable(mode);
     if (!list.length) return '<tr class="empty-row"><td colspan="' + t.cols.length + '" class="l muted">' + emptyText + "</td></tr>";
     return list.map(function (r, idx) {
       var left = 0;
-      return "<tr " + attrsOf(r, idx) + ">" + t.cols.map(function (c) {
+      return "<tr " + (isSelected && isSelected(r) ? 'class="sel" ' : "") + attrsOf(r, idx) + ">" + t.cols.map(function (c) {
         var w = t.DT ? t.DT.colWidth(c, t.st) : c.w, tip = c.tip && c.tip(r);
         var style = "width:" + w + "px;min-width:" + w + "px" + (c.stk ? ";left:" + left + "px" : "");
         if (c.stk) left += w;
@@ -578,15 +603,22 @@
 
   function archiveHeadHtml(tableEl) { return modeHeadHtml("archive", tableEl); }
 
-  function archiveBodyHtml(rows, q, failed) {
+  function queryArchive(rows, q) {
     var query = String(q || "").trim().toUpperCase();
     var list = (Array.isArray(rows) ? rows : []).filter(function (r) {
       if (!query) return true;
       return ([r.no, r.symbol, r.contract_label, r.ib_order_id, r.status, r.source_zh, r.ai_note, r.tif].join(" ").toUpperCase().indexOf(query) >= 0);
     });
+    return sortByMode(list, "archive", modeSort.archive);
+  }
+
+  function archiveBodyHtml(rows, q, failed, loading, onCount, isSelected) {
+    var list = queryArchive(rows, q);
+    if (onCount) onCount(list.length);
+    if (loading) return '<tr><td colspan="' + modeTable("archive").cols.length + '">' + window.DeskUI.stateBlock({ kind: "loading" }) + "</td></tr>";
     var failRow = failed ? '<tr class="empty-row"><td colspan="' + modeTable("archive").cols.length + '">' + loadFailedHtml('data-ord-arch-retry="1"') + "</td></tr>" : "";
     if (failed && !list.length) return failRow;
-    return failRow + modeBodyHtml("archive", list, "暂无符合条件的历史委托归档", function (r, idx) {
+    return failRow + modeBodyHtml("archive", list, "暂无符合条件的历史委托归档", isSelected, function (r, idx) {
       var sym = String(r.symbol || "").trim().toUpperCase();
       return 'data-symbol="' + esc(sym) + '" data-row-key="' + esc("ARC|" + (r.perm_id || "") + "|" + (r.ib_order_id || "") + "|" + (r.draft_id || "") + "|" + sym + "|" + idx) + '"';
     });
@@ -606,14 +638,20 @@
 
   function fillsHeadHtml(tableEl) { return modeHeadHtml("fills", tableEl); }
 
-  function fillsBodyHtml(rows, q) {
+  function queryFills(rows, q, sort) {
     var query = String(q || "").trim().toUpperCase();
     var list = (Array.isArray(rows) ? rows : []).filter(function (e) {
       if (!e) return false;
       if (!query) return true;
       return ([e.no, e.symbol, e.side_zh, e.side, e.ib_order_id, e.order_id_zh, e.exchange, e.source_zh].join(" ").toUpperCase().indexOf(query) >= 0);
     });
-    return modeBodyHtml("fills", list, "暂无当日实时成交明细", function (e, idx) {
+    return sortByMode(list, "fills", sort);
+  }
+
+  function fillsBodyHtml(rows, q, onCount, isSelected) {
+    var list = queryFills(rows, q, modeSort.fills);
+    if (onCount) onCount(list.length);
+    return modeBodyHtml("fills", list, "暂无当日实时成交明细", isSelected, function (e, idx) {
       var sym = String(e.symbol || "").toUpperCase();
       return 'data-symbol="' + esc(sym) + '" data-exec="' + esc(e.exec_id || "") + '" data-row-key="' + esc("FILL|" + (e.exec_id || idx) + "|" + sym) + '"';
     });
@@ -625,28 +663,61 @@
     if (mode === "fills") {
       var engine = o.engine;
       if (!engine || !engine.exportCsv) return;
-      var qf = String(o.query || "").trim().toUpperCase();
-      var fillRows = (o.executions || []).filter(function (r) {
-        return !qf || String(r.symbol || "").toUpperCase().indexOf(qf) >= 0 || String(r.contract_desc || "").toUpperCase().indexOf(qf) >= 0;
-      });
+      var fillRows = queryFills(o.executions, o.query, modeSort.fills);
       var fillCols = MODE_COLS.fills.filter(function (c) { return c.k === "no" || c.csv; }).map(function (c) {
         return { k: c.k, t: c.t, csv: c.csv || function (r) { return r.no || ""; } };
       });
       engine.exportCsv("hetian-fills-" + stamp + ".csv", fillCols, fillRows, null);
       return;
     }
-    if (mode === "archive") {
-      var dlUrl = "/api/orders/archive.csv?status=" + encodeURIComponent(o.archiveStatus || "")
-        + "&source=" + encodeURIComponent(o.archiveSource || "")
-        + "&symbol=" + encodeURIComponent(String(o.query || "").trim().toUpperCase())
-        + "&limit=500";
-      var link = document.createElement("a");
-      link.href = dlUrl;
-      link.download = "orders-archive.csv";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+    if (mode === "archive" && o.engine) {
+      var cols = [
+        ["no", "编号"], ["updated_at", "结束时间"], ["created_at", "创建/首次捕获时间"], ["symbol", "代码"],
+        ["contract_label", "合约"], ["side", "方向"], ["order_type", "类型"], ["qty", "数量"], ["filled", "已成交"],
+        ["limit_price", "限价"], ["stop_price", "触发价"], ["avg_fill_price", "均价"], ["status", "终态"],
+        ["source_zh", "来源"], ["amend_count", "改单次数"], ["ib_order_id", "OrderId"], ["perm_id", "PermId"],
+        ["draft_id", "草稿编号"], ["ai_note", "AI/操作说明"]
+      ].map(function (pair) { return { k: pair[0], t: pair[1] }; });
+      o.engine.exportCsv("orders-current-" + stamp + ".csv", cols, queryArchive(o.executions, o.query), null);
     }
+  }
+
+  function archiveUrl(status, source, csv) {
+    return "/api/orders/archive" + (csv ? ".csv" : "") + "?status=" + encodeURIComponent(status || "")
+      + "&source=" + encodeURIComponent(source || "") + (csv ? "&limit=500" : "");
+  }
+
+  function loadArchive(state, status, source, refresh) {
+    var seq = ++state.seq, url = archiveUrl(status, source, false);
+    state.loading = true;
+    state.failed = false;
+    if (state.url !== url) state.rows = [];
+    refresh();
+    fetch(url, { credentials: "same-origin" })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (body) {
+        if (seq !== state.seq) return;
+        if (!body || !Array.isArray(body.rows)) throw new Error("archive");
+        state.loading = false;
+        state.url = url;
+        state.rows = body.rows;
+        refresh();
+      })
+      .catch(function () {
+        if (seq !== state.seq) return;
+        state.loading = false;
+        state.failed = true;
+        refresh();
+      });
+  }
+
+  function downloadArchive(status, source) {
+    var link = document.createElement("a");
+    link.href = archiveUrl(status, source, true);
+    link.download = "orders-archive.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   }
 
   function renderOverview(ctx) {
@@ -756,6 +827,8 @@
     setModeSort: function (mode, key, dir) { var st = modeSort[mode]; if (st && key !== "act") { st.key = dir ? String(key || "") : ""; st.dir = dir ? Number(dir) : 0; } },
     getModeSort: function (mode) { return modeSort[mode] ? Object.assign({}, modeSort[mode]) : { key: "", dir: 0 }; },
     exportModeCsv: exportModeCsv,
+    loadArchive: loadArchive,
+    downloadArchive: downloadArchive,
     MODE_SCHEMAS: MODE_SCHEMAS,
     archiveHeadHtml: archiveHeadHtml,
     archiveBodyHtml: archiveBodyHtml,

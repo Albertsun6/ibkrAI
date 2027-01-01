@@ -77,17 +77,17 @@
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-books-orders.js": {
-   "controls": 20,
+   "controls": 14,
    "hints": 0,
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-books-overview.js": {
-   "controls": 9,
+   "controls": 7,
    "hints": 0,
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-books.js": {
-   "controls": 16,
+   "controls": 13,
    "hints": 0,
    "paragraphs": 0
   },
@@ -152,7 +152,7 @@
    "paragraphs": 0
   },
   "restart/engine/src/ibkr_engine/web/static/desk-picks-data.js": {
-   "controls": 5,
+   "controls": 4,
    "hints": 0,
    "paragraphs": 0
   },

@@ -3293,7 +3293,35 @@ body.panel-body.desk-body {
 .link-btn { border: 0; background: transparent; padding: 0; color: var(--c-brand); cursor: pointer; font: inherit; text-decoration: underline; }
 
 /* 2026-12-07 通宵沙箱多视口巡检视觉打磨：委托筛选折行、AI胶囊避让下单抽屉与等宽数值 */
-#vBooks #books-tabs { flex-wrap: wrap; row-gap: 6px; padding: 2px 0; overflow-x: visible; }
+#vBooks .tb-row, #vBooks #books-tabs { flex-wrap: nowrap; }
+#vBooks #books-tabs { padding: 2px 0; }
+#vBooks .ord-mode-bar { padding: 0; border: 0; }
+#vBooks .dui-seg > button { white-space: nowrap; }
+#vBooks #books-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#vBooks .pos-ov-mini { gap: clamp(6px, 2vw, 32px); }
+#vBooks .pos-ov-mini .dui-fold { position: sticky; right: 0; background: var(--c-bg); }
+#vBooks .center { container-type: inline-size; }
+@container (max-width: 1100px) {
+  #vBooks .pos-ov-secondary { display: none; }
+}
+@container (max-width: 800px) {
+  #vBooks .dui-seg > button { padding-inline: 6px; }
+  #vBooks .pos-ov-mini { gap: 8px; }
+}
+@media (max-width: 1180px) {
+  #vBooks .lbody:has(#books-side:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  #vBooks .lbody:has(#books-side:not([hidden])) .center { display: contents; }
+  #vBooks .titlebar { grid-area: 1 / 1 / 2 / -1; }
+  #pos-overview { grid-area: 2 / 1 / 3 / -1; }
+  #vBooks .pos-ov-secondary { display: none; }
+  #books-wrap, #books-gridview { grid-area: 3 / 1; min-width: 0; }
+  #books-split { grid-area: 3 / 2; }
+  #books-side { grid-area: 3 / 3; }
+}
 body:has(#global-order-drawer.on) .ai-mask[data-ai-layout="floating"]:not(.is-moved):not(.is-resized) {
   right: 408px;
   left: auto;
@@ -3610,7 +3638,7 @@ html[data-theme="light"] .desk-body .top-tools .theme-toggle .theme-icon-moon { 
   bottom: 30px;
   z-index: 45;
 }
-.desk-body.desk-legacy .shell a:not(.b-btn):not(.lg-wbtn) {
+.desk-body.desk-legacy .shell a:not(.b-btn):not(.lg-wbtn):not(.dui-csv) {
   color: var(--c-brand);
 }
 /* 设置页：左边六类，右边内容 */

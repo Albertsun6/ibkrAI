@@ -192,7 +192,9 @@ vm.runInContext(fs.readFileSync(process.argv[2].replace("desk-table.js", "desk-t
 vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), window);
 const realUI = { DeskUI: { esc: String } };
 vm.runInNewContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-ui-plan.js"), "utf8"), { window: realUI });
-window.DeskUI = { pie: realUI.DeskUI.pie };
+vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-ui.js"), "utf8"), window);
+window.DeskUI.pie = realUI.DeskUI.pie;
+window.localStorage.setItem("desk.posOvCollapsed", "0");
 vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-books-overview.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[3].replace("desk-books.js", "desk-books-orders.js"), "utf8"), window);
 vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), window);

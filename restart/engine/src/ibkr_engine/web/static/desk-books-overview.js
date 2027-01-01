@@ -232,7 +232,7 @@
   function openNavBig() {
     if (document.getElementById(NAV_ID)) return;
     var el = document.createElement("div"), core = window.DeskCore;
-    function close() { el.remove(); core.popEsc(NAV_ID); }
+    function close() { el.remove(); core.popEsc(NAV_ID); release(); }
     el.id = NAV_ID;
     el.innerHTML = window.DeskUI.modal({ title: "净值走势", wide: true, maskAttr: 'data-day-mask="1"', closeAttr: 'data-day-close="1" data-ai-exempt="pure-visual"' });
     el.addEventListener("click", function (ev) {
@@ -243,7 +243,7 @@
     document.body.appendChild(el);
     refreshNavBig();
     core.pushEsc(NAV_ID, close);
-    el.querySelector(".dui-modal-x").focus();
+    var release = window.DeskUI.bindModalFocus(el.querySelector(".dui-modal-card"));
   }
 
   /* ---------- 当日盈亏明细 ---------- */
@@ -334,7 +334,7 @@
   function openDayDetail() {
     if (!dayCtx || document.getElementById(DAY_ID)) return;
     var el = document.createElement("div"), core = window.DeskCore, attr = 'data-day-close="1" data-ai-exempt="pure-visual"';
-    function close() { el.remove(); core.popEsc(DAY_ID); }
+    function close() { el.remove(); core.popEsc(DAY_ID); release(); }
     el.id = DAY_ID;
     el.innerHTML = window.DeskUI.modal({ title: "当日盈亏", maskAttr: 'data-day-mask="1"', closeAttr: attr });
     el.addEventListener("click", function (ev) {
@@ -350,7 +350,7 @@
     document.body.appendChild(el);
     refreshDayDetail(dayCtx);
     core.pushEsc(DAY_ID, close);
-    el.querySelector(".dui-modal-x").focus();
+    var release = window.DeskUI.bindModalFocus(el.querySelector(".dui-modal-card"));
   }
 
   /* 保证金提醒：把 #page-risk 里现成的内容搬进弹框，关掉再放回去 */
@@ -363,13 +363,13 @@
     el.innerHTML = window.DeskUI.modal({ title: "保证金提醒", wide: true, maskAttr: 'data-margin-mask="1"', closeAttr: 'data-margin-close="1" data-ai-exempt="pure-visual"' });
     var body = el.querySelector(".dui-modal-body");
     function move(from, to) { while (from.firstChild) to.appendChild(from.firstChild); }
-    function close() { move(body, home); el.remove(); core.popEsc(MARGIN_ID); }
+    function close() { move(body, home); el.remove(); core.popEsc(MARGIN_ID); release(); }
     el.addEventListener("click", function (ev) { if (ev.target.hasAttribute("data-margin-mask") || ev.target.closest("[data-margin-close]")) close(); });
     move(home, body);
     document.body.appendChild(el);
     if (PR.lastSnap) PR.renderRisk(PR.lastSnap);
     core.pushEsc(MARGIN_ID, close);
-    el.querySelector(".dui-modal-x").focus();
+    var release = window.DeskUI.bindModalFocus(el.querySelector(".dui-modal-card"));
   }
 
   function renderOverview(ctx) {
@@ -431,17 +431,12 @@
       nextHtml =
         '<div class="pos-ov-mini num">' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">净值</span><b>' + nav + "</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">持仓市值</span><b>' + posVal + "</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
           '<button type="button" class="pos-ov-mitem pos-ov-daybtn" data-ov-day data-ai-exempt="pure-visual"' + dTip + '><span class="pos-ov-k">当日盈亏</span><b class="' + dCls + '">' + daily + " (" + esc(dpct) + ')</b><i aria-hidden="true">›</i></button>' +
-          '<span class="pos-ov-sep">·</span>' +
           '<span class="pos-ov-mitem"><span class="pos-ov-k">未实现</span><b class="' + uCls + '">' + unreal + "</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
-          '<span class="pos-ov-mitem"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
-          '<span class="pos-ov-sep">·</span>' +
-          '<button type="button" class="pos-ov-mitem pos-ov-daybtn" data-ov-margin data-ai-exempt="pure-visual"><span class="pos-ov-k" data-tip="账户里比维持保证金多出来的钱，盈透叫超额流动性；到 0 会被强制平仓">' + esc(gT("account.excess_liquidity", "距强平", true)) + "</span><b>" + liq + " (" + esc(cush) + ')</b><i aria-hidden="true">›</i></button>' +
-          '<button type="button" class="dui-fold" data-pos-ov-toggle>展开 ▾</button>' +
+          '<button type="button" class="pos-ov-mitem pos-ov-daybtn" data-ov-margin data-ai-exempt="pure-visual"><span class="pos-ov-k" data-tip="距强平占净值的比例">缓冲</span><b>' + esc(cush) + '</b><i aria-hidden="true">›</i></button>' +
+          '<span class="pos-ov-mitem pos-ov-secondary"><span class="pos-ov-k">已实现</span><b class="' + rCls + '">' + real + "</b></span>" +
+          '<span class="pos-ov-mitem pos-ov-secondary"><span class="pos-ov-k">距强平</span><b>' + liq + "</b></span>" +
+          window.DeskUI.foldButton(false, "data-pos-ov-toggle", false, "pos-overview") +
         "</div>";
     } else {
       box.classList.remove("is-collapsed");
@@ -450,7 +445,7 @@
           '<span class="pos-ov-ttl">组合概览</span>' +
           '<span class="pos-ov-hr">' +
             (asof ? '<span class="pos-ov-asof num">' + asof + "</span>" : "") +
-            '<button type="button" class="dui-fold" data-pos-ov-toggle>收起 ▴</button>' +
+            window.DeskUI.foldButton(true, "data-pos-ov-toggle", false, "pos-overview") +
           "</span>" +
         "</div>" +
         '<div class="pos-ov-grid num">' +
@@ -491,7 +486,27 @@
     }
   }
 
+  function filtersHtml(seg, st, gk) {
+    var grpMode = st.group_by === "underlying" ? "underlying" : "flat";
+    var html = DeskUI.segmented({ attr: "data-seg", label: "持仓品种", value: seg, items: [
+      { id: "all", label: "全部" }, { id: "stock", label: "正股" }, { id: "option", label: "期权" }
+    ] }) + DeskUI.segmented({ attr: "data-grp", label: "持仓分组", value: grpMode, items: [
+      { id: "flat", label: "逐笔", tip: "每笔持仓一行" },
+      { id: "underlying", label: "合并", tip: "同一只股票的正股和期权合成一组" }
+    ] });
+    if (gk && gk.ok && seg !== "stock") {
+      html += ["delta", "gamma", "theta", "vega"].map(function (key) {
+        var label = key.charAt(0).toUpperCase() + key.slice(1);
+        var n = Number(gk[key]);
+        var text = gk[key] == null || isNaN(n) ? "--" : String(Math.round(n * 10000) / 10000);
+        return '<span class="pill">' + label + " " + esc(text) + "</span>";
+      }).join("");
+    }
+    return html;
+  }
+
   window.DeskBooksOverview = {
+    filtersHtml: filtersHtml,
     renderOverview: renderOverview,
     allocItems: allocItems,
     follow: follow,

@@ -101,14 +101,16 @@
     top.appendChild(row1);
 
     var row2 = mkEl("div", "dui-top-row");
-    var seg = mkEl("div", "dui-seg", null, { id: "news-filters" });
+    var seg = mkEl("div", "dui-seg", null, { id: "news-filters", role: "group", "aria-label": "新闻范围" });
     for (var j = 0; j < FILTER_OPTS.length; j++) {
       var opt = FILTER_OPTS[j];
-      seg.appendChild(mkEl("button", opt.id === bucketFilter ? "is-on" : "", opt.label, { type: "button", "data-news-bucket": opt.id }));
+      seg.appendChild(mkEl("button", opt.id === bucketFilter ? "is-on" : "", opt.label, { type: "button", "data-news-bucket": opt.id, "aria-pressed": String(opt.id === bucketFilter) }));
     }
-    row2.appendChild(seg);
+    var filters = mkEl("div", "dui-list-filters");
+    filters.appendChild(seg);
+    row2.appendChild(filters);
     var tools = mkEl("div", "dui-spacer");
-    var inp = mkEl("input", "dui-inp dui-inp-find", null, { id: "news-q", type: "search", placeholder: "代码/关键词", value: newsQuery });
+    var inp = mkEl("input", "dui-inp dui-inp-find", null, { id: "news-q", type: "search", "aria-label": "搜索代码或关键词", placeholder: "代码/关键词", value: newsQuery });
     inp.value = newsQuery;
     tools.appendChild(inp);
     row2.appendChild(tools);
@@ -137,7 +139,12 @@
           var btn = ev.target && ev.target.closest ? ev.target.closest("[data-news-bucket]") : null;
           if (btn) {
             bucketFilter = btn.getAttribute("data-news-bucket") || "all";
-            renderDeskUiBar();
+            var filters = bar.querySelectorAll("[data-news-bucket]");
+            for (var i = 0; i < filters.length; i++) {
+              var selected = filters[i] === btn;
+              filters[i].className = selected ? "is-on" : "";
+              filters[i].setAttribute("aria-pressed", String(selected));
+            }
             repaintFiltered();
             return;
           }
@@ -308,6 +315,7 @@
   function emptyRow(text) {
     var tr = mkEl("tr", "empty-row", null, { "data-empty": "1" });
     var td = mkEl("td", "muted", text);
+    td.setAttribute("role", "status");
     td.colSpan = 5;
     tr.appendChild(td);
     return tr;

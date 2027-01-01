@@ -677,6 +677,8 @@ def test_click_and_dblclick_survive_quote_ticks_in_dom():
   // 1) 持仓页：mousedown 落在 CRWV 内层 span -> 高频 quotes + snapshot 推送 -> mouseup -> 原节点仍存活且 click 必达
   env.win.location.hash = "#positions";
   env.win.DeskPanel.sync();
+  if (!env.doc.getElementById("books-side").hidden) env.win.DeskBooks.toggleDetail();
+  assert(env.doc.getElementById("books-side").hidden, "start with drawer closed");
   const crwvTr = env.doc.getElementById("books-tb").querySelector('tr[data-symbol="CRWV"]');
   const crwvSpan = crwvTr.querySelector('.nmc .t');
   assert(crwvTr && crwvSpan, "CRWV row and inner span must exist");
@@ -690,7 +692,12 @@ def test_click_and_dblclick_survive_quote_ticks_in_dom():
   assert.strictEqual(crwvTr.isConnected, true, "CRWV <tr> destroyed during click");
   assert.strictEqual(crwvSpan.isConnected, true, "CRWV inner <span> destroyed during click");
   assert.strictEqual(clickCount, 1, "click was swallowed during quote/snapshot burst");
+  assert(crwvTr.classList.contains("sel"), "selection missing on press");
+  env.win.DeskBooks.onQuotes({ rows: [{ symbol: "CRWV", last: 48.17, pct: 6.2 }] });
   env.advanceTime(300);
+  assert(crwvTr.classList.contains("sel"), "tick erased selection during double-click window");
+  assert.strictEqual(env.doc.getElementById("books-side").hidden, true, "300ms double-click must still be possible");
+  env.advanceTime(150);
   assert.strictEqual(env.doc.getElementById("books-side").hidden, false, "clicking CRWV row must open detail drawer");
 
   // 2) 选股页：两次点击之间注入行情 + snapshot，双击仍必中进入 #stock/NOK 且期间零 /api/stock 请求
@@ -708,6 +715,7 @@ def test_click_and_dblclick_survive_quote_ticks_in_dom():
   env.win.DeskPanel.onSnapshot({ watchlist: { symbols: ["AAPL", "NOK"], rows: [{ symbol: "AAPL", name: "苹果" }, { symbol: "NOK", name: "诺基亚" }] } });
   assert.strictEqual(nokSpan.isConnected, true, "NOK inner span destroyed between dblclick taps");
   assert.strictEqual(env.doc.getElementById("desk-tb").querySelector('tr[data-symbol="NOK"]'), nokTr, "NOK <tr> identity changed between dblclick taps");
+  env.advanceTime(300);
   env.w3cClick(nokSpan, nokSpan, null, { detail: 2 });
   env.dispatchEvent(nokSpan, { type: "dblclick", detail: 2 });
   assert.strictEqual(env.win.location.hash, "stock/NOK", "dblclick did not navigate to #stock/NOK");
@@ -967,11 +975,11 @@ def test_zero_ms_detail_preview_no_cross_contamination_and_premarket_ttl():
   mountDeskDom(env, null, pos);
   loadScripts(env, [
     "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
-    "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
+    "desk-longbridge.js", "desk-detail.js", "desk-ui.js", "desk-picks-data.js", "desk-follow.js",
     "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-screener-data.js", "desk-books.js", "desk.js"
   ]);
 
-  // 1) 持仓页右侧默认展开 CRWV -> 点击 ANT：0ms 本地切详情且清掉 CRWV 盘口 reason/pending，260ms 内零 fetch
+  // 1) 持仓页右侧默认展开 CRWV -> 点击 ANT：0ms 本地切详情且清掉 CRWV 盘口 reason/pending，450ms 内零 fetch
   env.win.location.hash = "#positions";
   env.win.DeskPanel.sync();
   env.win.DeskBooks.onQuotes({
@@ -988,8 +996,9 @@ def test_zero_ms_detail_preview_no_cross_contamination_and_premarket_ttl():
   assert(env.doc.getElementById("desk-detail-head").innerHTML.includes("ANT"), "0ms detail header did not switch to ANT");
   assert.strictEqual(env.doc.getElementById("desk-ticket-slot").innerHTML, "", "quote tab must not render redundant trade bar");
   assert(!env.doc.getElementById("desk-detail-body").innerHTML.includes("CRWV 盘口等待中"), "CRWV book reason leaked into ANT preview");
-  assert.strictEqual(fetches.length, beforePosClick, "positions row click fetched before 260ms window");
-  env.advanceTime(300);
+  env.advanceTime(449);
+  assert.strictEqual(fetches.length, beforePosClick, "positions row click fetched before 450ms window");
+  env.advanceTime(1);
   await env.flushMicrotasks();
 
   // 2) loadMetrics 应刷新持仓共享详情 sharedDetailSym (ANT)
@@ -1298,7 +1307,7 @@ def test_sitewide_audit_races_and_stability():
     mountDeskDom(env, null, []);
     loadScripts(env, [
       "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
-      "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
+      "desk-longbridge.js", "desk-detail.js", "desk-ui.js", "desk-picks-data.js", "desk-follow.js",
       "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-screener-data.js", "desk-books.js", "desk.js"
     ]);
     env.win.location.hash = "#positions";
@@ -1433,13 +1442,15 @@ def test_panel_render_and_books_toolbar_hotspots():
       const tools = env.addEl(topSlot, "DIV");
       tools.className = "tools";
     }
+    env.win.localStorage.setItem("desk.posOvCollapsed", "0");
     loadScripts(env, [
       "page-lifecycle.js", "desk-core.js", "desk-table.js", "desk-logos.js",
       "desk-longbridge.js", "desk-detail.js", "desk-picks-data.js", "desk-follow.js",
-      "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-books-overview.js",
+      "desk-nav.js", "desk-cmd.js", "desk-stock-view.js", "desk-ui.js", "desk-books-overview.js",
       "desk-books-orders.js", "desk-books.js", "desk.js"
     ]);
 
+    // 从用户保存的展开状态开始，验证按下折叠按钮时的推送。
     // #positions 页：同快照不重写 #pos-overview 与 #books-tabs；按下折叠按钮期间插帧不销毁节点
     env.win.location.hash = "#positions";
     env.win.DeskPanel.sync();
@@ -1534,6 +1545,34 @@ def test_panel_render_and_books_toolbar_hotspots():
     env.dispatchEvent(env.win, { type: "pointerup" });
     env.advanceTime(20);
     assert(modeBar.innerHTML.includes("2"), "deferred #orders-mode-bar update must flush after pointerup");
+    const books = env.win.DeskBooks, tbody = env.doc.getElementById("books-tb");
+    const today = [{ exec_id: "e1", symbol: "NVDA", side: "BOT", qty: 1, price: 130, ib_order_id: 12 }];
+    const fills = [
+      { exec_id: "old", symbol: "OLD", ib_order_id: 12, exchange: "XNAS" },
+      { exec_id: "e1", symbol: "NVDA", ib_order_id: 12, exchange: "XNAS", commission: 1.23, side_zh: "买入" }
+    ];
+    books.apply({ executions_today: [], fills });
+    books.setOrdersView({ order_mode: "fills" });
+    assert.strictEqual(tbody.querySelectorAll("tr[data-exec]").length, 0, "历史成交不能回填空的当日列表");
+    books.apply({ executions_today: today, fills });
+    assert(tbody.innerHTML.includes("XNAS") && tbody.innerHTML.includes("买入") && tbody.innerHTML.includes("1.23"));
+    assert(!tbody.innerHTML.includes("OLD") && !today[0].exchange);
+    const firstFill = () => tbody.querySelector('tr[data-exec="e1"]');
+    env.w3cClick(firstFill(), firstFill());
+    books.setOrdersView({ order_mode: "active" });
+    env.advanceTime(451);
+    assert(env.doc.getElementById("books-side").hidden, "切换页签后旧行不能打开详情");
+    books.setOrdersView({ order_mode: "fills" });
+    env.w3cClick(firstFill(), firstFill());
+    env.advanceTime(451);
+    assert(!env.doc.getElementById("books-side").hidden);
+    books.apply({ executions_today: today.concat([{ exec_id: "e2", symbol: "TEST", price: 140 }]), fills });
+    books.setOrdersView({ sortCol: "price", sortDir: -1 });
+    assert(firstFill().classList.contains("sel"), "新成交和排序不能清除当前高亮");
+    env.w3cClick(firstFill(), firstFill());
+    books.toggleDetail();
+    env.advanceTime(451);
+    assert(env.doc.getElementById("books-side").hidden, "手动关闭后延迟点击不能重开详情");
   }
 
   console.log("OK_PANEL_RENDER_HOTSPOTS");

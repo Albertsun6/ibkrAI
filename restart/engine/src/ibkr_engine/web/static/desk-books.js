@@ -18,8 +18,8 @@
   var query = "";
   var live = {};
   var lastSnap = null;
-  var ovCollapsed = false;
-  try { ovCollapsed = localStorage.getItem("desk.posOvCollapsed") === "1"; } catch (err) { ovCollapsed = false; }
+  var ovCollapsed = true;
+  try { ovCollapsed = localStorage.getItem("desk.posOvCollapsed") !== "0"; } catch (err) {}
 
   function getInspHidden() {
     if (window.DeskInspector && DeskInspector.isSideHidden) return DeskInspector.isSideHidden();
@@ -52,7 +52,8 @@
   var posDetailOpen = false;
   var posDetailSym = "";
   var rowClickTimer = null;
-  var wsSnapSeq = 0, lastAppliedSnapSeq = 0, lastAppliedEpoch = "", archiveReqSeq = 0;
+  var pendingRowSymbol = "";
+  var wsSnapSeq = 0, lastAppliedSnapSeq = 0, lastAppliedEpoch = "";
   var lastRowKeys = [];
   var hoverSortDeferred = false;
   var collapsedGroups = {};
@@ -104,32 +105,56 @@
   var ordMode = "active";
   var ordArchiveStatus = "";
   var ordArchiveSource = "";
-  var ordArchiveRows = [];
-  var ordArchiveKey = "";
-  var ordArchiveFailed = false;
+  var archiveState = { rows: [], seq: 0, loading: false, failed: false };
   var ordStatuses = ordHelper() ? ordHelper().loadStatusFilter() : [];
 
+  function setOrdersView(o) {
+    var p = o || {}, box = $("books-q");
+    if (p.clear) {
+      cancelRowClick();
+      ordMode = "active";
+      ordStatuses = [];
+      ordArchiveStatus = ordArchiveSource = query = "";
+      if (box) box.value = "";
+      if (ordHelper()) ordHelper().saveStatusFilter([]);
+      render();
+      return { ok: true, mode: ordMode };
+    }
+    if (p.order_source !== undefined && (p.order_mode === "active" || p.order_mode === "fills")) {
+      return { ok: false, code: "invalid_param", error: "来源筛选仅适用于历史归档视图" };
+    }
+    var next = p.order_source !== undefined ? "archive" : p.order_mode;
+    if (next && next !== ordMode && ["active", "archive", "fills"].indexOf(next) >= 0) {
+      cancelRowClick();
+      ordMode = next;
+      var wrap = $("books-wrap");
+      if (wrap) wrap.scrollLeft = 0;
+    }
+    if (p.order_status !== undefined) {
+      if (ordMode === "archive") ordArchiveStatus = p.order_status === "all" ? "" : String(p.order_status);
+      else {
+        ordStatuses = p.order_status === "all" ? [] : [String(p.order_status)];
+        if (ordHelper()) ordHelper().saveStatusFilter(ordStatuses);
+      }
+    }
+    if (p.order_source !== undefined) ordArchiveSource = p.order_source === "all" ? "" : String(p.order_source);
+    if (p.query !== undefined) {
+      query = String(p.query || "");
+      if (box) box.value = query;
+    }
+    if (p.sortCol !== undefined) {
+      if (ordMode === "active") sortState.orders = { key: p.sortDir ? String(p.sortCol) : "", dir: p.sortDir ? Number(p.sortDir) : 0, mode: "val" };
+      else if (ordHelper()) ordHelper().setModeSort(ordMode, p.sortCol, p.sortDir);
+    }
+    if (ordMode === "archive" && (p.order_mode || p.order_status !== undefined || p.order_source !== undefined)) fetchArchiveRows();
+    else render();
+    return { ok: true, mode: ordMode, statuses: ordStatuses.slice(), archiveStatus: ordArchiveStatus, archiveSource: ordArchiveSource };
+  }
+
   function fetchArchiveRows() {
-    var reqSeq = ++archiveReqSeq;
-    var key = ordArchiveStatus + "|" + ordArchiveSource;
-    var url = "/api/orders/archive?status=" + encodeURIComponent(ordArchiveStatus || "")
-      + "&source=" + encodeURIComponent(ordArchiveSource || "");
-    fetch(url, { credentials: "same-origin" })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (body) {
-        if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
-        if (!body || !Array.isArray(body.rows)) throw new Error("archive");
-        ordArchiveRows = body.rows;
-        ordArchiveKey = key;
-        ordArchiveFailed = false;
-        render();
-      })
-      .catch(function () {
-        if (reqSeq !== archiveReqSeq || openId !== "orders" || ordMode !== "archive") return;
-        if (key !== ordArchiveKey) ordArchiveRows = [];  // 换了筛选，旧的那批对不上，不留
-        ordArchiveFailed = true;
-        render();
-      });
+    ordHelper().loadArchive(archiveState, ordArchiveStatus, ordArchiveSource, function () {
+      if (openId === "orders" && ordMode === "archive") render();
+    });
   }
 
   function cleanSymbol(raw) {
@@ -279,17 +304,21 @@
     return "all";
   }
 
-  function fillsSource() {
-    var rows = (lastSnap && Array.isArray(lastSnap.executions_today)) ? lastSnap.executions_today : readJson("books-executions");
-    if (rows && rows.length) return rows;
-    var groups = (lastSnap && Array.isArray(lastSnap.fills)) ? lastSnap.fills : readJson("fills-data");
-    var out = [];
-    (groups || []).forEach(function (g) {
-      if (!g) return;
-      if (Array.isArray(g.fills)) g.fills.forEach(function (it) { if (it) out.push(it); });
-      else if (g.symbol || g.exec_id) out.push(g);
+  function fillsSource(countOnly) {
+    var rows = lastSnap ? lastSnap.executions_today : readJson("books-executions");
+    var groups = lastSnap ? lastSnap.fills : readJson("fills-data");
+    if (Array.isArray(rows) && (countOnly || !rows.length || !Array.isArray(groups))) return rows;
+    var fullRows = (Array.isArray(groups) ? groups : []).flatMap(function (g) {
+      return g && Array.isArray(g.fills) ? g.fills : [g];
+    }).filter(Boolean);
+    if (!Array.isArray(rows)) return fullRows;
+    var details = new Map();
+    fullRows.forEach(function (e) { if (e.exec_id) details.set(e.exec_id, e); });
+    // 当日简表决定逐笔范围和顺序。完整视图仅按成交 ID 补齐同一笔的字段。
+    return rows.map(function (e) {
+      var full = e && details.get(e.exec_id);
+      return full ? Object.assign({}, full, e) : e;
     });
-    return out;
   }
 
   function snapPositions() {
@@ -307,7 +336,7 @@
   }
 
   function source() {
-    if (openId === "orders" && ordMode === "archive") return ordArchiveRows;
+    if (openId === "orders" && ordMode === "archive") return archiveState.rows;
     if (openId === "orders" && ordMode === "fills") return fillsSource();
     if (openId === "positions") return withWorking(snapPositions() || readJson("list-rows-positions"));
     if (openId === "orders") return (lastSnap && Array.isArray(lastSnap.open_orders)) ? lastSnap.open_orders : readJson("books-orders");
@@ -1128,10 +1157,22 @@
     var gridBtn = $("books-grid-btn");
     var sideBtn = $("books-side-btn");
     var configurableCols = openId === "positions" || openId === "orders";
-    var exportable = openId === "positions" || (openId === "orders" && ordMode !== "archive");
+    var archive = openId === "orders" && ordMode === "archive";
     var hasDrawer = openId === "positions" || openId === "orders";
     if (colsBtn) colsBtn.hidden = !configurableCols;
-    if (csvBtn) csvBtn.hidden = !exportable;
+    if (csvBtn) {
+      csvBtn.hidden = !configurableCols;
+      csvBtn.disabled = archive && (archiveState.loading || archiveState.failed);
+      if (csvBtn.setAttribute) {
+        csvBtn.setAttribute("data-tip", archive ? "导出当前筛选结果（已载入部分）" : "导出当前 CSV");
+        csvBtn.setAttribute("aria-label", "导出当前 CSV");
+      }
+    }
+    var search = $("books-q");
+    if (search) {
+      search.placeholder = openId === "orders" ? "代码/单号" : "代码/名称";
+      search.ariaLabel = "搜索" + (openId === "orders" && ordMode === "fills" ? "成交" : TITLES[openId]);
+    }
     if (gridBtn) {
       var gridEnabled = openId === "positions" && (!(wb() && wb().PAGE_CONFIGS && wb().PAGE_CONFIGS.positions) || wb().PAGE_CONFIGS.positions.features.multiChart !== false);
       gridBtn.hidden = !gridEnabled;
@@ -1155,8 +1196,9 @@
     if (openId === "orders") {
       var ordRows = (lastSnap && lastSnap.open_orders) || readJson("books-orders");
       if (ordHelper()) {
-        var splitTop = ordHelper().syncOrdersTopRow ? ordHelper().syncOrdersTopRow(true, ordRows, ordMode, fillsSource().length) : false;
-        patchBarHtml(host, ordHelper().ordersTabsHtml(ordRows, ordStatuses, ordMode, ordArchiveStatus, fillsSource().length, ordArchiveSource, { splitTopRow: splitTop }));
+        var fillCount = fillsSource(true).length;
+        var splitTop = ordHelper().syncOrdersTopRow ? ordHelper().syncOrdersTopRow(true, ordRows, ordMode, fillCount) : false;
+        patchBarHtml(host, ordHelper().ordersTabsHtml(ordRows, ordStatuses, ordMode, ordArchiveStatus, fillCount, ordArchiveSource, { splitTopRow: splitTop, disableRange: archiveState.loading || archiveState.failed || !!query.trim() }));
       } else {
         patchBarHtml(host, '<button type="button" class="pill pill-danger" id="books-global-cancel" data-global-cancel="1">一键全撤</button>');
       }
@@ -1164,25 +1206,9 @@
     }
     if (ordHelper() && ordHelper().syncOrdersTopRow) ordHelper().syncOrdersTopRow(false);
     if (openId !== "positions") { patchBarHtml(host, ""); return; }
-    var seg = segment();
-    var st = posTableState();
-    var grpMode = st.group_by === "underlying" ? "underlying" : "flat";
-    var html = [["all", "全部"], ["stock", "正股"], ["option", "期权"]].map(function (pair) {
-      return '<button type="button" class="pill' + (seg === pair[0] ? " on" : "") + '" data-seg="' + pair[0] + '">' + pair[1] + "</button>";
-    }).join("");
-    html += '<span class="pill-sep"></span>';
-    html += '<button type="button" class="pill' + (grpMode === "flat" ? " on" : "") + '" data-grp="flat" data-tip="每笔持仓一行">逐笔</button>';
-    html += '<button type="button" class="pill' + (grpMode === "underlying" ? " on" : "") + '" data-grp="underlying" data-tip="同一只股票的正股和期权合成一组">合并</button>';
-    var gk = lastSnap && lastSnap.greeks;
-    if (gk && gk.ok && seg !== "stock") {
-      html += ["delta", "gamma", "theta", "vega"].map(function (key) {
-        var label = key.charAt(0).toUpperCase() + key.slice(1);
-        var n = Number(gk[key]);
-        var text = gk[key] == null || isNaN(n) ? MISSING : String(Math.round(n * 10000) / 10000);
-        return '<span class="pill">' + label + " " + esc(text) + "</span>";
-      }).join("");
+    if (window.DeskBooksOverview && window.DeskUI) {
+      patchBarHtml(host, DeskBooksOverview.filtersHtml(segment(), posTableState(), lastSnap && lastSnap.greeks));
     }
-    patchBarHtml(host, html);
   }
 
   var POS_ACT_WIDTH = 88;
@@ -1261,7 +1287,7 @@
   function rowHtml(row, cols, tblState, extraCls) {
     var leftOff = 0, trCls = [];
     if (extraCls) trCls.push(extraCls);
-    if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) trCls.push("sel");
+    if (bookRowSelected(row)) trCls.push("sel");
     var rk = rowKeyOf(row);
     var actTd = openId === "positions" ? '<td data-k="act" class="l picks-act" style="width:' + POS_ACT_WIDTH + "px;min-width:" + POS_ACT_WIDTH + 'px">' + posRowActionsHtml(row) + "</td>" : "";
     return '<tr data-symbol="' + esc(row.symbol || "") + '"' + (rk ? ' data-row-key="' + esc(rk) + '"' : "") + (isOption(row) ? ' data-opt="1"' : "") + (trCls.length ? ' class="' + trCls.join(" ") + '"' : "") + ">" + cols.map(function (col) {
@@ -1281,21 +1307,28 @@
   function renderBody(opts) {
     var body = $("books-tb");
     if (!body || !openId) return;
-    var total = $("books-count"), all = ordMode === "archive" ? ordArchiveRows : (ordMode === "fills" ? fillsSource() : source());
-    var skipLocked = openId === "positions" && posTableState().hide_locked !== false;
-    if (total) total.textContent = String((openId === "orders" ? all : source()).filter(function (r) { return r && !r.is_total && !(skipLocked && isLockedStock(r)); }).length);
-    if (openId === "orders" && ordMode === "archive" && ordHelper()) {
-      writeBooksBody(body, ordHelper().archiveBodyHtml(ordArchiveRows, query, ordArchiveFailed), opts);
+    var total = $("books-count"), all = source();
+    if (openId === "orders" && ordMode === "fills" && ordHelper()) {
+      writeBooksBody(body, ordHelper().fillsBodyHtml(all, query, function (n) {
+        if (total) total.textContent = window.DeskUI ? DeskUI.resultCount(n, all.length) : String(n);
+      }, bookRowSelected), opts);
       return;
     }
-    if (openId === "orders" && ordMode === "fills" && ordHelper()) {
-      writeBooksBody(body, ordHelper().fillsBodyHtml(fillsSource(), query), opts);
+    if (openId === "orders" && ordMode === "archive" && ordHelper()) {
+      writeBooksBody(body, ordHelper().archiveBodyHtml(all, query, archiveState.failed, archiveState.loading, function (n) {
+        if (total) total.textContent = window.DeskUI.resultCount(n, all.length) + (all.length >= 200 ? " · 已达200条上限" : "");
+      }, bookRowSelected), opts);
       return;
     }
     var cols = columns();
     if (openId === "positions") ensurePosMetrics(cols);
     var tblState = tableStateFor(openId);
-    var baseRows = sorted(filtered(source()), opts);
+    var baseRows = sorted(filtered(all), opts);
+    if (total) {
+      var skipLocked = openId === "positions" && posTableState().hide_locked !== false;
+      var loaded = all.filter(function (r) { return r && !r.is_total && !(skipLocked && isLockedStock(r)); }).length;
+      total.textContent = window.DeskUI ? DeskUI.resultCount(baseRows.length, loaded) : String(loaded);
+    }
     if (openId === "positions") baseRows = workingFirst(baseRows);
     var displayRows = openId === "orders" ? groupedOrders(baseRows) : tblState && tblState.group_by === "underlying" ? groupedRows(baseRows) : baseRows;
     lastRowKeys = displayRows.map(function (r) { return rowKeyOf(r); }).filter(Boolean);
@@ -1310,7 +1343,7 @@
             if (row.is_total) cls.push("tot");
             else if (row._isGroup || row._isMain) cls.push("grp-parent");
             else if (row._isChild) cls.push("grp-child");
-            if (posDetailOpen && posDetailSym && !row.is_total && cleanSymbol(row.symbol) === posDetailSym) cls.push("sel");
+            if (bookRowSelected(row)) cls.push("sel");
             return { symbol: row.symbol || "", rowKey: rowKeyOf(row), isOption: isOption(row), className: cls.join(" ") };
           },
           renderCell: function (row, col) { return { html: col.html(row) }; },
@@ -1321,6 +1354,11 @@
           return rowHtml(row, cols, tblState, cls);
         }).join("");
     writeBooksBody(body, bodyHtml, opts);
+  }
+
+  function bookRowSelected(row) {
+    var sym = rowClickTimer ? pendingRowSymbol : (posDetailOpen && posDetailSym);
+    return !!sym && !row.is_total && cleanSymbol(row.symbol) === sym;
   }
 
   function paintBooksSelection(sym) {
@@ -1387,7 +1425,14 @@
     if (!getInspHidden()) openFirstBooksDetail();
   }
 
+  function cancelRowClick() {
+    if (rowClickTimer) clearTimeout(rowClickTimer);
+    rowClickTimer = null;
+    pendingRowSymbol = "";
+  }
+
   function closeBooksDetail() {
+    cancelRowClick();
     if (window.DeskCore && DeskCore.popEsc) DeskCore.popEsc("books-side");
     posDetailOpen = false;
     posDetailSym = "";
@@ -1481,7 +1526,10 @@
     var engine = dt();
     var stamp = new Date().toISOString().slice(0, 10);
     if (openId === "orders" && ordMode !== "active" && ordHelper() && ordHelper().exportModeCsv) {
-      ordHelper().exportModeCsv(ordMode, { engine: engine, stamp: stamp, query: query, executions: fillsSource(), archiveStatus: ordArchiveStatus, archiveSource: ordArchiveSource });
+      var body = $("books-tb");
+      if (body && body._dcPendingPatch) return;
+      if (ordMode === "archive" && (archiveState.loading || archiveState.failed)) return;
+      ordHelper().exportModeCsv(ordMode, { engine: engine, stamp: stamp, query: query, executions: source() });
       return;
     }
     if (!engine || !schemaFor(openId)) return;
@@ -1645,9 +1693,9 @@
     var topSlot = $("books-top-slot");
     if (topSlot) topSlot.hidden = true;
     ordMode = "active";
+    archiveState.seq++;
     lastOverviewFp = "";
     postedKey = null;
-    if (rowClickTimer) { clearTimeout(rowClickTimer); rowClickTimer = null; }
     if (dt()) dt().closeConfigModal();
     if (ordHelper()) ordHelper().closeHistoryDrawer();
     closeBooksDetail();
@@ -1731,6 +1779,8 @@
       lastOverviewFp = "";
       try { localStorage.setItem("desk.posOvCollapsed", ovCollapsed ? "1" : "0"); } catch (err) {}
       renderOverview();
+      var toggle = ovBox.querySelector("[data-pos-ov-toggle]");
+      if (toggle && toggle.focus) toggle.focus();
     });
 
     var colsBtn = $("books-cols");
@@ -1782,8 +1832,8 @@
 
     if (ordHelper() && ordHelper().bindOrdersTopEvents) ordHelper().bindOrdersTopEvents({
       onGlobalCancel: triggerGlobalCancel,
-      onMode: function (m) { if (openId !== "orders") return; ordMode = m === "archive" ? "archive" : (m === "fills" ? "fills" : "active"); var w = $("books-wrap"); if (w) w.scrollLeft = 0; if (ordMode === "archive") fetchArchiveRows(); else render(); },
-      onArchiveSource: function (src) { if (openId === "orders") { ordArchiveSource = src; fetchArchiveRows(); } }
+      onMode: function (m) { if (openId === "orders") setOrdersView({ order_mode: m }); },
+      onArchiveSource: function (src) { if (openId === "orders") setOrdersView({ order_source: src || "all" }); }
     });
     var tabs = $("books-tabs");
     if (tabs) tabs.addEventListener("click", function (event) {
@@ -1794,44 +1844,29 @@
       }
       var omBtn = event.target.closest("[data-ord-mode]");
       if (omBtn && openId === "orders") {
-        var rawMode = omBtn.getAttribute("data-ord-mode");
-        var nextMode = rawMode === "archive" ? "archive" : (rawMode === "fills" ? "fills" : "active");
-        ordMode = nextMode;
-        var wrap = $("books-wrap");
-        if (wrap) wrap.scrollLeft = 0;
-        if (nextMode === "archive") {
-          fetchArchiveRows();
-        } else {
-          render();
-        }
+        setOrdersView({ order_mode: omBtn.getAttribute("data-ord-mode") });
         return;
       }
       var oaBtn = event.target.closest("[data-ord-arch-st]");
       if (oaBtn && openId === "orders") {
-        ordArchiveStatus = oaBtn.getAttribute("data-ord-arch-st") || "";
-        fetchArchiveRows();
+        setOrdersView({ order_status: oaBtn.getAttribute("data-ord-arch-st") || "all" });
         return;
       }
       var osSrcBtn = event.target.closest("[data-ord-arch-src]");
       if (osSrcBtn && openId === "orders") {
-        ordArchiveSource = osSrcBtn.getAttribute("data-ord-arch-src") || "";
-        fetchArchiveRows();
+        setOrdersView({ order_source: osSrcBtn.getAttribute("data-ord-arch-src") || "all" });
         return;
       }
       if (event.target.closest("[data-ord-arch-csv]") && openId === "orders") {
-        exportCurrentCsv();
+        if (ordMode === "archive" && !archiveState.loading && !archiveState.failed && !query.trim()) {
+          ordHelper().downloadArchive(ordArchiveStatus, ordArchiveSource);
+        }
         return;
       }
       var osBtn = event.target.closest("[data-ord-status]");
       if (osBtn && openId === "orders") {
         var sk = osBtn.getAttribute("data-ord-status");
-        if (sk === "all") {
-          ordStatuses = [];
-        } else if (sk) {
-          var idx = ordStatuses.indexOf(sk);
-          if (idx >= 0) ordStatuses.splice(idx, 1);
-          else ordStatuses.push(sk);
-        }
+        ordStatuses = window.DeskUI.toggleFilter(ordStatuses, sk);
         if (ordHelper()) ordHelper().saveStatusFilter(ordStatuses);
         render();
         return;
@@ -1854,6 +1889,7 @@
     var box = $("books-q");
     if (box) box.addEventListener("input", function () {
       query = box.value || "";
+      if (openId === "orders" && ordMode === "archive") renderTabs();
       renderBody();
       if (openId === "positions" && posGrid && posGrid.isGridOn()) posGrid.render({ ifChanged: true });
       syncLines();
@@ -1920,6 +1956,7 @@
             symbol: histBtn.getAttribute("data-symbol") || ""
           }, {
             closeOther: function () {
+              cancelRowClick();
               posDetailOpen = false;
               posDetailSym = "";
               if (window.DeskPanel && DeskPanel.restoreSharedDetail) DeskPanel.restoreSharedDetail();
@@ -1949,20 +1986,22 @@
         if (!sym) return;
         var found = source().filter(function (r) { return r && cleanSymbol(r.symbol) === sym; })[0];
         var rowInfo = { symbol: sym, name: (found && (found.display_name || found.name_zh)) || sym };
+        cancelRowClick();
+        pendingRowSymbol = sym;
         paintBooksSelection(sym);
         if (posDetailOpen && posDetailSym !== sym && window.DeskPanel && DeskPanel.previewSharedDetail) {
           posDetailSym = sym;
           DeskPanel.previewSharedDetail(sym, rowInfo, buildPositionSeed(sym));
         }
-        if (rowClickTimer) clearTimeout(rowClickTimer);
         rowClickTimer = setTimeout(function () {
-          rowClickTimer = null;
+          if (pendingRowSymbol !== sym) return;
+          cancelRowClick();
           openBooksDetail(sym, rowInfo);
-        }, 260);
+        }, 450);
       });
 
       tb.addEventListener("dblclick", function (event) {
-        if (rowClickTimer) { clearTimeout(rowClickTimer); rowClickTimer = null; }
+        cancelRowClick();
         if (event.target && event.target.closest && event.target.closest("button, a, input, select")) return;
         var tr = event.target && event.target.closest ? event.target.closest("tr[data-symbol]") : null;
         if (!tr || tr.classList.contains("tot")) return;
@@ -2069,7 +2108,7 @@
     resizeGridCharts: function () { if (posGrid) posGrid.resizeCharts(); },
     syncProfile: function () { if (openId === "positions") { if (posGrid) posGrid.resetFp(); render(); } },
     setListControl: function (o) { var p = o || {}, bq = $("books-q"), ns; if (p.sortCol !== undefined) { sortState.positions = { key: p.sortDir ? String(p.sortCol) : "", dir: p.sortDir ? Number(p.sortDir) : 0, mode: "val" }; renderHead(); renderBody({ forceReorder: true }); if (posGrid && posGrid.isGridOn()) posGrid.render({ ifChanged: false }); } if (p.clearFilter) { query = ""; if (bq) bq.value = ""; try { localStorage.setItem("ibkr-list-seg:positions", "all"); } catch (_e) {} if (posGrid) posGrid.onSegmentChanged("all"); render(); } if (p.query !== undefined) { query = String(p.query || ""); if (bq) bq.value = query; renderBody(); if (posGrid && posGrid.isGridOn()) posGrid.render({ ifChanged: false }); } if (p.segment) { ns = p.segment === "stock" || p.segment === "option" ? p.segment : "all"; try { localStorage.setItem("ibkr-list-seg:positions", ns); } catch (_e) {} if (posGrid) posGrid.onSegmentChanged(ns); render(); } if (p.group_by && dt()) dt().setState("positions", { group_by: p.group_by === "underlying" ? "underlying" : "flat" }, POS_SCHEMA); if (posGrid) { if (p.view_mode === "grid" || p.view_mode === "table") posGrid.setMode(p.view_mode === "grid"); if (p.grid_layout) posGrid.setLayout(p.grid_layout); if (p.grid_step === "prev" || p.grid_step === "next") posGrid.stepPage(p.grid_step === "prev" ? -1 : 1); else if (p.grid_step === "cycle_layout") posGrid.setLayout("cycle"); if (p.grid_source) posGrid.setSource(p.grid_source); } if (p.detailMode === "open") { if (!posDetailOpen) openFirstBooksDetail(); } else if (p.detailMode === "close") { if (posDetailOpen) closeBooksDetail(); } else if (p.detailMode === "toggle") toggleBooksDetail(); return { ok: true, sort: Object.assign({}, sortState.positions), openId: openId }; },
-    setOrdersView: function (o) { var p = o || {}, bq = $("books-q"); if (p.clear) { ordMode = "active"; ordStatuses = []; ordArchiveStatus = ""; ordArchiveSource = ""; query = ""; if (bq) bq.value = ""; if (ordHelper()) ordHelper().saveStatusFilter([]); render(); return { ok: true, mode: ordMode }; } if (p.order_source !== undefined && (p.order_mode === "active" || p.order_mode === "fills")) return { ok: false, code: "invalid_param", error: "来源筛选仅适用于历史归档视图" }; if (p.order_mode === "active" || p.order_mode === "archive" || p.order_mode === "fills") ordMode = p.order_mode; else if (p.order_source !== undefined && ordMode !== "archive") ordMode = "archive"; if (p.order_status !== undefined) { if (ordMode === "archive") ordArchiveStatus = p.order_status === "all" ? "" : String(p.order_status); else { ordStatuses = p.order_status === "all" ? [] : [String(p.order_status)]; if (ordHelper()) ordHelper().saveStatusFilter(ordStatuses); } } if (p.order_source !== undefined) ordArchiveSource = p.order_source === "all" ? "" : String(p.order_source); if (p.query !== undefined) { query = String(p.query || ""); if (bq) bq.value = query; } if (p.sortCol !== undefined) { if (ordMode === "active") sortState.orders = { key: p.sortDir ? String(p.sortCol) : "", dir: p.sortDir ? Number(p.sortDir) : 0, mode: "val" }; else if (ordHelper() && ordHelper().setModeSort) ordHelper().setModeSort(ordMode, p.sortCol, p.sortDir); } if (ordMode === "archive") fetchArchiveRows(); else render(); return { ok: true, mode: ordMode, statuses: ordStatuses.slice(), archiveStatus: ordArchiveStatus, archiveSource: ordArchiveSource }; },
+    setOrdersView: setOrdersView,
     getSortState: function (id) { return Object.assign({}, sortState[id || openId || "positions"] || {}); },
     pageConfig: (wb() && wb().PAGE_CONFIGS) ? wb().PAGE_CONFIGS.positions : null,
     posSchema: POS_SCHEMA,

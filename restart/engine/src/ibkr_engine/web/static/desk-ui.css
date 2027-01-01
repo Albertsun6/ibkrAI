@@ -5,8 +5,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
   background: var(--c-body);
   color: var(--c-text);
   overflow: hidden;
@@ -39,7 +39,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 16px;
+  gap: var(--space-1) var(--space-4);
 }
 
 .dui-stat {
@@ -103,9 +103,13 @@
 
 .dui-seg > button.is-on {
   background: var(--c-brand);
-  color: #ffffff;
+  color: var(--c-on-brand);
   font-weight: var(--fw-semibold);
 }
+
+.dui-seg > button.is-on:hover:enabled { background: var(--c-brand-hover); }
+.dui-seg > button:disabled { opacity: .55; cursor: not-allowed; }
+.dui-seg-count { margin-inline-start: var(--space-1); font-variant-numeric: var(--lb-num); }
 
 .dui-sel,
 .dui-inp,
@@ -172,12 +176,24 @@
 .dui-btn.is-primary {
   background: var(--c-brand);
   border-color: var(--c-brand);
-  color: #ffffff;
+  color: var(--c-on-brand);
   font-weight: var(--fw-semibold);
 }
 
 .dui-btn.is-primary:hover {
   background: var(--c-brand-hover);
+}
+
+/* 轮廓内收，避免被分段边界和横向滚动区裁掉。 */
+.dui-seg > button:focus-visible,
+.dui-top-row :is(input.dui-inp, select.dui-sel):focus-visible,
+:is(.dui-btn, .dui-inp, .dui-sel, .dui-link, .dui-switch, .dui-fold, .dui-modal-x):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qg-cfg-row, .dui-range-bar i { transition: none !important; }
 }
 
 .dui-link {
@@ -298,17 +314,22 @@
 .qt td.dui-empty { text-align: center; }
 .dui-empty { text-align: center; color: var(--c-text-2); padding: 28px 0; }
 
-.dui-error {
+.dui-state, .dui-error {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 24px 12px;
+  padding: var(--space-6) var(--space-3);
   background: var(--c-bg);
+  font-size: var(--fs-sm);
+}
+.dui-state { flex-wrap: wrap; gap: var(--space-2); color: var(--c-text-2); }
+.dui-state.is-stale { padding-block: var(--space-2); color: var(--c-stale-text); }
+.dui-state.is-loading { cursor: progress; }
+.dui-error {
+  gap: 10px;
   border: 1px solid var(--c-card-border);
   border-radius: var(--r-md);
   color: var(--c-down);
-  font-size: var(--fs-sm);
 }
 
 .dui-bars {
@@ -380,10 +401,6 @@
   border-color: var(--c-brand);
   color: var(--c-brand);
   font-weight: var(--fw-semibold);
-}
-
-.news-dui-bar {
-  margin-bottom: 8px;
 }
 
 .fn-news-spk {

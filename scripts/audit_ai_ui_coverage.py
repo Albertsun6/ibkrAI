@@ -212,6 +212,7 @@ def _run_e2e_sandbox_server(port: int, db_dir: str) -> int:
     from ibkr_engine.models import AccountPnL, ObservedOrder, Position, Quote
     from ibkr_engine.notify import WebhookNotifier
     from ibkr_engine.runtime import Engine
+    from ibkr_engine.signal.order_rules import load_strategy
     from ibkr_engine.state_machine import EngineStore
     from ibkr_engine.web import routes_diagnostics as diag_mod
     from ibkr_engine.web.app import create_app
@@ -345,7 +346,7 @@ def _run_e2e_sandbox_server(port: int, db_dir: str) -> int:
         cfg,
         store,
         SafeBroker(broker),
-        strat_path,
+        load_strategy(strat_path),
         notifier=WebhookNotifier("", ""),
         clock=clock,
     )
@@ -468,7 +469,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                         executed_actions.add(action_id)
                     return res
 
-                # 2) 全站 21/21 动作可执行与真实 DOM/状态变更巡检（覆盖全部 10 大业务域）
+                # 2) 全站动作可执行与真实 DOM/状态变更巡检（覆盖全部 10 大业务域）
                 # 2a) global 域（4 项：set_theme / set_layout / refresh_view / focus_section）+ 同页票据守卫实测
                 th_res = dispatch_uc("global.set_theme", {"palette": "warm"})
                 th_dom_palette = page.evaluate("() => document.documentElement.getAttribute('data-palette') || ''")
@@ -940,7 +941,17 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 page.evaluate("() => { location.hash = '#positions'; }")
                 page.wait_for_timeout(300)
 
-                # 确认 21/21 注册动作全部实际派发并成功返回
+                # 设置页的全局迁移入口只打开弹窗并取消，不提交表单。
+                transfer = dispatch_uc("transfer.open", {"direction": "export"}, nav="#status?tab=system")
+                dialog = page.locator("[data-tf-mask]")
+                if not transfer.get("ok") or not dialog.is_visible():
+                    failures.append(f"设置页迁移弹窗没有打开: {transfer}")
+                else:
+                    dialog.locator(".dui-modal-x").click()
+                    if dialog.count():
+                        failures.append("迁移弹窗未关闭")
+
+                # 确认所有注册动作全部实际派发并成功返回
                 missing_exec = sorted(set(be_ids) - executed_actions)
                 report["checks"]["executed_coverage"] = {"executed": len(executed_actions), "total": len(be_ids), "missing": missing_exec}
                 if missing_exec:
@@ -956,11 +967,14 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                     "#bookkeeping": "#vBookkeeping",
                     "#news": "#page-news",
                     "#status": "#page-status",
+                    "#status?tab=system": "#page-status",
                 }
                 page_to_targets: dict[str, list[tuple[str, str]]] = {}
                 for spec in ai_ui_catalog.UI_CONTROL_CATALOG:
                     tp = spec["target_pages"][0]
                     route = "#stock/AAPL" if tp == "stock" else ("#positions" if tp == "all" else f"#{tp}")
+                    if spec["action_id"] == "transfer.open":
+                        route = "#status?tab=system"
                     page_to_targets.setdefault(route, []).append((spec["action_id"], spec["highlight_target"]))
                 missing_targets: list[str] = []
                 for route, pairs in page_to_targets.items():
@@ -986,6 +1000,50 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
                 report["checks"]["highlight_targets"] = {"missing": missing_targets}
                 if missing_targets:
                     failures.append(f"highlight_target 未命中真实 DOM: {missing_targets}")
+
+                # 窄窗不能只看页面总宽。被内层滚动区裁掉的操作也要报错。
+                page.set_viewport_size({"width": 820, "height": 650})
+                for route, root in {
+                    "positions": "#vBooks", "orders": "#vBooks", "picks": "#vList",
+                    "returns": "#ledger-root", "bookkeeping": "#bookkeeping-root", "news": "#page-news",
+                }.items():
+                    page.evaluate("(r) => { location.hash = r; }", route)
+                    if route == "bookkeeping":
+                        page.locator('[data-bk-tab="journal"]').click(timeout=5000)
+                    page.locator(f"{root} :is(.search, .dui-inp-find)").first.wait_for(timeout=5000)
+                    ok = page.evaluate(
+                        """([root, route]) => {
+                            const q = sel => document.querySelector(root).querySelector(sel);
+                            function hit(el) {
+                                if (!el) return false;
+                                const r = el.getBoundingClientRect();
+                                if (r.width < (el.matches('.dui-csv') ? 80 : 140) || r.left < 0 ||
+                                    r.right > innerWidth || r.bottom > innerHeight || r.top < 0) return false;
+                                return [[10, 8], [r.width - 10, 8], [10, r.height - 8],
+                                    [r.width - 10, r.height - 8], [r.width / 2, r.height / 2]]
+                                    .every(([x, y]) => el.contains(document.elementFromPoint(r.x + x, r.y + y)));
+                            }
+                            return hit(q('.search, .dui-inp-find')) &&
+                                (route === 'news' || hit(q('.dui-csv'))) &&
+                                q('.titlebar, .dui-top').getBoundingClientRect().height <= 84;
+                        }""", [root, route],
+                    )
+                    if route in ("returns", "bookkeeping", "news"):
+                        ok = ok and page.evaluate(
+                            """(root) => {
+                                const bar = document.querySelector(root + ' .dui-list-filters');
+                                if (!bar) return false;
+                                const edge = bar.getBoundingClientRect();
+                                return Array.from(bar.querySelectorAll('button, input, select')).every(el => {
+                                    if (el.disabled || !el.offsetWidth) return true;
+                                    el.focus();
+                                    const r = el.getBoundingClientRect();
+                                    return r.left >= edge.left - 1 && r.right <= edge.right + 1;
+                                });
+                            }""", root,
+                        )
+                    if not ok:
+                        failures.append(f"窄窗列表的搜索、导出或两行页头异常: {route}")
 
                 # 10) 实时 DOM 交易红线、OrderModal 零触发与零 Git/升级操作巡检
                 dom_redline = page.evaluate(
@@ -1043,7 +1101,7 @@ def run_e2e_patrol(json_out: str | None = None) -> int:
             print(f"[AI-UI E2E 门禁拦截] {f}", file=sys.stderr)
         return 1
     print(
-        "[OK] AI-UI E2E 沙盒巡检全绿：21/21 动作对齐、7 大路由显式 ready、全量 highlight_target 命中、交易红线与页面异常均为 0"
+        f"[OK] AI-UI E2E 沙盒巡检全绿：{len(executed_actions)}/{len(be_ids)} 动作对齐、7 大路由显式 ready、全量 highlight_target 命中、交易红线与页面异常均为 0"
     )
     return 0
 

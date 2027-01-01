@@ -550,7 +550,7 @@ const assert = require("assert");
   const w = {
     window: null,
     location: { hash: "#positions" },
-    document: { readyState: "complete", hidden: false, getElementById: el, addEventListener() {} },
+    document: { readyState: "complete", hidden: false, getElementById(id) { return elements[id] || null; }, addEventListener() {} },
     navigator: {},
     localStorage: { getItem(k) { return k === "desk.posOvCollapsed" ? "1" : null; }, setItem() {} },
     setTimeout() { return 1; },
@@ -579,6 +579,7 @@ const assert = require("assert");
   w.window = w;
   vm.createContext(w);
   vm.runInContext(fs.readFileSync(process.argv[3], "utf8"), w);
+  vm.runInContext(fs.readFileSync(process.argv[4].replace("desk-books.js", "desk-ui.js"), "utf8"), w);
   vm.runInContext(fs.readFileSync(process.argv[4].replace("desk-books.js", "desk-books-overview.js"), "utf8"), w);
   vm.runInContext(fs.readFileSync(process.argv[4].replace("desk-books.js", "desk-books-orders.js"), "utf8"), w);
   vm.runInContext(fs.readFileSync(process.argv[4], "utf8"), w);
