@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
 from ibkr_engine.engine_flex import effective_flex_report_meta
+from ibkr_engine.us_session import is_us_equity_session
 from ibkr_engine.web.http_helpers import csv_attachment_response, guard_panel_write, read_json_dict
 
 
@@ -131,11 +132,12 @@ def register_ledger_routes(
 
     @app.get("/api/nav-history")
     def api_nav_history(days: int = 30) -> dict[str, Any]:
-        """近几个有记录的日子的净值（默认 30），和这段时间里每天的出入金。"""
+        """近几个有记录的日子的净值（默认 30），这段时间里每天的出入金，和落在工作日的假日。"""
         navs, flows = _nav_and_flow_dates()
         days = navs[-max(1, min(days, 3700)):]
         moved = [[d.isoformat(), amt] for d, amt in flows if days and amt and d > days[0][0]]
-        return {"ok": True, "days": [[d.isoformat(), nav] for d, nav in days], "flows": moved}
+        holidays = [d.isoformat() for d, _ in days if d.weekday() < 5 and not is_us_equity_session(d)]
+        return {"ok": True, "days": [[d.isoformat(), nav] for d, nav in days], "flows": moved, "holidays": holidays}
 
     @app.get("/api/reports/daily/{day_et}")
     def api_report_daily_one(day_et: str):
