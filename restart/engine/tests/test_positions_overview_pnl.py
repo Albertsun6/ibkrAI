@@ -26,9 +26,54 @@ def test_day_gains_merge_weekend_and_exclude_deposits():
     assert got == [{"day": "2026-12-11", "value": 10}, {"day": "2026-12-14", "value": 10}, {"day": "2026-12-15", "value": 7}]
 
 
-def test_range_starts():
-    assert _run('["week","month","quarter","year"].map(k=>O.rangeStart(k,"2026-12-30"))') == ["2026-12-28", "2026-12-01", "2026-10-01", "2026-01-01"]
-    assert _run('O.rangeStart("week","2026-12-27")') == "2026-12-21"
+def test_range_starts_count_back_so_new_year_is_not_empty():
+    starts = '["7d","1m","3m","1y","year"].map(k=>O.rangeStart(k,%s))'
+    assert _run(starts % '"2026-12-31"') == ["2026-12-25", "2026-12-01", "2026-10-01", "2026-01-01", "2026-01-01"]
+    assert _run(starts % '"2027-01-04"') == ["2026-12-29", "2026-12-05", "2026-10-05", "2026-01-05", "2027-01-01"]
+    assert _run('["2027-03-31","2028-03-31"].map(d=>O.rangeStart("1m",d))') == ["2027-03-01", "2028-03-01"]
+
+
+def test_saved_old_range_moves_to_the_new_one():
+    assert _run('["week","month","quarter","year","x",null].map(k=>O.rangeStart(k,"2026-12-31"))') == [
+        "2026-12-25", "2026-12-01", "2026-10-01", "2026-01-01", "2026-12-25", "2026-12-25"]
+
+
+NAVS = [["2026-12-29", 1000], ["2026-12-30", 1100], ["2026-12-31", 1050]]
+
+
+def _view(kind, daily, nav=1040, flows=()):
+    session = {"kind": kind, "prev_session": "2026-12-31", "trade_date": "2027-01-04"}
+    return _run(f"O.dayView({json.dumps(session)},{json.dumps(NAVS)},{json.dumps(list(flows))},{nav},{json.dumps(daily)})")
+
+
+def test_closed_day_shows_last_session_by_nav_change():
+    for kind in ("holiday", "weekend", "weekend_24_7"):
+        assert _view(kind, 0) == {"end": "2026-12-31", "nav": 1040, "gain": -60, "past": True}
+    assert _view("holiday", 0, flows=[["2026-12-31", 20]])["gain"] == -80
+
+
+def test_weekend_moves_stay_live_and_out_of_fridays_bar():
+    assert _view("weekend_24_7", -10) == {"end": "2026-12-31", "nav": 1050, "gain": -50, "past": False}
+
+
+def test_open_market_keeps_broker_number():
+    assert _view("overnight", 5) == {"end": "2027-01-04", "nav": 1040, "gain": 5, "past": False}
+
+
+def test_closed_and_disconnected_uses_kept_close():
+    assert _view("holiday", 0, nav=0) == {"end": "2026-12-31", "nav": 1050, "gain": -50, "past": True}
+
+
+def test_money_moved_after_the_last_session_is_not_its_gain():
+    later = [["2027-01-01", 500]]
+    assert _view("holiday", 0, nav=1540, flows=later) == {"end": "2026-12-31", "nav": 1040, "gain": -60, "past": True}
+    assert _view("weekend_24_7", -10, nav=1540, flows=later) == {"end": "2026-12-31", "nav": 1050, "gain": -50, "past": False}
+
+
+def test_closed_day_detail_uses_last_session_number_only_then():
+    row = '[{symbol:"AAA",sec_type:"STK",qty:1,daily_pnl:3,daily_pnl_stale:true,daily_pnl_prev:-8}]'
+    got = _run(f'[true,false].map(past=>O.dailyRows({row},[],-8,usd,past).rows[0].day)')
+    assert got == [-8, None]
 
 
 def test_nav_points_start_from_previous_close_and_skip_weekend():

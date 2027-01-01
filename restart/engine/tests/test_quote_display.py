@@ -253,6 +253,16 @@ def test_reset_after_2355_does_not_overwrite_friday_cache(tmp_path):
     assert cache.get(7) is None
 
 
+def test_early_reset_on_holiday_eve_keeps_the_whole_day(tmp_path):
+    """IB 在假日前一晚 23:55 之前就清零，之后报的只是盘后那一小段。"""
+    cache = DailyPnlCache(tmp_path / "daily_pnl_cache.json")
+    for now, daily in ((_at(2026, 12, 31, 19, 54), -600.0), (_at(2026, 12, 31, 21, 0), -80.0)):
+        view = {"sec_type": "STK", "symbol": "AAPL", "con_id": 7, "qty": 1, "multiplier": 1, "avg_cost": 10,
+                "market_price": 11, "delayed": False, "price_source": "close", "daily_pnl": daily, "pnl_single_value": 11}
+        apply_position_quote(view, Quote("AAPL", 7, last=11, close=11), None, session_status(now), connected=True, nlv=0, cache=cache, now=now)
+    assert view["daily_pnl"] == -600.0 and cache.get(7)["daily_pnl"] == -600.0
+
+
 def test_column_titles_and_stamp_and_frozen_reference():
     positions = {col["key"]: col for col in LIST_COLUMNS["positions"]}
     assert positions["daily_pnl"]["title"] == DAILY_PNL_TITLE
@@ -365,3 +375,18 @@ def test_price_cell_is_one_number():
     delayed = _price_html({"market_price": 10, "delayed": True}, "market_price")
     assert delayed == '10.00 <span class="pill warn">延时</span>'
     assert "收盘" not in plain and "盘后" not in plain and "夜盘" not in plain
+
+
+def test_older_session_daily_is_not_last_session(tmp_path):
+    """上个交易日没开合天，缓存里是更早的数，休市时不能当成上个交易日的。"""
+    def row(seen):
+        cache = DailyPnlCache(tmp_path / f"{seen}.json")
+        cache.remember(7, session_date=seen, weekday="四", daily_pnl=-60.0, daily_pnl_pct=None, symbol="AAPL")
+        now = _at(2027, 1, 1, 12, 0)
+        view = {"sec_type": "STK", "symbol": "AAPL", "con_id": 7, "qty": 1, "multiplier": 1, "avg_cost": 10,
+                "market_price": 11, "delayed": False, "price_source": "close", "daily_pnl": 0.0, "pnl_single_value": 11}
+        apply_position_quote(view, Quote("AAPL", 7, last=11, close=11), None, session_status(now), connected=True, nlv=0, cache=cache, now=now)
+        return view.get("daily_pnl_prev"), view["daily_pnl"]
+
+    assert row("2026-12-31") == (-60.0, -60.0)
+    assert row("2026-12-30") == (None, 0.0)

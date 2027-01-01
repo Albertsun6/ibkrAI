@@ -2279,6 +2279,7 @@ html.stock-simple #vStock .shead .spct { flex: none; font-size: 18px; font-weigh
 .pos-ov-daybtn b { border-bottom: 1.5px solid currentColor; }
 .pos-ov-daybtn i { font-style: normal; font-size: 1.3em; line-height: 1; }
 .pos-ov-dayrow { display: grid; grid-template-columns: minmax(120px, auto) minmax(58px, auto) auto; font-size: var(--fs-base); justify-items: start; align-items: baseline; gap: 7px; }
+.pos-ov-dayrow.is-past .pos-ov-nav, .pos-ov-daybtn .is-past { color: var(--c-text-3); }
 .pos-ov-dayrow.up .pos-ov-nav, .pos-ov-dayrow.down .pos-ov-nav { color: inherit; }
 .pos-day-sym { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .pos-day-sym i { margin-left: 6px; font-style: normal; display: inline-block; }

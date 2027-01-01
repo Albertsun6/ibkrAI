@@ -91,6 +91,9 @@ def apply_position_quote(
     if kind in {"weekend", "holiday"} or opt_weekend or (kind == "weekend_24_7" and not revalued):
         _apply_cached_daily(cache, view, session)
 
+    if kind in {"weekend", "holiday", "weekend_24_7"} and (last := _last_session_row(cache, view, session)):
+        view["daily_pnl_prev"] = last.get("daily_pnl")  # 持仓页明细用，不管这行现在显示的是哪天的
+
     if session.get("closed") or opt_weekend or not connected:
         view["market_value_stale"] = True
         view["daily_pnl_stale"] = True
@@ -282,10 +285,11 @@ def _remember_daily(cache: "DailyPnlCache | None", view: dict, session: dict, no
     if cache is None:
         return
     local = now.astimezone(ET) if now.tzinfo else now.replace(tzinfo=ET)
-    # 周五 20:00 徽章已经是休市·周末，但 IB 要到 23:55 才重置，这之前仍记下当天的数。
-    if local.hour > 23 or (local.hour == 23 and local.minute >= 55):
+    # 隔夜也交易的股票，IB 在下一段开盘前 5 分钟就清零重算，不等 23:55：2026-12-31 晚上实际发生过，
+    # 接着记会把盘后那一小段当成全天。盘后 19:55 起不再记。
+    if (local.hour, local.minute) >= (19, 55):
         return
-    # 只在交易日当天覆盖。周日夜盘的数不属于上周五，不能盖掉上周五 23:55 前的最后一笔。
+    # 只在交易日当天覆盖。周日夜盘的数不属于上周五，不能盖掉上周五的最后一笔。
     if not is_us_equity_session(local.date()):
         return
     daily = view.get("daily_pnl")
@@ -306,11 +310,16 @@ def _remember_daily(cache: "DailyPnlCache | None", view: dict, session: dict, no
     )
 
 
+def _last_session_row(cache: "DailyPnlCache | None", view: dict, session: dict) -> dict | None:
+    """上一个交易日记下的那份。更早的不算：那天没开合天就没有数。"""
+    row = cache.get(int(view.get("con_id") or 0)) if cache is not None else None
+    return row if row and row.get("session_date") == session.get("prev_session") else None
+
+
 def _apply_cached_daily(cache: "DailyPnlCache | None", view: dict, session: dict) -> None:
     if cache is None:
         return
-    con_id = int(view.get("con_id") or 0)
-    row = cache.get(con_id)
+    row = _last_session_row(cache, view, session)
     if not row or row.get("daily_pnl") is None:
         if view.get("daily_pnl") is None:
             view["stale_hint"] = "休市。没有记到上一交易日的当日盈亏"
@@ -388,9 +397,9 @@ def _close_tip(session: dict) -> str:
 
 
 class DailyPnlCache:
-    """周末、假日显示上一交易日 23:55 ET 重置前最后一笔当日盈亏。
+    """周末、假日显示上一交易日重置前最后一笔当日盈亏。
 
-    写在引擎 data_dir，进程重启后还在。23:55 及之后不再覆盖，避免重置后的 0 盖掉当天的数。
+    写在引擎 data_dir，进程重启后还在。19:55 ET 及之后不再覆盖，避免重置后的数盖掉当天的。
     """
 
     def __init__(self, path: Path | None) -> None:
