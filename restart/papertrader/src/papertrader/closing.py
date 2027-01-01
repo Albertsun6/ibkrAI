@@ -15,6 +15,8 @@ from papertrader import keep
 
 COVER = 2           # 没有止损多久就补一张；没动静多久就去查
 SLOW = 5            # 一步卡了多久就提醒
+STALE = 30          # 平仓单多久没确认就撤了重来
+DUE = 10            # 离到点单生效还剩几秒，就当它会成交
 RECHECK = 10        # 对不上时隔多久再核对一次
 TRIES = 20          # 补的止损最多发几次
 NO_ANSWER = "和盈透还没核对完，先不平"
@@ -22,8 +24,9 @@ NO_CANCEL = "撤单没确认，等着，先不平仓"
 NO_SHARES = "盈透那边没有这些股，没有平，请自己核对"
 CROSSES = "平掉这一部分，整只会变成反方向，没有平，请自己核对"
 NO_STOP = "止损一直挂不上，请用盈透软件处理"
+NO_ECHO = "平仓单发出去了，盈透没确认，等着"
 OFF = "持仓和盈透对不上，只平对得上的"
-NOTES = (NO_ANSWER, NO_CANCEL, NO_SHARES, CROSSES, NO_STOP)
+NOTES = (NO_ANSWER, NO_CANCEL, NO_SHARES, CROSSES, NO_STOP, NO_ECHO)
 
 
 def work(t: Any, r: Any) -> None:
@@ -124,7 +127,7 @@ def proved(t: Any, turn: int, held: dict[int, int]) -> None:
         late = any(o.ib_filled > o.filled for o in r.mine(t))  # 盈透说成交了，明细却没给
         j.vague = j.vague + 1 if newer or moved or late else 0  # 说不清的，隔一秒再要一轮，连着说不清就隔久一点
         if not newer and not moved:
-            t.on_position(r.con_id, have)
+            t.on_position(r.con_id, have, sure=not late)
         j.proof = None if j.vague else _now(t, r)
         r.sync(t)
 
@@ -134,7 +137,7 @@ def room(t: Any, r: Any, net: int) -> int:
     持仓先到、成交后到时会少算，核对完就准了。"""
     s, what = 1 if net > 0 else -1, r.job.what
     gone = sum(o.sold - o.filled for o in r.mine(t) if o.kind != "entry" and o.side == -s and (what == "all" or o.book[0] == what[0] or o.book == "flat"))  # 说平掉了、明细还没到的
-    have = min(t.held.get(r.con_id, 0) * s, t.have(r.con_id) * s)
+    have = min(t.held.get(r.con_id, 0) * s, t.have(r.con_id, s) * s)
     return max(0, min(abs(net) - gone, have, have - (r.net - net) * s))
 
 
@@ -159,6 +162,16 @@ def too_many(t: Any, r: Any, net: int, live: list[Any]) -> bool:
         if o.book == "flat":
             t.cancel(o)
     return True
+
+
+def silent(t: Any, r: Any, orders: list[Any]) -> None:
+    """平仓单发出去，盈透一直不说收下：提醒，太久就撤了重来。"""
+    late = [o for o in orders if o.state == "new" and t.now() - o.born > SLOW]
+    if late:
+        _say(t, r, NO_ECHO)
+    for o in late:
+        if t.now() - o.born > STALE:
+            t.cancel(o)
 
 
 def clear(t: Any, r: Any, net: int) -> bool:
@@ -192,6 +205,7 @@ def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
     j, now, side = r.job, t.now(), -1 if net > 0 else 1
     stops = [o for o in mine if o.state != "dead" and o.trigger and o.side == side and not (o.parent and t.orders[o.parent].left)]
     lack = room(t, r, net) - sum(max(0, o.qty - o.sold) for o in stops)
+    lack -= sum(max(0, o.qty - o.sold) for o in mine if o.kind == "clock" and o.state != "dead" and o.side == side and now >= o.after - DUE and not (o.parent and t.orders[o.parent].left))  # 没撤掉的到点单马上要成交，不能再和止损一起卖
     closes = [o for o in mine if o.kind == "close" and o.state != "dead"]  # 没回音的、撤了没确认的也可能成交，不能再补止损
     if any(o.state == "live" and not o.ending for o in closes):
         for o in stops:
@@ -216,7 +230,7 @@ def _cover(t: Any, r: Any, net: int, mine: list[Any]) -> None:
         return
     if j.covers >= TRIES:
         return _say(t, r, NO_STOP)
-    j.covers += 1
+    j.covers, j.bare = j.covers + 1, 0.0
     trigger = r._r(r.plan["stop_low"] if side < 0 else r.plan["stop_high"])
     o = t.new(r, "solo", "flat", side, min(lack, t.max_qty(r)), r._slack(side, trigger), trigger=trigger)
     t.send(o)

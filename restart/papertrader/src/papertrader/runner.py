@@ -740,6 +740,9 @@ class Runner:
             return closing.look_again(t, self, flat)
         if silent := [o for o in live if o.state != "live" or o.ending]:  # 发出去、撤了没回音，马上去查
             closing.look_again(t, self, silent)
+            closing.silent(t, self, silent)
+        elif self.note == closing.NO_ECHO:
+            self.note = ""
         if j.price and live and self._bare(t, max(0, room - sum(x.left for x in flat if x.kind == "stop" and x.state == "live" and not x.ending))):
             return
         if now < j.retry_at:
@@ -778,7 +781,11 @@ class Runner:
             sure = stops and stops[-1].why or self.bare_since and t.now() - self.bare_since > ECHO
             if o.state == "live" and not o.ending and o.ib_filled <= o.filled and stops and sure and all(x.state == "dead" and not x.filled for x in stops) and closing.ready(t, self):
                 t.send(t.new(self, "stop", "flat", side, o.left, self._slack(side, trigger), trigger=trigger, oca=o.oca, group=o.group))
-        if (have < room or not live) and not any(o.state == "new" for o in live) and closing.clear(t, self, net):
+        if (have < room or not live) and not any(o.state == "new" for o in live) and self.job.tried >= TRIES:
+            self.note = GIVE_UP
+            self.trouble(self.note)
+        elif (have < room or not live) and not any(o.state == "new" for o in live) and closing.clear(t, self, net):
+            self.job.tried += 1
             q, oca = min(closing.room(t, self, net) - have, most), f"{n}-flat-{len(self.mine(t))}"
             t.send(t.new(self, "stop", "flat", side, q, self._slack(side, trigger), trigger=trigger, oca=oca))
             t.send(t.new(self, "close", "flat", side, q, self._r(self.job.price), oca=oca))

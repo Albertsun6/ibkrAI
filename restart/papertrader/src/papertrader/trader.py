@@ -88,7 +88,7 @@ class Trader:
         self.renumbers: list[float] = []
         self.feeds: dict[str, Feed] = {}
         self.held: dict[int, int] = {}                  # 盈透那边的持仓：合约 → 数量
-        self.base: dict[int, int] = {}                  # 收到持仓那一刻，自己的单一共净成交了多少
+        self.span: dict[int, tuple[int, int]] = {}      # 持仓减去自己的净成交，上次核对准以后报来过的最小、最大
         self.told: dict[int, float] = {}                # 收到持仓是什么时候
         self.traded: dict[int, float] = {}              # 最近一笔成交发生在什么时候
         self.others: dict[int, dict[str, Any]] = {}     # 盈透那边不是自己的挂单：永久编号 → 合约、来源
@@ -326,6 +326,7 @@ class Trader:
             closing.doubt(self, r, 0)
         for o in self.orders.values():
             o.unfound, o.unsure, o.missing = 0, 0, False  # 连上先全部查一遍，上次等的那一轮不会再来了
+        self.span.clear()
         self.next_id = max(self.next_id, next_id)
 
     def on_disconnected(self, why: str = "", own: bool = False) -> None:
@@ -372,7 +373,7 @@ class Trader:
             self._heard(o, end)
             blind = o.after and not end and not o.seen and not (o.parent and self.orders[o.parent].left)  # 手里的到点单读不出时间：没报错就当改好了
             if qty and o.before is not None and self.now() - (o.timed if o.retimed else o.amended) > 5 and (blind or not o.moving and (o.after or abs(price - o.price) + abs(trigger - o.trigger) < 1e-6)):
-                o.before, o.busy = None, 0  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关
+                o.before, o.busy = None, int(bool(o.busy) and self.held.get(o.con_id, 0) != r.net)  # 盈透那边已经是改过的样子，以后再报错就和这次改单无关；持仓还对不上的先别改大
         elif status in GONE_STATES and o.state == "dead":
             o.unlisted = False
         elif status in GONE_STATES:
@@ -473,24 +474,29 @@ class Trader:
         else:
             r.sync(self)
 
-    def on_position(self, con_id: int, qty: int) -> None:
-        self.held[con_id], self.told[con_id], self.base[con_id] = qty, self.now(), self.swing(con_id)
+    def on_position(self, con_id: int, qty: int, sure: bool = False) -> None:
+        """sure：刚核对准的。平时推来的可能是旧的，分不清算没算进刚才的成交，几次的都记着。"""
+        off = qty - self.swing(con_id)
+        lo, hi = self.span.get(con_id, (off, off))
+        if sure or self.now() - self.told.get(con_id, 0.0) > OFF_WAIT and not any(r.job for r in self.runners.values() if r.con_id == con_id):
+            lo = hi = off
+        self.held[con_id], self.told[con_id], self.span[con_id] = qty, self.now(), (min(lo, off), max(hi, off))
 
     def swing(self, con_id: int) -> int:
         """自己的单在这只上一共净成交了多少，盈透说了、明细没到的也算。"""
         return sum(o.side * o.sold for o in self.orders.values() if o.con_id == con_id)
 
-    def have(self, con_id: int) -> int:
-        """最近一次报的持仓，加上那以后自己又成交的。持仓先到、成交后到时会算两遍，见 closing.room。"""
-        now = self.swing(con_id)
-        return self.held.get(con_id, 0) + now - self.base.get(con_id, now)
+    def have(self, con_id: int, side: int) -> int:
+        """side 方向上至少还有多少：报过的持仓加上那以后自己又成交的，取最少的。持仓先到、成交后到时会少算，见 closing.room。"""
+        lo, hi = self.span.get(con_id, (0, 0))
+        return (lo if side > 0 else hi) + self.swing(con_id) if con_id in self.span else 0
 
     def on_positions(self) -> None:
         """持仓给全了，没提到的就是没有。"""
         for r in self.runners.values():
             self.told[r.con_id] = self.now()
             if r.con_id not in self.held:
-                self.base[r.con_id] = self.swing(r.con_id)
+                self.span[r.con_id] = (-self.swing(r.con_id),) * 2
 
     def on_exec(self, oid: int, exec_id: str, side: int, qty: int, price: float, ts: float) -> None:
         if exec_id in self.seen:
@@ -528,10 +534,13 @@ class Trader:
                 o.state, o.ending, o.lost, o.unlisted = "live", False, False, False
             if o.oid in mine:
                 o.missing = False
-            elif not o.done and o.state == "live" and closes and not sure and not o.missing:  # 平仓时，光凭一份名单里没有不算没了：再查一轮
+            elif not o.done and o.state == "live" and (closes or o.trigger and not r.kept and not (o.parent and self.orders[o.parent].left)) and not sure and not o.missing:  # 平仓时的单、平时护着持仓的止损，光凭一份名单里没有不算没了：再查一轮
                 if at - o.changed > 5:
                     o.missing = True
-                    closing.doubt(self, r, self.gw.prove(rush=True))
+                    if closes:
+                        closing.doubt(self, r, self.gw.prove(rush=True))
+                    else:
+                        self.gw.refresh(later=True)
             elif not o.done and o.state != "dead" and (sure or at - o.changed > 5):
                 o.unlisted, o.lost = True, o.state == "new"
                 if o.lost:

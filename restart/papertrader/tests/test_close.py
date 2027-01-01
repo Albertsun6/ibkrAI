@@ -799,7 +799,7 @@ def test_partial_close_is_left_working_whichever_message_comes_first(rig, first)
         say(*x)
     rig.gw.pump(0)
     rig.settle()
-    assert rig.t.have(77) == 90 and close.state == "live" and not [x for x in rig.r.holds.values() if "对不上" in x]
+    assert rig.t.have(77, 1) == 90 and close.state == "live" and not [x for x in rig.r.holds.values() if "对不上" in x]
     rig.ib.cap = 10**9
     eye.go(5)
     finished(rig)
@@ -1003,7 +1003,7 @@ def test_when_unsure_the_smaller_number_counts(tmp_path, side, steps, want):
     o = next(x for x in t.orders.values() if x.kind == "guard" and not t.orders[x.parent].left)
     for what, n in steps:
         if what in ("推", "核对"):
-            t.on_position(77, n * side)
+            t.on_position(77, n * side, sure=what == "核对")
         elif what == "买":
             e = next(x for x in t.orders.values() if x.kind == "entry" and x.side == side and not x.filled)
             e.filled, r.pos[e.book] = n, n * side
@@ -1029,3 +1029,185 @@ def test_sold_out_without_a_position_message_gets_no_new_stop(rig):
     rig.ib.kill(stop)
     eye.go(8)
     assert rig.ib.pos == 0 and not [x for x in rig.ib.sent if x.order.orderRef.endswith("solo")]
+
+
+# ---------- Codex 第五轮审出来的 ----------
+def held_stop(rig, kind="guard"):
+    return next(x for x in rig.ib.book.values() if x.ref.endswith(kind) and x.parent and rig.ib.book[x.parent].state == "filled")
+
+
+def test_hung_clock_and_spare_stop_never_both_sell(rig):
+    """到点单撤不掉、补了止损：到截止时间两张会一起卖，快到点时补的那张要先撤。"""
+    bought(rig)
+    rig.ib.hang = {"clock"}
+    flat(rig)
+    eye = Eye(rig).go(10)
+    assert rig.covered() == 100
+    rig.ib.cap = 0
+    rig.ib.now = rig.r.plan["end_ts"] - 20
+    eye.go(19)
+    rig.ib.cap = 10**9
+    eye.go(20, 97.5)
+    assert rig.ib.pos == 0 and not [x for x in rig.ib.active() if x.ref.endswith("solo")]
+
+
+def test_late_position_in_the_middle_does_not_bring_shares_back(rig):
+    """手动卖 40（已报 60），止损分两次各卖 30，第一次的持仓 30 晚到：其实空了，不补止损。"""
+    bought(rig)
+    rig.ib.hang = {"take", "clock"}
+    rig.ib.pos = 60
+    rig.ib.positions()
+    rig.gw.pump(0)
+    flat(rig)
+    eye = Eye(rig)
+    stop = held_stop(rig)
+    stop.state, rig.ib.silent, rig.ib.lag_pos, rig.ib.cap = "live", {HELD}, True, 0
+    rig.ib.fill(stop, 30, 98.0)
+    rig.ib.fill(stop, 30, 98.0)
+    rig.ib.kill(stop)
+    rig.gw.pump(0)
+    rig.settle()
+    rig.t.on_position(77, 30)
+    eye.go(8)
+    assert rig.ib.pos == 0 and not [x for x in rig.ib.sent if x.order.orderRef.endswith("solo")]
+
+
+def test_close_order_an_old_version_lost_is_found_again(tmp_path, monkeypatch):
+    """旧版把还挂着的平仓单当没了，升级后名单里有它：认回来，不发第二张。"""
+    from papertrader import store as st
+
+    a = Rig(Store(tmp_path))
+    bought(a)
+    a.ib.cap = 0
+    flat(a)
+    Eye(a).go(5)
+    o = a.t.orders[a.live("close")[0].oid]
+    o.state, o.unlisted = "dead", False
+    a.store.save(a.t)
+    a.drop()
+    monkeypatch.setattr(st, "CODE", "new")
+    b = Rig(Store(tmp_path), a.ib)
+    b.ts, b.ib.now = a.ts, float(a.ts)
+    eye = Eye(b)
+    for _ in range(20):  # 认回来、撤掉、再重新平，外面一直最多一张
+        eye.go(1)
+        assert len(b.live("close")) <= 1
+    assert b.ib.book[o.oid].state != "live"
+    b.ib.cap = 10**9
+    eye.go(30)
+    assert b.ib.pos == 0 and not b.ib.active()
+
+
+def test_close_listed_but_never_confirmed_is_told(rig):
+    """平仓单一直 PendingSubmit：名单里有它，就是不说收下。要提醒，不能一声不吭。"""
+    bought(rig)
+    say = rig.ib.say
+
+    def pending(n, *a):
+        if n == "orderStatus" and a[0] in rig.ib.book and rig.ib.book[a[0]].ref.endswith("close"):
+            a = (a[0], "PendingSubmit", *a[2:])
+        if n == "openOrder" and rig.ib.book[a[0]].ref.endswith("close"):
+            a[3].status = "PendingSubmit"
+        say(n, *a)
+
+    rig.ib.say, rig.ib.cap = pending, 0
+    flat(rig)
+    eye = Eye(rig).go(25)
+    assert len([x for x in rig.ib.sent if x.order.orderRef.endswith("close")]) == 1
+    assert any("平仓单发出去了" in x for x in told(rig)), told(rig)
+    eye.go(30)  # 太久没确认：撤了重来，外面最多一张
+    assert len(rig.live("close")) <= 1
+    rig.ib.say, rig.ib.cap = say, 10**9
+    eye.go(40)
+    finished(rig)
+
+
+def test_limit_close_refused_gives_up_after_enough_tries(rig):
+    """限价平仓一直被拒：有次数上限，停下来以后止损还在，也提醒了。"""
+    bought(rig)
+    rig.ib.reject["close"] = (201, "no")
+    flat(rig, 101.5)
+    eye = Eye(rig).go(400)
+    sent = len([x for x in rig.ib.sent if x.order.orderRef.endswith("close")])
+    assert sent <= 20 and "平不掉" in rig.r.note
+    eye.go(10)
+    assert rig.covered() == 100
+
+
+def test_spare_stop_is_not_sent_again_in_the_same_second(rig):
+    """补的止损刚发就被撤掉，没听到「收下了」：重新等 2 秒，不会一瞬间补了撤、撤了补。"""
+    bought(rig)
+    rig.ib.hang = {"take", "clock"}
+    flat(rig)
+    eye = Eye(rig).go(1)
+    rig.ib.now += 2
+    while rig.r.job.covers == 0:
+        rig.ib.now += 0.5
+        rig.r.sync(rig.t)
+    for _ in range(5):
+        o = next(x for x in reversed(rig.t.orders.values()) if x.kind == "solo")
+        o.ending = True
+        rig.t._dead(o, "")
+    assert rig.r.job.covers == 1
+    rig.ib.hang = set()
+    eye.go(30)
+    finished(rig)
+
+
+def test_one_bad_list_does_not_double_a_stop_in_normal_times(rig):
+    """平时：一份名单漏报了止损，下一份又有：不当它没了，不再补一张（别的计划平仓时会多要几次名单）。"""
+    bought(rig)
+    stop = held_stop(rig)
+    say = rig.ib.say
+    rig.ib.now += 10
+    ends = []
+
+    def once(n, *a):  # 只有第一份漏报
+        if n == "openOrderEnd":
+            ends.append(1)
+        if ends or n not in ("openOrder", "orderStatus") or a[0] != stop.oid:
+            say(n, *a)
+
+    rig.ib.say = once
+    rig.gw.refresh()
+    rig.gw.pump(0)
+    rig.ib.say = say
+    eye = Eye(rig)
+    for _ in range(60):
+        eye.go(1)
+        assert rig.covered() == 100
+    assert rig.t.orders[stop.oid].state == "live" and not rig.r.holds
+
+
+def test_stop_really_gone_is_still_replaced_in_normal_times(rig):
+    """平时：止损真的没了（盈透没说，名单里一直没有）：照样补上，也就晚一份名单。"""
+    bought(rig)
+    stop = held_stop(rig)
+    rig.ib.now += 10
+    rig.settle()
+    stop.state = "gone"
+    eye = Eye(rig).go(40)
+    assert rig.covered() == 100 and eye.worst <= 25
+
+
+def test_stop_is_not_enlarged_after_the_retry_works(rig):
+    """改止损先被说还在处理，同组成交 30、明细晚到，再改成功以后：还是 70，不放大到 100。"""
+    bought(rig)
+    o = rig.t.orders[held_stop(rig).oid]
+    rig.ib.refuse_change["guard"] = (2102, "still being processed")
+    rig.t.command(PID, "edit", token='{"low": 100.0, "high": 104.0, "dev": 0.4, "stop_low": 97.0, "stop_high": 106.0, "shares": 300, "end_ts": %d}' % rig.r.plan["end_ts"])
+    rig.ib.book[o.oid].qty = rig.ib.pos = 70
+    rig.ib.positions()
+    rig.t.flush()
+    rig.gw.pump(0)
+    assert o.busy == 1 and o.qty == 70
+    rig.ib.refuse_change.clear()
+    for _ in range(20):
+        rig.ib.now += 1
+        rig.gw.pump(0)
+        rig.settle()
+        rig.ib._open(rig.ib.book[o.oid])
+        rig.gw.pump(0)
+        rig.settle()
+        assert rig.ib.book[o.oid].qty <= 70, rig.ib.book[o.oid].qty
+    assert rig.ib.book[o.oid].trigger == 97.0
