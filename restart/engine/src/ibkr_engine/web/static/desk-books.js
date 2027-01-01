@@ -1469,7 +1469,7 @@
       dayFills: dayFills(),
       buyingPower: accountCard("buying_power"),
       cash: accountCard("total_cash"),
-      tradeDate: ((lastSnap || {}).session || {}).trade_date,
+      session: (lastSnap || {}).session,
       cleanSymbol: cleanSymbol,
       cushionWarn: Number(((lastSnap || {}).cushion_thresholds || {}).yellow),
       onNav: renderOverview,
