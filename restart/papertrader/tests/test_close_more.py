@@ -543,6 +543,23 @@ def test_stop_missed_by_lists_back_to_back_is_not_doubled_in_normal_times(rig):
         assert rig.covered() == 100
 
 
+@pytest.mark.parametrize("times", [2, 3, 4])
+def test_stop_missed_by_lists_apart_is_never_doubled(rig, times):
+    """平时隔几秒的几份名单都漏了止损，其实它还在：先撤掉再补，不能两张都挂着。"""
+    bought(rig)
+    rig.wait(30, 100.6)
+    was = mine(rig, "guard")
+    hide(rig, was, times)
+    rig.ib.now += 10
+    rig.gw.refresh()
+    eye, over = Eye(rig), 0
+    for _ in range(40):
+        eye.go(1)
+        assert rig.covered() >= 100
+        over += rig.covered() > 100
+    assert rig.covered() == 100 and not over, over
+
+
 @pytest.mark.parametrize("back", [0, 60, 600])
 def test_close_order_gone_is_noticed_even_if_the_clock_went_back(rig, back):
     """断线时平仓单被撤，电脑时钟又往回校了：不能等时钟追上才发现。"""

@@ -24,8 +24,8 @@ CUSHION_STOP, CUSHION_BACK, CUSHION_FLAT = 0.10, 0.15, 0.05
 GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
 TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
-APART = 2           # 两份名单隔多久都没有它，才算没了
-GIVE = 30           # 名单里没有、撤单也没回话的平仓单，等多久才算没了：真没了的话盈透会马上回「找不到」
+APART = 2           # 两份名单隔多久都没有它，就先撤它
+GIVE = 30           # 名单里没有、撤单也没回话的，等多久才算没了：真没了的话盈透会马上回「找不到」
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
 
@@ -413,9 +413,10 @@ class Trader:
                 self._late_why(o, why)
         elif code in (10147, 135) and self.runners[o.plan_id].kept:  # 留仓时不当它没了，看过挂单列表才算
             self.gw.refresh(later=True)
-        elif (code in (10147, 135) or code == 10148 and o.missing) and self.runners[o.plan_id].job:  # 平仓时：找不到不等于撤掉了，可能刚成交、消息还没到，重新查一轮再定
+        elif code in (10147, 135) and self.runners[o.plan_id].job or code in (10147, 135, 10148) and o.missing:  # 找不到不等于撤掉了，可能刚成交、消息还没到，重新查一轮再定
             o.unfound = self.gw.prove()
-            closing.doubt(self, self.runners[o.plan_id], o.unfound)
+            if self.runners[o.plan_id].job:
+                closing.doubt(self, self.runners[o.plan_id], o.unfound)
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
             self._dead(o, o.why)
         elif code in (104, 161, 10148):         # 改不了、撤不了，多半是刚成交，等成交消息
@@ -541,8 +542,10 @@ class Trader:
             r, sure = self.runners[o.plan_id], bool(o.unfound) and self.gw.round >= o.unfound
             closes = bool(r.job) and not r.kept
             over = not r.running and not r.kept
-            if (closes or over) and o.state == "dead" and o.unlisted and o.oid in self.gw.alive_ids:  # 以前的名单漏报了，其实还在
+            if (closes or over or o.trigger and not r.kept) and o.state == "dead" and o.unlisted and o.oid in self.gw.alive_ids:  # 以前的名单漏报了，其实还在
                 o.state, o.ending, o.lost, o.unlisted = "live", False, False, False
+                if not closes and any(x is not o and x.trigger and x.book == o.book and x.oca == o.oca and not x.done for x in r.mine(self)):  # 平时护着持仓的止损：已经补过一张，这张撤掉，不然两张都成交就反手了
+                    self.cancel(o)
                 if over:  # 已经收工，没人管它了
                     self.store.tell(self.now(), r.plan["num"], True, f"AT{r.plan['num']} 收工后盈透还挂着一张{NAMES[o.kind]}单，正在撤，请核对")
             if over and o.state == "live" and o.oid in self.gw.alive_ids:
@@ -556,8 +559,8 @@ class Trader:
                         closing.doubt(self, r, self.gw.prove())
                         if o.kind == "close":  # 先撤：还在就撤掉，不在盈透会说找不到，都比光看名单准。两张平仓单都成交就反手了
                             self.cancel(o)
-            elif not o.done and o.state == "live" and o.missing and not sure and 0 <= at - o.missed < (GIVE if o.kind == "close" and closes and o.ending else APART):  # 前后脚的两份会一起漏，隔一会儿再要一份才算（tick 里）；撤单还没回话的平仓单多等
-                if o.ending and closes:
+            elif not o.done and o.state == "live" and o.missing and not sure and 0 <= at - o.missed < GIVE:  # 前后脚的两份会一起漏，隔一会儿再要一份（tick 里）；还没有就撤它，撤掉了或找不到才另发，不然两张都成交就反手了
+                if o.ending or at - o.missed >= APART:
                     self.cancel(o)
             elif not o.done and o.state != "dead" and (sure or o.missing or at - o.changed > 5):
                 o.unlisted, o.lost = True, o.state == "new"
