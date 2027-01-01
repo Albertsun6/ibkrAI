@@ -240,7 +240,13 @@ def test_flex_xml_date_only_sets_has_exact_time_false() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_bookkeeping_multi_person_and_api_security(engine) -> None:
+def test_bookkeeping_multi_person_and_api_security(engine, monkeypatch) -> None:
+    class Dec9(datetime):  # 下面查的是「本月」，成交和记账都写在 2026-12-07，今天也固定在那个月
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 9, 17, 0, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr("ibkr_engine.bookkeeping.datetime", Dec9)
     engine.store.observe_execution(
         ObservedExecution(
             exec_id="t1",
