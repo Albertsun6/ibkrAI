@@ -509,10 +509,11 @@ def hide(rig, x, times):
     rig.ib.snapshot = snapshot
 
 
-@pytest.mark.parametrize("times", [1, 2, 3])
-@pytest.mark.parametrize("away", [3, 8, 30])
-def test_close_missed_by_lists_back_to_back_is_not_sent_twice(rig, away, times):
-    """重连后前后脚的两份名单都漏了平仓单：它其实还在，不能再发一张。"""
+@pytest.mark.parametrize("hang", [False, True])
+@pytest.mark.parametrize("times", [1, 2, 3, 12])
+@pytest.mark.parametrize("away, wait", [(3, 2), (8, 4), (30, 10)])
+def test_close_missed_by_lists_back_to_back_is_not_sent_twice(rig, away, wait, times, hang):
+    """重连后几份名单都漏了平仓单：它其实还在，先撤掉再发，不能两张都成交。撤单不回话时也一样。"""
     bought(rig)
     rig.ib.cap = 0
     flat(rig)
@@ -522,8 +523,9 @@ def test_close_missed_by_lists_back_to_back_is_not_sent_twice(rig, away, times):
     rig.ib.now += away
     rig.ts = int(rig.ib.now) // 5 * 5
     hide(rig, close, times)
+    rig.ib.hang = {"close"} if hang else set()
     rig.connect()
-    eye.go(2, 100.0)
+    eye.go(wait, 100.0)
     rig.ib.cap = 10**9
     eye.go(20, 100.3)
     finished(rig)

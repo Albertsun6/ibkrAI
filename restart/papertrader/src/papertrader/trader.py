@@ -25,6 +25,7 @@ GONE_STATES = ("Cancelled", "ApiCancelled", "Inactive")
 QUIET = {202, 10147, 135, 161, 10148, 399, 404}  # 撤单的回话和提示，不是拒单
 TEAR_WAIT = 3       # 撤掉没改成的到点单后，等几秒看同组的有没有跟着没
 APART = 2           # 两份名单隔多久都没有它，才算没了
+GIVE = 30           # 名单里没有、撤单也没回话的平仓单，等多久才算没了：真没了的话盈透会马上回「找不到」
 OFF_WAIT = 5        # 持仓和盈透对不上，忍几秒（成交和持仓的消息不是同时到）
 
 
@@ -412,7 +413,7 @@ class Trader:
                 self._late_why(o, why)
         elif code in (10147, 135) and self.runners[o.plan_id].kept:  # 留仓时不当它没了，看过挂单列表才算
             self.gw.refresh(later=True)
-        elif code in (10147, 135) and self.runners[o.plan_id].job:  # 平仓时：找不到不等于撤掉了，可能刚成交、消息还没到，重新查一轮再定
+        elif (code in (10147, 135) or code == 10148 and o.missing) and self.runners[o.plan_id].job:  # 平仓时：找不到不等于撤掉了，可能刚成交、消息还没到，重新查一轮再定
             o.unfound = self.gw.prove()
             closing.doubt(self, self.runners[o.plan_id], o.unfound)
         elif code in (202, 10147, 135):         # 撤掉了 / 本来就不在了
@@ -553,8 +554,11 @@ class Trader:
                     o.missing, o.missed = True, at
                     if closes:
                         closing.doubt(self, r, self.gw.prove())
-            elif not o.done and o.state == "live" and o.missing and not sure and 0 <= at - o.missed < APART:  # 前后脚的两份会一起漏，隔一会儿再要一份才算（tick 里）
-                pass
+                        if o.kind == "close":  # 先撤：还在就撤掉，不在盈透会说找不到，都比光看名单准。两张平仓单都成交就反手了
+                            self.cancel(o)
+            elif not o.done and o.state == "live" and o.missing and not sure and 0 <= at - o.missed < (GIVE if o.kind == "close" and closes and o.ending else APART):  # 前后脚的两份会一起漏，隔一会儿再要一份才算（tick 里）；撤单还没回话的平仓单多等
+                if o.ending and closes:
+                    self.cancel(o)
             elif not o.done and o.state != "dead" and (sure or o.missing or at - o.changed > 5):
                 o.unlisted, o.lost = True, o.state == "new"
                 if o.lost:
