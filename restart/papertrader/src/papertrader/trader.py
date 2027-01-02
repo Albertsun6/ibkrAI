@@ -8,10 +8,12 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
-from ibkr_engine.grid.auto_trade import costs_more, halted, session_error
+from ibkr_engine.grid.auto_trade import halted, session_error
 from ibkr_engine.grid.paper import IDLE
+from ibkr_engine.us_session import session_status
 from papertrader import back, closing, guard, keep
 from papertrader.afford import Gate
 from papertrader.pnl import summary
@@ -53,6 +55,7 @@ class Feed:
     kind: int = 0       # 1 实时，3 延迟；其余不算
     bar_at: float = 0.0
     error: str = ""
+    quote_error: str = ""
     points: list[float] = field(default_factory=list)
     times: list[int] = field(default_factory=list)  # 和 points 一一对应
     trades: list[float] = field(default_factory=list)  # 延迟行情没有现成的 5 秒线，用这几秒的成交价拼
@@ -121,6 +124,8 @@ class Trader:
 
     def feed_error(self, symbol: str) -> str:
         f = self.feeds.get(symbol) or Feed()
+        if any(r.ats and r.running and r.plan["symbol"] == symbol for r in self.runners.values()) and f.kind != 1:
+            return "24/7 实时行情中断，当前无服务器端止损保护"
         if self.now() - f.bar_at >= STALE:
             return "行情没动静"
         if f.kind not in self.venue.kinds:
@@ -341,7 +346,8 @@ class Trader:
         self.connected = self.synced = False
         self.error = why or "和 Gateway 断开了"
         for f in self.feeds.values():
-            f.bar_at, f.bid, f.ask = 0.0, 0.0, 0.0
+            f.bar_at, f.bid, f.ask, f.price = 0.0, 0.0, 0.0, 0.0
+            f.trades.clear()
 
     def on_order(self, oid: int, status: str, filled: int, qty: int = 0, trigger: float = 0.0, price: float = 0.0, group: str = "", perm: int = 0, why: str = "", end: int = 0, total: int = 0) -> None:
         o = self.orders.get(oid)
@@ -611,10 +617,19 @@ class Trader:
         first = rows[-1][0] if rows else 0
         f.minutes = rows + [m for m in f.minutes if m[0] > first]
 
+    def on_trade_tick(self, symbol: str, price: float) -> None:
+        """实时逐笔成交价到达时，立即检查 ATS 本机止损（防止同一根 5 秒线内穿价回弹漏触发）。"""
+        for r in self.runners.values():
+            if r.ats and r.running and r.plan["symbol"] == symbol:
+                r._check_ats_stops(self, price, price)
+                r._trigger_ats_scopes(self)
+                r.sync(self)
+
     def on_bar(self, symbol: str, ts: int, o: float, h: float, lo: float, c: float, v: float, wap: float) -> None:
         """一根 5 秒线，ts 是起始时刻。"""
         f, end, v = self.feeds[symbol], ts + 5, max(0.0, v)
-        f.last, f.bar_at, f.error = c, self.now(), ""
+        f.last, f.bar_at, f.error, f.made = c, self.now(), "", max(f.made, end)
+        f.trades.clear()
         minute = ts // 60 * 60
         if f.minutes and f.minutes[-1][0] == minute:
             m = f.minutes[-1]
@@ -633,19 +648,49 @@ class Trader:
             if r.state == "待开" and end >= r.plan["start_ts"]:
                 self._start(r, closed, c)  # 晚了一会儿才开始的，趋势看到现在为止
             elif r.running:
+                if r.ats and f.kind == 1 and ts >= getattr(r, "edited_at", 0.0):
+                    r._check_ats_stops(self, lo, h)
                 if self.venue.brakes:
                     self._jump(r, f)
                 r.step(self, end, h, lo, c, closed)
 
     def _delayed_bars(self) -> None:
-        """延迟行情拼成 5 秒线，按收到的时间算。15 秒没有新报价就不拼，照行情没动静处理。"""
+        """延迟行情或 24/7 时段无 5 秒线时，用实时报价/成交拼成 5 秒线；15 秒没新报价就不拼。"""
         now = self.now()
         end = int(now) // 5 * 5
+        ats = bool(session_status(datetime.fromtimestamp(now, UTC))["ats_only"])
         for symbol, f in self.feeds.items():
-            if f.kind != DELAYED or not f.price or end <= f.made or now - f.tick_at >= STALE:
+            if end <= f.made or now - f.tick_at >= STALE:
                 continue
-            f.made, got, f.trades = end, f.trades or [f.price], []
-            self.on_bar(symbol, end - 5, got[0], max(got), min(got), got[-1], 0.0, got[-1])
+            has_ats = any(r.ats and r.running and r.plan["symbol"] == symbol for r in self.runners.values())
+            if f.kind == DELAYED:
+                if has_ats:
+                    f.trades.clear()
+                    continue  # ATS 无服务器端止损，绝不向其喂延迟行情
+                if not f.price:
+                    continue
+                f.made, got, f.trades = end, f.trades or [f.price], []
+                self.on_bar(symbol, end - 5, got[0], max(got), min(got), got[-1], 0.0, got[-1])
+            elif (
+                (ats or has_ats)
+                and self.connected
+                and f.sec_type == "STK"
+                and not f.quote_error
+                and f.kind == 1
+                and now - f.bar_at >= 5
+            ):
+                got = list(f.trades)
+                if not got:
+                    mid = (f.bid + f.ask) / 2 if f.bid > 0 and f.ask > 0 else 0.0
+                    px = f.price
+                    if px > 0 and f.bid > 0 and f.ask > 0 and f.ask >= f.bid:
+                        px = min(max(px, f.bid), f.ask)
+                    px = px or mid
+                    if px <= 0:
+                        continue
+                    got = [px]
+                f.made, f.trades = end, []
+                self.on_bar(symbol, end - 5, got[0], max(got), min(got), got[-1], 0.0, got[-1])
 
     def _jump(self, r: Runner, f: Feed) -> None:
         """5 分钟走完整个区间宽度，且成交量是前半小时平均的 3 倍以上：停开新仓。"""
@@ -678,6 +723,8 @@ class Trader:
             return "开始时没连上 Gateway"
         if f.kind not in self.venue.kinds:
             return "行情不是实时的，不做" if f.kind == DELAYED else "拿不到行情，不做"
+        if r.ats and f.kind != 1:
+            return "24/7 时段需要实时行情才能保护止损，延迟行情不做"
         if error := self.venue.plan_error(p):
             return error
         n = self.held.get(r.con_id, 0)
@@ -706,20 +753,13 @@ class Trader:
             r.plan = row
             if row["start_ts"] > now:
                 return
-        late = now > self.afford.until(r)
-        error = "已取消" if row is None else self.afford.unasked(r) or "过了开始时间，没有启动" if late else self.start_error(r)
+        late = now > r.plan["start_ts"] + LATE
+        error = "已取消" if row is None else "过了开始时间，没有启动" if late else self.start_error(r)
         if error == "开始时没连上 Gateway" and now <= r.plan["start_ts"] + LATE:
             return
-        if error and error == self.afford.unasked(r):
-            return self.afford.refuse(r, error)
         if error:
             r.state, r.note = "没跑", error
             return
-        short = self.afford.check(r)  # 上面都过了才问；回话来了会再走一遍上面，所以看到的都是现在的样子
-        if short is None:
-            return
-        if short:
-            return self.afford.refuse(r, short)
         r.begin(self, minutes, price)
 
     def _cushion(self) -> float:
@@ -732,16 +772,13 @@ class Trader:
     def tick(self) -> None:
         now, cushion = self.now(), self._cushion()
         self._delayed_bars()
-        self.afford.tick()
         if self.ready and abs(now - self.asked) >= APART and any(o.missing and abs(now - o.missed) >= APART and not o.done and o.state == "live" for o in self.orders.values()):
             self.asked = now
             self.gw.refresh(later=True)
         for r in self.runners.values():
             if r.state == "待开" and now > r.plan["start_ts"] + LATE and (row := self.latest(r.plan)) and same_contract(row, r.plan):
                 r.plan = row  # 断线时推迟过的，不算过了时间
-            if r.state == "待开" and now > self.afford.until(r) and (why := self.afford.unasked(r)):
-                self.afford.refuse(r, why)
-            elif r.state == "待开" and now > self.afford.until(r):
+            if r.state == "待开" and now > r.plan["start_ts"] + LATE:
                 r.state, r.note = "没跑", self.feeds[r.plan["symbol"]].error or "过了开始时间，没等到行情"
             if not r.running:
                 continue
@@ -814,13 +851,9 @@ class Trader:
                     o.refused, o.rev, o.busy = False, -1, 0
         elif action == "edit":
             new = json.loads(token)  # 合天已经查过填得对不对
-            held = new.pop("held", None)
+            new.pop("held", None)  # 兼容旧调用方
             if set(new) != EDITABLE:
                 return "指令不对"
-            if held is None and costs_more(r.plan, new):  # 合天拿的是老的一份，以为不用问
-                return "计划刚变过，保证金要重新算，请再改一次"
-            if held is not None and (r.net != held or any(o.ib_filled > o.filled for o in r.mine(self))):  # 问保证金的时候又成交了（明细可能晚到一步），问的数不对了
-                return "刚有成交，保证金要重新算，请再改一次"
             plan = {**r.plan, **new}
             if error := self.venue.plan_error(plan) or session_error(plan) or r.edit(self, plan):
                 return error
@@ -873,7 +906,7 @@ class Trader:
             key = (o.trigger or o.price, o.side, kind)
             orders[key] = orders.get(key, 0) + o.left
             nos.setdefault(key, o.oid)
-        doing = "正在算保证金" if r.state == "待开" and self.afford.unasked(r) else ""
+        doing = ""
         if r.job:
             doing = "核对中" if r.job.phase == "check" else "撤单中" if r.job.phase == "cancel" else f"平仓中 {r.job.price:.2f}" if r.job.price else "平仓中"
         elif "user" in r.holds:
@@ -886,7 +919,10 @@ class Trader:
             alone = "，".join(x for x in (alone, "价格已越过，回来再挂") if x)
         left = self._left(r)
         stuck = bool(left and r.job and r.job.tried >= TRIES and not any(o.kind == "close" for o in r.open(self)))  # 试完了，程序不会再发，提醒一直留着
-        halt = "" if not left or self.now() < r.plan["end_ts"] else f"停盘了，{left}" if halted(r.plan["symbol"], self.now()) else left if stuck else ""
+        is_halted = halted(r.plan["symbol"], self.now()) or (
+            not r.ats and r.sec_type == "STK" and bool(session_status(datetime.fromtimestamp(self.now(), UTC))["ats_only"])
+        )
+        halt = "" if not left or self.now() < r.plan["end_ts"] else f"停盘了，{left}" if is_halted else left if stuck else ""
         note = GIVE_UP if stuck else r.note
         if halt and (odd := r.holds.get("trouble", "")) and odd != note:
             halt += f"，{odd}"

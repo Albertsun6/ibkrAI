@@ -153,8 +153,12 @@ class FakeIB:
         o, old = r.order, self.book.get(r.orderId)
         x = NS(oid=r.orderId, side=1 if o.action == "BUY" else -1, qty=int(Decimal(o.totalQuantity)), type=o.orderType, price=o.lmtPrice,
                trigger=o.auxPrice, parent=o.parentId, oca=o.ocaGroup, ref=o.orderRef, transmit=o.transmit, filled=0, hit=False,
-               state="held", con=r.contract.conId, tif=o.tif, gtd=o.goodTillDate, gat=o.goodAfterTime, rth=o.outsideRth, account=o.account)  # fmt: skip
+               state="held", con=r.contract.conId, tif=o.tif, gtd=o.goodTillDate, gat=o.goodAfterTime, rth=o.outsideRth, account=o.account,
+               inc_early=bool(getattr(o, "includeEarly", False)), inc_overnight=bool(getattr(o, "includeOvernight", False)),
+               early=bool(getattr(o, "includeEarly", False) or getattr(o, "includeOvernight", False)))  # fmt: skip
         kind = x.ref.rsplit("-", 1)[-1]
+        if x.early and (x.type != "LMT" or x.tif != "DAY"):
+            return self.say("error", x.oid, 0, 10052, f"Invalid time in force: {x.tif}", "")
         if old is None and x.oid <= self.taken:  # 别的程序用过更大的号
             return self.say("error", x.oid, 0, 103, "Duplicate order id", "")
         if kind in self.lose and old is None:
@@ -239,15 +243,16 @@ class FakeIB:
         for x in list(self.book.values()):  # 过了 goodTillDate 就作废，那一秒里还能成交
             if x.state == "live" and x.gtd and datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") > x.gtd:
                 self.kill(x)
-        s = session_status(datetime.fromtimestamp(self.now, UTC))  # 停盘不撮合；市价单盘外不成交
-        if s["closed"] or s["ats_only"]:
+        s = session_status(datetime.fromtimestamp(self.now, UTC))  # 停盘不撮合；24/7 时段仅撮合 DAY+24/7 限价单
+        if s["closed"]:
             return
+        ats_only = bool(s["ats_only"])
         grown, self.grown = self.grown, []
         for x in grown:
             if x.state == "live":
                 self._open(x)
         for x in list(self.active()):
-            if x.state != "live":
+            if x.state != "live" or (ats_only and not (x.early and x.type == "LMT" and x.tif == "DAY")):
                 continue
             if x.type == "MKT":
                 if s["kind"] == "rth" and datetime.fromtimestamp(self.now, UTC).strftime("%Y%m%d-%H:%M:%S") >= x.gat:
@@ -346,7 +351,7 @@ class Rig:
 
     def connect(self) -> None:
         c = self.gw.client = guard.GuardedClient(self.gw, self.t, self.t.venue)
-        c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, self.t.venue.client_id, 222
+        c.conn, c.port, c.clientId, c.serverVersion_ = Conn(self.ib, self.ib.port), self.port, self.t.venue.client_id, 228
         c.setConnState(EClient.CONNECTED)
         c.recent = lambda: self.crowd  # 测试里一秒走几百秒的行情，默认不排队；排队另测
         self.gw.fresh()
@@ -377,6 +382,24 @@ class Rig:
         if self.t.connected:
             for s in self.t.feeds:
                 self.t.on_bar(s, self.ts - 5, price, high or price, low or price, price, v, price)
+        self.settle()
+
+    def quote(self, bid: float | None = None, ask: float | None = None, last: float | None = None) -> None:
+        """过 5 秒，只来 tickPrice（无 5 秒线）：模拟 24/7 周末/夜盘真实推送。"""
+        px = last if last is not None else ((bid + ask) / 2 if bid and ask else self.ib.price)
+        self.ib.trade(px)
+        self.gw.pump(0)
+        self.ts += 5
+        self.ib.now = float(self.ts)
+        if self.t.connected:
+            for s, f in self.t.feeds.items():
+                rid = self.gw.watching.get(s, [0])[0]
+                if bid is not None:
+                    self.gw._tick(rid, "bid", bid, 1) if rid else f.quote("bid", bid, self.ib.now)
+                if ask is not None:
+                    self.gw._tick(rid, "ask", ask, 1) if rid else f.quote("ask", ask, self.ib.now)
+                if last is not None:
+                    self.gw._tick(rid, "trade", last, 1) if rid else f.quote("trade", last, self.ib.now)
         self.settle()
 
     def settle(self) -> None:

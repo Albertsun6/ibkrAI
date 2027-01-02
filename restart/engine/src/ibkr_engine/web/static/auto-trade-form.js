@@ -110,7 +110,8 @@
     var ready = !!from.low;
     Object.assign(form, {
       plan: plan, symbol: from.symbol || "", start: from.start_ts || 0, len: from.start_ts ? from.end_ts - from.start_ts : 7200,
-      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own, ai: !!from.ai
+      ownLow: ready, ownHigh: ready, ownTime: ready, ownShares: !!from.shares, setLow: false, setHigh: false, wasOwn: !!from.own, ai: !!from.ai,
+      most: null, mostOf: "", mostKey: "", mostTurn: 0, mostPromise: null
     });
     setLive(live);
     form.ownEnd = !!from.start_ts && from.end_ts > ctx.now();
@@ -167,10 +168,64 @@
     }
     calc();
     pullBands();
+    if (Number($("at-low").value) > 0 && Number($("at-high").value) > 0) pullMost();
     if (!form.dock && !stay) focusOn("at-high");  // 右栏里不抢焦点，手机上会弹出键盘
     Promise.all([ctx.chartOf(symbol), ctx.pull(symbol)].map(function (got) { return got.then(function () { if (form === sameForm) fill(); }); })).then(function () {
-      if (form === sameForm && form.ai) savePlan();  // AI 填完直接弹确认框；这会儿用户已经动手改了就不弹
+      if (form !== sameForm || !form.ai) return;
+      if (!form.ownShares && form.symbol && form.symbol !== "MNQ") {
+        var waitMost = pullMost();
+        if (waitMost) {
+          var timer = new Promise(function (resolve) { root.setTimeout(resolve, 1500); });
+          return Promise.race([waitMost, timer]).then(function () { if (form === sameForm && form.ai) savePlan(); });
+        }
+      }
+      savePlan();  // AI 填完直接弹确认框；这会儿用户已经动手改了就不弹
     });
+  }
+  function suggestShares(cap, isMnq) {
+    if (isMnq) return 3;
+    if (cap == null) return 300;
+    if (cap < 3) return 0;  // 不足策略最小 3 股时留空，不强行抬高超过真实上限
+    var n = Math.floor(cap * 0.9);
+    if (n < 3) return 3;
+    return n >= 60 ? Math.floor(n / 30) * 30 : Math.floor(n / 3) * 3;
+  }
+  function mergedMost(fallback) {
+    var lm = form.most && form.mostOf === form.symbol ? form.most : null;
+    var buyLive = !!(lm && (lm.buy_source === "ibkr" || (!lm.buy_source && lm.source === "ibkr")) && lm.buy != null);
+    var sellLive = !!(lm && (lm.sell_source === "ibkr" || (!lm.sell_source && lm.source === "ibkr")) && lm.sell != null);
+    return {
+      buy: buyLive ? lm.buy : fallback ? fallback.buy : null,
+      sell: sellLive ? lm.sell : fallback ? fallback.sell : null,
+      buyLive: buyLive,
+      sellLive: sellLive,
+      lm: lm
+    };
+  }
+  /* 开框选好标的时向盈透双端做适中股数 whatIf 试算，算出真实可买/可卖股数 */
+  function pullMost() {
+    var symbol = form.symbol, sameForm = form;
+    if (!symbol || symbol === "MNQ") return null;
+    var last = ctx.lastOf(symbol) || 0, low = Number($("at-low").value) || last, high = Number($("at-high").value) || last;
+    if (!(low > 0 && high > 0)) return null;
+    var key = symbol + "|" + low.toFixed(2) + "|" + high.toFixed(2);
+    if (form.mostKey === key && form.mostPromise) return form.mostPromise;
+    var turn = form.mostTurn = (form.mostTurn || 0) + 1;
+    form.mostOf = symbol;
+    form.mostKey = key;
+    var req = api("/api/auto-trade/most", { symbol: symbol, low: low, high: high, last: last }).catch(function () { return {}; }).then(function (res) {
+      if (form !== sameForm || turn !== form.mostTurn || form.symbol !== symbol || form.mostKey !== key || !res || !res.ok || res.source !== "ibkr") return;
+      form.most = res;
+      if (!form.ownShares && (form.ai || !(form.live && ctx.real()))) {
+        var M = root.AutoTradeMath, m = mergedMost(M.most(ctx.data().funds, ctx.lastOf(symbol), timesOf(symbol)));
+        var cap = m.buy != null && m.sell != null ? Math.min(m.buy, m.sell) : null;
+        var n = suggestShares(cap, false);
+        $("at-shares").value = n > 0 ? Math.min(n, 999990) : "";
+      }
+      calc();
+    });
+    form.mostPromise = req;
+    return req;
   }
   /* 布林带，填最高最低时参考。用的是个股图上同一套数（20 根、2 倍标准差）；取不到或是旧数据就写「--」 */
   var BANDS = [["5min", "5 分钟"], ["60min", "1 小时"], ["day", "日线"]];
@@ -221,10 +276,13 @@
       if (active === $(row[0])) active.select();
     });
     if (!form.ownShares) {
-      var most = M.most(ctx.data().funds, last, timesOf(form.symbol)), n = most ? Math.min(most.buy, most.sell) * 0.9 : 300;
-      n = form.symbol === "MNQ" ? 3 : n >= 60 ? Math.floor(n / 30) * 30 : Math.max(3, Math.floor(n / 3) * 3);
-      $("at-shares").value = form.live && ctx.real() && !(form.ai && most) ? "" : Math.min(n, 999990);  // 真钱的股数不替用户填；语音没说股数时用户要求按推荐的填，查不到资金就空着
+      var m = mergedMost(M.most(ctx.data().funds, last, timesOf(form.symbol)));
+      var hasBoth = m.buy != null && m.sell != null;
+      var cap = hasBoth ? Math.min(m.buy, m.sell) : null;
+      var n = suggestShares(cap, form.symbol === "MNQ");
+      $("at-shares").value = form.live && ctx.real() && !(form.ai && hasBoth) ? "" : n > 0 ? Math.min(n, 999990) : "";  // 真钱的股数不替用户填；语音没说股数时用户要求按推荐的填，查不到资金就空着
     }
+    if (form.symbol && form.symbol !== "MNQ") pullMost();
     calc();
   }
 
@@ -261,8 +319,15 @@
     if (!isPlan()) return;
     var M = root.AutoTradeMath, U = root.DeskUI, p = form.symbol ? values() : null, most = M.most(ctx.data().funds, ctx.lastOf(form.symbol), timesOf(form.symbol)), n = timesOf(form.symbol);
     $("at-unit").textContent = form.symbol === "MNQ" ? "数量" : "股数";
-    $("at-most").innerHTML = form.symbol && form.symbol !== "MNQ" ? '<span data-tip="按买入 ' + 25 * n + '% 保证金粗算，个股可能更高">可买 <b>' + (most ? most.buy.toLocaleString("en-US") : "--") +
-      '</b></span><span data-tip="按卖空 ' + 30 * n + '% 保证金粗算，没查能不能借到券">可卖 <b>' + (most ? most.sell.toLocaleString("en-US") : "--") + "</b></span>" : "";
+    var m = mergedMost(most);
+    var buyTip = m.buyLive && m.lm.buy_margin_pct ? "盈透试算做多保证金约 " + m.lm.buy_margin_pct + "%" : "按买入 " + 25 * n + "% 保证金粗算，个股可能更高";
+    var sellTip = m.sellLive && m.lm.sell_margin_pct ? "盈透试算做空保证金约 " + m.lm.sell_margin_pct + "%" : "按卖空 " + 30 * n + "% 保证金粗算，没查能不能借到券";
+    if (m.lm && m.lm.short_by > 0) {
+      if (m.buyLive) buyTip += " · 当前差 " + ctx.money(m.lm.short_by);
+      if (m.sellLive) sellTip += " · 当前差 " + ctx.money(m.lm.short_by);
+    }
+    $("at-most").innerHTML = form.symbol && form.symbol !== "MNQ" ? '<span data-tip="' + esc(buyTip) + '">可买 <b>' + (m.buy != null ? m.buy.toLocaleString("en-US") : "--") +
+      '</b></span><span data-tip="' + esc(sellTip) + '">可卖 <b>' + (m.sell != null ? m.sell.toLocaleString("en-US") : "--") + "</b></span>" : "";
     if (p && p.shares > 0) {
       var o = M.outcome(p), same = Math.round(o.down) === Math.round(o.up);
       $("at-sum").innerHTML = o.win > 0 ? '<div class="dui-sum" data-tip="做成一轮约赚；打到止损约亏，不含手续费"><span>赚约 <b class="dui-up">' + ctx.signed(o.win) + "</b></span><span>亏约 <b class=\"dui-down\">" +
@@ -319,7 +384,13 @@
   }
   function pick(symbol, stay) {
     asked++;
-    if (symbol !== form.symbol) form.ownLow = form.ownHigh = form.ownShares = form.setLow = form.setHigh = form.wasOwn = false;
+    if (symbol !== form.symbol) {
+      form.ownLow = form.ownHigh = form.ownShares = form.setLow = form.setHigh = form.wasOwn = false;
+      form.most = null; form.mostOf = ""; form.mostKey = ""; form.mostPromise = null; form.mostTurn = (form.mostTurn || 0) + 1;
+      if ($("at-high")) $("at-high").value = "";
+      if ($("at-low")) $("at-low").value = "";
+      if ($("at-shares")) $("at-shares").value = "";
+    }
     say("");
     choose(symbol, stay);
   }
@@ -359,15 +430,13 @@
       real: !!(p.live && ctx.real()),
       title: form.plan ? "修改 AT" + form.plan.num : "自动交易", tag: [ctx.kindName(p), p.live], okLabel: form.plan ? "确认修改" : "确认提交", ai: ai,
       bodyHtml: ctx.planCard(full, '<span>赚约 <b class="dui-up">' + ctx.signed(o.win) + '</b></span><span>亏约 <b class="dui-down">' + ctx.signed(-Math.max(o.down, o.up)) + "</b></span>") + orderRows(full, stop) + (p.live ? '<div id="at-check" aria-live="polite"></div>' : ""),
-      hold: !!p.live,
       check: function () { return form ? blocked(p) : ""; },
       onOk: function () { send("/api/auto-trade/plans", p); }
     });
     if (p.live) checkSides($("at-check"), p, asking);
   }
-  /* 问盈透整条计划的保证金够不够：不够、没问到都点不了确认。不能做空、没权限这类只提醒。服务器存之前自己还会再问一次 */
+  /* 问盈透整条计划的保证金够不够：仅做提示与权限提醒，不锁确认按钮；真不够交由盈透拒单。 */
   function checkSides(box, p, dialog) {
-    dialog.hold(true);
     box.className = "dui-muted";
     box.innerHTML = "正在算保证金…";
     api("/api/auto-trade/check", { symbol: p.symbol, shares: p.shares, low: p.low, high: p.high }).catch(function () { return {}; }).then(function (res) {
@@ -375,7 +444,6 @@
       box.className = lines.length ? "dui-warn-text" : "dui-muted";
       box.innerHTML = (lines.map(esc).join("<br>") || "&nbsp;") + (state === "ok" || state === "short" ? "" : " " + root.DeskUI.button({ label: "重试", attr: 'data-at-again="1" data-ai-exempt="pure-visual"' }));  // 留着这一行，按钮不会在手底下移位
       box.onclick = function (ev) { if (ev.target.closest("[data-at-again]")) checkSides(box, p, dialog); };
-      dialog.hold(state !== "ok");
     });
   }
   function closeAsk() { if (asking) asking(); asking = null; }
@@ -438,7 +506,11 @@
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (!form) return;
-    if (t.id === "at-high" || t.id === "at-low") return say(crossed() ? CROSSED : "");
+    if (t.id === "at-high" || t.id === "at-low") {
+      say(crossed() ? CROSSED : "");
+      if (!crossed() && Number($("at-high").value) > 0 && Number($("at-low").value) > 0) pullMost();
+      return;
+    }
     if (t.id !== "at-end") return;
     var typed = root.DeskUI.parseTime(t.value);  // 没填对就恢复原来的
     retime(function () { if (typed) setEnd(typed); });
@@ -450,7 +522,7 @@
     form.ai = false;
     if (form.kind === "settings") return paintSettings();
     if (t.id === "at-symbol") {
-      if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; calc(); pullBands(); }
+      if (t.value.trim().toUpperCase() !== form.symbol) { form.symbol = ""; form.most = null; form.mostOf = ""; form.mostKey = ""; form.mostPromise = null; form.mostTurn = (form.mostTurn || 0) + 1; calc(); pullBands(); }
       return suggest();
     }
     if (t.id === "at-high") form.ownHigh = form.setHigh = true;

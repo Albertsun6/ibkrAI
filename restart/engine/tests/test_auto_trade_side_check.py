@@ -20,7 +20,7 @@ from ibkr_engine.grid import auto_trade, paper
 from ibkr_engine.grid.auto_trade import latest
 from ibkr_engine.order_preview import panel_csrf_token
 from ibkr_engine.orderd.ask import ask
-from ibkr_engine.trading.side_check import check_sides
+from ibkr_engine.trading.side_check import check_sides, probe_most_sides
 from ibkr_engine.web.app import create_app
 
 BODY = {"symbol": "ABCD", "shares": 300, "low": 100, "high": 104}
@@ -75,11 +75,11 @@ def test_future_is_asked_with_the_real_month(world):
 
 
 @pytest.mark.parametrize(
-    ("trial", "word"),
-    [(lambda r: SHORT, SAID), (sides(OK, SHORT), SAID), (sides(OK, {"need": 9000.0}), "没问到盈透"), (lambda r: OK, "")],
+    "trial",
+    [lambda r: SHORT, sides(OK, SHORT), sides(OK, {"need": 9000.0}), lambda r: OK],
     ids=["不够", "卖不够", "缺数", "够"],
 )
-def test_straight_to_the_api_is_checked_too(world, monkeypatch, trial, word):
+def test_straight_to_the_api_is_not_blocked_by_margin(world, monkeypatch, trial):
     engine, desk = world
     monkeypatch.setattr(engine.auto_trade_paper, "ready", lambda cfg: True)
     woken = []
@@ -91,9 +91,43 @@ def test_straight_to_the_api_is_checked_too(world, monkeypatch, trial, word):
     engine.clock = FrozenClock(START)
     client = TestClient(create_app(engine))
     res = client.post("/api/auto-trade/plans", json={**item(), "now": True, "book": "paper", "enough": True, "state": "ok"}, headers={"X-CSRF-Token": panel_csrf_token(engine)})
-    assert res.status_code == (400 if word else 200) and word in res.json().get("error", "")
-    assert len(latest(engine.store.conn)) == len(woken) == (0 if word else 1)
-    assert desk.gw.asked and not desk.gw.book and all(r.order.whatIf for r in desk.gw.asked)
+    assert res.status_code == 200
+    assert len(latest(engine.store.conn)) == len(woken) == 1
+    assert not desk.gw.asked and not desk.gw.book
+
+
+def test_probe_most_sides_calculates_exact_limits_and_handles_short_ban(world, monkeypatch):
+    engine, desk = world
+    priced(engine, monkeypatch)
+    desk.gw.trial = sides(
+        {"before": 1000.0, "change": 2500.0, "have_before": 11000.0, "need": 3500.0, "have": 11000.0},
+        {"before": 1000.0, "change": 3000.0, "have_before": 11000.0, "need": 4000.0, "have": 11000.0},
+    )
+    got = probe_most_sides(engine, {"symbol": "ABCD", "low": 100.0, "high": 100.0})
+    assert got["ok"] is True and got["source"] == "ibkr"
+    assert got["buy"] == 400 and got["sell"] == 333
+    assert got["buy_margin_pct"] == 25 and got["sell_margin_pct"] == 30 and got["short_by"] == 0.0
+    assert [int(r.order.totalQuantity) for r in desk.gw.asked] == [100, 100]
+
+    # 保证金已为负时返回 buy=0, sell=0 并给出差额，不报 201 噪音
+    desk.gw.trial = lambda r: {
+        "before": 50200.00, "change": 400.00, "have_before": 50000.00, "need": 50600.00, "have": 50000.00,
+        "error": (201, "YOUR EQUITY WITH LOAN VALUE [50000.00 USD] MUST EXCEED THE INITIAL MARGIN [50600.00 USD]"),
+    }
+    short_res = probe_most_sides(engine, {"symbol": "WXYZ", "low": 140.0, "high": 140.0})
+    assert short_res["buy"] == 0 and short_res["sell"] == 0 and short_res["short_by"] == pytest.approx(200.00, abs=0.01)
+    assert short_res["notes"] == []
+
+    # 禁止卖空时 sell 归零并保留提醒
+    desk.gw.trial = sides(
+        {"before": 1000.0, "change": 2500.0, "have_before": 11000.0, "need": 3500.0, "have": 11000.0},
+        {"before": 1000.0, "change": 3000.0, "have_before": 11000.0, "need": 4000.0, "have": 11000.0, "error": (201, NO_SHORT)},
+    )
+    client = TestClient(create_app(engine))
+    resp = client.post("/api/auto-trade/most", json={"symbol": "EFGH", "low": 100.0, "high": 100.0}, headers={"X-CSRF-Token": panel_csrf_token(engine)})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["source"] == "ibkr" and body["buy"] == 400 and body["sell"] == 0 and any("卖空" in n for n in body["notes"])
 
 
 def test_dry_run_plans_do_not_ask(world, monkeypatch):
@@ -108,19 +142,17 @@ def test_dry_run_plans_do_not_ask(world, monkeypatch):
 
 
 def test_it_may_have_started_while_asking(world, monkeypatch):
-    """改一条快开始的：问盈透的那几秒里它开始了，就不能再改。"""
-    from datetime import timedelta
-
+    """提交接口不再先拦保证金；旧版本下单程序仍然拒绝。"""
     from test_auto_trade_paper import START, save
 
     engine, desk = world
     monkeypatch.setattr(engine.auto_trade_paper, "ready", lambda cfg: True)
     pid = save(engine.store.conn, engine.cfg.data_dir, item())
     engine.clock = FrozenClock(START - timedelta(seconds=1))
-    desk.gw.trial = lambda r: setattr(engine, "clock", FrozenClock(START + timedelta(seconds=1))) or OK
+    monkeypatch.setattr(engine.auto_trade_paper, "outdated", lambda: True)
     client = TestClient(create_app(engine))
     res = client.post("/api/auto-trade/plans", json=item(plan_id=pid, shares=30, book="paper"), headers={"X-CSRF-Token": panel_csrf_token(engine)})
-    assert res.status_code == 400 and "已经开始" in res.json()["error"] and latest(engine.store.conn)[0]["shares"] == 300
+    assert res.status_code == 400 and "刚更新" in res.json()["error"] and latest(engine.store.conn)[0]["shares"] == 300
 
 
 # ---------- 确认框 ----------
@@ -148,23 +180,100 @@ def box(*replies, live="true"):
     return stage(BOX % (json.dumps(replies, ensure_ascii=False).replace("%", "%%"), live))
 
 
-def test_box_is_locked_until_there_is_enough():
+def test_box_never_locks_for_margin():
     out = box(FINE)
     assert out["sent"] == {"symbol": "ABCD", "shares": 30, "low": 100, "high": 104}
-    assert out["asking"] == {"text": "正在算保证金…", "held": True}
+    assert out["asking"] == {"text": "正在算保证金…", "held": False}
     assert out["first"] == {"text": "", "held": False, "cls": "dui-muted", "asks": 1}
 
 
-def test_box_stays_locked_when_short():
+def test_box_warns_without_locking_when_short():
     out = box({"ok": True, "state": "short", "text": SAID, "notes": []})
-    assert out["first"] == {"text": SAID, "held": True, "cls": "dui-warn-text", "asks": 1} and "again" not in out
+    assert out["first"] == {"text": SAID, "held": False, "cls": "dui-warn-text", "asks": 1} and "again" not in out
 
 
 @pytest.mark.parametrize("reply", [{"ok": True, "state": "unknown", "text": "没问到盈透", "notes": []}, {"ok": False, "error": "网络异常"}, {}])
 def test_box_offers_a_retry_when_not_answered(reply):
     out = box(reply, FINE)
-    assert out["first"]["held"] and out["first"]["text"] == "没问到盈透 重试"
-    assert out["again"] == {"text": "正在算保证金…", "held": True} and out["second"] == {"text": "", "held": False}
+    assert not out["first"]["held"] and out["first"]["text"] == "没问到盈透 重试"
+    assert out["again"] == {"text": "正在算保证金…", "held": False} and out["second"] == {"text": "", "held": False}
+
+
+def test_form_shows_ibkr_probed_most_including_zero():
+    out = stage("""
+      await open({}, {});
+      routes["/api/picks/quotes"] = () => ({ ok: true, rows: [{ symbol: "ABCD", last: 102, price_source: "session" }] });
+      routes["/api/auto-trade/most"] = () => ({ ok: true, source: "ibkr", buy: 0, sell: 0, buy_margin_pct: 26, sell_margin_pct: 26, avail: -200.0, short_by: 200.0, notes: [] });
+      w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 100, high: 104, shares: 30, live: true });
+      await wait(); await wait();
+      out.html = el("at-most").innerHTML;""")
+    assert "可买 <b>0</b>" in out["html"] and "可卖 <b>0</b>" in out["html"] and "200.00" in out["html"]
+
+
+def test_f7_switch_symbol_clears_old_prices_before_probing():
+    out = stage("""
+      await open({}, {});
+      const calls = [];
+      routes["/api/picks/quotes"] = (u) => ({ ok: true, rows: [{ symbol: u.includes("WXYZ") ? "WXYZ" : "ABCD", last: u.includes("WXYZ") ? 500 : 102, price_source: "session" }] });
+      routes["/api/auto-trade/most"] = (u, o) => { calls.push(o.json); return { ok: true, source: "ibkr", buy: 100, sell: 100, buy_source: "ibkr", sell_source: "ibkr", buy_margin_pct: 25, sell_margin_pct: 30, short_by: 0, notes: [] }; };
+      w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 100, high: 104, shares: 30, live: true });
+      await wait(); await wait();
+      w.AutoTradeForm.onClick({ target: { hasAttribute: () => false } }, (n) => n === "pick" ? "WXYZ" : null);
+      await wait(); await wait();
+      out.calls = calls;""")
+    wxyz = [c for c in out["calls"] if c["symbol"] == "WXYZ"]
+    assert wxyz and all(c["low"] >= 400 and c["high"] >= 400 for c in wxyz)
+
+
+def test_f8_and_f10_partial_side_merge_and_small_cap_bounds():
+    out = stage("""
+      await open({}, {}, { real: false });
+      ctx.data().funds = 10000;
+      routes["/api/picks/quotes"] = () => ({ ok: true, rows: [{ symbol: "ABCD", last: 100, price_source: "session" }] });
+      const check = async (reply) => {
+        routes["/api/auto-trade/most"] = () => reply;
+        w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 98, high: 102, live: true });
+        await wait(); await wait();
+        return { most: el("at-most").innerHTML, shares: el("at-shares").value };
+      };
+      out.partial = await check({ ok: true, source: "ibkr", buy: 20, sell: null, buy_source: "ibkr", sell_source: "unavailable", buy_margin_pct: 25, sell_margin_pct: null, short_by: 0 });
+      out.cap2 = await check({ ok: true, source: "ibkr", buy: 2, sell: 2, buy_source: "ibkr", sell_source: "ibkr", buy_margin_pct: 25, sell_margin_pct: 30, short_by: 0 });
+      out.cap3 = await check({ ok: true, source: "ibkr", buy: 3, sell: 3, buy_source: "ibkr", sell_source: "ibkr", buy_margin_pct: 25, sell_margin_pct: 30, short_by: 0 });
+      out.shortBan = await check({ ok: true, source: "ibkr", buy: null, sell: 0, buy_source: "unavailable", sell_source: "ibkr", buy_margin_pct: null, sell_margin_pct: null, short_by: 0 });""")
+    assert "可买 <b>20</b>" in out["partial"]["most"] and "可卖 <b>333</b>" in out["partial"]["most"]
+    assert out["cap2"]["shares"] == ""
+    assert out["cap3"]["shares"] == 3
+    assert "可卖 <b>0</b>" in out["shortBan"]["most"] and out["shortBan"]["shares"] == ""
+
+
+def test_f9_ai_waits_for_most_before_opening_confirm():
+    out = stage("""
+      await open({}, {});
+      routes["/api/picks/quotes"] = () => ({ ok: true, rows: [{ symbol: "ABCD", last: 100, price_source: "session" }] });
+      let finishMost = null;
+      routes["/api/auto-trade/most"] = () => new Promise((go) => { finishMost = () => go({ ok: true, source: "ibkr", buy: 9, sell: 9, buy_source: "ibkr", sell_source: "ibkr", buy_margin_pct: 25, sell_margin_pct: 30, short_by: 0 }); });
+      routes["/api/auto-trade/check"] = () => ({ ok: true, state: "ok", text: "", notes: [] });
+      w.AutoTradeForm.openPlan(ctx, null, { symbol: "ABCD", low: 98, high: 102, live: true, now: true, ai: true });
+      el("at-low").value = "98"; el("at-high").value = "102";
+      await wait();
+      out.before = !!dialog;
+      if (finishMost) finishMost();
+      await wait(); await wait();
+      out.after = !!dialog;
+      out.shares = el("at-shares").value;""")
+    assert out["before"] is False and out["after"] is True and out["shares"] == 6
+
+
+def test_f12_edit_dialog_warns_non_blockingly():
+    out = stage("""
+      const min = Math.floor(now / 60) * 60;
+      await open({ start_ts: min - 600, end_ts: min + 3600 }, {});
+      routes["/api/auto-trade/check"] = () => ({ ok: true, state: "short", text: "保证金不够，差 500 美元", notes: [] });
+      w.AutoTradeRun.onClick({ target: { closest: (s) => s === "[data-atr-edit]" ? { getAttribute: () => "p1" } : null } });
+      await wait(); await wait();
+      out.text = text("ate-check");
+      out.held = !!dialog.held;""")
+    assert "保证金不够，差 500 美元" in out["text"] and out["held"] is False
 
 
 def test_other_refusals_only_remind():
@@ -241,21 +350,12 @@ MORE = [lambda p: {"shares": p["shares"] * 2}, lambda p: {"high": p["high"] + 0.
 
 
 @pytest.mark.parametrize("over", MORE)
-@pytest.mark.parametrize(("trial", "word"), [(SHORT, SAID), (None, "没问到盈透")])
-def test_a_bigger_change_is_refused_and_nothing_moves(running, over, trial, word, monkeypatch):
+@pytest.mark.parametrize("trial", [SHORT, None, OK])
+def test_a_bigger_change_is_not_blocked_by_margin(running, over, trial, monkeypatch):
     engine, desk, old, sent, change, _ = running
-    monkeypatch.setattr("ibkr_engine.trading.side_check.ask", lambda *a, **k: ask(*a, **k, wait=0.8))
     desk.gw.trial = lambda r: trial
     res = change(**over(old))
-    assert res.status_code == 400 and word in res.json()["error"], res.text
-    assert not sent and latest(engine.store.conn)[0] == old and not desk.gw.book
-
-
-@pytest.mark.parametrize("over", MORE)
-def test_a_bigger_change_goes_through_when_there_is_enough(running, over):
-    engine, desk, old, sent, change, _ = running
-    desk.gw.trial = lambda r: OK
-    assert change(**over(old)).status_code == 200 and len(sent) == 1 and len(desk.gw.asked) == 2
+    assert res.status_code == 200 and len(sent) == 1 and not desk.gw.asked
 
 
 @pytest.mark.parametrize("over", [lambda p: {"shares": p["shares"] // 2}, lambda p: {"end": p["end_ts"] - 600}, lambda p: {"stop_low": p["stop_low"] - 0.5}])
@@ -265,49 +365,9 @@ def test_a_smaller_change_is_not_asked(running, over):
     assert change(**over(old)).status_code == 200 and len(sent) == 1 and not desk.gw.asked
 
 
-@pytest.mark.parametrize(("pos", "asked"), [(0, {"BUY": 600, "SELL": 600}), (300, {"BUY": 300, "SELL": 900}), (-300, {"BUY": 900, "SELL": 300}), (600, {"SELL": 1200})])
-def test_what_is_already_held_is_not_asked_twice(running, pos, asked):
-    """盈透的数里已经有手里的，只问离最多做到的还差多少。"""
-    engine, desk, old, sent, change, held = running
-    held(pos)
-    desk.gw.trial = lambda r: OK
-    assert change(shares=600).status_code == 200
-    assert {r.order.action: int(r.order.totalQuantity) for r in desk.gw.asked} == asked
-
-
-def test_compared_with_what_is_really_running(running):
-    """上次减股数，下单程序照办了、合天没记上：再加回来也算加，要问。"""
-    engine, desk, old, sent, change, _ = running
-    really = {k: old[k] for k in auto_trade.CHANGEABLE} | {"shares": old["shares"] // 2}
-    engine.auto_trade_paper.status()["plans"][old["plan_id"]] = {"state": "运行", "pos": 0, "plan": really}
-    desk.gw.trial = lambda r: SHORT
-    res = change(shares=old["shares"] - 30)
-    assert res.status_code == 400 and SAID in res.json()["error"] and not sent
-
-
 def test_the_old_program_is_not_given_new_work(running, monkeypatch):
     engine, desk, old, sent, change, _ = running
     desk.gw.trial = lambda r: OK
     monkeypatch.setattr(engine.auto_trade_paper, "outdated", lambda: True)
     res = change(shares=old["shares"] * 2)
     assert res.status_code == 400 and "刚更新" in res.json()["error"] and not sent and not desk.gw.asked
-
-
-def test_held_goes_along_with_the_change(running):
-    engine, desk, old, sent, change, held = running
-    held(30)
-    desk.gw.trial = lambda r: OK
-    assert change(shares=old["shares"] * 2).status_code == 200 and sent[0]["held"] == 30
-    assert change(shares=old["shares"] // 2).status_code in (200, 400) and "held" not in sent[-1]
-
-
-def test_status_that_is_a_beat_behind_does_not_skip_the_question(running):
-    """连着改两次：账上已经是减过的，状态还是减之前的。再加回来，照样要问。"""
-    engine, desk, old, sent, change, _ = running
-    conn, now = engine.store.conn, engine.clock.now_utc()
-    before = {k: old[k] for k in auto_trade.CHANGEABLE}
-    auto_trade.record(conn, now, {**old, "shares": old["shares"] // 2})
-    engine.auto_trade_paper.status()["plans"][old["plan_id"]] = {"state": "运行", "pos": 0, "plan": before}
-    desk.gw.trial = lambda r: SHORT
-    res = change(shares=old["shares"] - 30)
-    assert res.status_code == 400 and SAID in res.json()["error"] and not sent

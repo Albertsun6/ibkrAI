@@ -56,7 +56,8 @@ def work(t: Any, r: Any) -> None:
             return _slow(t, r, j.since, NO_ANSWER)
         r.note = "" if r.note in NOTES else r.note
         return r._closed(t, books)
-    _cover(t, r, net, mine)
+    if not r.ats:
+        _cover(t, r, net, mine)
     entries = [o for o in mine if o.kind == "entry"]
     for o in entries:
         t.cancel(o)

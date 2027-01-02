@@ -85,16 +85,25 @@ def test_far_from_a_stop_nothing_changes(tmp_path):
 
 @pytest.mark.parametrize("symbol", ["ABCD", "MNQ"])
 def test_no_stop_is_missed(symbol):
-    """三周里逐分钟看一遍时段表，和算出来的停盘点对上。包括感恩节、提前收盘和周末。"""
+    """三周里逐分钟看一遍时段表，和算出来的停盘/日切点对上。包括感恩节、提前收盘和周末。"""
     at, stops, was = datetime(2026, 11, 15, 12, 0, tzinfo=ET), [], True
     begin = int(at.timestamp())
     for m in range(21 * 1440):
         t = datetime.fromtimestamp(begin + m * 60, UTC)
-        s, local = session_status(t, for_orders=True), t.astimezone(ET)
+        local = t.astimezone(ET)
         if symbol == "MNQ":
+            s = session_status(t, for_orders=True)
             now = local.hour == 17 or local.weekday() == 5 or (local.weekday() == 4 and local.hour > 17) or (local.weekday() == 6 and local.hour < 18) or s["kind"] == "holiday"
         else:
-            now = s["closed"] or s["ats_only"]
+            s = session_status(t)
+            now = s["closed"] or (auto_trade.is_early_close(local.date()) and 13 <= local.hour < 20)
+            rollover = local.hour == 20 and local.minute == 0 and auto_trade.is_us_equity_session(local.date()) and not auto_trade.is_early_close(local.date())
+            if rollover and not was:
+                stops.append(begin + m * 60)
+            elif now and not was:
+                stops.append(begin + m * 60)
+            was = now
+            continue
         if now and not was:
             stops.append(begin + m * 60)
         was = now
@@ -125,7 +134,18 @@ def test_too_late_to_start(tmp_path, before, ok, live):
 def test_starting_inside_a_stop_is_still_refused(tmp_path):
     conn = init_db(tmp_path / "engine.db")
     with pytest.raises(PlanError, match="不开放"):
-        save(conn, tmp_path, body(et(2026, 1, 6, 20, 10), et(2026, 1, 6, 22, 0)))
+        save(conn, tmp_path, body(et(2027, 1, 1, 10, 0), et(2027, 1, 1, 12, 0)))
+    with pytest.raises(PlanError, match="不开放"):
+        save(conn, tmp_path, body(et(2026, 11, 27, 14, 0), et(2026, 11, 27, 15, 0)))
+
+
+def test_24x7_weekend_and_early_session_are_allowed(tmp_path):
+    conn = init_db(tmp_path / "engine.db")
+    pid_sat = save(conn, tmp_path, body(et(2027, 1, 2, 2, 10), et(2027, 1, 2, 4, 10)))
+    pid_early = save(conn, tmp_path, body(et(2026, 1, 6, 20, 10), et(2026, 1, 6, 22, 10)))
+    got = {p["plan_id"]: p for p in latest(conn)}
+    assert pid_sat in got and pid_early in got
+    assert auto_trade.next_stop("ABCD", et(2027, 1, 17, 22, 0)) == et(2027, 1, 18, 4, 0)  # 周一假日 04:00 ET 停盘
 
 
 def test_one_minute_past_the_stop_no_longer_slips_through():

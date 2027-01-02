@@ -43,7 +43,7 @@ def stamp(ts: int) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y%m%d-%H:%M:%S")
 
 
-def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
+def order_of(o: Any, account: str, transmit: bool, server_version: int = 228) -> IbOrder:
     x = IbOrder()
     x.account, x.orderRef, x.transmit = account, o.ref, transmit
     x.action = "BUY" if o.side > 0 else "SELL"
@@ -51,6 +51,13 @@ def order_of(o: Any, account: str, transmit: bool) -> IbOrder:
     if not o.after:
         x.lmtPrice = o.price
     x.outsideRth = True
+    if getattr(o, "early", False):
+        x.tif = "DAY"
+        if 0 < server_version < 228:
+            x.includeOvernight = True
+        else:
+            x.includeEarly = True
+        return x
     x.tif = "GTC"  # 止盈、止损、到点平仓要活过程序断线
     if o.trigger:
         x.auxPrice = o.trigger
@@ -274,7 +281,7 @@ class Gateway(EWrapper):
         c.conId, c.symbol, c.secType, c.currency = r.con_id, r.plan["symbol"].replace(".", " "), r.sec_type, "USD"
         c.exchange = "CME" if r.sec_type == "FUT" else "SMART"
         account = self.client.accounts[0] if self.client.accounts else ""
-        x = order_of(o, account, transmit)
+        x = order_of(o, account, transmit, self.client.serverVersion())
         self.t.store.log(o.oid, "place", {"ref": o.ref, "side": x.action, "qty": o.qty, "type": o.type, "price": o.price, "trigger": o.trigger, "filled": o.filled, "end": o.until or o.after})
         self.client.placeOrder(o.oid, c, x)
 
@@ -351,7 +358,10 @@ class Gateway(EWrapper):
             elif what in ("execs", "held"):
                 log.warning("核对时盈透报错 %s %s", code, text)
             elif what in ("quote", "bars", "minutes") and not 2100 <= code < 2200 and key in self.t.feeds:
-                self.t.feeds[key].error = f"行情：{code} {text}"[:120]
+                msg = f"行情：{code} {text}"[:120]
+                if what == "quote":
+                    self.t.feeds[key].quote_error = msg
+                self.t.feeds[key].error = msg
                 log.warning("%s 行情 %s %s", key, code, text)
         elif code not in (2104, 2106, 2107, 2108, 2119, 2158):
             log.info("盈透 %s %s %s", rid, code, text)
@@ -461,19 +471,29 @@ class Gateway(EWrapper):
 
     def _kind(self, rid: int, kind: int) -> None:
         if f := self.t.feeds.get(self._symbol(rid)):
-            if f.kind == 3 and kind == 1:  # 手里的价还是延迟时的，等新价来
-                f.bar_at = f.bid = f.ask = 0.0
-            f.kind = kind
+            if f.kind != kind:
+                f.trades.clear()
+                if f.kind == 3:  # 离开延迟行情时清掉旧延迟价，避免经 0 再切回 1 后残留
+                    f.bar_at = f.bid = f.ask = f.price = 0.0
+                f.kind = kind
 
     def tickPrice(self, reqId, tickType, price, attrib) -> None:  # noqa: N802, N803
-        if int(tickType) > 2 and 3 not in self.t.venue.kinds:  # 66–68 是延迟的，实盘不看
+        t = int(tickType)
+        if t > 4 and 3 not in self.t.venue.kinds:  # 66–68 是延迟的，实盘不看
             return
-        if kind := {1: "bid", 2: "ask", 66: "bid", 67: "ask", 68: "trade"}.get(int(tickType)):  # 66–68 是延迟的
-            self._put(self._tick, reqId, kind, float(price))
+        if kind := {1: "bid", 2: "ask", 4: "trade", 66: "bid", 67: "ask", 68: "trade"}.get(t):
+            self._put(self._tick, reqId, kind, float(price), 1 if t <= 4 else 3)
 
-    def _tick(self, rid: int, kind: str, price: float) -> None:
-        if f := self.t.feeds.get(self._symbol(rid)):
+    def _tick(self, rid: int, kind: str, price: float, md_kind: int = 0) -> None:
+        symbol = self._symbol(rid)
+        if f := self.t.feeds.get(symbol):
+            if price > 0 and md_kind == 1:
+                if f.kind == 0:
+                    f.kind = 1
+                f.quote_error = ""
             f.quote(kind, max(0.0, price), self.t.now())
+            if kind == "trade" and price > 0 and md_kind == 1 and f.kind == 1:
+                self.t.on_trade_tick(symbol, price)
 
     def realtimeBar(self, reqId, time, open_, high, low, close, volume, wap, count) -> None:  # noqa: A002, N802, N803
         self._put(self._bar, reqId, int(time), *(float(x) for x in (open_, high, low, close, volume, wap)))

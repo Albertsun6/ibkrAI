@@ -51,6 +51,9 @@ class _Side:
     numbers_at: float = 0.0  # 两个数给全的时候
     part_at: float = 0.0     # 有话回来、但数还没给全的时候
     over: bool = False
+    before: Decimal | None = None
+    change: Decimal | None = None
+    have_before: Decimal | None = None
 
     @property
     def known(self) -> bool:
@@ -145,7 +148,18 @@ def _look(led: L.Ledger, s: _Side, since: int) -> str:
         body = json.loads(e["body"])
         s.order_id = max(s.order_id, int(e["order_id"]))
         if e["kind"] in ("whatif", "whatif_late") and not s.numbers_at:
+            before = _money(body.get("initMarginBefore"))
+            change = _money(body.get("initMarginChange"))
+            have_before = _money(body.get("equityWithLoanBefore"))
             need, have = _money(body.get("initMarginAfter")), _money(body.get("equityWithLoanAfter"))
+            if change is None and need is not None and before is not None:
+                change = need - before
+            if before is not None:
+                s.before = before
+            if change is not None:
+                s.change = change
+            if have_before is not None:
+                s.have_before = have_before
             if need is None or need <= 0 or have is None:
                 s.part_at = s.part_at or now
             else:
@@ -170,3 +184,100 @@ def _judge(sides: list[_Side], note: str) -> Answer:
     if all(s.known for s in sides):
         return Answer("ok", "", refused, last)
     return Answer("unknown", ASKED + (f"：{note}" if note else ""), refused, last)
+
+
+def probe_most(
+    place: Place,
+    contract: Contract,
+    low: float,
+    high: float,
+    *,
+    probe_qty: int = 100,
+    tick: float = 0.01,
+    accounts: list[str],
+    wait: float = WAIT,
+) -> dict[str, Any]:
+    """用适中股数对买、卖两端各做一次 whatIf 试算，按剩余可用初始保证金除以单股新增保证金反推最大股数。"""
+    from ibkr_engine.orderd.client import read_status
+
+    unavailable: dict[str, Any] = {
+        "ok": True,
+        "source": "unavailable",
+        "buy": None,
+        "sell": None,
+        "buy_source": "unavailable",
+        "sell_source": "unavailable",
+        "buy_margin_pct": None,
+        "sell_margin_pct": None,
+        "avail": None,
+        "short_by": 0.0,
+        "refused": (),
+        "order_id": 0,
+    }
+    status = read_status(place.status)
+    if not status["ready"] or status["kind"] != place.kind:
+        return unavailable
+    try:
+        led = L.Ledger(place.ledger)
+    except sqlite3.Error:
+        return unavailable
+    try:
+        qty = max(1, int(probe_qty))
+        since = led.db.execute("SELECT coalesce(max(seq), 0) FROM events").fetchone()[0]
+        sides: list[tuple[_Side, float]] = []
+        who = account_tag(accounts)
+        for name, action, price in (("买", "BUY", low), ("卖", "SELL", high)):
+            side = _Side(name, uuid.uuid4().hex)
+            order = _order(action, qty, round(round(price / tick) * tick, 4))
+            led.put(side.cmd_id, "margin", "whatif", {"legs": [{"contract": pack(contract), "order": pack(order), "parent": None}], "who": who}, wait)
+            sides.append((side, price))
+        end = time.monotonic() + wait
+        while not all(s.over for s, _ in sides) and time.monotonic() < end:
+            time.sleep(0.05)
+            for s, _ in sides:
+                if not s.over:
+                    _look(led, s, since)
+    except sqlite3.Error:
+        return unavailable
+    finally:
+        led.close()
+
+    out: dict[str, Any] = {
+        "ok": True,
+        "source": "unavailable",
+        "buy": None,
+        "sell": None,
+        "buy_source": "unavailable",
+        "sell_source": "unavailable",
+        "buy_margin_pct": None,
+        "sell_margin_pct": None,
+        "avail": None,
+        "short_by": 0.0,
+        "refused": tuple((s.name, s.why) for s, _ in sides if s.why),
+        "order_id": max((s.order_id for s, _ in sides), default=0),
+    }
+    for s, ref_px in sides:
+        key = "buy" if s.name == "买" else "sell"
+        have = s.have_before if s.have_before is not None else s.have
+        before = s.before
+        change = s.change
+        if have is None or before is None:
+            continue
+        avail = have - before
+        out["avail"] = round(float(avail), 2)
+        if avail < 0:
+            out["short_by"] = max(out["short_by"], round(float(-avail), 2))
+        if avail <= 0:
+            out[key] = 0
+            out[f"{key}_source"] = "ibkr"
+            if change is not None and change > 0 and ref_px > 0:
+                out[f"{key}_margin_pct"] = max(1, int(round(float((change / Decimal(qty)) / Decimal(str(ref_px)) * 100))))
+        elif change is not None and change > 0:
+            per_share = change / Decimal(qty)
+            out[key] = max(0, int(avail // per_share))
+            out[f"{key}_source"] = "ibkr"
+            if ref_px > 0:
+                out[f"{key}_margin_pct"] = max(1, int(round(float(per_share / Decimal(str(ref_px)) * 100))))
+    if out["buy_source"] == "ibkr" or out["sell_source"] == "ibkr":
+        out["source"] = "ibkr"
+    return out
