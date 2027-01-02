@@ -498,4 +498,32 @@ def register_desk_routes(
             from_http=True,
         )
 
+    @app.get("/api/positions/margin-pct")
+    def api_positions_margin_pct(request: Request, symbols: str = ""):
+        """持仓正股买卖双边保证金比例（纯只读内存缓存，绝不写入 orderd 队列）。"""
+        denied = deny_panel_api(request)
+        if denied is not None:
+            return denied
+        from ibkr_engine.trading.margin_rates import get_positions_margin_snapshot
+
+        req_syms = [s.strip() for s in str(symbols or "").split(",") if s.strip()][:500] if symbols else None
+        data = get_positions_margin_snapshot(engine, req_syms)
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/positions/margin-pct/refresh")
+    async def api_positions_margin_pct_refresh(request: Request):
+        """触发当前持仓正股（交集白名单）的后台限流 whatIf 保证金比例探测。"""
+        sec = guard_panel_write(request, engine, strict_csrf=True, require_json=True)
+        if sec is not None:
+            return sec
+        body, err = await _json_body_or_400(request, require_dict=True)
+        if err is not None:
+            return err
+        raw_syms = body.get("symbols")
+        req_syms = [str(s).strip() for s in raw_syms if s][:500] if isinstance(raw_syms, list) else None
+        from ibkr_engine.trading.margin_rates import schedule_positions_margin_refresh
+
+        data = await asyncio.to_thread(schedule_positions_margin_refresh, engine, req_syms)
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
 

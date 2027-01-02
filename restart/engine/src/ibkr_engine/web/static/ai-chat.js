@@ -495,7 +495,15 @@
     if (sess.ws) {
       var ws = sess.ws;
       sess.ws = null;
-      try { ws.onmessage = null; ws.onerror = null; ws.onclose = null; ws.close(); } catch (_e4) {}
+      var canPark = !!(opts && (opts.manualHangup || opts.reason === "idle" || opts.switchToWake)) && root.DeskAILivePreconnect && typeof root.DeskAILivePreconnect.park === "function";
+      if (canPark && root.DeskAILivePreconnect.park(ws)) {
+        // 已归还预连池回落待命态，无需关闭 WS
+      } else {
+        try { ws.onmessage = null; ws.onerror = null; ws.onclose = null; ws.close(); } catch (_e4) {}
+        if (root.DeskAILivePreconnect && typeof root.DeskAILivePreconnect.notifyCallEnded === "function") root.DeskAILivePreconnect.notifyCallEnded();
+      }
+    } else if (root.DeskAILivePreconnect && typeof root.DeskAILivePreconnect.notifyCallEnded === "function") {
+      root.DeskAILivePreconnect.notifyCallEnded();
     }
     liveCaption = ""; liveUserTurn = null; liveBotTurn = null; liveBotBuf = ""; liveUserBuf = "";
     escalatedFromPet = false;
@@ -626,28 +634,14 @@
     syncVoiceButtons();
     renderLiveBar(sess.statusText);
 
-    (function reqLiveTicket(retried) {
-      return fetch("/api/ai/live-ticket", { method: "POST", credentials: "same-origin", headers: csrfHeaders(), body: "{}" }).then(function (r) {
-        if (r && r.status === 403 && !retried) return refreshCsrfToken().then(function (tok) { if (tok) return reqLiveTicket(true); throw new Error("会话已过期，请刷新页面重试"); });
-        return r.json().catch(function () { return null; }).then(function (d) {
-          if (!r.ok || !d || !d.ok || !d.ticket) throw new Error((d && d.error) || "获取实时语音票据失败");
-          return d.ticket;
-        });
-      });
-    })(false)
-      .then(function (ticket) {
-        if (liveSession !== sess || sess.state === "stopped") return;
-        var proto = location.protocol === "https:" ? "wss:" : "ws:";
-        var ws = new WebSocket(
-          proto + "//" + location.host + "/api/ai/live-ws?ticket=" + encodeURIComponent(ticket) + "&audio=bin"
-        );
-        ws.binaryType = "arraybuffer";
-        sess.ws = ws;
-        sess.statusText = "连接中...";
-        syncVoiceButtons();
-        renderLiveBar();
+    function attachLiveWs(ws) {
+      ws.binaryType = "arraybuffer";
+      sess.ws = ws;
+      sess.statusText = "连接中...";
+      syncVoiceButtons();
+      renderLiveBar();
 
-        ws.onmessage = function (ev) {
+      ws.onmessage = function (ev) {
           if (liveSession !== sess || sess.state === "stopped") return;
           if (ev.data instanceof ArrayBuffer || (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView && ArrayBuffer.isView(ev.data))) {
             touchLiveActivity(sess);
@@ -822,6 +816,30 @@
           if (!sess.byePending) appendSysNotice("通话断了" + (ev && ev.reason ? "：" + ev.reason : "，可能是网络或服务断开") + "。要接着说请重新点通话。");
           stopGeminiLive(sess);
         };
+    }
+
+    var preHand = (root.DeskAILivePreconnect && typeof root.DeskAILivePreconnect.takeover === "function")
+      ? root.DeskAILivePreconnect.takeover(currentContext())
+      : null;
+    if (preHand && preHand.ws) {
+      attachLiveWs(preHand.ws);
+      if (preHand.sendActivate()) return;
+      try { preHand.ws.close(); } catch (_ePre) {}
+    }
+
+    (function reqLiveTicket(retried) {
+      return fetch("/api/ai/live-ticket", { method: "POST", credentials: "same-origin", headers: csrfHeaders(), body: "{}" }).then(function (r) {
+        if (r && r.status === 403 && !retried) return refreshCsrfToken().then(function (tok) { if (tok) return reqLiveTicket(true); throw new Error("会话已过期，请刷新页面重试"); });
+        return r.json().catch(function () { return null; }).then(function (d) {
+          if (!r.ok || !d || !d.ok || !d.ticket) throw new Error((d && d.error) || "获取实时语音票据失败");
+          return d.ticket;
+        });
+      });
+    })(false)
+      .then(function (ticket) {
+        if (liveSession !== sess || sess.state === "stopped") return;
+        var proto = location.protocol === "https:" ? "wss:" : "ws:";
+        attachLiveWs(new WebSocket(proto + "//" + location.host + "/api/ai/live-ws?ticket=" + encodeURIComponent(ticket) + "&audio=bin"));
       })
       .catch(function (err) {
         if (liveSession !== sess || sess.state === "stopped") return;
@@ -1576,6 +1594,7 @@
     renderQuickBar();
     syncVoiceButtons();
     resizeComposerInput();
+    if (root.DeskAILivePreconnect && typeof root.DeskAILivePreconnect.boot === "function") root.DeskAILivePreconnect.boot({ csrfHeaders: csrfHeaders, refreshCsrfToken: refreshCsrfToken });
 
     function setModelMenu(open) {
       var mEl = $("ai-model-menu");

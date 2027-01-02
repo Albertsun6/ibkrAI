@@ -211,14 +211,18 @@ def register_ai_routes(
         from ibkr_engine.ai_prompt_catalog import get_ai_prompt_catalog_payload
         from ibkr_engine.codex_ai import codex_status
         from ibkr_engine.gemini_live import gemini_live_configured
+        from ibkr_engine.gemini_live_interactions import live_protocol_mode
         from ibkr_engine.local_llm import local_llm_status
         from ibkr_engine.local_stt import local_stt_status
         from ibkr_engine.voice_local_intent import local_intent_status
 
         st = codex_status()
         gem_ok = gemini_live_configured()
+        live_proto = live_protocol_mode()
         st["gemini_live_ready"] = gem_ok
         st["gemini_ready"] = gem_ok
+        st["gemini_live_protocol"] = live_proto
+        st["gemini_live_preconnect"] = bool(gem_ok and live_proto == "interactions")
         st["default_provider"] = "auto"
         st["csrf_token"] = panel_csrf_token(engine)
         st["local_llm"] = local_llm_status()
@@ -300,6 +304,17 @@ def register_ai_routes(
             return
         binary_audio = audio_param == "bin"
 
+        mode_param = str(websocket.query_params.get("mode") or "").strip().lower()
+        if mode_param not in {"", "active", "standby"}:
+            await websocket.close(code=4400)
+            return
+        initial_mode = mode_param or "active"
+        from ibkr_engine.gemini_live_interactions import live_protocol_mode
+
+        if initial_mode == "standby" and live_protocol_mode() != "interactions":
+            await websocket.close(code=4400)
+            return
+
         ticket = str(websocket.query_params.get("ticket") or "").strip()
         if not ai_broker.consume_live_ticket(ticket, actor=actor, origin=origin, host=host):
             await websocket.close(code=4403)
@@ -314,6 +329,7 @@ def register_ai_routes(
             ai_broker=ai_broker,
             binary_audio=binary_audio,
             actor=actor,
+            initial_mode=initial_mode,
         )
 
     @app.websocket("/api/ai/transcribe-ws")

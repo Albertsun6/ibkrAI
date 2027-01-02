@@ -1,6 +1,6 @@
 # 合天核心主干调用链活地图（FLOW_MAP）
 
-- **基线版本**：`v1.43.1` · **ADR 水位上限**：`ADR-0045` · **更新日期**：2026-12-31
+- **基线版本**：`v1.44.0` · **ADR 水位上限**：`ADR-0046` · **更新日期**：2027-01-02
 - **定位与分工**：本页为跨模块主干调用链的 **L0 首读活地图**，仅记录「前端入口 -> 路由 -> 核心分发函数（`路径::符号`）-> 终态安全边界」与生效 ADR；严禁抄写具体阈值、超时或正则实现细节。单文件零件索引见 `.agents/CODE_MAP.md`，运行拓扑见 `docs/现行架构.md`，架构取舍见 `docs/adr/README.md`。
 - **防漂移门禁**：`python3 scripts/code_index.py check-flows`（已接入 CI 单测，校验总行数 `<= 200`、全部 `路径::符号`/文件/路由真实存在，及本文与 `docs/现行架构.md` 的 ADR 水位上限等于 `docs/adr/` 最大编号）。
 
@@ -8,13 +8,13 @@
 
 ## 1. 语音与 AI 对话指令全链路
 
-> 生效 ADR：`ADR-0002` · `ADR-0004` · `ADR-0005` · `ADR-0006` · `ADR-0009` · `ADR-0022` · `ADR-0023` · `ADR-0025` · `ADR-0026` · `ADR-0027` · `ADR-0029` · `ADR-0030` · `ADR-0031`
+> 生效 ADR：`ADR-0002` · `ADR-0004` · `ADR-0005` · `ADR-0006` · `ADR-0009` · `ADR-0022` · `ADR-0023` · `ADR-0025` · `ADR-0026` · `ADR-0027` · `ADR-0029` · `ADR-0030` · `ADR-0031` · `ADR-0046`
 
 ### 1.1 四个前端入口
 - **旺财常驻唤醒**：`restart/engine/src/ibkr_engine/web/static/ai-wake.js::window.DeskAIWake`（`restart/engine/src/ibkr_engine/web/static/ai-wake.js::start`） -> `POST /api/ai/wake-ticket` + `WEBSOCKET /api/ai/wake-ws` -> `restart/engine/src/ibkr_engine/web/routes_wake.py::register_wake_routes` -> `restart/engine/src/ibkr_engine/voice_wake.py::run_wake_ws_proxy`（前置回环门禁 `restart/engine/src/ibkr_engine/voice_wake.py::check_wake_loopback_request` + `restart/engine/src/ibkr_engine/voice_wake.py::WakeTicketBroker.consume_wake_ticket` 桥接本机 KWS-only）
 - **全局按键 / 麦克风说话（PTT）**：`restart/engine/src/ibkr_engine/web/static/voice-ptt.js::window.VoicePTT`（`restart/engine/src/ibkr_engine/web/static/voice-ptt.js::start` / `restart/engine/src/ibkr_engine/web/static/voice-ptt.js::finish` / `restart/engine/src/ibkr_engine/web/static/voice-ptt.js::toggleTicketRecord`）
 - **AI 悬浮命令胶囊（文字 / 贴图 / 音频直通）**：`restart/engine/src/ibkr_engine/web/static/ai-chat.js::window.DeskAI`（`restart/engine/src/ibkr_engine/web/static/ai-chat.js::sendPrompt` / `restart/engine/src/ibkr_engine/web/static/ai-chat.js::sendVoiceCommand` / `restart/engine/src/ibkr_engine/web/static/ai-chat.js::sendVoiceAudio`）
-- **Gemini Live 全双工语音**：`restart/engine/src/ibkr_engine/web/static/ai-chat.js::startGeminiLive` + `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js::window.DeskAILiveAudio`
+- **Gemini Live 全双工语音**：`restart/engine/src/ibkr_engine/web/static/ai-live-preconnect.js::window.DeskAILivePreconnect` + `restart/engine/src/ibkr_engine/web/static/ai-chat.js::startGeminiLive` + `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js::window.DeskAILiveAudio`
 
 ### 1.2 流式转写与确定性快车道
 - **流式专有词转写通道**：`restart/engine/src/ibkr_engine/web/static/voice-stream-stt.js::window.DeskAIVoiceStream`（`restart/engine/src/ibkr_engine/web/static/voice-stream-stt.js::beginTurn`） -> `POST /api/ai/live-ticket` + `WEBSOCKET /api/ai/transcribe-ws` -> `restart/engine/src/ibkr_engine/web/routes_ai.py::register_ai_routes` -> `restart/engine/src/ibkr_engine/voice_live_stt.py::run_voice_transcribe_ws`（前置云端授权门禁 `restart/engine/src/ibkr_engine/voice_live_stt.py::is_cloud_voice_stream_allowed`，故障回落 `restart/engine/src/ibkr_engine/voice_live_stt.py::transcribe_pcm_fast_fallback`）
@@ -23,7 +23,7 @@
 ### 1.3 Tier-0 / 多轮补槽 / 云端工具与 Live 分发
 - **语音固定指令漏斗与补槽**：`restart/engine/src/ibkr_engine/voice_local_intent.py::dispatch_local_fixed_intent` -> `restart/engine/src/ibkr_engine/voice_intent_router.py::match_registered_intent_local` / `restart/engine/src/ibkr_engine/voice_intent_router.py::call_fast_cloud_intent_router` + `restart/engine/src/ibkr_engine/voice_order/parser.py::parse_voice_order` + `restart/engine/src/ibkr_engine/voice_slot_probing.py::VoiceProbeStore`（`restart/engine/src/ibkr_engine/voice_slot_probing.py::extract_initial_partial_draft` / `restart/engine/src/ibkr_engine/voice_slot_probing.py::extract_probe_turn_delta` / `restart/engine/src/ibkr_engine/voice_slot_probing.py::validate_and_merge_delta`）
 - **文本 / 多模态 SSE 主通道**：`POST /api/ai/stream` -> 零模型快车道 `restart/engine/src/ibkr_engine/ai_tier0.py::match_tier0_command` -> `restart/engine/src/ibkr_engine/ai_tier0.py::stream_tier0_reply`；未命中经 `restart/engine/src/ibkr_engine/ai_router.py::route_ai_provider` 分发至 `restart/engine/src/ibkr_engine/gemini_stream.py::stream_gemini_ask`（音频词典信封 `restart/engine/src/ibkr_engine/voice_lexicon.py::AudioStreamEnvelope`）、`restart/engine/src/ibkr_engine/local_llm.py` 或 `restart/engine/src/ibkr_engine/codex_ai.py`
-- **Live 全双工桥接**：`WEBSOCKET /api/ai/live-ws` -> `restart/engine/src/ibkr_engine/gemini_live.py::run_gemini_live_ws`
+- **Live 全双工桥接**：`WEBSOCKET /api/ai/live-ws` -> `restart/engine/src/ibkr_engine/gemini_live.py::run_gemini_live_ws` -> `restart/engine/src/ibkr_engine/gemini_live_interactions.py::run_gemini_live_interactions_ws`（`IBKR_ENGINE_GEMINI_LIVE_PROTOCOL=bidi` 回退旧通道）
 - **受控工具网关**：`restart/engine/src/ibkr_engine/ai_tools_core.py::exec_ai_tool` -> `restart/engine/src/ibkr_engine/ai_actions.py::AIActionBroker.dispatch`（纯视图动作经 `restart/engine/src/ibkr_engine/ai_ui_catalog.py::validate_and_authorize_ui_control` 交前端 `restart/engine/src/ibkr_engine/web/static/ai-ui-registry.js::window.DeskAIUIRegistry`；破坏性非下单动作走 `POST /api/ai/confirm-proposal`）
 
 ### 1.4 终态安全边界
@@ -86,7 +86,7 @@
 
 ### 4.1 选股 · 全市场百亿高波双轨扫描
 - **前端入口**：`restart/engine/src/ibkr_engine/web/static/desk.js::window.DeskPanel` + `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::window.DeskScreenerData`（`restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::fetchUniverse` / `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::runUniverseRadarScan` / `restart/engine/src/ibkr_engine/web/static/desk-screener-data.js::loadMetrics`） + `restart/engine/src/ibkr_engine/web/static/desk-grid.js::window.DeskGrid`
-- **路由与核心引擎**：`GET /api/picks/universe`、`POST /api/picks/universe-scan`、`POST /api/picks/scan`、`GET /api/picks/metrics`、`GET /api/picks/quotes` -> `restart/engine/src/ibkr_engine/web/routes_desk.py::register_desk_routes` -> `restart/engine/src/ibkr_engine/universe_scanner.py::load_largecap_universe` / `restart/engine/src/ibkr_engine/universe_scanner.py::merge_universe_with_radar` / `restart/engine/src/ibkr_engine/universe_scanner.py::select_unbiased_master_picks` + `restart/engine/src/ibkr_engine/ib/ibapi_scanner.py::IbapiScannerMixin.scanner_snapshot` + `restart/engine/src/ibkr_engine/picks_volatility.py`
+- **路由与核心引擎**：`GET /api/picks/universe`、`POST /api/picks/universe-scan`、`POST /api/picks/scan`、`GET /api/picks/metrics`、`GET /api/picks/quotes`、`GET /api/positions/margin-pct`、`POST /api/positions/margin-pct/refresh` -> `restart/engine/src/ibkr_engine/web/routes_desk.py::register_desk_routes` -> `restart/engine/src/ibkr_engine/trading/margin_rates.py::MarginRateManager` / `restart/engine/src/ibkr_engine/universe_scanner.py::load_largecap_universe` / `restart/engine/src/ibkr_engine/universe_scanner.py::merge_universe_with_radar` / `restart/engine/src/ibkr_engine/universe_scanner.py::select_unbiased_master_picks` + `restart/engine/src/ibkr_engine/ib/ibapi_scanner.py::IbapiScannerMixin.scanner_snapshot` + `restart/engine/src/ibkr_engine/picks_volatility.py`
 
 ### 4.2 多归属分账报告与统一财务记账总账（v11）
 - **前端入口**：分账报告 `restart/engine/src/ibkr_engine/web/static/ledger.js::window.LedgerPage`（`restart/engine/src/ibkr_engine/web/static/ledger.js::loadSubbook` / `restart/engine/src/ibkr_engine/web/static/ledger.js::applyBatchOwner`）、挂单级人工匹配 `restart/engine/src/ibkr_engine/web/static/ledger-matching.js::window.LedgerMatching`、总账/明细账 `restart/engine/src/ibkr_engine/web/static/bookkeeping.js::window.BookkeepingPage`（`restart/engine/src/ibkr_engine/web/static/bookkeeping.js::load` / `restart/engine/src/ibkr_engine/web/static/bookkeeping.js::submitAdd`）、归属管理 `restart/engine/src/ibkr_engine/web/static/owner-settings.js::window.OwnerSettings`

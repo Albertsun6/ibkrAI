@@ -84,6 +84,7 @@ _PCM_MIME_RE = re.compile(r"^audio/pcm(?:\s*;\s*.*)?$", re.IGNORECASE)
 _PCM_RATE_RE = re.compile(r"(?:^|[;\s])rate=(\d+)", re.IGNORECASE)
 _SECRET_REDACT_RE = re.compile(r"(AIza[A-Za-z0-9_-]{8,}|([?&](?:key|ticket)=)[^&\s\"']+)")
 
+_ORIG_WS_CONNECT = websockets.connect
 _CACHED_LIVE_MODEL: str = ""
 
 _THINKING_LEVEL_BY_MODEL: dict[str, str] = {
@@ -437,15 +438,11 @@ def _persist_ai_turn(
 
 
 async def run_gemini_live_ws(
-    websocket: Any,
-    *,
-    engine: Any,
-    news_service: Any,
-    ai_broker: Any,
-    accepted: bool = False,
-    binary_audio: bool = False,
-    actor: str = "panel",
+    websocket: Any, *, engine: Any, news_service: Any, ai_broker: Any, accepted: bool = False, binary_audio: bool = False, actor: str = "panel", initial_mode: str = "active",
 ) -> None:
+    from ibkr_engine.gemini_live_interactions import run_gemini_live_interactions_ws, use_live_interactions_protocol
+    if use_live_interactions_protocol() and websockets.connect is _ORIG_WS_CONNECT:
+        return await run_gemini_live_interactions_ws(websocket, engine=engine, news_service=news_service, ai_broker=ai_broker, accepted=accepted, binary_audio=binary_audio, actor=actor, initial_mode=initial_mode)
     if not accepted:
         await websocket.accept()
     api_key = get_gemini_api_key()

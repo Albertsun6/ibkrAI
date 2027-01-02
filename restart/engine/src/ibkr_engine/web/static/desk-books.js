@@ -824,6 +824,7 @@
         }
       },
       { k: "weight", t: "占净值", group: "核心持仓", w: 118, sort: function (r) { return r.weight_pct == null ? null : Number(r.weight_pct); }, csv: function (r) { return r.weight_pct == null ? "" : pct(r.weight_pct); }, html: function (r) { var engine = dt(); return (engine && !r.is_total) ? engine.fmtWeightBar(r.weight_pct) : esc(pct(r.weight_pct)); } },
+      (window.DeskMargin && DeskMargin.colDef ? DeskMargin.colDef({ isOption: isOption, cleanSymbol: cleanSymbol }) : { k: "marginPct", t: "保证金", group: "风控与波动", w: 108, sort: function () { return null; }, csv: function () { return ""; }, html: function () { return MISSING; } }),
       { k: "protect", t: "保护", group: "风控与波动", l: 1, w: 108, sort: protectRank, csv: protectCsv, html: protectHtml },
       { k: "dayRange", t: "今日范围", group: "风控与波动", w: 136, defaultHidden: true, sort: function (r) { var q = quoteOf(r); return q && q.high != null ? Number(q.high) : (r.day_range_high != null ? Number(r.day_range_high) : null); }, csv: rangeText, html: function (r) { return '<span class="num">' + esc(rangeText(r)) + "</span>"; } },
       { k: "portDelta", t: "组合 Delta", group: "风控与波动", w: 102, defaultHidden: true, absSort: 1, sort: portDeltaOf, csv: function (r) { var v = portDeltaOf(r); return v == null ? "" : v.toFixed(2); }, html: function (r) { var v = portDeltaOf(r); return v == null ? MISSING : esc(v.toLocaleString("en-US", { maximumFractionDigits: 2 })); } },
@@ -1677,6 +1678,7 @@
     if (id === "positions") autoOpenBooksDetailIfNeeded();
     if (id === "orders") refreshSnapshot();
     if (id === "positions" && pageSymbols().length) pullQuotes(ctrl);
+    if (id === "positions" && window.DeskMargin && DeskMargin.onOpen) DeskMargin.onOpen(positions, function () { if (openId === "positions") renderBody(); });
     if (window.DeskAIUIRegistry && DeskAIUIRegistry.notifyReady) DeskAIUIRegistry.notifyReady(id, { book: id });
   }
 
@@ -1699,6 +1701,7 @@
     if (dt()) dt().closeConfigModal();
     if (ordHelper()) ordHelper().closeHistoryDrawer();
     closeBooksDetail();
+    if (id === "positions" && window.DeskMargin && DeskMargin.onClose) DeskMargin.onClose();
     var lc = lifecycle();
     if (lc) lc.closeView(SCOPES[id]);
     if (!keepLines) {
@@ -1729,6 +1732,7 @@
     }
     if (openId === "positions" && posGrid && posGrid.isGridOn()) posGrid.render({ ifChanged: true });
     if (openId === "positions") autoOpenBooksDetailIfNeeded();
+    if (openId === "positions" && window.DeskMargin && DeskMargin.onPositions) DeskMargin.onPositions(snap.positions || [], function () { if (openId === "positions") renderBody(); });
     syncLines();
   }
 

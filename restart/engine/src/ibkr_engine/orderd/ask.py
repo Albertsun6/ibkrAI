@@ -193,6 +193,8 @@ def probe_most(
     high: float,
     *,
     probe_qty: int = 100,
+    buy_qty: int | None = None,
+    sell_qty: int | None = None,
     tick: float = 0.01,
     accounts: list[str],
     wait: float = WAIT,
@@ -209,6 +211,8 @@ def probe_most(
         "sell_source": "unavailable",
         "buy_margin_pct": None,
         "sell_margin_pct": None,
+        "buy_delta_kind": "unknown",
+        "sell_delta_kind": "unknown",
         "avail": None,
         "short_by": 0.0,
         "refused": (),
@@ -223,18 +227,22 @@ def probe_most(
         return unavailable
     try:
         qty = max(1, int(probe_qty))
+        b_qty = int(buy_qty) if buy_qty is not None else qty
+        s_qty = int(sell_qty) if sell_qty is not None else qty
         since = led.db.execute("SELECT coalesce(max(seq), 0) FROM events").fetchone()[0]
-        sides: list[tuple[_Side, float]] = []
+        sides: list[tuple[_Side, float, int]] = []
         who = account_tag(accounts)
-        for name, action, price in (("买", "BUY", low), ("卖", "SELL", high)):
+        for name, action, price, side_qty in (("买", "BUY", low, b_qty), ("卖", "SELL", high, s_qty)):
+            if side_qty <= 0:
+                continue
             side = _Side(name, uuid.uuid4().hex)
-            order = _order(action, qty, round(round(price / tick) * tick, 4))
+            order = _order(action, side_qty, round(round(price / tick) * tick, 4))
             led.put(side.cmd_id, "margin", "whatif", {"legs": [{"contract": pack(contract), "order": pack(order), "parent": None}], "who": who}, wait)
-            sides.append((side, price))
+            sides.append((side, price, side_qty))
         end = time.monotonic() + wait
-        while not all(s.over for s, _ in sides) and time.monotonic() < end:
+        while not all(s.over for s, _, _ in sides) and time.monotonic() < end:
             time.sleep(0.05)
-            for s, _ in sides:
+            for s, _, _ in sides:
                 if not s.over:
                     _look(led, s, since)
     except sqlite3.Error:
@@ -251,16 +259,20 @@ def probe_most(
         "sell_source": "unavailable",
         "buy_margin_pct": None,
         "sell_margin_pct": None,
+        "buy_delta_kind": "unknown",
+        "sell_delta_kind": "unknown",
         "avail": None,
         "short_by": 0.0,
-        "refused": tuple((s.name, s.why) for s, _ in sides if s.why),
-        "order_id": max((s.order_id for s, _ in sides), default=0),
+        "refused": tuple((s.name, s.why) for s, _, _ in sides if s.why),
+        "order_id": max((s.order_id for s, _, _ in sides), default=0),
     }
-    for s, ref_px in sides:
+    for s, ref_px, side_qty in sides:
         key = "buy" if s.name == "买" else "sell"
         have = s.have_before if s.have_before is not None else s.have
         before = s.before
         change = s.change
+        if change is not None:
+            out[f"{key}_delta_kind"] = "open" if change > 0 else "reduce"
         if have is None or before is None:
             continue
         avail = have - before
@@ -271,9 +283,9 @@ def probe_most(
             out[key] = 0
             out[f"{key}_source"] = "ibkr"
             if change is not None and change > 0 and ref_px > 0:
-                out[f"{key}_margin_pct"] = max(1, int(round(float((change / Decimal(qty)) / Decimal(str(ref_px)) * 100))))
+                out[f"{key}_margin_pct"] = max(1, int(round(float((change / Decimal(side_qty)) / Decimal(str(ref_px)) * 100))))
         elif change is not None and change > 0:
-            per_share = change / Decimal(qty)
+            per_share = change / Decimal(side_qty)
             out[key] = max(0, int(avail // per_share))
             out[f"{key}_source"] = "ibkr"
             if ref_px > 0:
