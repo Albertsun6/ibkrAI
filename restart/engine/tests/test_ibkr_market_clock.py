@@ -103,11 +103,29 @@ def test_half_day_and_holiday_candles_respect_evening_closure():
     assert rows[4]["session_zh"] == "停盘" and rows[-1]["session_zh"] == "24/7·周末"
     assert extended_last(rows[:-1])["time"] == "16:59"
     holiday = merge_session_bars(
-        smart_bars=[{"date": d, "time": t, "close": 101} for d, t in (
-            ("2027-11-24", "20:00"), ("2027-11-25", "17:59"), ("2027-11-25", "18:00"))],
+        smart_bars=[{"date": d, "time": t, "close": px} for d, t, px in (
+            ("2027-11-24", "19:59", 99), ("2027-11-24", "20:00", 150),
+            ("2027-11-25", "17:59", 160), ("2027-11-25", "18:00", 102))],
         overnight_bars=[],
     )
-    assert [r["session_zh"] for r in holiday] == ["停盘", "停盘", "24/7·夜盘"]
+    assert [r["session"] for r in holiday] == ["post", "closed", "closed", "overnight"]
+    assert [r["session_zh"] for r in holiday] == ["盘后", "停盘", "停盘", "24/7·夜盘"]
+    assert extended_last(holiday[1:3])["last"] is None
+    assert extended_last(holiday[:-1])["last"] == 99
+    assert extended_last(holiday)["last"] == 102
+
+
+def test_explicit_contract_hours_override_clock_only_inside_window():
+    from ibkr_engine.session_bands import extended_last
+
+    rows = merge_session_bars(
+        smart_bars=[{"date": "2027-11-26", "time": t, "close": px}
+                    for t, px in (("17:00", 102), ("17:01", 110))],
+        overnight_bars=[],
+        windows=[(moment("2027-11-26 17:00"), moment("2027-11-26 17:01"))],
+    )
+    assert [r["session"] for r in rows] == ["overnight", "closed"]
+    assert extended_last(rows)["last"] == 102
 
 
 @pytest.mark.parametrize("at", ["18:10", "21:10"])
