@@ -222,6 +222,13 @@ def match_items(items: list[NewsItem], universe: list[UniverseName]) -> None:
                 continue
             row = hit.setdefault(token, {"symbol": token, "buckets": _ordered_buckets(entry.buckets), "via": "symbol"})
             row["via"] = "symbol"
+        for raw_sym in getattr(item, "related_symbols", None) or ():
+            sym = norm_symbol(raw_sym)
+            entry = by_symbol.get(sym)
+            if entry is None:
+                continue
+            row = hit.setdefault(sym, {"symbol": sym, "buckets": _ordered_buckets(entry.buckets), "via": "symbol"})
+            row["via"] = "symbol"
         for entry in universe:
             for name in entry.names:
                 if not _name_in(text, name):

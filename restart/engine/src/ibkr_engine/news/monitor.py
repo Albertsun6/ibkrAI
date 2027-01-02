@@ -219,6 +219,8 @@ class NewsMonitor:
         title = str(row.get("title") or "").strip()
         if not title:
             return None
+        raw_syms = row.get("symbols") or []
+        rel_syms = [str(s).strip().upper() for s in raw_syms if str(s or "").strip()]
         return NewsItem(
             title=title[:300],
             source=str(row.get("source") or "IBKR").strip()[:80],
@@ -228,6 +230,7 @@ class NewsMonitor:
             source_tier=str(row.get("source_tier") or "free"),
             article_id=str(row.get("article_id") or "").strip(),
             provider_code=str(row.get("provider_code") or "").strip().upper(),
+            related_symbols=list(dict.fromkeys(rel_syms)),
         )
 
     def step_once(
@@ -292,9 +295,13 @@ class NewsMonitor:
         ib_items = [it for it in (self._ib_dict_to_item(r) for r in ib_raw) if it is not None]
 
         reports = list(ext_reports)
-        ib_codes = list(dict.fromkeys([*(ib_status.get("active_codes") or []), *(ib_status.get("polled_codes") or [])]))
-        if ib_codes:
-            codes_str = "/".join(ib_codes)
+        active_codes = list(ib_status.get("active_codes") or [])
+        polled_codes = list(ib_status.get("polled_codes") or [])
+        poll_state = str(ib_status.get("poll_state") or "idle")
+        poll_round_codes = list(ib_status.get("poll_round_codes") or [])
+        if active_codes:
+            codes_str = "/".join(active_codes)
+            active_tier = "paid" if any(c in {"BZ", "FLY", "MT"} for c in active_codes) else "free"
             reports.insert(
                 0,
                 SourceReport(
@@ -302,8 +309,24 @@ class NewsMonitor:
                     name=f"IBKR {codes_str}",
                     ok=True,
                     status="ok",
-                    count=len(ib_items),
-                    tier=str(ib_status.get("tier") or "free"),
+                    count=sum(1 for it in ib_items if it.source != "道琼斯"),
+                    tier=active_tier,
+                ),
+            )
+        if poll_state in {"ok", "error", "timeout", "skipped"} and (polled_codes or poll_round_codes):
+            p_codes_str = "/".join(polled_codes or poll_round_codes)
+            p_ok = poll_state == "ok"
+            p_err = str(ib_status.get("poll_error") or ("轮询超时" if poll_state == "timeout" else ("限流跳过" if poll_state == "skipped" else "")))
+            reports.insert(
+                0,
+                SourceReport(
+                    id="ibkr-pollnews",
+                    name=f"IBKR {p_codes_str}",
+                    ok=p_ok,
+                    status="ok" if p_ok else poll_state,
+                    count=sum(1 for it in ib_items if it.source == "道琼斯"),
+                    error="" if p_ok else p_err,
+                    tier="paid",
                 ),
             )
 

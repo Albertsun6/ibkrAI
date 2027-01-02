@@ -32,7 +32,7 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`253` 个业务模块（共 `111768` 行） · 前端静态 JS：`93` 个文件（共 `57606` 行）
+- 后端 Python：`253` 个业务模块（共 `111889` 行） · 前端静态 JS：`93` 个文件（共 `57606` 行）
 - HTTP/WS 路由：`187` 条 · SQLite 表：`36` 张 · 自动化测试：`239` 个文件 · 架构 ADR：`46` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
@@ -207,7 +207,7 @@
 - `restart/engine/src/ibkr_engine/ib/gateway_probe.py` (123L) — 「测试连接」：只做一次握手，读到账户类型就断开。不订阅、不下单、不返回账号。
 - `restart/engine/src/ibkr_engine/ib/ibapi_book_tape.py` (1254L) — IbapiBroker 合约搜索、关注/桌面行情池预算、深度与逐笔成交 Mixin（只读，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_errors_alarms.py` (340L) — IbapiBroker IB 错误路由、农场告警与延时降级自愈 Mixin（从 ibapi_session.py 拆出）。
-- `restart/engine/src/ibkr_engine/ib/ibapi_news.py` (456L) — IBKR TWS API 原生实时新闻窄接口 Mixin（ADR-0020，严格只读，绝不触碰报单边界）。
+- `restart/engine/src/ibkr_engine/ib/ibapi_news.py` (535L) — IBKR TWS API 原生实时新闻窄接口 Mixin（ADR-0020，严格只读，绝不触碰报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_options_pool.py` (1924L) — IbapiBroker 期权链参数、合约解析与双行情池 Mixin（只读，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_orders_execs.py` (740L) — IbapiBroker 委托观察、成交回报与对账 Mixin（只读回调，不含报单边界）。
 - `restart/engine/src/ibkr_engine/ib/ibapi_portfolio.py` (1412L) — IbapiBroker 账户盈亏、净值摘要、Tick/夜盘行情与持仓重估 Mixin（只读，不含报单边界）。
@@ -292,12 +292,12 @@
 - `restart/engine/src/ibkr_engine/news/analyze.py` (928L) — 相关新闻的利好 / 利空 / 中性。
 - `restart/engine/src/ibkr_engine/news/article.py` (444L) — 按需只读新闻完整正文提取器（ADR-0021）。
 - `restart/engine/src/ibkr_engine/news/fetch.py` (547L) — 拉取公开新闻源。密钥只从环境变量或钥匙串读，不写进仓库。
-- `restart/engine/src/ibkr_engine/news/items.py` (281L) — 新闻条目、去重、按时间倒序。
-- `restart/engine/src/ibkr_engine/news/match.py` (244L) — 把标题和摘要对上持仓、关注、选股。
-- `restart/engine/src/ibkr_engine/news/monitor.py` (753L) — 常驻单写入者实时股市新闻监控与分级降噪引擎（ADR-0020）。
+- `restart/engine/src/ibkr_engine/news/items.py` (285L) — 新闻条目、去重、按时间倒序。
+- `restart/engine/src/ibkr_engine/news/match.py` (251L) — 把标题和摘要对上持仓、关注、选股。
+- `restart/engine/src/ibkr_engine/news/monitor.py` (776L) — 常驻单写入者实时股市新闻监控与分级降噪引擎（ADR-0020）。
 - `restart/engine/src/ibkr_engine/news/parse.py` (312L) — 把 RSS、Atom、Finnhub JSON 收成同一条结构。不访问网络。
 - `restart/engine/src/ibkr_engine/news/push.py` (123L) — 把重要新闻收成可推送的短文，并写到数据目录 ``news_push.json``。
-- `restart/engine/src/ibkr_engine/news/service.py` (345L) — 合并、匹配、分析，带几分钟内存缓存。
+- `restart/engine/src/ibkr_engine/news/service.py` (353L) — 合并、匹配、分析，带几分钟内存缓存。
 - `restart/engine/src/ibkr_engine/news/translate.py` (466L) — 把标题和摘要译成简体中文。英文原文留在原字段。
 - `restart/engine/src/ibkr_engine/signal/base.py` (19L)
 - `restart/engine/src/ibkr_engine/signal/example_yaml.py` (85L) — 示例策略：读 YAML 规则。不是峰哥的真实交易规则。

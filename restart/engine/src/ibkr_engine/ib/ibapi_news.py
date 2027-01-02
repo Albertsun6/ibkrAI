@@ -100,8 +100,16 @@ class IbapiNewsMixin:
         self._news_poll_reqs: dict[int, tuple[int, str]] = {}  # req_id -> (epoch, symbol)
         self._news_poll_done_ev = threading.Event()
         self._news_poll_done_ev.set()
-        self._news_poll_seen: deque[tuple[str, str]] = deque(maxlen=NEWS_QUEUE_MAXLEN)
+        self._news_poll_seen_ids: deque[tuple[str, str, str]] = deque(maxlen=NEWS_QUEUE_MAXLEN * 2)  # (symbol, provider, article_id)
+        self._news_poll_seen_titles: dict[tuple[str, str], datetime] = {}  # (symbol, title) -> 最近入队时间（仅有限窗口防跨源重复转载）
         self._news_poll_turn = 0
+        # 轮询健康状态：与授权名单分离，避免断线/全部拒权/限流跳过时误报「付费实时正常」
+        self._news_poll_state: str = "idle"  # idle / pending / ok / error / skipped / timeout
+        self._news_poll_sent = 0
+        self._news_poll_ended = 0
+        self._news_poll_errors = 0
+        self._news_poll_last_err = ""
+        self._news_poll_round_codes: list[str] = []
 
     def _news_alloc_req_id_locked(self) -> int:
         rid = self._news_next_req_id
@@ -110,13 +118,23 @@ class IbapiNewsMixin:
             self._news_next_req_id = NEWS_REQ_ID_BASE
         return rid
 
+    def _reset_poll_state_locked(self) -> None:
+        self._news_poll_reqs.clear()
+        self._news_poll_done_ev.set()
+        self._news_poll_state = "idle"
+        self._news_poll_sent = 0
+        self._news_poll_ended = 0
+        self._news_poll_errors = 0
+        self._news_poll_last_err = ""
+        self._news_poll_round_codes = []
+
     def _news_on_disconnect(self) -> None:
         with self._news_lock:
             self._news_conn_epoch += 1
             self._news_req_map.clear()
             self._news_active_codes.clear()
-            self._news_poll_reqs.clear()
-            self._news_poll_done_ev.set()
+            self._news_authorized = []
+            self._reset_poll_state_locked()
             self._news_discovery_inflight = False
             pending_articles = list(self._news_article_reqs.values())
             self._news_article_reqs.clear()
@@ -133,7 +151,9 @@ class IbapiNewsMixin:
             self._news_conn_epoch += 1
             self._news_req_map.clear()
             self._news_active_codes.clear()
+            self._news_authorized = []
             self._news_degraded.clear()
+            self._reset_poll_state_locked()
             self._news_discovery_inflight = True
         try:
             self._send("reqNewsProviders", now=now, skippable=True)
@@ -158,8 +178,8 @@ class IbapiNewsMixin:
             self._news_conn_epoch += 1
             self._news_req_map.clear()
             self._news_active_codes.clear()
-            self._news_poll_reqs.clear()
-            self._news_poll_done_ev.set()
+            self._news_authorized = []
+            self._reset_poll_state_locked()
             self._news_discovery_inflight = False
         for rid in ids:
             try:
@@ -255,9 +275,12 @@ class IbapiNewsMixin:
             return 0
         with self._news_lock:
             auth = {code for code, _ in self._news_authorized}
-            codes = "+".join(c for c in POLL_IB_PROVIDERS if c in auth)
-            if not codes:
+            polled_list = [c for c in POLL_IB_PROVIDERS if c in auth]
+            if not polled_list:
+                self._news_poll_state = "idle"
+                self._news_poll_round_codes = []
                 return 0
+            codes = "+".join(polled_list)
             self._news_poll_reqs.clear()  # 上一轮没回来的不等了
             n = min(len(stocks), POLL_MAX_STOCKS)
             batch = [stocks[(self._news_poll_turn + i) % len(stocks)] for i in range(n)]
@@ -267,6 +290,12 @@ class IbapiNewsMixin:
                 rid = self._news_alloc_req_id_locked()
                 self._news_poll_reqs[rid] = (self._news_conn_epoch, symbol)
                 reqs.append((rid, int(con_id)))
+            self._news_poll_round_codes = polled_list
+            self._news_poll_sent = 0
+            self._news_poll_ended = 0
+            self._news_poll_errors = 0
+            self._news_poll_last_err = ""
+            self._news_poll_state = "pending"
             self._news_poll_done_ev.clear()
         sent = 0
         for rid, con_id in reqs:
@@ -280,13 +309,35 @@ class IbapiNewsMixin:
             else:
                 with self._news_lock:
                     self._news_poll_reqs.pop(rid, None)
-                    if not self._news_poll_reqs:
-                        self._news_poll_done_ev.set()
+        with self._news_lock:
+            self._news_poll_sent = sent
+            if sent == 0:
+                self._news_poll_reqs.clear()
+                self._news_poll_state = "skipped"
+                self._news_poll_done_ev.set()
+            elif not self._news_poll_reqs:
+                self._update_poll_terminal_state_locked()
+                self._news_poll_done_ev.set()
         return sent
+
+    def _update_poll_terminal_state_locked(self) -> None:
+        if self._news_poll_ended > 0:
+            self._news_poll_state = "ok"
+        elif self._news_poll_errors > 0:
+            self._news_poll_state = "error"
+        elif self._news_poll_sent == 0:
+            self._news_poll_state = "skipped"
+        else:
+            self._news_poll_state = "timeout"
 
     def wait_ib_news_poll(self, timeout_sec: float = POLL_WAIT_SEC) -> bool:
         """同轮短等 historicalNewsEnd（或断线/拒权释放），避免超时挂死。"""
-        return self._news_poll_done_ev.wait(timeout=max(0.0, min(float(timeout_sec), 3.0)))
+        finished = self._news_poll_done_ev.wait(timeout=max(0.0, min(float(timeout_sec), 3.0)))
+        if not finished:
+            with self._news_lock:
+                if self._news_poll_state == "pending":
+                    self._news_poll_state = "ok" if self._news_poll_ended > 0 else "timeout"
+        return finished
 
     @staticmethod
     def _parse_ib_hist_news_time(when: str) -> datetime | None:
@@ -304,7 +355,8 @@ class IbapiNewsMixin:
         at = self._parse_ib_hist_news_time(when)
         if not title or at is None:
             return
-        age_sec = (datetime.now(timezone.utc) - at).total_seconds()
+        now_utc = datetime.now(timezone.utc)
+        age_sec = (now_utc - at).total_seconds()
         if age_sec > POLL_FRESH_SEC or age_sec < -60.0:
             return
         code, aid = str(provider_code or "").strip().upper(), str(article_id or "").strip()
@@ -313,10 +365,23 @@ class IbapiNewsMixin:
             meta = self._news_poll_reqs.get(rid)
             if meta is None or meta[0] != self._news_conn_epoch:
                 return
-            dedup_key = (meta[1], title)
-            if dedup_key in self._news_poll_seen:
+            sym = meta[1]
+            # 1) 按 (股票, 来源, 文章ID) 精准去重，避免同篇重投；不同 article_id 的同标题新稿不受永久拦截
+            if aid:
+                id_key = (sym, code, aid)
+                if id_key in self._news_poll_seen_ids:
+                    return
+                self._news_poll_seen_ids.append(id_key)
+            # 2) 有限时间窗（POLL_FRESH_SEC）防跨源（如 DJ-N 与 DJ-RTG）几乎同时转载同标题
+            cutoff = now_utc - timedelta(seconds=POLL_FRESH_SEC)
+            expired = [k for k, ts in self._news_poll_seen_titles.items() if ts < cutoff]
+            for k in expired:
+                self._news_poll_seen_titles.pop(k, None)
+            title_key = (sym, title)
+            prev_ts = self._news_poll_seen_titles.get(title_key)
+            if prev_ts is not None and abs((at - prev_ts).total_seconds()) <= POLL_FRESH_SEC:
                 return
-            self._news_poll_seen.append(dedup_key)
+            self._news_poll_seen_titles[title_key] = at
             if len(self._news_queue) >= NEWS_QUEUE_MAXLEN:
                 self._news_dropped += 1
             self._news_queue.append(
@@ -327,7 +392,8 @@ class IbapiNewsMixin:
                     "source_tier": "paid",
                     "article_id": aid,
                     "published_at": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "summary": f"${meta[1]}",
+                    "summary": f"${sym}",
+                    "symbols": [sym],
                     "url": "",
                 }
             )
@@ -339,7 +405,9 @@ class IbapiNewsMixin:
             if meta is None or meta[0] != self._news_conn_epoch:
                 return
             self._news_poll_reqs.pop(rid, None)
+            self._news_poll_ended += 1
             if not self._news_poll_reqs:
+                self._update_poll_terminal_state_locked()
                 self._news_poll_done_ev.set()
 
     def fetch_ib_news_article(self, provider_code: str, article_id: str, *, timeout_sec: float = 3.5) -> str:
@@ -401,8 +469,12 @@ class IbapiNewsMixin:
             return True
         with self._news_lock:
             polled_meta = self._news_poll_reqs.pop(rid, None)
-            if polled_meta is not None and not self._news_poll_reqs:
-                self._news_poll_done_ev.set()
+            if polled_meta is not None:
+                self._news_poll_errors += 1
+                self._news_poll_last_err = f"{err_code}: {str(message or '')[:120]}"
+                if not self._news_poll_reqs:
+                    self._update_poll_terminal_state_locked()
+                    self._news_poll_done_ev.set()
         if polled_meta is not None:
             log.info("查 IBKR 新闻标题被拒（code=%s）: %s", err_code, message)
             return True
@@ -442,13 +514,20 @@ class IbapiNewsMixin:
             items = list(self._news_queue)
             self._news_queue.clear()
             active_codes = sorted(self._news_active_codes.keys())
-            polled_codes = [c for c, _ in self._news_authorized if c in POLL_IB_PROVIDERS]
-            has_paid = any(code in PAID_IB_PROVIDERS for code in active_codes) or bool(polled_codes)
+            auth_polled = [c for c, _ in self._news_authorized if c in POLL_IB_PROVIDERS]
+            poll_state = self._news_poll_state
+            poll_ok = poll_state == "ok" and bool(self._news_poll_round_codes)
+            polled_codes = list(self._news_poll_round_codes) if poll_ok else []
+            has_paid = any(code in PAID_IB_PROVIDERS for code in active_codes) or poll_ok
             tier = "paid" if has_paid else ("free" if active_codes else "idle")
             status = {
                 "tier": tier,
                 "active_codes": active_codes,
                 "polled_codes": polled_codes,
+                "poll_authorized_codes": auth_polled,
+                "poll_state": poll_state,
+                "poll_error": self._news_poll_last_err,
+                "poll_round_codes": list(self._news_poll_round_codes),
                 "authorized_codes": [c for c, _ in self._news_authorized],
                 "degraded": dict(self._news_degraded),
                 "dropped": int(self._news_dropped),

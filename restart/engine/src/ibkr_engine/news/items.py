@@ -38,6 +38,7 @@ class NewsItem:
     content: str = ""
     content_zh: str = ""
     provider_code: str = ""
+    related_symbols: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.title = strip_html(self.title)[:300]
@@ -239,6 +240,9 @@ def _absorb(prev: NewsItem, item: NewsItem) -> None:
         prev.title = item.title
     if not prev.title_zh and item.title_zh:
         prev.title_zh = item.title_zh
+    if item.related_symbols:
+        merged_syms = list(dict.fromkeys([*prev.related_symbols, *item.related_symbols]))
+        prev.related_symbols = merged_syms
 
 
 def dedupe_news(items: list[NewsItem]) -> list[NewsItem]:
