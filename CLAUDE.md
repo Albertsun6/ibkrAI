@@ -26,20 +26,9 @@
 - 常用合约 ID 见 `universe/contracts.json`，不要重复 `search_contracts`。
 
 ## Git 写法（routine）
-```
-git fetch origin claude/reports || true
-git checkout -B claude/reports origin/claude/reports 2>/dev/null || git checkout -b claude/reports
-# 写 reports/YYYY-MM-DD/<模板>.md 与 state/…
-git add reports state
-git commit -m "report: <模板> <YYYY-MM-DD HH:MM ET>"
-git push -u origin claude/reports
-```
+**已停用**：云端巡检已于 2026-12-19 停用，远端 `claude/reports` 分支已删除，并由 GitHub Ruleset 禁止重建。原来把 `reports/`、`state/` 提交并推到这个分支的命令全部作废。
 
-**发布失败不得静默**（2026-09-12 加，审计 C11）：第一行的 `|| true` 只是容忍"远端还没有这个分支"这一种情况，**不代表 fetch/push 失败可以忽略**。凭据过期或远端拒绝非快进时，上面这串会退化成"从当前 HEAD 新建分支 → push 被拒"，而报告可能已经写完、看上去一切正常。
-
-所以：`git push` 退出码非 0 时，**报告标题以「发布失败」开头**，列出失败的命令与 stderr 原文，并且**不把 `state/last_run.json` 记为成功**。判据是 push 的退出码，不是"报告文件写出来了"。这条与铁律 4 同源：工具报错就不许写"正常"。
-
-记失败只改本任务：用 `scripts/update_last_run.py --status failed`，`--at` 与这次尝试相同。脚本会退回本任务的 `last_success`，并删掉顶层 `status`。不要改别的任务，也不要写一个新的顶层 `status`。
+任何会话和 routine 都不再创建或推送 `claude/reports`，也不换别的分支推送报告（见铁律 7）。铁律 6 里「只推 `claude/reports` 分支」是停用前的写法，现在没有可推的分支；其中不改 `prompts/`、`rules/`、`.claude/`、`CLAUDE.md`、`docs/` 的限制照旧。
 
 ## state/last_run.json（约定 B，2026-10-05）
 

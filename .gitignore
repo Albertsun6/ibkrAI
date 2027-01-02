@@ -32,3 +32,6 @@ restart/gateway/**/autostart
 
 # 教程视频成片（作为 Release 附件发布，不进仓库）
 docs/tutorial/out/
+
+# 本机各 AI 共用的任务清单，不入库
+/.local/
