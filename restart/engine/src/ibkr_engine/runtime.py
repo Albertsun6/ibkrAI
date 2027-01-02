@@ -260,13 +260,17 @@ class Engine(EngineTicketFacadeMixin, EngineChatDraftMixin, EngineFlexMixin, Eng
             return
         if getattr(self, "news_monitor", None) is None:
             from ibkr_engine.news.monitor import NewsMonitor
-            from ibkr_engine.news.service import universe_from_engine
+            from ibkr_engine.news.service import stocks_from_engine, universe_from_engine
 
             drain_fn = getattr(self.broker, "drain_ib_news", None)
+            poll_fn = getattr(self.broker, "poll_ib_news", None)
+            wait_poll_fn = getattr(self.broker, "wait_ib_news_poll", None)
             self.news_monitor = NewsMonitor(
                 self.cfg.data_dir,
                 get_readonly_universe=lambda: universe_from_engine(self),
                 drain_ib_news=drain_fn if callable(drain_fn) else None,
+                poll_ib_news=(lambda: poll_fn(stocks_from_engine(self))) if callable(poll_fn) else None,
+                wait_ib_news_poll=wait_poll_fn if callable(wait_poll_fn) else None,
             )
         if not isinstance(getattr(self.broker, "_inner", self.broker), FakeBroker):
             self.news_monitor.start()

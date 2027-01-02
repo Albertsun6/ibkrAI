@@ -22,6 +22,41 @@ log = logging.getLogger("ibkr_engine.news")
 
 CACHE_TTL_SEC = 180
 FEED_CACHE_FILE = "news_feed_cache.json"
+_CON_ID_CACHE: dict[tuple[str, str], tuple[int, int, int]] = {}  # (dir, sym) -> (mtime_ns, size, con_id)
+_CON_ID_CACHE_LOCK = threading.Lock()
+
+
+def _cached_market_con_id(data_dir: Path | str | None, symbol: str) -> int:
+    if not data_dir or not symbol:
+        return 0
+    sym = symbol.upper()
+    if not sym.replace(".", "").replace("-", "").isalnum():
+        return 0
+    key = (str(data_dir), sym)
+    path = Path(data_dir) / "market_cache" / f"{sym}.json"
+    try:
+        st = path.stat()
+    except OSError:
+        with _CON_ID_CACHE_LOCK:
+            _CON_ID_CACHE.pop(key, None)
+        return 0
+    sig = (st.st_mtime_ns, st.st_size)
+    with _CON_ID_CACHE_LOCK:
+        hit = _CON_ID_CACHE.get(key)
+    if hit is not None and hit[:2] == sig:
+        return hit[2]
+    cid = 0
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        cid = int(((raw.get("contract") or {}) if isinstance(raw, dict) else {}).get("con_id") or 0)
+    except (OSError, ValueError, TypeError):
+        cid = 0
+    with _CON_ID_CACHE_LOCK:
+        if cid > 0:
+            _CON_ID_CACHE[key] = (sig[0], sig[1], cid)
+        else:
+            _CON_ID_CACHE.pop(key, None)
+    return cid if cid > 0 else 0
 
 
 def universe_from_engine(engine) -> list[UniverseName]:
@@ -34,6 +69,32 @@ def universe_from_engine(engine) -> list[UniverseName]:
     picks_doc = load_stock_picks(engine.cfg.stock_picks_path)
     picks = list(picks_doc.get("rows") or []) if picks_doc.get("ok") else []
     return build_universe(positions, watch, picks, open_orders=open_orders)
+
+
+def stocks_from_engine(engine) -> list[tuple[str, int]]:
+    """按股票查新闻用的 [(代码, 正股合约号)]：持仓、挂单在前，自选在后；期权或缺 con_id 时回退读取 market_cache。"""
+    snap = engine.snapshot()
+    held = list(snap.get("positions") or []) + list(snap.get("open_orders") or [])
+    rows = held + list((snap.get("watchlist") or {}).get("rows") or [])
+    ids: dict[str, int] = {}
+    ordered_syms: list[str] = []
+    seen_syms: set[str] = set()
+    for row in rows:
+        sym = str(row.get("symbol") or "").strip().upper()
+        if not sym:
+            continue
+        if sym not in seen_syms:
+            seen_syms.add(sym)
+            ordered_syms.append(sym)
+        if str(row.get("sec_type") or "").upper() == "STK" and int(row.get("con_id") or 0) > 0:
+            ids.setdefault(sym, int(row["con_id"]))
+    data_dir = getattr(getattr(engine, "cfg", None), "data_dir", None)
+    result: list[tuple[str, int]] = []
+    for sym in ordered_syms:
+        cid = ids.get(sym) or _cached_market_con_id(data_dir, sym)
+        if cid > 0:
+            result.append((sym, cid))
+    return result
 
 
 def _clone(item: NewsItem) -> NewsItem:
