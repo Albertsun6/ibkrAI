@@ -11,6 +11,16 @@
 - **Codex 用 worktree**：Codex 必须在主仓库 `~/code/ibkrAI` 上用 `git worktree add` 建工作区，不另开一份独立克隆。
 - **提交署名**：每个 AI 提交时，在提交说明末尾单独加一行 `Agent: <AI 名字>`，例如 `Agent: Codex`。压缩合并 PR 时，这一行也要留在最终的提交说明里。
 
+## 三方一致约定（Three-Agent Consistency）
+
+Antigravity、Codex、Grok Build 都照这几条做：
+
+- **开工**：先读本文件和 `~/code/ibkrAI/.local/active-tasks.md`，再在清单里登记任务，写上自己的名字和状态。
+- **工作位置**：只用主仓库 `~/code/ibkrAI` 或它的 worktree，不用单独的克隆。改代码仍按第 3 节在 worktree 里改。
+- **署名**：按上一节的写法，在提交说明里署上自己的名字。
+- **规则冲突**：以本文件为准，只有 `CLAUDE.md` 铁律和用户当面说的排在它前面（见第 4 节）。
+- **收工**：更新清单里的状态，并在同一份清单里留一行交接说明，写清做到哪、下一步是什么。
+
 ## 1. 红线
 
 下面几条抄自 [CLAUDE.md](CLAUDE.md)，由测试保证与原文一致；全文以那边为准。
