@@ -70,4 +70,4 @@
 - [IBKR 夜盘早段假期规则](https://www.interactivebrokers.com/support/faq/content/will-us-early-trading-available-377201257)按次日判断。次日开市则工作日从 20:00、休市日从 18:00 开始，21:00 转普通夜盘。周末时段独立判断。
 - [NYSE 日历](https://www.nyse.com/trade/hours-calendars)覆盖至 2029 年。提前收盘日 13:00 结束常规交易，按部分市场的晚市时间显示盘后至 17:00。分钟柱从 13:00 起不算入常规时段。
 - 1.43.1 修订仅更新行情时段判定。顶栏使用服务端下发的三个美东自然日的切换点。订单预设、语音及网格使用 `for_orders=True`，保留假日周末和提前收盘的保守边界。市场时段不能替代个券的交易资格及停牌检查。
-- `session_bands.py::_session_of` 对非美股交易日及 20:00–04:00 ET 的已有分钟柱归入夜盘，避免计入常规交易。
+- `session_bands.py::_session_of` 优先采用合约明确的夜盘窗口。节假日、提前收盘日及 20:00 后的 SMART 分钟柱按行情时钟归类，停盘期间的柱保留并标记为停盘，不更新盘后或夜盘价。

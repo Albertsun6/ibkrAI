@@ -91,12 +91,23 @@ for (const [snap,at,label] of JSON.parse(require('fs').readFileSync(0,'utf8'))) 
 """
     subprocess.run(["node", "-e", code, str(js)], input=json.dumps(probes), text=True, check=True)
 
-def test_half_day_afternoon_candles_are_not_regular_hours():
+def test_half_day_and_holiday_candles_respect_evening_closure():
+    from ibkr_engine.session_bands import extended_last
+
     rows = merge_session_bars(
-        smart_bars=[{"date": "2027-11-26", "time": t, "close": 101} for t in ("12:59", "13:00", "14:30")],
+        smart_bars=[{"date": "2027-11-26", "time": t, "close": 101}
+                    for t in ("12:59", "13:00", "14:30", "16:59", "17:00", "19:59", "20:00")],
         overnight_bars=[],
     )
-    assert [r["session"] for r in rows] == ["rth", "post", "post"]
+    assert [r["session"] for r in rows] == ["rth", "post", "post", "post", "closed", "closed", "overnight"]
+    assert rows[4]["session_zh"] == "停盘" and rows[-1]["session_zh"] == "24/7·周末"
+    assert extended_last(rows[:-1])["time"] == "16:59"
+    holiday = merge_session_bars(
+        smart_bars=[{"date": d, "time": t, "close": 101} for d, t in (
+            ("2027-11-24", "20:00"), ("2027-11-25", "17:59"), ("2027-11-25", "18:00"))],
+        overnight_bars=[],
+    )
+    assert [r["session_zh"] for r in holiday] == ["停盘", "停盘", "24/7·夜盘"]
 
 
 @pytest.mark.parametrize("at", ["18:10", "21:10"])
