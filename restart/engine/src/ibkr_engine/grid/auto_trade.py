@@ -20,7 +20,7 @@ from ibkr_engine.clock import ET, UTC
 from ibkr_engine.db import transaction
 from ibkr_engine.grid.bars_store import session_close
 from ibkr_engine.ib.detail_feed import cache_dir_for, market_cache_file
-from ibkr_engine.us_session import HKT, is_us_equity_session, session_status
+from ibkr_engine.us_session import HKT, is_early_close, is_us_equity_session, session_status
 from ibkr_engine.watchlist_panel import parse_watch_symbol
 
 STRATEGIES = (
@@ -178,21 +178,40 @@ def _insert(conn: Any, now: datetime, actor: str, plan: dict[str, Any], cancelle
     )
 
 
+def _rollover(at: datetime) -> bool:
+    """美东交易日 20:00 日切：盘后结束转入下一交易日 24/7，当日单到期、23×5 挂单停撮合。"""
+    local = at.astimezone(ET)
+    return local.hour == 20 and is_us_equity_session(local.date()) and not is_early_close(local.date())
+
+
 @lru_cache(maxsize=4096)
 def _halt(mnq: bool, hour: int) -> str:
     """这个整点起的一小时停不停盘，停就返回原因。停盘和恢复都在整点，所以一小时看一次就够。"""
     at = datetime.fromtimestamp(hour * 3600, UTC)
-    s = session_status(at, for_orders=True)
     if mnq:
+        s = session_status(at, for_orders=True)
         local = at.astimezone(ET)
-        hour, day = local.hour, local.weekday()
-        if hour == 17 or day == 5 or (day == 4 and hour > 17) or (day == 6 and hour < 18) or s["kind"] == "holiday":
+        h, day = local.hour, local.weekday()
+        if h == 17 or day == 5 or (day == 4 and h > 17) or (day == 6 and h < 18) or s["kind"] == "holiday":
             return "这段时间里 MNQ 会停盘"
-    elif s["closed"] or s["ats_only"]:
-        if s["kind"] == "early":
-            a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
-            return f"香港时间 {a:%H:%M}–{b:%H:%M} 不开放"
-        return "周末、休市日、提前收盘后不开放"
+    else:
+        s = session_status(at)
+        local = at.astimezone(ET)
+        if s["closed"] or (is_early_close(local.date()) and 13 <= local.hour < 20):
+            return "休市日、提前收盘后不开放"
+    return ""
+
+
+def _stops_at(mnq: bool, hour: int) -> str:
+    """hour * 3600 这一刻是不是一段连续可跑窗口的终点（休市，或美股交易日 20:00 日切）。"""
+    if _halt(mnq, hour - 1):
+        return ""
+    if why := _halt(mnq, hour):
+        return why
+    if not mnq and _rollover(datetime.fromtimestamp(hour * 3600, UTC)):
+        at = datetime.fromtimestamp(hour * 3600, UTC)
+        a, b = (at.astimezone(ET).replace(hour=h, minute=0).astimezone(HKT) for h in (20, 21))
+        return f"香港时间 {a:%H:%M}–{b:%H:%M} 日切停盘，不开放跨时段"
     return ""
 
 
@@ -201,9 +220,9 @@ def halted(symbol: str, ts: float) -> bool:
 
 
 def next_stop(symbol: str, ts: float) -> int:
-    """ts 之后第一次停盘的时刻。"""
-    hour = int(ts // 3600) + 1
-    while not halted(symbol, hour * 3600) or halted(symbol, hour * 3600 - 1):
+    """ts 之后第一次停盘或日切截断的时刻。"""
+    mnq, hour = symbol == "MNQ", int(ts // 3600) + 1
+    while not _stops_at(mnq, hour):
         hour += 1
     return hour * 3600
 
@@ -215,9 +234,9 @@ def cut(symbol: str, start: int, end: int, lead: int, was: int = 0) -> int:
 
 
 def session_error(plan: dict[str, Any]) -> str:
-    """这段时间能不能真下单。股票不做美东 20:00–21:00、周末和休市日；期货不跨每天 17:00–18:00 的停盘。"""
+    """这段时间能不能真下单。股票已放开周末/夜间 24/7，但仍不跨休市与 20:00 日切；期货不跨 17:00–18:00 停盘。"""
     mnq, start, stop = plan["symbol"] == "MNQ", plan["start_ts"], next_stop(plan["symbol"], plan["start_ts"])
-    return _halt(mnq, start // 3600) or (_halt(mnq, stop // 3600) if stop < plan["end_ts"] else "")
+    return _halt(mnq, start // 3600) or (_stops_at(mnq, stop // 3600) if stop < plan["end_ts"] else "")
 
 
 _OLD_PRICE = ("", "none", "bar_close", "ib_close", "stale_cache", "stale_quote")  # 只有收盘价或断线前的价，和 auto-trade.js 的 isOld 一样

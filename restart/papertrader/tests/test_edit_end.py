@@ -401,8 +401,12 @@ def test_shares_on_the_way_when_the_clock_moves(rig):
             getattr(rig.gw, name)(*args)
     rig.gw.pump(0)
     held = rig.r.pos["b0"]
-    assert "刚有成交" in edit(rig, end_ts=LATE)  # 往后改要问保证金，手里的数还不准，先不改
-    assert edit(rig, end_ts=SOON, held=None) == ""  # 往前改不用问
+    assert edit(rig, end_ts=LATE) == ""  # 取消保证金硬拦截后往后改也不再因等重算拦截
+    rig.t.flush()
+    rig.gw.pump(0)
+    clock_late = next(x for x in rig.ib.active() if x.gat and x.side < 0)
+    assert clock_late.gat == STAMP[LATE] and clock_late.qty - clock_late.filled == 70
+    assert edit(rig, end_ts=SOON, held=None) == ""  # 往前改同样不能改大到点单
     rig.t.flush()
     clock = next(x for x in rig.ib.active() if x.gat and x.side < 0)
     assert held == 90 and clock.gat == STAMP[SOON] and clock.qty - clock.filled == 70

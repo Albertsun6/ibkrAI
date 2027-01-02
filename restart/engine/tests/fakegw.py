@@ -222,10 +222,18 @@ class Gw:
         m.contract.CopyFrom(r.contract)
         m.order.CopyFrom(r.order)
         m.order.clientId, m.orderState.status = cid, "PreSubmitted"
-        for name, value in (("initMarginAfter", a.get("need")), ("equityWithLoanAfter", a.get("have")), ("marginCurrency", a.get("unit"))):
+        for name, value in (
+            ("initMarginBefore", a.get("before")),
+            ("initMarginChange", a.get("change")),
+            ("equityWithLoanBefore", a.get("have_before")),
+            ("initMarginAfter", a.get("need")),
+            ("equityWithLoanAfter", a.get("have")),
+            ("marginCurrency", a.get("unit")),
+        ):
             if value is not None:
                 setattr(m.orderState, name, value)
-        steps = [lambda: self.say(cid, IN.OPEN_ORDER, m)] if a.get("need") is not None or a.get("have") is not None else []
+        has_num = any(a.get(k) is not None for k in ("need", "have", "before", "change", "have_before"))
+        steps = [lambda: self.say(cid, IN.OPEN_ORDER, m)] if has_num else []
         if a.get("error"):
             steps.insert(0 if a.get("error_first") else len(steps), lambda: self.error(cid, r.orderId, *a["error"]))
         for step in steps:

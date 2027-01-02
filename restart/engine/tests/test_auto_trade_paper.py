@@ -61,7 +61,7 @@ def test_live_plan_only_on_paper(tmp_path):
         ("ABCD", START.replace(hour=23), 120, True),            # 18:00–20:00
         ("ABCD", START.replace(hour=23), 150, False),           # 碰到 20:00–21:00
         ("ABCD", datetime(2026, 12, 30, 2, 0, tzinfo=UTC), 240, True),   # 夜盘 21:00–1:00
-        ("ABCD", datetime(2027, 1, 2, 15, 0, tzinfo=UTC), 60, False),    # 周六
+        ("ABCD", datetime(2027, 1, 2, 15, 0, tzinfo=UTC), 60, True),     # 周六 24/7 开放
         ("ABCD", datetime(2027, 1, 1, 15, 0, tzinfo=UTC), 60, False),    # 元旦
         ("MNQ", START.replace(hour=20), 120, True),
         ("MNQ", START.replace(hour=21, minute=30), 60, False),  # 碰到 17:00
@@ -76,10 +76,10 @@ def test_hours(symbol, start, minutes, ok):
 @pytest.mark.parametrize(
     ("start", "why"),
     [
-        (datetime(2026, 12, 29, 23, 0, tzinfo=UTC), "香港时间 09:00–10:00 不开放"),   # 冬令时
-        (datetime(2026, 7, 7, 22, 0, tzinfo=UTC), "香港时间 08:00–09:00 不开放"),     # 夏令时
-        (datetime(2027, 1, 2, 15, 0, tzinfo=UTC), "周末、休市日、提前收盘后不开放"),
-        (datetime(2027, 1, 1, 15, 0, tzinfo=UTC), "周末、休市日、提前收盘后不开放"),
+        (datetime(2026, 12, 29, 23, 0, tzinfo=UTC), "香港时间 09:00–10:00 日切停盘，不开放跨时段"),   # 冬令时
+        (datetime(2026, 7, 7, 22, 0, tzinfo=UTC), "香港时间 08:00–09:00 日切停盘，不开放跨时段"),     # 夏令时
+        (datetime(2027, 1, 2, 15, 0, tzinfo=UTC), ""),                                                # 周六 24/7 开放
+        (datetime(2027, 1, 1, 15, 0, tzinfo=UTC), "休市日、提前收盘后不开放"),
     ],
 )  # fmt: skip
 def test_closed_hours_are_told_in_hong_kong_time(start, why):

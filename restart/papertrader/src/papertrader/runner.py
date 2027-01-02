@@ -97,6 +97,7 @@ class Order:
     shrunk: float = 0.0  # 盈透自己把数量改小，是什么时候
     alien: bool = False  # 单号是我们的，盈透那边的永久编号或合约却对不上
     again: float = 0.0  # 盈透说还在处理，到这个时间再改一次；撤掉以后，到这个时间再补
+    early: bool = False  # 24/7 时段订单：只发 LMT + DAY + includeEarly，不带服务器端止损/到点单
 
     @property
     def type(self) -> str:
@@ -128,7 +129,7 @@ class Order:
     @property
     def chained(self) -> bool:
         """进场单和附带的几张要一起放行：前几张先压着，到最后一张（到点平仓）才放。"""
-        return self.state == "new" and (self.kind == "entry" or bool(self.parent) and self.kind != "clock")
+        return not self.early and self.state == "new" and (self.kind == "entry" or bool(self.parent) and self.kind != "clock")
 
     @property
     def done(self) -> bool:
@@ -291,6 +292,7 @@ class Runner:
     kept: dict[str, Any] | None = None  # 用户点了留仓，见 keep.py。永久有效
     heard: float = 0.0              # 最近一次收到盈透的消息，见 back.py
     away: dict[str, Any] | None = None  # 断过线、还没查完
+    edited_at: float = 0.0          # 最近一次改过止损/档位的时间，避免收线时用旧低/高点追溯触发新止损
 
     # ---------- 基本数 ----------
     @property
@@ -304,6 +306,11 @@ class Runner:
     @property
     def running(self) -> bool:
         return self.state == "运行"
+
+    @property
+    def ats(self) -> bool:
+        """在 24/7 时段（周末或美东 20:00–21:00）启动的正股计划：只发 DAY + 24/7 限价单，止损由程序盯盘平仓。"""
+        return self.sec_type == "STK" and bool(session_status(datetime.fromtimestamp(self.plan["start_ts"], UTC))["ats_only"])
 
     @property
     def spec(self) -> Any:
@@ -448,6 +455,8 @@ class Runner:
         keep = () if moved else {o.want for o in self.open(t) if o.kind == "entry" and not o.ending and not o.filled}
         self.rules.amend(self.shape(plan), plan["end_ts"], keep)
         self.only_end = not moved
+        if moved:
+            self.edited_at = now
         self.rev += 1
         self.past_stop.clear()
         return ""
@@ -509,8 +518,12 @@ class Runner:
             elif go and self.plan["end_ts"] - now > 5 and not self._resting(t, w) and not t.crowded():
                 q = w.quantity - w.got
                 stop, goal = self.rules.levels(w.book, w.side)
-                e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])
-                t.send(e, *self._trio(t, w.book, w.side, q, stop, goal, parent=e.oid))
+                if self.ats:
+                    e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, early=True)
+                    t.send(e)
+                else:
+                    e = t.new(self, "entry", w.book, w.side, q, w.price, want=w.client_order_id, until=self.plan["end_ts"])
+                    t.send(e, *self._trio(t, w.book, w.side, q, stop, goal, parent=e.oid))
 
     def _resting(self, t: Any, w: Want) -> bool:
         """这张先不（重新）挂：刚打过止损、规则还没来得及收回；或者只成交一部分，还没隔够时间。"""
@@ -531,7 +544,7 @@ class Runner:
                 return False
             if self.plan["end_ts"] >= o.until:  # 没有现价时出口不让改进场单，刚重连的几秒也是。往后改的等行情来了再改，旧的截止更早，不碍事
                 return False
-        same = o.price == w.price and o.until == self.plan["end_ts"] and all(not self._new_terms(x, stop, goal) for x in kids) and not any(x.moving for x in (o, *kids))
+        same = o.price == w.price and (self.ats or o.until == self.plan["end_ts"]) and all(not self._new_terms(x, stop, goal) for x in kids) and not any(x.moving for x in (o, *kids))
         if same:
             o.rev = self.rev
         return not same
@@ -597,6 +610,8 @@ class Runner:
 
     def _protect(self, t: Any, key: str) -> int:
         """让一本账里手上的每一股都有止盈、止损、到点平仓。返回还有几股没有止损。"""
+        if self.ats:
+            return self._protect_ats(t, key)
         held, now = self.pos.get(key, 0), t.now()
         groups: dict[str, list[Order]] = {}     # 一组三张，做完的也算在内
         work: list[Order] = []                  # 现在挂着、能生效的
@@ -715,6 +730,49 @@ class Runner:
                 extra = 0
         return max(0, room - sum(works(o) for o in good if o.state == "live"))
 
+    def _protect_ats(self, t: Any, key: str) -> int:
+        """24/7 时段：盈透不支持服务器端止损和 GTC/GTD，只挂独立 DAY + 24/7 限价止盈单；止损由 _watch 盯盘触发平仓。"""
+        held, now = self.pos.get(key, 0), t.now()
+        work: list[Order] = []
+        partial: list[Order] = []
+        for o in self.mine(t):
+            if o.book != key:
+                continue
+            if o.kind == "entry":
+                if o.filled and not o.done:
+                    partial.append(o)
+                continue
+            if o.kind == "take" and not o.done:
+                work.append(o)
+        if not held:
+            for o in work:
+                t.cancel(o)
+            return 0
+        for o in work:
+            if o.ending:
+                t.cancel(o)
+        for o in partial:
+            t.cancel(o)
+        s = 1 if held > 0 else -1
+        _, goal = self.rules.levels(key, s)
+        price = self._r(goal)
+        ending_take = sum(max(0, o.qty - o.sold) for o in work if o.ending)
+        room = max(0, abs(held) - sum(o.sold - o.filled for o in self.mine(t) if o.book == key and o.kind != "entry") - ending_take)
+        live = [o for o in work if not o.ending]
+        for o in live[1:]:
+            t.cancel(o)
+        if live:
+            o = live[0]
+            n = o.sold + room
+            if room <= 0:
+                t.cancel(o)
+            elif o.state == "live" and not o.blocked(now) and (o.qty != n or o.price != price):
+                o.rev = self.rev
+                t.change(o, qty=n, price=price)
+        elif room > 0 and now >= self.retry_at:
+            t.send(t.new(self, "take", key, -s, room, price, early=True))
+        return 0
+
     def _bare(self, t: Any, bare: int) -> bool:
         """有 bare 股没有止损，太久了就全部平掉。"""
         self.bare_since = (self.bare_since or t.now()) if bare else 0.0
@@ -724,14 +782,60 @@ class Runner:
         self.close("all")
         return True
 
+    def _check_ats_stops(self, t: Any, lo: float, hi: float) -> None:
+        """ATS 无服务器端止损：逐笔及按 K 线高低点锁存止损触发（-1.0），回弹不清除。"""
+        if not self.ats or not self.running or self.kept or t.late(self.plan["symbol"]):
+            return
+        for key, held in sorted(self.pos.items()):
+            if not held:
+                continue
+            stop = self.rules.levels(key, B if held > 0 else S)[0]
+            px = lo if held > 0 else hi
+            if px > 0 and (px - stop) * held <= 0:
+                self.past_stop[key] = -1.0
+        if self.job and self.job.price and self.net:
+            side = -1 if self.net > 0 else 1
+            trigger = self._r(self.plan["stop_low"] if side < 0 else self.plan["stop_high"])
+            px = lo if side < 0 else hi
+            if px > 0 and (px - trigger) * side >= 0:
+                self.past_stop["flat"] = -1.0
+
+    def _trigger_ats_scopes(self, t: Any) -> None:
+        """按 b/s/grid 去重汇总触发范围，避免同方向多档同时破位误升级为 all。"""
+        if self.past_stop.get("flat") == -1.0:
+            self.past_stop.pop("flat", None)
+            if self.job and self.job.price:
+                self.close("all")
+            return
+        hits = [k for k, v in self.past_stop.items() if v == -1.0 and self.pos.get(k, 0)]
+        if not hits:
+            return
+        scopes = {"grid" if k[0] == "g" else k[0] for k in hits}
+        for k in hits:
+            self.past_stop.pop(k, None)
+        if self.job:
+            if self.job.what != "all" and (len(scopes) > 1 or any(sc != self.job.what for sc in scopes)):
+                self.close("all")
+        else:
+            self.close("all" if len(scopes) > 1 else next(iter(scopes)))
+
     def _watch(self, t: Any, bare: int, books: Any) -> None:
         """止损没挂上、或过了止损价还没平掉，由程序接手。正在平另一部分时，就一起全平。"""
         now, last = t.now(), t.last(self.plan["symbol"])
         if self._bare(t, bare):
             return
+        if self.ats:
+            if t.late(self.plan["symbol"]):
+                self.trouble("24/7 实时行情中断，暂停开新仓，当前无服务器端止损保护")
+                return
+            if last > 0:
+                self._check_ats_stops(t, last, last)
+            self._trigger_ats_scopes(t)
+            return
         if t.late(self.plan["symbol"]):  # 旧价说「过了止损价」不算数，止损由盈透按真实价触发
             self.past_stop.clear()
             return
+        scopes: set[str] = set()
         for key in sorted(books):
             held = self.pos.get(key, 0)
             gone = held and last and (last - self.rules.levels(key, B if held > 0 else S)[0]) * held < 0
@@ -739,7 +843,13 @@ class Runner:
                 self.past_stop.pop(key, None)
             elif now - self.past_stop.setdefault(key, now) > STOP_WAIT:
                 self.past_stop.pop(key)
-                self.close("all" if self.job else "grid" if key[0] == "g" else key[0])
+                scopes.add("grid" if key[0] == "g" else key[0])
+        if scopes:
+            if self.job:
+                if self.job.what != "all" and (len(scopes) > 1 or any(sc != self.job.what for sc in scopes)):
+                    self.close("all")
+            else:
+                self.close("all" if len(scopes) > 1 else next(iter(scopes)))
 
     # ---------- 平仓 ----------
     def _flatten(self, t: Any, net: int, flat: list[Order]) -> None:
@@ -757,7 +867,7 @@ class Runner:
             closing.silent(t, self, silent)
         elif self.note == closing.NO_ECHO:
             self.note = ""
-        if j.price and live and self._bare(t, max(0, room - sum(x.left for x in flat if x.kind == "stop" and x.state == "live" and not x.ending))):
+        if j.price and not self.ats and live and self._bare(t, max(0, room - sum(x.left for x in flat if x.kind == "stop" and x.state == "live" and not x.ending))):
             return
         if now < j.retry_at:
             return
@@ -785,13 +895,28 @@ class Runner:
                 return closing.give_up(t, self)
             if closing.clear(t, self, net):
                 j.tried += 1
-                t.send(t.new(self, "close", "flat", side, min(closing.room(t, self, net), t.max_qty(self)), p))
+                t.send(t.new(self, "close", "flat", side, min(closing.room(t, self, net), t.max_qty(self)), p, early=self.ats))
 
     def _limit_close(self, t: Any, net: int, side: int, room: int, live: list[Order]) -> None:
         n = self.plan["plan_id"][:8]
         most = t.max_qty(self)
         trigger = self._r(self.plan["stop_low"] if side < 0 else self.plan["stop_high"])
         have = sum(o.left for o in live)
+        if self.ats:
+            if (have < room or not live) and not any(o.state == "new" for o in live) and self.job.tried >= TRIES:
+                closing.give_up(t, self)
+            elif (have < room or not live) and not any(o.state == "new" for o in live) and closing.clear(t, self, net):
+                self.job.tried += 1
+                q = min(closing.room(t, self, net) - have, most)
+                t.send(t.new(self, "close", "flat", side, q, self._r(self.job.price), early=True))
+            last = t.last(self.plan["symbol"])
+            if not t.late(self.plan["symbol"]):
+                if last > 0:
+                    self._check_ats_stops(t, last, last)
+                if self.past_stop.get("flat") == -1.0:
+                    self.past_stop.pop("flat", None)
+                    self.close("all")
+            return
         for o in live:  # 同组的止损没了，补一张。没给原因的多等几秒，可能是限价那张刚成交、消息还没到
             stops = [x for x in self.mine(t) if x.oca == o.oca and x.kind == "stop"]
             sure = stops and stops[-1].why or self.bare_since and t.now() - self.bare_since > ECHO

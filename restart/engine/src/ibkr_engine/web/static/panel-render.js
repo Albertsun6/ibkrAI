@@ -1048,6 +1048,7 @@
     if (isHiddenLegacyShell()) {
       deferredSnap = snap;
       syncDeskChromeFromSnap(snap);
+      renderBanners(snap);
       if ($("margin-detail")) renderRisk(snap);
       return;
     }

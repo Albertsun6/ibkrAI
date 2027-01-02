@@ -315,7 +315,7 @@
       bodyHtml: '<div class="dui-plan"><div class="dui-rows"><label for="ate-symbol">标的</label>' + U.input({ id: "ate-symbol", cls: "is-code", value: p.symbol, dataAttr: "disabled" }) + '<div class="dui-side num" id="ate-top"></div>' +
         row(["high", "最高"], M(p.high), ["low", "最低"], M(p.low)) + row(["stop_high", "上止损"], M(p.stop_high), ["stop_low", "下止损"], M(p.stop_low)) +
         '<label for="ate-end">截止</label>' + end + '<div class="dui-side"><span class="dui-next-day" id="ate-next"></span><span class="dui-muted">原来 ' + until(p.end_ts) + (nextDay(p, p.end_ts) ? '<span class="dui-next-day">+1</span>' : "") + "</span></div>" +
-        '<label for="ate-shares">' + (p.symbol === "MNQ" ? "数量" : "股数") + "</label>" + box("shares", p.shares) + '<div class="is-full" id="ate-diff"></div></div><div class="dui-plan-chart" id="ate-pic"></div></div>',
+        '<label for="ate-shares">' + (p.symbol === "MNQ" ? "数量" : "股数") + "</label>" + box("shares", p.shares) + '<div class="is-full" id="ate-diff"></div><div class="is-full dui-muted" id="ate-check" aria-live="polite"></div></div><div class="dui-plan-chart" id="ate-pic"></div></div>',
       check: function () { var got = edited(planOf(id)); asking.plan = got.plan; return got.error; },  // 弹框关了就读不到框了，先存下
       onOk: function () {
         var got = asking.plan, body = { plan_id: id, action: "edit", low: got.low, high: got.high, dev: got.dev, stop_low: got.stop_low, stop_high: got.stop_high, end: got.end_ts, shares: got.shares };
@@ -332,8 +332,26 @@
       if (/^stop/.test(name)) asking.own[name] = !!ev.target.value.trim();
       paintEdit(name);
     });
-    $("dui-confirm").addEventListener("change", function (ev) { if (ev.target.id === "ate-end") ev.target.value = U.parseTime(ev.target.value) || ev.target.value; });  // 0417 写成 04:17；填错的留着，下面说错在哪
+    $("dui-confirm").addEventListener("change", function (ev) {
+      if (ev.target.id === "ate-end") ev.target.value = U.parseTime(ev.target.value) || ev.target.value;  // 0417 写成 04:17；填错的留着，下面说错在哪
+      if (["ate-shares", "ate-high", "ate-low"].indexOf(ev.target.id) >= 0) checkEditMargin(planOf(id));
+    });
     paintEdit();
+    checkEditMargin(p);
+  }
+  /* 盘中修改仅异步提示保证金与权限，不锁确认按钮 */
+  function checkEditMargin(p) {
+    if (!p || !asking || !asking.edit) return;
+    var box = $("ate-check"), got = edited(p), cur = asking, turn = cur.checkTurn = (cur.checkTurn || 0) + 1;
+    if (!box || !got || !got.plan) return;
+    root.DeskCore.apiJson("/api/auto-trade/check", { method: "POST", json: { symbol: p.symbol, shares: got.plan.shares, low: got.plan.low, high: got.plan.high } })
+      .catch(function () { return {}; })
+      .then(function (res) {
+        if (asking !== cur || cur.checkTurn !== turn || !$("ate-check") || !res || !res.ok) return;
+        var lines = (res.state === "ok" ? [] : [res.text || ""]).concat(res.notes || []).filter(Boolean);
+        $("ate-check").className = lines.length ? "is-full dui-warn-text" : "is-full dui-muted";
+        $("ate-check").innerHTML = lines.map(esc).join("<br>");
+      });
   }
   function until(ts) { return ctx.clock(ts, ts % 60 !== 0); }
   function nextDay(p, ts) { return new Date(ts * 1000).toDateString() !== new Date(p.start_ts * 1000).toDateString(); }
