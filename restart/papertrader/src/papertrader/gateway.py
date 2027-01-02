@@ -443,7 +443,10 @@ class Gateway(EWrapper):
 
     def _resolved(self, rid: int) -> None:
         got = {d.contract.conId: d for d in self.found.pop(rid, [])}
-        then = self.asking.pop(rid)[1]
+        ask = self.asking.pop(rid, None)
+        if not ask:  # 断线前问的，重连后才轮到，不算
+            return None
+        then = ask[1]
         if len(got) != 1:
             return then(0, "", 0.0, "找不到这只" if not got else "对应不止一只，分不清")
         d = next(iter(got.values()))

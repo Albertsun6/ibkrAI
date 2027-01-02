@@ -29,13 +29,14 @@ RETRY = 5       # 断线后隔多久再连
 HELLO = 30      # 连上后多久没打招呼就断开重来
 STUCK = 10      # 断线前要的那份挂单多久没回音，就不等了，断开重来
 SNAPSHOT = 20   # 隔多久要一份全部挂单来核对
+REASK = 10      # 查合约多久没回话就再查，断线时问的不会有回话
 LINGER = 120    # 都做完后再守多久，等迟到的成交
 
 
 class App:
     def __init__(self, store: Any, trader: Trader, gw: Any) -> None:
         self.store, self.t, self.gw = store, trader, gw
-        self.asked: set[str] = set()
+        self.asked: dict[str, float] = {}  # 正在查合约的，什么时候问的
         trader.latest = lambda p: next((x for x in store.plans() if x["plan_id"] == p["plan_id"]), None)
         self.next_connect = self.next_snapshot = self.next_plans = self.next_minds = 0.0
         self.quit = False
@@ -56,10 +57,17 @@ class App:
                 t.orders = {k: v for k, v in t.orders.items() if k not in gone}
                 t.seen = {k: v for k, v in t.seen.items() if v[0] not in gone}
         for pid, p in rows.items():
-            if pid in t.runners or pid in self.asked or not p["start_ts"] - EARLY <= now <= p["start_ts"] + LATE:
+            if pid in t.runners or p["start_ts"] - EARLY > now:
                 continue
-            self.asked.add(pid)
-            self.gw.resolve(p, lambda con_id, kind, tick, error, p=p: self._add(p, con_id, kind, tick, error))
+            if now > p["start_ts"] + LATE:
+                if pid in self.asked:
+                    self._add(p, 0, "", 0.0, "盈透一直没回合约资料，没开始", self.asked[pid])
+                continue
+            at = time.monotonic()
+            if at - self.asked.get(pid, -REASK) < REASK:
+                continue
+            self.asked[pid] = at
+            self.gw.resolve(p, lambda con_id, kind, tick, error, p=p, at=at: self._add(p, con_id, kind, tick, error, at))
         live = {r.plan["symbol"]: r for r in t.runners.values() if r.state in ("待开", "运行")}
         for symbol, r in live.items():
             self.gw.watch(symbol, r.con_id, r.sec_type)
@@ -73,9 +81,18 @@ class App:
         if self.idle and now - self.idle > LINGER:
             self.quit = True
 
-    def _add(self, p: dict[str, Any], con_id: int, kind: str, tick: float, error: str) -> None:
-        self.asked.discard(p["plan_id"])
-        if p["plan_id"] not in {x["plan_id"] for x in self.store.plans()}:  # 查合约这几秒里被停掉了
+    def _add(self, p: dict[str, Any], con_id: int, kind: str, tick: float, error: str, at: float) -> None:
+        pid = p["plan_id"]
+        last = self.asked.get(pid) == at
+        if pid in self.t.runners or error and not last:  # 已经接进来了；或者后来又问过一次，前一次的报错不算
+            return
+        row = next((x for x in self.store.plans() if x["plan_id"] == pid), None)
+        if row and not same_contract(row, p):  # 查的这几秒里换了标的，这份不算，马上重新查
+            if last:
+                del self.asked[pid]
+            return
+        self.asked.pop(pid, None)
+        if not row:  # 查合约这几秒里被停掉了
             return
         r = self.t.add(p, con_id, kind or "STK", tick or 0.01)
         if error:

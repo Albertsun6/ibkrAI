@@ -211,6 +211,7 @@ tr.is-sim .dui-range-bar i { background: var(--c-text-2); }
 .dui-warn-text a { color: inherit; text-decoration: underline; }
 .dui-acts { display: inline-flex; gap: 8px; }
 .dui-acts:empty { display: none; }
+.dui-top-row:has(.dui-acts) { flex-wrap: wrap; } /* 窗口窄时整组换到下一行，「平仓」不能被挤出去 */
 .dui-acts .dui-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 @media (max-width: 960px) {
