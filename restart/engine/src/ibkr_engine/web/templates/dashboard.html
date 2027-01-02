@@ -1020,7 +1020,7 @@
   <script src="/static/desk-tech.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-books-overview.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-books-orders.js?v={{ asset_v() }}"></script>
-  <script src="/static/desk-books.js?v={{ asset_v() }}"></script>
+  <script src="/static/desk-margin.js?v={{ asset_v() }}"></script><script src="/static/desk-books.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-longbridge.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-ui.js?v={{ asset_v() }}"></script>
   <script src="/static/desk-ui-plan.js?v={{ asset_v() }}"></script>
@@ -1046,7 +1046,7 @@
   {% if feature_on('ai') %}<script src="/static/ai-history.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('ai') %}<script src="/static/ai-drag.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('ai') %}<script src="/static/ai-order-bridge.js?v={{ asset_v() }}"></script>{% endif %}
-  {% if feature_on('ai') %}<script src="/static/ai-chat.js?v={{ asset_v() }}"></script>{% endif %}
+  {% if feature_on('ai') %}<script src="/static/ai-live-preconnect.js?v={{ asset_v() }}"></script><script src="/static/ai-chat.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake-audio.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake-endpoint.js?v={{ asset_v() }}"></script>{% endif %}
   {% if feature_on('ai') and feature_on('voice') %}<script src="/static/ai-wake-ui.js?v={{ asset_v() }}"></script>{% endif %}

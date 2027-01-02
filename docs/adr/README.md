@@ -93,5 +93,6 @@
 | [ADR-0043](0043-auto-trade-starts-by-itself.md) | 自动交易提交后到时间自己开始 | `Accepted` | 2026-12-29 | 自动交易 / 下单程序 | 改 [ADR-0041](0041-auto-trade-paper-execution.md) 第 4.2 节、[ADR-0042](0042-auto-trade-live-execution.md) 第 4 节第 5 条：去掉「启动」，确认提交就等于同意 |
 | [ADR-0044](0044-orders-sent-by-separate-process.md) | 手动单由单独的下单程序发，合天只看不发 | `Accepted` | 2026-12-31 | 下单 / 单独进程 | 细化 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) 的发单出口 |
 | [ADR-0045](0045-auto-trade-24x7-ats-and-advisory-margin.md) | 自动交易放开正股 24/7 时段，保证金改为开框试算与仅提醒不拦 | `Accepted` | 2027-01-02 | 自动交易 / 24/7 / 保证金试算 | 修订 [ADR-0041](0041-auto-trade-paper-execution.md) 时段条款与 [ADR-0042](0042-auto-trade-live-execution.md) 第 2.1 节 |
+| [ADR-0046](0046-gemini-live-interactions-preconnect.md) | Gemini Live 升级 Live Interactions API（`gemini-live-1`）与单活跃页签预连架构 | `Accepted` | 2027-01-02 | AI 副驾 / 实时语音 / 预连租约 | 承接 [ADR-0002](0002-physical-order-isolation-and-four-gate-safety.md) · [ADR-0006](0006-gemini-live-audioworklet-pipeline.md) · [ADR-0029](0029-cloud-native-direct-audio-voice-and-sidecar-retirement.md)，演进替代旧 `BidiGenerateContent` 默认主路径 |
 
-> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0046`。
+> **说明**：后续如推进模块 2–6 重大架构变更，按 [template.md](template.md) 顺延新建 `ADR-0047`。

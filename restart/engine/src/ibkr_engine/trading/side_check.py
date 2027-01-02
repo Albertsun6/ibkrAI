@@ -63,6 +63,9 @@ def probe_most_sides(rt: Any, raw: dict[str, Any]) -> dict[str, Any]:
         "sell_source": "unavailable",
         "buy_margin_pct": None,
         "sell_margin_pct": None,
+        "buy_delta_kind": "unknown",
+        "sell_delta_kind": "unknown",
+        "short_restricted": False,
         "avail": None,
         "short_by": 0.0,
         "notes": [],
@@ -77,16 +80,38 @@ def probe_most_sides(rt: Any, raw: dict[str, Any]) -> dict[str, Any]:
     if high < low:
         low, high = high, low
     accounts = [str(a) for a in rt.broker.managed_accounts() or []]
-    if not account_tag(accounts):
+    who = account_tag(accounts)
+    if not who:
         return empty
     ref_px = max((low + high) / 2.0, last, 1.0)
     probe_qty = 1 if symbol == "MNQ" else max(10, min(100, int(10000 / ref_px)))
-    cache_key = (str(getattr(rt.cfg, "account_mode", "paper") or "paper"), int(getattr(rt.cfg, "ib_port", 0) or 0), symbol, round(low, 2), round(high, 2), probe_qty)
+    raw_bq = raw.get("buy_qty")
+    raw_sq = raw.get("sell_qty")
+    bq_f = _to_float(raw_bq)
+    sq_f = _to_float(raw_sq)
+    buy_qty = max(0, int(bq_f)) if raw_bq is not None and bq_f is not None else probe_qty
+    sell_qty = max(0, int(sq_f)) if raw_sq is not None and sq_f is not None else probe_qty
+    bypass_cache = bool(raw.get("bypass_cache"))
+    con_id_hint = int(raw.get("con_id") or 0)
+    pos_sign_hint = int(raw.get("pos_sign") or 0)
+    cache_key = (
+        who,
+        str(getattr(rt.cfg, "account_mode", "paper") or "paper"),
+        int(getattr(rt.cfg, "ib_port", 0) or 0),
+        symbol,
+        con_id_hint,
+        pos_sign_hint,
+        round(low, 2),
+        round(high, 2),
+        buy_qty,
+        sell_qty,
+    )
     now_m = time.monotonic()
-    with _MOST_CACHE_LOCK:
-        hit = _MOST_CACHE.get(cache_key)
-        if hit is not None and now_m - hit[0] <= _MOST_CACHE_TTL_SEC:
-            return {**hit[1], "notes": list(hit[1]["notes"])}
+    if not bypass_cache:
+        with _MOST_CACHE_LOCK:
+            hit = _MOST_CACHE.get(cache_key)
+            if hit is not None and now_m - hit[0] <= _MOST_CACHE_TTL_SEC:
+                return {**hit[1], "notes": list(hit[1]["notes"])}
     if symbol == "MNQ":
         day = (datetime.fromtimestamp(start, UTC) if start else rt.clock.now_utc()).astimezone(ET).date()
         contract, tick = future(symbol, str(raw.get("contract") or mnq_contract(day))), 0.25
@@ -96,10 +121,21 @@ def probe_most_sides(rt: Any, raw: dict[str, Any]) -> dict[str, Any]:
             return empty
         contract, tick = stock(symbol, int(row.get("con_id") or 0)), 0.01
     place = Place.of(rt.cfg.data_dir, rt.cfg.ib_port, rt.cfg.ib_client_id, rt.cfg.account_mode)
-    got = probe_most(place, contract, low, high, probe_qty=probe_qty, tick=tick, accounts=accounts)
+    got = probe_most(
+        place,
+        contract,
+        low,
+        high,
+        probe_qty=probe_qty,
+        buy_qty=buy_qty,
+        sell_qty=sell_qty,
+        tick=tick,
+        accounts=accounts,
+    )
     sell = got["sell"]
     sell_source = got.get("sell_source", "unavailable")
     buy_source = got.get("buy_source", "unavailable")
+    short_restricted = False
     notes: list[str] = []
     for name, why in got.get("refused") or ():
         kind, zh = translate_ibkr_error(why)
@@ -107,6 +143,7 @@ def probe_most_sides(rt: Any, raw: dict[str, Any]) -> dict[str, Any]:
         if kind in _PRICE_ONLY or "initial margin" in low_why or "equity with loan" in low_why or "保证金" in str(why):
             continue
         if name == "卖" and kind == "short_restricted":
+            short_restricted = True
             sell = 0
             sell_source = "ibkr"
         notes.append(f"盈透不让{name}：{zh}")
@@ -119,11 +156,14 @@ def probe_most_sides(rt: Any, raw: dict[str, Any]) -> dict[str, Any]:
         "sell_source": sell_source,
         "buy_margin_pct": got["buy_margin_pct"],
         "sell_margin_pct": got["sell_margin_pct"],
+        "buy_delta_kind": got.get("buy_delta_kind", "unknown"),
+        "sell_delta_kind": got.get("sell_delta_kind", "unknown"),
+        "short_restricted": short_restricted,
         "avail": got["avail"],
         "short_by": got["short_by"],
         "notes": notes,
     }
-    if res["source"] == "ibkr":
+    if res["source"] == "ibkr" and not bypass_cache:
         with _MOST_CACHE_LOCK:
             if len(_MOST_CACHE) > 64:
                 _MOST_CACHE.clear()

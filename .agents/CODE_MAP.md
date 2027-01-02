@@ -32,8 +32,8 @@
 
 ## 2. 全仓统计快照（自动同步）
 
-- 后端 Python：`251` 个业务模块（共 `109895` 行） · 前端静态 JS：`91` 个文件（共 `57057` 行）
-- HTTP/WS 路由：`185` 条 · SQLite 表：`36` 张 · 自动化测试：`237` 个文件 · 架构 ADR：`45` 篇
+- 后端 Python：`253` 个业务模块（共 `111563` 行） · 前端静态 JS：`93` 个文件（共 `57606` 行）
+- HTTP/WS 路由：`187` 条 · SQLite 表：`36` 张 · 自动化测试：`239` 个文件 · 架构 ADR：`46` 篇
 
 ## 3. 后端模块索引（按分层自动生成）
 
@@ -97,7 +97,7 @@
 - `restart/engine/src/ibkr_engine/models.py` (394L) — 核心不可变领域数据模型（行情、持仓、委托、成交、账户盈亏与草稿信号）。
 - `restart/engine/src/ibkr_engine/notify.py` (82L) — Webhook 告警投递器与未送达事件的重试冲刷逻辑。
 - `restart/engine/src/ibkr_engine/orderd/__main__.py` (57L) — 启动下单程序。平时由合天拉起（keeper.py），合天停了它接着跑。
-- `restart/engine/src/ibkr_engine/orderd/ask.py` (283L) — 开始自动交易前，请手动下单程序代问盈透：整条计划的保证金够不够。只问不发单，合天和自动交易程序共用。
+- `restart/engine/src/ibkr_engine/orderd/ask.py` (295L) — 开始自动交易前，请手动下单程序代问盈透：整条计划的保证金够不够。只问不发单，合天和自动交易程序共用。
 - `restart/engine/src/ibkr_engine/orderd/bell.py` (46L) — 叫醒对方。只是提醒「去看表」，丢了也没事，两边另外都会定时看。
 - `restart/engine/src/ibkr_engine/orderd/client.py` (253L) — 合天这边的接头：把确认过的整组单交给下单程序，等它回话。合天自己不发单。
 - `restart/engine/src/ibkr_engine/orderd/codec.py` (42L) — 合约和订单存进指令表再原样取出来。只认 ibapi 自己的类，存的是它们的全部字段。
@@ -147,7 +147,7 @@
 - `restart/engine/src/ibkr_engine/store_notices_events.py` (398L) — EngineStore 告警通知、成交通知、事件投递、Nonce 与面板审计持久化 Mixin。
 - `restart/engine/src/ibkr_engine/store_owner_ledger.py` (704L) — EngineStore 多人分账配置、v11 账本迁移、归属指派、规则历史与分润结算 Mixin。
 - `restart/engine/src/ibkr_engine/store_owner_migration.py` (238L) — ADR-0024 (v11) 多归属账本幂等迁移、基线备份与旧结算只读冻结触发器（叶子模块，零循环导入）。
-- `restart/engine/src/ibkr_engine/table_config.py` (209L) — 新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。
+- `restart/engine/src/ibkr_engine/table_config.py` (210L) — 新版桌面端统一表格配置（持仓、选股、订单、筛选器、账本归因）。
 - `restart/engine/src/ibkr_engine/tech_analysis.py` (1205L) — 状态自适应技术分析与涨跌评估纯计算引擎（布林带 · RSI · 均线趋势 · MACD/量能）。
 - `restart/engine/src/ibkr_engine/trade_time_analytics.py` (922L) — 挂单级可折叠交易历史与美东时段最佳时间盈亏分析引擎（ADR-0019，严格只读纯计算）。
 - `restart/engine/src/ibkr_engine/trader_daily_reports.py` (379L) — 多归属分账报告按日统计、区间交易量增强与 daily.csv 导出（ADR-0024）。
@@ -189,10 +189,11 @@
 - `restart/engine/src/ibkr_engine/trading/ib_error_zh.py` (289L) — IBKR 常见拒单与警告消息中文化（仅用于面向用户的展示层，不修改底层英文审计原文）。
 - `restart/engine/src/ibkr_engine/trading/locks.py` (25L) — 按合约维度的进程内串行互斥锁（叶子模块，零业务依赖，用于打破循环依赖）。
 - `restart/engine/src/ibkr_engine/trading/manual_amend.py` (478L) — ADR-0016：TWS 手动单（clientId=0）单笔受控绑定改价的一次性令牌与参数校验模块。
+- `restart/engine/src/ibkr_engine/trading/margin_rates.py` (483L) — 持仓正股买卖双边保证金比例低频缓存与后台串行探测（复用 probe_most_sides，不触碰真实报单）。
 - `restart/engine/src/ibkr_engine/trading/order_ack.py` (632L) — 订单回执分类、纸盘账号实名防呆与无锁状态确认。
 - `restart/engine/src/ibkr_engine/trading/order_checks.py` (1184L) — 共享的委托归属证明、挂单快照 fail-closed 读取、并发锁、统一取整与出站核对（严禁包含报单/撤单调用）。
 - `restart/engine/src/ibkr_engine/trading/reconcile.py` (631L) — 未知发送结果自动对账、预写记录原子清理与未决手动改单防重锁（严禁包含报单/撤单调用）。
-- `restart/engine/src/ibkr_engine/trading/side_check.py` (131L) — 自动交易保证金试算与可买/可卖上限探测：仅做提示和展示，不锁按钮、不拦提交。
+- `restart/engine/src/ibkr_engine/trading/side_check.py` (171L) — 自动交易保证金试算与可买/可卖上限探测：仅做提示和展示，不锁按钮、不拦提交。
 - `restart/engine/src/ibkr_engine/trading/submit.py` (1508L) — 双通道确认后的唯一报单入口。
 
 ### IB 接口与行情池 (`ib/`)
@@ -232,12 +233,12 @@
 - `restart/engine/src/ibkr_engine/web/pages/watchlist_view.py` (77L) — 关注页表格。服务端首屏和测试都读这段 HTML。实时刷新在 watchlist.js。
 - `restart/engine/src/ibkr_engine/web/push.py` (394L) — 面板只读推送：SSE 集线器。
 - `restart/engine/src/ibkr_engine/web/report_html.py` (134L) — 报告页「导出 HTML」：把当前筛选下的 build_subbook_report 结果渲染成单个离线文件。
-- `restart/engine/src/ibkr_engine/web/routes_ai.py` (847L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
+- `restart/engine/src/ibkr_engine/web/routes_ai.py` (863L) — AI 副驾路由模块：WS 握手鉴权与一次性票据、Gemini 4 原生多模态真流式、会话审计与受控动作网关。
 - `restart/engine/src/ibkr_engine/web/routes_assistant.py` (197L) — 外部炒股小助 /assistant/v1/* 受控命令路由模块（带 HMAC 防重放鉴权与速率限制）。
 - `restart/engine/src/ibkr_engine/web/routes_auto_trade.py` (188L) — 自动交易页：记预测、选策略、改设置，给下单程序传话。这里不发单，也不碰订单与草稿。
 - `restart/engine/src/ibkr_engine/web/routes_backup.py` (97L) — 安装版的备份与恢复接口（ADR-0040）。只有安装包装出来的才注册；写接口一律走 guard_panel_write。
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (371L) — 统一总账/明细账、多归属管理、交易流水与时段分析路由模块（ADR-0024 v11）。
-- `restart/engine/src/ibkr_engine/web/routes_desk.py` (501L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
+- `restart/engine/src/ibkr_engine/web/routes_desk.py` (529L) — 桌面工作台路由模块：个股详情、选股指标/报价/分组、统一表格列配置、自选关注与受控下单票据。
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (386L) — API 协议契约漂移诊断与安全自愈路由（ADR-0010）。
 - `restart/engine/src/ibkr_engine/web/routes_ledger.py` (452L) — 交易账本、日报、区间盈亏报告、命名操作报告与跨日 FIFO 批次改配路由模块（纯只读与本地复盘标注）。
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (114L) — 日内高低点期权定量选优与受控预览子路由。
@@ -264,7 +265,8 @@
 - `restart/engine/src/ibkr_engine/ai_ui_transfer.py` (43L) — 「导出、导入」的界面动作（ADR-0025）：只打开窗口。密码和文件由用户自己填、自己点，不经过 AI。
 - `restart/engine/src/ibkr_engine/codex_ai.py` (338L) — 本机 ChatGPT Codex CLI 流式全功能受控操控桥接器。
 - `restart/engine/src/ibkr_engine/gemini_history.py` (223L) — Gemini 多轮会话历史清洗、成对工具滑窗与内存载荷压缩。
-- `restart/engine/src/ibkr_engine/gemini_live.py` (934L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
+- `restart/engine/src/ibkr_engine/gemini_live.py` (931L) — Google AI Studio · Gemini 4 原生多模态流式对话与全双工实时语音桥接器。
+- `restart/engine/src/ibkr_engine/gemini_live_interactions.py` (1091L) — Google AI Studio · Gemini Live 1（Live Interactions API v1beta）全双工桥接与单活跃…
 - `restart/engine/src/ibkr_engine/gemini_live_policy.py` (140L) — Gemini Live 实时语音的话术与命中策略：股票名单、名词表、静默调度与「没做却说做了」核对（纯函数，不碰报单）。
 - `restart/engine/src/ibkr_engine/gemini_stream.py` (388L) — Google AI Studio · Gemini 4 文本/多模态 SSE 流式问答子系统（从 gemini_live.py 拆出）。
 - `restart/engine/src/ibkr_engine/local_llm.py` (309L) — 本机 OpenAI 兼容大模型客户端（对接 llama-server --jinja 等本地服务），输出与 Codex / Gemini 统一…
@@ -302,10 +304,11 @@
 
 ## 4. 前端静态 JS 模块索引（`restart/engine/src/ibkr_engine/web/static/`）
 
-- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1871L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
+- `restart/engine/src/ibkr_engine/web/static/ai-chat.js` (1890L) [`isSecureContext, requestAnimationFrame, DeskAI`] — 合天 AI 底部悬浮命令胶囊（全线 Gemini 4 原生多模态：文字/贴图 + Option+Space 原生音频直传 + Gemini 4…
 - `restart/engine/src/ibkr_engine/web/static/ai-drag.js` (540L) [`removeEventListener, addEventListener, ResizeObserver`] — 合天 AI 副驾悬浮对话框自由拖拽、八向缩放与视口钳位控制器（双态可拖可缩、位置尺寸持久化、双击复位）。
 - `restart/engine/src/ibkr_engine/web/static/ai-history.js` (134L) [`DeskAIHistory`] — 合天 AI 副驾引擎状态绿点与 SQLite 历史会话菜单控制器（window.DeskAIHistory）。
 - `restart/engine/src/ibkr_engine/web/static/ai-live-audio.js` (1113L) [`DeskAILiveAudio`] — 合天 Gemini 4 Live 主线程音频控制器：优先 AudioWorklet 独立线程，异常或旧环境平滑降级；严格隔离代际与静音 epo…
+- `restart/engine/src/ibkr_engine/web/static/ai-live-preconnect.js` (274L) [`DeskAILivePreconnect`] — Gemini Live 单活跃页签预连控制器（window.DeskAILivePreconnect）。
 - `restart/engine/src/ibkr_engine/web/static/ai-live-worklet.js` (486L) — 合天 Gemini 4 Live 独立音频线程处理器（仅通过 AudioWorklet.addModule 加载，严禁当普通 script 引…
 - `restart/engine/src/ibkr_engine/web/static/ai-order-bridge.js` (203L) [`DeskAIOrderBridge`] — 合天 AI 交易预览与数据刷新独立桥接层（window.DeskAIOrderBridge，ADR-0025）。
 - `restart/engine/src/ibkr_engine/web/static/ai-prompts.js` (386L) [`DeskAIPrompts`] — 合天 AI 副驾「指令库」收纳抽屉（消费后端 ai_prompt_catalog 单一真源，支持分类过滤、/ 唤起与 send/fill 双模…
@@ -329,7 +332,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-analysis.js` (832L) [`_sTab, DeskAnalysis`] — 个股深度分析面板（今日/财务/估值/档案/简况）与底部交易/持仓/订单面板（window.DeskAnalysis）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-orders.js` (840L) [`DeskOrdersHelper`] — 订单状态多选筛选、改单追溯时间线抽屉、历史归档与成交明细视图（window.DeskOrdersHelper）。
 - `restart/engine/src/ibkr_engine/web/static/desk-books-overview.js` (526L) [`DeskBooksOverview`] — 持仓页顶部「组合概览 + 仓位分布条」（从 desk-books-orders.js 抽离，挂于 window.DeskBooksOvervi…
-- `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2120L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
+- `restart/engine/src/ibkr_engine/web/static/desk-books.js` (2124L) [`DeskBooks`] — 持仓与全生命周期订单工作台。与选股共用 window.DeskTable 统一表格引擎。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-config.js` (349L) [`DeskChartConfig`] — 全站图表统一配置中心（window.DeskChartConfig）。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-pnl.js` (74L) [`DeskChartPnl`] — 加在股票图上的两样（window.DeskChartPnl）：时间竖线、图下面的盈亏曲线。
 - `restart/engine/src/ibkr_engine/web/static/desk-chart-trading.js` (1065L) [`DeskChartTrading`] — 个股主图交易交互层（window.DeskChartTrading）：
@@ -342,6 +345,7 @@
 - `restart/engine/src/ibkr_engine/web/static/desk-inspector.js` (1427L) [`fetch, _sTab, DeskInspector`] — 合天右侧统一无遮挡检视与内嵌交易坞（window.DeskInspector）及人工改价 Diff/穿盘口提示。
 - `restart/engine/src/ibkr_engine/web/static/desk-logos.js` (96L) [`DeskLogos`] — 公司徽标与官网图标解析（window.DeskLogos）。
 - `restart/engine/src/ibkr_engine/web/static/desk-longbridge.js` (982L) [`DeskLongbridge`] — 个股右边详情的长桥版式。只拼已经拿到的行情和财务缓存。
+- `restart/engine/src/ibkr_engine/web/static/desk-margin.js` (252L) — 持仓正股买卖双边保证金比例列（window.DeskMargin）。
 - `restart/engine/src/ibkr_engine/web/static/desk-nav.js` (733L) [`dispatchEvent, scrollTo, _bookForce`] — 侧栏导航、顶部导航按钮、快捷键与选股外围事件绑定（window.DeskNav）。
 - `restart/engine/src/ibkr_engine/web/static/desk-options.js` (744L) [`addEventListener, _sTab, DeskOptions`]
 - `restart/engine/src/ibkr_engine/web/static/desk-picks-data.js` (796L) [`DeskPicksData`] — 选股列表列定义、派生指标计算与表头排序工具（window.DeskPicksData）。
@@ -402,7 +406,7 @@
 - `restart/engine/src/ibkr_engine/web/routes_auto_trade.py` (`11` 条)：`/api/auto-trade`, `/auto-trade`, `/grid-forecast`
 - `restart/engine/src/ibkr_engine/web/routes_backup.py` (`5` 条)：`/api/backups`
 - `restart/engine/src/ibkr_engine/web/routes_bookkeeping.py` (`13` 条)：`/api/bookkeeping`, `/api/reports`
-- `restart/engine/src/ibkr_engine/web/routes_desk.py` (`25` 条)：`/api/desk-tables`, `/api/list-columns`, `/api/picks`, `/api/row-numbers`, `/api/stock`, `/api/watchlist`
+- `restart/engine/src/ibkr_engine/web/routes_desk.py` (`27` 条)：`/api/desk-tables`, `/api/list-columns`, `/api/picks`, `/api/positions`, `/api/row-numbers`, `/api/stock`, `/api/watchlist`
 - `restart/engine/src/ibkr_engine/web/routes_diagnostics.py` (`19` 条)：`/actions/pause`, `/actions/resume`, `/api/diagnostics`, `/api/fill-notices`, `/api/market-lines`, `/api/news`, `/api/system`, `/api/version`
 - `restart/engine/src/ibkr_engine/web/routes_ledger.py` (`23` 条)：`/api/ledger`, `/api/nav-history`, `/api/reports`, `/reports`, `/reports/{day_et}`
 - `restart/engine/src/ibkr_engine/web/routes_options.py` (`4` 条)：`/api/options`
@@ -500,5 +504,6 @@
 - `docs/adr/0043-auto-trade-starts-by-itself.md` [Accepted] — ADR-0043：自动交易提交后到时间自己开始
 - `docs/adr/0044-orders-sent-by-separate-process.md` [Accepted] — ADR-0044：手动单由单独的下单程序发，合天只看不发
 - `docs/adr/0045-auto-trade-24x7-ats-and-advisory-margin.md` [Accepted] — ADR-0045：自动交易放开正股 24/7 时段，保证金改为开框试算与仅提醒不拦
+- `docs/adr/0046-gemini-live-interactions-preconnect.md` [Accepted] — ADR-0046：Gemini Live 升级 Live Interactions API（`gemini-live-1`）与单活跃页签预连架构
 
 <!-- AUTO-GENERATED:END -->

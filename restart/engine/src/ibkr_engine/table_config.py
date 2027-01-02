@@ -71,6 +71,7 @@ DESK_WORKBENCH_PROFILES: dict[str, dict[str, Any]] = {
             "pnlPct",
             "day",
             "weight",
+            "marginPct",
             "protect",
         ),
         "multi_chart": True,
