@@ -85,6 +85,8 @@ class NewsMonitor:
         *,
         get_readonly_universe: Callable[[], list[UniverseName]],
         drain_ib_news: Callable[[], tuple[list[dict[str, Any]], dict[str, Any]]] | None = None,
+        poll_ib_news: Callable[[], int] | None = None,
+        wait_ib_news_poll: Callable[[], Any] | None = None,
         fetcher: Callable[[list[UniverseName]], tuple[list[NewsItem], list[SourceReport]]] | None = None,
         analyzer: Any = None,
         translator: Any = None,
@@ -93,6 +95,8 @@ class NewsMonitor:
         self.data_dir = Path(data_dir)
         self._get_universe = get_readonly_universe
         self._drain_ib_news = drain_ib_news
+        self._poll_ib_news = poll_ib_news
+        self._wait_ib_news_poll = wait_ib_news_poll
         self._fetcher = fetcher or default_fetch
         self._analyzer = analyzer or build_analyzer(self.data_dir)
         self._translator = translator if translator is not None else NewsTranslator(self.data_dir)
@@ -249,15 +253,13 @@ class NewsMonitor:
             log.exception("NewsMonitor 读取只读名单失败")
             universe = []
 
-        ib_raw: list[dict[str, Any]] = []
-        ib_status: dict[str, Any] = {"tier": "idle", "active_codes": [], "authorized_codes": [], "degraded": {}, "dropped": 0}
-        if self._drain_ib_news is not None:
+        # 先问盈透，再并行抓外面的；抓完后短等 historicalNewsEnd 再统一出队，同轮汇入
+        polled_sent = 0
+        if self._poll_ib_news is not None:
             try:
-                ib_raw, ib_status = self._drain_ib_news()
+                polled_sent = int(self._poll_ib_news() or 0)
             except Exception:
-                log.debug("drain_ib_news 失败", exc_info=True)
-
-        ib_items = [it for it in (self._ib_dict_to_item(r) for r in ib_raw) if it is not None]
+                log.debug("poll_ib_news 失败", exc_info=True)
 
         active_fetcher = override_fetcher or self._fetcher
         try:
@@ -266,9 +268,33 @@ class NewsMonitor:
             log.exception("NewsMonitor 外部新闻拉取失败")
             ext_items, ext_reports = [], [SourceReport("fetch", "fetch", False, "error", error="新闻源没有返回", tier="free")]
 
+        if polled_sent > 0 and self._wait_ib_news_poll is not None:
+            try:
+                self._wait_ib_news_poll()
+            except Exception:
+                log.debug("wait_ib_news_poll 失败", exc_info=True)
+
+        ib_raw: list[dict[str, Any]] = []
+        ib_status: dict[str, Any] = {
+            "tier": "idle",
+            "active_codes": [],
+            "polled_codes": [],
+            "authorized_codes": [],
+            "degraded": {},
+            "dropped": 0,
+        }
+        if self._drain_ib_news is not None:
+            try:
+                ib_raw, ib_status = self._drain_ib_news()
+            except Exception:
+                log.debug("drain_ib_news 失败", exc_info=True)
+
+        ib_items = [it for it in (self._ib_dict_to_item(r) for r in ib_raw) if it is not None]
+
         reports = list(ext_reports)
-        if ib_status.get("active_codes"):
-            codes_str = "/".join(ib_status["active_codes"])
+        ib_codes = list(dict.fromkeys([*(ib_status.get("active_codes") or []), *(ib_status.get("polled_codes") or [])]))
+        if ib_codes:
+            codes_str = "/".join(ib_codes)
             reports.insert(
                 0,
                 SourceReport(

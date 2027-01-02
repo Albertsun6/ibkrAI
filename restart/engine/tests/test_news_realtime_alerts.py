@@ -336,3 +336,158 @@ def test_t7_snapshot_fingerprint_tracks_news_alerts():
         "alerts": [{"id": "news:1", "tier": "S", "title_zh": "突发宏观利空"}],
     }
     assert snapshot_fingerprint(base) != snapshot_fingerprint(after)
+
+
+def test_dow_jones_is_polled_per_stock_with_rotation_dedup_and_paid_tier():
+    from datetime import datetime, timedelta, timezone
+
+    host = _DummyIbNewsHost()
+    host._news_on_connected()
+    host._on_ib_news_providers([SimpleNamespace(code=c, name=c) for c in ("DJ-N", "DJ-RTPRO", "DJ-RTG", "BRFG")])
+    # 道琼斯不能整频道订阅，仅保留 BRFG 走 BroadTape 流式订阅
+    assert [a[1].symbol for m, a in host.sent if m == "reqMktData"] == ["BRFG:BRFG_ALL"]
+
+    # 12 只股票单轮最多查 10 只，下一轮自动轮转到剩余 2 只再折回
+    twelve = [(f"SYM{i}", 100 + i) for i in range(12)]
+    host.sent.clear()
+    assert host.poll_ib_news(twelve) == 10
+    first_batch = [(m, a[1], a[2]) for m, a in host.sent]
+    assert len(first_batch) == 10
+    assert first_batch[0] == ("reqHistoricalNews", 100, "DJ-N+DJ-RTPRO+DJ-RTG")
+    assert first_batch[-1] == ("reqHistoricalNews", 109, "DJ-N+DJ-RTPRO+DJ-RTG")
+
+    # 结束前等待应超时返回 False（非挂死）
+    assert host.wait_ib_news_poll(timeout_sec=0.01) is False
+
+    # 逐一回包模拟两个格式时间、旧闻、跨源重复标题、跨股同标题、未知 reqId
+    rid_s0 = host.sent[0][1][0]
+    rid_s1 = host.sent[1][1][0]
+    now = datetime.now(timezone.utc)
+    fresh_dash = (now - timedelta(seconds=60)).strftime("%Y-%m-%d %H:%M:%S.0")
+    fresh_compact = (now - timedelta(seconds=30)).strftime("%Y%m%d %H:%M:%S")
+    old_ts = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S.0")
+
+    host._on_ib_historical_news(rid_s0, old_ts, "DJ-N", "DJ-N$0", "Old headline")
+    host._on_ib_historical_news(rid_s0, fresh_dash, "DJ-N", "DJ-N$1", "{A:1:L:en}!NVDA example headline")
+    host._on_ib_historical_news(rid_s0, fresh_dash, "DJ-RTG", "DJ-RTG$1", "{A:1:L:en}!NVDA example headline")
+    host._on_ib_historical_news(rid_s1, fresh_compact, "DJ-RTPRO", "DJ-RTPRO$2", "Sector rally headline")
+    host._on_ib_historical_news(rid_s0, fresh_compact, "DJ-N", "DJ-N$3", "Sector rally headline")
+    host._on_ib_historical_news(1, fresh_dash, "DJ-N", "DJ-N$9", "Not in this round")
+
+    rows, status = host.drain_ib_news()
+    assert [(r["title"], r["summary"], r["article_id"], r["source_tier"]) for r in rows] == [
+        ("NVDA example headline", "$SYM0", "DJ-N$1", "paid"),
+        ("Sector rally headline", "$SYM1", "DJ-RTPRO$2", "paid"),
+        ("Sector rally headline", "$SYM0", "DJ-N$3", "paid"),
+    ]
+    assert status["polled_codes"] == ["DJ-N", "DJ-RTPRO", "DJ-RTG"]
+    assert status["tier"] == "paid"
+
+    # 321 拒权不进订单错误、不降级 BRFG；100 限流仍放行主会话
+    assert host._handle_ib_news_error(rid_s0, 321, "refused") is True
+    assert host._handle_ib_news_error(rid_s0, 100, "Max rate") is False
+    assert host.drain_ib_news()[1]["active_codes"] == ["BRFG"]
+
+    # 第二轮应从 SYM10、SYM11 轮转折回
+    host.sent.clear()
+    assert host.poll_ib_news(twelve) == 10
+    second_cids = [a[1] for _, a in host.sent]
+    assert second_cids[:4] == [110, 111, 100, 101]
+
+    # 全部 reqId 收到 historicalNewsEnd 或错误后 wait_ib_news_poll 立即释放
+    for _, args in host.sent[:-1]:
+        host._on_ib_historical_news_end(args[0], False)
+    assert host.wait_ib_news_poll(timeout_sec=0.01) is False
+    assert host._handle_ib_news_error(host.sent[-1][1][0], 321, "refused") is True
+    assert host.wait_ib_news_poll(timeout_sec=0.2) is True
+
+    # 断线重连递增 epoch：旧 reqId 迟到标题必须被丢弃，等待事件也被释放
+    host.sent.clear()
+    assert host.poll_ib_news([("NVDA", 11)]) == 1
+    stale_rid = host.sent[0][1][0]
+    host._news_on_disconnect()
+    assert host.wait_ib_news_poll(timeout_sec=0.2) is True
+    host._on_ib_historical_news(stale_rid, fresh_dash, "DJ-N", "DJ-N$STALE", "Stale after disconnect")
+    assert host.drain_ib_news()[0] == []
+
+    # 仅授权 DJ-N 且无 BroadTape 订阅时，tier 仍应为 paid
+    dj_only = _DummyIbNewsHost()
+    dj_only._news_on_connected()
+    dj_only._on_ib_news_providers([SimpleNamespace(code="DJ-N", name="Dow Jones")])
+    _, dj_status = dj_only.drain_ib_news()
+    assert dj_status["tier"] == "paid"
+    assert dj_status["polled_codes"] == ["DJ-N"]
+    assert dj_status["active_codes"] == []
+
+
+def test_dow_jones_headline_reaches_same_round_via_end_event(tmp_path: Path):
+    import threading
+    from datetime import datetime, timezone
+
+    from ibkr_engine.news.monitor import NewsMonitor
+
+    host = _DummyIbNewsHost()
+    host._news_on_connected()
+    host._on_ib_news_providers([SimpleNamespace(code="DJ-N", name="Dow Jones")])
+
+    def _poll() -> int:
+        sent = host.poll_ib_news([("NVDA", 4815747)])
+        rid = host.sent[-1][1][0]
+        now_s = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.0")
+
+        def _respond() -> None:
+            host._on_ib_historical_news(rid, now_s, "DJ-N", "DJ-N$42", "NVDA launches new chip")
+            host._on_ib_historical_news_end(rid, False)
+
+        threading.Timer(0.02, _respond).start()
+        return sent
+
+    mon = NewsMonitor(
+        tmp_path,
+        get_readonly_universe=lambda: [],
+        drain_ib_news=host.drain_ib_news,
+        poll_ib_news=_poll,
+        wait_ib_news_poll=host.wait_ib_news_poll,
+        fetcher=lambda _u: ([], []),
+    )
+    mon.step_once()
+    snap = mon.feed_payload()
+    assert any(it["title"] == "NVDA launches new chip" and it["summary"] == "$NVDA" for it in snap["items"])
+    assert any(s["id"] == "ibkr-ticknews" and "DJ-N" in s["name"] and s["tier"] == "paid" for s in snap["sources"])
+
+
+def test_stocks_from_engine_prioritizes_held_and_uses_market_cache_fallback(tmp_path: Path):
+    import json
+
+    from ibkr_engine.news.service import stocks_from_engine
+
+    cache_dir = tmp_path / "market_cache"
+    cache_dir.mkdir(parents=True)
+    (cache_dir / "TSLA.json").write_text(json.dumps({"contract": {"con_id": 76792991}}), encoding="utf-8")
+    (cache_dir / "MSFT.json").write_text(json.dumps({"contract": {"con_id": 272093}}), encoding="utf-8")
+
+    fake_engine = SimpleNamespace(
+        cfg=SimpleNamespace(data_dir=tmp_path),
+        snapshot=lambda: {
+            "positions": [
+                {"symbol": "NVDA", "sec_type": "STK", "con_id": 4815747},
+                {"symbol": "TSLA", "sec_type": "OPT", "con_id": 999999},
+            ],
+            "open_orders": [
+                {"symbol": "AAPL", "sec_type": "STK", "con_id": 265598},
+                {"symbol": "NVDA", "sec_type": "STK", "con_id": 4815747},
+            ],
+            "watchlist": {
+                "rows": [
+                    {"symbol": "MSFT"},
+                    {"symbol": "NOCACHE"},
+                ]
+            },
+        },
+    )
+    assert stocks_from_engine(fake_engine) == [
+        ("NVDA", 4815747),
+        ("TSLA", 76792991),
+        ("AAPL", 265598),
+        ("MSFT", 272093),
+    ]

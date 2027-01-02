@@ -1,12 +1,15 @@
 # IBKR AI（合天）统一任务清单
 
-> **单一真相源** · 更新日期：2026-12-31 · 正文写到 `v1.33.0`（PR `#2`–`#135`、`ADR-0001`–`ADR-0035`），之后的改动看 [CHANGELOG.md](CHANGELOG.md)（GitHub Open Issues 当前已清零）
+> **单一真相源** · 更新日期：2027-01-02 · 基线版本 `v1.44.0+`（`ADR-0001`–`ADR-0046`），历史发布明细见 [CHANGELOG.md](CHANGELOG.md)（GitHub Open Issues 当前已清零）
 > 项目台账与架构说明见 [PROJECT.md](PROJECT.md) · 需求看板见 [requirements/README.md](requirements/README.md) · 历史需求快照见 [requirements/STATUS.md](requirements/STATUS.md)
 
 ---
 
 ## 1. 立即可做（无需等开盘 / 无需拍板）
 
+- [x] **个股道琼斯新闻按股只读轮询（`reqHistoricalNews`）**：道琼斯付费源（`DJ-N` / `DJ-RTPRO` / `DJ-RTG`）改走按股票只读轮询最新标题，按持仓与挂单优先、自选其次分批轮转，经 `historicalNewsEnd` 同轮汇入实时新闻流、消息提醒与单篇正文解读
+- [ ] **自动交易断线重连后接着撤单、改价与单号让位**（在途分支 `feat/auto-on-wire`：补完断线半途写网线测试与异构评审后合入）
+- [ ] **自动交易开场可选「立刻买 / 立刻卖」且止损跟随外移**（在途分支 `keep/rush-now`：按需补齐完整回归测试与评审后合入）
 - [x] **全站面板写路由无条件 CSRF 收口（闭环 `7.2.1` 分层差异，PR `#104`）**：`guard_panel_write` / `csrf_headers_error` 默认 `strict_csrf=True` 并改用 UTF-8 bytes 常量时间比较防非 ASCII Header `500`，补齐 `/api/options/range-pricer` 与 `/logout` 守卫及前端请求头，新增运行时全写路由 + AST 路由级防漂移双门禁
 - [x] **补齐 `paper` 模式代码级 Flex 硬隔离（闭环 `7.1.1` 缺口）**：`config.py` 在 `paper` 模式下跳过 Keychain `flex-token` 注入与解析并强制置空 `flex_token`/`flex_query_id`；`engine_flex.py` 全面拦截自动/手动 Flex 同步、本地 `flex/last.xml` 回填与持久化 `flex.*` Query ID 读取；`routes_ledger.py` / `routes_traders.py` / AI 同步动作透出模拟盘拦截提示并禁止保存非空 Query ID，新增 `test_paper_flex_isolation.py` 全链路回归并同步更新脚本与活文档
 - [x] **全链路版本管理体系落地（`v1.0.0`）**：确立仓库根目录 `VERSION` 单一真相源并同步 `pyproject.toml` / `__init__.py` / `CHANGELOG.md`，新增零依赖发版脚本 `scripts/release.py`（`check` / `current` / `bump` / `tag`）、运行时 `version_info.py`（透出 `/healthz`、`GET /api/version` 与快照）、底部状态栏版本徽标及 `#status` 可折叠更新日志卡片，并将版本校验与发版打标接入 `session-wrapup` 流水线
@@ -68,7 +71,7 @@
 
 ## 7. 已完成里程碑索引（单一真源指针，不再重复流水账）
 
-- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.33.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
-- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0035`）：见 [docs/adr/README.md](docs/adr/README.md)
+- **版本发布与 PR 变更明细**（`v1.0.0`–`v1.44.0`+）：见 [CHANGELOG.md](CHANGELOG.md)
+- **架构演进与关键取舍记录**（`ADR-0001`–`ADR-0046`）：见 [docs/adr/README.md](docs/adr/README.md)
 - **全系统 8 模块 + AI 横切 L1–L4 功能规格**：见 [docs/合天功能规格_WBS.md](docs/合天功能规格_WBS.md)
 - **操作规程 SOP、离线网页全规程与架构图**：见 [docs/合天操作手册.md](docs/合天操作手册.md) · [docs/hetian-manual.html](docs/hetian-manual.html) · [docs/hetian-business-archimate.html](docs/hetian-business-archimate.html)
