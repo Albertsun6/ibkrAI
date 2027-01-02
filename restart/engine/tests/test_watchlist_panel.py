@@ -146,7 +146,8 @@ def test_quote_labels_follow_no_live_rules():
     assert weekend["label"] == "24/7·周末" and weekend["ats_only"] and not weekend["closed"]
     hol = equity_session(datetime(2026, 12, 25, 15, 0, tzinfo=ET))
     assert hol["label"] == "休市·假日" and hol["closed"] is True
-    sunday_night = equity_session(datetime(2026, 10, 4, 21, 0, tzinfo=ET))
+    sunday = datetime(2026, 10, 4, 21, 0, tzinfo=ET)
+    sunday_night = equity_session(sunday)
     assert sunday_night["label"] == "夜盘"
     pre = equity_session(datetime(2026, 10, 5, 8, 0, tzinfo=ET))
     assert pre["label"] == "盘前" and pre["show_ext"] is True
@@ -185,19 +186,19 @@ def test_quote_labels_follow_no_live_rules():
     assert extended["last_text"] == "188.00"
     assert "盘前" in extended["ext_text"] and "191.00" in extended["ext_text"]
     overnight = decorate_watch_quote(
-        Quote("AAPL", 1, last=191.0, close=188.0, market_data_type=1),
+        Quote("AAPL", 1, last=191.0, close=188.0, market_data_type=1, last_ts=int(sunday.timestamp())),
         session=sunday_night,
         connected=True,
-        now=now,
+        now=sunday,
     )
     assert "夜盘" in overnight["ext_text"] and "191.00" in overnight["ext_text"]
     assert overnight["source"] == "close"
     assert overnight["last_text"] == "188.00"
     overnight_frozen = decorate_watch_quote(
-        Quote("AAPL", 1, last=191.0, close=188.0, market_data_type=2),
+        Quote("AAPL", 1, last=191.0, close=188.0, market_data_type=2, last_ts=int(sunday.timestamp())),
         session=sunday_night,
         connected=True,
-        now=now,
+        now=sunday,
     )
     assert overnight_frozen["ext_text"] == ""
     gray = decorate_watch_quote(

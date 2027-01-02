@@ -586,12 +586,6 @@ class IbapiPortfolioMixin:
                         b_mds = {}
                         self._bid_md_by_sym = b_mds
                     b_mds[symbol] = 3 if tick_type == TICK_DELAYED_BID else md_type
-                    if tick_type == TICK_BID:
-                        bbo_map = getattr(self, "_bbo_ts", None)
-                        if bbo_map is None:
-                            bbo_map = {}
-                            self._bbo_ts = bbo_map
-                        bbo_map[symbol] = datetime.now(timezone.utc)
                     changed = True
                 elif tick_type in (TICK_ASK, TICK_DELAYED_ASK) and price > 0:
                     ask = price
@@ -600,12 +594,6 @@ class IbapiPortfolioMixin:
                         a_mds = {}
                         self._ask_md_by_sym = a_mds
                     a_mds[symbol] = 3 if tick_type == TICK_DELAYED_ASK else md_type
-                    if tick_type == TICK_ASK:
-                        bbo_map = getattr(self, "_bbo_ts", None)
-                        if bbo_map is None:
-                            bbo_map = {}
-                            self._bbo_ts = bbo_map
-                        bbo_map[symbol] = datetime.now(timezone.utc)
                     changed = True
                 elif tick_type in (TICK_CLOSE, TICK_DELAYED_CLOSE) and price > 0:
                     old_close = float(prev.close) if prev is not None else 0.0
@@ -676,6 +664,16 @@ class IbapiPortfolioMixin:
                         )
                     )
                     eff_d = (eff_md in (3, 4)) if (non_live_trade or non_live_bbo or non_live_close) else delayed
+                    received = datetime.now(timezone.utc)
+                    if tick_type in (TICK_BID, TICK_ASK) and price > 0:
+                        if getattr(self, "_bbo_ts", None) is None:
+                            self._bbo_ts = {}
+                        self._bbo_ts[symbol] = received
+                    bid_ts, ask_ts = base.bid_ts, base.ask_ts
+                    if tick_type in (TICK_BID, TICK_DELAYED_BID):
+                        bid_ts = int(received.timestamp()) if tick_type == TICK_BID and md_type == 1 and price > 0 else 0
+                    if tick_type in (TICK_ASK, TICK_DELAYED_ASK):
+                        ask_ts = int(received.timestamp()) if tick_type == TICK_ASK and md_type == 1 and price > 0 else 0
                     self._quotes[symbol] = replace(
                         base,
                         symbol=symbol,
@@ -688,7 +686,9 @@ class IbapiPortfolioMixin:
                         open=opened,
                         high=high,
                         low=low,
-                        ts=datetime.now(timezone.utc),
+                        bid_ts=bid_ts,
+                        ask_ts=ask_ts,
+                        ts=received,
                         delayed=eff_d,
                         market_data_type=eff_md,
                     )

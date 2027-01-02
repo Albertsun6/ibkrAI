@@ -1,13 +1,13 @@
 """持仓页现价来源、盘外第二行、休市变灰、周末当日盈亏缓存。
 
-不向 IB 下单。夜盘价只读 OVERNIGHT 行情，不拿 SMART 的 last 冒充。
+不向 IB 下单。夜盘 SMART 行情按成交或盘口的实际时段核验。
 """
 
 from __future__ import annotations
 
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,7 @@ from ibkr_engine.atomic_json import atomic_write_json
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.listfmt import daily_pnl_fraction, format_money, parse_ts
-from ibkr_engine.us_session import equity_trade_date, is_us_equity_session, session_status
+from ibkr_engine.us_session import equity_trade_date, is_us_equity_session, matches_session
 
 ET = ZoneInfo("America/New_York")
 HKT = ZoneInfo("Asia/Hong_Kong")
@@ -148,44 +148,35 @@ def _label_stock(view: dict, quote: Any, session: dict, show_ext: bool) -> None:
         view["quote_at"] = stamp.isoformat()
 
 
+def night_prices(quote: Any, kind: str, now: datetime) -> tuple[float, float]:
+    """仅使用本段 SMART 成交或双边新盘口。整条报价的接收时间也会被迟到成交刷新。"""
+    day = equity_trade_date(now).isoformat()
+    last_ts = int(getattr(quote, "last_ts", 0) or 0)
+    current = (now if now.tzinfo else now.replace(tzinfo=ET)).timestamp()
+    if last_ts <= current and matches_session(last_ts, kind, day):
+        return _px(getattr(quote, "last", 0)), 0.0
+    for side in ("bid_ts", "ask_ts"):
+        stamp = int(getattr(quote, side, 0) or 0)
+        if not 0 <= current - stamp <= 300 or not matches_session(stamp, kind, day):
+            return 0.0, 0.0
+    return 0.0, _stock_mid(quote)
+
+
 def _apply_extended(
-    view: dict, quote: Any, overnight: Any, session: dict, nlv: float, *, now: datetime | None = None
+    view: dict, quote: Any, overnight: Any, session: dict, nlv: float, *, now: datetime
 ) -> bool:
     kind = str(session.get("kind") or "")
     # 昨收是 quote.close。market_price 在盘前经常等于 quote.last，拿它当基准会永远是 +0.0%。
     prev = _px(getattr(quote, "close", 0) if quote is not None else 0)
     if kind in {"overnight", "weekend_24_7", "early"}:
-        ext = _px(getattr(overnight, "last", 0) if overnight is not None else 0)
-        if ext <= 0:
-            ext = _px(getattr(overnight, "close", 0) if overnight is not None else 0)
-        if ext <= 0 and overnight is None:
-            # 24/7 SMART 单轨：未另订 OVERNIGHT 时，直接采用非冻结的 SMART 最新价/中间价；
-            # 在 weekend_24_7 / early（ats_only）时段，严禁把周五盘后或上周末残余旧报价当成本段实时成交重估盈亏。
-            md = int(getattr(quote, "market_data_type", 0) or 0) if quote is not None else 0
-            if md != 2:
-                if kind in {"weekend_24_7", "early"}:
-                    cur_tday = equity_trade_date(now) if now is not None else None
-                    q_last_ts = int(getattr(quote, "last_ts", 0) or 0) if quote is not None else 0
-                    if q_last_ts > 0:
-                        q_dt = datetime.fromtimestamp(q_last_ts, tz=timezone.utc)
-                        if (
-                            session_status(q_dt).get("kind") == kind
-                            and (cur_tday is None or equity_trade_date(q_dt) == cur_tday)
-                        ):
-                            ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
-                    if ext <= 0 and quote is not None and _px(getattr(quote, "bid", 0)) > 0 and _px(getattr(quote, "ask", 0)) > 0:
-                        q_ts_dt = _parse_any(getattr(quote, "ts", None))
-                        if (
-                            q_ts_dt is not None
-                            and session_status(q_ts_dt).get("kind") == kind
-                            and (cur_tday is None or equity_trade_date(q_ts_dt) == cur_tday)
-                            and (now is None or abs((now.astimezone(timezone.utc) - q_ts_dt.astimezone(timezone.utc)).total_seconds()) <= 300.0)
-                        ):
-                            ext = _stock_mid(quote)
-                else:
-                    ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
-                    if ext <= 0:
-                        ext = _stock_mid(quote)
+        md = int(getattr(quote, "market_data_type", 0) or 0)
+        if kind == "overnight" and overnight is not None:
+            ext = _px(getattr(overnight, "last", 0)) or _px(getattr(overnight, "close", 0))
+        elif md != 2:
+            last, mid = night_prices(quote, kind, now)
+            ext = last or mid
+        else:
+            ext = 0.0
     else:
         ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
         if ext <= 0:

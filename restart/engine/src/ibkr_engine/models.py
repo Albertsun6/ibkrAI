@@ -40,6 +40,8 @@ class Quote:
     ask_size: float = 0.0
     last_ts: int = 0
     close_ts: int = 0
+    bid_ts: int = 0
+    ask_ts: int = 0
 
 
 @dataclass(frozen=True)

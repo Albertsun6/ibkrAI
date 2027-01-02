@@ -99,12 +99,13 @@ def test_half_day_afternoon_candles_are_not_regular_hours():
     assert [r["session"] for r in rows] == ["rth", "post", "post"]
 
 
-def test_weekend_quote_does_not_carry_into_holiday_evening():
+@pytest.mark.parametrize("at", ["18:10", "21:10"])
+def test_weekend_quote_does_not_carry_into_holiday_evening(at):
     from ibkr_engine.models import Quote
     from ibkr_engine.quote_display import apply_position_quote
     from ibkr_engine.watchlist_quote import decorate_watch_quote, equity_session
 
-    now = moment("2027-01-18 18:10")
+    now = moment("2027-01-18 " + at)
     sunday = moment("2027-01-17 22:30")
     assert us.equity_trade_date(now) == us.equity_trade_date(sunday)
     for stamp, expected in [(sunday, 100), (now, 105)]:
@@ -114,3 +115,76 @@ def test_weekend_quote_does_not_carry_into_holiday_evening():
         assert view["market_value"] == expected
         watch = decorate_watch_quote(q, session=equity_session(now), connected=True, now=now)
         assert bool(watch["ext_text"]) == (stamp == now)
+
+
+@pytest.mark.parametrize("slot,verified", [(True, False), (False, True), (True, True)])
+@pytest.mark.parametrize("hour", ["18", "21"])
+def test_picks_rejects_prior_weekend_even_if_same_trade_date(slot, verified, hour):
+    from ibkr_engine.picks_market import display_quote
+
+    session = us.session_status(moment(f"2027-01-18 {hour}:10"))
+    day = session["trade_date"]
+    for stamp, current in [("2027-01-17 22:30", False), (f"2027-01-18 {hour}:09", True)]:
+        ts = int(moment(stamp).timestamp())
+        marks, detail = {"_day": day}, {"_day": day}
+        if slot:
+            marks["overnight"] = 105
+            detail["slots"] = {"overnight": (105, ts)}
+        if verified:
+            detail["last_verified"] = dict(price=105, day=day, ts=ts, kind="early", md_type=1)
+        row = display_quote(symbol="DEMO", quote=None, overnight=None, session=session, marks=marks,
+                            marks_detail=detail, bar_close=None, day=day)
+        assert (row["last"] == 105) == current
+        if not current:
+            assert not row["night"] and not row["last_ts"]
+
+
+def test_late_weekend_print_does_not_refresh_old_book_or_missing_close():
+    from ibkr_engine.models import Quote
+    from ibkr_engine.quote_display import apply_position_quote
+    from ibkr_engine.watchlist_quote import decorate_watch_quote, equity_session
+
+    now = moment("2027-01-18 18:10")
+    sunday = int(moment("2027-01-17 22:30").timestamp())
+    q = Quote("DEMO", 101, last=105, last_ts=sunday, bid=109, ask=111, ts=now)
+    view = dict(sec_type="STK", symbol="DEMO", qty=1, avg_cost=95, market_price=100, market_value=100)
+    apply_position_quote(view, q, None, us.session_status(now), connected=True, nlv=1000, cache=None, now=now)
+    assert view["market_value"] == 100
+    watch = decorate_watch_quote(q, session=equity_session(now), connected=True, now=now)
+    assert (watch["last_num"], watch["source"], watch["stale"]) == (None, "none", True)
+
+
+def test_ats_mid_needs_two_recent_live_sides_in_same_session(tmp_path, monkeypatch):
+    from ibkr_engine.config import load_config
+    from ibkr_engine.constants import TICK_ASK, TICK_BID, TICK_LAST, TICK_LAST_TIMESTAMP
+    from ibkr_engine.ib import ibapi_portfolio
+    from ibkr_engine.ib.ibapi_session import IbapiBroker
+    from ibkr_engine.quote_display import night_prices
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr(ibapi_portfolio, "datetime", Clock)
+    broker = IbapiBroker(load_config(data_dir=tmp_path, load_dotenv=False))
+    broker._req_symbols[201] = "DEMO"
+    broker._md_by_req[201] = 1
+
+    def prices():
+        return night_prices(broker._quotes["DEMO"], "early", now)
+
+    now = moment("2027-01-18 17:59")
+    broker._on_tick(201, TICK_BID, 100)
+    now = moment("2027-01-18 18:01")
+    broker._on_tick(201, TICK_ASK, 102)
+    assert prices() == (0, 0)
+    broker._on_tick(201, TICK_BID, 100)
+    assert prices() == (0, 101)
+    now = moment("2027-01-18 18:07")
+    broker._on_tick(201, TICK_ASK, 104)
+    broker._on_tick(201, TICK_LAST, 105)
+    broker._on_tick_string(201, TICK_LAST_TIMESTAMP, str(int(moment("2027-01-17 22:30").timestamp())))
+    assert prices() == (0, 0)
+    broker._on_tick(201, TICK_BID, 100)
+    assert prices() == (0, 102)

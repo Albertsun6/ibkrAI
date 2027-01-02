@@ -3,7 +3,7 @@
 主价格：有最新价用最新价；没有就用收盘，再没有用买卖中间价。
 用收盘或中间价兜底时，不把来源写成「延时」。
 盘前、盘后若 SMART 上已有不同于收盘的成交，主价格仍是收盘，下面另起一行。
-夜盘 v1 不订 OVERNIGHT：没有夜盘价就显示收盘，不拿 SMART 的 last 当成夜盘价。
+夜盘只取本段 SMART 成交或有效盘口，否则显示收盘或无行情。
 休市（周末、假日）价格变灰。
 """
 
@@ -14,6 +14,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.listfmt import format_money
+from ibkr_engine.quote_display import night_prices
 from ibkr_engine.us_session import session_status
 
 ET = ZoneInfo("America/New_York")
@@ -56,10 +57,8 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
     show_ext = bool(session.get("show_ext"))
     ext_px = 0.0
     is_night_ats = kind in {"overnight", "weekend_24_7", "early"}
-    if kind in {"weekend_24_7", "early"}:
-        last_ts = int(getattr(quote, "last_ts", 0) or 0)
-        trade = session_status(datetime.fromtimestamp(last_ts, ET)) if last_ts > 0 else {}
-        show_ext = show_ext and trade.get("kind") == kind and trade.get("trade_date") == session_status(now)["trade_date"]
+    if is_night_ats:
+        last, mid = night_prices(quote, kind, now)
     if show_ext and close > 0 and last > 0 and abs(last - close) > 1e-9 and (not is_night_ats or md != 2):
         ext_px = last
         display = close
@@ -73,7 +72,7 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
             display = last
             source = _live_source(delayed, md)
         else:
-            display, source = _fallback_mid(bid, ask)
+            display, source = (mid, "mid") if mid > 0 else (0.0, "none")
     elif last > 0:
         display = last
         source = _live_source(delayed, md)
@@ -90,7 +89,7 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
         change = display - close
     pct = (change / close) if change is not None and close > 0 else None
 
-    stale = bool(session.get("closed")) or not connected or _stale(quote, now)
+    stale = source == "none" or bool(session.get("closed")) or not connected or _stale(quote, now)
     ext_text = ""
     ext_css = ""
     if ext_px > 0 and close > 0:

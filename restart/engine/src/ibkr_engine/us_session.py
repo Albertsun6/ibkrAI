@@ -248,6 +248,14 @@ def session_status(moment: datetime, *, for_orders: bool = False) -> dict:
     return pack("盘后", "post", closed=False, extended=True, show_ext=True)
 
 
+def matches_session(ts: int, kind: str, trade_date: str) -> bool:
+    """周末与假日晚间可能归入同一交易日，必须同时匹配成交时段。"""
+    if not ts or ts <= 0 or not trade_date:
+        return False
+    actual = session_status(datetime.fromtimestamp(ts, ET))
+    return actual["kind"] == kind and actual["trade_date"] == trade_date
+
+
 @lru_cache(maxsize=8)
 def _clock_windows(day: date) -> tuple[tuple[int, str], ...]:
     """美东自然日生成实际切换点，跨夏令时不能按固定 24 小时平移。"""
