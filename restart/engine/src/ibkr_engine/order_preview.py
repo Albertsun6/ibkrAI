@@ -738,7 +738,7 @@ def apply_ai_stk_session_defaults(engine: Any, clean_req: dict[str, Any]) -> Non
     clock = getattr(engine, "clock", None)
     if clock is not None and callable(getattr(clock, "now_et", None)):
         try:
-            st = session_status(clock.now_et())
+            st = session_status(clock.now_et(), for_orders=True)
             sess_kind = str(st.get("kind") or "")
             in_ext = bool(st.get("extended"))
         except Exception:

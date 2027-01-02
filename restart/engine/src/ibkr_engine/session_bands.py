@@ -20,6 +20,7 @@ SESSION_ZH = {
     "pre": "盘前",
     "rth": "盘中",
     "post": "盘后",
+    "closed": "停盘",
 }
 
 NO_OVERNIGHT_NOTE = "这只没有夜盘数据，只画盘前、盘中、盘后。"
@@ -183,23 +184,25 @@ def _prefer(left: dict, right: dict) -> dict:
 
 
 def _session_of(stamp: datetime | None, source: str, windows: list[tuple[datetime, datetime]]) -> str:
-    """24/7 四时段判定（ADR-0032）：非美股交易日（周六/周日/假日）及 20:00–04:00 ET 一律归夜盘，严防周末柱污染盘中 rth。"""
+    """合约明确给出的夜盘优先。保留停盘时收到的历史柱，不拿它更新盘后或夜盘价。"""
     if stamp is not None and _in_windows(stamp, windows):
         return "overnight"
     if stamp is not None:
-        from ibkr_engine.us_session import is_us_equity_session
+        from ibkr_engine.us_session import is_early_close, is_us_equity_session, session_status
 
-        if not is_us_equity_session(stamp.date()):
-            return "overnight"
         minutes = stamp.hour * 60 + stamp.minute
-        if _PRE_START <= minutes < _RTH_START:
-            return "pre"
-        if _RTH_START <= minutes < _RTH_END:
-            return "rth"
-        if _RTH_END <= minutes < _POST_END:
-            return "post"
-        if minutes >= _POST_END or minutes < _PRE_START:
+        if minutes >= _POST_END or not is_us_equity_session(stamp.date()) or is_early_close(stamp.date()):
+            status = session_status(stamp)
+            if status["closed"]:
+                return "closed"
+            return "overnight" if status["ats_only"] else status["kind"]
+        if minutes < _PRE_START:
             return "overnight"
+        if minutes < _RTH_START:
+            return "pre"
+        if minutes < _RTH_END:
+            return "rth"
+        return "post"
     if source == "overnight":
         return "overnight"
     return ""

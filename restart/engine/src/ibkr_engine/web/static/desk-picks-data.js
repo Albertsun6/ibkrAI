@@ -563,17 +563,38 @@
 
   var _clockTimer = 0;
 
+  function sessionPill(kind) {
+    switch (kind) {
+      case "rth": return { kind: kind, cls: "is-rth", text: "盘中", tip: "美股常规交易时段" };
+      case "pre": return { kind: kind, cls: "is-pre", text: "盘前", tip: "美股盘前 04:00–09:30 ET" };
+      case "post": return { kind: kind, cls: "is-post", text: "盘后", tip: "美股盘后 · 提前收盘日部分市场至 17:00 ET" };
+      case "overnight": return { kind: kind, cls: "is-night", text: "夜盘", tip: "美股夜盘 21:00–04:00 ET · 以合约交易时段为准" };
+      case "weekend_24_7": return { kind: kind, cls: "is-night", text: "24/7·周末", tip: "IBKR 周末时段 · 仅限符合条件的美股及 ETF，非期权" };
+      case "early": return { kind: kind, cls: "is-night", text: "24/7·夜盘", tip: "IBKR 夜盘早段 · 以合约交易时段为准" };
+      case "holiday": return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股节假日休市" };
+      case "early_close": return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股提前收盘，晚市已结束" };
+      default: return { kind: "closed", cls: "is-closed", text: "待同步", tip: "等待更新美股时段" };
+    }
+  }
+
   function resolveUsSession(now, scopeEl) {
     var d = now instanceof Date ? now : new Date();
+    var raw = scopeEl && scopeEl.getAttribute && scopeEl.getAttribute("data-sess-windows");
+    if (raw && raw !== "[]") {
+      var windows;
+      try { windows = JSON.parse(raw); } catch (_e) { return sessionPill(""); }
+      var seconds = d.getTime() / 1000;
+      for (var i = windows.length - 1; i >= 0; i--) {
+        if (seconds >= windows[i][0]) return sessionPill(windows[i][1]);
+      }
+      return sessionPill("");
+    }
+    // 旧快照未携带日历，兼容原有钟点与假日标志。
     var srvKind = (scopeEl && scopeEl.getAttribute) ? String(scopeEl.getAttribute("data-sess-kind") || "").trim().toLowerCase() : "";
     var srvLabel = (scopeEl && scopeEl.getAttribute) ? String(scopeEl.getAttribute("data-sess-label") || "").trim() : "";
     var srvClosed = (scopeEl && scopeEl.getAttribute) ? String(scopeEl.getAttribute("data-sess-closed") || "").trim() === "1" : false;
-    if (srvKind === "holiday") {
-      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 节假日休市" };
-    }
-    if (srvKind === "early_close" || (srvClosed && srvLabel.indexOf("早收盘") >= 0)) {
-      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 早收盘休市" };
-    }
+    if (srvKind === "holiday" || srvKind === "early_close") return sessionPill(srvKind);
+    if (srvClosed && srvLabel.indexOf("早收盘") >= 0) return sessionPill("early_close");
     var wd = "";
     var hh = 0;
     var mm = 0;
@@ -591,34 +612,14 @@
         else if (p.type === "minute") mm = Number(p.value) || 0;
       });
     } catch (_e) {
-      if (srvKind === "rth") return { kind: "rth", cls: "is-rth", text: "盘中", tip: "美股盘中 09:30–16:00 ET" };
-      if (srvKind === "pre") return { kind: "pre", cls: "is-pre", text: "盘前", tip: "美股盘前 04:00–09:30 ET" };
-      if (srvKind === "post") return { kind: "post", cls: "is-post", text: "盘后", tip: "美股盘后 16:00–20:00 ET" };
-      if (srvKind === "overnight") return { kind: "overnight", cls: "is-night", text: "夜盘", tip: "美股夜盘 21:00–04:00 ET" };
-      if (srvKind === "weekend_24_7") return { kind: "weekend_24_7", cls: "is-night", text: "24/7·周末", tip: "美股 24/7 周末交易（SMART → Bruce ATS，仅正股限价单）" };
-      if (srvKind === "early") return { kind: "early", cls: "is-night", text: "24/7·夜盘", tip: "美股 24/7 夜盘早段 20:00–21:00 ET（SMART → Bruce ATS）" };
-      return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘" };
+      return sessionPill(srvKind);
     }
     var mins = hh * 60 + mm;
-    if (wd === "Sat" || (wd === "Fri" && mins >= 1200) || (wd === "Sun" && mins < 1260)) {
-      if (srvKind === "holiday") return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 法定节假日" };
-      return { kind: "weekend_24_7", cls: "is-night", text: "24/7·周末", tip: "美股 24/7 周末交易（SMART → Bruce ATS，仅正股限价单）" };
-    }
-    if (mins >= 1200 && mins < 1260) {
-      if (srvKind === "holiday") return { kind: "closed", cls: "is-closed", text: "停盘", tip: "美股停盘 · 法定节假日" };
-      return { kind: "early", cls: "is-night", text: "24/7·夜盘", tip: "美股 24/7 夜盘早段 20:00–21:00 ET（SMART → Bruce ATS）" };
-    }
-    if (wd === "Sun" || mins >= 1260 || mins < 240) {
-      return { kind: "overnight", cls: "is-night", text: "夜盘", tip: "美股夜盘 21:00–04:00 ET" };
-    }
-    if (mins < 570) {
-      return { kind: "pre", cls: "is-pre", text: "盘前", tip: "美股盘前 04:00–09:30 ET" };
-    }
-    var rthEnd = srvLabel.indexOf("早收盘") >= 0 ? 780 : 960;
-    if (mins < rthEnd) {
-      return { kind: "rth", cls: "is-rth", text: "盘中", tip: rthEnd === 780 ? "美股盘中 · 早收盘 09:30–13:00 ET" : "美股盘中 09:30–16:00 ET" };
-    }
-    return { kind: "post", cls: "is-post", text: "盘后", tip: "美股盘后 16:00–20:00 ET" };
+    if (wd === "Sat" || (wd === "Fri" && mins >= 1200) || (wd === "Sun" && mins < 1260)) return sessionPill("weekend_24_7");
+    if (mins >= 1200 && mins < 1260) return sessionPill("early");
+    if (wd === "Sun" || mins >= 1260 || mins < 240) return sessionPill("overnight");
+    if (mins < 570) return sessionPill("pre");
+    return sessionPill(mins < 960 ? "rth" : "post");
   }
 
   function _syncMarketClosedAttr(isClosed) {
@@ -648,6 +649,9 @@
       return;
     }
     if (sessionObj && typeof sessionObj === "object" && topClocks.setAttribute) {
+      if (Array.isArray(sessionObj.clock_windows)) {
+        topClocks.setAttribute("data-sess-windows", JSON.stringify(sessionObj.clock_windows));
+      }
       topClocks.setAttribute("data-sess-kind", String(sessionObj.kind || ""));
       topClocks.setAttribute("data-sess-label", String(sessionObj.label || ""));
       topClocks.setAttribute("data-sess-closed", sessionObj.closed ? "1" : "0");

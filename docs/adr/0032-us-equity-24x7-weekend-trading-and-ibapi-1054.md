@@ -61,3 +61,13 @@
 - IBKR 将周末交易扩展至期权（`OPT`）、碎股或 `STP LMT` 订单类型时；
 - TWS API 引入新的 `MAX_CLIENT_VER` 或变更 `includeEarly` / `ticketOwnerSession` 线协议契约时；
 - 美股法定节假日 ATS 开放政策变更时。
+
+## 2027-01-02 补记 · 1.43.1 行情日历校正
+
+以下更新第 2.3 节的行情显示口径，保留原始决策记录。
+
+- 按 [IBKR 周末及节假日说明](https://www.interactivebrokers.com/support/faq/content/24-7-us-stock-trading-1797953473) 和 [Bruce ATS 营运时间](https://www.brucemarkets.com/bruce-ats/)，周五 20:00 至周一 04:00 ET 有周末交易。周一正常开市时，周日 21:00 起优先标为普通夜盘。周一休市时，周日 21:00 后至周一 04:00 仍属周末时段。
+- [IBKR 夜盘早段假期规则](https://www.interactivebrokers.com/support/faq/content/will-us-early-trading-available-377201257)按次日判断。次日开市则工作日从 20:00、休市日从 18:00 开始，21:00 转普通夜盘。周末时段独立判断。
+- [NYSE 日历](https://www.nyse.com/trade/hours-calendars)覆盖至 2029 年。提前收盘日 13:00 结束常规交易，按部分市场的晚市时间显示盘后至 17:00。分钟柱从 13:00 起不算入常规时段。
+- 1.43.1 修订仅更新行情时段判定。顶栏使用服务端下发的三个美东自然日的切换点。订单预设、语音及网格使用 `for_orders=True`，保留假日周末和提前收盘的保守边界。市场时段不能替代个券的交易资格及停牌检查。
+- `session_bands.py::_session_of` 优先采用合约明确的夜盘窗口。节假日、提前收盘日及 20:00 后的 SMART 分钟柱按行情时钟归类，停盘期间的柱保留并标记为停盘，不更新盘后或夜盘价。

@@ -271,7 +271,7 @@ def display_quote(
     from datetime import datetime, timezone
 
     from ibkr_engine.clock import ET
-    from ibkr_engine.us_session import completed_rth_date, equity_trade_date, is_completed_daily_bar, rth_close_dt, session_status
+    from ibkr_engine.us_session import completed_rth_date, equity_trade_date, is_completed_daily_bar, matches_session, rth_close_dt, session_status
 
     kind = str((session or {}).get("kind") or "")
     closed_session = bool((session or {}).get("closed"))
@@ -361,6 +361,9 @@ def display_quote(
     pre = stored.get("pre") or prev_stored.get("pre")
     post = stored.get("post") or prev_stored.get("post")
     night = stored.get("overnight")
+    night_session = slot == "overnight"
+    if night_session and night and not matches_session(_slot_ts("overnight"), kind, day):
+        night = None
     rth = stored.get("rth") or prev_stored.get("rth")
     price = 0.0
     label = ""
@@ -391,6 +394,10 @@ def display_quote(
         lv_day = str(lv.get("day") or "") if isinstance(lv, dict) else ""
         lv_kind = str(lv.get("kind") or "") if isinstance(lv, dict) else ""
         lv_md = int(lv.get("md_type") or 0) if isinstance(lv, dict) else 0
+        if night_session and lv_px and not matches_session(lv_ts, kind, day):
+            # 同一交易日的旧缓存不应遮住本段刚到的成交。
+            if not lv_ts or matches_session(int(getattr(quote, "last_ts", 0) or 0), kind, day):
+                lv_px = 0.0
         if lv_px <= 0 and quote is not None:
             q_last = _px(getattr(quote, "last", 0))
             q_ts = int(getattr(quote, "last_ts", 0) or 0)
@@ -404,11 +411,16 @@ def display_quote(
         if lv_px > 0 and lv_ts > 0:
             lv_trade_dt_et = datetime.fromtimestamp(lv_ts, tz=timezone.utc).astimezone(ET)
             lv_trade_et_day = lv_trade_dt_et.date().isoformat()
+            if night_session:
+                actual = session_status(lv_trade_dt_et)
+                lv_kind, lv_day = actual["kind"], actual["trade_date"]
+                if (lv_kind, lv_day) not in ((kind, day), ("post", required_rth_day)):
+                    lv_px = 0.0
             post_target_day = required_rth_day if (closed_session or kind in {"overnight", "weekend_24_7", "early"}) else (day if kind == "post" else "")
-            if lv_kind == "post" and not post and post_target_day and (lv_day == post_target_day or lv_trade_et_day == post_target_day):
+            if lv_px > 0 and lv_kind == "post" and not post and post_target_day and (lv_day == post_target_day or lv_trade_et_day == post_target_day):
                 post = lv_px
                 lv_post_filled = True
-            elif lv_kind == "pre" and not pre and kind == "pre" and (lv_day == day or lv_trade_et_day == day):
+            elif lv_px > 0 and lv_kind == "pre" and not pre and kind == "pre" and (lv_day == day or lv_trade_et_day == day):
                 pre = lv_px
                 lv_pre_filled = True
 

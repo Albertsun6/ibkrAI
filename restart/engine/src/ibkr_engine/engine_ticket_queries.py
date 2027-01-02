@@ -30,7 +30,7 @@ def order_ticket_status(rt: Any) -> dict:
     from ibkr_engine.prompts import get_frontend_prompt_overrides
     from ibkr_engine.us_session import session_status
 
-    _sess = session_status(rt.clock.now_utc()) if getattr(rt, "clock", None) is not None else {}
+    _sess = session_status(rt.clock.now_utc(), for_orders=True) if getattr(rt, "clock", None) is not None else {}
     _sess_kind = str(_sess.get("kind") or "")
 
     body.update(

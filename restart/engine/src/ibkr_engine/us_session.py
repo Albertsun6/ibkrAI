@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from ibkr_engine.clock import ET
@@ -17,7 +18,7 @@ HKT = ZoneInfo("Asia/Hong_Kong")
 _WEEKDAY = "一二三四五六日"
 
 # 24/7 美股全时段钟点（ADR-0010 / ADR-0032）：
-# 常规夜盘 21:00–04:00 ET；20:00–21:00 ET（工作日非假日前夜）与非假日周末（周五 20:00 – 周日 21:00 ET）
+# 常规夜盘 21:00–04:00 ET；20:00–21:00 ET（工作日非假日前夜）与周末（周一假日延续至周一 04:00 ET）
 # 经 SMART 自动路由至 Bruce Markets ATS / IBEOS，开放正股限价单 24/7 交易（ats_only=True）。
 _PAUSE_START = _POST_END  # 20:00 ET
 _OVERNIGHT_START = 21 * 60  # 21:00 ET
@@ -35,6 +36,9 @@ _EARLY_CLOSES = frozenset(
         date(2027, 11, 26),
         date(2028, 7, 3),
         date(2028, 11, 24),
+        date(2029, 7, 3),
+        date(2029, 11, 23),
+        date(2029, 12, 24),
     }
 )
 
@@ -81,6 +85,16 @@ _FULL_HOLIDAYS = frozenset(
         date(2028, 9, 4),
         date(2028, 11, 23),
         date(2028, 12, 25),
+        date(2029, 1, 1),
+        date(2029, 1, 15),
+        date(2029, 2, 19),
+        date(2029, 3, 30),
+        date(2029, 5, 28),
+        date(2029, 6, 19),
+        date(2029, 7, 4),
+        date(2029, 9, 3),
+        date(2029, 11, 22),
+        date(2029, 12, 25),
     }
 )
 
@@ -125,7 +139,7 @@ def equity_trade_date(moment: datetime) -> date:
 
 
 def is_us_equity_extended_open(moment: datetime) -> bool:
-    """23×5 全时段是否开市（夜盘/盘前/盘中/盘后为 True，日切/周末/假日/早收盘后为 False）。"""
+    """美股行情时段，含符合条件的 24/7 时段。不能据此判断单个合约可否下单。"""
     return not bool(session_status(moment).get("closed"))
 
 
@@ -133,10 +147,10 @@ def is_early_close(day: date) -> bool:
     return day in _EARLY_CLOSES
 
 
-def session_status(moment: datetime) -> dict:
+def session_status(moment: datetime, *, for_orders: bool = False) -> dict:
     """持仓页时段徽章。只看本地钟、全日休市表和盘前/盘中/盘后钟点，不向 IB 请求。
 
-    label：盘前 / 盘中 / 盘后 / 夜盘 / 休市·周末 / 休市·假日 / 早收盘。
+    for_orders 保留票据默认值和网格暂停规则，不随行情新增的窗口自动扩大。
     closed 为真时市值和当日盈亏按休市变灰。show_ext 为真时现价主值保持盘中收盘，另列盘外价。
     """
     local = _as_et(moment)
@@ -183,19 +197,27 @@ def session_status(moment: datetime) -> dict:
     friday_evening = weekday == 4 and minutes >= _PAUSE_START
     saturday = weekday == 5
     sunday_before = weekday == 6 and minutes < _OVERNIGHT_START
-    if friday_evening or saturday or sunday_before:
-        fri = day - timedelta(days=weekday - 4)
+    # IBKR 假日周末仍有 BRUCE。正常周日 21 点起优先显示覆盖面更广的夜盘。
+    monday_holiday = weekday == 0 and day in _FULL_HOLIDAYS
+    weekend_extension = (
+        (weekday == 6 and day + timedelta(days=1) in _FULL_HOLIDAYS)
+        or (monday_holiday and minutes < _OVERNIGHT_END)
+    )
+    if friday_evening or saturday or sunday_before or (weekend_extension and not for_orders):
+        fri = day - timedelta(days=(weekday - 4) % 7)
         mon = fri + timedelta(days=3)
         holiday_weekend = (
             (weekday == 4 and fri in _FULL_HOLIDAYS)
             or (weekday == 5 and (fri in _FULL_HOLIDAYS or mon in _FULL_HOLIDAYS))
             or (weekday == 6 and mon in _FULL_HOLIDAYS)
         )
-        if holiday_weekend:
+        if for_orders and holiday_weekend:
             return pack("休市·假日", "holiday", closed=True, extended=False, show_ext=False, ats_only=False)
         return pack("24/7·周末", "weekend_24_7", closed=False, extended=True, show_ext=True, ats_only=True)
 
-    if _PAUSE_START <= minutes < _OVERNIGHT_START:
+    # 节假日当晚若次日开市，IBKR 早段从 18:00 开始。接受委托时间不等于成交时段。
+    early_start = 18 * 60 if not for_orders and day in _FULL_HOLIDAYS else _PAUSE_START
+    if early_start <= minutes < _OVERNIGHT_START:
         target = day + timedelta(days=1)
         if not is_us_equity_session(target):
             return pack("休市·假日", "holiday", closed=True, extended=False, show_ext=False, ats_only=False)
@@ -220,9 +242,40 @@ def session_status(moment: datetime) -> dict:
         return pack("盘前", "pre", closed=False, extended=True, show_ext=True)
     if _RTH_START <= minutes < rth_end:
         return pack("盘中", "rth", closed=False, extended=False, show_ext=False)
-    if is_early_close(day) and minutes >= rth_end:
+    # NYSE 提前收盘的晚市到 17:00 ET。网格与订单预设仍按原先 13:00 截止。
+    if is_early_close(day) and (for_orders or minutes >= 17 * 60):
         return pack("早收盘", "early_close", closed=True, extended=False, show_ext=True)
     return pack("盘后", "post", closed=False, extended=True, show_ext=True)
+
+
+def matches_session(ts: int, kind: str, trade_date: str) -> bool:
+    """周末与假日晚间可能归入同一交易日，必须同时匹配成交时段。"""
+    if not ts or ts <= 0 or not trade_date:
+        return False
+    actual = session_status(datetime.fromtimestamp(ts, ET))
+    return actual["kind"] == kind and actual["trade_date"] == trade_date
+
+
+@lru_cache(maxsize=8)
+def _clock_windows(day: date) -> tuple[tuple[int, str], ...]:
+    """美东自然日生成实际切换点，跨夏令时不能按固定 24 小时平移。"""
+    windows = []
+    for offset in range(3):
+        start = datetime.combine(day + timedelta(days=offset), time.min, tzinfo=ET)
+        for minute in (0, _PRE_START, _RTH_START, _EARLY_RTH_END, _RTH_END,
+                       17 * 60, 18 * 60, _POST_END, _OVERNIGHT_START):
+            at = start + timedelta(minutes=minute)
+            kind = session_status(at)["kind"]
+            if not windows or windows[-1][1] != kind:
+                windows.append((int(at.timestamp()), kind))
+    end = datetime.combine(day + timedelta(days=3), time.min, tzinfo=ET)
+    windows.append((int(end.timestamp()), ""))
+    return tuple(windows)
+
+
+def session_snapshot(moment: datetime) -> dict:
+    """只在快照附上短期时刻表，行情推送间隔内顶栏也能准时切换。"""
+    return {**session_status(moment), "clock_windows": _clock_windows(_as_et(moment).date())}
 
 
 def _as_et(moment: datetime) -> datetime:
