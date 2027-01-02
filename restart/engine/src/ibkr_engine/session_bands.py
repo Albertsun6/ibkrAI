@@ -187,16 +187,17 @@ def _session_of(stamp: datetime | None, source: str, windows: list[tuple[datetim
     if stamp is not None and _in_windows(stamp, windows):
         return "overnight"
     if stamp is not None:
-        from ibkr_engine.us_session import is_us_equity_session
+        from ibkr_engine.us_session import _EARLY_RTH_END, is_early_close, is_us_equity_session
 
         if not is_us_equity_session(stamp.date()):
             return "overnight"
         minutes = stamp.hour * 60 + stamp.minute
         if _PRE_START <= minutes < _RTH_START:
             return "pre"
-        if _RTH_START <= minutes < _RTH_END:
+        rth_end = _EARLY_RTH_END if is_early_close(stamp.date()) else _RTH_END
+        if _RTH_START <= minutes < rth_end:
             return "rth"
-        if _RTH_END <= minutes < _POST_END:
+        if rth_end <= minutes < _POST_END:
             return "post"
         if minutes >= _POST_END or minutes < _PRE_START:
             return "overnight"

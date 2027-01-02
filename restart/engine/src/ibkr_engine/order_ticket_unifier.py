@@ -69,7 +69,7 @@ def _resolve_stk_price_mode(
 
     from ibkr_engine.us_session import session_status
 
-    in_ext_sess = bool(session_status(rt.clock.now_et()).get("extended"))
+    in_ext_sess = bool(session_status(rt.clock.now_et(), for_orders=True).get("extended"))
     if bool(raw_ticket.get("outside_rth")) or in_ext_sess:
         if q_bid <= 0 or q_ask <= q_bid:
             return "盘外/全时段缺少有效买一/卖一盘口报价，禁止自动按「现价」代填，请明确报出具体限价"

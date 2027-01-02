@@ -182,7 +182,7 @@ def _insert(conn: Any, now: datetime, actor: str, plan: dict[str, Any], cancelle
 def _halt(mnq: bool, hour: int) -> str:
     """这个整点起的一小时停不停盘，停就返回原因。停盘和恢复都在整点，所以一小时看一次就够。"""
     at = datetime.fromtimestamp(hour * 3600, UTC)
-    s = session_status(at)
+    s = session_status(at, for_orders=True)
     if mnq:
         local = at.astimezone(ET)
         hour, day = local.hour, local.weekday()

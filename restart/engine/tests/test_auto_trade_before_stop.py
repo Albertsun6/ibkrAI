@@ -90,7 +90,7 @@ def test_no_stop_is_missed(symbol):
     begin = int(at.timestamp())
     for m in range(21 * 1440):
         t = datetime.fromtimestamp(begin + m * 60, UTC)
-        s, local = session_status(t), t.astimezone(ET)
+        s, local = session_status(t, for_orders=True), t.astimezone(ET)
         if symbol == "MNQ":
             now = local.hour == 17 or local.weekday() == 5 or (local.weekday() == 4 and local.hour > 17) or (local.weekday() == 6 and local.hour < 18) or s["kind"] == "holiday"
         else:
@@ -102,6 +102,10 @@ def test_no_stop_is_missed(symbol):
     while (ts := auto_trade.next_stop(symbol, ts)) < begin + 21 * 86400:
         got.append(ts)
     assert got == stops and len(got) > 12
+    if symbol == "ABCD":
+        # 提前收盘后的行情虽仍有晚市，网格保护不延至 17 点。
+        assert et(2026, 11, 27, 13, 0) in got
+        assert et(2026, 11, 27, 17, 0) not in got
 
 
 @pytest.mark.parametrize(("before", "ok"), [(31, True), (30, False), (1, False)])

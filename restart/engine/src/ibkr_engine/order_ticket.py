@@ -523,7 +523,7 @@ def _extended_hours_guards(
         return [], ""
     from ibkr_engine.us_session import session_status
 
-    in_ext = bool(session_status(now).get("extended"))
+    in_ext = bool(session_status(now, for_orders=True).get("extended"))
     if not outside_rth and not in_ext:
         return [], ""
     warns: list[str] = []

@@ -169,7 +169,7 @@ def _apply_extended(
                     if q_last_ts > 0:
                         q_dt = datetime.fromtimestamp(q_last_ts, tz=timezone.utc)
                         if (
-                            str(session_status(q_dt).get("kind") or "") in {"weekend_24_7", "early"}
+                            session_status(q_dt).get("kind") == kind
                             and (cur_tday is None or equity_trade_date(q_dt) == cur_tday)
                         ):
                             ext = _px(getattr(quote, "last", 0) if quote is not None else 0)
@@ -177,7 +177,7 @@ def _apply_extended(
                         q_ts_dt = _parse_any(getattr(quote, "ts", None))
                         if (
                             q_ts_dt is not None
-                            and str(session_status(q_ts_dt).get("kind") or "") in {"weekend_24_7", "early"}
+                            and session_status(q_ts_dt).get("kind") == kind
                             and (cur_tday is None or equity_trade_date(q_ts_dt) == cur_tday)
                             and (now is None or abs((now.astimezone(timezone.utc) - q_ts_dt.astimezone(timezone.utc)).total_seconds()) <= 300.0)
                         ):

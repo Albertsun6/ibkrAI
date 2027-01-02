@@ -61,10 +61,13 @@ def test_equity_trade_date_and_session_full_boundary_table():
     assert equity_trade_date(_et(2026, 12, 13, 20, 30)) == date(2026, 12, 14)
     assert session_status(_et(2026, 12, 13, 20, 30))["kind"] == "weekend_24_7"
     assert session_status(_et(2026, 12, 13, 21, 0))["kind"] == "overnight"
-    # 美股法定节假日周末（2026-12-25 圣诞周五 / 12-26 周六）：Bruce ATS 不开放，保持休市·假日
-    assert session_status(_et(2026, 12, 25, 20, 30))["kind"] == "holiday"
-    assert session_status(_et(2026, 12, 26, 12, 0))["kind"] == "holiday"
-    assert session_status(_et(2026, 12, 26, 12, 0))["closed"] is True
+    # IBKR 的 BRUCE 假日周末时段，和订单默认值的保守策略分开验证。
+    assert session_status(_et(2026, 12, 25, 19, 59))["kind"] == "holiday"
+    assert session_status(_et(2026, 12, 25, 20, 0))["kind"] == "weekend_24_7"
+    assert session_status(_et(2026, 12, 26, 12, 0))["closed"] is False
+    assert session_status(_et(2026, 12, 25, 20, 30), for_orders=True)["kind"] == "holiday"
+    assert session_status(_et(2026, 12, 26, 12, 0), for_orders=True)["kind"] == "holiday"
+    assert session_status(_et(2026, 12, 26, 12, 0), for_orders=True)["closed"] is True
 
     # 节假日前夜（感恩节 2026-11-26 前夜周三 21:00 ET）：休市且跳过周四归属周五 11-27
     assert session_status(_et(2026, 11, 25, 21, 0))["kind"] == "holiday"
@@ -72,8 +75,9 @@ def test_equity_trade_date_and_session_full_boundary_table():
     # 感恩节周四当晚 21:00 ET：次日周五黑色星期五开市，夜盘开启且归属 11-27
     assert session_status(_et(2026, 11, 26, 21, 0))["kind"] == "overnight"
     assert equity_trade_date(_et(2026, 11, 26, 21, 0)) == date(2026, 11, 27)
-    # 早收盘日 14:00 仍是 early_close
-    early = session_status(_et(2026, 11, 27, 14, 0))
+    # 半日市常规交易结束后还有晚市。订单默认规则仍在 13:00 截止。
+    assert session_status(_et(2026, 11, 27, 14, 0))["kind"] == "post"
+    early = session_status(_et(2026, 11, 27, 14, 0), for_orders=True)
     assert early["kind"] == "early_close" and early["closed"] is True
     # 2028 节假日表生效（2028-01-17 MLK Day）
     assert next_us_equity_session(date(2028, 1, 14)) == date(2028, 1, 18)

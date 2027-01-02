@@ -124,7 +124,9 @@ def test_us_session_24x7_weekend_early_and_holiday_guard():
     xmas_eve_night = session_status(datetime(2026, 12, 24, 20, 30, tzinfo=ET))
     assert xmas_eve_night["kind"] == "holiday" and xmas_eve_night["closed"] is True
     xmas_sat = session_status(datetime(2026, 12, 26, 12, 0, tzinfo=ET))
-    assert xmas_sat["kind"] == "holiday" and xmas_sat["closed"] is True and xmas_sat["ats_only"] is False
+    assert xmas_sat["kind"] == "weekend_24_7" and xmas_sat["closed"] is False and xmas_sat["ats_only"] is True
+    order = session_status(datetime(2026, 12, 26, 12, 0, tzinfo=ET), for_orders=True)
+    assert order["kind"] == "holiday" and order["closed"] is True and order["ats_only"] is False
 
 
 def test_saturday_bars_never_pollute_rth_session_bucket():

@@ -45,11 +45,13 @@ def test_session_badge_covers_the_seven_labels():
     assert session_status(_at(2026, 10, 4, 21, 0))["label"] == "夜盘"
     assert session_status(_at(2026, 10, 2, 21, 0))["label"] == "24/7·周末"
     assert session_status(_at(2026, 10, 2, 2, 0))["label"] == "夜盘"
-    assert session_status(_at(2026, 12, 26, 12, 0))["label"] == "休市·假日"
+    assert session_status(_at(2026, 12, 26, 12, 0))["label"] == "24/7·周末"
+    assert session_status(_at(2026, 12, 25, 12, 0))["label"] == "休市·假日"
     holiday = session_status(_at(2026, 11, 26, 11, 0))
     assert holiday["label"] == "休市·假日"
     assert holiday["closed"] is True
-    early = session_status(_at(2026, 11, 27, 14, 0))
+    assert session_status(_at(2026, 11, 27, 14, 0))["label"] == "盘后"
+    early = session_status(_at(2026, 11, 27, 17, 0))
     assert early["label"] == "早收盘"
     assert early["closed"] is True
     assert early["show_ext"] is True
@@ -275,7 +277,8 @@ def test_column_titles_and_stamp_and_frozen_reference():
     text = positions_stamp_text(session_status(_at(2026, 10, 3, 12, 0)), None)
     assert "24/7·周末价另列" in text
     assert "期权为 IB 估值" in text
-    hol_text = positions_stamp_text(session_status(_at(2026, 12, 26, 12, 0)), None)
+    assert "24/7·周末价另列" in positions_stamp_text(session_status(_at(2026, 12, 26, 12, 0)), None)
+    hol_text = positions_stamp_text(session_status(_at(2026, 11, 26, 12, 0)), None)
     assert "16:00 ET 收盘" in hol_text
     now = _at(2026, 10, 5, 10, 0)
     frozen = Quote("AAPL", 1, last=10, close=9, market_data_type=2, delayed=False, ts=now)

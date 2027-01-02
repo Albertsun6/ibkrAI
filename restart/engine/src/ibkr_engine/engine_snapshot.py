@@ -44,7 +44,7 @@ from ibkr_engine.position_lots import stored_fx_rates
 from ibkr_engine.position_protection import summarize_position_protection
 from ibkr_engine.quote_display import DailyPnlCache, apply_position_quote, positions_stamp_text
 from ibkr_engine.state_machine import _parse_ts
-from ibkr_engine.us_session import equity_trade_date, last_us_equity_session, session_status
+from ibkr_engine.us_session import equity_trade_date, last_us_equity_session, session_snapshot, session_status
 from ibkr_engine.version_info import get_build_info
 
 log = logging.getLogger("ibkr_engine")
@@ -580,7 +580,7 @@ class EngineSnapshotMixin:
             "greeks": greeks,
             "flex": flex,
             "reports": self.store.list_daily_reports(),
-            "session": session_status(self.clock.now_et()),
+            "session": session_snapshot(self.clock.now_et()),
             "stamps": stamps,
             "labels": {
                 "insufficient": NAV_INSUFFICIENT,

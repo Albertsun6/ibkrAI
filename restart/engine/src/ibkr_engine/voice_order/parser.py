@@ -604,7 +604,7 @@ def parse_voice_order(
     if not eff_early and not explicit_rth_only and not explicit_no_weekend and order_type == "LMT" and tif == "DAY" and now is not None:
         from ibkr_engine.us_session import session_status
 
-        if str(session_status(now).get("kind") or "") in {"weekend_24_7", "early"}:
+        if str(session_status(now, for_orders=True).get("kind") or "") in {"weekend_24_7", "early"}:
             eff_early = True
             eff_rth = True
     if order_type != "LMT" or tif != "DAY":

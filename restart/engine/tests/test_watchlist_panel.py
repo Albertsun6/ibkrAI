@@ -142,7 +142,9 @@ def test_quote_labels_follow_no_live_rules():
     assert rth["label"] == "盘中" and rth["closed"] is False
     weekend = equity_session(datetime(2026, 10, 4, 15, 0, tzinfo=ET))
     assert weekend["label"] == "24/7·周末" and weekend["closed"] is False and weekend["show_ext"] is True
-    hol = equity_session(datetime(2026, 12, 26, 15, 0, tzinfo=ET))
+    weekend = equity_session(datetime(2026, 12, 26, 15, 0, tzinfo=ET))
+    assert weekend["label"] == "24/7·周末" and weekend["ats_only"] and not weekend["closed"]
+    hol = equity_session(datetime(2026, 12, 25, 15, 0, tzinfo=ET))
     assert hol["label"] == "休市·假日" and hol["closed"] is True
     sunday_night = equity_session(datetime(2026, 10, 4, 21, 0, tzinfo=ET))
     assert sunday_night["label"] == "夜盘"

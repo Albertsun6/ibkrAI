@@ -56,6 +56,10 @@ def decorate_watch_quote(quote: Any, *, session: dict[str, Any], connected: bool
     show_ext = bool(session.get("show_ext"))
     ext_px = 0.0
     is_night_ats = kind in {"overnight", "weekend_24_7", "early"}
+    if kind in {"weekend_24_7", "early"}:
+        last_ts = int(getattr(quote, "last_ts", 0) or 0)
+        trade = session_status(datetime.fromtimestamp(last_ts, ET)) if last_ts > 0 else {}
+        show_ext = show_ext and trade.get("kind") == kind and trade.get("trade_date") == session_status(now)["trade_date"]
     if show_ext and close > 0 and last > 0 and abs(last - close) > 1e-9 and (not is_night_ats or md != 2):
         ext_px = last
         display = close

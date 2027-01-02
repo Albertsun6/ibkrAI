@@ -11,7 +11,7 @@
 
 1. **美股市场规则演进（2026-12）**：
    - 美股交易所 `23×5` 架构（2026-12-06 生效）：周日 `21:00 ET` 至周五 `20:00 ET` 连续交易，周一至周四 `20:00–21:00 ET` 休市 1 小时。
-   - IBKR `24/7` 美股/ETF 周末交易（2026-12-17 生效）：覆盖近 13,000 只美股/ETF，**周五 `20:00 ET` 至周一 `20:00 ET`**（含周六、周日）及周一至周四 `20:00–21:00 ET` 通过 `Contract.exchange="SMART"` 自动路由至 **Bruce Markets ATS（`BRUCE`）** / `IBEOS`（严禁直连 `BRUCE` 或废弃的 `OVERNIGHT`）。仅支持正股（`STK`）整股限价单（`LMT`）+ `DAY`/`GTC`；**美股法定节假日 Bruce Markets ATS 休市**。
+   - IBKR `24/7` 美股/ETF 周末交易（2026-12-17 生效）：覆盖近 13,000 只美股/ETF，**周五 `20:00 ET` 至周一 `20:00 ET`**（含周六、周日）及周一至周四 `20:00–21:00 ET` 通过 `Contract.exchange="SMART"` 自动路由至 **Bruce Markets ATS（`BRUCE`）** / `IBEOS`（严禁直连 `BRUCE` 或废弃的 `OVERNIGHT`）。仅支持正股（`STK`）整股限价单（`LMT`）+ `DAY`/`GTC`；**节假日周末按下文 2.3 的修订规则处理**。
 2. **底层协议与 SDK 缺口**：
    - 官方于 2026-12-17 发布 **TWS API `1054.01`**（`ibapi.__version__ == "1054.1"`，`MAX_CLIENT_VER = UNIFIED_VERSION_EARLY_SESSION = 228`），在 `Order` 中引入 `includeEarly`（Protobuf field `146`）与 `conditionsIncludeEarly`（field `147`），在 `OrderState` 中引入 `ticketOwnerSession` 等字段。
    - 合天原内置 `vendor/ibapi-10.50.02` 握手上限仅 `226`，无法显式表达 `includeEarly`，导致周末挂单回显被降级映射且 `clientId=0` 手动单绑定改价时可能丢失 Protobuf field `146/147`。
@@ -39,10 +39,11 @@
 
 ### 2.3 时段状态机、K 线分桶、行情与看门狗
 - `us_session.py` 新增 `ats_only: bool` 语义字段：
-  - 非美股法定节假日的周末（周五 `20:00 ET` – 周日 `21:00 ET`）：返回 `kind="weekend_24_7", label="24/7·周末", closed=False, extended=True, show_ext=True, ats_only=True`。
-  - 工作日 `20:00–21:00 ET`（非假日前夜）：返回 `kind="early", label="24/7·夜盘", closed=False, extended=True, show_ext=True, ats_only=True`。
-  - 美股法定节假日（含周五或周一为法定假日所覆盖的假日窗口）：保持 `kind="holiday", closed=True, ats_only=False`。
-- `session_bands.py::_session_of` 对非美股交易日（周六/周日/假日）及 `20:00–21:00 ET` 统一归入 `"overnight"`，杜绝周末柱混入 `"rth"`。
+  - 按 [IBKR 周末及节假日说明](https://www.interactivebrokers.com/support/faq/content/24-7-us-stock-trading-1797953473) 和 [Bruce ATS 营运时间](https://www.brucemarkets.com/bruce-ats/)，周五 20:00 至周一 04:00 ET 有周末交易。周一正常开市时，周日 21:00 起优先标为普通夜盘。周一休市时，周日 21:00 后至周一 04:00 仍属周末时段。
+  - [IBKR 夜盘早段假期规则](https://www.interactivebrokers.com/support/faq/content/will-us-early-trading-available-377201257)按次日判断。次日开市则工作日从 20:00、休市日从 18:00 开始，21:00 转普通夜盘。周末时段独立判断。
+  - [NYSE 日历](https://www.nyse.com/trade/hours-calendars)覆盖至 2029 年。提前收盘日 13:00 结束常规交易，按部分市场的晚市时间显示盘后至 17:00。分钟柱从 13:00 起不算入常规时段。
+  - 1.43.1 修订仅更新行情时段判定。顶栏使用服务端下发的三个美东自然日的切换点。订单预设、语音及网格使用 `for_orders=True`，保留假日周末和提前收盘的保守边界。市场时段不能替代个券的交易资格及停牌检查。
+- `session_bands.py::_session_of` 对非美股交易日及 20:00–04:00 ET 的已有分钟柱归入夜盘，避免计入常规交易。
 - 正股在 `24/7` 时段保持非冻结实时估值（主列保留上一常规收盘价，盘外列与分时 `60s` 刷新 `SMART` 报价）；期权（`OPT`）周末仍按休市收盘估值置灰。
 - `runtime.py` 将 `ats_only=True` 纳入 `session_closed` 静默判定，豁免 5 分钟 `0-Tick` 误告警；`api_health.py` 认可 24/7 合约时段不再误报 `TRADING_HOURS_SCHEMA_CHANGED`。
 
